@@ -709,6 +709,10 @@ internal sealed partial class LayoutEngine
                 it.MinMain = mainStyle is { } ms ? MathF.Min(ms, mc) : mc;
             }
             else it.MinMain = minMainStyle ?? 0;
+            // The used min main size never lets the content box go negative (CSS flexbox §9.7 step 4d "floor its content-box size
+            // at zero"; Taffy floors the resolved minimum at padding + border). Compute floors the box itself, so a smaller target
+            // placed the next item inside this one.
+            it.MinMain = MathF.Max(it.MinMain, MainPaddingBorder(cs, crem, cpw, row));
             it.MaxMain = (row ? cs.MaxWidth : cs.MaxHeight).Resolve(crem, pMain) ?? float.PositiveInfinity;
             if (it.MinMain > it.MaxMain) it.MaxMain = it.MinMain;
             it.Hypo = Clamp(it.Basis, it.MinMain, it.MaxMain);
@@ -925,6 +929,17 @@ internal sealed partial class LayoutEngine
         return new Size(width, height);
     }
 
+    /// <summary>Padding + border (+ scrollbar gutter) of a box along the flex main axis, as ComputeUncached sums them for its pbw/pbh;
+    /// padding percentages resolve against the containing block's width.</summary>
+    static float MainPaddingBorder(Style s, float rem, float? pw, bool row)
+    {
+        float sum = row
+            ? (s.PaddingLeft.Resolve(rem, pw) ?? 0) + (s.PaddingRight.Resolve(rem, pw) ?? 0) + s.BorderLeft.ResolveAbsolute(rem) + s.BorderRight.ResolveAbsolute(rem)
+            : (s.PaddingTop.Resolve(rem, pw) ?? 0) + (s.PaddingBottom.Resolve(rem, pw) ?? 0) + s.BorderTop.ResolveAbsolute(rem) + s.BorderBottom.ResolveAbsolute(rem);
+        if (s.ScrollbarWidth is { } sbw && (row ? s.OverflowY : s.OverflowX) == Overflow.Scroll) sum += sbw.ResolveAbsolute(rem);
+        return sum;
+    }
+
     /// <summary>CSS flexbox §9.7 "Resolving Flexible Lengths" for the line items[from..to).</summary>
     static void ResolveFlexible(Item[] items, int from, int to, float containerMain, float gaps)
     {
@@ -945,11 +960,16 @@ internal sealed partial class LayoutEngine
             bool anyUnfrozen = false; for (int i = from; i < to; i++) if (!items[i].Frozen) { anyUnfrozen = true; break; }
             if (!anyUnfrozen) break;
             float used = gaps, sumFactor = 0, sumScaled = 0;
+            double sumFactorWide = 0, sumScaledWide = 0;   // for factors whose float sums or products overflow (see below)
             for (int i = from; i < to; i++)
             {
                 var it = items[i];
                 if (it.Frozen) used += it.OuterTarget;
-                else { used += it.Basis + it.MMainS + it.MMainE; sumFactor += growing ? it.Grow : it.Shrink; sumScaled += it.Shrink * it.Basis; }
+                else
+                {
+                    used += it.Basis + it.MMainS + it.MMainE; sumFactor += growing ? it.Grow : it.Shrink; sumScaled += it.Shrink * it.Basis;
+                    sumFactorWide += growing ? it.Grow : it.Shrink; sumScaledWide += (double)it.Shrink * it.Basis;
+                }
             }
             float free = containerMain - used;
             if (sumFactor < 1)
@@ -966,6 +986,11 @@ internal sealed partial class LayoutEngine
                 float t;
                 if (growing) t = it.Basis + (sumFactor > 0 ? free * it.Grow / sumFactor : 0);
                 else t = it.Basis + (sumScaled > 0 ? free * (it.Shrink * it.Basis) / sumScaled : 0);
+                // Factors near float.MaxValue overflow the float sums or products (Inf / Inf = NaN, or x / Inf = 0); redo the share in
+                // double then. Finite sums and results keep the float arithmetic above, so ordinary layouts stay bit-identical.
+                if (!float.IsFinite(t) || !float.IsFinite(growing ? sumFactor : sumScaled))
+                    t = it.Basis + (float)(growing ? (sumFactorWide > 0 ? free * (double)it.Grow / sumFactorWide : 0)
+                        : (sumScaledWide > 0 ? free * ((double)it.Shrink * it.Basis) / sumScaledWide : 0));
                 float c = Clamp(t, it.MinMain, it.MaxMain);
                 totalViolation += c - t;
                 it.Target = c;

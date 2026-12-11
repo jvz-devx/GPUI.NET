@@ -56,17 +56,22 @@ static class InvariantLayoutProperties
         return target;
     }
 
-    internal static float[] EngineFlex(float container, float gap, FlexItem[] items, AvailableSize? available = null)
+    internal static float[] EngineFlex(float container, float gap, FlexItem[] items, AvailableSize? available = null) =>
+        EngineFlexBoxes(container, gap, items, null, available).Select(b => b.Width).ToArray();
+
+    /// <summary>Border boxes of a row of items; padding[i] is put on both sides of item i (its padding + border is 2 * padding[i]).</summary>
+    internal static Bounds[] EngineFlexBoxes(float container, float gap, FlexItem[] items, float[]? padding, AvailableSize? available = null)
     {
         var engine = new LayoutEngine();
-        var ids = items.Select(i => engine.RequestLayout(new Style
+        var ids = items.Select((i, k) => engine.RequestLayout(new Style
         {
             Width = Length.Px(i.Basis), MinWidth = Length.Px(i.Min), MaxWidth = float.IsFinite(i.Max) ? Length.Px(i.Max) : Length.Auto,
             FlexGrow = i.Grow, FlexShrink = i.Shrink, MarginLeft = Length.Px(i.Margin), Height = Length.Px(10),
+            PaddingLeft = Length.Px(padding?[k] ?? 0), PaddingRight = Length.Px(padding?[k] ?? 0),
         }, 16, [])).ToArray();
         var root = engine.RequestLayout(new Style { Display = Display.Flex, Width = Length.Px(container), Height = Length.Px(40), GapX = Length.Px(gap) }, 16, ids);
         engine.ComputeLayout(root, available ?? AvailableSize.MaxContent, Scale);
-        return ids.Select(id => engine.LayoutBounds(id).Width).ToArray();
+        return ids.Select(engine.LayoutBounds).ToArray();
     }
 
     internal static FlexItem NextItem(Gen g) => new(

@@ -70,6 +70,53 @@ static class RegressLayoutPropertyTests
                 c => Check(c.Container, c.Gap, c.Items), cases: 400);
         });
 
+        // R13-INV2 counterexample: an item's used min main size was not floored at its padding + border, so a shrinking item got a
+        // target below its padding; Compute floors the box at padding + border, and the next item was placed from the smaller target,
+        // inside it. 60 px row, A (width 100, padding 20 + 20, min-width 0) and B (width 100, shrink 0): A was 0..40 and B 0..100.
+        g.Test("flex-padding-floor: items keep their padding and border, never overlap, and match CSS flexbox §9.7 with that floor", () =>
+            Prop.ForAll(r =>
+            {
+                var items = r.List(1, 4, InvariantLayoutProperties.NextItem).ToArray();
+                var pad = items.Select(_ => r.Chance(0.6) ? r.Float(0, 30) : 0f).ToArray();
+                // The flex base size stays at or above padding + border: Gpx does not floor a smaller basis (ledger L12, open).
+                for (int k = 0; k < items.Length; k++) items[k] = items[k] with { Basis = MathF.Max(items[k].Basis, 2 * pad[k]) };
+                return (Container: r.Float(0, 400), Gap: r.Chance(0.3) ? r.Float(0, 20) : 0f, Items: items, Pad: pad);
+            }, c =>
+            {
+                var boxes = InvariantLayoutProperties.EngineFlexBoxes(c.Container, c.Gap, c.Items, c.Pad);
+                var floored = c.Items.Select((it, k) => it with { Min = MathF.Max(it.Min, 2 * c.Pad[k]) }).ToArray();
+                var want = InvariantLayoutProperties.SpecFlex(c.Container, c.Gap, floored);
+                string what = InvariantLayoutProperties.Show(c.Container, c.Gap, c.Items) + $", padding [{string.Join(", ", c.Pad)}]: spec [{string.Join(", ", want)}], boxes [{string.Join(", ", boxes)}]";
+                for (int k = 0; k < boxes.Length; k++)
+                {
+                    Assert.True(boxes[k].Width >= 2 * c.Pad[k] - 0.05f, $"item {k} below its padding: " + what);
+                    Assert.Near(want[k], boxes[k].Width, 0.05f, $"item {k}: " + what);
+                    if (k > 0) Assert.True(boxes[k].Left >= boxes[k - 1].Right + c.Gap + c.Items[k].Margin - 0.05f, $"item {k} starts inside item {k - 1}: " + what);
+                }
+            }, cases: 300));
+
+        // R13-INV2 counterexample: flex factors near float.MaxValue overflowed the float factor sum (FlexGrow(3e38) on two items: the
+        // sum is Inf, the share Inf / Inf = NaN) and gave NaN sizes. Shares depend only on the factors' ratios, so scaling every
+        // factor down by 1e30 must give the same sizes.
+        g.Test("flex-huge-factors: factors up to float.MaxValue give finite sizes equal to the same factors scaled down", () =>
+            Prop.ForAll(r =>
+            {
+                var items = r.List(1, 4, InvariantLayoutProperties.NextItem).ToArray();
+                for (int k = 0; k < items.Length; k++)
+                    items[k] = items[k] with { Grow = r.Chance(0.3) ? float.MaxValue : r.Float(1, 3.4f) * 1e38f / r.Pick(1f, 1e4f, 1e8f), Shrink = r.Chance(0.3) ? float.MaxValue : r.Float(1, 3.4f) * 1e38f / r.Pick(1f, 1e4f, 1e8f) };
+                return (Container: r.Float(0, 600), Gap: r.Chance(0.3) ? r.Float(0, 20) : 0f, Items: items);
+            }, c =>
+            {
+                var huge = InvariantLayoutProperties.EngineFlex(c.Container, c.Gap, c.Items);
+                var scaled = InvariantLayoutProperties.EngineFlex(c.Container, c.Gap, c.Items.Select(i => i with { Grow = i.Grow / 1e30f, Shrink = i.Shrink / 1e30f }).ToArray());
+                string what = InvariantLayoutProperties.Show(c.Container, c.Gap, c.Items) + $": huge [{string.Join(", ", huge)}], scaled [{string.Join(", ", scaled)}]";
+                for (int k = 0; k < huge.Length; k++)
+                {
+                    Assert.True(float.IsFinite(huge[k]), $"item {k} is not finite: " + what);
+                    Assert.Near(scaled[k], huge[k], 0.05f, $"item {k}: " + what);
+                }
+            }, cases: 200));
+
         // R13-INV2 counterexample: with an indefinite size in an axis (auto height; auto width under max-content sizing), fr tracks
         // were sized from their content only and never redone against the container's min or max size (CSS Grid 1 §11.7), and auto
         // tracks did not stretch to a definite min size (§11.8). GridRows(3).MinH(300) with 10 px items gave three 10 px rows in a
