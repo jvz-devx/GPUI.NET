@@ -599,8 +599,8 @@ public sealed record RgbaImage(int Width, int Height, byte[] Pixels)
     /// <param name="x">The column, 0 at the left.</param>
     /// <param name="y">The row, 0 at the top.</param>
     /// <returns>The pixel's color with straight alpha.</returns>
-    /// <exception cref="IndexOutOfRangeException">The computed byte offset falls outside <see cref="Pixels"/>. Coordinates are not
-    /// checked against Width and Height, so an x past the row reads from the next row.</exception>
+    /// <remarks>Coordinates are not checked against Width and Height: pass 0 &lt;= x &lt; Width and 0 &lt;= y &lt; Height. An x
+    /// past the end of a row reads from the next row.</remarks>
     public Rgba GetPixel(int x, int y)
     {
         int i = (y * Width + x) * 4;
