@@ -19,7 +19,9 @@ static partial class AtspiTests
         {
             using var rig = new DaemonRig();
             using var mon = rig.Monitor();
-            var n = Nodes(); n[3] = n[3] with { Label = "Sa\0ve" }; n[13] = n[13] with { Value = "5\00" }; n[1] = n[1] with { Value = null };
+            var n = Nodes();
+            n[3] = n[3] with { Label = "Sa\0ve", Description = "De\0sc", KeyShortcuts = "ctrl-\0s", AuthorId = "sa\0ve", Url = "https://x/\0y" };
+            n[13] = n[13] with { Value = "5\00" }; n[1] = n[1] with { Value = null, Placeholder = "Your\0name" };
             var input = new FakeInput("a\0b", new Utf16Selection(new Utf16Range(3, 3), false));
             rig.Ui.Run(() => { rig.Host.InputHandler = input; rig.Source.Set(new AccessibilityTree(n, 1)); rig.Window.AfterFrame(); });
             mon.WaitFor("rename with a NUL", $"{P(3)} {Atspi.EventObject}.PropertyChange", "string \"accessible-name\" int32 0 int32 0 variant string \"Sa\uFFFDve\"");
@@ -30,6 +32,12 @@ static partial class AtspiTests
                 && items.Body.Contains($"object path \"{P(17)}\"", StringComparison.Ordinal), "GetItems lists every node with cleaned names");
             Assert.Equal("string \"a\uFFFDb\"", rig.Q(P(1), Atspi.IText + ".GetText", "int32:0", "int32:-1"), "the field's text from the input handler");
             Assert.Equal("variant int32 3", rig.Prop(P(1), Atspi.IText, "CharacterCount"), "U+FFFD keeps code-point offsets");
+            Assert.Equal("variant string \"De\uFFFDsc\"", rig.Prop(P(3), Atspi.IAccessible, "Description"));
+            Assert.Equal("variant string \"sa\uFFFDve\"", rig.Prop(P(3), Atspi.IAccessible, "AccessibleId"));
+            Assert.Equal("string \"ctrl-\uFFFDs\"", rig.Q(P(3), Atspi.IAction + ".GetKeyBinding", "int32:0"));
+            Assert.Equal("string \"https://x/\uFFFDy\"", rig.Q(P(3), Atspi.IHyperlink + ".GetURI", "int32:0"));
+            string attrs = rig.Q(P(1), Atspi.IAccessible + ".GetAttributes");
+            Assert.True(attrs.Contains("string \"Your\uFFFDname\"", StringComparison.Ordinal), "the placeholder attribute: " + attrs);
             rig.Host.Title = "Orders\0draft";
             rig.Ui.Run(rig.Window.AfterFrame);
             mon.WaitFor("title with a NUL", $"{F} {Atspi.EventObject}.PropertyChange", "variant string \"Orders\uFFFDdraft\"");
@@ -59,6 +67,24 @@ static partial class AtspiTests
                 Assert.Equal("boolean true", r.Body ?? r.Error, $"{call}: the client gets the result although the window closed while handling it");
                 Until(() => !rig.Bridge.Enabled, $"{call}: the bridge to leave after the last window ({rig.Bridge.State})");
                 Until(() => rig.Registry.Taken.Contains("Unembed((so))"), $"{call}: Unembed at the registry");
+                rig.AssertNoEscapes();
+            }
+
+            // The handler closes the only window and opens another (re-handing a window's accessibility source does the same): the
+            // bridge keeps its connection and serves the new frame.
+            using (var rig = new DaemonRig())
+            {
+                AtspiWindow? next = null;
+                rig.Source.OnPerform = (_, _) => { rig.Window.Dispose(); next = new AtspiWindow(rig.Bridge, new LoopHost(rig.Ui) { Title = "Next" }, new FakeSource()); };
+                var r = rig.Call(P(3), Atspi.IAction + ".DoAction", "int32:0");
+                Assert.Equal("boolean true", r.Body ?? r.Error, "DoAction answers when the handler replaced the window");
+                rig.Ui.Drain();
+                Assert.True(rig.Bridge.Enabled, "the bridge stays on the bus for the new window (" + rig.Bridge.State + ")");
+                Assert.Equal(rig.App, rig.Bridge.BusName, "the same connection");
+                Assert.Equal($"array [ {RefText(rig.App, next!.FramePath)} ]", rig.Q(Atspi.RootPath, Atspi.IAccessible + ".GetChildren"));
+                Assert.False(rig.Registry.Taken.Contains("Unembed((so))"), "no Unembed: " + string.Join(", ", rig.Registry.Taken));
+                rig.Ui.Run(next.Dispose);
+                Until(() => !rig.Bridge.Enabled, "leave after the new window closes too (" + rig.Bridge.State + ")");
                 rig.AssertNoEscapes();
             }
         });
