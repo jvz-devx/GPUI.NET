@@ -45,9 +45,10 @@ static class HazardDispatcherTests
                 dispatcher.Shutdown();
             }, cases: 60));
 
-        // fix "R11-HAZ: Report a failed dispatcher wake outside the gate and once per run of failures"
+        // fix "R11-HAZ: Report a failed dispatcher wake outside the gate and once per run of failures"; R13-REVIEW5 finding 2: the
+        // first failing post can also come from DispatchAfter(0) or a timer alarm, which post due work while holding the gate.
         tests.Test("regress/dispatcher: a wake-failure handler that dispatches runs outside the gate, never recurses, and every item still runs once", () =>
-            Prop.ForAll(g => (Failures: g.Int(2, 40), Items: g.Int(1, 24), Inline: g.Int(1, 3)), input =>
+            Prop.ForAll(g => (Failures: g.Int(2, 40), Items: g.Int(1, 24), Inline: g.Int(1, 3), Path: g.Pick(Submit.Dispatch, Submit.AfterZero, Submit.Alarm)), input =>
             {
                 var clock = new ManualDispatcherClock();
                 int failuresLeft = input.Failures, posts = 0, consumed = 0;
@@ -81,7 +82,18 @@ static class HazardDispatcherTests
                 try
                 {
                     var ran = new int[input.Items];
-                    for (int i = 0; i < input.Items; i++) { int index = i; dispatcher.DispatchOnMainThread(() => ran[index]++); }
+                    for (int i = 0; i < input.Items; i++)
+                    {
+                        int index = i;
+                        if (input.Path == Submit.Dispatch) dispatcher.DispatchOnMainThread(() => ran[index]++);
+                        else dispatcher.DispatchAfter(input.Path == Submit.AfterZero ? TimeSpan.Zero : TimeSpan.FromMilliseconds(10), () => ran[index]++);
+                    }
+                    if (input.Path == Submit.Alarm)
+                    {
+                        Assert.Equal(0, reports, "nothing is posted before the alarm");
+                        clock.Advance(TimeSpan.FromMilliseconds(20));
+                        clock.DeliverDueNewestFirst(); // the alarm posts the due items, and the first post fails
+                    }
                     Assert.True(maxDepth <= 1, $"the wake-failure handler re-entered itself {maxDepth} deep");
                     Assert.Equal(0, gateHeld, "the handler ran while holding the dispatcher gate");
                     Assert.Equal(1, reports, "one report per run of failed wake posts");
@@ -104,4 +116,7 @@ static class HazardDispatcherTests
                 }
             }, cases: 40));
     }
+
+    // How the property submits its items: each path makes the first wake post, which fails.
+    enum Submit { Dispatch, AfterZero, Alarm }
 }

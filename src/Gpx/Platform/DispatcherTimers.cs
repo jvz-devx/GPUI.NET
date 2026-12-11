@@ -11,7 +11,9 @@ internal static class DispatcherDelay
     }
 }
 
-internal sealed class DispatcherTimers(TimeProvider clock, Action<Action> post)
+// released: called after each Schedule, Post and alarm has left the gate, so the owner can report what a post under the gate failed
+// to deliver (WindowsDispatcher's wake failure) outside it. It also runs on a nested call, where the caller still holds the gate.
+internal sealed class DispatcherTimers(TimeProvider clock, Action<Action> post, Action? released = null)
 {
     readonly PriorityQueue<Action, (Int128 Deadline, long Sequence)> _pending = new();
     readonly Dictionary<long, Action> _ready = new();
@@ -35,12 +37,14 @@ internal sealed class DispatcherTimers(TimeProvider clock, Action<Action> post)
             PostDue(now);
             Arm(now);
         }
+        released?.Invoke();
     }
 
     internal void Post(Action action)
     {
         lock (Gate)
             if (!IsClosed) PostReady(action);
+        released?.Invoke();
     }
 
     Int128 ReadClock()
@@ -107,6 +111,7 @@ internal sealed class DispatcherTimers(TimeProvider clock, Action<Action> post)
             PostDue(now);
             Arm(now);
         }
+        released?.Invoke();
     }
 
     internal void Close()

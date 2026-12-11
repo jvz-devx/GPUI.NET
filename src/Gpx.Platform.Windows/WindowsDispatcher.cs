@@ -19,6 +19,8 @@ internal sealed class WindowsDispatcher : IPlatformDispatcher
     // until which the armed retry timer is still pending, so a run of failures arms one timer, not one per failure.
     bool _wakeFailing;
     long _retryDeadline = long.MinValue;
+    // The first failure of a run, waiting for a thread that leaves the gate to report it. Set under the gate, taken by exchange.
+    Exception? _unreportedWake;
     static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(16);
     internal nint MessageWindow;
     public int MainThreadId { get; }
@@ -26,7 +28,7 @@ internal sealed class WindowsDispatcher : IPlatformDispatcher
     internal WindowsDispatcher(TimeProvider? clock = null, Action<nint>? postWake = null)
     {
         _clock = clock ?? TimeProvider.System;
-        _timers = new DispatcherTimers(_clock, DispatchOnMainThread);
+        _timers = new DispatcherTimers(_clock, DispatchOnMainThread, ReportWakeFailure);
         _turns = new DispatchTurns(_timers.Gate, static e => WindowsPlatform.ReportException("dispatch", e));
         _postWake = postWake ?? PostNativeWake;
         MainThreadId = Environment.CurrentManagedThreadId;
@@ -43,28 +45,26 @@ internal sealed class WindowsDispatcher : IPlatformDispatcher
     // FIFO from any thread; ignored after shutdown.
     public void DispatchOnMainThread(Action action)
     {
-        Exception? wakeFailure = null;
         lock (_timers.Gate)
         {
             if (_timers.IsClosed) return;
             _turns.Add(action);
-            if (_posted == 0) { _posted = 1; wakeFailure = Wake(); }
+            if (_posted == 0) { _posted = 1; Wake(); }
         }
-        ReportWakeFailure(wakeFailure);
+        ReportWakeFailure();
     }
 
-    // Called under the gate. Returns the failure for the caller to report after releasing the gate: the report runs the app's
-    // OnCallbackException handler, which may dispatch. Only the first failure of a run is returned, so a handler that dispatches
-    // while posts keep failing cannot recurse.
-    Exception? Wake()
+    // Called under the gate. Keeps the failure for ReportWakeFailure, which runs once the gate is released: the report runs the
+    // app's OnCallbackException handler, which may dispatch or wait for a thread that does. Only the first failure of a run is kept,
+    // so a handler that dispatches while posts keep failing cannot recurse.
+    void Wake()
     {
         Interlocked.Increment(ref _wakeRequests);
-        if (MessageWindow == 0) return null;
+        if (MessageWindow == 0) return;
         try
         {
             _postWake(MessageWindow);
             _wakeFailing = false;
-            return null;
         }
         catch (Exception error)
         {
@@ -77,15 +77,19 @@ internal sealed class WindowsDispatcher : IPlatformDispatcher
                 _retryDeadline = now + RetryDelay.Ticks * _clock.TimestampFrequency / TimeSpan.TicksPerSecond;
                 _timers.Schedule(RetryDelay, static () => { });
             }
-            if (_wakeFailing) return null;
+            if (_wakeFailing) return;
             _wakeFailing = true;
-            return error;
+            _unreportedWake = error;
         }
     }
 
-    static void ReportWakeFailure(Exception? error)
+    // Reports a kept wake failure once this thread holds no gate. A post can fail under a gate the caller already holds: DispatchAfter
+    // and a timer alarm post due work from inside the timers' gate, and Wake schedules its retry there. Those return here through
+    // the timers' released callback, and only the outermost exit, where the gate is free, reports.
+    void ReportWakeFailure()
     {
-        if (error is not null) WindowsPlatform.ReportException("dispatcher wake", error);
+        if (_timers.Gate.IsHeldByCurrentThread || Volatile.Read(ref _unreportedWake) is null) return;
+        if (Interlocked.Exchange(ref _unreportedWake, null) is { } error) WindowsPlatform.ReportException("dispatcher wake", error);
     }
 
     internal int WakeRequests => Volatile.Read(ref _wakeRequests);
@@ -101,10 +105,9 @@ internal sealed class WindowsDispatcher : IPlatformDispatcher
             if (!_turns.Take()) return;
         }
         _turns.Run();
-        Exception? wakeFailure = null;
         lock (_timers.Gate)
-            if (!_timers.IsClosed && _turns.HasWaiting && _posted == 0) { _posted = 1; wakeFailure = Wake(); }
-        ReportWakeFailure(wakeFailure);
+            if (!_timers.IsClosed && _turns.HasWaiting && _posted == 0) { _posted = 1; Wake(); }
+        ReportWakeFailure();
     }
 
     internal int Pending { get { lock (_timers.Gate) return _timers.IsClosed ? 0 : _turns.Count; } }
