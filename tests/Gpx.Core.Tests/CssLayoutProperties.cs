@@ -198,6 +198,36 @@ static class CssLayoutProperties
                     Assert.Near(height, b.Height, 0.05f, $"{where}, ratio {c.Ratio}, content {c.ContentW}x{c.ContentH}: height of {b}");
                 }));
 
+        // R14-FLEX: the automatic minimum size of an aspect-ratio item, and a min-height transferred to the width
+        tests.Test("aspect-ratio: an item with a definite cross size (set or stretched) is at least that size through the ratio and at least its content; a min-height carries through the ratio", () =>
+            Prop.ForAll(g => (Ratio: g.Pick(0.25f, 0.5f, 1f, 4f / 3f, 2f, 3f), Where: g.Int(0, 2), Main: g.Int(10, 400), Cross: g.Int(10, 300),
+                    Set: g.Chance(0.4) ? g.Int(0, 150) : (int?)null, ContentW: g.Int(0, 200), ContentH: g.Int(0, 200)),
+                c =>
+                {
+                    bool row = c.Where != 1, absolute = c.Where == 2;
+                    var engine = new LayoutEngine();
+                    // The absolutely positioned box has an explicit min-height, so its height is the ratio's alone: content no taller.
+                    var content = engine.RequestLayout(new Style { Width = c.ContentW, Height = absolute ? 0 : c.ContentH, FlexShrink = 0 }, 16, []);
+                    var box = new Style { Display = Display.Flex, AspectRatio = c.Ratio };
+                    if (absolute) { box.Position = Position.Absolute; box.MinHeight = c.Set ?? 0; }
+                    else if (c.Set is { } set) { if (row) box.Height = set; else box.Width = set; }
+                    var id = engine.RequestLayout(box, 16, [content]);
+                    var root = engine.RequestLayout(new Style { Display = Display.Flex, FlexDirection = row ? FlexDirection.Row : FlexDirection.Column,
+                        Width = row ? c.Main : c.Cross, Height = row ? c.Cross : c.Main }, 16, [id]);
+                    engine.ComputeLayout(root, AvailableSize.Definite(new Size(2000, 2000)), 64);
+                    var b = engine.LayoutBounds(id);
+                    // Chromium: aspect-ratio 2 stretched to 100 px in a 150 px row is 200 wide; with 250 px wide content it is 250 wide
+                    // (the content is the automatic minimum); height 40 around 30 px of content is 80 wide. A column converts the
+                    // other way. An absolutely positioned box with min-height 40 and ratio 2 is 80x40, or 120x60 around 120 px.
+                    float width, height;
+                    if (absolute) { width = MathF.Max((c.Set ?? 0) * c.Ratio, c.ContentW); height = width / c.Ratio; }
+                    else if (row) { height = c.Set ?? c.Cross; width = MathF.Max(height * c.Ratio, c.ContentW); }
+                    else { width = c.Set ?? c.Cross; height = MathF.Max(width / c.Ratio, c.ContentH); }
+                    string what = $"{(absolute ? "absolute" : row ? "row" : "column")}, ratio {c.Ratio}, container {c.Main} main x {c.Cross} cross, set {c.Set}, content {c.ContentW}x{c.ContentH}";
+                    Assert.Near(width, b.Width, 0.05f, $"{what}: width of {b}");
+                    Assert.Near(height, b.Height, 0.05f, $"{what}: height of {b}");
+                }));
+
         // R14-FLEX: fit-content width of measured leaves
         tests.Test("fit-content: wrapping text with an auto width in an aligned column or absolutely positioned is min(max-content, max(min-content, available)) wide, its lines wrapped at that width", () =>
             Prop.ForAll(g => (Words: g.List(1, 6, g => g.Int(5, 80)), Width: g.Int(20, 300), Padding: g.Int(0, 12), Max: g.Chance(0.3) ? g.Int(20, 200) : (int?)null,

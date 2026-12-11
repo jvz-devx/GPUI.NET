@@ -661,8 +661,10 @@ internal sealed partial class LayoutEngine
                 // Both auto (CSS Sizing 4 aspect-ratio): the width is sized as usual, here to the content within the available
                 // width, and the height follows from the ratio, never below the content's height (the automatic minimum size in
                 // the ratio-dependent axis). Chromium: an auto-sized box with aspect-ratio 0.5 around 80x34 content is 80x160.
+                // A min-height converted through the ratio is a min-width too (CSS Sizing 4 §5.2 transferred minimum; Chromium:
+                // min-height 100, aspect-ratio 1, no content: 100x100).
                 var content = Compute(n, null, null, aw, ah, pw, ph, false, ignore: 3);
-                sw = content.Width;
+                sw = MathF.Max(content.Width, minH * ar);
                 sh = content.Width / ar;
                 if (s.MinHeight.IsAuto && s.OverflowY == Overflow.Visible) sh = MathF.Max(sh.Value, content.Height);
             }
@@ -783,8 +785,9 @@ internal sealed partial class LayoutEngine
             var crossAvailForItem = knownCross is { } kc ? AvailableSpace.Definite(kc) : crossAvail.Shrink(it.MCrossS + it.MCrossE);
 
             float? basis = cs.FlexBasis.Resolve(crem, innerMainDef);
-            float? mainStyle = (row ? cs.Width : cs.Height).Resolve(crem, pMain);
-            if (mainStyle is null && cs.AspectRatio is { } ar && knownCross is { } kc2) mainStyle = row ? kc2 * ar : kc2 / ar;
+            float? specifiedMain = (row ? cs.Width : cs.Height).Resolve(crem, pMain), mainStyle = specifiedMain, transferred = null;
+            float ratio = cs.AspectRatio is { } ar && ar > 0 ? ar : 0;
+            if (mainStyle is null && ratio > 0 && knownCross is { } kc2) mainStyle = transferred = row ? kc2 * ratio : kc2 / ratio;
             basis ??= mainStyle;
             if (basis is null)
             {
@@ -806,7 +809,17 @@ internal sealed partial class LayoutEngine
                     ? Compute(c, null, knownCross, AvailableSpace.MinContent, crossAvailForItem, cpw, cph, false, ignore: 1)
                     : Compute(c, knownCross, null, crossAvailForItem, AvailableSpace.MinContent, cpw, cph, false, ignore: 2);
                 float mc = row ? sz.Width : sz.Height;
-                it.MinMain = mainStyle is { } ms ? MathF.Min(ms, mc) : mc;
+                if (ratio > 0)
+                {
+                    // With an aspect ratio the min-content size is at least the definite cross size (stretched too) converted through
+                    // the ratio, and at least the min cross size converted (CSS flexbox §4.5, CSS Sizing 4 §5). Chromium: aspect-ratio
+                    // 2 stretched to 230 px in a 160 px row stays 460 wide; height 0 around 50 px of text is 50 wide.
+                    float ToMain(float cross) => row ? cross * ratio : cross / ratio;
+                    if (transferred is { } t) mc = MathF.Max(mc, t);
+                    mc = MathF.Min(MathF.Max(mc, ToMain(it.MinCross)), (row ? cs.MaxWidth : cs.MaxHeight).Resolve(crem, pMain) ?? float.PositiveInfinity);
+                }
+                // The specified size suggestion is the main size property alone, not a size transferred through the ratio.
+                it.MinMain = specifiedMain is { } ms ? MathF.Min(ms, mc) : mc;
             }
             else it.MinMain = minMainStyle ?? 0;
             // The used min main size never lets the content box go negative (CSS flexbox §9.7 step 4d "floor its content-box size

@@ -253,6 +253,13 @@ function handSet() {
     'content flex base size ignores min-width': root({}, I({ minWidth: px(100), grow: 1, words: [20] }), I({ grow: 1, words: [20] })),
     'content flex base size ignores max-width': root({}, I({ maxWidth: px(100), minWidth: px(0), words: [250] }), I({ minWidth: px(0), words: [250] })),
     'content flex base size ignores min-height, column': root({ direction: 'column', width: px(100), height: px(300) }, I({ minHeight: px(100), grow: 1 }), I({ grow: 1 })),
+    // The automatic minimum size of aspect-ratio items (R14-FLEX C3).
+    'aspect-ratio stretched in a narrow row keeps the ratio width': root({ width: px(150) }, N({ aspect: 2 })),
+    'aspect-ratio stretched in a short column keeps the ratio height': root({ direction: 'column', width: px(100), height: px(30) }, N({ aspect: 2 })),
+    'aspect-ratio with height 0 is as wide as its text': root({}, N({ height: px(0), aspect: 0.5, words: [50] })),
+    'aspect-ratio stretched around wider content': root({ width: px(150) }, N({ aspect: 2 }, box(250, 10, { shrink: 0 }))),
+    'aspect-ratio with a min-height, absolutely positioned': root({}, N({ position: 'absolute', aspect: 2, minHeight: px(40) })),
+    'aspect-ratio with a min-height under flex-start': root({ alignItems: 'flex-start' }, N({ aspect: 2, minHeight: px(30) })),
     // Controls: plain flex behaviour that matches today.
     'align-self start under a top border': root({ borderTop: 1, alignItems: 'start' }, box(32, 50, { alignSelf: 'start', marginTop: px(8) })),
     'shrink stops at the min-content of text': root({ width: px(100) }, N({ words: [60, 60] }), box(80, 10, { shrink: 1 })),
