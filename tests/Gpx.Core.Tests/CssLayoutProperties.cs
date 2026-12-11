@@ -25,9 +25,25 @@ static class CssLayoutProperties
             string.Join(" ", Items.Select(i => $"[{i.Main}x{i.Cross} grow {i.Grow} shrink {i.Shrink} margins {i.Ms}/{i.Me} cross {i.Cs}]"));
     }
 
+    sealed record InsetCase(bool Vertical, bool Grid, int Size, int Padding, int Border, int? Start, int? End, int? Box, int? Min, int? Max, int? MarginStart, int? MarginEnd)
+    {
+        public override string ToString() =>
+            $"{(Vertical ? "vertical" : "horizontal")} in a {(Grid ? "grid" : "flex")} {Size}px container, padding {Padding}, border {Border}; " +
+            $"insets {Show(Start)}/{Show(End)}, size {Show(Box)}, min {Show(Min)}, max {Show(Max)}, margins {Show(MarginStart)}/{Show(MarginEnd)}";
+        static string Show(int? v) => v is { } x ? $"{x}px" : "auto";
+    }
+
+    sealed record StaticCase(FlexDirection Direction, FlexWrap Wrap, JustifyContent? Justify, AlignItems? Items, AlignItems? Self,
+        int Width, int Height, int Padding, int Border, int BoxW, int BoxH, int Ml, int Mt, int Mr, int Mb)
+    {
+        public override string ToString() =>
+            $"{Direction} {Wrap} justify {Justify?.ToString() ?? "default"} align-items {Items?.ToString() ?? "default"} align-self {Self?.ToString() ?? "auto"} " +
+            $"{Width}x{Height} padding {Padding} border {Border}, box {BoxW}x{BoxH} margins {Ml}/{Mt}/{Mr}/{Mb}";
+    }
+
     public static void Register(TestRegistry tests) => tests.Group("regress", tests =>
     {
-        // R14-CORRECT (this commit)
+        // R14-CORRECT: main margins in reverse directions
         tests.Test("flex reverse: a row-reverse or column-reverse layout is the mirror of the forward one with each item's main margins swapped", () =>
             Prop.ForAll(g => new ReverseCase(g.Bool(), g.Bool(),
                     g.Pick(JustifyContent.FlexStart, JustifyContent.FlexEnd, JustifyContent.Center, JustifyContent.SpaceBetween, JustifyContent.SpaceAround, JustifyContent.SpaceEvenly),
@@ -61,6 +77,103 @@ static class CssLayoutProperties
                         Assert.Near(mirrored.Width, r.Width, 0.05f, $"item {k} width");
                         Assert.Near(mirrored.Height, r.Height, 0.05f, $"item {k} height");
                     }
+                }));
+        // R14-CORRECT: absolutely positioned boxes
+        tests.Test("absolute: insets, size, min/max and auto margins solve the way CSS 2.1 10.3.7 and 10.6.4 say", () =>
+            Prop.ForAll(g =>
+                {
+                    int? Opt(int min, int max, double auto) => g.Chance(auto) ? null : g.Int(min, max);
+                    return new InsetCase(g.Bool(), g.Bool(), g.Int(40, 300), g.Int(0, 12), g.Int(0, 6), Opt(-20, 120, 0.3), Opt(-20, 120, 0.3),
+                        Opt(0, 260, 0.4), Opt(0, 150, 0.7), Opt(0, 150, 0.7), Opt(-10, 20, 0.4), Opt(-10, 20, 0.4));
+                },
+                c =>
+                {
+                    if (c.Start is null && c.End is null) return; // the static position has its own property
+                    static Length L(int? v) => v is { } x ? Length.Px(x) : Length.Auto;
+                    var box = new Style { Position = Position.Absolute };
+                    var container = new Style { Display = c.Grid ? Display.Grid : Display.Flex, Width = c.Size, Height = c.Size };
+                    container.PaddingLeft = container.PaddingTop = container.PaddingRight = container.PaddingBottom = c.Padding;
+                    container.BorderLeft = container.BorderTop = container.BorderRight = container.BorderBottom = c.Border;
+                    if (c.Vertical)
+                    {
+                        box.Width = 10; box.InsetLeft = 0;
+                        box.InsetTop = L(c.Start); box.InsetBottom = L(c.End); box.Height = L(c.Box);
+                        box.MinHeight = c.Min is { } mn ? Length.Px(mn) : Length.Auto; box.MaxHeight = c.Max is { } mx ? Length.Px(mx) : Length.Auto;
+                        box.MarginTop = L(c.MarginStart); box.MarginBottom = L(c.MarginEnd);
+                    }
+                    else
+                    {
+                        box.Height = 10; box.InsetTop = 0;
+                        box.InsetLeft = L(c.Start); box.InsetRight = L(c.End); box.Width = L(c.Box);
+                        box.MinWidth = c.Min is { } mn ? Length.Px(mn) : Length.Auto; box.MaxWidth = c.Max is { } mx ? Length.Px(mx) : Length.Auto;
+                        box.MarginLeft = L(c.MarginStart); box.MarginRight = L(c.MarginEnd);
+                    }
+                    // The model: the containing block is the padding box. An auto size between two insets fills them (auto margins
+                    // count as 0, and it never goes below 0); otherwise an auto size shrinks to the empty content, 0. min/max
+                    // clamp it, min winning. Auto margins share what is left only when the size is not auto (or min/max moved it):
+                    // equally, except that horizontally a negative leftover leaves the start margin at 0.
+                    float cb = c.Size - 2 * c.Border, ms = c.MarginStart ?? 0, me = c.MarginEnd ?? 0;
+                    bool set = c.Box is not null;
+                    float size = c.Box ?? (c.Start is { } s0 && c.End is { } e0 ? MathF.Max(0, cb - s0 - e0 - ms - me) : 0);
+                    float clamped = MathF.Max(c.Min ?? 0, MathF.Min(size, c.Max ?? float.PositiveInfinity));
+                    set |= clamped != size;
+                    size = clamped;
+                    if (set && c.Start is { } s1 && c.End is { } e1)
+                    {
+                        float free = cb - s1 - e1 - size - ms - me;
+                        if (c.MarginStart is null && c.MarginEnd is null) ms = c.Vertical ? free / 2 : MathF.Max(0, free / 2);
+                        else if (c.MarginStart is null) ms = free;
+                    }
+                    float at = c.Start is { } s2 ? c.Border + s2 + ms : c.Border + cb - c.End!.Value - size - me;
+                    var laid = Lay(container, [box]);
+                    var b = laid.Engine.LayoutBounds(laid.Kids[0]);
+                    Assert.Near(at, c.Vertical ? b.Top : b.Left, 0.05f, $"position, box {b}");
+                    Assert.Near(size, c.Vertical ? b.Height : b.Width, 0.05f, $"size, box {b}");
+                }));
+        tests.Test("absolute: a box without insets in a flex container sits where it would as the container's only flex item", () =>
+            Prop.ForAll(g =>
+                {
+                    int w = g.Int(20, 300), h = g.Int(20, 300), pad = g.Int(0, 10), border = g.Int(0, 5);
+                    int ml = g.Int(0, 8), mt = g.Int(0, 8), mr = g.Int(0, 8), mb = g.Int(0, 8);
+                    int innerW = w - 2 * (pad + border), innerH = h - 2 * (pad + border);
+                    AlignItems? Align() => g.Chance(0.25) ? null : g.Pick(AlignItems.Start, AlignItems.End, AlignItems.Center, AlignItems.Stretch, AlignItems.FlexStart, AlignItems.FlexEnd);
+                    return new StaticCase(g.Pick(FlexDirection.Row, FlexDirection.Column, FlexDirection.RowReverse, FlexDirection.ColumnReverse),
+                        g.Pick(FlexWrap.NoWrap, FlexWrap.Wrap, FlexWrap.WrapReverse),
+                        g.Chance(0.2) ? null : g.Pick(JustifyContent.Start, JustifyContent.End, JustifyContent.Center, JustifyContent.FlexStart, JustifyContent.FlexEnd,
+                            JustifyContent.SpaceBetween, JustifyContent.SpaceAround, JustifyContent.SpaceEvenly),
+                        Align(), g.Chance(0.5) ? null : Align(), w, h, pad, border,
+                        g.Int(0, Math.Max(0, innerW - ml - mr)), g.Int(0, Math.Max(0, innerH - mt - mb)), ml, mt, mr, mb);
+                },
+                c =>
+                {
+                    // In-flow items aligned stretch under wrap-reverse still sit at the physical start: a separate bug.
+                    if (c.Wrap == FlexWrap.WrapReverse && (c.Self ?? c.Items ?? AlignItems.Stretch) == AlignItems.Stretch) return;
+                    // An overflowing in-flow item falls back to safe centering (the start) under space-around and space-evenly;
+                    // the static position centers anyway (Chromium agrees with both; hand.json pins the absolute case).
+                    bool row = c.Direction is FlexDirection.Row or FlexDirection.RowReverse;
+                    float inset = 2 * (c.Padding + c.Border);
+                    float mainFree = row ? c.Width - inset - c.BoxW - c.Ml - c.Mr : c.Height - inset - c.BoxH - c.Mt - c.Mb;
+                    if (mainFree < 0 && c.Justify is JustifyContent.SpaceAround or JustifyContent.SpaceEvenly) return;
+                    Style Container() => new()
+                    {
+                        Display = Display.Flex, FlexDirection = c.Direction, FlexWrap = c.Wrap, JustifyContent = c.Justify, AlignItems = c.Items,
+                        AlignContent = JustifyContent.Stretch, Width = c.Width, Height = c.Height,
+                        PaddingLeft = c.Padding, PaddingTop = c.Padding, PaddingRight = c.Padding, PaddingBottom = c.Padding,
+                        BorderLeft = c.Border, BorderTop = c.Border, BorderRight = c.Border, BorderBottom = c.Border,
+                    };
+                    Style Box(bool absolute) => new()
+                    {
+                        Position = absolute ? Position.Absolute : Position.Relative, Width = c.BoxW, Height = c.BoxH, FlexShrink = 0, AlignSelf = c.Self,
+                        MarginLeft = c.Ml, MarginTop = c.Mt, MarginRight = c.Mr, MarginBottom = c.Mb,
+                    };
+                    var abs = Lay(Container(), [Box(true)]);
+                    var flow = Lay(Container(), [Box(false)]);
+                    var a = abs.Engine.LayoutBounds(abs.Kids[0]);
+                    var f = flow.Engine.LayoutBounds(flow.Kids[0]);
+                    Assert.Near(f.Left, a.Left, 0.05f, $"left: in flow {f}, absolute {a}");
+                    Assert.Near(f.Top, a.Top, 0.05f, $"top: in flow {f}, absolute {a}");
+                    Assert.Near(f.Width, a.Width, 0.05f, "width");
+                    Assert.Near(f.Height, a.Height, 0.05f, "height");
                 }));
     });
 }

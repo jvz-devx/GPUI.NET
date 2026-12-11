@@ -1,6 +1,7 @@
 // CSS grid subset for Display.Grid (GPUI uses Taffy's grid; behavior mirrored for the templates GPUI can express:
 // repeat(n, minmax(zero|min-content|max-content, 1fr)) columns/rows, line/span placement, row-major sparse auto placement,
-// implicit auto rows/columns sized to content, gaps, stretch/start/center/end item alignment).
+// implicit auto rows/columns sized to content, gaps, stretch/start/center/end item alignment). Absolutely positioned children
+// of flex and grid containers are placed here too (PlaceAbsolutes).
 // Known limits: items spanning several tracks do not grow tracks; justify-self is not
 // modeled (items stretch horizontally unless they have a width); dense packing is not supported.
 namespace Gpx;
@@ -286,7 +287,7 @@ internal sealed partial class LayoutEngine
             };
             it.Node.Rel = new Bounds(cx + ml, y, size.Width, size.Height);
         }
-        PlaceAbsolutes(g.Absolutes, g.AbsCount, s, rem, width, height, pl, pt, bl, bt);
+        PlaceAbsolutes(g.Absolutes, g.AbsCount, s, rem, width, height, pl, pt, bl, bt, pbw, pbh);
         return new Size(width, height);
     }
 
@@ -357,29 +358,119 @@ internal sealed partial class LayoutEngine
         }
     }
 
-    /// <summary>Absolutely positioned children: containing block is the padding box (shared by flex and grid).</summary>
-    void PlaceAbsolutes(Node[] absolutes, int count, Style s, float rem, float width, float height, float pl, float pt, float bl, float bt)
+    /// <summary>
+    /// Absolutely positioned children (CSS Position 3 §4, shared by flex and grid). The containing block is the padding box.
+    /// Sizes from the style, the aspect ratio or both insets are clamped by min/max; a box with both insets and a size on an
+    /// axis gives the leftover to its auto margins (equal halves, but in the horizontal axis never a negative left margin), and
+    /// otherwise auto margins are 0. An axis without insets uses the static position: in a flex container where the box would sit
+    /// as the only item (justify-content, then align-self or align-items, CSS Flexbox §4.1); in a grid at the start of the padding
+    /// box, aligned by align-self or align-items vertically. pbw/pbh: the container's padding + border per axis.
+    /// </summary>
+    void PlaceAbsolutes(Node[] absolutes, int count, Style s, float rem, float width, float height, float pl, float pt, float bl, float bt, float pbw, float pbh)
     {
         if (count == 0) return;
         float cbw = width - bl - s.BorderRight.ResolveAbsolute(rem), cbh = height - bt - s.BorderBottom.ResolveAbsolute(rem);
-        float originX = pl + bl, originY = pt + bt;
         for (int index = 0; index < count; index++)
         {
             var c = absolutes[index];
             var cs = c.Style; float crem = c.Rem;
             float? l = cs.InsetLeft.Resolve(crem, cbw), r = cs.InsetRight.Resolve(crem, cbw);
             float? t = cs.InsetTop.Resolve(crem, cbh), b = cs.InsetBottom.Resolve(crem, cbh);
+            // Margins: auto is null here; percentages resolve against the containing block's width.
             float ml = cs.MarginLeft.Resolve(crem, cbw) ?? 0, mr = cs.MarginRight.Resolve(crem, cbw) ?? 0;
             float mt = cs.MarginTop.Resolve(crem, cbw) ?? 0, mb = cs.MarginBottom.Resolve(crem, cbw) ?? 0;
             float? w = cs.Width.Resolve(crem, cbw), h = cs.Height.Resolve(crem, cbh);
+            float ar = cs.AspectRatio is { } a && a > 0 ? a : 0;
+            if (ar > 0 && w is null && h is { } h0) w = h0 * ar;
+            else if (ar > 0 && h is null && w is { } w0) h = w0 / ar;
+            // Auto margins share the leftover only on an axis whose size is not auto: set, from the aspect ratio, or moved by min/max.
+            bool wSet = w is not null, hSet = h is not null;
             if (w is null && l is { } l0 && r is { } r0) w = MathF.Max(0, cbw - l0 - r0 - ml - mr);
             if (h is null && t is { } t0 && b is { } b0) h = MathF.Max(0, cbh - t0 - b0 - mt - mb);
-            var aW = w is { } ww ? AvailableSpace.Definite(ww) : AvailableSpace.Definite(MathF.Max(0, cbw - (l ?? 0) - (r ?? 0) - ml - mr));
-            var aH = h is { } hh ? AvailableSpace.Definite(hh) : AvailableSpace.Definite(MathF.Max(0, cbh - (t ?? 0) - (b ?? 0) - mt - mb));
+            if (ar > 0 && h is null && w is { } w1) { h = w1 / ar; hSet = true; }
+            else if (ar > 0 && w is null && h is { } h1) { w = h1 * ar; wSet = true; }
+            if (w is { } wc)
+            {
+                w = Clamp(wc, cs.MinWidth.Resolve(crem, cbw) ?? 0, cs.MaxWidth.Resolve(crem, cbw) ?? float.PositiveInfinity);
+                wSet |= w != wc;
+            }
+            if (h is { } hc)
+            {
+                h = Clamp(hc, cs.MinHeight.Resolve(crem, cbh) ?? 0, cs.MaxHeight.Resolve(crem, cbh) ?? float.PositiveInfinity);
+                hSet |= h != hc;
+            }
+            var aW = AvailableSpace.Definite(w ?? MathF.Max(0, cbw - (l ?? 0) - (r ?? 0) - ml - mr));
+            var aH = AvailableSpace.Definite(h ?? MathF.Max(0, cbh - (t ?? 0) - (b ?? 0) - mt - mb));
             var size = Compute(c, w, h, aW, aH, cbw, cbh, true);
-            float x = l is { } lx ? bl + lx + ml : r is { } rx ? bl + cbw - rx - size.Width - mr : originX + ml;
-            float y = t is { } ty ? bt + ty + mt : b is { } by ? bt + cbh - by - size.Height - mb : originY + mt;
+            if (wSet && l is { } lx && r is { } rx)
+            {
+                float free = cbw - lx - rx - size.Width - ml - mr;
+                if (cs.MarginLeft.IsAuto && cs.MarginRight.IsAuto) ml = MathF.Max(0, free / 2);
+                else if (cs.MarginLeft.IsAuto) ml = free;
+            }
+            if (hSet && t is { } ty && b is { } by)
+            {
+                float free = cbh - ty - by - size.Height - mt - mb;
+                if (cs.MarginTop.IsAuto && cs.MarginBottom.IsAuto) mt = free / 2;
+                else if (cs.MarginTop.IsAuto) mt = free;
+            }
+            float x = l is { } lx2 ? bl + lx2 + ml : r is { } rx2 ? bl + cbw - rx2 - size.Width - mr : float.NaN;
+            float y = t is { } ty2 ? bt + ty2 + mt : b is { } by2 ? bt + cbh - by2 - size.Height - mb : float.NaN;
+            if (float.IsNaN(x) || float.IsNaN(y))
+            {
+                var (sx, sy) = s.Display == Display.Grid
+                    ? GridStaticPosition(s, cs, size, cbh, bl, bt, ml, mt, mb)
+                    : FlexStaticPosition(s, cs, size, width - pbw, height - pbh, pl + bl, pt + bt, ml, mr, mt, mb);
+                if (float.IsNaN(x)) x = sx;
+                if (float.IsNaN(y)) y = sy;
+            }
             c.Rel = new Bounds(x, y, size.Width, size.Height);
         }
+    }
+
+    /// <summary>Where an absolutely positioned box without insets sits in a flex container: as its only flex item, by margin box,
+    /// in the content box (CSS Flexbox §4.1). space-between packs like flex-start, space-around and space-evenly center, and
+    /// stretch and baseline align like flex-start.</summary>
+    static (float X, float Y) FlexStaticPosition(Style s, Style cs, Size size, float contentW, float contentH, float originX, float originY,
+        float ml, float mr, float mt, float mb)
+    {
+        bool block = s.Display == Display.Block;
+        var dir = block ? FlexDirection.Column : s.FlexDirection;
+        bool row = dir is FlexDirection.Row or FlexDirection.RowReverse;
+        bool reverse = dir is FlexDirection.RowReverse or FlexDirection.ColumnReverse;
+        bool wrapReverse = !block && s.FlexWrap == FlexWrap.WrapReverse;
+        // Fractions of the free space before the margin box, along the main axis flex-relative, along the cross axis physical.
+        float main = (block ? JustifyContent.FlexStart : s.JustifyContent ?? JustifyContent.FlexStart) switch
+        {
+            JustifyContent.FlexEnd => 1,
+            JustifyContent.Center or JustifyContent.SpaceAround or JustifyContent.SpaceEvenly => 0.5f,
+            JustifyContent.Start => reverse ? 1 : 0,
+            JustifyContent.End => reverse ? 0 : 1,
+            _ => 0,
+        };
+        if (reverse) main = 1 - main;
+        float cross = (block ? AlignItems.Start : cs.AlignSelf ?? s.AlignItems ?? AlignItems.Stretch) switch
+        {
+            AlignItems.Start => 0,
+            AlignItems.End => 1,
+            AlignItems.Center => 0.5f,
+            AlignItems.FlexEnd => wrapReverse ? 0 : 1,
+            _ => wrapReverse ? 1 : 0, // flex-start, stretch, baseline
+        };
+        float fx = row ? main : cross, fy = row ? cross : main;
+        return (originX + (contentW - size.Width - ml - mr) * fx + ml, originY + (contentH - size.Height - mt - mb) * fy + mt);
+    }
+
+    /// <summary>Where an absolutely positioned box without insets sits in a grid: in a grid area that is the padding box, at its
+    /// left (justify-self is not modeled) and aligned by align-self or align-items vertically.</summary>
+    static (float X, float Y) GridStaticPosition(Style s, Style cs, Size size, float cbh, float bl, float bt, float ml, float mt, float mb)
+    {
+        float fy = (cs.AlignSelf ?? s.AlignItems ?? AlignItems.Stretch) switch
+        {
+            AlignItems.End or AlignItems.FlexEnd => 1,
+            AlignItems.Center => 0.5f,
+            _ => 0,
+        };
+        return (bl + ml, bt + (cbh - size.Height - mt - mb) * fy + mt);
     }
 }

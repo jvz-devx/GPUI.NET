@@ -946,7 +946,7 @@ internal sealed partial class LayoutEngine
         }
 
         // Absolutely positioned children: containing block is the padding box.
-        PlaceAbsolutes(scratch.Absolutes, scratch.AbsCount, s, rem, width, height, pl, pt, bl, bt);
+        PlaceAbsolutes(scratch.Absolutes, scratch.AbsCount, s, rem, width, height, pl, pt, bl, bt, pbw, pbh);
         return new Size(width, height);
     }
 
