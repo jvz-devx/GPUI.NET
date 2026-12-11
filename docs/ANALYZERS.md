@@ -725,7 +725,21 @@ never reassigns. The rule reports:
   bodies included), or `Render`, `RequestLayout`, `Prepaint` or `Paint`.
 
 Test bodies that pump the dispatcher (`RunUntilParked`) between the `Spawn` and the read of `.Result` stay clean, and so do waits
-under an `IsCompleted` or `Status` check. Not covered: waits inside helper methods, and tasks kept in fields.
+under an `IsCompleted` or `Status` check, or under a comparison with the winner of `await Task.WhenAny(...)` (`if (winner == t)`).
+A local that the function awaits on every path from its declaration to the wait has finished, so the wait is not reported:
+`await t;`, `await t.ConfigureAwait(...)`, `await t.WaitAsync(...)` and `await Task.WhenAll(..., t, ...)` all count. The
+control-flow graph decides, so an await in one branch, in a loop body that may run no times, or of another task does not count, and
+`await Task.WhenAny(t, other)` alone does not either. Exception paths count as paths: after `try { ...; await t; } catch { }`, the
+wait is reported, even when the `try` holds only the await.
+
+```csharp
+var t1 = a.Spawn(async b => await LoadAsync(b));
+var t2 = a.Spawn(async b => await LoadAsync(b));
+await Task.WhenAll(t1, t2);
+Use(t1.Result, t2.Result);   // fine: both finished
+```
+
+Not covered: waits inside helper methods, and tasks kept in fields.
 
 Suppress only where another thread is known to pump the dispatcher during the wait.
 

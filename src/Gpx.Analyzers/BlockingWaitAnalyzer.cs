@@ -17,7 +17,8 @@ namespace Gpx.Analyzers;
 /// <item>any Spawn or Timer task inside a known main-thread callback: a lambda passed to a Gpx callback parameter (Spawn bodies
 /// included), or a Render, RequestLayout, Prepaint or Paint implementation.</item>
 /// </list>
-/// Waits under an <c>IsCompleted</c> or <c>Status</c> check are left alone, and so is a test body that pumps the dispatcher
+/// Waits under an <c>IsCompleted</c> or <c>Status</c> check (or a <c>Task.WhenAny</c> winner comparison) are left alone, so is a wait on a
+/// local the function awaited on every path from its declaration (control-flow graph), and so is a test body that pumps the dispatcher
 /// (<c>RunUntilParked</c>) between the Spawn and the wait.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class BlockingWaitAnalyzer : DiagnosticAnalyzer
@@ -39,7 +40,6 @@ public sealed class BlockingWaitAnalyzer : DiagnosticAnalyzer
                 if (waits.Count == 0) return;
                 var function = ThreadSymbols.EnclosingFunction(operation.Operation);
                 if (function is IAnonymousFunctionOperation lambda && symbols.IsOffThreadFunction(lambda)) return;
-                if (UnderCompletionCheck(operation.Operation, function, symbols)) return;
                 bool mainThread = function switch
                 {
                     IAnonymousFunctionOperation f => symbols.IsMainThreadCallback(f),
@@ -50,6 +50,8 @@ public sealed class BlockingWaitAnalyzer : DiagnosticAnalyzer
                 {
                     var source = ThreadSymbols.Unwrap(task);
                     bool adjacent = true;
+                    (ILocalSymbol Local, IOperation Declarator)? declared = null;
+                    if (UnderCompletionCheck(operation.Operation, function, (source as ILocalReferenceOperation)?.Local, symbols)) continue;
                     if (source is ILocalReferenceOperation local)
                     {
                         if (AdjacentAssignment(local.Local, operation.Operation) is { } assigned) source = assigned;
@@ -58,11 +60,14 @@ public sealed class BlockingWaitAnalyzer : DiagnosticAnalyzer
                         {
                             source = initializer;
                             adjacent = NothingBetween(declarator, operation.Operation);
+                            declared = (local.Local, declarator);
                         }
                     }
                     if (source is not IInvocationOperation call) continue;
                     string? kind = symbols.IsSpawn(call.TargetMethod) ? "Spawn" : symbols.IsTimer(call.TargetMethod) ? "BackgroundExecutor.Timer" : null;
                     if (kind is null || !(mainThread || adjacent && kind == "Spawn")) continue;
+                    // A task the function awaited on every path from its declaration to the wait has finished: the wait returns at once.
+                    if (declared is var (held, from) && !adjacent && AwaitedOnEveryPath(operation, held, from, symbols)) continue;
                     operation.ReportDiagnostic(Diagnostic.Create(GpxRules.BlockingWait, OffThreadAnalyzer.Location(operation.Operation), form, kind));
                     return;
                 }
@@ -145,8 +150,62 @@ public sealed class BlockingWaitAnalyzer : DiagnosticAnalyzer
         return true;
     }
 
-    /// <summary>True under a condition (if, ?:, &amp;&amp;) that reads IsCompleted, IsCompletedSuccessfully, IsFaulted, IsCanceled or Status.</summary>
-    static bool UnderCompletionCheck(IOperation operation, IOperation? function, ThreadSymbols symbols)
+    /// <summary>True when every path through the function from <paramref name="declarator"/> (where <paramref name="local"/> gets its task)
+    /// to the wait passes an await that completes the task: <c>await t</c> (also through <c>ConfigureAwait</c> or <c>WaitAsync</c>, which
+    /// return normally only once <c>t</c> finished) or <c>await Task.WhenAll(..., t, ...)</c>. Decided on the control-flow graph, so an
+    /// await in one branch, or in a loop body that may run no times, does not count. Exception paths count as paths: an exception thrown
+    /// inside a <c>try</c> reaches its handlers, and from there the wait, whether or not the try's await had run.</summary>
+    static bool AwaitedOnEveryPath(OperationAnalysisContext context, ILocalSymbol local, IOperation declarator, ThreadSymbols symbols)
+    {
+        if (UseAfter.Graph(context.GetControlFlowGraph(), context.Operation, context.CancellationToken) is not { } graph ||
+            !UseAfter.InGraph(graph, declarator) || !UseAfter.InGraph(graph, context.Operation))
+            return false;
+        return !UseAfter.ReachedAfter(graph, new[] { declarator }, o => Completes(o, local, symbols)).Contains(context.Operation);
+    }
+
+    /// <summary>True for an await that, when it returns normally, leaves <paramref name="local"/>'s task finished.</summary>
+    static bool Completes(IOperation operation, ILocalSymbol local, ThreadSymbols symbols)
+    {
+        if (operation is not IAwaitOperation await) return false;
+        var awaited = ThreadSymbols.Unwrap(await.Operation);
+        while (awaited is IInvocationOperation { TargetMethod.Name: "ConfigureAwait" or "WaitAsync", Instance: { } instance } wrapper && symbols.IsTask(wrapper.TargetMethod.ContainingType))
+            awaited = ThreadSymbols.Unwrap(instance);
+        if (IsLocal(awaited, local)) return true;
+        return awaited is IInvocationOperation { TargetMethod: { Name: "WhenAll", IsStatic: true } whenAll } all && IsTaskType(whenAll.ContainingType, symbols) &&
+               all.Arguments.Any(argument => Names(argument.Value, local));
+    }
+
+    /// <summary>True when <paramref name="value"/> is <paramref name="local"/> or an array, collection or params list that holds it.</summary>
+    static bool Names(IOperation value, ILocalSymbol local)
+    {
+        value = ThreadSymbols.Unwrap(value);
+        return value switch
+        {
+            ILocalReferenceOperation => IsLocal(value, local),
+            IArrayCreationOperation { Initializer: { } initializer } => initializer.ElementValues.Any(e => Names(e, local)),
+            IArrayInitializerOperation initializer => initializer.ElementValues.Any(e => Names(e, local)),
+            ICollectionExpressionOperation collection => collection.Elements.Any(e => Names(e, local)),
+            _ => false,
+        };
+    }
+
+    static bool IsLocal(IOperation operation, ILocalSymbol local) =>
+        ThreadSymbols.Unwrap(operation) is ILocalReferenceOperation reference && SymbolEqualityComparer.Default.Equals(reference.Local, local);
+
+    /// <summary>True for <c>await Task.WhenAny(...)</c>, directly or through a local declared with it and never reassigned.</summary>
+    static bool IsWhenAnyResult(IOperation operation, IOperation function, ThreadSymbols symbols)
+    {
+        var value = ThreadSymbols.Unwrap(operation);
+        if (value is ILocalReferenceOperation local && ThreadSymbols.SingleInitializer(function, local.Local) is var (initializer, _)) value = initializer;
+        if (value is not IAwaitOperation await) return false;
+        var awaited = ThreadSymbols.Unwrap(await.Operation);
+        if (awaited is IInvocationOperation { TargetMethod.Name: "ConfigureAwait", Instance: { } instance }) awaited = ThreadSymbols.Unwrap(instance);
+        return awaited is IInvocationOperation { TargetMethod: { Name: "WhenAny", IsStatic: true } whenAny } && IsTaskType(whenAny.ContainingType, symbols);
+    }
+
+    /// <summary>True under a condition (if, ?:, &amp;&amp;) that reads IsCompleted, IsCompletedSuccessfully, IsFaulted, IsCanceled or Status,
+    /// or that compares the waited local with the task an <c>await Task.WhenAny(...)</c> returned (<c>if (winner == t)</c>).</summary>
+    static bool UnderCompletionCheck(IOperation operation, IOperation? function, ILocalSymbol? waited, ThreadSymbols symbols)
     {
         for (var current = operation.Parent; current is not null && current != function; current = current.Parent)
         {
@@ -158,6 +217,10 @@ public sealed class BlockingWaitAnalyzer : DiagnosticAnalyzer
             };
             if (condition is not null && condition.DescendantsAndSelf().OfType<IPropertyReferenceOperation>()
                     .Any(p => p.Property.Name is "IsCompleted" or "IsCompletedSuccessfully" or "IsFaulted" or "IsCanceled" or "Status" && symbols.IsTask(p.Property.ContainingType)))
+                return true;
+            if (condition is not null && waited is not null && function is not null && condition.DescendantsAndSelf().OfType<IBinaryOperation>()
+                    .Any(b => b.OperatorKind == BinaryOperatorKind.Equals && (IsLocal(b.LeftOperand, waited) && IsWhenAnyResult(b.RightOperand, function, symbols) ||
+                                                                              IsLocal(b.RightOperand, waited) && IsWhenAnyResult(b.LeftOperand, function, symbols))))
                 return true;
         }
         return false;

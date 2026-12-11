@@ -264,16 +264,26 @@ internal static class UseAfter
     /// <c>catch</c> and <c>finally</c> handlers. Within one operation, an operation that starts after a start ends, or that
     /// contains it (an argument completes before its call), counts as after it, so <c>Use(await x)</c> has the call after the
     /// await. Starts outside <paramref name="graph"/> (inside nested lambdas) are ignored.</summary>
-    public static Reach ReachedAfter(ControlFlowGraph graph, IEnumerable<IOperation> starts, ISymbol? symbol = null) => new(graph, starts, symbol);
+    public static Reach ReachedAfter(ControlFlowGraph graph, IEnumerable<IOperation> starts, ISymbol? symbol = null) =>
+        new(graph, starts, symbol is null ? null : o => Reach.IsReachWrite(o, symbol));
 
-    /// <summary>The result of <see cref="ReachedAfter"/>.</summary>
+    /// <summary><see cref="ReachedAfter(ControlFlowGraph, IEnumerable{IOperation}, ISymbol?)"/> with any barrier: a path stops at the
+    /// first operation of the graph that contains an operation <paramref name="stops"/> accepts (that operation is still reached).
+    /// Operations of nested lambdas are not part of the graph, so they never stop a path.</summary>
+    public static Reach ReachedAfter(ControlFlowGraph graph, IEnumerable<IOperation> starts, Func<IOperation, bool> stops) => new(graph, starts, stops);
+
+    /// <summary>True when <paramref name="operation"/> sits in <paramref name="graph"/> itself (not in a nested lambda), so reach
+    /// queries about it mean something.</summary>
+    public static bool InGraph(ControlFlowGraph graph, IOperation operation) => Locate(graph, operation.Syntax.Span) is not null;
+
+    /// <summary>The result of <see cref="ReachedAfter(ControlFlowGraph, IEnumerable{IOperation}, ISymbol?)"/>.</summary>
     public sealed class Reach
     {
         readonly ControlFlowGraph _graph;
         readonly HashSet<(int Block, int Index)> _reached = new();
         readonly List<(int Block, int Index, TextSpan Span)> _starts = new();
 
-        internal Reach(ControlFlowGraph graph, IEnumerable<IOperation> starts, ISymbol? symbol)
+        internal Reach(ControlFlowGraph graph, IEnumerable<IOperation> starts, Func<IOperation, bool>? stops)
         {
             _graph = graph;
             var entered = new HashSet<int>();
@@ -301,7 +311,7 @@ internal static class UseAfter
                     if (index >= from)
                     {
                         _reached.Add((ordinal, index));
-                        if (symbol is not null && operation.DescendantsAndSelf().Any(o => IsReachWrite(o, symbol))) { written = true; break; }
+                        if (stops is not null && operation.DescendantsAndSelf().Any(stops)) { written = true; break; }
                     }
                     index++;
                 }
@@ -350,7 +360,7 @@ internal static class UseAfter
 
         /// <summary>A write for the reach: what <see cref="IsWrite"/> counts, plus a declarator and a recursive pattern that declares
         /// the local (<c>x is { } e</c>), which give it a new value each time they run.</summary>
-        static bool IsReachWrite(IOperation operation, ISymbol symbol) => IsWrite(operation, symbol) || operation switch
+        internal static bool IsReachWrite(IOperation operation, ISymbol symbol) => IsWrite(operation, symbol) || operation switch
         {
             IVariableDeclaratorOperation declarator => SymbolEqualityComparer.Default.Equals(declarator.Symbol, symbol),
             IRecursivePatternOperation { DeclaredSymbol: { } declared } => SymbolEqualityComparer.Default.Equals(declared, symbol),

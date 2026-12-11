@@ -124,6 +124,102 @@ public static class Gpx3003Tests
             }
             """));
 
+        // R13 review 5, major 1: an Error fired on ordinary C# that reads a task's result after awaiting it.
+        t.Test("a task awaited on every path before the wait has finished: await, WhenAll, ConfigureAwait, WaitAsync, both branches, do-while and a WhenAny winner check stay clean", () => Verify.Diagnostics(Store + """
+            static class Probe
+            {
+                static bool Flag() => true;
+
+                public static Task Run(App app) => app.Spawn(async a =>
+                {
+                    var t = a.Spawn(async b => { await Task.Yield(); return 1; });
+                    await t;
+                    Console.WriteLine(t.Result);
+
+                    var t1 = a.Spawn(async b => { await Task.Yield(); return 1; });
+                    var t2 = a.Spawn(async b => { await Task.Yield(); return 2; });
+                    await Task.WhenAll(t1, t2);
+                    Console.WriteLine(t1.Result + t2.Result);
+
+                    var listed = a.Spawn(async b => { await Task.Yield(); return 3; });
+                    await Task.WhenAll(new[] { listed, t1 });
+                    int value = listed.Result;
+
+                    var tick = a.BackgroundExecutor.Timer(TimeSpan.FromSeconds(1));
+                    await tick.ConfigureAwait(true);
+                    tick.GetAwaiter().GetResult();
+
+                    var bounded = a.Spawn(async b => { await Task.Yield(); return 4; });
+                    await bounded.WaitAsync(TimeSpan.FromSeconds(5));
+                    value = bounded.Result;
+
+                    var branched = a.Spawn(async b => { await Task.Yield(); return 5; });
+                    if (Flag()) await branched; else await Task.WhenAll(branched);
+                    value = branched.Result;
+
+                    var once = a.Spawn(async b => { await Task.Yield(); return 6; });
+                    do { await once; } while (Flag());
+                    value = once.Result;
+
+                    var left = a.Spawn(async b => { await Task.Yield(); return 7; });
+                    var right = a.Spawn(async b => { await Task.Yield(); return 8; });
+                    var winner = await Task.WhenAny(left, right);
+                    if (winner == left) value = left.Result;
+                    if (right == await Task.WhenAny(right)) value = right.Result;
+                });
+
+                public static Div Build() => Ui.Div().Id("x").OnClick((e, w, app) => app.Spawn(async a =>
+                {
+                    var t = a.BackgroundExecutor.Timer(TimeSpan.FromSeconds(1));
+                    await t;
+                    t.GetAwaiter().GetResult();
+                }));
+            }
+            """));
+
+        t.Test("a path that skips the await still reports: one branch, a loop that may not run, WhenAny with no check, another task awaited, an exception path out of try, a reassigned local", () => Verify.Diagnostics(Store + """
+            static class Probe
+            {
+                static bool Flag() => true;
+                static void Log() { }
+
+                public static Task Run(App app) => app.Spawn(async a =>
+                {
+                    var t = a.Spawn(async b => { await Task.Yield(); return 1; });
+                    if (Flag()) await t;
+                    int value = t.{|GPX3003:Result|};
+
+                    var looped = a.Spawn(async b => { await Task.Yield(); return 2; });
+                    for (int i = 0; i < 3; i++) await looped;
+                    value = looped.{|GPX3003:Result|};
+
+                    var raced = a.Spawn(async b => { await Task.Yield(); return 3; });
+                    var other = a.Spawn(async b => { await Task.Yield(); return 4; });
+                    var winner = await Task.WhenAny(raced, other);
+                    value = raced.{|GPX3003:Result|};
+                    if (winner == other) value = raced.{|GPX3003:Result|};
+
+                    var unrelated = a.Spawn(async b => { await Task.Yield(); return 5; });
+                    await other;
+                    value = unrelated.{|GPX3003:Result|};
+
+                    // Log() can throw before the await, and the handler then reaches the wait with the task still running. The rule
+                    // follows exception paths, so it also reports when the try holds only the await.
+                    var guarded = a.Spawn(async b => { await Task.Yield(); return 6; });
+                    try { Log(); await guarded; } catch (InvalidOperationException) { }
+                    value = guarded.{|GPX3003:Result|};
+                    var alone = a.Spawn(async b => { await Task.Yield(); return 7; });
+                    try { await alone; } catch (InvalidOperationException) { }
+                    value = alone.{|GPX3003:Result|};
+
+                    var reused = a.Spawn(async b => { await Task.Yield(); return 8; });
+                    await reused;
+                    reused = a.Spawn(async b => { await Task.Yield(); return 9; });
+                    value = reused.{|GPX3003:Result|};
+                });
+            }
+            """));
+
         t.Test("adversarial rewrites keep every report", () => ThreadVariants.Check(Store + """
             static class Probe
             {

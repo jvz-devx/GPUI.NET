@@ -479,3 +479,5 @@ timing matrix: frame-phase calls and a cached view's global read in every frame 
 analyzer cost: one edited file, compiler against GPX analyzers (only with GPX_ANALYZER_COST)
 GPX3001/a method group used from two files is reported once, in its own file, the same way whatever the analysis order
 GPX1004/a captured primary-constructor context is reported the same after a partial analysis of one method
+GPX3003/a task awaited on every path before the wait has finished: await, WhenAll, ConfigureAwait, WaitAsync, both branches, do-while and a WhenAny winner check stay clean
+GPX3003/a path that skips the await still reports: one branch, a loop that may not run, WhenAny with no check, another task awaited, an exception path out of try, a reassigned local
