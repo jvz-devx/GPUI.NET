@@ -1,4 +1,6 @@
 using Gpx.Testing;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Gpx.Analyzers.Tests;
 
@@ -8,6 +10,26 @@ namespace Gpx.Analyzers.Tests;
 public static class Gpx0001AdversarialTests
 {
     static readonly HashSet<string> Rejections = ["GPX0001", "CS0619"];
+
+    /// <summary>Each site is rejected exactly once, with one documented exception: the method group transformation turns a lambda that
+    /// drops a task, <c>(e, w, app) =&gt; SaveAsync()</c>, into <c>void Local(...) =&gt; SaveAsync();</c> passed as a method group. The
+    /// task is then dropped inside a void method, which GPX0001 does not follow (docs/ANALYZERS.md, "What GPX0001 does not see"), so
+    /// that run must report nothing at all.</summary>
+    static void RejectedOrDocumented(AdversarialRun run)
+    {
+        var root = CSharpSyntaxTree.ParseText(run.Source, Compiler.ParseOptions).GetRoot();
+        bool movedIntoVoidMethod = run.Applied.Contains(Transformations.MethodGroup.Name) &&
+            root.DescendantNodes().OfType<LocalFunctionStatementSyntax>().Any(f => f.ExpressionBody?.Expression.ToString() == "SaveAsync()") &&
+            !root.DescendantNodes().OfType<LambdaExpressionSyntax>().Any(l => l.ExpressionBody?.ToString() == "SaveAsync()");
+        if (movedIntoVoidMethod)
+        {
+            if (run.Diagnostics.Length > 0)
+                Assert.Fail($"a task dropped in a void method passed as a method group is a documented blind spot, but got:\n  " +
+                            string.Join("\n  ", run.Diagnostics.Select(Compiler.Describe)) + $"\n{run}");
+            return;
+        }
+        Adversarial.Rejected(run, Rejections);
+    }
 
     /// <summary>Probes whose CS0619 is not an async callback (a wrong-arity Update), so transformations of it prove nothing here.</summary>
     static readonly string[] NotAsync = ["TypedWindowUpdateArguments"];
@@ -24,7 +46,10 @@ public static class Gpx0001AdversarialTests
 
         t.Test("random transformation sequences: each site is rejected exactly once and nothing else is reported", () =>
             Prop.ForAll(g => Adversarial.Generate(g, rejected, Transformations.All),
-                x => Adversarial.Rejected(Adversarial.Run(x.Source, x.Steps, x.Random, Rejections), Rejections), cases: 120));
+                x =>
+                {
+                    RejectedOrDocumented(Adversarial.Run(x.Source, x.Steps, x.Random, Rejections));
+                }, cases: 120));
 
         t.Test("random transformation sequences: synchronous callbacks and blind spots stay clean", () =>
             Prop.ForAll(g => Adversarial.Generate(g, clean, Transformations.All),
@@ -55,7 +80,7 @@ public static class Gpx0001AdversarialTests
                         run = Adversarial.Run(probes[i].Source, [Transformations.Alias, transformation], new Gen(seed), Rejections);
                     if (!run.Applied.Contains(transformation.Name)) continue;
                     applied++;
-                    Adversarial.Rejected(run, Rejections);
+                    RejectedOrDocumented(run);
                 }
                 Assert.True(applied > 0, $"'{transformation.Name}' applied to none of the {probes.Length} probes");
             });

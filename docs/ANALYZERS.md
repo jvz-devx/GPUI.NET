@@ -19,6 +19,7 @@ the analyzer DLLs ship.
 | [GPX0101](#gpx0101) | Error | Invalid constant keystroke text |
 | [GPX0102](#gpx0102) | Error | Invalid constant key context or context predicate |
 | [GPX0103](#gpx0103) | Error | Constant argument that the API always rejects |
+| [GPX0001](#gpx0001) | Error | Async lambda, method group or discarded task passed to a synchronous Gpx callback |
 | [GPX2002](#gpx2002) | Warning | Render notifies the view it is rendering |
 | [GPX2003](#gpx2003) | Error | Observer re-triggers the source it observes |
 | [GPX5001](#gpx5001) | Warning | App-wide registration from an entity outlives the entity |
@@ -73,7 +74,12 @@ async shape. GPX0001 covers the shapes that get past those guards:
 - an explicit cast, as in `OnClick((Action<ClickEvent, Window, App>)(async (e, w, app) => ...))`;
 - explicit type arguments, as in `entity.Update<Task>(cx, async ...)` or `GridActions.Wire<int>(..., async () => ...)`;
 - a generic result inferred as a task, as in `entity.Read(cx, async (s, app) => { ...; return 1; })`;
-- callback parameters that have no guard, such as `new Subscription(async () => ...)`.
+- callback parameters that have no guard, such as `new Subscription(async () => ...)`;
+- a lambda that is not async but returns a task from its expression body, as in `OnClick((e, w, app) => SaveAsync())`. The
+  lambda binds to the `Action` overload, so the task is dropped and its fault is lost. A `ValueTask` there binds to the guard
+  overload and gets CS0619 instead. Calls into Gpx itself, such as `app.Spawn(...)` or `window.Prompt(...)`, are not reported,
+  because Gpx tracks those tasks. An explicit discard (`_ = SaveAsync()`) is not reported either. A method group that returns a
+  task cannot bind to a `void` callback at all; the compiler reports CS0407.
 
 The rule checks arguments for delegate parameters of public methods and constructors in `Gpx`, `Gpx.Components` and `Gpx.Kit`
 whose delegate returns `void` or a type that is not task-like. That includes a type parameter like the `R` of `Update<R>`.
@@ -101,7 +107,9 @@ entity.Update(app, (state, cx) => cx.Spawn(async (weak, later) =>
 ### The code fix
 
 The fix is titled "Run the code after the first await in `receiver.Spawn`". It keeps everything that ran inside the callback
-there, and moves only the code that already ran after the callback returned:
+there, and moves only the code that already ran after the callback returned. For a lambda that drops a task, it awaits the task
+in `Spawn` so its fault is reported: `(e, w, app) => SaveAsync()` becomes
+`(e, w, app) => { var pending = SaveAsync(); app.Spawn(async _ => await pending); }`.
 
 ```csharp
 // Before: GPX0001.
@@ -168,7 +176,10 @@ The rule follows an async function only to the argument it is passed as. It does
 
 - your own wrapper methods: `ClickTarget(async (e, w, app) => ...)`, where `ClickTarget` passes the delegate on to `OnClick`;
 - a delegate stored in a local, field or property first, then passed;
-- CLR events such as `window.AccessibilityTreeChanged += async (w, tree) => ...`.
+- CLR events such as `window.AccessibilityTreeChanged += async (w, tree) => ...`;
+- a task dropped inside a `void` method or local function that is passed as a method group, such as
+  `void Clicked(ClickEvent e, Window w, App app) => SaveAsync();` with `OnClick(Clicked)`;
+- a task dropped in a block body, as in `(e, w, app) => { SaveAsync(); }`.
 
 <a id="gpx0101"></a>
 ## GPX0101: invalid constant keystroke text

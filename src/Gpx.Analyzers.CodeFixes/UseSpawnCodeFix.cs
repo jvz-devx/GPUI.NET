@@ -43,14 +43,17 @@ public sealed class UseSpawnCodeFix : CodeFixProvider
                         _ => Task.FromResult(document.WithSyntaxRoot(root.ReplaceNode(lambda, rewrite.Replacement))), EquivalenceKey), diagnostic);
     }
 
-    /// <summary>GPX0001 points at the lambda's async keyword. CS0619 covers the whole call to the obsolete member (or its name): the
+    /// <summary>GPX0001 points at the lambda's async keyword, or at the expression body whose task it drops. CS0619 covers the whole call to the obsolete member (or its name): the
     /// candidates are the async lambda arguments of that call.</summary>
     static IEnumerable<LambdaExpressionSyntax> Candidates(SyntaxNode root, Diagnostic diagnostic)
     {
         var span = diagnostic.Location.SourceSpan;
         if (diagnostic.Id == GpxRules.AsyncCallback.Id)
         {
-            if (root.FindToken(span.Start).Parent is LambdaExpressionSyntax lambda) yield return lambda;
+            // The async keyword of the lambda, or the call in its body whose task it drops.
+            if (root.FindNode(span, getInnermostNodeForTie: true).AncestorsAndSelf().OfType<LambdaExpressionSyntax>().FirstOrDefault() is { } lambda &&
+                (lambda.AsyncKeyword.Span == span || lambda.ExpressionBody?.Span == span))
+                yield return lambda;
             yield break;
         }
         for (var node = root.FindNode(span, getInnermostNodeForTie: true); node is not null; node = node.Parent)
@@ -77,10 +80,11 @@ public sealed class UseSpawnCodeFix : CodeFixProvider
 
     /// <summary>The body split at its first await: the statements before it, the await, the statement holding it (null for an
     /// expression body) and the statements after it.</summary>
-    sealed class Split(IReadOnlyList<StatementSyntax> prefix, AwaitExpressionSyntax first, StatementSyntax? statement, IReadOnlyList<StatementSyntax> tail)
+    sealed class Split(IReadOnlyList<StatementSyntax> prefix, ExpressionSyntax operand, StatementSyntax? statement, IReadOnlyList<StatementSyntax> tail)
     {
         public IReadOnlyList<StatementSyntax> Prefix { get; } = prefix;
-        public AwaitExpressionSyntax First { get; } = first;
+        /// <summary>The awaited expression, or the whole expression body whose task a non-async lambda drops.</summary>
+        public ExpressionSyntax Operand { get; } = operand;
         public StatementSyntax? Statement { get; } = statement;
         public IReadOnlyList<StatementSyntax> Tail { get; } = tail;
     }
@@ -90,8 +94,12 @@ public sealed class UseSpawnCodeFix : CodeFixProvider
     /// Any other first await (inside a condition, loop, try, larger expression, <c>await using</c> or <c>await foreach</c>) gives null.</summary>
     static Split? FindSplit(LambdaExpressionSyntax lambda)
     {
+        // A non-async lambda that drops a task (GPX0001 on `() => SaveAsync()`): the whole body is the operand.
+        if (!lambda.AsyncKeyword.IsKind(SyntaxKind.AsyncKeyword))
+            return lambda.Body is ExpressionSyntax dropped && !HasAwait(dropped)
+                ? new Split(Array.Empty<StatementSyntax>(), dropped, null, Array.Empty<StatementSyntax>()) : null;
         if (lambda.Body is AwaitExpressionSyntax body)
-            return HasAwait(body.Expression) ? null : new Split(Array.Empty<StatementSyntax>(), body, null, Array.Empty<StatementSyntax>());
+            return HasAwait(body.Expression) ? null : new Split(Array.Empty<StatementSyntax>(), body.Expression, null, Array.Empty<StatementSyntax>());
         if (lambda.Body is not BlockSyntax block || Own(block).Any(n => n is LabeledStatementSyntax or GotoStatementSyntax)) return null;
         var statements = block.Statements;
         for (int i = 0; i < statements.Count; i++)
@@ -109,7 +117,7 @@ public sealed class UseSpawnCodeFix : CodeFixProvider
                 _ => null,
             };
             if (first is null || HasAwait(first.Expression)) return null;
-            return new Split(statements.Take(i).ToArray(), first, statement, statements.Skip(i + 1).ToArray());
+            return new Split(statements.Take(i).ToArray(), first.Expression, statement, statements.Skip(i + 1).ToArray());
         }
         return null;
     }
@@ -167,7 +175,7 @@ public sealed class UseSpawnCodeFix : CodeFixProvider
             : !invoke.ReturnsVoid;
 
         if (FindSplit(lambda) is not { } split) return null;
-        var operand = model.GetTypeInfo(split.First.Expression, cancellation).Type?.OriginalDefinition;
+        var operand = model.GetTypeInfo(split.Operand, cancellation).Type?.OriginalDefinition;
         if (operand is null || !Hoistable.Any(name => SymbolEqualityComparer.Default.Equals(operand, model.Compilation.GetTypeByMetadataName(name))))
             return null;
         // An early 'return;' cannot stay in a callback that now has to return the Spawn task.
@@ -286,8 +294,8 @@ public sealed class UseSpawnCodeFix : CodeFixProvider
         var head = renamed.WithModifiers(modifiers).WithoutLeadingTrivia().WithoutTrailingTrivia();
         string header = head.ToFullString().Substring(0, head.Body.FullSpan.Start - head.FullSpan.Start);
         string spawnCall = (returnsTask ? "return " : "") + receiver + ".Spawn(async " + spawnParameters + " => ";
-        string operandText = parts.First.Expression.WithoutTrivia().ToFullString();
-        var awaitNode = parts.Statement?.ReplaceNode(parts.First.Expression, SyntaxFactory.IdentifierName(pending).WithTriviaFrom(parts.First.Expression));
+        string operandText = parts.Operand.WithoutTrivia().ToFullString();
+        var awaitNode = parts.Statement?.ReplaceNode(parts.Operand, SyntaxFactory.IdentifierName(pending).WithTriviaFrom(parts.Operand));
         bool bareAwait = parts.Statement is null or ExpressionStatementSyntax { Expression: AwaitExpressionSyntax };
         var moved = (awaitNode is null ? Array.Empty<StatementSyntax>() : new[] { awaitNode }).Concat(parts.Tail).ToArray();
 

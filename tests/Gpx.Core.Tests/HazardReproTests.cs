@@ -66,7 +66,9 @@ static class HazardReproTests
             var dropped = new List<Task>();
             Task FailAsync() { var task = Task.FromException(new InvalidOperationException("lost")); dropped.Add(task); return task; }
             Action<ClickEvent, Window, App> bound = (_, _, _) => FailAsync();
+#pragma warning disable GPX0001 // the hazard this test reproduces; Gpx.Analyzers.Tests "GPX0001/discarded task" covers the diagnostic
             cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div().Id("save").Size(50).OnClick((_, _, _) => FailAsync())));
+#pragma warning restore GPX0001
             cx.RunUntilParked();
             cx.SimulateClick(new Point(10, 10));
             cx.RunUntilParked();

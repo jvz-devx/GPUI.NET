@@ -5,6 +5,14 @@ using Gpx.Testing;
 Action<TestRegistry>[] suites =
 [
     CorpusTests.Register,
+    Gpx0001AdversarialTests.Register,
+    Gpx0001FixTests.Register,
+    Gpx0001DiscardTests.Register,
+    Gpx2002Tests.Register,
+    Gpx2003Tests.Register,
+    Gpx5001Tests.Register,
+    Gpx5002Tests.Register,
+    Gpx5003Tests.Register,
     Gpx3001Tests.Register,
     Gpx3002Tests.Register,
     Gpx3003Tests.Register,

@@ -127,9 +127,11 @@ public static class Gpx0001Tests
     internal static readonly (string Name, string Source, bool Fixable)[] Rejected =
         [("MethodGroup", Plain(MethodGroup), false), ("Cast", Plain(Cast), true), ("UpdateTask", Plain(UpdateTask), true),
          ("WireExplicit", Plain(WireExplicit), true), ("WireInferred", Plain(WireInferred), true), ("Subscription", Plain(Subscription), false),
-         ("ReadTask", Plain(ReadTask), false), ("Conditional", Plain(Conditional), true)];
+         ("ReadTask", Plain(ReadTask), false), ("Conditional", Plain(Conditional), true),
+         ("DiscardedOnClick", Plain(Gpx0001DiscardTests.OnClick), true), ("DiscardedListener", Plain(Gpx0001DiscardTests.Listener), true)];
 
-    internal static readonly (string Name, string Source)[] Clean = [("Synchronous", Synchronous), ("BlindSpots", BlindSpots)];
+    internal static readonly (string Name, string Source)[] Clean =
+        [("Synchronous", Synchronous), ("BlindSpots", BlindSpots), ("DiscardedClean", Gpx0001DiscardTests.Clean)];
 
     static string Plain(string markup) => Markup.Parse(markup).Source;
 

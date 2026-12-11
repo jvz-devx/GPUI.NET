@@ -370,3 +370,10 @@ GPX0001/fix/runtime/await Task.Yield in App.Defer: same order before and after
 GPX0001/fix/runtime/difference 1: an already completed task ran the rest inside the callback; after the fix it runs after it
 GPX0001/fix/runtime/difference 2: releasing the entity before the rest runs cancels it after the fix; before, it ran on the released entity
 GPX0001/fix/runtime/difference 3: an exception before the await reached the dispatcher (async void); after the fix it is thrown by Update
+GPX0001/discarded task/a Task-returning expression lambda bound to OnClick is reported on the call; the fix awaits the task in app.Spawn
+GPX0001/discarded task/the same lambda bound to a Context listener is fixed with cx.Spawn
+GPX0001/discarded task/the R12 hazard repro: the OnClick lambda is reported, the delegate stored in a local is a blind spot
+GPX0001/discarded task/not reported: Gpx's own tasks (Spawn, Prompt), an explicit discard, a task Update<R> returns, and a blocking Wait
+GPX0001/discarded task/a ValueTask-returning expression lambda binds to the guard: CS0619 only, never GPX0001
+GPX0001/discarded task/a Task-returning method group cannot bind to OnClick at all (CS0407), so there is nothing for GPX0001 to report
+GPX0001/discarded task/runtime: before the fix the task's fault is lost; after it, Spawn reports the fault

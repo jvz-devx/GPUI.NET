@@ -13,12 +13,16 @@ static class CallbackCompileCases
         weak.Update(app, Increment);
         weak.TryUpdate(app, Increment);
         weak.TryUpdate(app, (_, cx) => cx.Spawn(async (_, _) => await Task.Yield()));
+#pragma warning disable GPX0001 // the task is dropped on purpose: this pins the Action overload binding (hazards/GPX0001)
         weak.TryUpdate(app, (_, _) => SaveAsync());
+#pragma warning restore GPX0001
         context.Listener<ClickEvent>(Click);
         context.Listener<ClickEvent>((_, _, _, cx) => cx.Spawn(async (_, _) => await Task.Yield()));
         context.Listener<ClickEvent>((_, _, _, cx) => _ = cx.Spawn((_, _) => Task.CompletedTask));
+#pragma warning disable GPX0001 // the task is dropped on purpose: these pin the Action overload binding (hazards/GPX0001)
         context.Listener<ClickEvent>((_, _, _, _) => SaveAsync());
         Ui.Div().OnClick((_, _, _) => SaveAsync()); // binds to the Action overload; the task is dropped (hazards/GPX0001)
+#pragma warning restore GPX0001
         context.Listener<ClickEvent>((_, _, owner, _) => owner.Prompt(PromptLevel.Warning, "Save?", null, PromptButton.Ok("Save")));
         window.ListenerFor<Counter, ClickEvent>(entity, Click);
         window.ListenerFor<Counter, ClickEvent>(entity, (_, _, _, cx) => cx.Spawn((_, _) => Task.CompletedTask));
