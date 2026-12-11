@@ -239,6 +239,39 @@ streak instead of a share, ignoring frame cost, counting stalls, counting breaks
 flight, ignoring the controller, keeping callbacks on close, and starting a frame while one is waiting. The X11 resize wait was
 also measured on Wayland, where removing it changed nothing (`resize-wait-ab`), so Wayland, macOS and Windows keep it.
 
+## Performance lane: steps 1-4
+
+Four changes after the runs above (text leaves measured without a per-frame delegate, rarely set style and text style fields
+kept in lazily created objects, and partial redraw in the wgpu renderer), measured against main in the same sessions
+(`perf-steps/`, 5 interleaved runs, medians). Per frame means per present on Linux and per frame the driver asked for on
+Windows, so a frame rate change cannot hide in the totals. Frame rates did not change except Wayland idle-anim (below).
+
+| | Gpx main | Gpx + steps 1-4 | Avalonia |
+|---|---|---|---|
+| X11 idle-anim: CPU / CPU ms per frame | 38.3% / 6.43 | 38.4% / 6.46 | 7.7% / 1.55 |
+| X11 idle-anim: allocated per 30 s / per frame | 926 MB / 531.9 KB | 785 MB / 450.2 KB | 9.4 MB / 6.5 KB |
+| X11 scroll: allocated per 60 s / per frame | 1,961 MB / 562.5 KB | 1,667 MB / 477.8 KB | 336 MB / 96.3 KB |
+| X11 type: allocated per 20 s / per frame | 627 MB / 583.3 KB | 541 MB / 501.0 KB | 2,729 MB / 7,986 KB |
+| Wayland idle-anim: CPU / CPU ms per frame | 38.2% / 6.41 | 38.8% / 6.54 | 11.7% / 2.37 |
+| Wayland idle-anim: allocated per frame | 531.9 KB | 449.8 KB | 8.6 KB |
+| Wayland scroll: CPU / allocated per frame | 39.4% / 562.2 KB | 39.7% / 477.6 KB | 115.6% / 4,445 KB |
+| Wayland type: allocated per frame | 580.3 KB | 498.3 KB | 7,304 KB |
+| Wayland scroll latency p50, default clocks | 42.8 ms | 42.4 ms | 22.8 ms |
+| Wayland type latency p50, default clocks | 42.6 ms | 41.5 ms | not rerun |
+| Wayland idle-anim: displayed fps / commit to presented p50 | 59.7 / 35.6 ms (step 2) | 58.7 / 15.2 ms (step 3) | not rerun |
+| Windows idle-anim: CPU / allocated per 30 s | 67.4% / 148.6 MB | 67.4% / 127.0 MB | 9.4% (main run) |
+| Windows scroll: allocated per frame | 380.8 KB | 333.4 KB | not rerun |
+
+X11 rows are from main 392c6fb4, Wayland and Windows rows from the main with adaptive pacing. Allocation per frame fell 14-15% on
+Linux and 10-15% on Windows. CPU did not move: the allocation saved is short-lived, and the per-frame CPU goes to rebuilding and
+re-laying out the whole element tree, which these steps do not avoid. Partial redraw cut the GPU time of an idle-anim frame from
+6.55 to 0.73 ms on X11 (GPU timestamps, one run each; the GPU clock dropped to its 350 MHz floor), but scroll frames change
+everywhere and are still drawn in full, so scroll latency did not change. On Wayland the cheaper frames change the adaptive
+pacing: with partial redraw idle-anim stays at one frame in flight, so a frame reaches the screen 15.2 ms after its commit
+instead of 35.6 ms, and about one refresh per second shows no new frame (59.7 -> 58.7 displayed fps; the same build with
+`GPX_WGPU_PARTIAL=0` shows 59.7 / 35.8 ms). The pacing's miss threshold (6 in 60) decides that trade
+(`perf-steps/feedback-idle/`, `perf-steps/latency-type/`).
+
 ## Wins and losses
 
 Gpx ahead:
@@ -260,7 +293,7 @@ Gpx behind:
 - Wayland resize: fewer displayed frames at one in flight, more latency at two.
 - Windows (VM, Intel UHD virtual function): 2.8x the startup time, 4x the working set and 7x the idle animation CPU, all traced
   to the DX12 driver path.
-- Allocation while scrolling: 6x Avalonia's on X11.
+- Allocation while scrolling: 6x Avalonia's on X11, 5x after the performance lane's steps.
 
 ## Not measured
 

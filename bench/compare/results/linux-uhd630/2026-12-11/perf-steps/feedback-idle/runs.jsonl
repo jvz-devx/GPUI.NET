@@ -1,0 +1,15 @@
+{"rep": 0, "app": "gpx-s2", "workload_start_ns": 459617276581104, "done_ns": 459637277821217, "displayed_fps": 59.7, "empty_vblanks": 6, "commit_to_presented_p50": 35.6, "cpu_pct": 39.05}
+{"rep": 0, "app": "gpx-s3", "workload_start_ns": 459640484482602, "done_ns": 459660494593011, "displayed_fps": 58.9, "empty_vblanks": 23, "commit_to_presented_p50": 15.2, "cpu_pct": 39.1}
+{"rep": 0, "app": "gpx-s3off", "workload_start_ns": 459663710113004, "done_ns": 459683724353052, "displayed_fps": 59.4, "empty_vblanks": 13, "commit_to_presented_p50": 35.9, "cpu_pct": 38.25}
+{"rep": 1, "app": "gpx-s2", "workload_start_ns": 459733381752303, "done_ns": 459753390851168, "displayed_fps": 59.7, "empty_vblanks": 6, "commit_to_presented_p50": 35.8, "cpu_pct": 39.11}
+{"rep": 1, "app": "gpx-s3", "workload_start_ns": 459710148041145, "done_ns": 459730149790229, "displayed_fps": 59.2, "empty_vblanks": 17, "commit_to_presented_p50": 15.2, "cpu_pct": 40.13}
+{"rep": 1, "app": "gpx-s3off", "workload_start_ns": 459686936241293, "done_ns": 459706936976503, "displayed_fps": 59.9, "empty_vblanks": 3, "commit_to_presented_p50": 34.2, "cpu_pct": 40.75}
+{"rep": 2, "app": "gpx-s2", "workload_start_ns": 459756628357041, "done_ns": 459776635094173, "displayed_fps": 59.9, "empty_vblanks": 2, "commit_to_presented_p50": 34.8, "cpu_pct": 39.93}
+{"rep": 2, "app": "gpx-s3", "workload_start_ns": 459779842887543, "done_ns": 459799844795772, "displayed_fps": 58.6, "empty_vblanks": 29, "commit_to_presented_p50": 16.1, "cpu_pct": 40.3}
+{"rep": 2, "app": "gpx-s3off", "workload_start_ns": 459803072410365, "done_ns": 459823074136416, "displayed_fps": 59.6, "empty_vblanks": 9, "commit_to_presented_p50": 36.3, "cpu_pct": 37.21}
+{"rep": 3, "app": "gpx-s2", "workload_start_ns": 459872750506745, "done_ns": 459892754981739, "displayed_fps": 59.5, "empty_vblanks": 10, "commit_to_presented_p50": 35.6, "cpu_pct": 37.75}
+{"rep": 3, "app": "gpx-s3", "workload_start_ns": 459849525989479, "done_ns": 459869531154268, "displayed_fps": 58.7, "empty_vblanks": 26, "commit_to_presented_p50": 15.2, "cpu_pct": 40.46}
+{"rep": 3, "app": "gpx-s3off", "workload_start_ns": 459826288288454, "done_ns": 459846290797910, "displayed_fps": 59.7, "empty_vblanks": 7, "commit_to_presented_p50": 35.1, "cpu_pct": 38.19}
+{"rep": 4, "app": "gpx-s2", "workload_start_ns": 459895964266022, "done_ns": 459915974445549, "displayed_fps": 59.8, "empty_vblanks": 4, "commit_to_presented_p50": 35.9, "cpu_pct": 38.55}
+{"rep": 4, "app": "gpx-s3", "workload_start_ns": 459919190995785, "done_ns": 459939191877517, "displayed_fps": 58.5, "empty_vblanks": 31, "commit_to_presented_p50": 15.6, "cpu_pct": 39.67}
+{"rep": 4, "app": "gpx-s3off", "workload_start_ns": 459942390510185, "done_ns": 459962391220136, "displayed_fps": 59.8, "empty_vblanks": 5, "commit_to_presented_p50": 35.8, "cpu_pct": 41.89}
