@@ -126,6 +126,9 @@ regress/flex resolve: small whole-pixel rows, where min and max violations of on
 regress/flex: an item frozen by its max size counts at that size in the initial free space, so grow factors below one still grow
 regress/flex: only items clamped by their min freeze, so an item already at its min keeps its shrink factor
 regress/layout: padding wider than the available space hands a measured child zero space, never negative
+regress/grid: items in random grids land where placement, track sizing and alignment put them, also on a reused engine
+regress/grid placement: items locked to a row go before auto items, each past the last one in its row, and an auto span adds columns
+regress/grid align: a centered item centers its margin box in the row, as in flex
 regress/spawn completion: a spawned Task that throws OperationCanceledException ends cancelled, at once or after an await, and reports no fault
 regress/spawn scope: a continuation that wakes after its spawn was cancelled is dropped, also on the thread that cancelled it
 regress/background executor: seeded work that throws OperationCanceledException fails a plain Run and cancels an async Run, and neither stays pending

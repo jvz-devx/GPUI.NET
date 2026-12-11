@@ -1,5 +1,5 @@
 // CSS grid subset for Display.Grid (GPUI uses Taffy's grid; behavior mirrored for the templates GPUI can express:
-// repeat(n, minmax(zero|min-content|max-content, 1fr)) columns/rows, line/span placement, row-major auto placement,
+// repeat(n, minmax(zero|min-content|max-content, 1fr)) columns/rows, line/span placement, row-major sparse auto placement,
 // implicit auto rows/columns sized to content, gaps, stretch/start/center/end item alignment).
 // Known limits: items spanning several tracks do not grow tracks; justify-self is not
 // modeled (items stretch horizontally unless they have a width); dense packing is not supported.
@@ -45,6 +45,7 @@ internal sealed partial class LayoutEngine
         public float[] ColW = new float[4], FlexContent = new float[4], RowH = new float[4], RowContent = new float[4], ItemW = new float[8];
         public bool[] ColFlex = new bool[4], RowFlex = new bool[4], Frozen = new bool[4];
         public float[] Base = new float[4];   // track base sizes kept for a redo against min/max size (FitIndefinite)
+        public int[] RowCursor = new int[4];
 
         public GridItem Add(Node node)
         {
@@ -74,6 +75,7 @@ internal sealed partial class LayoutEngine
             if (ItemW.Length > reserve) ItemW = new float[reserve];
             if (Frozen.Length > reserve) Frozen = new bool[reserve];
             if (Base.Length > reserve) Base = new float[reserve];
+            if (RowCursor.Length > reserve) RowCursor = new int[reserve];
         }
     }
 
@@ -152,26 +154,38 @@ internal sealed partial class LayoutEngine
         }
         var items = g.Items;
         int count = g.Count;
-        int cols = Math.Max(1, expCols);
-        for (int i = 0; i < count; i++) { var it = items[i]; if (!it.ColAuto) cols = Math.Max(cols, it.Col + it.ColSpan); }
-        for (int i = 0; i < count; i++) { var it = items[i]; if (it.ColAuto) it.ColSpan = Math.Min(it.ColSpan, cols); }
+        // Columns: the explicit ones, every definite column and the widest auto-placed span (CSS grid 8.5 step 3).
+        int cols = Math.Max(1, expCols), lockedRows = 0;
+        for (int i = 0; i < count; i++)
+        {
+            var it = items[i];
+            cols = Math.Max(cols, it.ColAuto ? it.ColSpan : it.Col + it.ColSpan);
+            if (it.ColAuto && !it.RowAuto) lockedRows = Math.Max(lockedRows, it.Row + 1);
+        }
 
-        // Items with a definite row and column first, then the rest in order (row-major, sparse).
+        // CSS grid 8.5, sparse, as Taffy does: items with a definite row and column first, then the items locked to a row, each
+        // past the ones this step put in its row, then the rest in order with the auto-placement cursor.
         for (int i = 0; i < count; i++) { var it = items[i]; if (!it.ColAuto && !it.RowAuto) Mark(g, cols, it); }
+        var rowCursor = Zeroed(ref g.RowCursor, lockedRows);
+        for (int i = 0; i < count; i++)
+        {
+            var it = items[i];
+            if (it.RowAuto || !it.ColAuto) continue;
+            // A full row gets new implicit columns (CSS grid does the same) rather than a search that never ends.
+            int c = rowCursor[it.Row];
+            if (c + it.ColSpan > cols) Widen(g, ref cols, c + it.ColSpan);
+            while (!Free(g, cols, it.Row, c, it.RowSpan, it.ColSpan))
+                if (++c + it.ColSpan > cols) Widen(g, ref cols, c + it.ColSpan);
+            it.Col = c;
+            rowCursor[it.Row] = c + it.ColSpan;
+            Mark(g, cols, it);
+        }
         int curR = 0, curC = 0;
         for (int i = 0; i < count; i++)
         {
             var it = items[i];
-            if (!it.ColAuto && !it.RowAuto) continue;
-            if (!it.RowAuto)
-            {
-                // A full row gets new implicit columns (CSS grid does the same) rather than a search that never ends.
-                int c = 0;
-                while (!Free(g, cols, it.Row, c, it.RowSpan, it.ColSpan))
-                    if (++c + it.ColSpan > cols) Widen(g, ref cols, c + it.ColSpan);
-                it.Col = c;
-            }
-            else if (!it.ColAuto)
+            if (!it.RowAuto) continue;
+            if (!it.ColAuto)
             {
                 int r = it.Col < curC ? curR + 1 : curR;
                 while (!Free(g, cols, r, it.Col, it.RowSpan, it.ColSpan)) r++;
@@ -267,7 +281,7 @@ internal sealed partial class LayoutEngine
             float y = align switch
             {
                 AlignItems.End => cy + ch - size.Height - mb,
-                AlignItems.Center => cy + (ch - size.Height) / 2,
+                AlignItems.Center => cy + mt + (ch - mt - mb - size.Height) / 2, // centers the margin box, as flex does
                 _ => cy + mt,
             };
             it.Node.Rel = new Bounds(cx + ml, y, size.Width, size.Height);
