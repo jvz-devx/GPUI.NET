@@ -1088,14 +1088,16 @@ Several `Window` methods only work in one of these places and throw anywhere els
 analyzer knows where the code runs:
 
 - `Render` of an `IRender<T>` or `IRenderOnce`, and `RequestLayout`, `Prepaint` and `Paint` overrides of `Element<,>`;
-- a lambda passed straight to a Gpx parameter with known timing: the two `Ui.Canvas` (or `new Canvas<T>`) callbacks,
-  `Ui.List`/`Ui.UniformList`/`Ui.ContainerQuery` builders (layout or prepaint), `Spawn`, and listener-style parameters (`On...`,
-  `Capture...`, `Observe...`, `Subscribe...`, `Listener`, `Defer`, `DeferIn`) of public Gpx, Gpx.Components and Gpx.Kit methods;
-- a lambda passed to `Entity<T>.Update` or `Read`, `WeakEntity<T>.Update` or `Read`, `Window.WithElementId`, `WithContentMask` and similar, or `.When`,
-  which runs at once and takes the context around it.
+- a lambda passed straight to a Gpx parameter whose timing the shared callback-timing table lists: the two `Ui.Canvas` (or
+  `new Canvas<T>`) callbacks, `Ui` builders such as `Ui.List`, `Ui.UniformList` and `Ui.ContainerQuery` (layout or prepaint),
+  `Spawn`, and listeners, observers, subscriptions, `Defer` and `OnNextFrame`;
+- a lambda passed to `Entity<T>.Update` or `Read`, `Window.WithElementId`, `WithContentMask` and similar, or `.When`, which runs at
+  once and takes the context around it;
+- a local function whose calls all run in the same context.
 
-Anything else is unknown, and the rules stay silent there: a method you call from `Render`, a constructor, a local function, a
-method group such as `.OnClick(Clicked)`, a lambda stored in a variable, or a lambda passed to your own or a LINQ method.
+Anything else is unknown, and the rules stay silent there: a method you call from `Render`, a constructor, a local function called
+from two different contexts, a method group such as `.OnClick(Clicked)`, a lambda stored in a variable, or a lambda passed to your
+own or a LINQ method.
 
 <a id="gpx6001"></a>
 ## GPX6001: paint call outside the paint phase
@@ -1238,7 +1240,8 @@ The rule reports a chain only when it is sure the element can't get an id later:
 
 `Render` runs once per frame. A registration made in it is added again every frame and stays until one side is released, so after
 N frames the callback runs N times and memory grows with uptime. GPX6007 reports these calls when they are an unconditional
-statement of `Render` (not inside `if`, `?:`, `??=`, a loop, a lambda or a local function):
+statement of `Render` or of an `Element<,>.RequestLayout` override, which also runs every frame (not inside `if`, `?:`, `??=`, a
+loop, a lambda or a local function):
 
 - on `App` or `Context<T>` (or an extension on `App`, such as `ObserveTheme`): `Observe...`, `Subscribe...`, `On...` (`OnRelease`,
   `OnAppQuit`, `OnQuit`, `OnAction`, ...), `Spawn`, `BindKeys` and `AddGlobalActionListener`;
@@ -1306,7 +1309,8 @@ Not seen: calls in a helper method called from a loop, and recursion. Two files 
 `ListState` (item heights and scroll position), `ScrollHandle`, `UniformListScrollHandle` and `FocusHandle` carry state from one frame
 to the next. Created in `Render`, each frame gets a fresh one: the list forgets its scroll offset, and focus drops on the next frame
 because the new handle has a new id. GPX7002 reports `new ListState(...)`, `new ScrollHandle()`, `new UniformListScrollHandle()` and
-`cx.FocusHandle()` in an unconditional statement of `Render`, unless the value goes straight into a field or property.
+`cx.FocusHandle()` in an unconditional statement of `Render` (or a `RequestLayout` override), unless the value goes straight into a
+field or property.
 
 ```csharp
 public IIntoElement Render(Window w, Context<Inbox> cx) =>

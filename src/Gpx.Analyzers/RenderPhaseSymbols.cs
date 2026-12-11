@@ -3,8 +3,9 @@ using Microsoft.CodeAnalysis;
 
 namespace Gpx.Analyzers;
 
-/// <summary>The Gpx symbols the render-phase and cache rules (GPX6xxx, GPX7xxx) key on, resolved once per compilation. Null when the
-/// compilation does not reference Gpx or the Gpx it references lacks <c>Window</c>, <c>Ui</c> or <c>IInteractiveElement</c>.</summary>
+/// <summary>The render-phase and cache rules' view of the Gpx symbols (GPX6xxx, GPX7xxx): the shared <see cref="GpxSymbols"/> plus the
+/// few element and text types only these rules need. Null when the compilation does not reference Gpx or its Gpx lacks <c>Window</c>,
+/// <c>Ui</c> or <c>IInteractiveElement</c>.</summary>
 internal sealed class RenderPhaseSymbols
 {
     RenderPhaseSymbols(GpxSymbols gpx, Compilation compilation, INamedTypeSymbol window, INamedTypeSymbol ui, INamedTypeSymbol interactive)
@@ -14,15 +15,7 @@ internal sealed class RenderPhaseSymbols
         Ui = ui;
         InteractiveElement = interactive;
         Core = window.ContainingAssembly;
-        IRender = compilation.GetTypeByMetadataName("Gpx.IRender`1");
-        IRenderOnce = compilation.GetTypeByMetadataName("Gpx.IRenderOnce");
-        Element = compilation.GetTypeByMetadataName("Gpx.Element`2");
-        Entity = compilation.GetTypeByMetadataName("Gpx.Entity`1");
-        WeakEntity = compilation.GetTypeByMetadataName("Gpx.WeakEntity`1");
-        Canvas = compilation.GetTypeByMetadataName("Gpx.Canvas`1");
         ListElement = compilation.GetTypeByMetadataName("Gpx.ListElement");
-        UniformList = compilation.GetTypeByMetadataName("Gpx.UniformList");
-        ContainerQuery = compilation.GetTypeByMetadataName("Gpx.ContainerQuery");
         ShapedLine = compilation.GetTypeByMetadataName("Gpx.ShapedLine");
         WrappedLine = compilation.GetTypeByMetadataName("Gpx.WrappedLine");
         var roots = ImmutableArray.CreateBuilder<INamedTypeSymbol>();
@@ -39,15 +32,7 @@ internal sealed class RenderPhaseSymbols
     public INamedTypeSymbol Window { get; }
     public INamedTypeSymbol Ui { get; }
     public INamedTypeSymbol InteractiveElement { get; }
-    public INamedTypeSymbol? IRender { get; }
-    public INamedTypeSymbol? IRenderOnce { get; }
-    public INamedTypeSymbol? Element { get; }
-    public INamedTypeSymbol? Entity { get; }
-    public INamedTypeSymbol? WeakEntity { get; }
-    public INamedTypeSymbol? Canvas { get; }
     public INamedTypeSymbol? ListElement { get; }
-    public INamedTypeSymbol? UniformList { get; }
-    public INamedTypeSymbol? ContainerQuery { get; }
     public INamedTypeSymbol? ShapedLine { get; }
     public INamedTypeSymbol? WrappedLine { get; }
 
@@ -57,16 +42,10 @@ internal sealed class RenderPhaseSymbols
 
     public static RenderPhaseSymbols? TryCreate(Compilation compilation)
     {
-        if (GpxSymbols.TryCreate(compilation) is not { } gpx) return null;
-        if (compilation.GetTypeByMetadataName("Gpx.Window") is not { } window || compilation.GetTypeByMetadataName("Gpx.Ui") is not { } ui ||
-            compilation.GetTypeByMetadataName("Gpx.IInteractiveElement") is not { } interactive)
-            return null;
+        if (GpxSymbols.TryCreate(compilation) is not { Window: { } window, Ui: { } ui, IInteractiveElement: { } interactive } gpx) return null;
         return new RenderPhaseSymbols(gpx, compilation, window, ui, interactive);
     }
 
     /// <summary>True for a symbol declared in the Gpx core assembly.</summary>
     public bool IsCore(ISymbol symbol) => SymbolEqualityComparer.Default.Equals(symbol.ContainingAssembly, Core);
-
-    public static bool Is(ITypeSymbol? type, INamedTypeSymbol? expected) =>
-        expected is not null && SymbolEqualityComparer.Default.Equals(type?.OriginalDefinition, expected);
 }

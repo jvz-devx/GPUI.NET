@@ -407,7 +407,8 @@ GPX6004/UseState is reported in listeners, Paint, Spawn and OnNextFrame, and not
 GPX6004/inline callbacks inherit the context: Entity.Update in a listener is reported, in Render it is not
 GPX6005/every window registration is reported in listeners, observers, OnNextFrame and Spawn bodies
 GPX6005/registrations during Render, Prepaint and Paint are not reported
-frame-phase/unknown contexts stay silent: helpers, local functions, method groups, constructors, stored lambdas and LINQ
+frame-phase/unknown contexts stay silent: helpers, local functions used in two contexts, method groups, constructors, stored lambdas and LINQ
+frame-phase/local functions take the context of their calls
 frame-phase/adversarial: each misuse survives syntax rewrites, and the same call in its right phase stays clean
 GPX6007/observers, subscriptions, listeners, key bindings, focus listeners and Spawn made unconditionally in Render are reported
 GPX6007/one-shot, frame-scoped, conditional and constructor registrations are not reported

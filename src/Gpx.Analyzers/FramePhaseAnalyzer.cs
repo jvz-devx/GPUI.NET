@@ -7,7 +7,7 @@ using Microsoft.CodeAnalysis.Operations;
 namespace Gpx.Analyzers;
 
 /// <summary>GPX6001, GPX6003, GPX6004 and GPX6005: a Window method that only works in one part of the frame, called where
-/// <see cref="FrameContexts"/> knows it runs somewhere else. Each runtime method throws there (<c>RequirePaintPhase</c>,
+/// the shared execution-context classifier knows it runs somewhere else. Each runtime method throws there (<c>RequirePaintPhase</c>,
 /// <c>DeferDrawTracked</c>, <c>UseKeyedState</c>, <c>RequireFrame</c>). Silent wherever the context is Unknown.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class FramePhaseAnalyzer : DiagnosticAnalyzer
@@ -52,13 +52,12 @@ public sealed class FramePhaseAnalyzer : DiagnosticAnalyzer
                     foreach (var member in line.GetMembers("Paint"))
                         if (member is IMethodSymbol { DeclaredAccessibility: Accessibility.Public } method) rules[method] = 0;
             if (rules.Count == 0) return;
-            var contexts = new FrameContexts(symbols);
             start.RegisterOperationAction(operation =>
             {
                 var call = (IInvocationOperation)operation.Operation;
                 if (!rules.TryGetValue(call.TargetMethod.OriginalDefinition, out int index)) return;
                 var (rule, _, bad) = s_table[index];
-                var where = contexts.Of(call, operation.ContainingSymbol);
+                var where = FrameContexts.Of(call, symbols);
                 if (System.Array.IndexOf(bad, where) < 0) return;
                 operation.ReportDiagnostic(Diagnostic.Create(rule, CallName.Location(call),
                     call.TargetMethod.ContainingType.Name + "." + call.TargetMethod.Name, FrameContexts.Describe(where)));

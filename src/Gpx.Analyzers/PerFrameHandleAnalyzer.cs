@@ -23,10 +23,9 @@ public sealed class PerFrameHandleAnalyzer : DiagnosticAnalyzer
         {
             if (RenderPhaseSymbols.TryCreate(start.Compilation) is not { } symbols) return;
             var handles = ImmutableArray.CreateBuilder<ITypeSymbol>();
-            foreach (string name in new[] { "Gpx.ListState", "Gpx.ScrollHandle", "Gpx.UniformListScrollHandle" })
-                if (start.Compilation.GetTypeByMetadataName(name) is { } type) handles.Add(type);
+            foreach (var type in new[] { symbols.Gpx.ListState, symbols.Gpx.ScrollHandle, symbols.Gpx.UniformListScrollHandle })
+                if (type is not null) handles.Add(type);
             var handleTypes = handles.ToImmutable();
-            var contexts = new FrameContexts(symbols);
             start.RegisterOperationAction(operation =>
             {
                 var created = operation.Operation;
@@ -38,7 +37,7 @@ public sealed class PerFrameHandleAnalyzer : DiagnosticAnalyzer
                     _ => null,
                 };
                 if (what is null || StoredInMember(created)) return;
-                if (operation.ContainingSymbol is not IMethodSymbol owner || !contexts.IsRender(owner) || !Unconditional.InBody(created)) return;
+                if (!FrameContexts.IsUnconditionalInRender(created)) return;
                 operation.ReportDiagnostic(Diagnostic.Create(GpxRules.HandleCreatedInRender,
                     created is IInvocationOperation call ? CallName.Location(call) : created.Syntax.GetLocation(), what));
             }, OperationKind.ObjectCreation, OperationKind.Invocation);

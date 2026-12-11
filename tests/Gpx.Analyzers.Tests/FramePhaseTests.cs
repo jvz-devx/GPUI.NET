@@ -189,7 +189,7 @@ public static class FramePhaseTests
 
         t.Group("frame-phase", t =>
         {
-            t.Test("unknown contexts stay silent: helpers, local functions, method groups, constructors, stored lambdas and LINQ", () => Verify.Diagnostics(Source("""
+            t.Test("unknown contexts stay silent: helpers, local functions used in two contexts, method groups, constructors, stored lambdas and LINQ", () => Verify.Diagnostics(Source("""
                 public View(Window w, App app) { w.PaintQuad(default); }
 
                 static void Helper(Window w) => w.PaintQuad(default);
@@ -198,11 +198,20 @@ public static class FramePhaseTests
                 public IIntoElement Render(Window w, Context<View> cx)
                 {
                     Helper(w);
-                    void Local() => w.PaintQuad(default);
-                    Local();
+                    void Both() => w.UseState(cx, () => new State());
+                    Both();
                     Action stored = () => w.PaintQuad(default);
                     var all = new[] { 1 }.Select(i => { w.DeferDraw(_child, default, i); return i; }).ToList();
-                    return Ui.Div().Id("root").OnClick(Clicked).OnAuxClick((e, win, app) => { void Inner() => win.UseState(app, () => new State()); Inner(); });
+                    return Ui.Div().Id("root").OnClick(Clicked).OnAuxClick((e, win, app) => Both());
+                }
+                """)));
+
+            t.Test("local functions take the context of their calls", () => Verify.Diagnostics(Source("""
+                public IIntoElement Render(Window w, Context<View> cx)
+                {
+                    void Local() => w.{|GPX6001:PaintQuad|}(default);
+                    Local();
+                    return Ui.Div().Id("root").OnAuxClick((e, win, app) => { void Inner() => win.{|GPX6004:UseState|}(app, () => new State()); Inner(); });
                 }
                 """)));
 
