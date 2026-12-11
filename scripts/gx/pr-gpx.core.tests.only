@@ -906,6 +906,10 @@ hazards/GPX2002: a view that notifies itself in Render draws one extra frame, th
 hazards/GPX3003: a main-thread wait on a Spawn task cannot complete until the main thread is released
 hazards/GPX0001: a Task-returning expression lambda binds to OnClick's Action overload and its fault is lost
 differential/cached views: random model, pane, root, hover, hide, show and paint-only changes draw what uncached views refreshed every time draw
+differential/plain view reuse: random model, pane, root, text style, clip, scroll, hover, click, key and paint-only changes draw and dispatch what rendering every view every frame does
+differential/plain view reuse: a sub-pixel move that keeps a pane's own box in place repaints the boxes inside it
+differential/plain view reuse: a pane whose own content scrolled paints the new offset
+differential/plain view reuse: while one pane changes every frame, the others replay
 differential/atlas residency: random remember, lookup, collect, budget and shed sequences keep the warm set a scan of the entries keeps
 regress/threads: Send from seeded background work runs on the main thread and never deadlocks
 regress/replay-groups: cached views bound to a group inside or outside them paint what a full redraw paints

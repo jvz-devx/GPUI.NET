@@ -150,4 +150,5 @@ return TestRunner.Run("Gpx.Core.Tests", args,
     TextBidiWrapProperties.Register,
     CssLayoutProperties.Register,
     GridTests.RegisterTemplates,
-    LineBreakTests.Register);
+    LineBreakTests.Register,
+    DifferentialViewReuseTests.Register);

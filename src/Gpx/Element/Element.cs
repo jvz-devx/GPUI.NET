@@ -238,40 +238,6 @@ internal sealed class ComponentElement(IRenderOnce component) : Element<AnyEleme
     public override void Paint(GlobalElementId? id, Bounds bounds, ref AnyElement child, ref bool p, Window window, App cx) => child.Paint(window, cx);
 }
 
-/// <summary>Renders an entity that implements IRender&lt;T&gt; as an element (GPUI: Entity&lt;V&gt; as IntoElement / AnyView).</summary>
-internal sealed class ViewElement<T>(Entity<T> entity) : Element<AnyElement, bool> where T : class
-{
-    /// <inheritdoc/>
-    public override ElementId? ElementId => new Gpx.ElementId("view", (long)entity.Id.Value);
-
-    /// <inheritdoc/>
-    public override (LayoutId, AnyElement) RequestLayout(GlobalElementId? id, Window window, App cx)
-    {
-        window.PushView(entity.Id);
-        try
-        {
-            var child = entity.Update(cx, (v, c) => v is IRender<T> r
-                ? r.Render(window, c).IntoElement()
-                : throw new InvalidOperationException($"{typeof(T).Name} does not implement IRender<{typeof(T).Name}> and cannot be used as an element"));
-            return (child.RequestLayout(window, cx), child);
-        }
-        finally { window.PopView(); }
-    }
-    /// <inheritdoc/>
-    public override bool Prepaint(GlobalElementId? id, Bounds bounds, ref AnyElement child, Window window, App cx)
-    {
-        window.PushView(entity.Id);
-        try { child.Prepaint(window, cx); } finally { window.PopView(); }
-        return true;
-    }
-    /// <inheritdoc/>
-    public override void Paint(GlobalElementId? id, Bounds bounds, ref AnyElement child, ref bool p, Window window, App cx)
-    {
-        window.PushView(entity.Id);
-        try { child.Paint(window, cx); } finally { window.PopView(); }
-    }
-}
-
 /// <summary>A type-erased view handle (GPUI: AnyView).</summary>
 public sealed class AnyView : IIntoElement
 {

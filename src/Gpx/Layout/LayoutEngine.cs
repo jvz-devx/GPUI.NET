@@ -298,6 +298,10 @@ internal sealed partial class LayoutEngine
     }
 
     public int NodeCount => _count;
+    /// <summary>New nodes go to another engine, or bounds are read from a retained layout (a cached view's subtree).</summary>
+    internal bool IsRedirected => _requestTarget is not null || _readingRetained is not null;
+    /// <summary>The bounds of node index of this engine's own pass (index below NodeCount).</summary>
+    internal Bounds NodeBounds(int index) => _nodes[index].Abs;
     internal (int Nodes, int Capacity, int Caches) PoolStats =>
         (_nodes.Count, _nodes.Capacity, _nodes.Count(static node => node.Cache is not null));
 
