@@ -93,4 +93,5 @@ fuzz/clipboard: DibToBmp takes any block and returns null or the block behind a 
 fuzz/clipboard: ReadWireText and HashMatches take any clipboard data
 fuzz/svg: Parse takes damaged SVG text and returns null or an svg root sized to the viewport
 regress/svg-singular: a singular transform gives null or a transparent image of the asked size for any size
+regress/wic-pages: pages are tried largest first, ties in file order, and pages over ImageLimits or of unknown size never
 regress/dispatcher: a wake-failure handler that dispatches runs outside the gate, never recurses, and every item still runs once

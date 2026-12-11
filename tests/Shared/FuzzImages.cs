@@ -103,6 +103,24 @@ static class FuzzImages
         return [.. raw];
     }
 
+    // A 1-bit grey PNG of w x h black pixels: a few KB however large it decodes (32768 x 4096, 512 MiB of RGBA, is 16 MB of rows,
+    // deflated). Without wholeRows the IDAT holds at most 1 MB of rows: for a header a decoder must refuse before reading pixels.
+    internal static byte[] GreyPng(int w, int h, bool wholeRows)
+    {
+        var ihdr = new byte[13];
+        BinaryPrimitives.WriteInt32BigEndian(ihdr, w); BinaryPrimitives.WriteInt32BigEndian(ihdr.AsSpan(4), h);
+        ihdr[8] = 1; // bit depth 1, colour type 0 (grey)
+        long rows = (long)h * (1 + (w + 7) / 8);
+        if (!wholeRows) rows = Math.Min(rows, 1 << 20);
+        using var output = new MemoryStream();
+        using (var z = new ZLibStream(output, CompressionLevel.Fastest, leaveOpen: true))
+        {
+            var zeros = new byte[1 << 16]; // filter 0 and black pixels are all zero bytes
+            for (long left = rows; left > 0; left -= zeros.Length) z.Write(zeros, 0, (int)Math.Min(left, zeros.Length));
+        }
+        return PngFile(null!, [("IHDR", ihdr), ("IDAT", output.ToArray()), ("IEND", [])], seal: true, edgeLength: false);
+    }
+
     internal static byte[] Zlib(byte[] raw)
     {
         using var output = new MemoryStream();
@@ -191,7 +209,7 @@ static class FuzzImages
             switch (g.Int(0, 8))
             {
                 case 0: (sw, sh) = g.Int(0, 2) switch { 0 => (0, sh), 1 => (sw, 0), _ => (Fuzz.Edge(g) & 0xFFFF, Fuzz.Edge(g) & 0xFFFF) }; break;
-                case 1: // huge frames, many of them: each declares up to ImageLimits' 32M pixels
+                case 1: // huge frames, many of them: each declares a size up to or past ImageLimits (32768 x 4096 is 512 MiB of RGBA)
                 {
                     var (w, h) = g.Pick((32768, 1024), (8192, 4096), (65535, 65535), (Fuzz.Edge(g) & 0xFFFF, Fuzz.Edge(g) & 0xFFFF));
                     frames[i] = f with { W = w, H = h };

@@ -235,16 +235,22 @@ static class PngDecoderProperties
             }));
     }
 
-    // ImageLimits: "a damaged header must not allocate gigabytes". Pinned at each edge.
+    // ImageLimits: "a damaged header must not allocate gigabytes", at upstream's 512 MiB allocation cap (R13-REVIEW5 finding 1: the
+    // old 32M-pixel cap refused 48 MP photos). Pinned at each edge, and over random sizes against the arithmetic.
     internal static void RegisterLimits(TestRegistry t) =>
-        t.Test("regress/image-limits: sides up to 32768 and 32 Mi pixels, animations up to 4096 frames and 256 MiB", () =>
+        t.Test("regress/image-limits: sides up to 32768 and 512 MiB of RGBA a frame, animations up to 4096 frames and 512 MiB", () =>
         {
-            foreach (var (w, h, fits) in new[] { (1, 1, true), (32768, 1, true), (1, 32768, true), (32768, 1024, true), (1024, 32768, true),
-                (32768, 1025, false), (1025, 32768, false), (32769, 1, false), (1, 32769, false), (0, 5, false), (5, 0, false), (-1, 5, false) })
+            foreach (var (w, h, fits) in new[] { (1, 1, true), (32768, 1, true), (1, 32768, true), (32768, 4096, true), (4096, 32768, true),
+                (11585, 11585, true), (8064, 6048, true), (20000, 4000, true), (16384, 8192, true),
+                (32768, 4097, false), (4097, 32768, false), (11586, 11586, false), (16384, 8193, false), (32769, 1, false), (1, 32769, false),
+                (0, 5, false), (5, 0, false), (-1, 5, false), (int.MaxValue, int.MaxValue, false), (int.MinValue, 1, false) })
                 Assert.Equal(fits, ImageLimits.Fits(w, h), $"{w}x{h}");
-            foreach (var (bytes, frames, fits) in new[] { (1, 4096L, true), (1, 4097L, false), (65536, 4096L, true), (65537, 4096L, false),
-                (268435456, 1L, true), (268435457, 1L, false) })
+            foreach (var (bytes, frames, fits) in new[] { (1, 4096L, true), (1, 4097L, false), (131072, 4096L, true), (131073, 4096L, false),
+                (536870912, 1L, true), (536870913, 1L, false), (268435456, 2L, true), (268435456, 3L, false) })
                 Assert.Equal(fits, ImageLimits.FitsAnimation(bytes, frames), $"{frames} frames of {bytes} bytes");
+            Prop.ForAll(g => (W: g.Pick(g.Int(-2, 70000), g.Int(1, 32768)), H: g.Pick(g.Int(-2, 70000), g.Int(1, 32768))), c =>
+                Assert.Equal(c.W is >= 1 and <= 32768 && c.H is >= 1 and <= 32768 && 4L * c.W * c.H <= 512L << 20, ImageLimits.Fits(c.W, c.H), $"{c.W}x{c.H}"),
+                cases: 2000, seed: 0x52313356524c3502);
         });
 
     static byte[] Compress(byte[] data)

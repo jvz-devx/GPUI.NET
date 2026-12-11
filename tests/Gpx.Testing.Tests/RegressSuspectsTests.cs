@@ -142,7 +142,7 @@ static class RegressSuspectsTests
         return ([.. o], $"IDAT replaced by {body.Length} random bytes ({Convert.ToHexString(body)})");
     }
 
-    // A header past the size limit (each side at most 32768, at most 32M pixels). Only sizes whose row buffer size wraps
+    // A header past the size limit (ImageLimits: each side at most 32768, at most 512 MiB of RGBA). Only sizes whose row buffer size wraps
     // to a negative int are drawn, so the unguarded decoder fails at its first allocation instead of allocating gigabytes.
     static (byte[], string) Oversize(byte[] png, Gen g)
     {
@@ -156,7 +156,7 @@ static class RegressSuspectsTests
         for (int tries = 0; ; tries++)
         {
             int w = Side(), h = Side();
-            bool over = w > 32768 || h > 32768 || (long)w * h > 32L * 1024 * 1024;
+            bool over = !ImageLimits.Fits(w, h);
             bool wraps = unchecked((w * 4 + 1) * h) < 0;
             if (!(over && wraps) && tries < 1000) continue;
             if (!(over && wraps)) (w, h) = (int.MaxValue, 2);

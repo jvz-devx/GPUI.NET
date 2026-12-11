@@ -9,7 +9,7 @@ namespace Gpx.Headless;
 public static class HeadlessPng
 {
     /// <summary>Decodes data, or returns null when it is not a supported PNG (also for a damaged file, corrupt image data or a
-    /// side over 32768 or more than 32M pixels). Never throws for malformed input.</summary>
+    /// side over 32768 or more than 512 MiB of RGBA, ImageLimits). Never throws for malformed input.</summary>
     public static DecodedImage? Decode(ReadOnlySpan<byte> data)
     {
         if (!Png.IsPng(data)) return null;

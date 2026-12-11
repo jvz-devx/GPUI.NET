@@ -25,6 +25,28 @@ static class ImageTests
         return new RgbaImage(8, 8, px);
     }
 
+    // A PNG whose IHDR declares w x h RGBA and whose IDAT holds one empty row: ImageIO reports the size from the header.
+    static byte[] PngHeader(int w, int h)
+    {
+        var file = new List<byte>([137, 80, 78, 71, 13, 10, 26, 10]);
+        void Chunk(string type, byte[] body)
+        {
+            byte[] head = [(byte)(body.Length >> 24), (byte)(body.Length >> 16), (byte)(body.Length >> 8), (byte)body.Length, .. Encoding.ASCII.GetBytes(type)];
+            uint crc = 0xFFFFFFFF;
+            foreach (byte b in head.AsSpan(4).ToArray().Concat(body))
+            {
+                crc ^= b;
+                for (int k = 0; k < 8; k++) crc = (crc & 1) != 0 ? (crc >> 1) ^ 0xEDB88320 : crc >> 1;
+            }
+            crc = ~crc;
+            file.AddRange([.. head, .. body, (byte)(crc >> 24), (byte)(crc >> 16), (byte)(crc >> 8), (byte)crc]);
+        }
+        Chunk("IHDR", [(byte)(w >> 24), (byte)(w >> 16), (byte)(w >> 8), (byte)w, (byte)(h >> 24), (byte)(h >> 16), (byte)(h >> 8), (byte)h, 8, 6, 0, 0, 0]);
+        Chunk("IDAT", [0x78, 0x9C, 0x63, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01]);
+        Chunk("IEND", []);
+        return [.. file];
+    }
+
     static string Tmp(string name)
     {
         var dir = Path.Combine(AppContext.BaseDirectory, "image-test-files");
@@ -83,6 +105,23 @@ static class ImageTests
             H.Color(img, 30, 10, 0, 0, 255, tol: 2, what: "circle blue");
             Assert.True(H.Px(img, 39, 0).A == 0, "outside the circle is transparent");
             Assert.True(WindowTests.P.RasterizeSvg(Encoding.UTF8.GetBytes("<not-svg"), new IntSize(8, 8)) is null, "unreadable SVG → null");
+        });
+
+        // R13-REVIEW5 finding 1: the Mac decoder allocated w * h * 4 for any header ImageIO reported (an int product, so past 2 GB it
+        // threw), and RasterizeSvg any size. Both now refuse past ImageLimits (512 MiB of RGBA a frame, 32768 a side) before allocating.
+        t.Test("a PNG header or SVG size just past 512 MiB of RGBA or 32768 a side gives null without allocating the image", () =>
+        {
+            var svg = Encoding.UTF8.GetBytes("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"4\" height=\"4\"/>");
+            foreach (var (w, h) in new[] { (32768, 4097), (16384, 8193), (11586, 11586), (32769, 1), (1, 32769), (65536, 65536) })
+            {
+                var png = PngHeader(w, h);
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                Assert.True(WindowTests.P.DecodeImage(png) is null, $"PNG {w}x{h}");
+                Assert.True(WindowTests.P.RasterizeSvg(svg, new IntSize(w, h)) is null, $"SVG {w}x{h}");
+                Assert.True(WindowTests.P.RasterizeSvg(svg, new IntSize(w, h), TransformationMatrix.Scaling(w, h)) is null, $"SVG {w}x{h} transformed");
+                long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+                Assert.True(allocated < 16L << 20, $"{w}x{h}: {allocated} bytes allocated");
+            }
         });
 
         // A2: IPlatformBackend.RasterizeSvg(svg, size, unitToOutput) on the Mac draws the vectors through the transform (CTM), not a resample.

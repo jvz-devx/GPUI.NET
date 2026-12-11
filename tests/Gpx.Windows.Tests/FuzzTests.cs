@@ -117,10 +117,10 @@ static class FuzzTests
             }, c => Assert.Null(Fuzz.NoThrow(Fuzz.Run(() => WicImageDecoder.Decode(c.Bytes), Hang), long.MaxValue, $"{c.W}x{c.H}"), $"{c.W}x{c.H}"),
             cases: 30, seed: 0x52313246555a5a35));
 
-        // R12-FUZZ WicImageDecoder had no ImageLimits: a 67-byte PNG header of 32768 x 1025 allocated 128 MB before WIC found no
-        // pixel data, a GIF logical screen of 8192 x 8192 a 256 MB canvas, and a GIF of small frames on a large screen one canvas copy
-        // per frame with no budget. It now refuses what the Linux decoders refuse (32M pixels a frame, 4,096 frames, 256 MB of
-        // frames), before allocating.
+        // R12-FUZZ WicImageDecoder had no ImageLimits: a 67-byte PNG header past 2 GB allocated before WIC found no pixel data, and a
+        // GIF of small frames on a large screen kept one canvas copy per frame with no budget. It refuses what the Linux decoders
+        // refuse, before allocating: since R13-REVIEW5 finding 1, past 512 MiB of RGBA a frame or 32768 a side, 4,096 frames, or
+        // 512 MiB of kept GIF frames.
         t.WindowsOnly("regress/wic-limits: a header over ImageLimits decodes to null without allocating the image, as on Linux", "Windows only (WIC)", () =>
             Prop.ForAll(LimitCase, c =>
             {
@@ -130,23 +130,56 @@ static class FuzzTests
                 Assert.Equal(c.Frames, image!.Frames.Count, $"{c} frames");
             }, cases: 24, seed: 0x52313246555a5a36));
 
-        t.WindowsOnly("regress/wic-pages: the pages of a TIFF share the animation budget, 4,096 pages and 256 MB of RGBA, else null", "Windows only (WIC)", () =>
+        // R13-REVIEW5 finding 1: d39aee56 charged every page of a multi-page file against one 256 MB budget, so 8 A4 pages scanned at
+        // 300 dpi (278 MB of RGBA) decoded to null, though pages other than the largest were dropped at once. Pages now cost nothing
+        // until the largest is chosen from the page headers, and only its pixels are decoded.
+        t.WindowsOnly("regress/wic-pages: a multi-page TIFF decodes its largest page, allocating that page's pixels only, and more than 4,096 pages decode to null", "Windows only (WIC)", () =>
             Prop.ForAll(PageCases, cases =>
             {
                 foreach (var c in cases.Files)
                 {
-                    var image = Fuzz.NoThrow(Fuzz.Run(() => WicImageDecoder.Decode(c.Input.Bytes), Hang), c.Input.Allowed, c.ToString());
+                    var image = Fuzz.NoThrow(Fuzz.Run(() => WicImageDecoder.Decode(c.Input.Bytes), TimeSpan.FromSeconds(60)), c.Input.Allowed, c.ToString());
                     if (c.Input.Frames == 0) { Assert.Null(image, c.ToString()); continue; }
                     Assert.NotNull(image, c.ToString());
                     Assert.Equal(1, image!.Frames.Count, $"{c} frames");
-                    var largest = c.Pages.MaxBy(p => (long)p.W * p.H);
+                    var largest = c.Pages.Where(p => ImageLimits.Fits(p.W, p.H)).MaxBy(p => (long)p.W * p.H);
                     Assert.Equal(largest, (image.Frames[0].Image.Width, image.Frames[0].Image.Height), $"{c}: the largest page");
                 }
             }, cases: 12, seed: 0x52313246555a5a37));
+
+        // The page choice WIC's multi-page decode makes, checked without WIC: largest area first, ties in file order, pages over
+        // ImageLimits or of unknown size (0) left out.
+        t.Test("regress/wic-pages: pages are tried largest first, ties in file order, and pages over ImageLimits or of unknown size never", () =>
+            Prop.ForAll(g => g.List(0, 12, g => g.Int(0, 4) switch
+            {
+                0 => (0, 0),
+                1 => (g.Int(32769, 40000), g.Int(1, 8)),
+                2 => (32768, g.Int(4097, 8000)),
+                _ => (g.Pick(1, 2, 300, 2480, g.Int(1, 4000)), g.Pick(1, 2, 200, 3508, g.Int(1, 4000))),
+            }).ToArray(), sizes =>
+            {
+                int[] order = WicImageDecoder.PageOrder(sizes);
+                int[] expected = [.. Enumerable.Range(0, sizes.Length).Where(i => ImageLimits.Fits(sizes[i].Item1, sizes[i].Item2))
+                    .Select(i => (Index: i, Area: (long)sizes[i].Item1 * sizes[i].Item2)).OrderBy(p => -p.Area).ThenBy(p => p.Index).Select(p => p.Index)];
+                Assert.Equal(string.Join(",", expected), string.Join(",", order), $"order for {string.Join(" ", sizes)}");
+            }, cases: 300, seed: 0x52313356524c3503));
+
+        // R13-REVIEW5 finding 1, on WIC: the cap is 512 MiB of RGBA, so a frame at the cap decodes and one row more is refused.
+        t.WindowsOnly("regress/wic-limits: a PNG of 512 MiB of RGBA decodes, and one row more decodes to null without allocating it", "Windows only (WIC)", () =>
+        {
+            var file = GreyPng(32768, 4096, wholeRows: true);
+            var image = Fuzz.NoThrow(Fuzz.Run(() => WicImageDecoder.Decode(file), TimeSpan.FromSeconds(120)), ImageLimits.MaxFrameBytes + (64L << 20), "32768x4096");
+            Assert.NotNull(image, "32768x4096 decodes");
+            Assert.Equal((32768, 4096), (image!.Frames[0].Image.Width, image.Frames[0].Image.Height), "size");
+            image = null;
+            GC.Collect();
+            var over = GreyPng(32768, 4097, wholeRows: false);
+            Assert.Null(Fuzz.NoThrow(Fuzz.Run(() => WicImageDecoder.Decode(over), Hang), 16L << 20, "32768x4097"), "32768x4097");
+        });
     }
 
     // A file around a limit, the frames it decodes to (0 = null) and the bytes the decode may allocate: 16 MB when a header alone is
-    // over a limit, up to the 256 MB budget when frames are refused as they reach it. The GIF frames are 1 x 1 on the logical screen.
+    // over a limit, up to the 512 MiB budget when frames are refused as they reach it. The GIF frames are 1 x 1 on the logical screen.
     readonly record struct LimitInput(byte[] Bytes, string What, int Frames, long Allowed = 16L << 20)
     {
         public override string ToString() => $"{What} ({Bytes.Length} bytes)";
@@ -160,23 +193,23 @@ static class FuzzTests
             new(GifFile(sw, sh, palette, [.. Enumerable.Range(0, frames).Select(_ => Frame())], trailer: true), $"GIF {sw}x{sh}, {frames} frames", expect, allowed);
         switch (g.Int(0, 3))
         {
-            case 0: // one frame over 32M pixels or 32768 a side, under 2 GB
+            case 0: // one frame past 512 MiB of RGBA or 32768 a side, under 2 GB
             {
-                var (w, h) = g.Pick((32768, 1025), (8193, 4097), (5793, 5793), (32769, 1), (1, 32769), (16384, 2049), (g.Int(5793, 32768), 32768));
+                var (w, h) = g.Pick((32768, 4097), (16384, 8193), (11586, 11586), (32769, 1), (1, 32769), (8193, 16384), (g.Int(11586, 16383), 32768));
                 var ihdr = new byte[13];
                 BinaryPrimitives.WriteInt32BigEndian(ihdr, w); BinaryPrimitives.WriteInt32BigEndian(ihdr.AsSpan(4), h);
                 ihdr[8] = 8; ihdr[9] = 6;
                 return new(PngFile(g, [("IHDR", ihdr), ("IDAT", Zlib(new byte[g.Int(1, 64)])), ("IEND", [])], seal: true, edgeLength: false), $"PNG {w}x{h}", 0);
             }
-            case 1: // a logical screen over 32M pixels
+            case 1: // a logical screen past 512 MiB of RGBA
             {
-                var (w, h) = g.Pick((8192, 8192), (6000, 6000), (32768, 1025), (g.Int(5793, 65535), g.Int(5793, 65535)));
+                var (w, h) = g.Pick((16384, 16384), (11586, 11586), (32768, 4097), (g.Int(11586, 65535), g.Int(11586, 65535)));
                 return Gif(w, h, 2, 0);
             }
-            case 2: // 1024 x 1024 (4 MB a frame): 64 frames are the 256 MB budget
+            case 2: // 2048 x 1024 (8 MB a frame): 64 frames are the 512 MiB budget
             {
                 int n = g.Int(2, 64);
-                return g.Bool() ? Gif(1024, 1024, n, n, long.MaxValue) : Gif(1024, 1024, g.Int(65, 80), 0, ImageLimits.MaxAnimationBytes + (64L << 20));
+                return g.Bool() ? Gif(2048, 1024, n, n, long.MaxValue) : Gif(2048, 1024, g.Int(65, 80), 0, ImageLimits.MaxAnimationBytes + (64L << 20));
             }
             default: // 1 x 1: 4,096 frames at most
                 return g.Bool() ? Gif(1, 1, 4096, 4096, long.MaxValue) : Gif(1, 1, g.Int(4097, 4200), 0, 64L << 20);
@@ -193,25 +226,26 @@ static class FuzzTests
         public override string ToString() => string.Join(" | ", Files);
     }
 
-    // Multi-page TIFFs around the budget, one of each kind per case (pages that fit, pages over 256 MB, a page count around 4,096) so
-    // every limit is checked whatever the draw: a file decodes to its largest page when its pages fit in 256 MB of RGBA and number
-    // at most 4,096, else null. Over budget, the decode may allocate the budget, not every page.
+    // Multi-page TIFFs, one of each kind per case (mixed pages, many large pages past what one budget for all pages would allow, a
+    // page count around 4,096): a file of at most 4,096 pages decodes to its largest page, and the decode allocates that page's
+    // pixels and the file's own size, not every page; more pages decode to null. The A4 kind is 8 pages scanned at 300 dpi.
     static PageFiles PageCases(Gen g)
     {
         const long Slack = 32L << 20;
         PageInput Of((int W, int H)[] pages)
         {
-            long total = pages.Sum(p => 4L * p.W * p.H);
-            bool fits = total <= ImageLimits.MaxAnimationBytes && pages.Length <= ImageLimits.MaxFrames;
+            long total = pages.Sum(p => 4L * p.W * p.H), largest = pages.Max(p => 4L * p.W * p.H);
+            bool fits = pages.Length <= ImageLimits.MaxFrames;
             string what = pages.Length > 8 ? $"TIFF {pages.Length} pages, largest {pages.Max(p => (long)p.W * p.H)} px, {total >> 20} MB"
                 : $"TIFF pages {string.Join(" ", pages.Select(p => $"{p.W}x{p.H}"))}, {total >> 20} MB";
-            return new(new LimitInput(Tiff(pages), what, fits ? 1 : 0, fits ? long.MaxValue : ImageLimits.MaxAnimationBytes + Slack), pages);
+            var file = Tiff(pages);
+            return new(new LimitInput(file, what, fits ? 1 : 0, (fits ? largest : 0) + 8L * file.Length + Slack), pages);
         }
         return new(
         [
-            g.Bool() ? Of([.. Enumerable.Repeat((2048, 2048), g.Int(1, 16))]) // 16 MB pages: 16 fit
+            g.Bool() ? Of([.. Enumerable.Repeat((2480, 3508), 8)]) // 8 A4 pages at 300 dpi: 278 MB of RGBA in all
                 : Of([.. g.List(1, 12, g => g.Pick((1, 1), (300, 200), (2048, 2048), (4096, 4096), (4096, 2048)))]),
-            Of([.. Enumerable.Repeat((2048, 2048), g.Int(17, 28))]), // 272 to 448 MB
+            Of([.. Enumerable.Repeat((2048, 2048), g.Int(17, 40))]), // 272 to 640 MB of pages, 16 MB each
             Of([.. Enumerable.Repeat((1, 1), g.Chance(0.25) ? 4096 : g.Int(4097, 4100))]),
         ]);
     }

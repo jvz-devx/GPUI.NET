@@ -9,12 +9,84 @@ namespace Gpx.Linux.Tests;
 // Structured fuzzing of the Linux image decoders (R12-FUZZ). Each property builds valid files, damages them in format-aware ways (CRCs
 // re-sealed, length fields set to edge values, chunks and frames duplicated or reordered, huge declared sizes) and holds each decoder
 // to its documented contract: null or a whole image, never an exception, no hang, and no allocation in proportion to a declared size
-// beyond the limits the decoders document (ImageLimits: 32M pixels per image, 256 MB of animation frames, 256 MB of JPEG coefficients).
+// beyond the limits the decoders document (ImageLimits: 512 MiB of RGBA per image and of kept animation frames, 512 MiB of JPEG
+// coefficients). Each case's allowance is computed from the size its header declares: a header ImageLimits refuses allows only
+// allocation in proportion to the input.
 static class FuzzImagingTests
 {
     const long MiB = 1 << 20;
-    const long Canvas = 32 * MiB * 4; // the largest RGBA image ImageLimits.Fits lets through
     static readonly TimeSpan Hang = TimeSpan.FromSeconds(10);
+
+    // The RGBA bytes of one image of the declared size when ImageLimits admits it, else 0 (the decoder refuses it before allocating).
+    static long Frame(int w, int h) => ImageLimits.Fits(w, h) ? 4L * w * h : 0;
+
+    // PNG: the decoder reads only an IHDR that is the first chunk.
+    static long PngCanvas(byte[] b) =>
+        b.Length >= 24 && b.AsSpan(12, 4).SequenceEqual("IHDR"u8) ? Frame(BinaryPrimitives.ReadInt32BigEndian(b.AsSpan(16)), BinaryPrimitives.ReadInt32BigEndian(b.AsSpan(20))) : 0;
+
+    // GIF: the logical screen; a side of 0 takes the first frame's extent, which may be anything ImageLimits admits.
+    static long GifCanvas(byte[] b)
+    {
+        if (b.Length < 10) return 0;
+        int sw = BinaryPrimitives.ReadUInt16LittleEndian(b.AsSpan(6)), sh = BinaryPrimitives.ReadUInt16LittleEndian(b.AsSpan(8));
+        return sw == 0 || sh == 0 ? ImageLimits.MaxFrameBytes : Frame(sw, sh);
+    }
+
+    // Canvas, its disposal copy and the kept frames (ImageLimits.FitsAnimation: at most 4,096 canvases and 512 MiB); per input byte,
+    // LZW output scratch (a 12-bit code expands to at most 4,096 indices).
+    static long GifAllowed(byte[] b)
+    {
+        long canvas = GifCanvas(b);
+        return 2 * canvas + Math.Min(ImageLimits.MaxAnimationBytes, ImageLimits.MaxFrames * canvas) + 8192L * b.Length + 8 * MiB;
+    }
+
+    // JPEG: the largest frame any SOF0-2 marker in the file declares (the decoder reads one), as (coefficient bytes, RGBA bytes).
+    // Coefficients are at most 8 bytes a pixel (4 components at 4x4 sampling, padded to 32-pixel MCUs) and at most 512 MiB.
+    static (long Coefficients, long Canvas) JpegFrame(byte[] b)
+    {
+        long coefficients = 0, canvas = 0;
+        static long Pad(int side) => (side + 31L) / 32 * 32;
+        for (int p = 0; p + 10 <= b.Length; p++)
+        {
+            if (b[p] != 0xFF || b[p + 1] is not (0xC0 or 0xC1 or 0xC2)) continue;
+            int h = b[p + 5] << 8 | b[p + 6], w = b[p + 7] << 8 | b[p + 8];
+            if (Frame(w, h) == 0) continue;
+            canvas = Math.Max(canvas, Frame(w, h));
+            coefficients = Math.Max(coefficients, Math.Min(ImageLimits.MaxFrameBytes, 8 * Pad(w) * Pad(h)));
+        }
+        return (coefficients, canvas);
+    }
+
+    // Coefficients, planes of half their size, the image and its oriented copy; per input byte, Huffman lookup tables (4.5 KB for a
+    // 17-byte table) and the input copy.
+    static long JpegAllowed(byte[] b)
+    {
+        var (coefficients, canvas) = JpegFrame(b);
+        return coefficients + coefficients / 2 + 2 * canvas + 512L * b.Length + 8 * MiB;
+    }
+
+    // WebP: the canvas of a VP8X header (animated or not), or the size in a VP8L or VP8 bitstream header.
+    static (long Canvas, bool Extended) WebPFrame(byte[] b)
+    {
+        if (b.Length < 30) return (0, false);
+        var tag = b.AsSpan(12, 4);
+        if (tag.SequenceEqual("VP8X"u8)) return (Frame(1 + (b[24] | b[25] << 8 | b[26] << 16), 1 + (b[27] | b[28] << 8 | b[29] << 16)), true);
+        if (tag.SequenceEqual("VP8L"u8))
+        {
+            uint bits = BinaryPrimitives.ReadUInt32LittleEndian(b.AsSpan(21));
+            return (Frame(1 + (int)(bits & 0x3FFF), 1 + (int)(bits >> 14 & 0x3FFF)), false);
+        }
+        if (tag.SequenceEqual("VP8 "u8))
+            return (Frame(BinaryPrimitives.ReadUInt16LittleEndian(b.AsSpan(26)) & 0x3FFF, BinaryPrimitives.ReadUInt16LittleEndian(b.AsSpan(28)) & 0x3FFF), false);
+        return (0, false);
+    }
+
+    // The image and its oriented copy, or for an animation up to 512 MiB of frames (ImageLimits.FitsAnimation); the input copy.
+    static long WebPAllowed(byte[] b)
+    {
+        var (canvas, extended) = WebPFrame(b);
+        return 2 * canvas + (extended && canvas > 0 ? ImageLimits.MaxAnimationBytes : 0) + 16L * b.Length + 8 * MiB;
+    }
 
     public static void Register(TestRegistry t)
     {
@@ -46,7 +118,7 @@ static class FuzzImagingTests
                 var segments = Segments(g.Bool() ? LinuxImagingTests.Baseline : LinuxImagingTests.Progressive);
                 int sof = segments.FindIndex(x => x.Marker is 0xC0 or 0xC2), sos = segments.FindIndex(x => x.Marker == 0xDA);
                 var frame = (byte[])segments[sof].Body.Clone();
-                frame[1] = 1024 >> 8; frame[2] = 0; frame[3] = 32768 >> 8; frame[4] = 0; // 32768x1024, the most MCUs ImageLimits allows
+                frame[1] = 1024 >> 8; frame[2] = 0; frame[3] = 32768 >> 8; frame[4] = 0; // 32768x1024: 0.5M MCUs at 8x8
                 segments[sof] = segments[sof] with { Body = frame };
                 byte fill = g.Pick((byte)0, (byte)g.Int(1, 0xFE));
                 segments[sos] = segments[sos] with { Entropy = Enumerable.Repeat(fill, g.Int(256 << 10, 1 << 20)).ToArray() };
@@ -59,8 +131,55 @@ static class FuzzImagingTests
                 // A linear decoder reads 1 MB of scan in well under a second; scanning the rest of the scan for every missing marker
                 // takes minutes.
                 var outcome = Fuzz.Run(() => JpegDecoder.Decode(bytes), TimeSpan.FromSeconds(10));
-                Fuzz.NoThrow(outcome, 5 * Canvas + 512L * bytes.Length + 8 * MiB, "JpegDecoder.Decode");
+                Fuzz.NoThrow(outcome, JpegAllowed(bytes), "JpegDecoder.Decode");
             }, cases: 12, seed: 0x52313246555a5a11));
+
+        // R13-REVIEW5 finding 1: ImageLimits capped a frame at 32M pixels, so a 48 MP photo (195 MB of RGBA) or a 20000 x 4000
+        // panorama decoded nowhere but macOS, where upstream decodes up to its 512 MiB allocation cap. The cap is now 512 MiB of RGBA.
+        t.Test("regress/image-limits: a PNG of up to 512 MiB of RGBA decodes, at the cap and in the square case", () =>
+        {
+            foreach (var (w, h) in new[] { (32768, 4096), (11585, 11585) })
+            {
+                var file = GreyPng(w, h, wholeRows: true);
+                var image = Fuzz.NoThrow(Fuzz.Run(() => PngDecoder.Decode(file), TimeSpan.FromSeconds(120)), 4L * w * h + 16L * file.Length + 8 * MiB, $"PngDecoder.Decode {w}x{h}");
+                Assert.NotNull(image, $"{w}x{h} ({4L * w * h >> 20} MiB of RGBA) decodes");
+                Assert.Equal((w, h), (image!.Width, image.Height), "size");
+                var px = image.Pixels;
+                Assert.Equal((0, 0, 0, 255), (px[^4], px[^3], px[^2], px[^1]), "the last pixel is opaque black");
+            }
+        });
+
+        // The other half: past 512 MiB of RGBA or 32768 a side, PNG, GIF and JPEG headers are refused before the image is allocated.
+        t.Test("regress/image-limits: a PNG, GIF or JPEG header just past 512 MiB of RGBA or 32768 a side is refused before allocating", () =>
+            Prop.ForAll(g =>
+            {
+                // One row (or column) more than the cap allows at this side: 4096 gives 32769, past the side limit too.
+                static (int, int) JustOver(int side) => (side, (int)(ImageLimits.MaxFrameBytes / 4 / side) + 1);
+                var (w, h) = g.Int(0, 3) switch
+                {
+                    0 => JustOver(g.Pick(32768, 16384, 11586, 8193, 4096)),
+                    1 => JustOver(g.Int(4096, 32768)),
+                    2 => (g.Int(32769, 65535), g.Int(1, 64)),
+                    _ => (g.Int(11586, 32768), g.Int(11586, 32768)),
+                };
+                return g.Bool() ? (W: w, H: h) : (W: h, H: w);
+            }, c =>
+            {
+                Assert.False(ImageLimits.Fits(c.W, c.H), $"{c.W}x{c.H} is past a limit");
+                var png = GreyPng(c.W, c.H, wholeRows: false);
+                Assert.Null(Fuzz.NoThrow(Fuzz.Run(() => PngDecoder.Decode(png), Hang), 16L * png.Length + 1 * MiB, $"PngDecoder.Decode {c.W}x{c.H}"), "PNG");
+                byte[] palette = [0, 0, 0, 255, 255, 255];
+                GifFrame Pixel() => new(0, 0, 1, 1, null, false, 2, Lzw(2, [1]), -1);
+                var gif = GifFile(c.W, c.H, palette, [Pixel(), Pixel()], trailer: true);
+                Assert.Null(Fuzz.NoThrow(Fuzz.Run(() => GifDecoder.Decode(gif), Hang), 8192L * gif.Length + 1 * MiB, $"GifDecoder.Decode {c.W}x{c.H}"), "GIF");
+                var segments = Segments(LinuxImagingTests.Baseline);
+                int sof = segments.FindIndex(x => x.Marker is 0xC0 or 0xC2);
+                var frame = (byte[])segments[sof].Body.Clone();
+                frame[1] = (byte)(c.H >> 8); frame[2] = (byte)c.H; frame[3] = (byte)(c.W >> 8); frame[4] = (byte)c.W;
+                segments[sof] = segments[sof] with { Body = frame };
+                var jpeg = JpegFile(null!, segments, edgeLength: false);
+                Assert.Null(Fuzz.NoThrow(Fuzz.Run(() => JpegDecoder.Decode(jpeg), Hang), 512L * jpeg.Length + 1 * MiB, $"JpegDecoder.Decode {c.W}x{c.H}"), "JPEG");
+            }, cases: 120, seed: 0x52313356524c3501));
     }
 
     static void Fuzzing(TestRegistry t) => t.Group("fuzz", t =>
@@ -69,7 +188,7 @@ static class FuzzImagingTests
             Prop.ForAll(PngCase, c =>
             {
                 // One canvas and its oriented copy, plus the input held as IDAT and row scratch.
-                var image = Fuzz.NoThrow(Fuzz.Run(() => PngDecoder.Decode(c.Bytes), Hang), 2 * Canvas + 16 * c.Bytes.Length + 8 * MiB, "PngDecoder.Decode");
+                var image = Fuzz.NoThrow(Fuzz.Run(() => PngDecoder.Decode(c.Bytes), Hang), 2 * PngCanvas(c.Bytes) + 16 * c.Bytes.Length + 8 * MiB, "PngDecoder.Decode");
                 if (image is not null) CheckImage(image);
                 if (c.Valid) Assert.Equal((long)c.W * c.H, image is null ? -1 : (long)image.Width * image.Height, "an undamaged file decodes");
             }, cases: 300, seed: 0x52313246555a5a01));
@@ -77,9 +196,7 @@ static class FuzzImagingTests
         t.Test("gif: Decode returns null or whole frames for any damage to a valid file, within its size limits", () =>
             Prop.ForAll(GifCase, c =>
             {
-                // Canvas, its disposal copy and 256 MB of frames (ImageLimits.FitsAnimation); per input byte, LZW output scratch
-                // (a 12-bit code expands to at most 4,096 indices).
-                var image = Fuzz.NoThrow(Fuzz.Run(() => GifDecoder.Decode(c.Bytes), Hang), 4 * Canvas + 8192L * c.Bytes.Length + 8 * MiB, "GifDecoder.Decode");
+                var image = Fuzz.NoThrow(Fuzz.Run(() => GifDecoder.Decode(c.Bytes), Hang), GifAllowed(c.Bytes), "GifDecoder.Decode");
                 if (image is not null) CheckFrames(image);
                 if (c.Valid) Assert.NotNull(image, "an undamaged file decodes");
             }, cases: 300, seed: 0x52313246555a5a02));
@@ -87,9 +204,7 @@ static class FuzzImagingTests
         t.Test("jpeg: Decode returns null or a whole image for any damage to a valid file, within its size limits", () =>
             Prop.ForAll(JpegCase, c =>
             {
-                // 256 MB of coefficients, planes of half that, the image and its oriented copy; per input byte, Huffman lookup tables
-                // (4.5 KB for a 17-byte table) and the input copy.
-                var image = Fuzz.NoThrow(Fuzz.Run(() => JpegDecoder.Decode(c.Bytes), Hang), 2 * Canvas + 3 * Canvas + 512L * c.Bytes.Length + 8 * MiB, "JpegDecoder.Decode");
+                var image = Fuzz.NoThrow(Fuzz.Run(() => JpegDecoder.Decode(c.Bytes), Hang), JpegAllowed(c.Bytes), "JpegDecoder.Decode");
                 if (image is not null) CheckImage(image);
                 if (c.Valid) Assert.NotNull(image, "an undamaged file decodes");
             }, cases: 300, seed: 0x52313246555a5a03));
@@ -105,7 +220,7 @@ static class FuzzImagingTests
             Prop.ForAll(g => new Case(WebPCase(g), false), c =>
             {
                 var bytes = c.Bytes;
-                var image = Fuzz.NoThrow(Fuzz.Run(() => LinuxImages.Decode(bytes), Hang), 4 * Canvas + 16 * bytes.Length + 8 * MiB, "WebPDecoder.Decode");
+                var image = Fuzz.NoThrow(Fuzz.Run(() => LinuxImages.Decode(bytes), Hang), WebPAllowed(bytes), "WebPDecoder.Decode");
                 if (image is not null) CheckFrames(image);
             }, cases: 150, seed: 0x52313246555a5a05));
 
@@ -188,7 +303,7 @@ static class FuzzImagingTests
             int sof = segments.FindIndex(x => x.Marker is 0xC0 or 0xC1 or 0xC2);
             switch (g.Int(0, 10))
             {
-                case 0 when sof >= 0: // declared size: edge values, or huge but within ImageLimits
+                case 0 when sof >= 0: // declared size: edge values, or huge and around ImageLimits
                 {
                     var body = (byte[])segments[sof].Body.Clone();
                     var (w, h) = g.Int(0, 2) switch { 0 => (Fuzz.Edge(g) & 0xFFFF, Fuzz.Edge(g) & 0xFFFF), 1 => (g.Pick(32768, 8192), g.Pick(1024, 4096)), _ => (body[3] << 8 | body[4], Fuzz.Edge(g) & 0xFFFF) };

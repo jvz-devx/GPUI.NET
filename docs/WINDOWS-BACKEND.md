@@ -147,9 +147,10 @@ On the Mac, `dotnet build … -c Release -r win-x64` (or linux-x64) compiles the
   `DesktopFacts()` `drag_drop_mode` says which. Tests `window/dragdrop/…` drive the real IDropTarget with a shell IDataObject.
 - Images: `DecodeImage` uses WIC (PNG, JPEG, GIF, BMP, TIFF, ICO, JPEG XR, any installed codec such as WebP/HEIF) → straight-alpha
   RGBA. Animated GIFs give composited frames (offset, disposal 2/3, delay; 0–1 cs → 100 ms like browsers); other multi-frame files
-  return their largest frame. The Linux decoders' limits apply (`ImageLimits`): a frame over 32,768 pixels a side or 32M pixels,
-  a GIF logical screen over the same, or an animation (or the pages of a TIFF or ICO) over 4,096 frames or 256 MB of frames decodes to null before the pixels are
-  allocated; `RasterizeSvg` refuses the same sizes. `RasterizeSvg` uses Direct2D's SVG renderer (ID2D1DeviceContext5, Windows 10
+  return their largest frame: every page's size is read first and only that page's pixels are decoded. The limits of every
+  backend apply (`ImageLimits`, upstream's 512 MiB allocation cap): a frame over 32,768 pixels a side or 512 MiB of RGBA, a GIF
+  logical screen over the same, a GIF over 4,096 frames or 512 MiB of kept frames, or a file of more than 4,096 pages decodes to
+  null before the pixels are allocated; `RasterizeSvg` refuses the same sizes. `RasterizeSvg` uses Direct2D's SVG renderer (ID2D1DeviceContext5, Windows 10
   1703+) on a software WIC bitmap, root `<svg>` stretched to the viewport (preserveAspectRatio="none", like the Mac backend);
   the transformed overload uses the transform as world transform (no bitmap resampling). Pixel checks of `imaging/…`, `svg/…` not yet confirmed on a Windows host.
 - `Prompt`: a comctl32 v6 task dialog owned by the window on its own STA thread: title = window title, icon by level, Ok → IDOK,

@@ -15,6 +15,8 @@ fuzz/webp: Decode returns null or whole frames for any damage to a valid file
 fuzz/svg: Render returns null or an image of the asked size for damaged SVG text, sizes and transforms
 regress/gif-lzw-alloc: frames with little or no data allocate in proportion to the data, not to their declared size
 regress/jpeg-restart: a long scan whose restart markers are missing decodes in linear time
+regress/image-limits: a PNG of up to 512 MiB of RGBA decodes, at the cap and in the square case
+regress/image-limits: a PNG, GIF or JPEG header just past 512 MiB of RGBA or 32768 a side is refused before allocating
 fuzz/uri-list: ParsePaths takes any text, and reads back every absolute path Build writes
 fuzz/compound-text: Decode takes any bytes, and reads back what Encode writes
 fuzz/wayland-mime: Decode takes any MIME type and bytes and gives an image or text item
@@ -295,7 +297,7 @@ regress/gif: a colour table cut short ends the decode, and its bytes never parse
 regress/gif: a frame descriptor past the image limits returns null, also as the last bytes of the file
 regress/image-sniff: IsGif and IsPng accept their signatures from exactly their length
 regress/png: truncated files and every kind of damaged or unsupported chunk decode to null
-regress/image-limits: sides up to 32768 and 32 Mi pixels, animations up to 4096 frames and 256 MiB
+regress/image-limits: sides up to 32768 and 512 MiB of RGBA a frame, animations up to 4096 frames and 512 MiB
 regress/gif: an animation of 4096 frames decodes and one of 4097 returns null
 regress/x11-renderer: device loss in any order switches renderers at most once, later on the UI thread, and disposes each renderer once
 regress/renderer: a CPU request in any spelling tries no GPU factory and reports no fallback; a GPU request reports one only when the GPU fails

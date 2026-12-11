@@ -152,7 +152,7 @@ internal static class GifDecoder
     /// <summary>Variable-width LZW (GIF flavour: LSB-first codes, clear = 2^min, end = clear + 1, codes up to 12 bits). Returns up to count indices.</summary>
     internal static byte[] Lzw(ReadOnlySpan<byte> src, int minCode, int count)
     {
-        // Grows with the decoded data: a frame may declare 32M pixels with no data behind it.
+        // Grows with the decoded data: a frame may declare 128M pixels (ImageLimits) with no data behind it.
         var output = new byte[Math.Min(count, 4096)];
         int outPos = 0;
         int clear = 1 << minCode, end = clear + 1;

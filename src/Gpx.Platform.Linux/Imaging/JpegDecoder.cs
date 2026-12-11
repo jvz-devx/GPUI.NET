@@ -175,7 +175,7 @@ internal static class JpegDecoder
                 c.CompBlocksW = ((_width * c.H + _hmax - 1) / _hmax + 7) / 8;
                 c.CompBlocksH = ((_height * c.V + _vmax - 1) / _vmax + 7) / 8;
                 coefficientBytes += (long)c.BlocksW * c.BlocksH * 64 * sizeof(short);
-                if (coefficientBytes > 256L * 1024 * 1024) throw Bad("coefficient storage");
+                if (coefficientBytes > ImageLimits.MaxFrameBytes) throw Bad("coefficient storage"); // 6 bytes a pixel at 4:4:4, 3 at 4:2:0
                 c.Coef = new short[checked(c.BlocksW * c.BlocksH * 64)];
             }
             _progressive = progressive;

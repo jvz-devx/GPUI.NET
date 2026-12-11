@@ -15,7 +15,7 @@ namespace Gpx.Platform.Windows.Imaging;
 internal static unsafe class D2DSvgRasterizer
 {
     // Null when the XML is not an SVG document, Direct2D cannot parse it, there is no ID2D1DeviceContext5, or the size is over
-    // ImageLimits (as LinuxSvg). Any thread.
+    // ImageLimits (as LinuxSvg and the macOS rasterizer). Any thread.
     public static RgbaImage? Rasterize(ReadOnlySpan<byte> svg, IntSize size)
     {
         if (svg.IsEmpty || !ImageLimits.Fits(size.Width, size.Height)) return null;
