@@ -105,7 +105,8 @@ public abstract record KeyBindingContextPredicate
 
     static string WrapOp(KeyBindingContextPredicate p) => p is And or Or or Descendant ? $"({p})" : p.ToString()!;
 
-    /// <summary>Parses a predicate. Throws FormatException on invalid input.</summary>
+    /// <summary>Parses a predicate. Throws FormatException on invalid input, including a predicate of more than 256 terms
+    /// (identifiers, negations and parenthesized groups).</summary>
     public static KeyBindingContextPredicate Parse(string source) => KeymapSyntax.ParsePredicate<KeyBindingContextPredicate, Builder>(source, default);
 
     readonly struct Builder : IPredicateBuilder<KeyBindingContextPredicate>

@@ -181,7 +181,8 @@ internal static class KeymapSyntax
 
     /// <summary>Parses a context predicate. Grammar (lowest to highest precedence): <c>a &gt; b</c>, <c>a || b</c>, <c>a &amp;&amp; b</c>,
     /// <c>k == v</c> / <c>k != v</c>, <c>!a</c>, identifiers and parentheses.</summary>
-    /// <exception cref="FormatException">The predicate is invalid.</exception>
+    /// <exception cref="FormatException">The predicate is invalid, including one of more than 256 terms (identifiers, negations and
+    /// parenthesized groups).</exception>
     public static T ParsePredicate<T, TBuilder>(string source, TBuilder builder) where TBuilder : IPredicateBuilder<T>
     {
         var p = new PredicateParser<T, TBuilder>(source, builder);
@@ -192,6 +193,10 @@ internal static class KeymapSyntax
         return result;
     }
 
+    // Parsing, evaluating and printing recurse once per level; this keeps any predicate far from the end of a 1 MB thread stack
+    // (a chain of 2,000 to 4,000 terms or 1,000 to 2,000 nested ones overflowed it).
+    internal const int MaxTerms = 256;
+
     const int PrecChild = 1, PrecOr = 2, PrecAnd = 3, PrecEq = 4, PrecNot = 5;
 
     static readonly (string Op, int Prec)[] s_operators = [(">", PrecChild), ("&&", PrecAnd), ("||", PrecOr), ("==", PrecEq), ("!=", PrecEq)];
@@ -199,6 +204,7 @@ internal static class KeymapSyntax
     sealed class PredicateParser<T, TBuilder>(string s, TBuilder b) where TBuilder : IPredicateBuilder<T>
     {
         public int Pos;
+        int _terms;
         public bool AtEnd => Pos >= s.Length;
         public void SkipWs() { while (Pos < s.Length && char.IsWhiteSpace(s[Pos])) Pos++; }
         bool StartsWith(string op) => string.CompareOrdinal(s, Pos, op, 0, op.Length) == 0;
@@ -245,6 +251,7 @@ internal static class KeymapSyntax
         T Primary(out string? identifier)
         {
             identifier = null;
+            if (++_terms > MaxTerms) throw new FormatException($"context predicate '{s}' has more than {MaxTerms} terms");
             SkipWs();
             if (AtEnd) throw new FormatException($"unexpected end of context predicate '{s}'");
             char c = s[Pos];
