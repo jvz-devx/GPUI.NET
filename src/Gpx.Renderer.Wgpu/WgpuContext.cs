@@ -227,15 +227,14 @@ internal sealed unsafe class WgpuContext
         if (Environment.GetEnvironmentVariable("GPX_QUIET") != "1")
             Console.Error.WriteLine($"[gpx] renderer: {Info} — context ready in {StartupMs:F1} ms");
         if (Environment.GetEnvironmentVariable("GPX_DIAG") == "1")
-            Console.Error.WriteLine("GPX_DIAG {\"renderer\":\"wgpu\",\"backend\":" + Json(Info.Backend.ToLowerInvariant()) + ",\"adapter\":" + Json(Info.Adapter)
-                + ",\"device_type\":" + Json(SnakeType(Info.DeviceType)) + ",\"software\":" + (Info.IsSoftware ? "true" : "false")
-                + ",\"driver\":" + Json(Info.Driver) + ",\"wgpu_version\":" + Json(libVersion) + ",\"startup_ms\":" + StartupMs.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)
+            Console.Error.WriteLine("GPX_DIAG {\"renderer\":\"wgpu\",\"backend\":" + JsonText.Quote(Info.Backend.ToLowerInvariant()) + ",\"adapter\":" + JsonText.Quote(Info.Adapter)
+                + ",\"device_type\":" + JsonText.Quote(SnakeType(Info.DeviceType)) + ",\"software\":" + (Info.IsSoftware ? "true" : "false")
+                + ",\"driver\":" + JsonText.Quote(Info.Driver) + ",\"wgpu_version\":" + JsonText.Quote(libVersion) + ",\"startup_ms\":" + StartupMs.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)
                 + ",\"gpu_timestamps\":" + (TimestampsSupported ? "true" : "false")
-                + (TimestampsSupported ? ",\"timestamp_period_ns\":" + TimestampPeriodNs.ToString("R", System.Globalization.CultureInfo.InvariantCulture) : ",\"gpu_timestamps_reason\":" + Json(TimestampsUnavailableReason ?? "unknown"))
+                + (TimestampsSupported ? ",\"timestamp_period_ns\":" + TimestampPeriodNs.ToString("R", System.Globalization.CultureInfo.InvariantCulture) : ",\"gpu_timestamps_reason\":" + JsonText.Quote(TimestampsUnavailableReason ?? "unknown"))
                 + ",\"presented_ns\":\"unavailable: wgpu-native has no presentation-time callback\"}");
     }
 
-    static string Json(string s) => "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
     static string SnakeType(string t) => t switch { "DiscreteGpu" => "discrete_gpu", "IntegratedGpu" => "integrated_gpu", "VirtualGpu" => "virtual_gpu", "Cpu" => "cpu", _ => "unknown" };
 
     static string BackendName(WGPUBackendType b) => b switch

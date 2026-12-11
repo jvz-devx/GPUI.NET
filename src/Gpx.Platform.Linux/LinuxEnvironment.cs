@@ -1,6 +1,5 @@
-// Environment facts for logs and results/linux/*.json. Hand-written JSON (no reflection serializer, AOT-safe).
+// Environment facts for logs and results/linux/*.json, written with the shared JsonText (System.Text.Json escaping, AOT-safe).
 using System.Runtime.InteropServices;
-using System.Text;
 
 namespace Gpx.Platform.Linux;
 
@@ -45,10 +44,10 @@ public static class LinuxEnvironment
         return RuntimeInformation.OSDescription;
     }
 
-    /// <summary>One JSON object with the facts (strings escaped).</summary>
+    /// <summary>One JSON object with the facts, then <paramref name="extra"/> (escaped by <see cref="JsonText"/>).</summary>
     public static string Json(IEnumerable<KeyValuePair<string, string>>? extra = null)
     {
-        var f = new List<KeyValuePair<string, string>>
+        var f = new List<KeyValuePair<string, string?>>
         {
             new("os", OsPrettyName()),
             new("os_description", RuntimeInformation.OSDescription),
@@ -65,28 +64,7 @@ public static class LinuxEnvironment
             new("XDG_SESSION_TYPE", Environment.GetEnvironmentVariable("XDG_SESSION_TYPE") ?? ""),
             new("GPX_RENDERER", Environment.GetEnvironmentVariable("GPX_RENDERER") ?? ""),
         };
-        if (extra is not null) f.AddRange(extra);
-        var sb = new StringBuilder("{");
-        for (int i = 0; i < f.Count; i++) { if (i > 0) sb.Append(','); sb.Append(Q(f[i].Key)).Append(':').Append(Q(f[i].Value)); }
-        return sb.Append('}').ToString();
-    }
-
-    /// <summary>JSON string literal.</summary>
-    internal static string Q(string s)
-    {
-        var sb = new StringBuilder("\"");
-        foreach (var c in s)
-        {
-            switch (c)
-            {
-                case '"': sb.Append("\\\""); break;
-                case '\\': sb.Append("\\\\"); break;
-                case '\n': sb.Append("\\n"); break;
-                case '\r': sb.Append("\\r"); break;
-                case '\t': sb.Append("\\t"); break;
-                default: if (c < 0x20) sb.Append($"\\u{(int)c:x4}"); else sb.Append(c); break;
-            }
-        }
-        return sb.Append('"').ToString();
+        if (extra is not null) foreach (var (key, value) in extra) f.Add(new(key, value));
+        return JsonText.Object(f);
     }
 }

@@ -40,6 +40,7 @@ portable/mouse/buttons wheel and pressed state
 portable/mouse/click counting interval and slop
 portable/mouse/click counting follows the same-button interval and slop rule on random presses
 portable/scale/Xft.dpi and GPX_X11_SCALE_FACTOR parsing
+portable/environment/Json escapes control characters, quotes and backslashes in extra keys and values so the evidence parses
 portable/environment/a JIT process with IsDynamicCodeSupported switched off (PublishAot builds) reports build_kind jit
 text/versions
 text/resolve/system ui font + metrics

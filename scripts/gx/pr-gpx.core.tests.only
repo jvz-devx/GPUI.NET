@@ -110,6 +110,7 @@ color math/Transparent is default(Rgba), Black and White are opaque black and wh
 regress/geometry: Contains is left and top inclusive, right and bottom exclusive; IsEmpty means no positive area
 regress/geometry: Intersect is the shared area or an empty size, and Intersects means it has positive area
 regress/geometry: Inset moves the origin and never leaves a negative size; Scale multiplies every edge and corner
+regress/json-text: any string, as a value or a key, parses back through JsonDocument as itself (lone surrogates as U+FFFD)
 regress/external paths: equal when the same paths are in the same order, never equal to null, and equal ones hash alike
 regress/geometry: the named zeros are all zero
 regress/list state: splice, reset, remeasure, scroll and measured heights follow a model of the documented rules

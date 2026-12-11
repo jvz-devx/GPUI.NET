@@ -158,7 +158,34 @@ static class PlatformRegressionProperties
                 budget.MakeRoom(AtlasTextureKind.Polychrome, x.Incoming, residency, nativePage: true);
                 Assert.Equal(0, residency.EmergencyCollections, $"{budget.Bytes} resident bytes within the ceiling {budget.EmergencyCeiling} ran a full GC");
             }, cases: 100));
+
+        // Windows' environment JSON dropped \r and wrote tabs and other control characters raw (invalid JSON); the Mac and wgpu
+        // diagnostics lines did too. Every backend now writes strings through JsonText.
+        t.Test("json-text: any string, as a value or a key, parses back through JsonDocument as itself (lone surrogates as U+FFFD)", () =>
+        {
+            Assert.Equal("null", JsonText.Quote(null));
+            Prop.ForAll(g => g.List(0, 6, g => (Key: Nasty(g), Value: g.Chance(0.2) ? null : Nasty(g))), members =>
+            {
+                foreach (var (key, value) in members)
+                {
+                    using var one = System.Text.Json.JsonDocument.Parse(JsonText.Quote(key));
+                    Assert.Equal(Utf8(key), one.RootElement.GetString(), $"Quote({Show(key)}) = {JsonText.Quote(key)}");
+                }
+                string json = JsonText.Object(members.Select(m => new KeyValuePair<string, string?>(m.Key, m.Value)));
+                using var doc = System.Text.Json.JsonDocument.Parse(json);
+                var parsed = doc.RootElement.EnumerateObject()
+                    .Select(p => (p.Name, p.Value.ValueKind == System.Text.Json.JsonValueKind.Null ? null : p.Value.GetString())).ToList();
+                Assert.SequenceEqual(members.Select(m => (Utf8(m.Key), m.Value is null ? null : Utf8(m.Value))).ToList(), parsed, json);
+            });
+        });
     });
+
+    // Text that needs escaping in JSON: control characters, quotes, backslashes, separators, non-ASCII, pairs and lone surrogates.
+    static readonly string[] NastyParts = ["a", "Z", " ", "\"", "\\", "/", "\n", "\r", "\t", "\b", "\f", "\u0000", "\u0001", "\u001f", "\u007f",
+        "<", ">", "&", "'", "+", "é", "中", "\u2028", "\u2029", "\ufeff", "\ufffe", "😀", "\ud800", "\udc00", "\\u0041"];
+    static string Nasty(Gen g) => string.Concat(g.List(0, 12, g => g.Pick(NastyParts)));
+    static string Utf8(string s) => System.Text.Encoding.UTF8.GetString(System.Text.Encoding.UTF8.GetBytes(s));
+    static string Show(string s) => string.Concat(s.Select(c => c < 0x20 || c >= 0x7f ? $"\\u{(int)c:x4}" : c.ToString()));
 
     sealed class Factory(string name) : IRendererFactoryBackend
     {

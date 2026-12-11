@@ -22,13 +22,12 @@ internal sealed record PlatformDiagnostics(
 
     public string ToJson()
     {
-        static string Q(string? s) => s is null ? "null" : "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
         var displays = string.Join(",", Displays.Select(d => $"{{\"width\":{d.Width},\"height\":{d.Height},\"scale\":{d.Scale},\"refresh_hz\":{d.RefreshHz}}}"));
-        return $"{{\"platform\":{Q(Platform)},\"renderer\":{Q(Renderer)},\"metal_available\":{(MetalAvailable ? "true" : "false")}," +
-               $"\"metal_device\":{Q(MetalDevice)},\"gpu_family_apple\":{GpuFamilyApple},\"gpu_family_mac2\":{(GpuFamilyMac2 ? "true" : "false")}," +
+        return $"{{\"platform\":{JsonText.Quote(Platform)},\"renderer\":{JsonText.Quote(Renderer)},\"metal_available\":{(MetalAvailable ? "true" : "false")}," +
+               $"\"metal_device\":{JsonText.Quote(MetalDevice)},\"gpu_family_apple\":{GpuFamilyApple},\"gpu_family_mac2\":{(GpuFamilyMac2 ? "true" : "false")}," +
                $"\"unified_memory\":{(UnifiedMemory ? "true" : "false")},\"recommended_max_working_set\":{RecommendedMaxWorkingSetBytes}," +
-               $"\"shader_library\":{Q(ShaderLibrary)},\"native_abi\":{NativeAbiVersion},\"os\":{Q(OsVersion)},\"displays\":[{displays}]," +
-               $"\"fallback_reason\":{Q(FallbackReason)}}}";
+               $"\"shader_library\":{JsonText.Quote(ShaderLibrary)},\"native_abi\":{NativeAbiVersion},\"os\":{JsonText.Quote(OsVersion)},\"displays\":[{displays}]," +
+               $"\"fallback_reason\":{JsonText.Quote(FallbackReason)}}}";
     }
 }
 
@@ -55,12 +54,11 @@ internal static unsafe class MacDiagnostics
         static string Snake(string t) => t switch { "DiscreteGpu" => "discrete_gpu", "IntegratedGpu" => "integrated_gpu", "VirtualGpu" => "virtual_gpu", "Cpu" => "cpu", _ => "unknown" };
         if (Environment.GetEnvironmentVariable("GPX_DIAG") != "1" || Interlocked.Exchange(ref s_diagEmitted, 1) != 0) return;
         var d = Collect(info.Renderer);
-        static string Q(string? s) => s is null ? "null" : "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
         Console.Error.WriteLine("GPX_DIAG {" +
-            $"\"renderer\":{Q(info.Renderer)},\"backend\":{Q(info.Backend.ToLowerInvariant())},\"adapter\":{Q(info.Adapter)},\"device\":{Q(info.Adapter)}," +
-            $"\"device_type\":{Q(Snake(info.DeviceType))},\"software\":{(info.IsSoftware ? "true" : "false")},\"driver\":{Q(info.Driver)}," +
-            $"\"shader_library\":{Q(d.ShaderLibrary)},\"native_lib\":{Q("libgpx_native ABI " + d.NativeAbiVersion)},\"os\":{Q("macOS " + d.OsVersion)}," +
-            $"\"headless\":false,\"fallback_reason\":{Q(fallbackReason)}}}");
+            $"\"renderer\":{JsonText.Quote(info.Renderer)},\"backend\":{JsonText.Quote(info.Backend.ToLowerInvariant())},\"adapter\":{JsonText.Quote(info.Adapter)},\"device\":{JsonText.Quote(info.Adapter)}," +
+            $"\"device_type\":{JsonText.Quote(Snake(info.DeviceType))},\"software\":{(info.IsSoftware ? "true" : "false")},\"driver\":{JsonText.Quote(info.Driver)}," +
+            $"\"shader_library\":{JsonText.Quote(d.ShaderLibrary)},\"native_lib\":{JsonText.Quote("libgpx_native ABI " + d.NativeAbiVersion)},\"os\":{JsonText.Quote("macOS " + d.OsVersion)}," +
+            $"\"headless\":false,\"fallback_reason\":{JsonText.Quote(fallbackReason)}}}");
         Console.Error.Flush();
     }
 

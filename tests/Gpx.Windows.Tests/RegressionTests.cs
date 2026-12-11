@@ -25,6 +25,16 @@ static unsafe class RegressionTests
 
     public static void Register(TestRegistry suite) => suite.Group("regress", t =>
     {
+        // WindowsEnvironment.Json dropped \r, wrote tabs and other control characters raw and never escaped keys (invalid JSON).
+        t.Test("environment: Json escapes control characters, quotes and backslashes in extra keys and values so the evidence parses", () =>
+        {
+            const string nasty = "a\"b\\c\nd\re\tf\u0001g\u001f é 中 😀 \u2028";
+            string json = WindowsEnvironment.Json([new(nasty, nasty), new("plain", "x\r\n")]);
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            Assert.Equal(nasty, doc.RootElement.GetProperty(nasty).GetString(), json);
+            Assert.Equal("x\r\n", doc.RootElement.GetProperty("plain").GetString(), "\\r is kept, not dropped");
+            Assert.True(doc.RootElement.TryGetProperty("execution_mode", out _) && doc.RootElement.TryGetProperty("utc", out _), json);
+        });
         // R12-WINDESK: ExecutionMode keyed on RuntimeFeature.IsDynamicCodeSupported, which PublishAot=true also turns off in the JIT
         // build, so the examples' Debug builds on the Windows VM reported "aot". Runs this suite's dll again under dotnet exec with that
         // switch off in a copy of its runtimeconfig.

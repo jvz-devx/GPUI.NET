@@ -81,6 +81,7 @@ regress/clipboard: CF_DIB → BMP puts the pixel offset after header and colour 
 regress/clipboard: CF_DIB → BMP pixel offset lands on the first pixel of any well-formed packed DIB, and never wraps
 regress/window: the default client size plus frame fits any work area at any scale and is at least 1 px
 regress/power: only a 4-byte GUID_POWER_SAVING_STATUS payload of 0 or 1 changes the power mode
+regress/environment: Json escapes control characters, quotes and backslashes in extra keys and values so the evidence parses
 regress/environment: a JIT process with IsDynamicCodeSupported switched off (PublishAot builds) reports a jit execution mode
 regress/renderer: CPU and Direct3D11 requests in any spelling start no GPU path; CPU reports no fallback, Direct3D11 throws
 regress/dispatcher: DispatchAfter runs every action in deadline order, never before its deadline, whatever the alarm delivery

@@ -19,6 +19,7 @@ atlas/skyline packing: tiles never overlap
 atlas/skyline packing: the shared packer places tiles exactly as the Metal copy did and never overlaps
 gate/Windows present gate decision table
 context-lifetime/concurrent acquisition and release tear down each context once
+regress/diagnostics: GPX_FRAME and the Mac diagnostics JSON escape control characters so every line parses
 regress/atlas: a dedicated page is the tile plus its gap and no page exceeds the device limit
 regress/atlas: MaxTileSize is the exact admission bound at every device limit
 regress/atlas: frame photo pages are exactly the photos the current frame shows

@@ -38,8 +38,8 @@ public static unsafe class WindowsEnvironment
     /// window-station facts), followed by <paramref name="extra"/>, e.g. <see cref="WindowsPlatform.DesktopFacts"/>.</summary>
     public static string Json(IEnumerable<KeyValuePair<string, string>>? extra = null)
     {
-        var sb = new System.Text.StringBuilder("{");
-        void P(string k, string? v, bool last = false) => sb.Append('"').Append(k).Append("\":").Append(v is null ? "null" : "\"" + Esc(v) + "\"").Append(last ? "" : ",");
+        var f = new List<KeyValuePair<string, string?>>();
+        void P(string k, string? v) => f.Add(new(k, v));
         P("os", RuntimeInformation.OSDescription);
         P("os_version", Environment.OSVersion.VersionString);
         P("machine", Environment.MachineName);
@@ -57,9 +57,7 @@ public static unsafe class WindowsEnvironment
             P("session", SessionKind);
         }
         if (extra is not null) foreach (var (key, value) in extra) P(key, value);
-        P("utc", DateTime.UtcNow.ToString("O"), last: true);
-        return sb.Append('}').ToString();
+        P("utc", DateTime.UtcNow.ToString("O"));
+        return JsonText.Object(f);
     }
-
-    static string Esc(string s) => s.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\n", "\\n").Replace("\r", "");
 }

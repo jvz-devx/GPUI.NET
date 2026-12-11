@@ -11,6 +11,18 @@ static unsafe class RegressionTests
 {
     public static void Register(TestRegistry tests) => tests.Group("regress", group =>
     {
+        // The GPX_FRAME reason and the Mac diagnostics JSON escaped only quotes and backslashes: a newline or tab made them invalid.
+        group.Test("diagnostics: GPX_FRAME and the Mac diagnostics JSON escape control characters so every line parses", () =>
+        {
+            const string nasty = "a\"b\\c\nd\re\tf\u0001g\u001f é 中 😀 \u2028";
+            string frame = new WgpuFrameTiming(7, 1.5, null, nasty, 100, null, null, true).ToTraceJson(16);
+            using (var doc = System.Text.Json.JsonDocument.Parse(frame))
+                Assert.Equal(nasty, doc.RootElement.GetProperty("gpu_ms_reason").GetString(), frame);
+            string mac = new Gpx.Platform.Mac.PlatformDiagnostics(nasty, nasty, true, nasty, 7, true, true, 1, nasty, 3, nasty, [], nasty).ToJson();
+            using (var doc = System.Text.Json.JsonDocument.Parse(mac))
+                foreach (var name in new[] { "platform", "renderer", "metal_device", "shader_library", "os", "fallback_reason" })
+                    Assert.Equal(nasty, doc.RootElement.GetProperty(name).GetString(), $"{name}: {mac}");
+        });
         // d420af6
         group.Test("atlas: a dedicated page is the tile plus its gap and no page exceeds the device limit", DedicatedPages);
         // 9be8e87

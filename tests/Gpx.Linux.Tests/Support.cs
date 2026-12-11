@@ -94,7 +94,7 @@ static class Report
             for (int i = 0; i < s_items.Count; i++)
             {
                 if (i > 0) sb.Append(',');
-                sb.Append(LinuxEnvironment.Q(s_items[i].Key)).Append(':').Append(LinuxEnvironment.Q(s_items[i].Value));
+                sb.Append(JsonText.Quote(s_items[i].Key)).Append(':').Append(JsonText.Quote(s_items[i].Value));
             }
         sb.Append("}}");
         File.WriteAllText(path, sb.ToString());

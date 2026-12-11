@@ -27,7 +27,7 @@ internal readonly record struct WgpuFrameTiming(long Frame, double CpuMs, double
         sb.Append("{\"n\":").Append(Frame).Append(",\"uptime_ns\":").Append(SubmitUptimeNs)
           .Append(",\"presented_ns\":null,\"cpu_ms\":").Append(CpuMs.ToString("F4", inv))
           .Append(",\"gpu_ms\":").Append(GpuMs is { } g ? g.ToString("F4", inv) : "null");
-        if (GpuMsUnavailableReason is { } r) sb.Append(",\"gpu_ms_reason\":\"").Append(r.Replace("\\", "\\\\").Replace("\"", "\\\"")).Append('"');
+        if (GpuMsUnavailableReason is { } r) sb.Append(",\"gpu_ms_reason\":").Append(JsonText.Quote(r));
         if (intervalNs > 0) sb.Append(",\"interval_ns\":").Append(intervalNs);
         if (PresentCallUptimeNs is { } pc) sb.Append(",\"present_call_ns\":").Append(pc);
         if (GpuDoneUptimeNs is { } gd) sb.Append(",\"gpu_done_ns\":").Append(gd);

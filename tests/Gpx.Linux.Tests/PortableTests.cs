@@ -1,3 +1,4 @@
+using Gpx.Platform.Linux;
 using Gpx.Platform.Linux.Input;
 using Gpx.Testing;
 
@@ -90,6 +91,14 @@ static class PortableTests
             Assert.Null(X11InputMapping.ScaleFromEnvironment(""));
             var e = Assert.Throws<ArgumentException>(() => X11InputMapping.ScaleFromEnvironment("-2"));
             Assert.True(e.Message.Contains("GPX_X11_SCALE_FACTOR") && e.Message.Contains("positive"), e.Message);
+        });
+        t.Test("environment/Json escapes control characters, quotes and backslashes in extra keys and values so the evidence parses", () =>
+        {
+            const string nasty = "a\"b\\c\nd\re\tf\u0001g\u001f é 中 😀 \u2028";
+            string json = LinuxEnvironment.Json([new(nasty, nasty)]);
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            Assert.Equal(nasty, doc.RootElement.GetProperty(nasty).GetString(), json);
+            Assert.True(doc.RootElement.TryGetProperty("build_kind", out _), json);
         });
         // PublishAot=true turns IsDynamicCodeSupported off in the runtimeconfig of the JIT build too; build_kind must still say jit.
         t.Test("environment/a JIT process with IsDynamicCodeSupported switched off (PublishAot builds) reports build_kind jit", () =>
