@@ -79,11 +79,11 @@ src/Gpx/Keymap/KeyBinding.cs|KeyBinding.Classify|return|KeySequenceMatch.None|de
 src/Gpx/Keymap/KeyBinding.cs|KeyBinding.Classify|return|KeySequenceMatch.None|default|2	None is the enum's first member (0), so default(KeySequenceMatch) is None.
 src/Gpx/Keymap/KeyContext.cs|KeyContext.GetHashCode|delete|h.Add(e);|/* deleted */|1	Equal contexts still hash alike; GetHashCode promises nothing for unequal values.
 src/Gpx/Keymap/KeyContext.cs|KeyContext.GetHashCode|return|h.ToHashCode()|default|1	Equal contexts still hash alike; GetHashCode promises nothing for unequal values.
-src/Gpx/Keymap/KeyContext.cs|KeyBindingContextPredicate.Parse|constant|0|(-1)|1	The lowest operator precedence is PrecChild = 1, so prec >= minPrec admits the same operators for minPrec -1, 0 and 1.
-src/Gpx/Keymap/KeyContext.cs|KeyBindingContextPredicate.Parse|constant|0|1|1	The lowest operator precedence is PrecChild = 1, so prec >= minPrec admits the same operators for minPrec -1, 0 and 1.
-src/Gpx/Keymap/KeyContext.cs|KeyBindingContextPredicate.Parser.Expr|break-continue|break;|continue;|2	No two of >, &&, ||, ==, != match at the same position, so the remaining candidates never set found again.
-src/Gpx/Keymap/KeyContext.cs|KeyBindingContextPredicate.Parser.Primary|constant|0|(-1)|1	The lowest operator precedence is PrecChild = 1, so prec >= minPrec admits the same operators for minPrec -1, 0 and 1.
-src/Gpx/Keymap/KeyContext.cs|KeyBindingContextPredicate.Parser.Primary|constant|0|1|1	The lowest operator precedence is PrecChild = 1, so prec >= minPrec admits the same operators for minPrec -1, 0 and 1.
+src/Gpx/Keymap/KeymapSyntax.cs|KeymapSyntax.ParsePredicate|constant|0|(-1)|1	The lowest operator precedence is PrecChild = 1, so prec >= minPrec admits the same operators for minPrec -1, 0 and 1.
+src/Gpx/Keymap/KeymapSyntax.cs|KeymapSyntax.ParsePredicate|constant|0|1|1	The lowest operator precedence is PrecChild = 1, so prec >= minPrec admits the same operators for minPrec -1, 0 and 1.
+src/Gpx/Keymap/KeymapSyntax.cs|KeymapSyntax.PredicateParser.Expr|break-continue|break;|continue;|2	No two of >, &&, ||, ==, != match at the same position, so the remaining candidates never set found again.
+src/Gpx/Keymap/KeymapSyntax.cs|KeymapSyntax.PredicateParser.Primary|constant|0|(-1)|1	The lowest operator precedence is PrecChild = 1, so prec >= minPrec admits the same operators for minPrec -1, 0 and 1.
+src/Gpx/Keymap/KeymapSyntax.cs|KeymapSyntax.PredicateParser.Primary|constant|0|1|1	The lowest operator precedence is PrecChild = 1, so prec >= minPrec admits the same operators for minPrec -1, 0 and 1.
 src/Gpx/Keymap/KeyContext.cs|KeyBindingContextPredicate.DepthOf|constant|1|0|1	d = 0 evaluates the empty prefix, and EvalOn is false on an empty range.
 src/Gpx/Keymap/KeyContext.cs|KeyBindingContextPredicate.EvalOn|constant|1|0|2	i = 0 evaluates Not's inner predicate on the empty prefix, which is false.
 src/Gpx/Keymap/KeyContext.cs|KeyBindingContextPredicate.EvalOn|constant|1|0|3	The extra i = end - 1 gives the child an empty suffix, which is false.

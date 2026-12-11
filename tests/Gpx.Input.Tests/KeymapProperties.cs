@@ -31,6 +31,30 @@ static class KeymapProperties
             Assert.Equal("unknown-42", Keystroke.Parse("ctrl-unknown-42").Key);
         });
 
+        t.Test("regress/keymap syntax: f1 to f35 and one-scalar keys parse, other f-names, dangling dashes, bad later modifiers and a 257th term are rejected with their reasons", () =>
+        {
+            for (int n = 1; n <= 35; n++) Assert.Equal($"f{n}", Keystroke.Parse($"ctrl-f{n}").Key, $"f{n}");
+            foreach (var bad in new[] { "f0", "f00", "f36", "f39", "f40", "f45", "f1a", "f2/", "f3a", "f3/", "fa", "a1", "g10", "f10x" })
+            {
+                var e = Assert.Throws<FormatException>(() => Keystroke.Parse("ctrl-" + bad));
+                Assert.True(e.Message.Contains("unknown key"), $"{bad}: {e.Message}");
+            }
+            // A surrogate pair is one character key, with or without modifiers.
+            string emoji = char.ConvertFromUtf32(0x1F600);
+            Assert.Equal(emoji, Keystroke.Parse("cmd-" + emoji).Key);
+            Assert.Equal(emoji, Keystroke.Parse(emoji).Key);
+            // These constants are invalid on purpose: the test checks the runtime messages that GPX0101 front-runs.
+#pragma warning disable GPX0101
+            var missing = Assert.Throws<FormatException>(() => Keystroke.Parse("cmd-"));
+            var later = Assert.Throws<FormatException>(() => Keystroke.Parse("ctrl-foo-a"));
+#pragma warning restore GPX0101
+            Assert.True(missing.Message.Contains("missing key"), missing.Message);
+            Assert.True(later.Message.Contains("modifier 'foo'"), later.Message);
+            string terms256 = string.Join(" && ", Enumerable.Repeat("a", 256));
+            Assert.True(P(terms256).Eval([new KeyContext("a")]), "256 terms parse");
+            Assert.Throws<FormatException>(() => P(terms256 + " && a"));
+        });
+
         t.Test("regress/key binding: null arguments throw ArgumentNullException and an empty keystroke sequence throws FormatException", () =>
         {
             Assert.Throws<ArgumentNullException>(() => new KeyBinding("a", null!));

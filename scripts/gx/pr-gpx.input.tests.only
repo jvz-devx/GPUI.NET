@@ -177,6 +177,7 @@ regress/tsv: Format writes a column span, quotes only cells that need it, and Pa
 regress/text edit ranges: any IME or replace range keeps text, caret and marked range on scalar boundaries in bounds
 regress/keystroke: Modifiers.Any is set by each flag alone, and Command is the platform key alone
 regress/keystroke parse: null throws ArgumentNullException; a bare unknown- prefix, non-digit unknown codes and secondary with ctrl or cmd throw FormatException
+regress/keymap syntax: f1 to f35 and one-scalar keys parse, other f-names, dangling dashes, bad later modifiers and a 257th term are rejected with their reasons
 regress/key binding: null arguments throw ArgumentNullException and an empty keystroke sequence throws FormatException
 regress/keymap: Version grows on every change, and bindings added after a lookup are found
 regress/keymap: a binding on the typed character matches when no binding uses the typed key

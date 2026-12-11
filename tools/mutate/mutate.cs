@@ -264,6 +264,8 @@ static int? SwitchId(SyntaxNode n)
 static string Helper(int fileIndex, int count) => $$"""
 
 // {{"GPX_MUTATION" + "_ACTIVE"}}: rewritten by tools/mutate in a disposable copy; never commit.
+// Sources linked into the analyzer project (KeymapSyntax.cs) compile this too, where reading the environment is banned.
+#pragma warning disable RS1035
 file static class __GpxMut
 {
     static readonly int Active = int.TryParse(System.Environment.GetEnvironmentVariable("GPX_MUT_ID"), out var v) ? v : 0;
