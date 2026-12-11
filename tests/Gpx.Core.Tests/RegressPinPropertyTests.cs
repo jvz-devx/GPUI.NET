@@ -290,6 +290,64 @@ static class RegressPinPropertyTests
                 catch (InvalidOperationException) { }   // a kept state's failing dispose surfaces from the close
                 foreach (var state in all) Assert.Equal(1, state.Disposals, "disposals after close");
             }));
+
+        // Visibility and native-tab observers registered and disposed in any order on an open window, with visibility changes in
+        // between. A change runs each live visibility observer once and no disposed one; after a collection every disposed
+        // observer's capture is gone and every live one's is still there, while the window stays open.
+        // fix f0afbbd: the platform callbacks were lambdas in the Observe methods and shared a closure with the first observer
+        // of each kind, so the platform window kept that observer's captures alive after its subscription was disposed
+        tests.Test("regress/platform observer captures: a disposed visibility or tab observer is collectable while its window is open", () =>
+            Prop.ForAll(g => g.List(1, 12, g => (Op: g.Pick("visibility", "tab", "dispose", "dispose", "change"), Pick: g.Int(0, 99))), ops =>
+            {
+                using var test = TestAppContext.New();
+                var window = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div())).Window;
+                var platform = test.PlatformWindow(window);
+                var live = new List<(Subscription Token, WeakReference Capture, bool Visibility, int Id)>();
+                var disposed = new List<WeakReference>();
+                var ran = new List<int>();
+                int next = 0;
+                foreach (var (op, pick) in ops)
+                {
+                    switch (op)
+                    {
+                        case "visibility":
+                        case "tab":
+                            var (token, capture) = ObserveWithCapture(window, op == "visibility", next, ran);
+                            live.Add((token, capture, op == "visibility", next++));
+                            break;
+                        case "dispose":
+                            if (live.Count == 0) break;
+                            var entry = live[pick % live.Count];
+                            entry.Token.Dispose();
+                            live.Remove(entry);
+                            disposed.Add(entry.Capture);
+                            break;
+                        default:
+                            ran.Clear();
+                            platform.SimulateVisibility(window.Visibility == WindowVisibility.Visible ? WindowVisibility.Hidden : WindowVisibility.Visible);
+                            test.RunUntilParked();
+                            Assert.SequenceEqual(live.Where(e => e.Visibility).Select(e => e.Id).Order(), ran.Order(), "visibility observers that ran");
+                            break;
+                    }
+                }
+                GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+                Assert.False(window.IsClosed);
+                Assert.Equal(0, disposed.Count(capture => capture.IsAlive), "captures of disposed observers still reachable");
+                Assert.Equal(live.Count, live.Count(e => e.Capture.IsAlive), "captures of live observers collected");
+                GC.KeepAlive(live);
+            }, cases: 60));
+    }
+
+    // Registers an observer whose closure holds an object only it references, so a collection shows whether anything still
+    // reaches the closure. Not inlined: the capture must not stay alive in the caller's frame.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static (Subscription Token, WeakReference Capture) ObserveWithCapture(Window window, bool visibility, int id, List<int> ran)
+    {
+        var capture = new object();
+        var token = visibility
+            ? window.ObserveWindowVisibility((_, _, _) => { GC.KeepAlive(capture); ran.Add(id); })
+            : window.ObserveSystemWindowTabActions((_, _, _) => GC.KeepAlive(capture));
+        return (token, new WeakReference(capture));
     }
 
     sealed class ThrowingState(bool throws) : IDisposable

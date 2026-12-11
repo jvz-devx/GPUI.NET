@@ -810,3 +810,4 @@ regress/paint-only text: shaped lines stay within two frames of rows and a row s
 regress/window observers: every observer of a platform event runs once and the first failure surfaces
 regress/update failure: a throwing update keeps its exception and still delivers what it notified
 regress/element-state drop: every dropped state is disposed once even when some disposals throw
+regress/platform observer captures: a disposed visibility or tab observer is collectable while its window is open
