@@ -14,9 +14,12 @@ static class InvariantLayoutProperties
 
     internal record struct FlexItem(float Basis, float Min, float Max, float Grow, float Shrink, float Margin);
 
-    /// <summary>CSS Flexbox 1 §9.7 for one line of items with a definite flex base size and definite min/max (no padding/border).</summary>
-    internal static float[] SpecFlex(float container, float gap, FlexItem[] items)
+    /// <summary>CSS Flexbox 1 §9.7 for one line of items with a definite flex base size and definite min/max. Sizes are border
+    /// boxes; paddingBorder[k] (default 0) is item k's main padding + border, which step 4c takes off the flex base size to weight
+    /// flex-shrink by the inner base size.</summary>
+    internal static float[] SpecFlex(float container, float gap, FlexItem[] items, float[]? paddingBorder = null)
     {
+        float Inner(int k) => MathF.Max(0, items[k].Basis - (paddingBorder?[k] ?? 0));
         int n = items.Length;
         float gaps = gap * Math.Max(0, n - 1);
         var max = items.Select(i => MathF.Max(i.Max, i.Min)).ToArray();   // min wins over max (CSS 2 §10.4)
@@ -37,7 +40,7 @@ static class InvariantLayoutProperties
         {
             float free = container - Used();
             float sumFactor = 0, sumScaled = 0;
-            for (int k = 0; k < n; k++) if (!frozen[k]) { sumFactor += Factor(k); sumScaled += items[k].Shrink * items[k].Basis; }
+            for (int k = 0; k < n; k++) if (!frozen[k]) { sumFactor += Factor(k); sumScaled += items[k].Shrink * Inner(k); }
             if (sumFactor < 1 && MathF.Abs(initialFree * sumFactor) < MathF.Abs(free)) free = initialFree * sumFactor;
             var raw = new float[n];
             float total = 0;
@@ -46,7 +49,7 @@ static class InvariantLayoutProperties
                 if (frozen[k]) continue;
                 raw[k] = items[k].Basis;
                 if (free != 0 && growing && sumFactor > 0) raw[k] += free * items[k].Grow / sumFactor;
-                else if (free != 0 && !growing && sumScaled > 0) raw[k] += free * (items[k].Shrink * items[k].Basis) / sumScaled;
+                else if (free != 0 && !growing && sumScaled > 0) raw[k] += free * (items[k].Shrink * Inner(k)) / sumScaled;
                 target[k] = MathF.Max(0, MathF.Max(items[k].Min, MathF.Min(raw[k], max[k])));
                 total += target[k] - raw[k];
             }

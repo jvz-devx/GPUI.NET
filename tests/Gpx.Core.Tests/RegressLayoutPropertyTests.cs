@@ -83,7 +83,7 @@ static class RegressLayoutPropertyTests
             {
                 var boxes = InvariantLayoutProperties.EngineFlexBoxes(c.Container, c.Gap, c.Items, c.Pad);
                 var floored = c.Items.Select((it, k) => it with { Min = MathF.Max(it.Min, 2 * c.Pad[k]) }).ToArray();
-                var want = InvariantLayoutProperties.SpecFlex(c.Container, c.Gap, floored);
+                var want = InvariantLayoutProperties.SpecFlex(c.Container, c.Gap, floored, [.. c.Pad.Select(p => 2 * p)]);
                 string what = InvariantLayoutProperties.Show(c.Container, c.Gap, c.Items) + $", padding [{string.Join(", ", c.Pad)}]: spec [{string.Join(", ", want)}], boxes [{string.Join(", ", boxes)}]";
                 for (int k = 0; k < boxes.Length; k++)
                 {

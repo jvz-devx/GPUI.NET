@@ -1,15 +1,11 @@
 # Corpus cases that differ from Chromium today, one per line: "F<n> <set>/<case name>". This list only shrinks:
 # LayoutConformanceTests fails on an unlisted difference and on a listed case that now matches. F<n> names the known divergence
 # the case shows first (attributed from the tree's features; a case may show more than one):
-#   F5  flex-shrink is weighted by the border-box flex base size instead of the inner (content-box) one
 #   F6  the flex base size is not floored at padding + border
 #   F7  aspect-ratio with width and height both auto
 #   I1  a content-sized flex container sums its items' flex base sizes; Chromium sums their max-content contributions and
 #       ignores flex-basis (CSS Flexbox 9.9.1 leaves room for both)
 #   F?  not diagnosed yet
-F5 hand/shrink weighted by inner base size
-F5 hand/shrink weighted by inner base size with border
-F5 hand/shrink weighted by inner base size, column
 F6 hand/flex 1 siblings, one padded
 F6 hand/flex 1 siblings, one bordered, column
 F7 hand/aspect-ratio with both sizes auto
@@ -41,18 +37,18 @@ F6 flex/deep-31
 F7 flex/deep-32
 F7 flex/deep-33
 F7 flex/deep-34
-F5 flex/deep-35
+F? flex/deep-35
 F7 flex/deep-36
 F7 flex/deep-37
 F6 flex/deep-38
 F7 flex/deep-39
 F7 flex/deep-40
 F7 flex/deep-41
-F5 flex/deep-42
+F? flex/deep-42
 F6 flex/deep-43
 F7 flex/deep-44
 F7 flex/deep-45
-F5 flex/deep-46
+F? flex/deep-46
 F7 flex/deep-47
 F6 flex/deep-48
 F6 flex/deep-49
@@ -78,8 +74,8 @@ F7 flex/deep-72
 F7 flex/deep-74
 F6 flex/deep-75
 F7 flex/deep-76
-F5 flex/deep-77
-F5 flex/deep-78
+F? flex/deep-77
+F? flex/deep-78
 F7 flex/deep-79
 F7 flex/deep-80
 F6 flex/deep-81
@@ -98,7 +94,7 @@ F6 flex/deep-95
 F6 flex/deep-96
 F6 flex/deep-97
 F6 flex/deep-98
-F5 flex/deep-99
+F? flex/deep-99
 F6 flex/deep-101
 F7 flex/deep-102
 F6 flex/deep-103
@@ -117,7 +113,7 @@ F7 flex/deep-122
 F7 flex/deep-123
 F6 flex/deep-125
 F7 flex/deep-128
-F5 flex/deep-129
+F? flex/deep-129
 F7 flex/deep-130
 F6 flex/deep-131
 F7 flex/deep-132
@@ -134,26 +130,26 @@ F6 flex/deep-147
 F6 flex/deep-148
 F7 flex/deep-150
 F6 flex/deep-151
-F5 flex/deep-152
+F? flex/deep-152
 F6 flex/deep-153
 F7 flex/deep-155
 F6 flex/deep-156
-F5 flex/deep-157
+F? flex/deep-157
 F6 flex/deep-158
 F6 flex/deep-160
 F6 flex/deep-163
 F7 flex/deep-164
 F7 flex/deep-165
-F5 flex/deep-166
+F? flex/deep-166
 F6 flex/deep-167
 F6 flex/deep-168
 F6 flex/deep-169
 F7 flex/deep-171
 F6 flex/deep-172
 F6 flex/deep-173
-F5 flex/deep-174
+F? flex/deep-174
 F6 flex/deep-175
-F5 flex/deep-176
+F? flex/deep-176
 F6 flex/deep-177
 F6 flex/deep-178
 F6 flex/deep-180
@@ -175,41 +171,39 @@ F7 flex/shallow-0
 F7 flex/shallow-3
 F7 flex/shallow-4
 F7 flex/shallow-5
-F5 flex/shallow-9
+F? flex/shallow-9
 F7 flex/shallow-11
 F6 flex/shallow-13
 F6 flex/shallow-16
 F7 flex/shallow-17
 F7 flex/shallow-18
 F6 flex/shallow-19
-F5 flex/shallow-21
+F? flex/shallow-21
 F6 flex/shallow-23
 F7 flex/shallow-26
-F5 flex/shallow-27
+F? flex/shallow-27
 F6 flex/shallow-28
-F6 flex/shallow-30
 F7 flex/shallow-31
 F7 flex/shallow-33
 F6 flex/shallow-35
 F7 flex/shallow-40
 F? flex/shallow-41
 F6 flex/shallow-42
-F5 flex/shallow-43
+F? flex/shallow-43
 F7 flex/shallow-45
 F7 flex/shallow-46
-F5 flex/shallow-47
-F5 flex/shallow-48
+F? flex/shallow-47
+F? flex/shallow-48
 F6 flex/shallow-52
 F6 flex/shallow-54
 F7 flex/shallow-56
-F5 flex/shallow-57
 F6 flex/shallow-58
 F6 flex/shallow-59
-F5 flex/shallow-63
-F5 flex/shallow-64
+F? flex/shallow-63
+F? flex/shallow-64
 F7 flex/shallow-67
 F6 flex/shallow-70
-F5 flex/shallow-71
+F? flex/shallow-71
 F7 flex/shallow-72
 F7 flex/shallow-74
 F6 flex/shallow-75
@@ -218,7 +212,7 @@ F6 flex/shallow-79
 F7 flex/shallow-80
 F6 flex/shallow-81
 F7 flex/shallow-83
-F5 flex/shallow-84
+F? flex/shallow-84
 F7 flex/shallow-85
 F7 flex/shallow-86
 F7 flex/shallow-90
@@ -228,7 +222,7 @@ F6 flex/shallow-96
 F7 flex/shallow-97
 F7 flex/shallow-100
 F7 flex/shallow-102
-F5 flex/shallow-103
+F? flex/shallow-103
 F7 flex/shallow-104
 F7 flex/shallow-105
 F7 flex/shallow-108
@@ -239,10 +233,10 @@ F7 flex/shallow-119
 F? flex/shallow-120
 F? flex/shallow-124
 F6 flex/shallow-128
-F5 flex/shallow-129
+F? flex/shallow-129
 F6 flex/shallow-130
 F7 flex/shallow-131
-F5 flex/shallow-136
+F? flex/shallow-136
 F7 flex/shallow-137
 F7 flex/shallow-138
 F6 flex/shallow-140
@@ -254,16 +248,15 @@ F7 flex/shallow-150
 F7 flex/shallow-152
 F7 flex/shallow-153
 F6 flex/shallow-155
-F5 flex/shallow-158
+F? flex/shallow-158
 F6 flex/shallow-160
 F6 flex/shallow-161
 F6 flex/shallow-162
 F7 flex/shallow-163
-F5 flex/shallow-165
+F? flex/shallow-165
 F6 flex/shallow-170
 F6 flex/shallow-171
 F7 flex/shallow-174
-F6 flex/shallow-175
 F6 flex/shallow-176
 F7 flex/shallow-177
 F7 flex/shallow-179
@@ -277,7 +270,7 @@ F7 flex/shallow-191
 F7 flex/shallow-192
 F6 flex/shallow-195
 F7 flex/shallow-196
-F5 flex/shallow-198
+F? flex/shallow-198
 F7 flex/shallow-199
 F? grid/grid-4
 F? grid/grid-11

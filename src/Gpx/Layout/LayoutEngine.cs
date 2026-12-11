@@ -510,6 +510,9 @@ internal sealed partial class LayoutEngine
     {
         public Node Node = null!;
         public float Basis, Hypo, MinMain, MaxMain, Target, Cross, MinCross, MaxCross;
+        public float PbMain;   // padding + border along the main axis
+        /// <summary>The inner (content-box) flex base size, which weights flex-shrink (CSS flexbox §9.7 step 4c).</summary>
+        public float InnerBasis => MathF.Max(0, Basis - PbMain);
         public float MMainS, MMainE, MCrossS, MCrossE;
         public bool AutoMainS, AutoMainE, AutoCrossS, AutoCrossE, Frozen;
         public float Grow, Shrink, Violation;
@@ -523,7 +526,7 @@ internal sealed partial class LayoutEngine
         public void Reset(Node node)
         {
             Node = node;
-            Basis = Hypo = MinMain = MaxMain = Target = Cross = MinCross = MaxCross = 0;
+            Basis = Hypo = MinMain = MaxMain = Target = Cross = MinCross = MaxCross = PbMain = 0;
             MMainS = MMainE = MCrossS = MCrossE = 0;
             AutoMainS = AutoMainE = AutoCrossS = AutoCrossE = Frozen = false;
             Grow = Shrink = Violation = 0;
@@ -733,7 +736,8 @@ internal sealed partial class LayoutEngine
             // The used min main size never lets the content box go negative (CSS flexbox §9.7 step 4d "floor its content-box size
             // at zero"; Taffy floors the resolved minimum at padding + border). Compute floors the box itself, so a smaller target
             // placed the next item inside this one.
-            it.MinMain = MathF.Max(it.MinMain, MainPaddingBorder(cs, crem, cpw, row));
+            it.PbMain = MainPaddingBorder(cs, crem, cpw, row);
+            it.MinMain = MathF.Max(it.MinMain, it.PbMain);
             it.MaxMain = (row ? cs.MaxWidth : cs.MaxHeight).Resolve(crem, pMain) ?? float.PositiveInfinity;
             if (it.MinMain > it.MaxMain) it.MaxMain = it.MinMain;
             it.Hypo = Clamp(it.Basis, it.MinMain, it.MaxMain);
@@ -991,8 +995,8 @@ internal sealed partial class LayoutEngine
                 if (it.Frozen) used += it.OuterTarget;
                 else
                 {
-                    used += it.Basis + it.MMainS + it.MMainE; sumFactor += growing ? it.Grow : it.Shrink; sumScaled += it.Shrink * it.Basis;
-                    sumFactorWide += growing ? it.Grow : it.Shrink; sumScaledWide += (double)it.Shrink * it.Basis;
+                    used += it.Basis + it.MMainS + it.MMainE; sumFactor += growing ? it.Grow : it.Shrink; sumScaled += it.Shrink * it.InnerBasis;
+                    sumFactorWide += growing ? it.Grow : it.Shrink; sumScaledWide += (double)it.Shrink * it.InnerBasis;
                 }
             }
             float free = containerMain - used;
@@ -1009,12 +1013,12 @@ internal sealed partial class LayoutEngine
                 if (it.Frozen) continue;
                 float t;
                 if (growing) t = it.Basis + (sumFactor > 0 ? free * it.Grow / sumFactor : 0);
-                else t = it.Basis + (sumScaled > 0 ? free * (it.Shrink * it.Basis) / sumScaled : 0);
+                else t = it.Basis + (sumScaled > 0 ? free * (it.Shrink * it.InnerBasis) / sumScaled : 0);
                 // Factors near float.MaxValue overflow the float sums or products (Inf / Inf = NaN, or x / Inf = 0); redo the share in
                 // double then. Finite sums and results keep the float arithmetic above, so ordinary layouts stay bit-identical.
                 if (!float.IsFinite(t) || !float.IsFinite(growing ? sumFactor : sumScaled))
                     t = it.Basis + (float)(growing ? (sumFactorWide > 0 ? free * (double)it.Grow / sumFactorWide : 0)
-                        : (sumScaledWide > 0 ? free * ((double)it.Shrink * it.Basis) / sumScaledWide : 0));
+                        : (sumScaledWide > 0 ? free * ((double)it.Shrink * it.InnerBasis) / sumScaledWide : 0));
                 float c = Clamp(t, it.MinMain, it.MaxMain);
                 totalViolation += c - t;
                 it.Target = c;
