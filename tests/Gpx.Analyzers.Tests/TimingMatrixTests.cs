@@ -101,6 +101,7 @@ public static class TimingMatrixTests
     public static void Register(TestRegistry t) => t.Test("timing matrix: frame-phase calls and a cached view's global read in every frame callback", () =>
     {
         string actual = Table();
-        Assert.True(actual == Expected, "timing matrix changed. Actual table:\n" + actual);
+        // A Windows checkout gives the raw literal CRLF line endings; the table is built with \n.
+        Assert.True(actual == Expected.ReplaceLineEndings("\n"), "timing matrix changed. Actual table:\n" + actual);
     });
 }
