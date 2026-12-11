@@ -63,7 +63,7 @@ async Task<int> Run()
             var (code, output) = await Exec("dotnet", ["build", $"tests/{s.Name}/{s.Name}.csproj", "-r", "linux-x64", $"-p:ArtifactsPath={art}",
                 "-p:GpxMacNative=false", "-p:GpxWgpu=false", "-p:TreatWarningsAsErrors=false", "-p:WarningsAsErrors=", "-nologo", "-v", "q", "-m:8",
                 .. restored.Contains(s.Name) ? new[] { "--no-restore" } : []], TimeSpan.FromMinutes(20));
-            foreach (Match m in Regex.Matches(output, @"^\s*(?<f>[^\s(][^(]*?)\((?<l>\d+),(?<c>\d+)\): error (?<m>[^\[\r\n]*)", RegexOptions.Multiline))
+            foreach (Match m in Regex.Matches(output, @"^[ \t]*(?<f>[^\s(][^(\r\n]*?)\((?<l>\d+),(?<c>\d+)\): error (?<m>[^\[\r\n]*)", RegexOptions.Multiline))
             {
                 var path = Path.GetFullPath(m.Groups["f"].Value);
                 var target = o.Files.FirstOrDefault(t => Path.GetFullPath(t) == path);
