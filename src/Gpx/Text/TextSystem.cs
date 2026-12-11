@@ -516,6 +516,12 @@ public sealed class TextSystem
 
     /// <summary>Shapes a single line (newlines are not interpreted). Runs must cover the text (GPUI: shape_line).</summary>
     /// <remarks>The returned line is shared by the cache; treat its arrays as read-only.</remarks>
+    /// <param name="text">The text of the line.</param>
+    /// <param name="fontSize">The font size in logical px.</param>
+    /// <param name="runs">The font and decoration runs in order. Text past the runs uses the last run's style; run length past
+    /// the text is ignored.</param>
+    /// <returns>The shaped line.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public ShapedLine ShapeLine(string text, float fontSize, IReadOnlyList<TextRun> runs)
     {
         _affinity.Check("TextSystem.ShapeLine");
@@ -841,6 +847,8 @@ public sealed class ShapedLine
     /// cluster and at the right edge of a right-to-left one (runs whose glyph indices decrease with x). An index inside a cluster maps
     /// to the next cluster; indices past the last cluster give the trailing edge of the logically last cluster (Width for LTR text).
     /// </summary>
+    /// <param name="index">The UTF-16 offset into the line's text.</param>
+    /// <returns>The caret x in logical px from the start of the line.</returns>
     public float XForIndex(int index)
     {
         int low = 0, high = _clusters.Length;
@@ -887,6 +895,8 @@ public sealed class ShapedLine
     /// The caret index closest to x, including the end of the line (GPUI: closest_index_for_x). Candidates are every cluster's start and
     /// end caret (direction-aware, see <see cref="XForIndex"/>), so x in the right half of a right-to-left glyph picks its start index.
     /// </summary>
+    /// <param name="x">The x position in logical px from the start of the line.</param>
+    /// <returns>A UTF-16 caret offset from 0 to <see cref="Length"/>.</returns>
     public int ClosestIndexForX(float x)
     {
         int best = Length; float bestD = MathF.Abs(XForIndex(Length) - x);
@@ -900,6 +910,12 @@ public sealed class ShapedLine
     }
 
     /// <summary>Paints the line with its top-left at origin; the baseline is vertically centered in lineHeight.</summary>
+    /// <param name="origin">The top-left corner, in window coordinates (logical px).</param>
+    /// <param name="lineHeight">The line box height in logical px.</param>
+    /// <param name="window">The window being painted.</param>
+    /// <param name="cx">The app.</param>
+    /// <exception cref="InvalidOperationException">Called outside the window's paint phase or off the UI thread, when the line has
+    /// glyphs or decorations to paint.</exception>
     public void Paint(Point origin, float lineHeight, Window window, App cx)
     {
         var text = window.TextSystem;

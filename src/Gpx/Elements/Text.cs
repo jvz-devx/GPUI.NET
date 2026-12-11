@@ -92,6 +92,7 @@ public sealed class StyledText : Element<TextLayout, TextLayout>
     readonly TextLayout _layout = new();
 
     /// <summary>Creates styled text (runs can be added with WithRuns / WithHighlights).</summary>
+    /// <param name="text">The text; null is treated as empty.</param>
     public StyledText(string text) { _text = text ?? ""; }
     /// <summary>The text.</summary>
     public string Text => _text;

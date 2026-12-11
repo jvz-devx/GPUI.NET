@@ -33,6 +33,12 @@ public sealed record TextOverflow(string Ellipsis, TruncateSide Side = TruncateS
 }
 
 /// <summary>A run of Length UTF-16 code units sharing one font and decoration (GPUI: TextRun).</summary>
+/// <param name="Length">The number of UTF-16 code units the run covers.</param>
+/// <param name="Font">The font.</param>
+/// <param name="Color">The text color.</param>
+/// <param name="BackgroundColor">The highlight behind the run, or null for none.</param>
+/// <param name="Underline">The underline, or null for none.</param>
+/// <param name="Strikethrough">The strikethrough, or null for none.</param>
 public readonly record struct TextRun(int Length, Font Font, Rgba Color, Rgba? BackgroundColor = null,
     UnderlineStyle? Underline = null, StrikethroughStyle? Strikethrough = null);
 
@@ -73,14 +79,20 @@ public sealed record TextStyle
     /// <summary>The font described by family, weight, style, features and fallbacks.</summary>
     public Font Font => new(FontFamily, FontWeight, FontStyle) { Features = FontFeatures, Fallbacks = FontFallbacks };
     /// <summary>Font size in pixels for the given rem size.</summary>
+    /// <param name="remSize">The size of 1 rem in logical px.</param>
+    /// <returns>The font size in logical px.</returns>
     public float FontSizePx(float remSize) => FontSize.ResolveAbsolute(remSize, remSize);
     /// <summary>Line height in pixels for the given rem size.</summary>
+    /// <param name="remSize">The size of 1 rem in logical px.</param>
+    /// <returns>The line height in logical px; a relative line height is multiplied by the font size and rounded.</returns>
     public float LineHeightPx(float remSize)
     {
         float fs = FontSizePx(remSize);
         return LineHeight.Kind == LengthKind.Fraction ? MathF.Round(LineHeight.Value * fs) : LineHeight.ResolveAbsolute(remSize);
     }
     /// <summary>A text run of the given length with this style.</summary>
+    /// <param name="length">The number of UTF-16 code units the run covers.</param>
+    /// <returns>A run with this style's font, color, background and decorations.</returns>
     public TextRun ToRun(int length) => new(length, Font, Color, BackgroundColor, Underline, Strikethrough);
 
     /// <summary>A copy with every set field of the refinement applied.</summary>

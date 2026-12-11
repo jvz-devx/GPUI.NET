@@ -141,6 +141,8 @@ public readonly record struct DispatchEventResult(bool Propagate, bool DefaultPr
 }
 
 /// <summary>UTF-16 code-unit range [Start, End) used across the platform text-input boundary (as GPUI does).</summary>
+/// <param name="Start">The first code unit, inclusive.</param>
+/// <param name="End">The end, exclusive.</param>
 public readonly record struct Utf16Range(int Start, int End)
 {
     /// <summary>Number of code units.</summary>
