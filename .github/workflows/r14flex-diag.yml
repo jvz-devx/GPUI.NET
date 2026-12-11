@@ -13,39 +13,6 @@ env:
   DOTNET_NOLOGO: '1'
 
 jobs:
-  windows:
-    name: Windows prompt timing
-    runs-on: windows-latest
-    timeout-minutes: 60
-    env:
-      GPX_MAXCPU: '2'
-      GPX_MIN_FREE_GIB: '10'
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-        with:
-          persist-credentials: false
-      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
-        with:
-          global-json-file: global.json
-      - name: Bootstrap
-        run: dotnet run --file scripts/gx.cs -- bootstrap 2>&1 | tail -5
-      - name: Prompt test, 12 fresh processes
-        env:
-          GPX_RENDERER: software
-        run: |
-          mkdir -p test-evidence
-          for i in $(seq 1 12); do
-            dotnet run --file scripts/gx.cs -- test --suite Gpx.Windows.Tests --filter "system/prompt" --results "test-evidence/prompt-$i" > /dev/null 2>&1 || true
-            grep -hE "\[diag\]|^PASS|^FAIL" "test-evidence/prompt-$i/Gpx.Windows.Tests.log" | cut -c1-160 || true
-          done
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
-        with:
-          name: r14flex-windiag
-          path: test-evidence/
   macos:
     name: macOS dispatch timing
     runs-on: macos-15
@@ -73,20 +40,22 @@ jobs:
           sysctl hw.ncpu hw.memsize kern.hv_vmm_present || true
       - name: Fetch wgpu-native
         run: native/wgpu/fetch.sh osx-arm64
-      - name: Diag runs
+      - name: Cold darwin-bg processes, in order
         env:
           GPX_R14_MACDIAG: '1'
+          GPX_R14_MACDIAG_COLD: '1'
           GPX_NO_ACTIVATE: '1'
           GPX_BACKGROUND: '1'
         run: |
-          for i in 1 2 3 4 5 6; do
-            GPX_R14_MACDIAG_OUT="$PWD/test-evidence/macdiag-$i.txt" dotnet run --file scripts/gx.cs -- test --suite Gpx.Render.Tests --filter macdiag/ 2>&1 | grep -E "^== |FAIL" || true
-            cat "test-evidence/macdiag-$i.txt" || true
+          for i in $(seq 1 12); do
+            GPX_R14_MACDIAG_OUT="$PWD/test-evidence/cold-$i.txt" dotnet run --file scripts/gx.cs -- test --suite Gpx.Render.Tests --filter "macdiag/cold" > /dev/null 2>&1 || true
+            cat "test-evidence/cold-$i.txt" || true
           done
-      - name: The real test, 10 times
+      - name: The real test, 30 times, samples in order
         run: |
-          for i in $(seq 1 10); do
-            dotnet run --file scripts/gx.cs -- test --suite Gpx.Render.Tests --filter "dispatcher/timers stay on time" 2>&1 | grep -E "^== |FAIL" || true
+          for i in $(seq 1 30); do
+            dotnet run --file scripts/gx.cs -- test --suite Gpx.Render.Tests --filter "dispatcher/timers stay on time" --results "test-evidence/real-$i" > /dev/null 2>&1 || true
+            grep -hE "darwin-bg\]|^PASS|^FAIL" "test-evidence/real-$i/Gpx.Render.Tests.log" | cut -c1-200 || true
           done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()

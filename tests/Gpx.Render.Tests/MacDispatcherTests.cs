@@ -45,6 +45,7 @@ static class MacDispatcherTests
                     PumpUntil(() => t1 != 0, 5, "DispatchAfter(20 ms)");
                     late.Add(Stopwatch.GetElapsedTime(t0, t1).TotalMilliseconds - 20);
                 }
+                Console.WriteLine("[darwin-bg] in order: " + string.Join(' ', late.Select(x => x.ToString("F1", System.Globalization.CultureInfo.InvariantCulture))));
                 late.Sort();
                 string s = FormattableString.Invariant($"late by p50={late[late.Count / 2]:F2} max={late[^1]:F2} ms (n={late.Count})");
                 Console.WriteLine("[darwin-bg] DispatchAfter(20 ms) " + s);

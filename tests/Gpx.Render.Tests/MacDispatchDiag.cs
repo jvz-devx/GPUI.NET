@@ -42,10 +42,12 @@ static class MacDispatchDiag
         }
     }
 
-    static void Measure(string label)
+    static void Measure(string label) => Measure(label, [("pump5ms", 0.005), ("pump50ms", 0.05), ("spin", 0.0)], true);
+
+    static void Measure(string label, (string, double)[] modes, bool postHop)
     {
         _ = P;
-        foreach (var (name, pump) in new[] { ("pump5ms", 0.005), ("pump50ms", 0.05), ("spin", 0.0) })
+        foreach (var (name, pump) in modes)
         {
             var clock = new StampingClock(MacStrictTimeProvider.Instance);
             var d = new MacDispatcher(clock);
@@ -64,6 +66,7 @@ static class MacDispatchDiag
             Log($"[diag] {label} {name} alarm-late {Stats(fireLate)}");
             Log($"[diag] {label} {name} main-hop   {Stats(hop)}");
             Log($"[diag] {label} {name} total-late {Stats(total)}");
+            if (!postHop) continue;
 
             // Main-queue hop with no timer: a thread spins 10 ms (no sleep, so nothing is coalesced), then posts.
             List<double> post = [];
@@ -95,6 +98,13 @@ static class MacDispatchDiag
             Measure("normal");
             Assert.Equal(0, H.EnterDarwinBackground(), "setpriority");
             Measure("darwin-bg");
+        });
+        // A fresh process that goes to the background first: the first DispatchAfter pays for loading and compiling its path.
+        t.Test("cold darwin-bg process", () =>
+        {
+            if (Environment.GetEnvironmentVariable("GPX_R14_MACDIAG_COLD") != "1") return;
+            Assert.Equal(0, H.EnterDarwinBackground(), "setpriority");
+            Measure("cold-bg", [("pump5ms", 0.005)], false);
         });
     });
 }
