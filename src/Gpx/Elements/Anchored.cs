@@ -116,15 +116,12 @@ public sealed class Anchored : Element<List<LayoutId>, bool>, IParentElement
         return (window.RequestLayout(window.ResolveDivBaseStyle(s_absoluteFlex, null), ids, cx), ids);
     }
 
+    // Origin is the anchor point in window coordinates, which the anchor switch below places from (GPUI anchored.rs
+    // get_position_and_bounds: Local mode is bounds.origin + position).
     (Point Origin, Bounds Desired) Place(Point? anchorPos, Gpx.Anchor anchor, Size size, Bounds bounds, Point offset)
     {
-        if (_mode == AnchoredPositionMode.Window)
-        {
-            var p = anchorPos ?? bounds.Origin;
-            return (p, anchor.BoundsAt(p + offset, size));
-        }
-        var lp = anchorPos ?? Point.Zero;
-        return (lp, anchor.BoundsAt(bounds.Origin + lp + offset, size));
+        var p = _mode == AnchoredPositionMode.Window ? anchorPos ?? bounds.Origin : bounds.Origin + (anchorPos ?? Point.Zero);
+        return (p, anchor.BoundsAt(p + offset, size));
     }
 
     /// <inheritdoc/>

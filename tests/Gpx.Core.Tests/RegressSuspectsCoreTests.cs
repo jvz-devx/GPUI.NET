@@ -22,6 +22,8 @@ static class RegressSuspectsCoreTests
         string.Join(" | ", tabs.TabGroups.Select(g => string.Join(",", g.Select(t => $"{t.Handle.Id.Value}:{t.Title}"))))
         + $" visible={tabs.IsVisible} next={tabs.NextTabGroupWindow(probe)?.Id.Value}";
 
+    static readonly Rgba Marker = Rgba.FromRgb(0xC02030);
+
     // A side for an RgbaImage: negative, small, or 2^15..2^20, where Width * Height * 4 overflows int (2^15 squared times 4 wraps to 0).
     static int ImageSide(Gen g) => g.Int(0, 3) switch { 0 => g.Int(-3, -1), 1 => g.Int(0, 8), 2 => g.Int(1, 64), _ => 1 << g.Int(15, 20) };
 
@@ -183,6 +185,30 @@ static class RegressSuspectsCoreTests
                         Assert.True(values.Count > 0 && values.TrueForAll(v => v == 1f), "a zero one-shot animation shows its end: " + string.Join(",", values));
                     }
                 }, cases: 16));
+        });
+
+        t.Group("regress/anchored-local-switch", t =>
+        {
+            // R13-SUSPECTS item 11: when the default fit switched the anchor, Local mode placed the children at the local position
+            // as if it were a window position, dropping the element's own origin. Upstream anchored.rs get_position_and_bounds
+            // returns bounds.origin + position in Local mode, and the switch uses that point.
+            t.Test("Local mode at a position inside an element at O places like Window mode at O + position, switched anchors included", () =>
+                Prop.ForAll(g => (OX: g.Int(0, 300), OY: g.Int(0, 200), PX: g.Int(-40, 260), PY: g.Int(-40, 200), W: g.Int(10, 160), H: g.Int(10, 120),
+                    Anchor: g.Pick(Enum.GetValues<Anchor>()), Offset: g.Bool() ? new Point(g.Int(-12, 12), g.Int(-12, 12)) : (Point?)null), c =>
+                {
+                    Point Placed(bool local)
+                    {
+                        var anchored = Ui.Anchored().Anchor(c.Anchor);
+                        if (c.Offset is { } off) anchored.Offset(off);
+                        if (local) anchored.PositionMode(AnchoredPositionMode.Local).Position(new Point(c.PX, c.PY));
+                        else anchored.Position(new Point(c.OX + c.PX, c.OY + c.PY));
+                        anchored.Child(Ui.Div().W(c.W).H(c.H).Bg(Marker));
+                        var (cx, h) = H.Window((_, _, _) => Ui.Div().Size(400).Relative()
+                            .Child(Ui.Div().Absolute().Left(c.OX).Top(c.OY).Size(1).Child(anchored)), 400, 300);
+                        using (cx) return H.Quads(cx.Scene(h.Window)!).Single(q => q.Background.Color0 == Marker).Bounds.Origin;
+                    }
+                    Assert.Equal(Placed(local: false), Placed(local: true), "local placement matches the window placement at the same point");
+                }, cases: 200));
         });
 
         t.Group("regress/surface-size", t =>

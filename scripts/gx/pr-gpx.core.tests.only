@@ -845,6 +845,7 @@ regress/focus-dispatch-thread/FocusHandle.DispatchAction from a worker throws th
 regress/rgba-image/an image needs a non-negative size and at least Width x Height x 4 pixel bytes, counted without int overflow
 regress/window-tabs-thread/a worker call to any tab-model mutator throws the thread guard, changes nothing, and later changes still notify
 regress/animation-zero-repeat/a repeating animation needs a positive duration; a zero one-shot animation ends at once at 1
+regress/anchored-local-switch/Local mode at a position inside an element at O places like Window mode at O + position, switched anchors included
 regress/glyph rounds/windows that open, draw and close one after another miss their own glyphs only in their first frame
 guards/action-registry: a name keeps its first type, another type throws, the same type re-registers
 guards/action-registry: two action types with the same default name cannot both register
