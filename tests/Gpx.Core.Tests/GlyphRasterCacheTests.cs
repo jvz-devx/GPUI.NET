@@ -66,10 +66,17 @@ static class GlyphRasterCacheTests
         // holds with every live set), while window B stops drawing or closes, between draws or inside one of A's draws (before or
         // after A paints its live glyphs); a third window keeps drawing when present. Ending the round that waited on B must not
         // age out the glyphs A painted before it ended: A missed 3,872 of 4,000 live glyphs in one frame (1,872 of 2,000 with
-        // three windows), and 1,408 of 4,000 when B closed inside A's draw after A painted them. Every tenth case is one of the
-        // 8,192-slot examples this property replaced.
+        // three windows), and 1,408 of 4,000 when B closed inside A's draw after A painted them. The 8,192-slot examples this
+        // property replaced run first, every one of them; every tenth generated case is one of them again.
         // 036392c, ec0b581
         tests.Test("text: a window keeps its live glyphs when another window stops drawing or closes, also inside its draw", () =>
+        {
+            // B closes inside A's draw in frame 0 to 5, before or after A's live glyphs (2 windows of 4,000 glyphs).
+            foreach (bool afterLive in new[] { false, true })
+                for (int close = 0; close < 6; close++) KeepsLive((8192, 2, 4000, 100, close, true, afterLive));
+            // B stops drawing (-1) or closes before the first frame, with 2 windows of 4,000 or 3 of 2,000 glyphs.
+            foreach (int windows in new[] { 2, 3 })
+                foreach (int close in new[] { -1, 0 }) KeepsLive((8192, windows, windows == 2 ? 4000 : 2000, 100, close, false, false));
             Prop.ForAll(g =>
             {
                 if (g.Chance(0.1))
@@ -82,7 +89,9 @@ static class GlyphRasterCacheTests
                 int count = g.Int(2, 3);
                 int close = g.Chance(0.25) ? -1 : g.Int(0, 10);
                 return (Limit: 1024, Windows: count, Own: count == 2 ? 500 : 250, PerSet: 12, Close: close, Inside: close >= 0 && g.Bool(), AfterLive: g.Bool());
-            }, c =>
+            }, KeepsLive, cases: 100);
+
+            static void KeepsLive((int Limit, int Windows, int Own, int PerSet, int Close, bool Inside, bool AfterLive) c)
             {
                 var platform = new CountingText();
                 var text = new TextSystem(platform) { RasterCacheLimit = c.Limit };
@@ -110,7 +119,8 @@ static class GlyphRasterCacheTests
                     for (int window = 2; window < c.Windows; window++) DrawWindow(text, lines[window], () => Live(window));
                 }
                 Assert.SequenceEqual(Enumerable.Repeat(0L, liveMisses.Count), liveMisses, $"{c}");
-            }, cases: 100));
+            }
+        });
     }
 
     static void RegisterCache(TestRegistry tests)

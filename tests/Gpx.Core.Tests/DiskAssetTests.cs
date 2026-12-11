@@ -19,12 +19,10 @@ static class DiskAssetTests
                 File.WriteAllBytes(Path.Combine(parent.FullName, "parent.bin"), [0x02]);
                 File.WriteAllBytes(Path.Combine(root.FullName, "inside.bin"), [0x03]);
                 var source = new FileAssetSource(root.FullName);
-                string[] segments = [".", "..", "..", "root", "root2", "root2", "nested", "inside.bin", "secret.bin", "parent.bin", ""];
-                Prop.ForAll(g => (Rooted: g.Chance(0.2), Path: string.Join("/", g.List(1, 4, g => g.Pick(segments)))), c =>
+                void Check(string path, bool rooted)
                 {
-                    string path = c.Rooted ? parent.FullName + "/" + c.Path : c.Path;
                     string full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path, root.FullName));
-                    bool inside = !c.Rooted && (full == root.FullName || full.StartsWith(root.FullName + Path.DirectorySeparatorChar, StringComparison.Ordinal));
+                    bool inside = !rooted && (full == root.FullName || full.StartsWith(root.FullName + Path.DirectorySeparatorChar, StringComparison.Ordinal));
                     var load = source.Load(path);
                     if (inside && File.Exists(full)) Assert.SequenceEqual(File.ReadAllBytes(full), Assert.NotNull(load), path);
                     else Assert.Null(load, $"Load({path})");
@@ -32,7 +30,16 @@ static class DiskAssetTests
                     IEnumerable<string> expected = inside && Directory.Exists(full) ? Directory.GetFiles(full, "*", SearchOption.AllDirectories)
                         .Select(f => Path.GetRelativePath(root.FullName, f).Replace('\\', '/')).Order(StringComparer.Ordinal) : [];
                     Assert.SequenceEqual(expected, list, $"List({path})");
-                });
+                }
+                // The inputs of the example this property replaced run first: the relative sibling-prefix and parent escapes,
+                // absolute paths into the sibling, and the in-root paths through "nested/.." (Load gives 0x03, List gives inside.bin).
+                foreach (string path in new[] { "../root2/secret.bin", "../parent.bin", "../root2", "../", "nested/../inside.bin", "nested/../" })
+                    Check(path, rooted: false);
+                foreach (string path in new[] { Path.Combine(parent.FullName, "root2", "secret.bin"), Path.Combine(parent.FullName, "root2") })
+                    Check(path, rooted: true);
+                string[] segments = [".", "..", "..", "root", "root2", "root2", "nested", "inside.bin", "secret.bin", "parent.bin", ""];
+                Prop.ForAll(g => (Rooted: g.Chance(0.2), Path: string.Join("/", g.List(1, 4, g => g.Pick(segments)))),
+                    c => Check(c.Rooted ? parent.FullName + "/" + c.Path : c.Path, c.Rooted));
             }
             finally { parent.Delete(recursive: true); }
         });

@@ -104,8 +104,13 @@ static class DesktopRendererSelectionTests
 
         // 7440895 (Software mapped to auto) and bed8a8e (an explicit CPU choice reported as a fallback)
         tests.Test("regress/renderer: a CPU choice never looks up a factory or probes wgpu and reports no fallback", () =>
+        {
+            // The example this property replaced runs first: Software with no environment value, on every surface.
+            foreach (var surface in Surfaces) CpuChoice((RendererPreference.Software, null, surface));
             Prop.ForAll(g => (Preference: g.Pick(Enum.GetValues<RendererPreference>()), Env: g.Pick<string?>(null, "", "  ", "software", " Software ",
-                "CPU", "cg", "CoreGraphics", "wgpu", "AUTO", "metal"), Surface: g.Pick(Surfaces)), c =>
+                "CPU", "cg", "CoreGraphics", "wgpu", "AUTO", "metal"), Surface: g.Pick(Surfaces)), CpuChoice);
+
+            static void CpuChoice((RendererPreference Preference, string? Env, SurfaceKind Surface) c)
             {
                 string? env = c.Env?.Trim().ToLowerInvariant();
                 bool cpu = string.IsNullOrEmpty(env)
@@ -118,7 +123,8 @@ static class DesktopRendererSelectionTests
                     find: _ => throw new Exception("queried factory"), preflight: () => throw new Exception("probed surface"));
                 Assert.Null(selection.Factory);
                 Assert.Null(selection.Reason, "an explicit CPU choice is not a fallback");
-            }));
+            }
+        });
 
         tests.Test("desktop renderer: typed Direct3D11 rejects every desktop before factory lookup", () =>
         {
