@@ -115,6 +115,11 @@ public sealed class Counter : IRender<Counter>
 - `cx.Listener<TEvent>(...)` gives the handler `self` (the view) and a `Context<T>`, like GPUI's `cx.listener`.
 - Parameterless constructor: `cx.New(() => new Counter())`. If the lambda takes the context, give the type argument:
   `cx.New<Counter>(context => ...)`.
+- A view used as a child element renders again only when it, or an entity it read while rendering, notified or
+  animated, when its inherited text style or a global changed, or when the window refreshed (`window.Refresh()`; focus,
+  resize, activation and appearance changes refresh it too). Otherwise its last element tree is laid out again, and when
+  every box lands where it was, the hitboxes, listeners and scene primitives it registered last time are replayed. The
+  parent of a notified view does not render again. `GPX_VIEW_REUSE=0` renders every view on every frame, as GPUI does.
 
 ## Shared state and events (multi-window)
 
@@ -312,6 +317,10 @@ see the [Counter self-test](../examples/Counter/CounterSelfTest.cs) and its
    GPU frames on the main thread.
 12. **`Window.OnNextFrame` runs before the next frame's tree is current.** Focus checks inside it see the old tree; check
    the current tree before changing the UI.
+13. **Notify the view whose `Render` reads what you changed.** A field of a plain object, a static, or state changed in an
+   `OnNextFrame` callback stays on screen until something notifies that view or refreshes the window: call `cx.Notify()`,
+   observe the entity that holds it (`cx.Observe`), or call `window.Refresh()`. State read only while a canvas paints
+   needs `window.RefreshPaint()`.
 
 ## Renderers
 

@@ -5,13 +5,13 @@ namespace Gpx;
 
 public sealed partial class Window
 {
-    static readonly bool s_viewReuseDefault = Environment.GetEnvironmentVariable("GPX_VIEW_REUSE") == "1";
+    static readonly bool s_viewReuseDefault = Environment.GetEnvironmentVariable("GPX_VIEW_REUSE") != "0";
     bool _viewReuse = s_viewReuseDefault;
 
     /// <summary>
-    /// Plain view reuse (default off; GPX_VIEW_REUSE=1 turns it on for new windows). On: a view used as an element renders
-    /// again only when it, or an entity it read while rendering, was notified or animated, its inherited text style changed, or
-    /// the window was refreshed (<see cref="Refresh()"/>); otherwise its last element tree is laid out again in place. When that
+    /// Plain view reuse (default on; GPX_VIEW_REUSE=0 turns it off for new windows). On: a view used as an element renders
+    /// again only when it, or an entity it read while rendering, was notified or animated, its inherited text style changed, a
+    /// global changed, or the window was refreshed (<see cref="Refresh()"/>); otherwise its last element tree is laid out again in place. When that
     /// layout puts every box of the view where it was, and nothing its layout, prepaint or paint read changed, the hitboxes,
     /// listeners, dispatch nodes, tab stops and scene primitives it registered when last painted are replayed instead of
     /// prepainting and painting it (the same records and checks as <see cref="AnyView.Cached(StyleRefinement)"/>). A view

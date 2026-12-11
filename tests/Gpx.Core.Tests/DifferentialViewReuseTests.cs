@@ -42,7 +42,7 @@ static class DifferentialViewReuseTests
         public List<string> Log = [];
         public FocusHandle? Field;
         public readonly ScrollHandle InnerScroll = new();
-        public ScrollHandle SideScroll = new();  // pane 2's second scroll area, shown by pane 0 (layout) and pane 4 (prepaint)
+        public ScrollHandle SideScroll = new();  // pane 2's second scroll area, shown by pane 3 (layout) and pane 4 (prepaint)
 
         public IIntoElement Render(Window window, Context<Pane> cx)
         {
@@ -58,10 +58,10 @@ static class DifferentialViewReuseTests
                     .Child(Ui.Div().W(20).H(5).FlexShrink0().Bg(Color(value + 3))).Child(Ui.Div().W(20).H(30).FlexShrink0().Bg(Color(value + 4))))
                     .Child(Ui.Div().Id("side-scroll").W(10).H(6).FlexShrink0().FlexCol().OverflowYScroll().TrackScroll(SideScroll)
                         .Child(Ui.Div().W(10).H(40).FlexShrink0().Bg(Color(value + 5))));
-            // Pane 0 shows pane 2's side offset through a component that renders during layout; the nested pane 4 reads it while
+            // Pane 3 shows pane 2's side offset through a component that renders during layout; the nested pane 4 reads it while
             // prepainting a canvas. Neither moves a box when it changes.
             var side = SideScroll;
-            if (index == 0) box.Child(new ScrollTint(side, index));
+            if (index == 3) box.Child(new ScrollTint(side, index));
             if (index == PaneCount)
                 box.Child(Ui.Canvas((_, _, _) => (int)-side.Offset.Y % 7, (bounds, v, w, _) => w.PaintQuad(Ui.Fill(bounds, Color(v + 1)))).W(5).H(3).FlexShrink0());
             box
@@ -77,10 +77,13 @@ static class DifferentialViewReuseTests
             // Pane 1 reads the inherited text style while it renders.
             if (index == 1) box.Child(Ui.Div().W(4).H(3).FlexShrink0().Bg(window.TextStyle().Color));
             // Pane 1 shows whether its field has focus (focus changes refresh the window). Pane 3's text is in px and it has a
-            // rem-sized corner radius in a box of fixed size, so a rem change moves no box in it but changes what it paints.
+            // rem-sized corner radius and a canvas that paints a rem-wide quad, both in boxes of fixed size, so a rem change moves
+            // no box in it but changes what it paints.
             if (index == 1) box.Child(Ui.Div().W(4).H(3).FlexShrink0().Bg(Color(Field.IsFocused(window) ? 5 : 0)));
             if (index == 3) box.TextSize(Length.Px(10)).LineHeight(Length.Px(12))
-                .Child(Ui.Div().W(8).H(6).FlexShrink0().Rounded(Length.Rems(0.2f)).Bg(Color(index + 1)));
+                .Child(Ui.Div().W(8).H(6).FlexShrink0().Rounded(Length.Rems(0.2f)).Bg(Color(index + 1)))
+                .Child(Ui.Canvas(static (_, _, _) => 0, (bounds, _, w, _) =>
+                    w.PaintQuad(Ui.Fill(new Bounds(bounds.Origin.X, bounds.Origin.Y, w.RemSize / 4, bounds.Size.Height), Color(2)))).W(8).H(3).FlexShrink0());
             if (index == PaneCount) box.Child(Ui.Div().W(5).H(3).FlexShrink0().Bg(Color(cx.TryGlobal<Accent>()?.Value ?? 0)));
             if (index == 3 && Scroll is { } scroll) box.Child(Ui.Div().W(4 + (int)-scroll.Offset.Y % 5).H(3).FlexShrink0().Bg(Color(index)));
             var models = ModelsOf;
@@ -127,6 +130,74 @@ static class DifferentialViewReuseTests
             content.Child(Ui.Div().W(200).H(150).FlexShrink0());   // room to scroll
             return Ui.Div().Id("scroll").W(200).H(110).FlexCol().OverflowYScroll().TrackScroll(Scroll).Bg(Color(Tint)).Child(content);
         }
+    }
+
+    // Kit registers its overlays (dialogs, popovers, toasts) while components render, and Kit.Root collects them every frame.
+    // A dialog inside a child view must stay up and painted while that view is kept and a sibling notifies every frame.
+    sealed class DialogPane : IRender<DialogPane>
+    {
+        public bool Open;
+        public IIntoElement Render(Window window, Context<DialogPane> cx) => Ui.Div().W(120).H(60).Child("pane")
+            .Child(Gpx.ComponentKit.Kit.Dialog("d", Open).Title("Discard?").Description("Edits will be lost.")
+                .OnOpenChange((v, w, app) => cx.Entity.Update(app, (p, c) => { p.Open = v; c.Notify(); })));
+    }
+
+    sealed class Ticker : IRender<Ticker>
+    {
+        public int Count;
+        public IIntoElement Render(Window window, Context<Ticker> cx) => Ui.Div().W(60).H(20).Child($"tick {Count}");
+    }
+
+    sealed class KitRootView(Entity<DialogPane> pane, Entity<Ticker> ticker) : IRender<KitRootView>
+    {
+        public IIntoElement Render(Window window, Context<KitRootView> cx) =>
+            Gpx.ComponentKit.Kit.Root(Ui.Div().Flex().FlexRow().Child(pane).Child(ticker));
+    }
+
+    static void KitOverlays()
+    {
+        (TestAppContext Cx, Window Window, Entity<DialogPane> Pane, Entity<Ticker> Ticker) Open(bool reuse)
+        {
+            var cx = TestAppContext.New(new Size(400, 300));
+            Entity<DialogPane>? pane = null; Entity<Ticker>? ticker = null;
+            var handle = cx.OpenWindow((window, app) =>
+            {
+                window.ViewReuse = reuse;
+                pane = app.New(() => new DialogPane());
+                ticker = app.New(() => new Ticker());
+                return app.New(() => new KitRootView(pane, ticker));
+            });
+            cx.RunUntilParked();
+            return (cx, handle.Window, pane!, ticker!);
+        }
+        var reused = Open(true);
+        var plain = Open(false);
+        try
+        {
+            var closed = Rows(plain.Cx.Scene(plain.Window)!).Count;
+            Action<App, (TestAppContext Cx, Window Window, Entity<DialogPane> Pane, Entity<Ticker> Ticker)>[] steps =
+            [
+                (app, s) => s.Pane.Update(app, (p, c) => { p.Open = true; c.Notify(); }),
+                (app, s) => s.Ticker.Update(app, (t, c) => { t.Count++; c.Notify(); }),
+                (app, s) => s.Ticker.Update(app, (t, c) => { t.Count++; c.Notify(); }),
+                (app, s) => s.Ticker.Update(app, (t, c) => { t.Count++; c.Notify(); }),
+                (app, s) => s.Pane.Update(app, (p, c) => { p.Open = false; c.Notify(); }),
+                (app, s) => s.Ticker.Update(app, (t, c) => { t.Count++; c.Notify(); }),
+            ];
+            for (int i = 0; i < steps.Length; i++)
+            {
+                reused.Cx.Update(app => steps[i](app, reused));
+                reused.Cx.RunUntilParked();
+                plain.Cx.Update(app => { steps[i](app, plain); plain.Window.Refresh(); });
+                plain.Cx.RunUntilParked();
+                var want = Rows(plain.Cx.Scene(plain.Window)!);
+                var got = Rows(reused.Cx.Scene(reused.Window)!);
+                if (i is >= 0 and <= 3) Assert.True(want.Count > closed, $"step {i}: the dialog is painted on the side that renders every view");
+                Assert.Equal(string.Join("\n", want), string.Join("\n", got), $"step {i}: scene with view reuse");
+            }
+            Assert.True(reused.Window.ViewReuseHits > 0, "the dialog pane was kept while the ticker notified");
+        }
+        finally { reused.Cx.Dispose(); plain.Cx.Dispose(); }
     }
 
     const int RenderModels = 3, PrepaintModel = 3, PaintModel = 4, Models = 5, PaneCount = 4;
@@ -246,7 +317,7 @@ static class DifferentialViewReuseTests
             Run([new SetModel(0, 5), new SetModel(0, 6), new SetAccent(3, 1), new PaintAccentScroll(2), new SetModel(0, 2),
                 new PaintAccentScroll(5), new SetAccent(4, 0), new SetModel(0, 3)]));
 
-        // Pane 2's side scroll area moves no box in panes 0 and 4, which show its offset from layout and prepaint.
+        // Pane 2's side scroll area moves no box in panes 3 and 4, which show its offset from layout and prepaint.
         tests.Test("plain view reuse: an offset read while laying out or prepainting shows in views whose boxes stay in place", () =>
             Run([new SetModel(2, 5), new SetModel(2, 6), new WheelSide(-7), new SetModel(2, 2), new WheelSide(-20), new SetModel(2, 3),
                 new WheelSide(7)],
@@ -255,6 +326,8 @@ static class DifferentialViewReuseTests
         // Pane 3's corner radius is in rems inside a box of fixed size: a rem change moves no box but changes what it paints.
         tests.Test("plain view reuse: a rem size change repaints rem-sized paint in boxes that stay in place", () =>
             Run([new SetModel(2, 5), new SetModel(2, 6), new SetRem(20, 0), new SetModel(2, 2), new SetRem(12, 2), new SetModel(2, 3)]));
+
+        tests.Test("plain view reuse: a Kit dialog in a kept child view stays up while a sibling view notifies every frame", KitOverlays);
 
         tests.Test("plain view reuse: while one pane changes every frame, the others replay", () =>
         {
@@ -461,7 +534,8 @@ static class DifferentialViewReuseTests
     static List<string> Rows(Scene scene)
     {
         var rows = new List<(uint Order, string Row)>();
-        foreach (var q in scene.Quads.AsSpan()) rows.Add((q.Order, $"quad {q.Bounds} {q.ContentMask} {q.Background.Color0} {q.BorderColor}"));
+        foreach (var q in scene.Quads.AsSpan())
+            rows.Add((q.Order, $"quad {q.Bounds} {q.ContentMask} {q.Background.Color0} {q.BorderColor} {q.CornerRadii} {q.BorderWidths} {q.BorderStyle}"));
         foreach (var m in scene.MonochromeSprites.AsSpan()) rows.Add((m.Order, $"glyph {m.Bounds} {m.ContentMask} {m.Color}"));
         foreach (var u in scene.Underlines.AsSpan()) rows.Add((u.Order, $"underline {u.Bounds} {u.Color}"));
         foreach (var sh in scene.Shadows.AsSpan()) rows.Add((sh.Order, $"shadow {sh.Bounds} {sh.Color}"));

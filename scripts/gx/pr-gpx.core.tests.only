@@ -914,6 +914,7 @@ differential/plain view reuse: a pane whose own content scrolled paints the new 
 differential/plain view reuse: a changed global shows in views that read it while rendering or painting
 differential/plain view reuse: a rem size change repaints rem-sized paint in boxes that stay in place
 differential/plain view reuse: an offset read while laying out or prepainting shows in views whose boxes stay in place
+differential/plain view reuse: a Kit dialog in a kept child view stays up while a sibling view notifies every frame
 differential/plain view reuse: while one pane changes every frame, the others replay
 differential/atlas residency: random remember, lookup, collect, budget and shed sequences keep the warm set a scan of the entries keeps
 regress/threads: Send from seeded background work runs on the main thread and never deadlocks

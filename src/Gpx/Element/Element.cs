@@ -203,7 +203,8 @@ public sealed class AnyElement : IIntoElement
 /// </example>
 public interface IRender<T> where T : class
 {
-    /// <summary>Builds this frame's element tree. Called when the view was notified or its window refreshed.</summary>
+    /// <summary>Builds this frame's element tree. Called when the view, or an entity it read while rendering, was notified, when
+    /// a global changed, or when its window refreshed.</summary>
     /// <param name="window">The window being drawn.</param>
     /// <param name="cx">This view's context; Notify, Listener and Spawn here act on the view's entity.</param>
     /// <returns>The element tree for this frame.</returns>
