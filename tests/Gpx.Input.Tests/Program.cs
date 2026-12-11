@@ -31,4 +31,5 @@ return TestRunner.Run("Gpx.Input.Tests", args,
     KeymapAndPointerTests.Register,
     RegressSuspectsInputTests.Register,
     FuzzKeymapTests.Register,
-    CoverageGapInputTests.Register);
+    CoverageGapInputTests.Register,
+    FuzzRecordingTests.Register);

@@ -217,3 +217,4 @@ regress/predicate-not: nested negations evaluate in time linear in the path, wit
 regress/predicate-eval: Eval and DepthOf match the reference evaluation for any predicate and path
 cover/grid: plain and shift navigation keys move and extend the selection like GridSelection.Move
 cover/text-input: in a multi-line field shift moves select exactly the span the plain moves travel
+regress/recording-fields: a recording missing or mistyping a header field throws FormatException; optional fields may go

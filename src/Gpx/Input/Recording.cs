@@ -176,28 +176,34 @@ public sealed class InputRecording
     static string ModsText(Modifiers m) => new Keystroke(m, "").ToString().TrimEnd('-');
     static Modifiers ParseMods(string? s) => s is null ? default : global::Gpx.Keystroke.Parse(s + "-x").Modifiers;
 
-    /// <summary>Parses fixture JSON written by <see cref="ToJson"/>. Throws FormatException with the offending event index.</summary>
+    /// <summary>Parses fixture JSON written by <see cref="ToJson"/>. Throws FormatException for text that is not JSON, a missing or
+    /// mistyped header field (format, version, window, events, ...) and, with the offending event index, a bad event.</summary>
     public static InputRecording Parse(string json)
     {
-        using var doc = JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+        JsonDocument doc;
+        try { doc = JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip }); }
+        catch (JsonException e) { throw new FormatException("input recording is not JSON: " + e.Message, e); }
+        using var _ = doc;
         var root = doc.RootElement;
-        if (!root.TryGetProperty("format", out var fmt) || fmt.GetString() != "gpx-input-recording")
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("format", out var fmt) || fmt.ValueKind != JsonValueKind.String ||
+            fmt.GetString() != "gpx-input-recording")
             throw new FormatException("not a Gpx input recording (missing \"format\": \"gpx-input-recording\")");
-        int version = root.GetProperty("version").GetInt32();
+        // GetProperty threw KeyNotFoundException and Get* InvalidOperationException for a missing or mistyped field.
+        int version = Field(root, "version", JsonValueKind.Number).GetInt32();
         if (version < 1 || version > CurrentVersion)
             throw new FormatException($"input recording version {version} is not supported: this build reads versions 1 to {CurrentVersion}" +
                 (version > CurrentVersion ? " (the file was written by a newer Gpx)" : ""));
-        var win = root.GetProperty("window");
+        var win = Field(root, "window", JsonValueKind.Object);
         var rec = new InputRecording
         {
             Version = version,
-            WindowSize = new Size(win.GetProperty("width").GetSingle(), win.GetProperty("height").GetSingle()),
-            IncludeText = root.TryGetProperty("includeText", out var it) && it.GetBoolean(),
-            FinalFocus = root.TryGetProperty("finalFocus", out var ff) ? ff.GetString() : null,
-            FinalDispatchPath = root.TryGetProperty("finalDispatchPath", out var fd) ? fd.GetString() : null,
+            WindowSize = new Size(Field(win, "width", JsonValueKind.Number).GetSingle(), Field(win, "height", JsonValueKind.Number).GetSingle()),
+            IncludeText = Optional(root, "includeText", JsonValueKind.True, JsonValueKind.False)?.GetBoolean() ?? false,
+            FinalFocus = Optional(root, "finalFocus", JsonValueKind.String, JsonValueKind.Null)?.GetString(),
+            FinalDispatchPath = Optional(root, "finalDispatchPath", JsonValueKind.String, JsonValueKind.Null)?.GetString(),
         };
         int i = 0;
-        foreach (var e in root.GetProperty("events").EnumerateArray())
+        foreach (var e in Field(root, "events", JsonValueKind.Array).EnumerateArray())
         {
             try { rec.Events.Add(ParseEvent(e)); }
             catch (Exception ex) when (ex is not FormatException) { throw new FormatException($"event {i}: {ex.Message}"); }
@@ -205,6 +211,15 @@ public sealed class InputRecording
         }
         return rec;
     }
+
+    static JsonElement Field(JsonElement obj, string name, JsonValueKind kind) =>
+        obj.TryGetProperty(name, out var v) && v.ValueKind == kind ? v
+        : throw new FormatException($"input recording {(obj.TryGetProperty(name, out _) ? "has a mistyped" : "has no")} \"{name}\" ({kind} expected)");
+
+    static JsonElement? Optional(JsonElement obj, string name, JsonValueKind kind, JsonValueKind orKind) =>
+        !obj.TryGetProperty(name, out var v) ? null
+        : v.ValueKind == kind || v.ValueKind == orKind ? v
+        : throw new FormatException($"input recording has a mistyped \"{name}\" ({kind} expected)");
 
     static RecordedEvent ParseEvent(JsonElement e)
     {
