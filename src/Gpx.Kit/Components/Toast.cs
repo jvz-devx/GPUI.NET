@@ -30,6 +30,14 @@ public static class Toaster
     static readonly TimeSpan s_defaultDuration = TimeSpan.FromSeconds(4);
 
     /// <summary>Shows a toast in every window with a Kit.Root; returns its id. duration null = 4 seconds; TimeSpan.Zero = until closed.</summary>
+    /// <param name="cx">The app.</param>
+    /// <param name="title">The toast title, also its accessible name.</param>
+    /// <param name="description">An optional detail line, or null for none.</param>
+    /// <param name="variant">The style; <see cref="ToastVariant.Destructive"/> is announced like an alert.</param>
+    /// <param name="duration">How long the toast stays, measured on the app's timer; null means 4 seconds, and
+    /// <see cref="TimeSpan.Zero"/> or a negative value keeps it until closed.</param>
+    /// <returns>The toast's id for <see cref="DismissToast"/>, unique within the app.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public static long ShowToast(this App cx, string title, string? description = null, ToastVariant variant = ToastVariant.Default, TimeSpan? duration = null)
     {
         var q = cx.GlobalOrDefault(() => new ToastQueue());
@@ -47,6 +55,10 @@ public static class Toaster
     }
 
     /// <summary>Removes a toast.</summary>
+    /// <param name="cx">The app.</param>
+    /// <param name="id">The id <see cref="ShowToast"/> returned. An unknown or already dismissed id does nothing.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread while the toast is shown (removing it refreshes
+    /// the windows).</exception>
     public static void DismissToast(this App cx, long id)
     {
         if (cx.TryGlobal<ToastQueue>() is not { } q) return;
@@ -54,6 +66,9 @@ public static class Toaster
     }
 
     /// <summary>The toasts currently shown (oldest first).</summary>
+    /// <param name="cx">The app.</param>
+    /// <returns>The live queue, not a copy: it changes as toasts are shown and dismissed, so copy it before showing or
+    /// dismissing toasts while you iterate. Empty when no toast was ever shown.</returns>
     public static IReadOnlyList<ToastItem> Toasts(this App cx) => cx.TryGlobal<ToastQueue>()?.Items ?? (IReadOnlyList<ToastItem>)[];
 
     internal static void RequestOverlay(Window window, App cx)

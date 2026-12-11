@@ -167,6 +167,9 @@ public static class Overlays
     /// Registers an overlay for this frame. Call it while rendering (from a component's Render). The overlay paints above the
     /// app and every overlay registered before it.
     /// </summary>
+    /// <param name="window">The window being rendered.</param>
+    /// <param name="request">The overlay to add; its position in the window's overlay list is assigned here.</param>
+    /// <returns><paramref name="request"/> itself.</returns>
     /// <exception cref="InvalidOperationException">The window does not render a Kit.Root (the message names the fix).</exception>
     public static OverlayRequest Request(Window window, OverlayRequest request)
     {
@@ -179,6 +182,7 @@ public static class Overlays
 }
 
 /// <summary>The root every Kit app renders (GPUI Kit: Root): theme surface + overlay layer. Created with Kit.Root(content).</summary>
+/// <param name="content">The window's content. Kit overlays requested while it renders paint above it.</param>
 public sealed class KitRoot(IIntoElement content) : IRenderOnce
 {
     /// <inheritdoc/>

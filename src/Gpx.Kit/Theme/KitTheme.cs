@@ -113,6 +113,10 @@ public sealed record KitTheme(string Name, ThemeAppearance Appearance, KitColors
     public static KitTheme Dark { get; } = FromTheme(Theme.Dark);
 
     /// <summary>Maps theme tokens onto Kit's semantic roles (missing fills are mixed from theme colors).</summary>
+    /// <remarks>Tokens the S theme has no counterpart for keep the Kit defaults: <see cref="KitRadius.Xl"/>,
+    /// <see cref="KitTypography.Xs"/> and <see cref="KitTypography.Medium"/>.</remarks>
+    /// <param name="t">The S theme to map.</param>
+    /// <returns>A new Kit theme named "Kit " + the theme's name, with the theme's appearance and spacing.</returns>
     public static KitTheme FromTheme(Theme t)
     {
         var c = t.Colors;
@@ -179,6 +183,10 @@ public static class KitThemeExtensions
     /// The active Kit theme: <see cref="KitTheme.FromTheme"/> of the app's active S theme (<c>cx.Theme()</c>), with the user
     /// override applied, or the theme set with <see cref="SetKitTheme"/>. Cached until the S theme or the override changes.
     /// </summary>
+    /// <param name="cx">The app.</param>
+    /// <returns>The cached theme instance; the same instance until the S theme, the override or the explicit theme
+    /// changes.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public static KitTheme KitTheme(this App cx)
     {
         var st = cx.GlobalOrDefault(() => new KitThemeState());
@@ -198,6 +206,12 @@ public static class KitThemeExtensions
     /// <c>cx.SetKitThemeOverride(t =&gt; t with { Colors = t.Colors with { Primary = Colors.Rgb(0xE11D48) } })</c>.
     /// Pass null to remove it. All windows re-render; only paint changes (colors), unless the override changes radii or sizes.
     /// </summary>
+    /// <remarks>It also applies on top of a theme set with <see cref="SetKitTheme"/>. <paramref name="customize"/> runs
+    /// lazily, the next time <see cref="KitTheme(App)"/> is read, not during this call.</remarks>
+    /// <param name="cx">The app.</param>
+    /// <param name="customize">Receives the base Kit theme and returns the theme to use, or null to remove the
+    /// override.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public static void SetKitThemeOverride(this App cx, Func<KitTheme, KitTheme>? customize)
     {
         var st = cx.GlobalOrDefault(() => new KitThemeState());
@@ -208,6 +222,11 @@ public static class KitThemeExtensions
     }
 
     /// <summary>Uses an explicit Kit theme instead of deriving it from the S theme (null returns to deriving).</summary>
+    /// <remarks>While an explicit theme is set, changing the S theme (including <see cref="SetKitAppearance"/>) does not
+    /// change the Kit theme. All windows re-render.</remarks>
+    /// <param name="cx">The app.</param>
+    /// <param name="theme">The Kit theme to use, or null to derive it from the S theme again.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public static void SetKitTheme(this App cx, KitTheme? theme)
     {
         var st = cx.GlobalOrDefault(() => new KitThemeState());
@@ -218,6 +237,13 @@ public static class KitThemeExtensions
     }
 
     /// <summary>Switches light/dark by changing the active theme (<see cref="Theme.Light"/> / <see cref="Theme.Dark"/>).</summary>
+    /// <remarks>It replaces the app's S theme with a built-in one, so a custom S theme is lost, and it changes nothing the
+    /// Kit shows while <see cref="SetKitTheme"/> holds an explicit theme. Setting the theme already active does nothing;
+    /// otherwise theme observers run (an observer's exception propagates from this call) and all windows re-render.</remarks>
+    /// <param name="cx">The app.</param>
+    /// <param name="appearance"><see cref="ThemeAppearance.Dark"/> selects <see cref="Theme.Dark"/>; any other value
+    /// selects <see cref="Theme.Light"/>.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public static void SetKitAppearance(this App cx, ThemeAppearance appearance)
     {
         var st = cx.GlobalOrDefault(() => new KitThemeState());
