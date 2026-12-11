@@ -27,6 +27,24 @@ internal sealed unsafe class DirectWriteTextSystem : IPlatformTextSystem, IDispo
     }
 
     readonly object _lock = new();
+    bool _disposed;
+
+    // Every entry point holds the lock while it touches DirectWrite and Dispose takes the same lock, so a call after Dispose
+    // throws ObjectDisposedException instead of using a released COM pointer.
+    LockScope Enter()
+    {
+        Monitor.Enter(_lock);
+        if (!_disposed) return new LockScope(_lock);
+        Monitor.Exit(_lock);
+        throw new ObjectDisposedException(nameof(DirectWriteTextSystem), "the WindowsPlatform that owned this text system has shut down");
+    }
+
+    readonly struct LockScope(object gate) : IDisposable
+    {
+        public void Dispose() => Monitor.Exit(gate);
+    }
+
+    internal bool IsDisposed { get { lock (_lock) return _disposed; } }
     Unk* _factory;   // IDWriteFactory
     Unk* _factory2;  // IDWriteFactory2 (grayscale analysis, color glyphs)
     Unk* _collection;
@@ -60,16 +78,16 @@ internal sealed unsafe class DirectWriteTextSystem : IPlatformTextSystem, IDispo
         _collection = coll;
     }
 
-    public int CustomFontFileCount { get { lock (_lock) return _customFiles.Count; } }
-    public IReadOnlyList<string> CustomFamilies { get { lock (_lock) return _customFamilies.ToArray(); } }
+    public int CustomFontFileCount { get { using (Enter()) return _customFiles.Count; } }
+    public IReadOnlyList<string> CustomFamilies { get { using (Enter()) return _customFamilies.ToArray(); } }
     // Custom fonts shadow system families.
-    public bool IsCustomFont(FontId id) { lock (_lock) return Entry(id).IsCustom; }
+    public bool IsCustomFont(FontId id) { using (Enter()) return Entry(id).IsCustom; }
 
     // Bytes are copied. As gpui_windows add_fonts: IDWriteFactory5 in-memory loader -> font set -> custom collection (Windows 10
     // 1703+). Unreadable files are skipped and reported in the exception thrown after the valid ones are registered.
     public void AddFonts(IEnumerable<byte[]> fonts)
     {
-        lock (_lock)
+        using (Enter())
         {
             Unk* f5 = null, f3 = null, builder = null, set = null, coll = null;
             var failures = new List<string>();
@@ -141,7 +159,7 @@ internal sealed unsafe class DirectWriteTextSystem : IPlatformTextSystem, IDispo
     // en-us names, else the first localized name.
     public IReadOnlyList<string> AllFontNames()
     {
-        lock (_lock)
+        using (Enter())
         {
             var names = FamilyNames(_collection);
             foreach (var c in _customFamilies) if (!names.Contains(c, StringComparer.OrdinalIgnoreCase)) names.Add(c);
@@ -177,7 +195,7 @@ internal sealed unsafe class DirectWriteTextSystem : IPlatformTextSystem, IDispo
     public FontId ResolveFont(Font font)
     {
         var family = MapFamily(font.Family); var weight = font.EffectiveWeight;
-        lock (_lock)
+        using (Enter())
         {
             var features = font.Features ?? FontFeatures.Empty;
             var key = (family.ToLowerInvariant(), weight.Value, font.Style, features, font.Fallbacks);
@@ -247,7 +265,7 @@ internal sealed unsafe class DirectWriteTextSystem : IPlatformTextSystem, IDispo
         return new FontId(_fonts.Count - 1);
     }
 
-    public FontFeatures FeaturesOf(FontId id) { lock (_lock) return Entry(id).Features; }
+    public FontFeatures FeaturesOf(FontId id) { using (Enter()) return Entry(id).Features; }
 
     FontId RegisterFallbackFace(Unk* face)
     {
@@ -278,12 +296,12 @@ internal sealed unsafe class DirectWriteTextSystem : IPlatformTextSystem, IDispo
 
     public (string Family, FontWeight Weight, FontStyle Style, bool IsColor) Describe(FontId id)
     {
-        lock (_lock) { var e = Entry(id); return (e.Family, e.Weight, e.Style, e.IsColor); }
+        using (Enter()) { var e = Entry(id); return (e.Family, e.Weight, e.Style, e.IsColor); }
     }
 
     public FontMetrics GetFontMetrics(FontId font)
     {
-        lock (_lock)
+        using (Enter())
         {
             var m = Entry(font).Metrics;
             // DirectWrite reports descent as a positive distance; GPUI's convention is negative (below the baseline).
@@ -293,7 +311,7 @@ internal sealed unsafe class DirectWriteTextSystem : IPlatformTextSystem, IDispo
 
     public float Advance(FontId font, GlyphId glyph, float fontSize)
     {
-        lock (_lock)
+        using (Enter())
         {
             var e = Entry(font);
             ushort g = (ushort)glyph.Value; DWRITE_GLYPH_METRICS gm;
@@ -305,7 +323,7 @@ internal sealed unsafe class DirectWriteTextSystem : IPlatformTextSystem, IDispo
     // No fallback here; LayoutLine does that.
     public GlyphId? GlyphForChar(FontId font, int codePoint)
     {
-        lock (_lock)
+        using (Enter())
         {
             var e = Entry(font);
             uint cp = (uint)codePoint; ushort g = 0;
@@ -374,7 +392,7 @@ internal sealed unsafe class DirectWriteTextSystem : IPlatformTextSystem, IDispo
     // One line, no wrapping. Positions are in pixels; fontSize is pixels per em.
     public LineLayout LayoutLine(string text, float fontSize, ReadOnlySpan<FontRun> runs)
     {
-        lock (_lock)
+        using (Enter())
         {
             var first = runs.Length > 0 ? runs[0].FontId : ResolveFontUnlocked(new Font(Font.SystemUi));
             var firstEntry = Entry(first);
@@ -523,7 +541,7 @@ internal sealed unsafe class DirectWriteTextSystem : IPlatformTextSystem, IDispo
     // Scale factor and sub-pixel offset applied; empty for blank glyphs.
     public IntBounds GlyphRasterBounds(in RenderGlyphParams p)
     {
-        lock (_lock)
+        using (Enter())
         {
             var e = Entry(p.FontId);
             ushort g; float adv; DWRITE_GLYPH_OFFSET off;
@@ -572,7 +590,7 @@ internal sealed unsafe class DirectWriteTextSystem : IPlatformTextSystem, IDispo
     public byte[]? RasterizeGlyph(in RenderGlyphParams p, IntBounds rasterBounds)
     {
         if (rasterBounds.Width <= 0 || rasterBounds.Height <= 0) return null;
-        lock (_lock)
+        using (Enter())
         {
             var e = Entry(p.FontId);
             ushort g; float adv; DWRITE_GLYPH_OFFSET off;
@@ -633,6 +651,8 @@ internal sealed unsafe class DirectWriteTextSystem : IPlatformTextSystem, IDispo
     {
         lock (_lock)
         {
+            if (_disposed) return;
+            _disposed = true;
             foreach (var e in _fonts) Com.Clear(ref e.Face);
             _fonts.Clear(); _byFace.Clear(); _resolved.Clear();
             foreach (var t in _typographies.Values) Com.Release((Unk*)t);

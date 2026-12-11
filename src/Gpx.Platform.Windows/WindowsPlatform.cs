@@ -141,6 +141,8 @@ public sealed unsafe partial class WindowsPlatform : IPlatformBackend
         Release(_dispatcher.Shutdown, "stop dispatcher");
         if (notifyQuit) foreach (var callback in _onQuit.ToArray()) Release(callback, "OnQuit");
         foreach (var window in Windows.Values.ToArray()) Release(window.Dispose, "close window");
+        // After the windows: a window's last frame may still shape text. Later calls throw ObjectDisposedException.
+        if (_textSystem.IsValueCreated) Release(_textSystem.Value.Dispose, "dispose text system");
         Release(UnregisterPowerNotification, "unregister power notifications");
         if (Vsync is not null) Release(Vsync.Dispose, "stop vsync");
 

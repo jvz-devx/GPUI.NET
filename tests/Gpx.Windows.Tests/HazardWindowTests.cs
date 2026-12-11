@@ -86,7 +86,21 @@ static partial class HazardWindowTests
 
         SecondPlatform(t);
         FullQueue(t);
+        TextSystemShutdown(t);
     }
+
+    // fix "R11-HAZ: Dispose the DirectWrite text system when its WindowsPlatform shuts down"
+    static void TextSystemShutdown(TestRegistry t) =>
+        W(t, "regress/leak: a WindowsPlatform releases its DirectWrite text system at shutdown and later calls fail cleanly", () =>
+            Prop.ForAll(g => (UseFirst: g.Bool(), Quits: g.Int(1, 2)), input =>
+            {
+                var platform = new WindowsPlatform(new PlatformShutdownTests.FakeNative(1));
+                var text = (Gpx.Platform.Windows.Text.DirectWriteTextSystem)platform.TextSystem;
+                if (input.UseFirst) Assert.True(text.GlyphForChar(text.ResolveFont(new Font(Font.SystemUi)), 'a') is not null, "the text system works before shutdown");
+                for (int i = 0; i < input.Quits; i++) platform.Quit();
+                Assert.True(text.IsDisposed, "the platform's DirectWrite objects outlive its shutdown");
+                Assert.Throws<ObjectDisposedException>(() => text.ResolveFont(new Font(Font.SystemUi)));
+            }, cases: 4));
 
     // fix "R11-HAZ: Report a failed dispatcher wake outside the gate and once per run of failures"
     static void FullQueue(TestRegistry t) =>
