@@ -75,6 +75,7 @@ internal sealed unsafe partial class WindowsWindow : IPlatformWindow
     }
 
     internal void AttachHandle(nint hwnd) { _hwnd = hwnd; _platform.Windows[hwnd] = this; }
+    internal WindowsPlatform Platform => _platform;
     public nint Hwnd => _hwnd; // 0 after it was destroyed
 
     public string? FallbackReason { get; private set; }

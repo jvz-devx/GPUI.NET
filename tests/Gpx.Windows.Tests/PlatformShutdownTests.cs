@@ -275,7 +275,7 @@ static class PlatformShutdownTests
         }
     }
 
-    sealed class FakeNative(int oleResult) : IWindowsPlatformNative
+    internal sealed class FakeNative(int oleResult) : IWindowsPlatformNative
     {
         readonly int _owner = Environment.CurrentManagedThreadId;
         public readonly List<nint> Created = [], Destroyed = [];

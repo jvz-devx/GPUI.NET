@@ -13,7 +13,10 @@ namespace Gpx.Platform.Windows;
 public sealed unsafe partial class WindowsPlatform : IPlatformBackend
 {
     internal const string WindowClassName = "GpxWindow";
-    static WindowsPlatform? s_current;
+    // Every constructed platform not yet shut down, newest last. WindowProc routes each message to the live platform that owns the
+    // HWND, so a second platform on the thread (or one shut down after it) never cuts off the first one's windows and dispatcher.
+    static WindowsPlatform[] s_live = [];
+    static readonly Lock s_liveGate = new();
     readonly WindowsDispatcher _dispatcher;
     readonly IWindowsPlatformNative _native;
     readonly Lazy<DirectWriteTextSystem> _textSystem = new(() => new DirectWriteTextSystem());
@@ -52,7 +55,7 @@ public sealed unsafe partial class WindowsPlatform : IPlatformBackend
             _broadcastWindow = native.CreateHelperWindow(Instance, broadcast: true);
             Vsync = new VsyncThread();
             _lowPowerMode = native.ReadLowPowerMode();
-            s_current = this;
+            lock (s_liveGate) s_live = [.. s_live, this];
         }
         catch
         {
@@ -61,7 +64,7 @@ public sealed unsafe partial class WindowsPlatform : IPlatformBackend
         }
     }
 
-    internal static WindowsPlatform? Current => s_current;
+    internal static WindowsPlatform? Current => Volatile.Read(ref s_live) is { Length: > 0 } live ? live[^1] : null;
     internal string DpiAwareness { get; }
     internal string DragDropMode { get; }
     internal int OleInitializeResult { get; }
@@ -146,7 +149,7 @@ public sealed unsafe partial class WindowsPlatform : IPlatformBackend
         _dispatcher.MessageWindow = 0;
         if (broadcast != 0) Release(() => _native.DestroyWindow(broadcast), "destroy broadcast window");
         if (message != 0) Release(() => _native.DestroyWindow(message), "destroy dispatcher window");
-        if (ReferenceEquals(s_current, this)) s_current = null;
+        lock (s_liveGate) s_live = Array.FindAll(s_live, p => !ReferenceEquals(p, this));
         if (_oleInitialized)
         {
             _oleInitialized = false;
@@ -272,7 +275,7 @@ public sealed unsafe partial class WindowsPlatform : IPlatformBackend
     {
         try
         {
-            var p = s_current;
+            var p = Owner(hwnd);
             if (p is not null)
             {
                 if (hwnd == p._dispatcher.MessageWindow)
@@ -295,6 +298,21 @@ public sealed unsafe partial class WindowsPlatform : IPlatformBackend
         }
         catch (Exception e) { ReportException($"WindowProc msg=0x{msg:X4}", e); }
         return User32.DefWindowProcW(hwnd, msg, wParam, lParam);
+    }
+
+    /// <summary>The live platform on this thread that owns <paramref name="hwnd"/>, else the platform of the window being created.
+    /// Only platforms whose UI thread is this one are searched: Win32 delivers an HWND's messages on its creating thread, and another
+    /// thread's window table is not safe to read here.</summary>
+    static WindowsPlatform? Owner(nint hwnd)
+    {
+        var live = Volatile.Read(ref s_live);
+        for (int i = live.Length - 1; i >= 0; i--)
+        {
+            var p = live[i];
+            if (!p._dispatcher.IsMainThread) continue;
+            if (hwnd == p._dispatcher.MessageWindow || hwnd == p._broadcastWindow || p.Windows.ContainsKey(hwnd)) return p;
+        }
+        return t_creating?.Platform;
     }
 
     internal static void ReportException(string where, Exception e) => CallbackDiagnostics.Report("gpx-windows", where, e);

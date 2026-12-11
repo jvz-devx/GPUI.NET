@@ -83,7 +83,37 @@ static partial class HazardWindowTests
                 for (int i = 0; i < 200 && w.ActivePromptDialog != 0; i++) { Shared.Pump(); Thread.Sleep(10); }
             }, cases: 3);
         });
+
+        SecondPlatform(t);
     }
+
+    // fix "R11-HAZ: Route Win32 messages to the platform that owns the window"
+    static void SecondPlatform(TestRegistry t) =>
+        W(t, "regress/lifetime: another platform created or shut down on the UI thread leaves the first one's windows and dispatcher working", () =>
+            Prop.ForAll(g => (Others: g.Int(1, 3), QuitFirst: g.Bool()), input =>
+            {
+                _ = P; // the shared platform exists before the others
+                var others = new List<WindowsPlatform>();
+                try
+                {
+                    for (int i = 0; i < input.Others; i++) others.Add(new WindowsPlatform(new PlatformShutdownTests.FakeNative(1)));
+                    if (input.QuitFirst) { foreach (var other in others) other.Quit(); others.Clear(); }
+                    int ran = 0;
+                    P.Dispatcher.DispatchOnMainThread(() => ran++);
+                    var w = Open();
+                    Shared.Pump();
+                    Assert.Equal(1, ran, "the shared dispatcher drained posted work");
+                    int closes = 0;
+                    IPlatformWindow pw = w;
+                    pw.OnClose = () => closes++;
+                    nint hwnd = w.Hwnd;
+                    w.Close();
+                    Shared.Pump();
+                    Assert.False(P.Windows.ContainsKey(hwnd), "a destroyed window stays registered");
+                    Assert.Equal(1, closes, "OnClose ran once");
+                }
+                finally { foreach (var other in others) other.Quit(); }
+            }, cases: 8));
 
     sealed class ThrowingAccessibility : IPlatformAccessibility
     {
