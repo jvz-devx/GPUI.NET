@@ -152,9 +152,8 @@ static class ImageTileParityTests
             foreach (int maxTileSize in new[] { 300, 1024 })
             {
                 for (int warmup = 0; warmup < 3; warmup++) Window.BuildImageTile(image, maxTileSize);
-                long before = GC.GetAllocatedBytesForCurrentThread();
-                var (_, pixels) = Window.BuildImageTile(image, maxTileSize);
-                long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+                byte[] pixels = [];
+                long allocated = Alloc.Measure(() => (_, pixels) = Window.BuildImageTile(image, maxTileSize));
                 Assert.True(allocated <= pixels.Length + 256, $"a {maxTileSize} px tile of {pixels.Length} bytes allocated {allocated} bytes");
             }
         });

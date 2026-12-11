@@ -76,12 +76,13 @@ static class StyleRefinementTests
 
             int sink = 0;
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            while (clock.ElapsedMilliseconds < 300)   // past tier-0, instrumentation and the tier-1 rejit
-                foreach (var r in rows) sink += r.BaseStyleBucket();
-            long start = GC.GetAllocatedBytesForCurrentThread();
-            for (int round = 0; round < 1000; round++)
-                foreach (var r in rows) sink += r.BaseStyleBucket();
-            long bytes = GC.GetAllocatedBytesForCurrentThread() - start;
+            Action rounds = () =>
+            {
+                for (int round = 0; round < 1000; round++)
+                    foreach (var r in rows) sink += r.BaseStyleBucket();
+            };
+            while (clock.ElapsedMilliseconds < 300) rounds();   // past tier-0, instrumentation and the tier-1 rejit
+            long bytes = Alloc.Measure(rounds);
             Assert.Equal(0L, bytes, $"64,000 bucket hashes allocated {bytes} B (sink {sink})");
         });
 

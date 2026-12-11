@@ -38,10 +38,8 @@ static class AnimationAllocationTests
             }
             const int steps = 24;
             for (int warmup = 0; warmup < steps; warmup++) Frame();
-            long drawn = window.FrameCount;
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int index = 0; index < steps; index++) Frame();
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            long drawn = 0;
+            long allocated = Alloc.Measure(() => { for (int index = 0; index < steps; index++) Frame(); }, setup: () => drawn = window.FrameCount);
             // The headless window paces animation frames, so a clock step does not always draw one.
             long frames = window.FrameCount - drawn;
             Assert.True(frames >= steps / 4, $"{frames} frames in {steps} steps");

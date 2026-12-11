@@ -103,9 +103,7 @@ static class SoftwareRasterParityTests
 
             var steady = KitchenSink(320, 200, fx);
             for (int i = 0; i < 3; i++) SoftwareRaster.Render(steady, fx.Atlas, frame);
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 4; i++) SoftwareRaster.Render(steady, fx.Atlas, frame);
-            long perFrame = (GC.GetAllocatedBytesForCurrentThread() - before) / 4;
+            long perFrame = Alloc.Measure(() => { for (int i = 0; i < 4; i++) SoftwareRaster.Render(steady, fx.Atlas, frame); }) / 4;
             Assert.True(perFrame < 16 * 1024, $"a steady 320x200 frame allocated {perFrame} B; its pixels alone are 256 KB");
             frame.Release();
             Assert.Equal(0, frame.Width);

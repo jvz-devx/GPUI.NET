@@ -181,9 +181,7 @@ static class ImageElementAllocationTests
         {
             const int frames = 20;
             for (int warmup = 0; warmup < frames; warmup++) { cx.Update(_ => frame()); cx.RunUntilParked(); }
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int index = 0; index < frames; index++) { cx.Update(_ => frame()); cx.RunUntilParked(); }
-            return (GC.GetAllocatedBytesForCurrentThread() - before) / frames;
+            return Alloc.Measure(() => { for (int index = 0; index < frames; index++) { cx.Update(_ => frame()); cx.RunUntilParked(); } }) / frames;
         }
         // The headless window refills one scene copy in place while nobody reads it, so the frames measure the elements alone.
         return (PerFrame(window.Refresh), PerFrame(window.RefreshPaint));

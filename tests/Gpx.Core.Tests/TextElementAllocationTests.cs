@@ -125,17 +125,13 @@ static class TextElementAllocationTests
         {
             const int frames = 20;
             for (int warmup = 0; warmup < frames; warmup++) { cx.Update(_ => frame()); cx.RunUntilParked(); }
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int index = 0; index < frames; index++) { cx.Update(_ => frame()); cx.RunUntilParked(); }
-            return (GC.GetAllocatedBytesForCurrentThread() - before) / frames;
+            return Alloc.Measure(() => { for (int index = 0; index < frames; index++) { cx.Update(_ => frame()); cx.RunUntilParked(); } }) / frames;
         }
         long full = PerFrame(window.Refresh);
         long paint = PerFrame(window.RefreshPaint);
         // The headless window clones every drawn scene; that copy is not part of the frame.
         var scene = cx.Scene(window)!;
-        long beforeClone = GC.GetAllocatedBytesForCurrentThread();
-        scene.Clone();
-        long clone = GC.GetAllocatedBytesForCurrentThread() - beforeClone;
+        long clone = Alloc.Measure(() => scene.Clone());
         return (full - clone, paint - clone);
     }
 

@@ -553,9 +553,7 @@ static class AccessibilityIncrementalTests
                 cx.RunUntilParked();
                 for (int i = 0; i < 12; i++) Frame(cx, w, paintOnly);
                 const int Frames = 16;
-                long before = GC.GetAllocatedBytesForCurrentThread();
-                for (int i = 0; i < Frames; i++) Frame(cx, w, paintOnly);
-                long perFrame = (GC.GetAllocatedBytesForCurrentThread() - before) / Frames;
+                long perFrame = Alloc.Measure(() => { for (int i = 0; i < Frames; i++) Frame(cx, w, paintOnly); }) / Frames;
                 Assert.Equal(active ? Count + 1 : 0, w.AccessibilityTree.Nodes.Count);
                 cx.Update(_ => w.Close());
                 cx.RunUntilParked();

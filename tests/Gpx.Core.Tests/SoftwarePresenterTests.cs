@@ -182,9 +182,7 @@ static class SoftwarePresenterTests
                 var core = new SoftwarePresenterCore("software-test", "test presenter", doubleBuffered);
                 var scene = new Scene { ClearColor = new(0.2f, 0.4f, 0.6f, 1), ViewportSize = new(256, 256) };
                 for (int i = 0; i < 4; i++) { core.Render(scene); core.Show(); }
-                long before = GC.GetAllocatedBytesForCurrentThread();
-                for (int i = 0; i < 10; i++) { core.Render(scene); core.Show(); }
-                long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+                long allocated = Alloc.Measure(() => { for (int i = 0; i < 10; i++) { core.Render(scene); core.Show(); } });
                 Assert.True(allocated < 256 * 256 * 4, $"doubleBuffered={doubleBuffered}: 10 frames of 256x256 allocated {allocated} bytes, at least one frame's worth");
                 core.Release();
             }

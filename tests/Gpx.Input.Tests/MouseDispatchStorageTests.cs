@@ -26,9 +26,7 @@ static class MouseDispatchStorageTests
                 var move = new MouseMoveEvent(new Point(-1, -1), null, Modifiers.None);
                 for (int index = 0; index < 1000; index++) window.SimulateInput(move);
                 long frames = handle.Window.Diagnostics.Frames;
-                long before = GC.GetAllocatedBytesForCurrentThread();
-                for (int index = 0; index < 5000; index++) window.SimulateInput(move);
-                measurements.Add((GC.GetAllocatedBytesForCurrentThread() - before) / 5000);
+                measurements.Add(Alloc.Measure(() => { for (int index = 0; index < 5000; index++) window.SimulateInput(move); }) / 5000);
                 Assert.Equal(frames, handle.Window.Diagnostics.Frames);
             }
             Assert.True(measurements.Max() <= 96, $"allocated {string.Join(", ", measurements)} bytes/event for 0/100/1000 listeners");

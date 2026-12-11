@@ -71,11 +71,10 @@ static class HeadlessSceneCopyTests
         var presented = window.Scene;   // still holds the frame the window presented
         Assert.Equal(4000, presented.Quads.Count);
         platform.Draw(presented);
-        int draws = platform.DrawCount;
-
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int frame = 0; frame < 100; frame++) platform.Draw(presented);
-        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        int draws = 0;
+        Action frames = () => { for (int frame = 0; frame < 100; frame++) platform.Draw(presented); };
+        frames();
+        long allocated = Alloc.Measure(frames, setup: () => draws = platform.DrawCount);
 
         Assert.Equal(draws + 100, platform.DrawCount);
         Assert.Equal(0L, allocated, "bytes allocated by 100 unread frames of 4,000 quads");
@@ -137,9 +136,7 @@ static class HeadlessSceneCopyTests
         platform.Draw(window.Scene);
         Assert.Equal(new Rgba(1, 0, 0, 1), platform.CaptureFrame()!.GetPixel(10, 10));
 
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        platform.Draw(window.Scene);
-        Assert.Equal(0L, GC.GetAllocatedBytesForCurrentThread() - before, "bytes allocated by the frame after a capture");
+        Assert.Equal(0L, Alloc.Measure(() => platform.Draw(window.Scene), setup: () => platform.CaptureFrame()), "bytes allocated by the frame after a capture");
 
         color = new Rgba(0, 0, 1, 1);
         window.Refresh();

@@ -414,9 +414,7 @@ static class AtlasResidencyTests
             long bytes = -1;
             for (int attempt = 0; attempt < 8 && bytes != 0; attempt++)
             {
-                long start = GC.GetAllocatedBytesForCurrentThread();
-                LookUp(atlas, keys);
-                bytes = GC.GetAllocatedBytesForCurrentThread() - start;
+                bytes = Alloc.Measure(() => LookUp(atlas, keys));
             }
             Assert.Equal(keys.Length, atlas.BuildCount);
             Assert.Equal(0L, bytes, "bytes allocated by 2,000 lookups cycling past 1,024 warm entries");

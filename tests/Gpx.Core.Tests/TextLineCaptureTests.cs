@@ -100,9 +100,9 @@ static class TextLineCaptureTests
         {
             var (text, _) = Create();
             for (int round = 0; round < 4; round++) EmptyScopes(text);
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int round = 0; round < 1000; round++) EmptyScopes(text);
-            Assert.Equal(before, GC.GetAllocatedBytesForCurrentThread());
+            Action rounds = () => { for (int round = 0; round < 1000; round++) EmptyScopes(text); };
+            rounds();
+            Assert.Equal(0L, Alloc.Measure(rounds));
         });
     });
 

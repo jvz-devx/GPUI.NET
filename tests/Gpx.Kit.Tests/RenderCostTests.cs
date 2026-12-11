@@ -62,9 +62,7 @@ static class RenderCostTests
             cx.Update(app =>
             {
                 app.KitTheme();
-                long before = GC.GetAllocatedBytesForCurrentThread();
-                for (int i = 0; i < 256; i++) app.KitTheme();
-                perCall = (GC.GetAllocatedBytesForCurrentThread() - before) / 256;
+                perCall = Alloc.Measure(() => { for (int i = 0; i < 256; i++) app.KitTheme(); }) / 256;
             });
             Assert.True(perCall < 64, $"reading the theme allocates {perCall} B per call; a cached theme costs none (a record copy is over 400 B)");
 
@@ -95,9 +93,7 @@ static class RenderCostTests
                 view = w.CurrentView;
                 plain = KitState.Key(w, "probe");
                 numbered = KitState.Key(w, ("row", 7));
-                long before = GC.GetAllocatedBytesForCurrentThread();
-                for (int i = 0; i < 64; i++) KitState.Key(w, "probe");
-                perKey = (GC.GetAllocatedBytesForCurrentThread() - before) / 64;
+                perKey = Alloc.Measure(() => { for (int i = 0; i < 64; i++) KitState.Key(w, "probe"); }) / 64;
                 // Overlays need the Kit.Root around this content, so the request comes from a component inside it.
                 return new RenderProbe(w2 => Overlays.Request(w2, new OverlayRequest
                 {
@@ -137,12 +133,8 @@ static class RenderCostTests
                 counter = KitState.Get(w, "outer", () => new Counter());
                 counter.Value++;
 
-                long before = GC.GetAllocatedBytesForCurrentThread();
-                for (int i = 0; i < 64; i++) w.WithElementState(KitState.Key(w, "plain"), s_rawBox);
-                long middle = GC.GetAllocatedBytesForCurrentThread();
-                for (int i = 0; i < 64; i++) KitState.Get(w, "plain", s_newBox);
-                rawBytes = (middle - before) / 64;
-                kitBytes = (GC.GetAllocatedBytesForCurrentThread() - middle) / 64;
+                rawBytes = Alloc.Measure(() => { for (int i = 0; i < 64; i++) w.WithElementState(KitState.Key(w, "plain"), s_rawBox); }) / 64;
+                kitBytes = Alloc.Measure(() => { for (int i = 0; i < 64; i++) KitState.Get(w, "plain", s_newBox); }) / 64;
 
                 try { KitState.FocusHandle(w, app, "twice"); } catch (InvalidOperationException) { firstClaimThrew = true; }
                 try { KitState.FocusHandle(w, app, "twice"); } catch (InvalidOperationException ex) { duplicate = ex.Message; }
@@ -252,17 +244,20 @@ static class RenderCostTests
             {
                 // An id can be claimed once per frame, so every measured render has its own. A disabled control skips the state
                 // styles, which makes it the reference: the difference is what hover, pressed and focus ring cost per control.
-                long start = GC.GetAllocatedBytesForCurrentThread();
-                for (int i = 0; i < Count; i++) new Button("b").Id(("on", i)).Render(w, app);
-                long buttonsOn = GC.GetAllocatedBytesForCurrentThread();
-                for (int i = 0; i < Count; i++) new Button("b").Id(("off", i)).Disabled().Render(w, app);
-                long buttonsOff = GC.GetAllocatedBytesForCurrentThread();
-                for (int i = 0; i < Count; i++) new Checkbox(("check-on", i), false).Render(w, app);
-                long checksOn = GC.GetAllocatedBytesForCurrentThread();
-                for (int i = 0; i < Count; i++) new Checkbox(("check-off", i), false).Disabled().Render(w, app);
-                long checksOff = GC.GetAllocatedBytesForCurrentThread();
-                button = Math.Min(button, ((buttonsOn - start) - (buttonsOff - buttonsOn)) / Count);
-                checkbox = Math.Min(checkbox, ((checksOn - buttonsOff) - (checksOff - checksOn)) / Count);
+                // Each frame takes the same ids; a measurement run again within a frame takes new ones (an id is claimed once per
+                // frame), and the minimum over frames drops that frame.
+                int round = 0;
+                long Cost(Action<int> render) => Alloc.Measure(() =>
+                {
+                    int first = round++ * Count;
+                    for (int i = 0; i < Count; i++) render(first + i);
+                });
+                long buttonsOn = Cost(i => new Button("b").Id(("on", i)).Render(w, app));
+                long buttonsOff = Cost(i => new Button("b").Id(("off", i)).Disabled().Render(w, app));
+                long checksOn = Cost(i => new Checkbox(("check-on", i), false).Render(w, app));
+                long checksOff = Cost(i => new Checkbox(("check-off", i), false).Disabled().Render(w, app));
+                button = Math.Min(button, (buttonsOn - buttonsOff) / Count);
+                checkbox = Math.Min(checkbox, (checksOn - checksOff) / Count);
                 return Div();
             });
             // The first frame creates the focus handles and the per-theme styles; later frames show the steady cost.

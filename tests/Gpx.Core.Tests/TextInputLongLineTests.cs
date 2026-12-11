@@ -175,12 +175,7 @@ static class TextInputLongLineTests
                 const int Keys = 20;
                 long bytes = 0;
                 for (int i = 0; i < Keys; i++)
-                    rig.Do($"measured key {i}", () =>
-                    {
-                        long before = GC.GetAllocatedBytesForCurrentThread();
-                        rig.Key(i % 2 == 0 ? "x" : "y");
-                        bytes += GC.GetAllocatedBytesForCurrentThread() - before;
-                    });
+                    rig.Do($"measured key {i}", () => bytes += Alloc.Measure(() => rig.Key(i % 2 == 0 ? "x" : "y")));
                 long perKey = bytes / Keys;
                 // Shaping the whole 10k line allocates several megabytes per keystroke; a few chunks around the edit stay far below.
                 Assert.True(perKey < 1_500_000, $"{perKey:N0} bytes allocated per keystroke");

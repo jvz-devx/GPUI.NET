@@ -72,22 +72,23 @@ static class KeyNameTableTests
         {
             long Measure()
             {
-                long before = GC.GetAllocatedBytesForCurrentThread();
                 int length = 0;
-                Span<byte> one = stackalloc byte[1], two = stackalloc byte[2];
-                for (uint character = 0; character < 256; character++)
+                long bytes = Alloc.Measure(() =>
                 {
-                    length += X11InputMapping.KeyName(0x61, 0x61, character)?.Length ?? 0;
-                    length += X11InputMapping.KeyName(0x41, character, 0)?.Length ?? 0;
-                    one[0] = (byte)character;
-                    length += X11InputMapping.TypedLatin1(one).Length;
-                    if (character < 128) { length += X11InputMapping.TypedUtf8(one).Length; continue; }
-                    two[0] = (byte)(0xc0 | character >> 6);
-                    two[1] = (byte)(0x80 | character & 0x3f);
-                    length += X11InputMapping.TypedUtf8(two).Length;
-                }
-                for (uint keysym = 0xff00; keysym <= 0xffff; keysym++) length += X11InputMapping.KeyName(keysym, keysym, 0)?.Length ?? 0;
-                long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+                    Span<byte> one = stackalloc byte[1], two = stackalloc byte[2];
+                    for (uint character = 0; character < 256; character++)
+                    {
+                        length += X11InputMapping.KeyName(0x61, 0x61, character)?.Length ?? 0;
+                        length += X11InputMapping.KeyName(0x41, character, 0)?.Length ?? 0;
+                        one[0] = (byte)character;
+                        length += X11InputMapping.TypedLatin1(one).Length;
+                        if (character < 128) { length += X11InputMapping.TypedUtf8(one).Length; continue; }
+                        two[0] = (byte)(0xc0 | character >> 6);
+                        two[1] = (byte)(0x80 | character & 0x3f);
+                        length += X11InputMapping.TypedUtf8(two).Length;
+                    }
+                    for (uint keysym = 0xff00; keysym <= 0xffff; keysym++) length += X11InputMapping.KeyName(keysym, keysym, 0)?.Length ?? 0;
+                });
                 Assert.True(length > 0);
                 return bytes;
             }

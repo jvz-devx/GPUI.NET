@@ -256,10 +256,10 @@ static class ColorMathTests
                 return sum;
             }
             long first = Run();
-            long before = GC.GetAllocatedBytesForCurrentThread();
             long second = 0;
-            for (int round = 0; round < 20; round++) second = Run();
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            Action rounds = () => { for (int round = 0; round < 20; round++) second = Run(); };
+            rounds();
+            long allocated = Alloc.Measure(rounds);
             Assert.Equal(first, second);
             Assert.Equal(0L, allocated, "bytes allocated by 5,120 conversions with comparisons, hashes and dictionary lookups");
         });

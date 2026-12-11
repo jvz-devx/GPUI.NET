@@ -50,11 +50,9 @@ static class TextShapingCacheTests
         {
             const int frames = 20;
             for (int warmup = 0; warmup < frames; warmup++) Paint();
-            long lookups = text.CacheHits + text.CacheMisses;
-            long paintFrames = window.Diagnostics.PaintOnlyFrames;
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int frame = 0; frame < frames; frame++) Paint();
-            long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+            long lookups = 0, paintFrames = 0;
+            long bytes = Alloc.Measure(() => { for (int frame = 0; frame < frames; frame++) Paint(); },
+                setup: () => { lookups = text.CacheHits + text.CacheMisses; paintFrames = window.Diagnostics.PaintOnlyFrames; });
             Assert.Equal((long)frames, window.Diagnostics.PaintOnlyFrames - paintFrames);
             return (text.CacheHits + text.CacheMisses - lookups, bytes / frames);
         }
@@ -98,9 +96,7 @@ static class TextShapingCacheTests
             for (int count = 0; count < iterations; count++) { warm(); hit(); }
             text.FinishFrame();
             long misses = text.CacheMisses;
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int count = 0; count < iterations; count++) hit();
-            long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+            long bytes = Alloc.Measure(() => { for (int count = 0; count < iterations; count++) hit(); });
             Assert.Equal(misses, text.CacheMisses);
             return bytes / iterations;
         }
@@ -235,14 +231,10 @@ static class TextShapingCacheTests
 
         for (int warmup = 0; warmup < 20; warmup++) Notify();
         var scene = app.Scene()!;
-        long beforeClone = GC.GetAllocatedBytesForCurrentThread();
-        scene.Clone();
-        long cloneBytes = GC.GetAllocatedBytesForCurrentThread() - beforeClone;
+        long cloneBytes = Alloc.Measure(() => scene.Clone());
         const int frames = 60;
-        long renders = view.Window.Diagnostics.RenderPasses;
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int frame = 0; frame < frames; frame++) Notify();
-        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        long renders = 0;
+        long bytes = Alloc.Measure(() => { for (int frame = 0; frame < frames; frame++) Notify(); }, setup: () => renders = view.Window.Diagnostics.RenderPasses);
         Assert.Equal(renders + frames, view.Window.Diagnostics.RenderPasses);
         long perParagraph = (bytes / frames - cloneBytes) / Paragraphs.Count;
         Console.WriteLine($"text shaping cache notify: {perParagraph} B/paragraph, excluding {cloneBytes} B/frame headless scene clone");

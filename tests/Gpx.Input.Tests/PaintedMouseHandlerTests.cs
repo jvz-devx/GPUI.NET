@@ -122,14 +122,11 @@ static class PaintedMouseHandlerTests
         for (int index = 0; index < 20; index++) Move();
 
         var scene = cx.Scene(window)!;
-        long start = GC.GetAllocatedBytesForCurrentThread();
-        for (int index = 0; index < moves; index++) scene.Clone();
-        long cloneBytes = GC.GetAllocatedBytesForCurrentThread() - start;
+        long cloneBytes = Alloc.Measure(() => { for (int index = 0; index < moves; index++) scene.Clone(); });
 
-        long paintFrames = window.Diagnostics.PaintOnlyFrames;
-        start = GC.GetAllocatedBytesForCurrentThread();
-        for (int index = 0; index < moves; index++) Move();
-        double perDiv = (GC.GetAllocatedBytesForCurrentThread() - start - cloneBytes) / (double)(moves * count);
+        long paintFrames = 0;
+        long moveBytes = Alloc.Measure(() => { for (int index = 0; index < moves; index++) Move(); }, setup: () => paintFrames = window.Diagnostics.PaintOnlyFrames);
+        double perDiv = (moveBytes - cloneBytes) / (double)(moves * count);
         Assert.Equal(paintFrames + moves, window.Diagnostics.PaintOnlyFrames);
         Console.WriteLine($"hover allocations ({(click ? "hover-click" : "hover")}): {perDiv:F1} B/div");
         Assert.True(perDiv <= limit, $"allocated {perDiv:F1} B/div; budget {limit} B/div");

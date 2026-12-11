@@ -202,14 +202,13 @@ static class DivStyleSharingTests
 
         for (int frame = 0; frame < 20; frame++) Draw();
         var scene = cx.Scene(window)!;
-        long start = GC.GetAllocatedBytesForCurrentThread();
-        for (int frame = 0; frame < sampleFrames; frame++) scene.Clone();
-        long cloneBytes = GC.GetAllocatedBytesForCurrentThread() - start;
+        // 20 frames of 4,000 divs allocate up to about 60 MB; the region holds them.
+        const long Region = 128L << 20;
+        long cloneBytes = Alloc.Measure(() => { for (int frame = 0; frame < sampleFrames; frame++) scene.Clone(); }, regionBytes: Region);
 
-        long frames = window.Diagnostics.Frames, paintFrames = window.Diagnostics.PaintOnlyFrames;
-        start = GC.GetAllocatedBytesForCurrentThread();
-        for (int frame = 0; frame < sampleFrames; frame++) Draw();
-        long frameBytes = GC.GetAllocatedBytesForCurrentThread() - start;
+        long frames = 0, paintFrames = 0;
+        long frameBytes = Alloc.Measure(() => { for (int frame = 0; frame < sampleFrames; frame++) Draw(); },
+            setup: () => { frames = window.Diagnostics.Frames; paintFrames = window.Diagnostics.PaintOnlyFrames; }, regionBytes: Region);
 
         Assert.Equal((long)sampleFrames, window.Diagnostics.Frames - frames);
         Assert.Equal(paintOnly ? sampleFrames : 0L, window.Diagnostics.PaintOnlyFrames - paintFrames);

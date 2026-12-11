@@ -18,9 +18,7 @@ static class UnfocusedKeyDispatchTests
                 var key = new KeyUpEvent(Keystroke.Parse("a"));
                 for (int repeat = 0; repeat < 2048; repeat++) window.DispatchPlatformInput(key, context.App);
                 const int rounds = 4096;
-                long initialBytes = GC.GetAllocatedBytesForCurrentThread();
-                for (int repeat = 0; repeat < rounds; repeat++) window.DispatchPlatformInput(key, context.App);
-                allocations.Add((GC.GetAllocatedBytesForCurrentThread() - initialBytes) / rounds);
+                allocations.Add(Alloc.Measure(() => { for (int repeat = 0; repeat < rounds; repeat++) window.DispatchPlatformInput(key, context.App); }) / rounds);
             }
 
             Assert.True(allocations.Max() - allocations.Min() <= 64,

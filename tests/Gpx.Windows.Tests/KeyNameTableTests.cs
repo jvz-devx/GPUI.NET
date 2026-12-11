@@ -27,13 +27,14 @@ static class KeyNameTableTests
         {
             long Measure()
             {
-                long before = GC.GetAllocatedBytesForCurrentThread();
                 int length = 0;
-                for (int vk = 0; vk <= 0xFF; vk++)
-                    for (char unshifted = '\0'; unshifted < 128; unshifted++)
-                        length += Win32InputMapping.KeyName(vk, unshifted)?.Length ?? 0;
-                for (char typed = '\0'; typed < 128; typed++) length += KeyText.Char(typed).Length;
-                long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+                long bytes = Alloc.Measure(() =>
+                {
+                    for (int vk = 0; vk <= 0xFF; vk++)
+                        for (char unshifted = '\0'; unshifted < 128; unshifted++)
+                            length += Win32InputMapping.KeyName(vk, unshifted)?.Length ?? 0;
+                    for (char typed = '\0'; typed < 128; typed++) length += KeyText.Char(typed).Length;
+                });
                 Assert.True(length > 0);
                 return bytes;
             }
