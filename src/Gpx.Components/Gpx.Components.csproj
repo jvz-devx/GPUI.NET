@@ -4,8 +4,10 @@
   <PropertyGroup>
     <IsAotCompatible>true</IsAotCompatible>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <!-- Public API docs are required (same opt-in as src/Gpx/Gpx.csproj). -->
+    <!-- Every public member carries XML docs, as in Gpx.Kit: a missing one fails the build here, not only under pr-check's
+         -warnaserror (the repo-wide props suppress CS1591 outside src/). -->
     <NoWarn>$(NoWarn.Replace('CS1591', ''))</NoWarn>
+    <WarningsAsErrors>$(WarningsAsErrors);CS1591</WarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
     <!-- Tests and the headless bench read TextInput's last-frame layout (LastBounds, ScrollX, DisplayText). -->

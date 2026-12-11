@@ -42,6 +42,8 @@ public static class GridRows
 }
 
 /// <summary>A cell addressed by row identity and column index.</summary>
+/// <param name="Row">The key of the cell's row (see <see cref="IGridRows{TKey}"/>).</param>
+/// <param name="Column">The 0-based column index.</param>
 public readonly record struct GridCell<TKey>(TKey Row, int Column) where TKey : notnull;
 
 /// <summary>Cursor movements (see <see cref="GridSelection{TKey}.Move"/>).</summary>
@@ -71,6 +73,9 @@ public sealed class GridSelection<TKey> where TKey : notnull
     readonly HashSet<TKey> _rows = [];
     bool _all;
     int _lastCursorIndex;
+
+    /// <summary>Creates an empty selection: no rows, no cursor or anchor, and an empty column span.</summary>
+    public GridSelection() { }
 
     /// <summary>The active cell (keyboard cursor), or null when nothing is selected.</summary>
     public GridCell<TKey>? Cursor { get; private set; }

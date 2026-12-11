@@ -19,6 +19,9 @@ public sealed class TextEditModel
     readonly record struct Snapshot(string Text, int Anchor, int Head);
     enum EditKind { None, Typing, Deleting, Other }
 
+    /// <summary>Creates an empty model: no text, the caret at 0, no marked text and no undo history.</summary>
+    public TextEditModel() { }
+
     /// <summary>The current text.</summary>
     public string Text => _text;
     /// <summary>Selection start..end (ordered).</summary>

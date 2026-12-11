@@ -245,9 +245,11 @@ public static class TextInputActions
 }
 
 /// <summary>Emitted by <see cref="TextInput"/> after every change of its text (typing, IME commit, paste, undo...).</summary>
+/// <param name="Text">The full text after the change.</param>
 public sealed record TextInputChanged(string Text);
 /// <summary>Emitted by <see cref="TextInput"/> on the <see cref="TextInputActions.Submit"/> action (Enter; cmd-enter or ctrl-enter
 /// in a multi-line field).</summary>
+/// <param name="Text">The full text when the field was submitted.</param>
 public sealed record TextInputSubmitted(string Text);
 
 /// <summary>

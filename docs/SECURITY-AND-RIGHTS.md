@@ -64,6 +64,6 @@ What the scan cannot show:
 
 The hygiene scan reported no matches for the tested credential formats, quoted credential assignments or credentials embedded in HTTP URLs. It found private host names, addresses and home paths in development notes and run output, and at the time in examples in the packaging documentation. Review such files before public distribution. A pattern scan does not establish that the tree contains no secrets.
 
-All 11 project files under `src/` enable XML documentation generation. Seven explicitly remove CS1591 from `NoWarn`, one elevates it to an error, and no C# source pragma disables it; the shared props suppress it outside `src/`. These counts describe compiler settings, not the accuracy of individual XML comments. [Shared build settings](../Directory.Build.props) · [API guide](API-GUIDE.md).
+All 11 project files under `src/` enable XML documentation generation. Seven explicitly remove CS1591 from `NoWarn`, two (Gpx.Kit and Gpx.Components) elevate it to an error, and no C# source pragma disables it; the shared props suppress it outside `src/`. These counts describe compiler settings, not the accuracy of individual XML comments. [Shared build settings](../Directory.Build.props) · [API guide](API-GUIDE.md).
 
 Report vulnerabilities privately as described in [SECURITY.md](../SECURITY.md). Outstanding support decisions are listed in the [support policy](PLATFORMS.md#support-policy).
