@@ -216,9 +216,30 @@ static class SceneBatchCoalescingTests
             int batches = 0;
             for (int warm = 0; warm < 3; warm++) batches = Frame(scene, source, sequence);
             Assert.True(batches <= 3, $"coalesced batches: {batches}");
-            long start = GC.GetAllocatedBytesForCurrentThread();
-            for (int frame = 0; frame < 20; frame++) batches += Frame(scene, source, sequence);
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - start;
+            // The frames run inside a no-GC region. In the .NET 11.0.0 runtime a background GC that ends its mark phase drops every
+            // thread's allocation context without un-counting the unused part (dotnet/runtime#134724, fixed in main by #134855), so
+            // GetAllocatedBytesForCurrentThread jumps by up to one allocation quantum (about 8 KB) on a thread that allocated
+            // nothing. In loaded full-suite runs a background GC started before this test ended its mark inside the measured frames
+            // (6,768 to 7,936 B; 17 of 90 runs with six suites running at once). Entering the region waits for any background GC and
+            // collects, and no collection can start inside it. A window whose region another thread's collection ended is measured
+            // again.
+            long allocated = -1;
+            for (int attempt = 0; attempt < 3 && allocated < 0; attempt++)
+            {
+                Assert.True(GC.TryStartNoGCRegion(16 << 20), "no-GC region for the measured frames");
+                try
+                {
+                    long start = GC.GetAllocatedBytesForCurrentThread();
+                    for (int frame = 0; frame < 20; frame++) batches += Frame(scene, source, sequence);
+                    long bytes = GC.GetAllocatedBytesForCurrentThread() - start;
+                    if (System.Runtime.GCSettings.LatencyMode == System.Runtime.GCLatencyMode.NoGCRegion) allocated = bytes;
+                }
+                finally
+                {
+                    if (System.Runtime.GCSettings.LatencyMode == System.Runtime.GCLatencyMode.NoGCRegion) GC.EndNoGCRegion();
+                }
+            }
+            Assert.True(allocated >= 0, "a collection interrupted every measured window");
             Assert.Equal(0L, allocated, "bytes allocated by 20 frames of Clear, Insert, Finish and batch walk");
 
             // The public walk shares one enumerator per scene; a walk started inside another, or a sequence enumerated again after
