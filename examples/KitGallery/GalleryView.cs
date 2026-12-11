@@ -27,6 +27,7 @@ public sealed class GalleryView : IRender<GalleryView>
     public string? Density = "comfortable";
     public double Volume = 40;
     public bool Busy;
+    public bool Autosave = true;
     public string Status = "Ready.";
     public int DialogOpens;
     internal readonly ScrollHandle BodyScroll = new();
@@ -141,6 +142,12 @@ public sealed class GalleryView : IRender<GalleryView>
             Row(Kit.Switch("busy", Busy).Label("Indeterminate").OnChange((v, w, _) => { Busy = v; w.Refresh(); })),
             Busy ? Kit.ProgressBar("sync", null).AriaLabel("Syncing") : (IIntoElement)Div());
 
+        var sections = Card(t, "Expander", "Click, Enter or Space on a header shows or hides its content.",
+            Kit.Expander("general", "General").Description("Name and language").DefaultOpen()
+                .Content(() => Kit.Checkbox("autosave", Autosave).Label("Save automatically").OnChange((v, w, _) => { Autosave = v; w.Refresh(); })),
+            Kit.Expander("advanced", "Advanced").Content(() => Div().TextColor(c.MutedForeground).Child("Built only while the section is open."))
+                .OnOpenChange((v, w, _) => SetStatus(v ? "Advanced opened" : "Advanced closed", w)));
+
         var overlays = Card(t, "Overlays", "Dialog (focus trap + restore), dropdown and context menus, popover, tooltip, toast.",
             Row(Probe.Wrap("open-dialog", Kit.Button("Open dialog").Outline().Id("open-dialog").OnClick((_, w, _) => { DialogOpen = true; DialogOpens++; w.Refresh(); })),
                 Probe.Wrap("file-menu", Kit.DropdownMenu("file-menu", "File").Variant(ButtonVariant.Outline).Items(
@@ -180,7 +187,7 @@ public sealed class GalleryView : IRender<GalleryView>
 
         var body = Div().Id("scroll").Flex1().OverflowYScroll().TrackScroll(BodyScroll).P(Length.Rems(1.5f))
             .Child(Div().Flex().FlexRow().ItemsStart().Gap(Length.Rems(1.5f))
-                .Child(Div().Flex1().Flex().FlexCol().Gap(Length.Rems(1.5f)).Child(buttons).Child(form).Child(tabs).Child(tree).Child(choices))
+                .Child(Div().Flex1().Flex().FlexCol().Gap(Length.Rems(1.5f)).Child(buttons).Child(form).Child(tabs).Child(tree).Child(choices).Child(sections))
                 .Child(Div().Flex1().Flex().FlexCol().Gap(Length.Rems(1.5f)).Child(overlays).Child(grid).Child(listBox)));
 
         var footer = Div().Flex().FlexRow().ItemsCenter().Px(Length.Rems(1.5f)).H(Length.Rems(2)).BorderT(1).BorderColor(c.Border).Bg(c.Background)

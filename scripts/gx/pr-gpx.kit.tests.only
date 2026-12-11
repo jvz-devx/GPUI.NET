@@ -113,3 +113,7 @@ listbox/virtualized: 100,000 items render only the visible rows, and a frame doe
 listbox/a11y: List with ListItem nodes (label, selected, position); the cursor item is the focused node; Click selects
 listbox/removed items leave the selection; a single selection keeps one item; duplicate keys throw; disabled is no tab stop
 listbox/regress/listbox: selection, cursor and anchor stay inside the items, a single selection holds at most one, over random item and selection changes
+expander/header toggles with click, Enter and Space; content is built only while open; one tab stop
+expander/controlled: the header only reports; DefaultOpen starts open; disabled is no tab stop and ignores input
+expander/a11y: Button with label, description and expanded; content Group only while open; Expand, Collapse and Click
+expander/regress/expander: content shows exactly when open, and Expand and Collapse never invert the state

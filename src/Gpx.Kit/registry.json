@@ -9,6 +9,7 @@
     "radio-group",
     "slider",
     "progress-bar",
+    "expander",
     "tabs",
     "menu",
     "select",
@@ -70,6 +71,16 @@
       "requires": [],
       "types": [
         "ProgressBar"
+      ]
+    },
+    "expander": {
+      "title": "Expander",
+      "files": [
+        "Components/Expander.cs"
+      ],
+      "requires": [],
+      "types": [
+        "Expander"
       ]
     },
     "text-field": {
@@ -207,7 +218,8 @@
     "Components/RadioGroup.cs": "0fb2467b43cd57fe0d2945da9c241bf7763da499acbe2575dd08fdd7f9562aba",
     "Components/Slider.cs": "e03478e83cb4f462e6fcf4ba7a53eea90d6cd5ea55d870c82d2baf7d2292802a",
     "Components/ProgressBar.cs": "46848567181c868679e7f2ebc81261d278a0d5767d01158ce045b7b6f0e85e81",
-    "Components/ListBox.cs": "a049b0889ab397131bf8b0409c37dfea1acaa550039e8ddf1122e5cec3ad98d2"
+    "Components/ListBox.cs": "a049b0889ab397131bf8b0409c37dfea1acaa550039e8ddf1122e5cec3ad98d2",
+    "Components/Expander.cs": "c5713009f71a677715284809bb99683b32e5ccc9a3353a1f40f9a35c154f99d6"
   },
   "fileHashesAbout": "sha256 of each listed file at the last registry update. Gpx.Kit.Tests registry/* fails when a component file changes without updating its hash here (copies carry their own sha256 header from ./gx add).",
   "aliases": {
@@ -226,6 +238,8 @@
     "radiogroup": "radio-group",
     "progress": "progress-bar",
     "progressbar": "progress-bar",
+    "disclosure": "expander",
+    "collapsible": "expander",
     "range": "slider",
     "listbox": "list-box",
     "list": "list-box"

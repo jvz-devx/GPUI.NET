@@ -260,6 +260,18 @@ Gpx.ComponentKit.DropdownMenu
   method public Gpx.ComponentKit.DropdownMenu Size(Gpx.ComponentKit.KitSize size)
   method public Gpx.ComponentKit.DropdownMenu Variant(Gpx.ComponentKit.ButtonVariant variant)
   method public Gpx.IIntoElement Render(Gpx.Window window, Gpx.App cx)
+Gpx.ComponentKit.Expander
+  decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
+  ctor public Expander(Gpx.ElementId id, string title)
+  method [Obsolete] public Gpx.ComponentKit.Expander OnOpenChange(System.Func<bool, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> handler)
+  method public Gpx.ComponentKit.Expander Content(System.Func<Gpx.IIntoElement> content)
+  method public Gpx.ComponentKit.Expander DefaultOpen(bool open = true)
+  method public Gpx.ComponentKit.Expander Description(string text)
+  method public Gpx.ComponentKit.Expander Disabled(bool disabled = true)
+  method public Gpx.ComponentKit.Expander OnOpenChange(System.Action<bool, Gpx.Window, Gpx.App> handler)
+  method public Gpx.ComponentKit.Expander Open(bool open)
+  method public Gpx.ComponentKit.Expander RightToLeft(bool rtl = true)
+  method public Gpx.IIntoElement Render(Gpx.Window window, Gpx.App cx)
 Gpx.ComponentKit.KeyDisplay
   decl public static class
   method public static string BindingFor(Gpx.App cx, Gpx.IAction action)
@@ -283,6 +295,7 @@ Gpx.ComponentKit.Kit
   method public static Gpx.ComponentKit.DataGrid<TKey> DataGrid<TKey>(Gpx.ElementId id, Gpx.ComponentKit.DataGridState<TKey> state, Gpx.Components.IGridRows<TKey> rows)
   method public static Gpx.ComponentKit.Dialog Dialog(Gpx.ElementId id, bool open)
   method public static Gpx.ComponentKit.DropdownMenu DropdownMenu(Gpx.ElementId id, string label)
+  method public static Gpx.ComponentKit.Expander Expander(Gpx.ElementId id, string title)
   method public static Gpx.ComponentKit.ListBox<TKey> ListBox<TKey>(Gpx.ElementId id, Gpx.ComponentKit.ListBoxState<TKey> state, System.Collections.Generic.IReadOnlyList<TKey> items, System.Func<TKey, string> label)
   method public static Gpx.ComponentKit.MenuItem MenuItem(string label)
   method public static Gpx.ComponentKit.MenuItem MenuLabel(string text)

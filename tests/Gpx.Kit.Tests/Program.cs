@@ -23,4 +23,5 @@ return TestRunner.Run("Gpx.Kit.Tests", args,
     RadioGroupTests.Register,
     SliderTests.Register,
     ProgressBarTests.Register,
-    ListBoxTests.Register);
+    ListBoxTests.Register,
+    ExpanderTests.Register);

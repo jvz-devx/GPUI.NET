@@ -91,6 +91,12 @@ public static class Kit
     /// <returns>A new <see cref="Gpx.ComponentKit.ProgressBar"/>, the same as <c>new ProgressBar(id, value)</c>.</returns>
     public static ProgressBar ProgressBar(ElementId id, double? value) => new(id, value);
 
+    /// <summary>A collapsible section with a header that shows and hides its content.</summary>
+    /// <param name="id">The section id, unique within the rendering view.</param>
+    /// <param name="title">The header text and accessible name.</param>
+    /// <returns>A new <see cref="Gpx.ComponentKit.Expander"/>, the same as <c>new Expander(id, title)</c>.</returns>
+    public static Expander Expander(ElementId id, string title) => new(id, title);
+
     /// <summary>A labeled text field around your <see cref="TextInput"/> entity.</summary>
     /// <param name="input">The text input entity the field wraps.</param>
     /// <returns>A new <see cref="Gpx.ComponentKit.TextField"/>, the same as <c>new TextField(input)</c>.</returns>

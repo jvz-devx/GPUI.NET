@@ -62,7 +62,7 @@ Open it with `app.OpenWindow(options, (_, app) => app.New(() => new Settings()))
 | Layer | Namespace | What it is |
 |---|---|---|
 | Base | `Gpx.ComponentKit.Base` | Unstyled behaviors: `Pressable`/`Toggle` (click, Enter/Space, disabled, focus), `RovingFocusGroup` (arrow keys, one tab stop), `FocusScope` (trap, auto-focus, restore on unmount), `DismissableLayer` (Escape, outside click, topmost-only), `Collapsible`, `ListNavigator` (up/down/home/end, typeahead with repeated-letter cycling), overlay portal + placement (`Overlays.Request`, flip/shift inside the window), retained state (`KitState`). |
-| Component | `Gpx.ComponentKit` | Styled controls built only from Base + Gpx elements + Gpx.Components text input and grid primitives: Button, Checkbox, Switch, RadioGroup, Slider, ProgressBar, TextField, Tabs, DropdownMenu, ContextMenu, Select, Dialog, Popover, Tooltip, Toast, CommandPalette, DataGrid, Tree, ListBox. |
+| Component | `Gpx.ComponentKit` | Styled controls built only from Base + Gpx elements + Gpx.Components text input and grid primitives: Button, Checkbox, Switch, RadioGroup, Slider, ProgressBar, Expander, TextField, Tabs, DropdownMenu, ContextMenu, Select, Dialog, Popover, Tooltip, Toast, CommandPalette, DataGrid, Tree, ListBox. |
 
 Use Base to build a component with your own look, Component when the default look fits.
 
@@ -157,6 +157,7 @@ self-test (AppKit events, JIT and Native AOT, wgpu and Metal).
 | Pressable, Toggle, Button, Checkbox, Switch | button/*, toggles/* |
 | RadioGroup | radio/* |
 | Slider, ProgressBar | slider/*, progress/* |
+| Expander | expander/* |
 | RovingFocusGroup, ListNavigator + typeahead, overlay placement | base/roving, base/listnav/*, base/placement |
 | FocusScope (trap/restore), Dialog | base/focusscope, dialog/*, replay/kit-dialog-focus-restore |
 | DismissableLayer | dialog/*, menu/*, popover+tooltip+toast/* |
@@ -176,6 +177,7 @@ self-test (AppKit events, JIT and Native AOT, wgpu and Metal).
 | Button, Checkbox, Switch | Tab to focus; Enter/Space activates |
 | RadioGroup | One tab stop, on the checked radio (else the first enabled one); any arrow key moves to the next or previous enabled radio and checks it, wrapping; Space checks the focused radio |
 | Slider | Right/Up step up, Left/Down step down (Left and Right swap with `.RightToLeft()`); Page Up/Down jump by `.PageStep` (default a tenth of the range); Home/End go to the minimum and maximum |
+| Expander | Tab to the header; Enter/Space shows or hides the content |
 | Tabs | Left/Right (or Up/Down when vertical), Home/End; one tab stop |
 | Menus, Select | Down/Up/Enter/Space open from the trigger; Up/Down/Home/End move; letters jump (typeahead); Enter/Space choose; Escape closes and focus returns to the trigger; Tab closes |
 | Dialog | Focus moves in (initial focus or first field); Tab/Shift+Tab cycle inside; Escape closes (unless `.Alert()`); focus returns to the opener |
@@ -233,6 +235,7 @@ NSAccessibility. Collection is off until an assistive client asks, so it costs n
 | RadioGroup | Group (`.AriaLabel`, disabled) > RadioButton (label, description, toggled = checked, position in set, disabled) | Click checks and focuses |
 | Slider | Slider (`.AriaLabel`, numeric value, min, max, step, value text from `.ValueText`, disabled) | Increment, Decrement, Focus |
 | ProgressBar | ProgressIndicator (`.AriaLabel`, numeric value, min, max, value text, default the percentage); an indeterminate bar has no value. Not focusable | none |
+| Expander | Button (label = title, description, expanded, disabled); while open, a Group labelled with the title holds the content | Click toggles and focuses; Expand, Collapse |
 | TextField | TextInput node: label = field label, description = help text or error, disabled, value, placeholder (via `TextInput.AccessibleLabel/AccessibleDescription/AccessibleDisabled`; no wrapper Group). `.Secure()`: the node is `IsSecure` with `ValueLength` only, never the value | Focus on the input |
 | Tabs | TabList (`.AriaLabel`) > Tab (label, selected, position in set, disabled); TabPanel labelled with the selected tab | Click selects |
 | DropdownMenu, ContextMenu | Menu (labelled with the trigger or `ContextMenu.AriaLabel`) > MenuItem (label, key shortcut, position in set, toggled for checkable items, disabled). The highlighted item is the focused node (active descendant). The context-menu area is a Group | Click chooses; ShowMenu on the area opens the menu |
@@ -309,6 +312,20 @@ The sweep repaints without rendering: a canvas draws the segment from `App.Now` 
 `Window.RefreshPaint()` every 1/60 s, so no view renders and no layout runs while it moves. It stops when the bar is no
 longer painted, and with `App.ReduceMotion` the bar stays still. `.RightToLeft()` fills from the right and sweeps right to
 left.
+
+## Expander
+
+`Kit.Expander(id, title)` is a section whose header shows and hides its content:
+
+```csharp
+Kit.Expander("advanced", "Advanced").Description("Proxy and DNS")
+    .Content(() => AdvancedSettings())
+```
+
+Kit keeps the open state; `.DefaultOpen()` starts it open. To keep the state yourself, pass `.Open(_open)` and set
+`_open` in `.OnOpenChange`. The content builder runs only while the section is open, so a closed section costs one header.
+`.Disabled()` stops the header from toggling but leaves open content visible. `.RightToLeft()` puts the chevron on the
+right.
 
 ## ListBox
 
