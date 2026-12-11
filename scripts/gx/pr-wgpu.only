@@ -26,3 +26,4 @@ regress/batching: every sprite batch names the one real atlas page its sprites s
 regress/readback: a late map callback never decides another request and userdata never points at the stack
 regress/pipelines: a failed set releases every handle it created and a later set is cached whole
 regress/context: holders never get a lost context and each context is torn down once, after its last holder
+mac-input/modifiers: ModifiersChanged is raised only when the modifiers differ from the last one raised, on random flag streams

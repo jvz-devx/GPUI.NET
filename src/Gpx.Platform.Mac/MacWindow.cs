@@ -20,6 +20,7 @@ internal sealed unsafe partial class MacWindow : IPlatformWindow
     Size _size;
     float _scale = 1;
     Modifiers _mods;
+    Modifiers? _lastModifiersChanged;
     bool _active;
 
     internal IPlatformInputHandler? InputHandler { get; private set; }
@@ -492,7 +493,14 @@ internal sealed unsafe partial class MacWindow : IPlatformWindow
                 e->Button == 0 ? new ExternalPaths(NativeDragPaths()) : null)
             : Convert(e);
         if (input is null) return false;
-        if (input is ModifiersChangedEvent mc) _mods = mc.Modifiers;
+        if (input is ModifiersChangedEvent mc)
+        {
+            _mods = mc.Modifiers;
+            // Raised only when the modifiers differ from the last one raised, as upstream handle_view_event does. AppKit also sends
+            // flagsChanged for Caps Lock and for the second key of a held modifier; Gpx has no Caps Lock state, so those repeat.
+            if (_lastModifiersChanged == mc.Modifiers) return false;
+            _lastModifiersChanged = mc.Modifiers;
+        }
         LastInput = input;
         var r = OnInput?.Invoke(input) ?? DispatchEventResult.Unhandled;
         return !r.Propagate;
