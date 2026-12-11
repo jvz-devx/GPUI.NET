@@ -133,18 +133,36 @@ static partial class HazardWindowTests
                 }
             }, cases: 12));
 
-    // fix "R11-HAZ: Dispose the DirectWrite text system when its WindowsPlatform shuts down"
+    // fixes "R11-HAZ: Dispose the DirectWrite text system when its WindowsPlatform shuts down" and
+    // "R11-HAZ: Create no DirectWrite text system after its WindowsPlatform shut down"
     static void TextSystemShutdown(TestRegistry t) =>
         W(t, "regress/leak: a WindowsPlatform releases its DirectWrite text system at shutdown and later calls fail cleanly", () =>
-            Prop.ForAll(g => (UseFirst: g.Bool(), Quits: g.Int(1, 2)), input =>
+            Prop.ForAll(g => (Touch: g.Int(0, 2), Quits: g.Int(1, 2)), input =>
             {
+                // Touch: 0 = text system never created before shutdown, 1 = created, 2 = created and used.
                 var platform = new WindowsPlatform(new PlatformShutdownTests.FakeNative(1));
-                var text = (Gpx.Platform.Windows.Text.DirectWriteTextSystem)platform.TextSystem;
-                if (input.UseFirst) Assert.True(text.GlyphForChar(text.ResolveFont(new Font(Font.SystemUi)), 'a') is not null, "the text system works before shutdown");
+                var text = input.Touch > 0 ? (Gpx.Platform.Windows.Text.DirectWriteTextSystem)platform.TextSystem : null;
+                FontId used = default;
+                if (input.Touch == 2)
+                {
+                    used = text!.ResolveFont(new Font(Font.SystemUi));
+                    Assert.True(text.GlyphForChar(used, 'a') is not null, "the text system works before shutdown");
+                }
                 for (int i = 0; i < input.Quits; i++) platform.Quit();
+                if (text is null)
+                {
+                    // Creating one now would leave a DirectWrite factory that nothing disposes.
+                    Assert.Throws<ObjectDisposedException>(() => _ = platform.TextSystem);
+                    return;
+                }
                 Assert.True(text.IsDisposed, "the platform's DirectWrite objects outlive its shutdown");
                 Assert.Throws<ObjectDisposedException>(() => text.ResolveFont(new Font(Font.SystemUi)));
-            }, cases: 4));
+                Assert.Throws<ObjectDisposedException>(() => text.GlyphForChar(used, 'a'));
+                Assert.Throws<ObjectDisposedException>(() => text.GetFontMetrics(used));
+                Assert.Throws<ObjectDisposedException>(() => text.LayoutLine("a", 12f, [new FontRun(1, used)]));
+                Assert.Throws<ObjectDisposedException>(() => _ = text.AllFontNames());
+                text.Dispose(); // a second Dispose does nothing
+            }, cases: 6));
 
     // fix "R11-HAZ: Report a failed dispatcher wake outside the gate and once per run of failures"
     static void FullQueue(TestRegistry t) =>

@@ -83,7 +83,9 @@ public sealed unsafe partial class WindowsPlatform : IPlatformBackend
     }
     internal IPlatformDispatcher Dispatcher => _dispatcher;
     internal WindowsDispatcher WinDispatcher => _dispatcher;
-    internal IPlatformTextSystem TextSystem => _textSystem.Value;
+    // A first use after shutdown throws: it would create a DirectWrite factory that nothing disposes.
+    internal IPlatformTextSystem TextSystem => _shutdown && !_textSystem.IsValueCreated
+        ? throw new ObjectDisposedException(nameof(WindowsPlatform), "the platform has shut down") : _textSystem.Value;
     /// <summary>Always "windows-win32".</summary>
     public string Name => "windows-win32";
     internal Action<IAction>? OnMenuAction { get; set; }
