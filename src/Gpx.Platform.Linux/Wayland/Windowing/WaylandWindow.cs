@@ -74,7 +74,7 @@ internal sealed unsafe partial class WaylandWindow : IPlatformWindow, IWaylandIn
         _dispatcher = dispatcher;
         _host = host ?? new();
         _parent = parent;
-        _frames = new(() => dispatcher.DispatchOnMainThread(() => RunFrame(false)),
+        _frames = new(ScheduleFrame,
             () => dispatcher.DispatchAfter(TimeSpan.FromSeconds(1d / 60), () => RunFrame(true)));
         if (parent != null && (parent._connection != connection || parent._closed))
             throw new ArgumentException("The parent must be an open window on the same display.", nameof(parent));
@@ -180,6 +180,7 @@ internal sealed unsafe partial class WaylandWindow : IPlatformWindow, IWaylandIn
     internal DispatchEventResult DispatchInput(PlatformInput input)
     {
         if (IsBlockedByModal || _closed) return DispatchEventResult.Handled;
+        StartWaitingFrameNow();
         (MousePosition, Modifiers) = input switch
         {
             MouseDownEvent e => (e.Position, e.Modifiers),
@@ -262,6 +263,43 @@ internal sealed unsafe partial class WaylandWindow : IPlatformWindow, IWaylandIn
 
     public void RequestFrame() { if (!_closed) _frames.Request(); }
     void ForceFrame() { _forceFrame = true; RequestFrame(); }
+
+    // A frame unblocked by wl_callback.done may start late (WaylandFramePacing.NextStartDelayNs): OnFrameDone sets the delay
+    // for the schedule it causes. Each delayed start carries a generation, so a timer left over from an earlier wait (input
+    // started that frame at once) cannot start a later frame early. GPX_WAYLAND_LATE_START=0 turns it off.
+    static readonly bool s_lateStart = Environment.GetEnvironmentVariable("GPX_WAYLAND_LATE_START") != "0";
+    internal bool LateStart { get; set; } = s_lateStart;
+    long _doneDelayNs;
+    int _startGeneration;
+    bool _startWaiting;
+
+    void ScheduleFrame()
+    {
+        long delay = _doneDelayNs;
+        _doneDelayNs = 0;
+        _pacing.FrameStarting(delay);
+        _startWaiting = false;
+        int generation = ++_startGeneration;
+        if (delay <= 0) { _dispatcher.DispatchOnMainThread(() => RunFrame(false)); return; }
+        _startWaiting = true;
+        _dispatcher.DispatchAfter(TimeSpan.FromTicks(delay / 100), () =>
+        {
+            if (generation != _startGeneration) return;
+            _startWaiting = false;
+            RunFrame(false);
+        });
+    }
+
+    /// <summary>Input during a delayed start starts the frame at once: the delay was sized from earlier frames, and the input
+    /// may make this one dearer.</summary>
+    void StartWaitingFrameNow()
+    {
+        if (!_startWaiting) return;
+        _startWaiting = false;
+        _pacing.FrameStarting(0);
+        int generation = ++_startGeneration;
+        _dispatcher.DispatchOnMainThread(() => { if (generation == _startGeneration) RunFrame(false); });
+    }
 
     void RunFrame(bool retry)
     {
@@ -351,7 +389,9 @@ internal sealed unsafe partial class WaylandWindow : IPlatformWindow, IWaylandIn
         _callbacks.Remove(callback);
         _pacing.CallbackDone((long)(Stopwatch.GetTimestamp() * (1e9 / Stopwatch.Frequency)), _frames.TakeContinuous());
         _frames.Depth = TargetDepth;
+        _doneDelayNs = LateStart && _renderer is not WaylandSoftwareRenderer ? _pacing.NextStartDelayNs() : 0;
         _frames.CallbackDone();
+        _doneDelayNs = 0;
     }
 
     string? PresentPrecondition() => !_closed && IsConfigured && LogicalWidth > 0 && LogicalHeight > 0

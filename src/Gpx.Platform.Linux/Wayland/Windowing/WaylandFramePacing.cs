@@ -48,10 +48,60 @@ internal sealed class WaylandFramePacing
     /// <summary>The refresh interval used to judge misses and frame cost, in nanoseconds.</summary>
     internal long RefreshNs => OutputRefreshNs is >= MinRefreshNs and <= MaxRefreshNs ? OutputRefreshNs : _observedRefreshNs;
 
+    /// <summary>Where a frame started on <c>wl_callback.done</c> should end its present, as a fraction of the refresh after
+    /// <c>done</c>; <see cref="NextStartDelayNs"/> holds the start back so a cheap frame ends there instead of right away.</summary>
+    internal const double StartTargetFraction = 0.5;
+    /// <summary>Presented frames whose largest CPU time predicts the next one's.</summary>
+    internal const int CostFrames = 8;
+    /// <summary>How much the start delay may grow from one frame to the next (it drops at once), so animations that sample the
+    /// time at the start of a tick keep an even step.</summary>
+    internal const long DelayStepNs = 500_000;
+    /// <summary>The delay turns off after <see cref="DelayMissesToBackOff"/> missed latches among the last
+    /// <see cref="MissWindow"/> delayed frames. Mutter misses just under 1% of latches whether or not the frame was delayed (bench
+    /// idle-anim, linux-uhd630), so one miss says nothing about the delay; three in 60 is several times that rate.</summary>
+    internal const int DelayMissesToBackOff = 3;
+    /// <summary>Frames without a start delay after it turned off; doubles each time it turns off again, up to
+    /// <see cref="MaxDelayHoldFrames"/>, and resets after <see cref="ProbeSettledFrames"/> delayed frames without turning off.</summary>
+    internal const int DelayHoldFrames = 120, MaxDelayHoldFrames = 120 * 16;
+
+    readonly long[] _costs = new long[CostFrames];
+    readonly bool[] _delayedMisses = new bool[MissWindow];
+    int _costIndex, _costCount, _delayHold = DelayHoldFrames, _delayHoldLeft, _delayedKept, _delayedMissIndex, _delayedMissCount;
+    long _delayNs, _appliedDelayNs;
+
+    /// <summary>
+    /// The delay before starting the frame that a <c>wl_callback.done</c> unblocks. Mutter sends <c>done</c> several
+    /// milliseconds before the vblank and latches buffers several milliseconds after it, so a frame that starts on <c>done</c>
+    /// and ends quickly commits a buffer that then waits most of a refresh for the screen, showing state sampled that much
+    /// earlier. Holding the start back until the frame's predicted end lands <see cref="StartTargetFraction"/> of the refresh
+    /// after <c>done</c> shows fresher state at the same vblank. The prediction is the largest CPU time of the last
+    /// <see cref="CostFrames"/> frames. GPU time is not measured, so the rest of the refresh is its margin; delayed frames that
+    /// miss their latch more often than the compositor's own rate (<see cref="DelayMissesToBackOff"/>) turn the delay off for a
+    /// hold that doubles each time. No delay at depth 2, while probing depth 1, or before enough frames were seen.
+    /// </summary>
+    internal long NextStartDelayNs()
+    {
+        if (Depth != 1 || _probing || _delayHoldLeft > 0 || _costCount < CostFrames) return 0;
+        long cost = 0;
+        for (int i = 0; i < CostFrames; i++) cost = Math.Max(cost, _costs[i]);
+        long target = Math.Max(0, (long)(StartTargetFraction * RefreshNs) - cost);
+        return Math.Min(target, _delayNs + DelayStepNs);
+    }
+
+    /// <summary>The start delay of the latest frame (diagnostics and tests).</summary>
+    internal long StartDelayNs => _delayNs;
+
+    /// <summary>The next frame starts <paramref name="delayNs"/> after it could have (0: at once, or not on <c>done</c>).</summary>
+    internal void FrameStarting(long delayNs) => _delayNs = _appliedDelayNs = Math.Max(0, delayNs);
+
     /// <summary>A presented frame's CPU time, from the start of its tick to the end of its present.</summary>
     internal void FramePresented(long cpuNs)
     {
         _framesAtDepth++;
+        _costs[_costIndex] = cpuNs;
+        _costIndex = (_costIndex + 1) % CostFrames;
+        if (_costCount < CostFrames) _costCount++;
+        if (_delayHoldLeft > 0) _delayHoldLeft--;
         _maxCpuSinceDone = Math.Max(_maxCpuSinceDone, cpuNs);
         if (Depth == 2)
         {
@@ -73,9 +123,10 @@ internal sealed class WaylandFramePacing
     /// is true when frames were requested without a break since the previous <c>done</c>, so the interval measures pacing.</summary>
     internal void CallbackDone(long nowNs, bool continuous)
     {
-        long previous = _lastDoneNs, frameCpuNs = _maxCpuSinceDone;
+        long previous = _lastDoneNs, frameCpuNs = _maxCpuSinceDone, delayed = _appliedDelayNs;
         _lastDoneNs = nowNs;
         _maxCpuSinceDone = 0;
+        _appliedDelayNs = 0;
         if (!continuous || previous < 0 || nowNs <= previous) return;
         long interval = nowNs - previous;
         if (interval < MinRefreshNs || interval > MaxRefreshNs * 4) return;
@@ -90,6 +141,23 @@ internal sealed class WaylandFramePacing
         }
         if (Depth != 1) return;
         bool missed = interval >= MissFactor * RefreshNs && frameCpuNs <= RefreshNs;
+        if (delayed > 0)
+        {
+            if (_delayedMisses[_delayedMissIndex]) _delayedMissCount--;
+            _delayedMisses[_delayedMissIndex] = missed;
+            if (missed) _delayedMissCount++;
+            _delayedMissIndex = (_delayedMissIndex + 1) % MissWindow;
+            if (_delayedMissCount >= DelayMissesToBackOff)
+            {
+                _delayHoldLeft = _delayHold;
+                _delayHold = Math.Min(_delayHold * 2, MaxDelayHoldFrames);
+                _delayNs = 0;
+                _delayedKept = 0;
+                Array.Clear(_delayedMisses);
+                _delayedMissCount = 0;
+            }
+            else if (++_delayedKept >= ProbeSettledFrames) _delayHold = DelayHoldFrames;
+        }
         if (_misses[_missIndex]) _missCount--;
         _misses[_missIndex] = missed;
         if (missed) _missCount++;

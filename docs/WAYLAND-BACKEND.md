@@ -233,6 +233,16 @@ the window waits for `done`, it runs `GC.Collect(0, GCCollectionMode.Optimized)`
 30% of the young generation's budget is left, so the collection happens in the wait instead of inside the next frame
 (`GPX_WAYLAND_IDLE_GC=0` turns it off).
 
+A frame that fits in much less than that wastes the rest: started on `done`, it commits a buffer that waits most of a refresh
+for the screen and shows state sampled that much earlier. So at depth 1 a GPU window holds back the start of a frame that `done`
+unblocked until its predicted end lands half a refresh after `done` (`WaylandFramePacing.NextStartDelayNs`). The prediction is
+the largest CPU time of the last 8 frames; the delay grows by at most 0.5 ms per frame, so animations keep an even step, and drops
+at once when frames get dearer. Input during the wait starts the frame at once. GPU time is not measured, so the other half of
+the refresh is its margin. Mutter misses just under 1% of latches whether or not the frame started late, so one miss says nothing;
+3 misses among the last 60 delayed frames turn the delay off for 120 frames, doubling each time up to 1,920. No delay at depth 2,
+while probing depth 1, for the software renderer, or with `GPX_WAYLAND_LATE_START=0`. On the bench idle-anim (linux-uhd630,
+default clocks) frames reach the screen 16.2 ms after they start instead of 22.1, at the same displayed frame rate.
+
 Measured with the compositor's presentation feedback (bench/compare/REPORT.md, Wayland latency): at high CPU clocks the
 controller stays at 1 and matches Avalonia's latency; at the default clocks it runs at 2, with Avalonia's frame rate and about
 one refresh more latency. A window whose callbacks stop (hidden, which minimizes on Wayland; occluded; on another workspace)

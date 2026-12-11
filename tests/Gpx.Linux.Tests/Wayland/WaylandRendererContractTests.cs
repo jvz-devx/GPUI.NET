@@ -46,6 +46,11 @@ static class WaylandRendererContractTests
             if (!OperatingSystem.IsLinux() || !WaylandNative.IsAvailable) throw new TestSkippedException("requires Linux libwayland-client");
             WithWindow(CheckFramesInFlight, keepServer: true);
         });
+        group.Test("GPU frames started on done wait for the pacing's start delay; input starts a waiting frame at once", () =>
+        {
+            if (!OperatingSystem.IsLinux() || !WaylandNative.IsAvailable) throw new TestSkippedException("requires Linux libwayland-client");
+            WithWindow(CheckLateStart, keepServer: true);
+        });
         group.Test("forwards opaque and transparent surface requests", () =>
         {
             if (!OperatingSystem.IsLinux() || !WaylandNative.IsAvailable) throw new TestSkippedException("requires Linux libwayland-client");
@@ -69,10 +74,117 @@ static class WaylandRendererContractTests
     }
 
     [SupportedOSPlatform("linux")]
+    static void CheckLateStart(WaylandWindow window, Renderer renderer, HeadlessDispatcher dispatcher)
+    {
+        var (server, connection) = s_current!.Value;
+        renderer.AlwaysPresents = true;
+        window.LateStart = true;
+        window.Pacing.OutputRefreshNs = 16_666_667;
+        uint surface = BitConverter.ToUInt32(server.ReceivedRequests.Last(r => r.Interface == "wl_compositor" && r.Opcode == WlCompositorOp.CreateSurface).Payload);
+        var done = new HashSet<uint>();
+        uint[] Waiting() => server.ReceivedRequests.Where(r => r.ObjectId == surface && r.Opcode == WlSurfaceOp.Frame)
+            .Select(r => BitConverter.ToUInt32(r.Payload)).Where(c => !done.Contains(c)).ToArray();
+        void Roundtrip() => Assert.True(connection.Roundtrip() >= 0);
+        TimeSpan due = default, drawnAt = default;
+        // The compositor shows the waiting frame. Done intervals stay well under a refresh and a half unless asked, so no
+        // latch counts as missed.
+        void Shown(int sleepMs = 2)
+        {
+            Thread.Sleep(sleepMs);
+            uint c = Waiting()[0];
+            done.Add(c);
+            server.SendEvent(c, (ushort)WlCallbackEvt.Done, w => w.WriteUInt(0));
+            Roundtrip();
+            due = dispatcher.Now + TimeSpan.FromTicks(window.Pacing.StartDelayNs / 100);
+            dispatcher.RunQueued();
+        }
+        // Runs timers (virtual time) until the frame draws; a timer left from an earlier wait must not start it early.
+        void RunToDraw()
+        {
+            long before = window.DrawCount;
+            while (window.DrawCount == before)
+            {
+                Assert.True(dispatcher.AdvanceToNextTimer(), "a waiting frame has a timer");
+                dispatcher.RunQueued();
+            }
+            Assert.Equal(due, drawnAt, "the frame started when its own wait ended, not on an earlier wait's timer");
+            Roundtrip();
+        }
+        window.OnRequestFrame = _ => { drawnAt = dispatcher.Now; window.Draw(new Scene()); window.RequestFrame(); };
+        dispatcher.RunQueued();
+        Roundtrip();
+        // Until the pacing has seen enough frames, done starts the next frame at once.
+        for (int i = 1; i < WaylandFramePacing.CostFrames; i++) // the first frame drew on configure
+        {
+            long before = window.DrawCount;
+            Shown();
+            Assert.Equal(before + 1, window.DrawCount, "no prediction yet: the frame starts on done");
+            Roundtrip();
+        }
+        // Then it waits, the delay growing by at most a step per frame.
+        long previous = 0;
+        for (int i = 0; i < 20; i++)
+        {
+            long before = window.DrawCount;
+            Shown();
+            Assert.Equal(before, window.DrawCount, "the frame waits for its start delay");
+            Assert.Equal(1, dispatcher.PendingTimers);
+            long delay = window.Pacing.StartDelayNs;
+            Assert.True(delay > 0 && delay <= previous + WaylandFramePacing.DelayStepNs, $"delay {delay} after {previous}");
+            previous = delay;
+            RunToDraw();
+        }
+        // Input while a frame waits starts it at once, and the old timer does not cut a later frame's wait short.
+        for (int round = 0; round < 3; round++)
+        {
+            long before = window.DrawCount;
+            Shown();
+            Assert.Equal(before, window.DrawCount);
+            window.DispatchInput(new MouseMoveEvent(new Point(2, 3), null, Modifiers.None));
+            dispatcher.RunQueued();
+            Assert.Equal(before + 1, window.DrawCount, "input starts the waiting frame");
+            Roundtrip();
+            for (int i = 0; i < 12; i++) { Shown(); RunToDraw(); }
+        }
+        // The animation stops; a frame requested later, not unblocked by done, starts at once.
+        window.OnRequestFrame = _ => { drawnAt = dispatcher.Now; window.Draw(new Scene()); };
+        Shown();
+        RunToDraw();
+        Shown();
+        Assert.Equal(0, dispatcher.PendingTimers, "idle after the last done");
+        long idle = window.DrawCount;
+        window.RequestFrame();
+        dispatcher.RunQueued();
+        Assert.Equal(idle + 1, window.DrawCount, "a requested frame on an idle window starts without a delay");
+        Assert.Equal(0, dispatcher.PendingTimers);
+        Roundtrip();
+        window.OnRequestFrame = _ => { drawnAt = dispatcher.Now; window.Draw(new Scene()); window.RequestFrame(); };
+        window.RequestFrame();
+        for (int i = 0; i < 12; i++) { Shown(); RunToDraw(); }
+        // The dones of delayed frames arrive a refresh and a half late: one or two missed latches keep the delay, the third in
+        // 60 delayed frames turns it off, so frames start on done again.
+        for (int miss = 1; miss < WaylandFramePacing.DelayMissesToBackOff; miss++)
+        {
+            Shown(sleepMs: 40);
+            Assert.Equal(1, dispatcher.PendingTimers, $"{miss} missed latch(es) keep the delay");
+            RunToDraw();
+        }
+        for (int i = 0; i < 5; i++)
+        {
+            long before = window.DrawCount;
+            Shown(sleepMs: i == 0 ? 40 : 2);
+            Assert.Equal(before + 1, window.DrawCount, "after a delayed frame missed, the next frames start on done");
+            Assert.Equal(0, dispatcher.PendingTimers);
+            Roundtrip();
+        }
+    }
+
+    [SupportedOSPlatform("linux")]
     static void CheckFramesInFlight(WaylandWindow window, Renderer renderer, HeadlessDispatcher dispatcher)
     {
         var (server, connection) = s_current!.Value;
         renderer.AlwaysPresents = true;
+        window.LateStart = false; // the start delay has its own test; here every frame starts on done
         uint surface = BitConverter.ToUInt32(server.ReceivedRequests.Last(r => r.Interface == "wl_compositor" && r.Opcode == WlCompositorOp.CreateSurface).Payload);
         uint[] Callbacks() => server.ReceivedRequests.Where(r => r.ObjectId == surface && r.Opcode == WlSurfaceOp.Frame)
             .Select(r => BitConverter.ToUInt32(r.Payload)).ToArray();

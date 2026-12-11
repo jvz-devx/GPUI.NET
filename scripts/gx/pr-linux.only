@@ -221,6 +221,7 @@ wayland-window/popup coordinates translate to parent geometry and clip on each e
 wayland-window/frame loop parks, coalesces, waits for done and backs off on failure
 wayland-window/frame loop keeps at most Depth presented frames waiting for done and parks without done
 wayland-renderer/GPU frames: one in flight until refreshes are missed, then two; none without done; resize and close in flight
+wayland-renderer/GPU frames started on done wait for the pacing's start delay; input starts a waiting frame at once
 wayland-pacing/frames that keep their refresh never leave one in flight, even with scattered misses
 wayland-pacing/a steady miss rate below the threshold keeps one in flight for good; at the threshold it moves to two
 wayland-pacing/sustained misses move to two in flight as soon as the window holds enough of them
@@ -230,6 +231,12 @@ wayland-pacing/costs and misses alternating around the thresholds cannot make it
 wayland-pacing/a probe that misses again backs off: the hold doubles up to its cap
 wayland-pacing/stalls and breaks in the animation are not misses
 wayland-pacing/without an output mode the refresh comes from the done intervals
+wayland-pacing/a frame started on done is held back so its predicted end lands half a refresh after done, never later
+wayland-pacing/cheap frames reach the full delay within a second, and dearer frames shorten it at once
+wayland-pacing/delayed frames that miss their latch as often as three in 60 turn the delay off for a hold that doubles up to its cap
+wayland-pacing/delayed frames that miss at the compositor's own rate keep the delay
+wayland-pacing/a miss of a frame that started at once keeps the delay; delayed frames that keep their latch reset the hold
+wayland-pacing/no start delay with two frames in flight or while probing one
 wayland-window/SHM pixels premultiply ARGB and preserve opaque RGB
 wayland-window/two busy buffers wait for the corresponding release
 wayland-window/multiple dialogs block the parent and children close topmost first
