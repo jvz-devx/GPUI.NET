@@ -163,6 +163,14 @@ atspi/events/name, state, value, children and focus changes become AT-SPI signal
 atspi/removal/switching collection off makes every object defunct; stale references answer GetState with defunct
 atspi/window/activation and title events; closing the last window removes its frame and unembeds
 atspi/robustness/unknown members, wrong argument types, wrong interfaces and unknown windows get D-Bus errors
+atspi/daemon/an independent client enumerates the tree: application, frame, nodes, names, roles, states, extents and the cache
+atspi/daemon/focus, rename, children added and removed reach a monitor with exact bodies; a removed node answers defunct and leaves the cache
+atspi/daemon/text over the wire: bidi and emoji text, code-point offsets, graphemes, words, caret, selection and their events
+atspi/daemon/closing the last window while a client listens: ChildrenChanged, Destroy and defunct, then Unembed; late hooks send nothing
+atspi/daemon/a second window opened and closed while a client listens: frames added and removed at their index, the other window keeps serving
+atspi/daemon/the accessibility bus going away switches collection off; later tree changes, frames, focus changes and closes send and throw nothing
+atspi/daemon/no registry on the accessibility bus: Embed fails, the state says why, the connection is dropped and collection stays off
+atspi/daemon/the application root over the wire: Application properties, the registry setting Id, read-only Name, children, attributes, Introspect
 system/open/xdg-open start info: program, the path as the only argument (no shell), DISPLAY of the connection
 system/open/Launch runs the launcher once, off the calling thread, with the exact call; a throwing launcher is logged, not thrown
 system/open/the real launcher on an inert program returns its exit code; a missing program returns null (nothing is opened)

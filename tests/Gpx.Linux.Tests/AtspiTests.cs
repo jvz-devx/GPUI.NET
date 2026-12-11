@@ -62,7 +62,15 @@ static partial class AtspiTests
         }
         public AccessibilityTree Tree { get; private set; } = new([], -1);
         public event Action<AccessibilityTree>? TreeChanged;
-        public bool Perform(string nodeId, AccessibilityAction action) { lock (Performed) Performed.Add($"{nodeId}:{action}"); return Tree.Find(nodeId) is not null; }
+        /// <summary>Runs inside Perform (app code reacting to the action, e.g. closing the window).</summary>
+        public Action<string, AccessibilityAction>? OnPerform;
+        public bool Perform(string nodeId, AccessibilityAction action)
+        {
+            lock (Performed) Performed.Add($"{nodeId}:{action}");
+            bool found = Tree.Find(nodeId) is not null;
+            OnPerform?.Invoke(nodeId, action);
+            return found;
+        }
         public void Set(AccessibilityTree t) { Tree = t; TreeChanged?.Invoke(t); }
     }
 
@@ -275,6 +283,7 @@ static partial class AtspiTests
     {
         RegisterCompleteness(t);
         RegisterMetadata(t);
+        RegisterDaemon(t);
         t.Test("map/every Gpx role has the AT-SPI role number and name at-spi2-core defines", () =>
         {
             var b = N(0, -1, "x", AccessibilityRole.Button, null, default);
