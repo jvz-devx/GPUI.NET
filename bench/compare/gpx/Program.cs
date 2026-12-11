@@ -90,14 +90,12 @@ sealed class Driver : IWindowInspector
         switch (Bench.Workload)
         {
             case "scroll":
+                // Same path as a wheel event: setting the offset schedules a paint-only frame. No Notify, so no view renders
+                // again because of the scroll.
                 _handle.Update(app, (view, _, cx) =>
                 {
-                    view.Pane.Update(cx, (pane, pc) =>
-                    {
-                        var scroll = pane.Grid.ScrollHandle;
-                        scroll.Offset = new Point(scroll.Offset.X, -(float)Bench.ScrollY(t));
-                        pc.Notify();
-                    });
+                    var scroll = view.Pane.Read(cx).Grid.ScrollHandle;
+                    scroll.Offset = new Point(scroll.Offset.X, -(float)Bench.ScrollY(t));
                     return 0;
                 });
                 break;

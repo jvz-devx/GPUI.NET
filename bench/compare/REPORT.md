@@ -92,6 +92,21 @@ Scroll and type are from `main`, resize from `resize-fix` (see Fixes). In the ty
 a new item list on every filter change, and the frames that follow take up to 150 ms. Gpx allocates 6x as much while scrolling
 (mostly style and interactivity objects created per element per frame), and its RSS stays lower anyway.
 
+**Scroll driver, changed after these runs.** The Gpx app's scroll driver used to call `Notify()` on the grid view after setting
+the scroll offset. It now only sets `ScrollHandle.Offset`, as a wheel event does. That alone asks for a paint-only frame, but in
+this workload every frame is a full frame anyway: the animation runs, the driver itself runs from `OnNextFrame`, and the plain
+grid view renders with its parent. Rerun with both drivers on the same tree (`scroll-driver/`, 5 interleaved runs each):
+
+| Scroll, 60 s | X11, with Notify | X11, without | Wayland, with Notify | Wayland, without |
+|---|---|---|---|---|
+| CPU | 40.2% [38.7-40.8] | 40.8% [39.3-41.2] | 39.1% [37.3-39.6] | 39.4% [38.5-40.0] |
+| CPU per frame, ms | 6.75 | 6.85 | 6.57 | 6.60 |
+| allocated, MB | 1,962 | 1,961 | 1,957 | 1,965 |
+| allocated per frame, KB | 562.7 | 562.4 | 562.2 | 562.2 |
+
+The Notify cost nothing measurable, so the scroll numbers in this report stand. It only defeated the cached-grid variant
+(`CMP_GPX_CACHED=1`), whose grid view rendered again on every scrolled frame.
+
 ## Linux Wayland: scroll and resize, frame rate and latency
 
 Gpx's Wayland backend starts a frame when the compositor's `wl_callback.done` for the previous frame arrives. On Mutter 50 that
@@ -198,6 +213,9 @@ frame times from it are not valid and are not reported.
 | CPU idle, animation off | 0.0% | 0.0% |
 | CPU during scroll | 68.3% [67.4-69.6] | 19.7% [19.2-20.2] |
 | Allocated during scroll, MB | 350.7 | 96.7 |
+
+The scroll driver change (see Linux X11) was rerun here too (`scroll-driver/`): CPU 68.2% [67.2-68.5] with the Notify and
+67.8% [67.6-68.4] without, allocation 351.6 and 351.1 MB, 380.8 KB per frame both.
 
 Single diagnostic runs (`diag.txt`) point at the GPU driver, not at Gpx's UI work:
 

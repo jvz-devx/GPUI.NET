@@ -26,6 +26,7 @@ datagrid/copy-tsv
 datagrid/edit-commit-cancel-focus-restore
 datagrid/row separators span the full grid width when the columns are narrower than the grid
 datagrid/selection-stable-on-refresh
+datagrid/setting ScrollHandle.Offset without Notify builds the new rows of a plain or cached pane and renders no view
 datagrid/virtualization-bounded-node-count
 dialog/open moves focus in, Tab is trapped, Escape closes and focus returns to the opener
 dialog/scrim blocks clicks behind it and closes on click; alert dialogs ignore scrim clicks

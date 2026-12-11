@@ -2,6 +2,7 @@ using Gpx;
 using Gpx.ComponentKit;
 using Gpx.ComponentKit.Base;
 using Gpx.Components;
+using Gpx.Headless;
 using Gpx.Testing;
 using static Gpx.Ui;
 
@@ -219,6 +220,37 @@ static class DataGridTests
                 // A click 30px into where column B used to be now hits column A.
                 cx.SimulateClick(new Point(g.Left + 1 + ColW + 30, Cell(g, 0, 0).Y));
                 Assert.Equal(0, state.Selection.Cursor!.Value.Column);
+            });
+
+            // bench/compare's scroll driver sets the offset like this every frame and calls no Notify.
+            t.Test("setting ScrollHandle.Offset without Notify builds the new rows of a plain or cached pane and renders no view", () =>
+            {
+                foreach (bool cached in new[] { false, true })
+                {
+                    const int N = 100_000;
+                    var state = new DataGridState<int>();
+                    var built = new HashSet<int>();
+                    TextInput.DefaultBlinkInterval = null;
+                    using var cx = TestAppContext.New(new Size(640, 480));
+                    // The layout of bench/compare/gpx/CompareView.cs: a flex column whose flex-1 body holds the grid pane.
+                    var pane = cx.New(() => new KitView((_, _) => Div().SizeFull().Flex().FlexCol().MinH(Length.Px(0))
+                        .Child(Kit.DataGrid("big", state, new IndexRows(N)).Fill().Column("Id", k => { built.Add(k); return k.ToString(); }))));
+                    IIntoElement Grid() => cached ? pane.ToAnyView().Cached(s => s.Flex1().MinH(Length.Px(0))) : pane;
+                    cx.OpenWindow(() => new KitView((_, _) => Kit.Root(Div().SizeFull().Flex().FlexCol()
+                        .Child(Div().Flex1().Flex().FlexCol().MinH(Length.Px(0)).Child(Grid())))));
+                    var window = cx.Window!;
+                    Assert.True(state.ScrollHandle.VisibleRange.Count > 5, $"cached={cached}: first frame shows rows {state.ScrollHandle.VisibleRange}");
+                    long renders = window.Diagnostics.RenderPasses;
+                    for (int step = 1; step <= 5; step++)
+                    {
+                        built.Clear();
+                        state.ScrollHandle.Offset = new Point(0, -step * 1000 * RowH);
+                        cx.RunUntilParked();
+                        Assert.True(state.ScrollHandle.VisibleRange.Contains(step * 1000), $"cached={cached} step {step}: range {state.ScrollHandle.VisibleRange}");
+                        Assert.True(built.Contains(step * 1000), $"cached={cached} step {step}: row {step * 1000} not built ({built.Count} rows built)");
+                    }
+                    Assert.Equal(renders, window.Diagnostics.RenderPasses);
+                }
             });
         });
     }
