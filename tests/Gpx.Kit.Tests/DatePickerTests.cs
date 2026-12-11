@@ -280,6 +280,29 @@ static class DatePickerTests
                 Assert.False(Ax(nx).Nodes.Any(n => n.Role == AccessibilityRole.Dialog), "and does not open");
             }));
 
+            t.Test("the trigger grows to fit the long date unless given a width; mouse clicks open the picker and choose a day", () => Invariant(() =>
+            {
+                DateOnly? value = new DateOnly(2026, 9, 30);
+                var log = new List<DateOnly>();
+                var cx = H.Open((w, app) => Div().P(10).Flex().FlexCol().Gap(8)
+                    .Child(Kit.DatePicker("long", value).Today(Today).AriaLabel("Long").OnChange((d, w2, _) => { log.Add(d); value = d; w2.Refresh(); }))
+                    .Child(Kit.DatePicker("short", new DateOnly(2026, 6, 1)).Today(Today).AriaLabel("Short").Format("d"))
+                    .Child(Kit.DatePicker("fixed", value).Today(Today).AriaLabel("Fixed").Width(Length.Rems(8))), size: new Size(640, 640));
+                var longB = Node(cx, AccessibilityRole.Button, "Long").Bounds;
+                var shortB = Node(cx, AccessibilityRole.Button, "Short").Bounds;
+                Assert.Near(192, shortB.Width, 0.5f, "a short date: the 12rem minimum");
+                Assert.True(longB.Width > shortB.Width + 40, $"\"Wednesday, 30 September 2026\" widens the trigger ({longB.Width} vs {shortB.Width})");
+                Assert.Near(128, Node(cx, AccessibilityRole.Button, "Fixed").Bounds.Width, 0.5f, "a set width stays");
+
+                cx.SimulateClick(longB.Center);
+                Assert.True(Has(cx, AccessibilityRole.Dialog, "Long"), "a click on the trigger opens it");
+                var day = Node(cx, AccessibilityRole.Cell, Name(new DateOnly(2026, 9, 10))).Bounds;
+                cx.SimulateClick(day.Center);
+                Assert.SequenceEqual(new[] { new DateOnly(2026, 9, 10) }, log, "a click on a day chooses it, once");
+                Assert.False(Has(cx, AccessibilityRole.Dialog, "Long"), "and closes the picker");
+                Assert.Equal("Long", FocusedLabel(cx), "focus returns to the trigger");
+            }));
+
             t.Test("Escape in a picker inside a dialog closes only the picker", () => Invariant(() =>
             {
                 bool open = true;

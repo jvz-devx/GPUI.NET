@@ -257,7 +257,7 @@
     "Components/Expander.cs": "c5713009f71a677715284809bb99683b32e5ccc9a3353a1f40f9a35c154f99d6",
     "Components/Splitter.cs": "d1d886fd43bd9f6fc02a058eff651d12507fd3e28a8a39603f0be36d529545a7",
     "Components/NumericUpDown.cs": "b01f9b47dea4a6bf0ece83a7b7c38738d1cd7ea228e7e1b9a0fcc5c54064e05d",
-    "Components/DatePicker.cs": "163552189f9e2eac833dc408e4b72311e056f15097d801aae6ffeab48fdc1b75"
+    "Components/DatePicker.cs": "bdba514962d1e345e982b9856202a103ee98a817c8f2e2f19d146a7407aaada5"
   },
   "fileHashesAbout": "sha256 of each listed file at the last registry update. Gpx.Kit.Tests registry/* fails when a component file changes without updating its hash here (copies carry their own sha256 header from ./gx add).",
   "aliases": {

@@ -275,7 +275,7 @@ public sealed class DatePicker : IRenderOnce
     DayOfWeek? _firstDay;
     string _placeholder = "Pick a date";
     string? _format;
-    Length _width = Length.Rems(12);
+    Length? _width;
     bool _disabled, _rtl;
     string? _ariaLabel;
     Action<DateOnly, Window, App>? _onChange;
@@ -313,8 +313,8 @@ public sealed class DatePicker : IRenderOnce
     /// long date pattern), with the current culture's Gregorian names.</param>
     /// <returns>This date picker, for chaining.</returns>
     public DatePicker Format(string format) { _format = format; return this; }
-    /// <summary>Trigger width (default 12rem).</summary>
-    /// <param name="width">The trigger's width.</param>
+    /// <summary>A fixed trigger width. Without it the trigger is at least 12rem wide and grows to fit the date.</summary>
+    /// <param name="width">The trigger's width; a date longer than it is cut off.</param>
     /// <returns>This date picker, for chaining.</returns>
     public DatePicker Width(Length width) { _width = width; return this; }
     /// <summary>Disables the control.</summary>
@@ -364,10 +364,10 @@ public sealed class DatePicker : IRenderOnce
         void Set(bool open, Window w) { st.Open = open; w.Refresh(); }
 
         var trigger = Ui.Div().Pressable(window, cx, new ElementId(_id.ToString() + ":trigger"), (_, w, _) => Set(!st.Open, w), disabled)
-            .Flex().ItemsCenter().JustifyBetween().Gap(8).H(KitStyle.Height(KitSize.Medium)).W(_width).Px(Length.Rems(0.75f))
+            .Flex().ItemsCenter().JustifyBetween().Gap(8).H(KitStyle.Height(KitSize.Medium)).Px(Length.Rems(0.75f))
             .Rounded(t.Radius.Md).Border(1).BorderColor(c.Input).TextSize(t.Typography.Sm).WhitespaceNowrap().OverflowHidden()
             .TextColor(text is null ? c.MutedForeground : c.Foreground)
-            .Child(Ui.Div().Child(text ?? _placeholder))
+            .Child(Ui.Div().MinW(Length.Px(0)).OverflowHidden().Child(text ?? _placeholder))
             .Child(Ui.Div().TextColor(c.MutedForeground).TextSize(Length.Rems(0.625f)).Child("▾"))
             .Role(AccessibilityRole.Button).AriaLabel(_ariaLabel ?? "Date").AriaValue(text ?? "").AriaExpanded(st.Open).AriaDisabled(disabled)
             .OnKeyDown((e, w, app) =>
@@ -377,6 +377,8 @@ public sealed class DatePicker : IRenderOnce
                 Set(true, w);
             });
         if (_rtl) trigger.FlexRowReverse(); else trigger.FlexRow();
+        // The long date pattern needs about 16rem; a fixed 12rem would cut it off.
+        if (_width is { } width) trigger.W(width); else trigger.MinW(Length.Rems(12)).FlexNone().SelfStart();
         if (text is null) trigger.AriaPlaceholder(_placeholder);
         if (disabled) trigger.Opacity(0.5f).CursorNotAllowed();
         else

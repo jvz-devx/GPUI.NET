@@ -135,4 +135,5 @@ calendar/the cursor stays in the range; days outside it and a disabled calendar 
 calendar/right to left: the week runs from the right, Left moves forward, the month buttons swap; Home/End stay the week's ends
 calendar/regress/calendar: after any keys the cursor matches a DateTime model, stays in range, and its month shows each day once in weekday columns
 date-picker/opens on the chosen day with the grid focused; choosing closes it, reports and returns focus; Escape and Down; reopening starts on the value
+date-picker/the trigger grows to fit the long date unless given a width; mouse clicks open the picker and choose a day
 date-picker/Escape in a picker inside a dialog closes only the picker

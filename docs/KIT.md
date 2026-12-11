@@ -395,6 +395,7 @@ Kit.DatePicker("due", _due).Range(today, today.AddYears(1)).AriaLabel("Due date"
 - Day and month names, the first day of the week (`.FirstDayOfWeek` overrides it) and the trigger's date format
   (`.Format`, default the long date pattern) come from the current culture, with the Gregorian calendar when that
   culture defaults to another one.
+- The trigger is at least 12rem wide and grows to fit the date; `.Width` fixes its width instead.
 - Not done: typing a date, disabling single days, and week numbers.
 
 ## ListBox
