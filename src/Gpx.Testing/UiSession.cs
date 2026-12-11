@@ -110,7 +110,8 @@ public sealed partial class UiSession : IDisposable
     public void Require(UiTestMode mode, string why)
     {
         ThrowIfDisposed();
-        if (Mode != mode) throw new ModeBoundaryException($"this step needs {mode} mode ({why}); the session runs in {Mode} mode");
+        if (Mode != mode) throw new ModeBoundaryException($"UiSession.Require: this step needs {mode} mode ({why}); the session runs in {Mode} mode. " +
+            $"Fix: run the test with a {mode} session ({(mode == UiTestMode.RealWindow ? "new UiSession(MacRealWindowDriver.Open(...)) on macOS" : "UiSession.OpenHeadless or UiSession.Headless")}), or skip it in {Mode} runs.");
     }
 
     /// <summary>Elements with this role, optionally with this accessible name (exact by default; regex or <see cref="TextMatch.Contains"/>).</summary>
@@ -342,7 +343,8 @@ public sealed partial class UiSession : IDisposable
     public void Run(Action body)
     {
         if (!App.IsMainThread)
-            throw new InvalidOperationException("UiSession.Run must be called on the session's owning UI thread.");
+            throw new InvalidOperationException($"UiSession.Run must be called on the session's owning UI thread, not thread {Environment.CurrentManagedThreadId}: " +
+                "the session drives the app's windows and entities. Fix: call Run on the thread that opened the session, and keep the test body synchronous.");
         try
         {
             foreach (var callback in body.GetInvocationList())

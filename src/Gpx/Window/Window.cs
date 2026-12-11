@@ -168,7 +168,8 @@ public sealed partial class Window
     internal void CheckApp(App cx)
     {
         if (!ReferenceEquals(_core, cx.Core))
-            throw new InvalidOperationException("This window belongs to a different application. Use the App or Context from the window's owner.");
+            throw new InvalidOperationException($"Window {Id.Value} belongs to a different application (another Application or TestAppContext), " +
+                "so this App cannot draw, lay out or update it. Fix: use the App or Context of the application that opened the window.");
     }
 
     // ---------------- properties ----------------
@@ -1102,7 +1103,8 @@ public sealed partial class Window
 
     [System.Diagnostics.CodeAnalysis.DoesNotReturn]
     void ThrowOutsidePaint(string operation) =>
-        throw new InvalidOperationException($"Window.{operation} was called during {_phase}. Fix: call it from an element's Paint or a Canvas paint callback.");
+        throw new InvalidOperationException($"Window.{operation} was called during {_phase}, but paint calls write into the scene being " +
+            "painted and are only valid in the paint phase. Fix: call it from an element's Paint or a Canvas paint callback.");
 
     /// <summary>Paints box shadows for a rounded rectangle (GPUI: paint_shadows).</summary>
     public void PaintShadows(Bounds bounds, Corners cornerRadii, IReadOnlyList<BoxShadow> shadows)

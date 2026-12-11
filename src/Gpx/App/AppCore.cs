@@ -236,7 +236,9 @@ internal sealed class AppCore
     public AppCore(IPlatformBackend platform)
     {
         if (!platform.Dispatcher.IsMainThread)
-            throw new InvalidOperationException("Application.New must be called on the platform's main (UI) thread.");
+            throw new InvalidOperationException($"Application.New was called from thread {Environment.CurrentManagedThreadId}, not the platform's " +
+                "main (UI) thread, which owns every window and entity. Fix: call Application.New(...).Run(...) from Main on the thread that " +
+                "started the process (on macOS the first thread; don't wrap it in Task.Run).");
         Platform = platform;
         Affinity = new ThreadAffinity(platform.Dispatcher as IDeterministicScheduler);
         QuitPlatform = QuitPolicy.KindOf(platform);
@@ -359,7 +361,9 @@ internal sealed class AppCore
     // ---------------- entities ----------------
     internal void CheckCanCreate()
     {
-        if (Quitting) throw new InvalidOperationException("the application is quitting or has quit");
+        if (Quitting) throw new InvalidOperationException("Cannot create an entity or open a window: the application is quitting or has " +
+            "quit (App.Quit ran), and everything created now would be released at once. Fix: create it before calling Quit; in OnQuit " +
+            "and release callbacks, finish or drop the work instead of creating new state.");
     }
 
     public Entity<T> NewEntity<T>(EntitySlot? owner, Func<Context<T>, T> build, Window? ownerWindow = null) where T : class
@@ -372,7 +376,9 @@ internal sealed class AppCore
             if (owner.Released) throw ReleasedError(owner);
         }
         var window = ownerWindow ?? BuildingWindow;
-        if (owner is null && window is { IsClosed: true }) throw new InvalidOperationException("Cannot create an entity for a closed window.");
+        if (owner is null && window is { IsClosed: true }) throw new InvalidOperationException(
+            $"Cannot create {typeof(T).Name} for window {window.Id.Value}: the window is closed, and the entity would be released with it at once. " +
+            "Fix: check window.IsClosed first, or create the entity from a live window or with App.New outside the window's callbacks.");
         return Batch(() => BuildEntity(owner, window, build));
     }
 
@@ -389,7 +395,8 @@ internal sealed class AppCore
         {
             var value = build(entity.CachedContext);
             if (slot.Released) throw ReleasedError(slot);
-            slot.Value = value ?? throw new InvalidOperationException($"entity builder for {typeof(T).Name} returned null");
+            slot.Value = value ?? throw new InvalidOperationException(
+                $"New<{typeof(T).Name}>: the builder returned null, but an entity needs a state object. Fix: return a new {typeof(T).Name} from the builder.");
         }
         catch (Exception error)
         {
@@ -433,7 +440,7 @@ internal sealed class AppCore
     public static EntityReleasedException ReleasedError(EntitySlot slot) => ReleasedError(slot.Type, slot.Id);
 
     public static EntityReleasedException ReleasedError(Type? type, EntityId id) => new(
-        $"{type?.Name}#{id.Value} was released (Release was called, or its owner entity/window was released, or the app quit). Fix: keep a WeakEntity and check Upgrade() != null before using it, or keep the owner alive.");
+        $"{type?.Name}#{id.Value} was released (Release was called, or its owner entity/window was released, or the app quit). Fix: where it may already be gone, hold a WeakEntity<T> and call TryUpdate (or check entity.IsReleased first), or keep its owner alive.");
 
     public void RecordAccess(EntitySlot slot) => DrawingWindow?.RecordEntityAccess(slot.Id, slot.NotifyRevision);
 
@@ -446,7 +453,8 @@ internal sealed class AppCore
     internal void CheckEntityIdentity(object identity)
     {
         if (!ReferenceEquals(identity, Identity))
-            throw new InvalidOperationException("This entity belongs to a different application. Use the App or Context from the entity's owner.");
+            throw new InvalidOperationException("This entity belongs to a different application (another Application or TestAppContext), " +
+                "so this App cannot read, update or own it. Fix: use the App or Context of the application that created the entity.");
     }
 
     public bool IsAlive(EntityId id) => _slots.TryGetValue(id, out var s) && !s.Released;

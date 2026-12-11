@@ -85,6 +85,6 @@ public sealed class ActionRegistry
     {
         if (!_byName.TryGetValue(name, out var f)) throw new ActionBuildException(UnknownMessage(name));
         try { return f.Build(args); }
-        catch (Exception e) when (e is not ActionBuildException) { throw new ActionBuildException($"invalid arguments for '{name}': {e.Message}"); }
+        catch (Exception e) when (e is not ActionBuildException) { throw new ActionBuildException($"invalid arguments for '{name}': its factory failed with: {e.Message} Fix: pass the JSON arguments the factory registered for '{name}' expects (in a keymap: [\"{name}\", {{ ... }}]), or none if it takes none."); }
     }
 }

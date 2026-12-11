@@ -183,17 +183,21 @@ public sealed partial class TestAppContext : IDisposable
     /// <summary>The headless platform window behind a window (defaults to the last opened).</summary>
     public HeadlessWindow PlatformWindow(Window? window = null) => (HeadlessWindow)RequireWindow(window).PlatformWindow;
 
+    static InvalidOperationException NoWindow() => new(
+        "TestAppContext has no window to use: none was passed and none is open. Fix: open one first with cx.OpenWindow(...) or " +
+        "cx.AddWindowView(...), or pass the window you opened.");
+
     Window RequireWindow(Window? window)
     {
         ThrowIfDisposed();
-        return window ?? Window ?? throw new InvalidOperationException("no window");
+        return window ?? Window ?? throw NoWindow();
     }
 
     /// <summary>Forces a full draw of the window now (even if not dirty).</summary>
     public void Draw(Window? window = null)
     {
         using var scope = EnterUiContext();
-        (window ?? Window ?? throw new InvalidOperationException("no window")).Draw();
+        (window ?? Window ?? throw NoWindow()).Draw();
     }
 
     /// <summary>Copy of the last scene presented by the window (device px).</summary>

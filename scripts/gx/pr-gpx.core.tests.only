@@ -221,6 +221,7 @@ entity hot path/released entity throws on every overload
 entity hot path/throwing update unwinds the lease and still flushes its effects
 entity hot path/update overloads share the entity context and keep ownership
 errors/actionable exceptions name the fix: re-entrant update, read during update, released entity, element phases called out of order
+errors/guard messages name the API, the reason and the fix: threads, quit, null builder, closed window, foreign app, focus, paint phase, action args, test window
 executor-threads/App PRIMARY selection wrappers round-trip on the headless platform and stay apart from the clipboard
 executor-threads/a second background worker runs while the first is held
 executor-threads/entity access off the main thread throws with a fix; dispatching to the main thread is thread-safe and FIFO per sender

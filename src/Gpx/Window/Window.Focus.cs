@@ -75,7 +75,8 @@ public sealed partial class Window
     internal void CheckFocusOwner(FocusHandle handle)
     {
         if (handle.AppIdentity is { } identity && !ReferenceEquals(identity, _core.Identity))
-            throw new InvalidOperationException("This focus handle belongs to a different application. Create it from the window's owning app.");
+            throw new InvalidOperationException("This focus handle belongs to a different application, so this window cannot focus or track it. " +
+                "Fix: create the handle with cx.FocusHandle() from the App or Context of the application that owns this window.");
     }
 
     internal bool FocusContains(FocusHandle parent, FocusHandle? child)

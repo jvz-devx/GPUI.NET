@@ -72,6 +72,7 @@ static class OwnershipTests
                 worker.Start();
                 worker.Join();
                 Assert.True(error is InvalidOperationException && error.Message.Contains("owning UI thread", StringComparison.Ordinal));
+                Assert.True(error!.Message.Contains("UiSession.Run", StringComparison.Ordinal) && error.Message.Contains("Fix:", StringComparison.Ordinal), error.Message);
                 Assert.False(called);
                 Assert.False(Directory.Exists(root));
                 Assert.True(rig.Ui.LastArtifactsDirectory is null);

@@ -41,7 +41,8 @@ static class BoundaryTests
             foreach (var s in new[] { "only available in real-window mode", "OS focus", "DPI", "hardware pixels", "IME candidate windows", "screen readers", "MacRealWindowDriver" })
                 Assert.True(ex.Message.Contains(s, StringComparison.Ordinal), $"missing '{s}' in {ex.Message}");
             var ex2 = Assert.Throws<ModeBoundaryException>(() => r.Ui.Require(UiTestMode.RealWindow, "OS focus"));
-            Assert.True(ex2.Message.Contains("needs RealWindow mode", StringComparison.Ordinal), ex2.Message);
+            foreach (var s in new[] { "UiSession.Require", "needs RealWindow mode (OS focus)", "runs in Headless mode", "Fix:", "MacRealWindowDriver" })
+                Assert.True(ex2.Message.Contains(s, StringComparison.Ordinal), $"missing '{s}' in {ex2.Message}");
             r.Ui.Require(UiTestMode.Headless, "fine");
             r.Ui.AdvanceClock(TimeSpan.FromMilliseconds(5));   // fine in headless
         });
