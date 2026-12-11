@@ -151,7 +151,7 @@ public sealed class DataGrid<TKey> : IRenderOnce where TKey : notnull
     [Obsolete("This callback must be synchronous. Start async work with cx.Spawn, then apply the result in a separate synchronous Update. If this lambda always throws, cast it to the matching Action<...> delegate.", error: true)]
     public DataGrid<TKey> OnActivate(Func<GridCell<TKey>, Window, App, ValueTask> handler) => throw new NotSupportedException();
 
-    /// <summary>Called on Enter or double-click on a cell of a non-editable column.</summary>
+    /// <summary>Called on Enter, F2 or double-click on a cell of a non-editable column.</summary>
     /// <param name="handler">Runs on the UI thread with the cursor cell when Enter or F2 (no modifiers) is pressed, or a cell is
     /// double-clicked, and the cell's column is not <see cref="DataGridColumn{TKey}.Editable(Action{TKey, string, Window, App})"/>.
     /// A later call replaces it.</param>

@@ -238,8 +238,8 @@ public static class KitThemeExtensions
 
     /// <summary>Switches light/dark by changing the active theme (<see cref="Theme.Light"/> / <see cref="Theme.Dark"/>).</summary>
     /// <remarks>It replaces the app's S theme with a built-in one, so a custom S theme is lost, and it changes nothing the
-    /// Kit shows while <see cref="SetKitTheme"/> holds an explicit theme. Setting the theme already active does nothing;
-    /// otherwise theme observers run (an observer's exception propagates from this call) and all windows re-render.</remarks>
+    /// Kit shows while <see cref="SetKitTheme"/> holds an explicit theme. Setting the theme already active changes nothing
+    /// visible; otherwise the <see cref="ActiveTheme"/> observers run and all windows re-render.</remarks>
     /// <param name="cx">The app.</param>
     /// <param name="appearance"><see cref="ThemeAppearance.Dark"/> selects <see cref="Theme.Dark"/>; any other value
     /// selects <see cref="Theme.Light"/>.</param>
