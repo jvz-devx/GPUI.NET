@@ -217,6 +217,16 @@ wayland-window/decoration manager negotiates server or client tiling
 wayland-window/scale priority and rounded device pixel dimensions
 wayland-window/popup coordinates translate to parent geometry and clip on each edge
 wayland-window/frame loop parks, coalesces, waits for done and backs off on failure
+wayland-window/frame loop keeps at most Depth presented frames waiting for done and parks without done
+wayland-renderer/GPU frames: one in flight until refreshes are missed, then two; none without done; resize and close in flight
+wayland-pacing/frames that keep their refresh never leave one in flight, even with scattered misses
+wayland-pacing/sustained misses move to two in flight as soon as the window holds enough of them
+wayland-pacing/returns to one in flight once frames fit the refresh, and stays there
+wayland-pacing/an occasional slow frame does not keep it at two in flight, mostly slow frames do
+wayland-pacing/costs and misses alternating around the thresholds cannot make it flap
+wayland-pacing/a probe that misses again backs off: the hold doubles up to its cap
+wayland-pacing/stalls and breaks in the animation are not misses
+wayland-pacing/without an output mode the refresh comes from the done intervals
 wayland-window/SHM pixels premultiply ARGB and preserve opaque RGB
 wayland-window/two busy buffers wait for the corresponding release
 wayland-window/multiple dialogs block the parent and children close topmost first
