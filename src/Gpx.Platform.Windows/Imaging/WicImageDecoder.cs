@@ -10,7 +10,7 @@ namespace Gpx.Platform.Windows.Imaging;
 internal static unsafe class WicImageDecoder
 {
     // Null when WIC has no codec for the data, it is corrupt, or it is over ImageLimits (a frame or GIF canvas past 32M pixels, an
-    // animation past 4,096 frames or 256 MB of frames, as on Linux). Any thread (initializes COM for the call when needed).
+    // animation or multi-page file past 4,096 frames or 256 MB of frames, as on Linux). Any thread (initializes COM for the call when needed).
     public static DecodedImage? Decode(ReadOnlySpan<byte> data)
     {
         if (data.IsEmpty) return null;
@@ -35,12 +35,17 @@ internal static unsafe class WicImageDecoder
         finally { Com.Release(decoder); Com.Release(stream); Com.Release(factory); }
     }
 
+    // The pages of a multi-page file (TIFF, ICO) share the animation budget: at most ImageLimits.MaxFrames pages and
+    // MaxAnimationBytes of RGBA decoded across them, else null, so a file of many large pages cannot allocate per page.
     static DecodedImage? DecodeLargest(Unk* factory, Unk* decoder, uint count)
     {
+        if (count > ImageLimits.MaxFrames) return null;
         RgbaImage? best = null;
+        long budget = ImageLimits.MaxAnimationBytes;
         for (uint i = 0; i < count; i++)
         {
-            var img = Frame(factory, decoder, i, out _, out _);
+            var img = Frame(factory, decoder, i, out _, out _, ref budget);
+            if (budget < 0) return null;
             if (img is not null && (best is null || img.Width * img.Height > best.Width * best.Height)) best = img;
         }
         return best is null ? null : new DecodedImage([new ImageFrame(best, TimeSpan.Zero)]);
@@ -56,7 +61,8 @@ internal static unsafe class WicImageDecoder
         byte[]? canvas = null;
         for (uint i = 0; i < count; i++)
         {
-            var img = Frame(factory, decoder, i, out var meta, out bool ok);
+            long unbudgeted = long.MaxValue; // the canvas budget below covers GIF frames
+            var img = Frame(factory, decoder, i, out var meta, out bool ok, ref unbudgeted);
             if (!ok || img is null) continue;
             if (canvas is null)
             {
@@ -78,7 +84,9 @@ internal static unsafe class WicImageDecoder
 
     record struct GifMeta(int Left, int Top, int Delay, int Disposal);
 
-    static RgbaImage? Frame(Unk* factory, Unk* decoder, uint index, out GifMeta meta, out bool ok)
+    // budget: bytes the caller still allows; the frame's RGBA is taken from it before it is allocated, and it goes negative
+    // (with null returned) when the frame does not fit.
+    static RgbaImage? Frame(Unk* factory, Unk* decoder, uint index, out GifMeta meta, out bool ok, ref long budget)
     {
         meta = default; ok = false;
         Unk* frame = null, converter = null, reader = null;
@@ -93,6 +101,8 @@ internal static unsafe class WicImageDecoder
             if (Wic.InitializeConverter(converter, frame, &rgba) < 0) return null;
             uint w = 0, h = 0;
             if (Wic.GetSize(converter, &w, &h) < 0 || w > int.MaxValue || h > int.MaxValue || !ImageLimits.Fits((int)w, (int)h)) return null;
+            budget -= 4L * w * h;
+            if (budget < 0) return null;
             var px = new byte[checked((int)(w * h * 4))];
             fixed (byte* b = px) if (Wic.CopyPixels(converter, w * 4, (uint)px.Length, b) < 0) return null;
             ok = true;

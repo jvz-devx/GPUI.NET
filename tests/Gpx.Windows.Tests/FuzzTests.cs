@@ -127,6 +127,20 @@ static class FuzzTests
                 Assert.NotNull(image, c.ToString());
                 Assert.Equal(c.Frames, image!.Frames.Count, $"{c} frames");
             }, cases: 24, seed: 0x52313246555a5a36));
+
+        t.WindowsOnly("regress/wic-pages: the pages of a TIFF share the animation budget, 4,096 pages and 256 MB of RGBA, else null", "Windows only (WIC)", () =>
+            Prop.ForAll(PageCases, cases =>
+            {
+                foreach (var c in cases.Files)
+                {
+                    var image = Fuzz.NoThrow(Fuzz.Run(() => WicImageDecoder.Decode(c.Input.Bytes), Hang), c.Input.Allowed, c.ToString());
+                    if (c.Input.Frames == 0) { Assert.Null(image, c.ToString()); continue; }
+                    Assert.NotNull(image, c.ToString());
+                    Assert.Equal(1, image!.Frames.Count, $"{c} frames");
+                    var largest = c.Pages.MaxBy(p => (long)p.W * p.H);
+                    Assert.Equal(largest, (image.Frames[0].Image.Width, image.Frames[0].Image.Height), $"{c}: the largest page");
+                }
+            }, cases: 12, seed: 0x52313246555a5a37));
     }
 
     // A file around a limit, the frames it decodes to (0 = null) and the bytes the decode may allocate: 16 MB when a header alone is
@@ -165,6 +179,73 @@ static class FuzzTests
             default: // 1 x 1: 4,096 frames at most
                 return g.Bool() ? Gif(1, 1, 4096, 4096, long.MaxValue) : Gif(1, 1, g.Int(4097, 4200), 0, 64L << 20);
         }
+    }
+
+    readonly record struct PageInput(LimitInput Input, (int W, int H)[] Pages)
+    {
+        public override string ToString() => Input.ToString();
+    }
+
+    readonly record struct PageFiles(PageInput[] Files)
+    {
+        public override string ToString() => string.Join(" | ", Files);
+    }
+
+    // Multi-page TIFFs around the budget, one of each kind per case (pages that fit, pages over 256 MB, a page count around 4,096) so
+    // every limit is checked whatever the draw: a file decodes to its largest page when its pages fit in 256 MB of RGBA and number
+    // at most 4,096, else null. Over budget, the decode may allocate the budget, not every page.
+    static PageFiles PageCases(Gen g)
+    {
+        const long Slack = 32L << 20;
+        PageInput Of((int W, int H)[] pages)
+        {
+            long total = pages.Sum(p => 4L * p.W * p.H);
+            bool fits = total <= ImageLimits.MaxAnimationBytes && pages.Length <= ImageLimits.MaxFrames;
+            string what = pages.Length > 8 ? $"TIFF {pages.Length} pages, largest {pages.Max(p => (long)p.W * p.H)} px, {total >> 20} MB"
+                : $"TIFF pages {string.Join(" ", pages.Select(p => $"{p.W}x{p.H}"))}, {total >> 20} MB";
+            return new(new LimitInput(Tiff(pages), what, fits ? 1 : 0, fits ? long.MaxValue : ImageLimits.MaxAnimationBytes + Slack), pages);
+        }
+        return new(
+        [
+            g.Bool() ? Of([.. Enumerable.Repeat((2048, 2048), g.Int(1, 16))]) // 16 MB pages: 16 fit
+                : Of([.. g.List(1, 12, g => g.Pick((1, 1), (300, 200), (2048, 2048), (4096, 4096), (4096, 2048)))]),
+            Of([.. Enumerable.Repeat((2048, 2048), g.Int(17, 28))]), // 272 to 448 MB
+            Of([.. Enumerable.Repeat((1, 1), g.Chance(0.25) ? 4096 : g.Int(4097, 4100))]),
+        ]);
+    }
+
+    // A little-endian baseline TIFF of black 8-bit grey pages, each one PackBits strip (2 bytes per 128 pixels of a row), so large
+    // pages stay small files.
+    static byte[] Tiff(IReadOnlyList<(int W, int H)> pages)
+    {
+        var o = new List<byte>();
+        void U16(int v) { o.Add((byte)v); o.Add((byte)(v >> 8)); }
+        void U32(long v) { U16((int)(v & 0xFFFF)); U16((int)(v >> 16)); }
+        void Put32(int at, long v) { for (int i = 0; i < 4; i++) o[at + i] = (byte)(v >> (8 * i)); }
+        o.AddRange("II"u8.ToArray()); U16(42); U32(0);
+        var strips = new List<(long At, long Length)>();
+        foreach (var (w, h) in pages)
+        {
+            var row = new List<byte>();
+            for (int left = w; left > 0; left -= 128) { int n = Math.Min(128, left); row.Add(n == 1 ? (byte)0 : (byte)(sbyte)(1 - n)); row.Add(0); }
+            long at = o.Count;
+            for (int y = 0; y < h; y++) o.AddRange(row);
+            strips.Add((at, o.Count - at));
+            if ((o.Count & 1) != 0) o.Add(0);
+        }
+        int link = 4;
+        for (int i = 0; i < pages.Count; i++)
+        {
+            Put32(link, o.Count);
+            var (w, h) = pages[i];
+            (int Tag, int Type, long Value)[] entries =
+                [(256, 4, w), (257, 4, h), (258, 3, 8), (259, 3, 32773), (262, 3, 1), (273, 4, strips[i].At), (277, 3, 1), (278, 4, h), (279, 4, strips[i].Length)];
+            U16(entries.Length);
+            foreach (var (tag, type, value) in entries) { U16(tag); U16(type); U32(1); if (type == 3) { U16((int)value); U16(0); } else U32(value); }
+            link = o.Count;
+            U32(0);
+        }
+        return [.. o];
     }
 
     // A BMP file around a DIB case. Only the header sizes WIC is known to read (v3, v4, v5) count as valid: 52 and 56 are rare.
