@@ -18,4 +18,5 @@ return TestRunner.Run("Gpx.Kit.Tests", args,
     RegressTextEditTests.Register,
     RegressKitTests.Register,
     RegressSuspectsKitTests.Register,
-    FuzzTsvTests.Register);
+    FuzzTsvTests.Register,
+    CoverageGapKitTests.Register);
