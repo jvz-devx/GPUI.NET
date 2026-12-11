@@ -190,16 +190,18 @@ static class AccessibilityIncrementalTests
     public static void Register(TestRegistry tests)
     {
         // 8acdc24: a frame recorded its culture as the key culture before it rendered; when it threw, the next good frame reused the
-        // old keys under the new culture's latch and announced nothing.
+        // old keys under the new culture's latch and announced nothing. The fourth culture's sign is non-ASCII (U+2212).
         tests.Test("regress/a11y: node keys follow the culture of the last published frame, whatever frames threw before", () =>
         {
-            var cultures = new[] { CultureInfo.InvariantCulture, (CultureInfo)CultureInfo.InvariantCulture.Clone(), (CultureInfo)CultureInfo.InvariantCulture.Clone() };
+            var cultures = new[] { CultureInfo.InvariantCulture, (CultureInfo)CultureInfo.InvariantCulture.Clone(), (CultureInfo)CultureInfo.InvariantCulture.Clone(),
+                (CultureInfo)CultureInfo.InvariantCulture.Clone() };
             cultures[1].NumberFormat.NegativeSign = "~";
             cultures[2].NumberFormat.NegativeSign = "!";
+            cultures[3].NumberFormat.NegativeSign = "\u2212";
             var original = CultureInfo.CurrentCulture;
             try
             {
-                Prop.ForAll(g => g.List(1, 8, g => (Culture: g.Int(0, 2), Throws: g.Chance(0.4))), steps =>
+                Prop.ForAll(g => g.List(1, 8, g => (Culture: g.Int(0, 3), Throws: g.Chance(0.4))), steps =>
                 {
                     CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
                     bool boom = false;
