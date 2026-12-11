@@ -29,7 +29,41 @@ static class DifferentialLayoutTests
                             Assert.Fail($"frame {f} ({frame}), node {i} of {fresh.Count}: fresh engine {fresh[i]}, kept engine {kept[i]}\n{Show(root, 0)}");
                 }
             }, cases: 150));
+
+        // The measure cache keys a node with a percentage min or max height by its parent's height. In a column flex container
+        // with a definite height, an auto-height child's basis is measured with max-content available height, so the parent
+        // height reaches the key only through that dimension: a clean child kept across frames must not return the size it had
+        // under the old parent height.
+        tests.Test("incremental layout: a percentage min- or max-height child of a column whose height changes equals a fresh engine", () =>
+            Prop.ForAll(g => new HeightCase(g.List(2, 6, g => g.Pick(60f, 100f, 160f, 240f, 300f)), g.Bool(), g.Pick(0.25f, 0.5f, 0.75f),
+                                            g.Pick(10f, 40f, 100f), g.NextULong()), c =>
+            {
+                var engine = new LayoutEngine();
+                var content = new N { Style = new Style { Width = Length.Px(50), Height = Length.Px(c.Content), FlexShrink = 0 } };
+                var child = new N { Style = new Style { Display = Display.Flex, FlexShrink = 0 }, Kids = [content] };
+                if (c.Min) child.Style.MinHeight = Length.Fraction(c.Fraction); else child.Style.MaxHeight = Length.Fraction(c.Fraction);
+                var sibling = new N { Style = new Style { Width = Length.Px(20), Height = Length.Px(20), FlexShrink = 0 } };
+                var frame = new FrameArgs(16, 1, AvailableSize.Definite(new Size(300, 400)), false);
+                var order = new Gen(c.Seed);
+                foreach (float h in c.Heights)
+                {
+                    var root = new N { Style = new Style { Display = Display.Flex, FlexDirection = FlexDirection.Column, Width = Length.Px(200), Height = Length.Px(h) },
+                                       Kids = [child, sibling] };
+                    ulong requestSeed = order.NextULong();
+                    var kept = Lay(engine, root, frame, requestSeed);
+                    var fresh = Lay(new LayoutEngine(), root, frame, requestSeed);
+                    for (int i = 0; i < fresh.Count; i++)
+                        if (!fresh[i].Equals(kept[i]))
+                            Assert.Fail($"parent height {h} after {string.Join(", ", c.Heights)}, node {i}: fresh engine {fresh[i]}, kept engine {kept[i]}");
+                }
+            }, cases: 100));
     });
+
+    sealed record HeightCase(List<float> Heights, bool Min, float Fraction, float Content, ulong Seed)
+    {
+        public override string ToString() =>
+            $"parent heights [{string.Join(", ", Heights)}], child {(Min ? "min" : "max")}-height {Fraction:P0}, content {Content}px, seed {Seed:x}";
+    }
 
     // ---------------------------------------------------------------- tree model
 
@@ -112,7 +146,7 @@ static class DifferentialLayoutTests
 
     static void RandomStyle(Gen g, Style s)
     {
-        switch (g.Int(0, 17))
+        switch (g.Int(0, 19))
         {
             case 0: s.Width = Len(g); break;
             case 1: s.Height = Len(g); break;
@@ -131,6 +165,8 @@ static class DifferentialLayoutTests
             case 14: s.Position = Position.Absolute; s.InsetLeft = Len(g); s.InsetTop = Len(g); break;
             case 15: s.MarginLeft = Len(g); s.MarginTop = Length.Rems(g.Int(-2, 2) / 2f); break;
             case 16: s.GridCols = new GridTemplate((ushort)g.Int(1, 3)); break;
+            case 17: s.MinHeight = Len(g); break;
+            case 18: s.MaxHeight = g.Bool() ? Length.Auto : Len(g); break;
             default: s.Display = g.Pick(Display.Flex, Display.Block, Display.Grid, Display.None); break;
         }
     }
