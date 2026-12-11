@@ -9,7 +9,6 @@
 #   C5   an absolutely positioned box with both insets and a non-stretch align-self is not aligned
 #   C6   an unresolvable percentage flex-basis acts as auto; Chromium treats it as content
 #   C10  a column-wrap container's intrinsic width sums its columns; Chromium takes the largest item
-#   C12  an auto-height column is no taller than its available height; Chromium makes it as tall as its content
 #   F?   not diagnosed yet
 C4b flex/deep-3
 C3 flex/deep-5
@@ -18,9 +17,7 @@ C5 flex/deep-10
 C10 flex/deep-11
 C4b flex/deep-13
 C10 flex/deep-14
-C12 flex/deep-15
 C4b flex/deep-16
-C12 flex/deep-19
 C3 flex/deep-21
 C6 flex/deep-22
 C4b flex/deep-24
@@ -100,7 +97,6 @@ C4b flex/deep-141
 C4b flex/deep-143
 C2 flex/deep-144
 C4b flex/deep-147
-C12 flex/deep-148
 C4b flex/deep-150
 C4b flex/deep-151
 C5 flex/deep-155
@@ -118,10 +114,9 @@ C2 flex/deep-176
 C4b flex/deep-177
 C4a flex/deep-178
 F? flex/deep-180
-C12 flex/deep-181
+C4b flex/deep-181
 C4b flex/deep-182
 C3 flex/deep-187
-C12 flex/deep-192
 C3 flex/deep-195
 C4b flex/deep-196
 C5 flex/deep-199

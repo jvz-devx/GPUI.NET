@@ -379,6 +379,58 @@ static class CssLayoutProperties
                     Assert.Near(expected, engine.LayoutBounds(row).Width, 0.05f, $"{what}: row {engine.LayoutBounds(row)}");
                 }));
 
+        // R14-FLEX C12: an auto-height column is as tall as its content, whatever height is available
+        tests.Test("content-height column: a column without a definite height is as tall as its items, which keep their heights and one line, in a shorter row, absolutely positioned or as the root", () =>
+            Prop.ForAll(g => (Items: g.List(1, 4, g => (Height: g.Int(0, 80), Shrink: g.Bool(), MinZero: g.Bool())),
+                    Gap: g.Int(0, 8), Wrap: g.Bool(), Space: g.Int(0, 150), Context: g.Int(0, 2), Align: g.Int(0, 2)),
+                c =>
+                {
+                    var engine = new LayoutEngine();
+                    var items = c.Items.Select(i => engine.RequestLayout(new Style { Width = 10, Height = i.Height, FlexShrink = i.Shrink ? 1 : 0,
+                        MinHeight = i.MinZero ? Length.Px(0) : Length.Auto }, 16, [])).ToArray();
+                    var col = engine.RequestLayout(new Style { Display = Display.Flex, FlexDirection = FlexDirection.Column, GapY = c.Gap,
+                        FlexWrap = c.Wrap ? FlexWrap.Wrap : FlexWrap.NoWrap, Position = c.Context == 1 ? Position.Absolute : Position.Relative }, 16, items);
+                    var align = c.Align switch { 0 => AlignItems.FlexStart, 1 => AlignItems.Center, _ => AlignItems.FlexEnd };
+                    if (c.Context == 2) engine.ComputeLayout(col, AvailableSize.Definite(new Size(240, c.Space)), 64);
+                    else
+                    {
+                        var parent = engine.RequestLayout(new Style { Display = Display.Flex, AlignItems = align, Width = 240, Height = c.Space }, 16, [col]);
+                        engine.ComputeLayout(parent, AvailableSize.Definite(new Size(2000, 2000)), 64);
+                    }
+                    // CSS2 §10.6.3 and flexbox §9.2/§9.3: the column's height is its content's; the available height neither shrinks
+                    // its items nor breaks its lines (Chromium 159: two 80 px items in a 100 px row make a 160 px column).
+                    string what = $"{(c.Context switch { 0 => $"in a {c.Space} px row ({align})", 1 => $"absolute in a {c.Space} px box", _ => $"root with {c.Space} px available" })}, " +
+                        $"{(c.Wrap ? "wrapping, " : "")}gap {c.Gap}, items [{string.Join(", ", c.Items.Select(i => $"{i.Height}{(i.Shrink ? "" : " no-shrink")}{(i.MinZero ? " min-height 0" : "")}"))}]";
+                    float expected = c.Gap * (c.Items.Count - 1) + c.Items.Sum(i => i.Height);
+                    Assert.Near(expected, engine.LayoutBounds(col).Height, 0.05f, $"{what}: column {engine.LayoutBounds(col)}");
+                    for (int k = 0; k < items.Length; k++)
+                    {
+                        var b = engine.LayoutBounds(items[k]);
+                        Assert.Near(c.Items[k].Height, b.Height, 0.05f, $"{what}: item {k} {b}");
+                        Assert.Near(engine.LayoutBounds(items[0]).Origin.X, b.Origin.X, 0.05f, $"{what}: item {k} left its line {b}");
+                    }
+                }));
+
+        // R14-FLEX C12: max-height and min-height still bound a content-height column, and its items flex into the clamped height
+        tests.Test("content-height column: max-height shrinks its items into the clamped height and min-height grows them (Chromium 159)", () =>
+        {
+            foreach (bool max in new[] { true, false })
+            {
+                var engine = new LayoutEngine();
+                var items = (max ? new[] { 80, 80 } : new[] { 20 }).Select(h => engine.RequestLayout(new Style { Width = 10, Height = max ? h : Length.Auto,
+                    MinHeight = 0, FlexBasis = max ? Length.Auto : Length.Px(h), FlexGrow = max ? 0 : 1 }, 16, [])).ToArray();
+                var col = engine.RequestLayout(new Style { Display = Display.Flex, FlexDirection = FlexDirection.Column,
+                    MaxHeight = max ? 100 : Length.Auto, MinHeight = max ? Length.Auto : 200 }, 16, items);
+                var parent = engine.RequestLayout(new Style { Display = Display.Flex, AlignItems = AlignItems.FlexStart, Width = 240, Height = 300 }, 16, [col]);
+                engine.ComputeLayout(parent, AvailableSize.Definite(new Size(2000, 2000)), 64);
+                // Chromium: max-height 100 over two 80 px items makes a 100 px column of two 50 px items; min-height 200 grows a
+                // 20 px flex-grow item to 200.
+                string what = max ? "max-height 100, two 80 px items" : "min-height 200, one growing 20 px item";
+                Assert.Near(max ? 100 : 200, engine.LayoutBounds(col).Height, 0.05f, $"{what}: column {engine.LayoutBounds(col)}");
+                foreach (var it in items) Assert.Near(max ? 50 : 200, engine.LayoutBounds(it).Height, 0.05f, $"{what}: item {engine.LayoutBounds(it)}");
+            }
+        });
+
         // R14-FLEX: a leaf's max size never takes its border box below its padding + border
         tests.Test("leaf padding floor: a leaf whose max-width or max-height is below its padding + border is that big, in flow or absolutely positioned", () =>
             Prop.ForAll(g => (Max: g.Int(0, 30), Padding: g.Int(0, 20), Border: g.Int(0, 6), Content: g.Int(0, 40), Vertical: g.Bool(), Absolute: g.Bool(), Measured: g.Bool()),

@@ -58,6 +58,21 @@ Widths are not affected: a percentage width always resolves against the parent's
 item that a centred row does not stretch it now gets a height of 0. Stretch the item (`.SelfStretch()`), give the item a
 height, or give the container query its own `.H(..)`.
 
+## Columns without a height grow with their content
+
+A `FlexCol()` without a definite height is as tall as its content, as in CSS and Taffy, even where less height is available:
+in a centred or top-aligned row, as an absolutely positioned popover, or as the window's root. Its items keep their own
+heights and overflow that space; they do not shrink to fit it, and a wrapping column stays on one line. A column that its
+row stretches (the default `align-items`), that sits in a column of definite height, or that has `.H(..)`, `SizeFull()` or
+`.MaxH(..)` is bounded as before, and its items shrink to fit.
+
+```csharp
+// A panel that should scroll when it is taller than the window: bound the column, then let the list take the rest.
+Ui.Div().Flex().FlexCol().SizeFull().Child(header).Child(Ui.Div().Flex1().MinH0().OverflowYScroll().Child(list));
+```
+
+Without `SizeFull()` (or `.H(..)` or `.MaxH(..)`) that column grows to the list's height and nothing scrolls.
+
 ## Parity matrix
 
 **Kind**: *exact* = same name (PascalCase) and values as upstream; *exact+* = plus a typed .NET overload; *.NET* = not

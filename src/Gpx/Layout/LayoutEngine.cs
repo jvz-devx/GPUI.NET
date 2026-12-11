@@ -908,8 +908,14 @@ internal sealed partial class LayoutEngine
         var items = scratch.Items;
         int count = scratch.Count;
 
+        // A row without a definite width is fit-content: its available width breaks its lines and bounds its flexing. A column
+        // without a definite height is as tall as its content (CSS2 §10.6.3; flexbox §9.2 step 2 and §9.3), whatever height
+        // is available: Chromium lets its items overflow that space rather than shrink them, and keeps a wrapping column on
+        // one line.
+        bool availBounds = row && mainAvail.IsDefinite;
+
         // Collect lines: consecutive runs of items, each ending at LineEnds[line].
-        float? lineLimit = innerMainDef ?? (mainAvail.IsDefinite ? mainAvail.Value : mainAvail.Kind == AvailableSpaceKind.MinContent ? 0 : null);
+        float? lineLimit = innerMainDef ?? (availBounds ? mainAvail.Value : mainAvail.Kind == AvailableSpaceKind.MinContent ? 0 : null);
         float? contribMain = null;
         if (anyContrib)
         {
@@ -944,7 +950,7 @@ internal sealed partial class LayoutEngine
             int to = lineEnds[li];
             float gaps = gapMain * Math.Max(0, to - from - 1);
             float sumHypo = gaps; for (int i = from; i < to; i++) sumHypo += items[i].OuterHypo;
-            float? lineMain = innerMainDef ?? contribMain ?? (mainAvail.IsDefinite ? MathF.Min(sumHypo, mainAvail.Value) : null);
+            float? lineMain = innerMainDef ?? contribMain ?? (availBounds ? MathF.Min(sumHypo, mainAvail.Value) : null);
             if (lineMain is null) { for (int i = from; i < to; i++) items[i].Target = items[i].Hypo; }
             else ResolveFlexible(items, from, to, lineMain.Value, gaps);
             float sum = gaps; for (int i = from; i < to; i++) sum += items[i].OuterTarget;
