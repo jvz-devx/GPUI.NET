@@ -77,23 +77,170 @@ static void *find_real(const char *name) { return find_in("libxcb-present.so.0",
 
 /* Wayland: every request goes through wl_proxy_marshal_array_flags (wl_proxy_marshal_flags and the older marshal calls forward
  * to it through the PLT). A wl_surface.attach (opcode 1) of a non-null buffer is a buffer hand-off: logged as "wl_surface_attach".
- * Mesa's EGL and Vulkan Wayland WSI attach exactly once per presented frame. */
+ * Mesa's EGL and Vulkan Wayland WSI attach exactly once per presented frame.
+ *
+ * CMP_PRESENT_FEEDBACK=1 also asks the compositor when each attached frame reached the screen: before the wl_surface.commit
+ * that follows an attach, the hook sends its own wp_presentation.feedback for that surface on a private event queue and logs
+ * "<commit ns> wl_presented <surface> <msc> <presented ns>" when the compositor answers ("wl_discarded" when the frame never
+ * showed). Presented times are on the compositor's presentation clock, CLOCK_MONOTONIC on Mutter and wlroots. The request is
+ * the same for every app, so EGL (Avalonia) and Vulkan (Gpx) frames are timed alike. Answers are picked up at the next commit,
+ * from events the app's own reads have queued. */
 struct wl_proxy;
+struct wl_display;
+struct wl_event_queue;
 struct wl_interface;
+struct wl_message { const char *name; const char *signature; const struct wl_interface **types; };
+struct wl_interface { const char *name; int version; int method_count; const struct wl_message *methods; int event_count;
+    const struct wl_message *events; };
 union wl_argument { int32_t i; uint32_t u; int32_t f; const char *s; void *o; uint32_t n; void *a; int32_t h; };
+
+static struct wl_proxy *(*p_marshal)(struct wl_proxy *, uint32_t, const struct wl_interface *, uint32_t, uint32_t, union wl_argument *);
+static const char *(*p_get_class)(struct wl_proxy *);
+static uint32_t (*p_get_id)(struct wl_proxy *);
+static uint32_t (*p_get_version)(struct wl_proxy *);
+static struct wl_display *(*p_get_display)(struct wl_proxy *);
+static struct wl_event_queue *(*p_create_queue)(struct wl_display *);
+static void *(*p_create_wrapper)(void *);
+static void (*p_set_queue)(struct wl_proxy *, struct wl_event_queue *);
+static int (*p_add_listener)(struct wl_proxy *, void (**)(void), void *);
+static void (*p_destroy)(struct wl_proxy *);
+static int (*p_roundtrip_queue)(struct wl_display *, struct wl_event_queue *);
+static int (*p_dispatch_queue_pending)(struct wl_display *, struct wl_event_queue *);
+
+static const struct wl_interface *registry_iface;
+static const struct wl_interface *feedback_types[2], *sync_output_types[1];
+static const struct wl_message presentation_requests[] = { { "destroy", "", NULL }, { "feedback", "on", feedback_types } };
+static const struct wl_message presentation_events[] = { { "clock_id", "u", NULL } };
+static const struct wl_interface presentation_iface = { "wp_presentation", 1, 2, presentation_requests, 1, presentation_events };
+static const struct wl_message feedback_events[] = { { "sync_output", "o", sync_output_types }, { "presented", "uuuuuuu", NULL },
+    { "discarded", "", NULL } };
+static const struct wl_interface feedback_iface = { "wp_presentation_feedback", 1, 0, NULL, 3, feedback_events };
+
+static __thread int in_hook;
+static pthread_mutex_t fb_lock = PTHREAD_MUTEX_INITIALIZER;
+static int fb_state; /* 0 not tried, 1 ready, -1 unavailable */
+static struct wl_display *fb_display;
+static struct wl_event_queue *fb_queue;
+static struct wl_proxy *fb_presentation;
+static struct wl_proxy *attached_surface; /* the surface whose next commit gets a feedback request */
+
+struct fb { long long commit_ns; uint32_t surface; };
+
+static void note_presented(const char *variant, struct fb *f, unsigned long long msc, long long presented_ns)
+{
+    pthread_mutex_lock(&log_lock);
+    if (log_fd >= 0) {
+        char line[160];
+        int n = snprintf(line, sizeof line, "%lld %s %u %llu %lld\n", f->commit_ns, variant, f->surface, msc, presented_ns);
+        if (write(log_fd, line, (size_t)n) < 0) { /* best effort */ }
+    }
+    pthread_mutex_unlock(&log_lock);
+}
+static void fb_sync_output(void *data, struct wl_proxy *p, struct wl_proxy *output) { (void)data; (void)p; (void)output; }
+static void fb_presented(void *data, struct wl_proxy *p, uint32_t sec_hi, uint32_t sec_lo, uint32_t nsec, uint32_t refresh,
+    uint32_t seq_hi, uint32_t seq_lo, uint32_t flags)
+{
+    (void)refresh; (void)flags;
+    struct fb *f = data;
+    note_presented("wl_presented", f, ((unsigned long long)seq_hi << 32) | seq_lo,
+        (long long)((((unsigned long long)sec_hi << 32) | sec_lo) * 1000000000ULL + nsec));
+    p_destroy(p);
+    free(f);
+}
+static void fb_discarded(void *data, struct wl_proxy *p)
+{
+    struct fb *f = data;
+    note_presented("wl_discarded", f, 0, 0);
+    p_destroy(p);
+    free(f);
+}
+static void (*fb_listener[])(void) = { (void (*)(void))fb_sync_output, (void (*)(void))fb_presented, (void (*)(void))fb_discarded };
+
+static void reg_global(void *data, struct wl_proxy *registry, uint32_t name, const char *iface, uint32_t version)
+{
+    (void)data; (void)version;
+    if (strcmp(iface, "wp_presentation") != 0 || fb_presentation) return;
+    union wl_argument a[4] = { { .u = name }, { .s = "wp_presentation" }, { .u = 1 }, { .o = NULL } };
+    fb_presentation = p_marshal(registry, 0, &presentation_iface, 1, 0, a);
+}
+static void reg_global_remove(void *data, struct wl_proxy *registry, uint32_t name) { (void)data; (void)registry; (void)name; }
+static void (*reg_listener[])(void) = { (void (*)(void))reg_global, (void (*)(void))reg_global_remove };
+
+static void fb_init(struct wl_proxy *surface)
+{
+    fb_state = -1;
+    fb_display = p_get_display(surface);
+    fb_queue = p_create_queue(fb_display);
+    struct wl_proxy *wrapper = fb_queue ? p_create_wrapper(fb_display) : NULL;
+    if (!wrapper) return;
+    p_set_queue(wrapper, fb_queue);
+    union wl_argument a[1] = { { .o = NULL } };
+    struct wl_proxy *registry = p_marshal(wrapper, 1, registry_iface, p_get_version(wrapper), 0, a);
+    if (!registry) return;
+    p_add_listener(registry, reg_listener, NULL);
+    p_roundtrip_queue(fb_display, fb_queue);
+    if (fb_presentation) fb_state = 1;
+    else fprintf(stderr, "presenthook: the compositor has no wp_presentation; CMP_PRESENT_FEEDBACK ignored\n");
+}
+
+static void fb_request(struct wl_proxy *surface)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    struct fb *f = malloc(sizeof *f);
+    if (!f) return;
+    f->commit_ns = (long long)ts.tv_sec * 1000000000LL + ts.tv_nsec;
+    f->surface = p_get_id(surface);
+    union wl_argument a[2] = { { .o = surface }, { .o = NULL } };
+    struct wl_proxy *feedback = p_marshal(fb_presentation, 1, &feedback_iface, 1, 0, a);
+    if (!feedback) { free(f); return; }
+    p_add_listener(feedback, fb_listener, f);
+}
+
 struct wl_proxy *wl_proxy_marshal_array_flags(struct wl_proxy *proxy, uint32_t opcode, const struct wl_interface *interface,
     uint32_t version, uint32_t flags, union wl_argument *args)
 {
-    static struct wl_proxy *(*real)(struct wl_proxy *, uint32_t, const struct wl_interface *, uint32_t, uint32_t, union wl_argument *);
-    static const char *(*get_class)(struct wl_proxy *);
-    static uint32_t (*get_id)(struct wl_proxy *);
-    if (!real) {
-        real = find_in("libwayland-client.so.0", "wl_proxy_marshal_array_flags");
-        get_class = find_in("libwayland-client.so.0", "wl_proxy_get_class");
-        get_id = find_in("libwayland-client.so.0", "wl_proxy_get_id");
+    static int feedback;
+    if (!p_marshal) {
+        const char *so = "libwayland-client.so.0";
+        p_get_class = find_in(so, "wl_proxy_get_class");
+        p_get_id = find_in(so, "wl_proxy_get_id");
+        p_get_version = find_in(so, "wl_proxy_get_version");
+        p_get_display = find_in(so, "wl_proxy_get_display");
+        p_create_queue = find_in(so, "wl_display_create_queue");
+        p_create_wrapper = find_in(so, "wl_proxy_create_wrapper");
+        p_set_queue = find_in(so, "wl_proxy_set_queue");
+        p_add_listener = find_in(so, "wl_proxy_add_listener");
+        p_destroy = find_in(so, "wl_proxy_destroy");
+        p_roundtrip_queue = find_in(so, "wl_display_roundtrip_queue");
+        p_dispatch_queue_pending = find_in(so, "wl_display_dispatch_queue_pending");
+        registry_iface = find_in(so, "wl_registry_interface");
+        feedback_types[0] = find_in(so, "wl_surface_interface");
+        feedback_types[1] = &feedback_iface;
+        sync_output_types[0] = find_in(so, "wl_output_interface");
+        const char *e = getenv("CMP_PRESENT_FEEDBACK");
+        feedback = e && strcmp(e, "1") == 0;
+        p_marshal = find_in(so, "wl_proxy_marshal_array_flags");
     }
-    if (opcode == 1 && args && args[0].o && strcmp(get_class(proxy), "wl_surface") == 0) note("wl_surface_attach", get_id(proxy), 0);
-    return real(proxy, opcode, interface, version, flags, args);
+    if (in_hook || (opcode != 1 && opcode != 6) || strcmp(p_get_class(proxy), "wl_surface") != 0)
+        return p_marshal(proxy, opcode, interface, version, flags, args);
+    if (opcode == 1) {
+        if (args && args[0].o) {
+            note("wl_surface_attach", p_get_id(proxy), 0);
+            if (feedback) { pthread_mutex_lock(&fb_lock); attached_surface = proxy; pthread_mutex_unlock(&fb_lock); }
+        }
+    } else if (feedback) {
+        in_hook = 1;
+        pthread_mutex_lock(&fb_lock);
+        if (fb_state == 0) fb_init(proxy);
+        if (fb_state == 1) {
+            p_dispatch_queue_pending(fb_display, fb_queue);
+            if (attached_surface == proxy) { fb_request(proxy); attached_surface = NULL; }
+        }
+        pthread_mutex_unlock(&fb_lock);
+        in_hook = 0;
+    }
+    return p_marshal(proxy, opcode, interface, version, flags, args);
 }
 
 HOOK(xcb_present_pixmap, PIXMAP_PARAMS, PIXMAP_ARGS)

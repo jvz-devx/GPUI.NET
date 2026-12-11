@@ -58,7 +58,8 @@ function RunOnce($app, $kind, $idx) {
     $rec = [ordered]@{ app = $app.Name; mode = "win32"; kind = $kind; idx = $idx; cold = $false; rc = $rc; spawn_ns = $t0;
         loadavg = @(); app_pages_cached_at_launch = $null; markers = $markers; presents = @(); proc = $samples; freq = @(); drm = @();
         stderr_tail = @(($text -split "`r?`n") | Where-Object { $_ -and $_ -notmatch '^(CMP_|GPX_)' } | Select-Object -Last 20) }
-    $rec | ConvertTo-Json -Depth 8 -Compress | Set-Content -Encoding UTF8 (Join-Path $runs "$tag.json")
+    # UTF-8 without a BOM (Windows PowerShell's Set-Content -Encoding UTF8 writes one, which Python's json.load rejects).
+    [System.IO.File]::WriteAllText((Join-Path $runs "$tag.json"), ($rec | ConvertTo-Json -Depth 8 -Compress), (New-Object System.Text.UTF8Encoding $false))
     $ff = $markers["CMP_FIRST_FRAME"]
     $ms = if ($ff) { (($ff[0].t_ns - $t0) / 1e6) } else { "none" }
     "$tag rc=$rc first_frame_ms=$ms" | Tee-Object -Append -FilePath (Join-Path $Out "progress.log")

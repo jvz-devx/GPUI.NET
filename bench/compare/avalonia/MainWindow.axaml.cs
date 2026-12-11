@@ -100,11 +100,33 @@ public sealed partial class MainWindow : Window
         batch.Rendered.ContinueWith(_ => { long t = Bench.NowNs(); lock (_rendered) _rendered.Add(t); }, TaskScheduler.Default);
     }
 
+    // CMP_TRACE_SAMPLES=1: Avalonia's Wayland backend runs RequestAnimationFrame about every 0.25 ms and every call gets a new
+    // composition batch, so most samples never reach the screen. Each batch records its sample and the time the render thread
+    // processed it (CompositionBatch.Processed completes synchronously there, before that thread renders and swaps), so
+    // tools/latency.py can pair a presented frame with the newest batch processed before its commit.
+    object? _sampleBatch;
+    long[]? _sampleEntry;
+    readonly List<long[]> _batches = [];
+
+    void NoteSample(long now)
+    {
+        Bench.NoteSample(now);
+        var batch = ElementComposition.GetElementVisual(this)?.Compositor.RequestCompositionBatchCommitAsync();
+        if (batch is null) return;
+        if (ReferenceEquals(batch, _sampleBatch)) { _sampleEntry![0] = now; return; }
+        var entry = new long[] { now, 0 };
+        lock (_batches) _batches.Add(entry);
+        batch.Processed.ContinueWith(_ => Volatile.Write(ref entry[1], Bench.NowNs()), TaskContinuationOptions.ExecuteSynchronously);
+        _sampleBatch = batch;
+        _sampleEntry = entry;
+    }
+
     void OnFrame(TimeSpan _)
     {
         long now = Bench.NowNs();
         double t = Bench.WorkloadSeconds(now);
         _frames++;
+        if (Bench.TraceSamples) NoteSample(now);
         if (Bench.TraceFrames) TraceFrame();
         switch (Bench.Workload)
         {
@@ -151,6 +173,8 @@ public sealed partial class MainWindow : Window
     void Finish()
     {
         Bench.MarkDone($"\"framework\":\"avalonia\",\"frames_requested\":{_frames},\"first_visible_row\":{FirstVisibleRow()},\"rows\":{_count},\"filter\":\"{_filter}\",\"width\":{Bounds.Width:F0},\"height\":{Bounds.Height:F0}");
+        if (Bench.TraceSamples)
+            lock (_batches) Bench.Mark("BATCHES", "\"sample_processed_ns\":[" + string.Join(",", _batches.Where(e => e[1] != 0).Select(e => $"[{e[0]},{e[1]}]")) + "]");
         if (Bench.TraceFrames) lock (_rendered) Bench.Mark("FRAMES", "\"rendered_ns\":[" + string.Join(",", _rendered) + "]");
         Quit();
     }

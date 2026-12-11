@@ -75,7 +75,14 @@ public static class Bench
     public static readonly bool ExitAfterFirstFrame = Environment.GetEnvironmentVariable("CMP_EXIT_AFTER_FIRST_FRAME") == "1";
     /// <summary>CMP_TRACE_FRAMES=1: Avalonia logs each frame's render completion (CMP_FRAMES); Gpx uses GPX_TRACE_FRAMES=1 instead.</summary>
     public static readonly bool TraceFrames = Environment.GetEnvironmentVariable("CMP_TRACE_FRAMES") == "1";
+    /// <summary>CMP_TRACE_SAMPLES=1: both apps record the time each frame step samples the workload (scroll offset, text, size),
+    /// written as CMP_SAMPLES at the end. With the present hook's presentation feedback this gives sample-to-photon latency.</summary>
+    public static readonly bool TraceSamples = Environment.GetEnvironmentVariable("CMP_TRACE_SAMPLES") == "1";
     public static bool Scripted => Workload != "none";
+    static readonly List<long> s_samples = new(TraceSamples ? 16384 : 0);
+
+    /// <summary>Records a workload sample time (frame step) when CMP_TRACE_SAMPLES=1.</summary>
+    public static void NoteSample(long nowNs) { if (TraceSamples) s_samples.Add(nowNs); }
 
     static long s_workloadStart;
     static TimeSpan s_cpuStart;
@@ -146,6 +153,7 @@ public static class Bench
             Inv($"\"managed_heap\":{gc.HeapSizeBytes},\"allocated\":{GC.GetTotalAllocatedBytes() - s_alloc},") +
             Inv($"\"gc0\":{GC.CollectionCount(0) - s_gc0},\"gc1\":{GC.CollectionCount(1) - s_gc1},\"gc2\":{GC.CollectionCount(2) - s_gc2}")
             + (extra.Length > 0 ? "," + extra : ""));
+        if (TraceSamples) Mark("SAMPLES", "\"sample_ns\":[" + string.Join(",", s_samples) + "]");
     }
 
     public static string Inv(FormattableString s) => s.ToString(CultureInfo.InvariantCulture);

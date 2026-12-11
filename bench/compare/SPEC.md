@@ -85,7 +85,8 @@ platforms.
 - Frame times under scroll, type and resize: intervals between consecutive presents inside the workload window; p50, p95, p99,
   max, intervals over budget (> 1.5 refreshes) and missed refreshes (sum of round(interval / refresh) - 1); refresh 16.667 ms.
 - CPU at idle: process CPU time / wall time over the 30 s idle workload, with the animation running and stopped (100% = one core).
-- Input latency: not measured; see REPORT.md.
+- Sample-to-photon latency (Wayland only): the compositor's presentation time of each frame minus the time the app sampled the
+  workload for it (`tools/latency.sh`, README "Latency on Wayland"). Input latency from a real device is not measured.
 
 Every measurement runs at least 5 times per app, interleaved (each repetition runs every app before the next measurement, and
 the app order flips each repetition). Tables give the median with the min-max range.

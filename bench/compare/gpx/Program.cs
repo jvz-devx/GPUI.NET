@@ -86,6 +86,7 @@ sealed class Driver : IWindowInspector
         long now = Bench.NowNs();
         double t = Bench.WorkloadSeconds(now);
         _frames++;
+        Bench.NoteSample(now);
         switch (Bench.Workload)
         {
             case "scroll":
