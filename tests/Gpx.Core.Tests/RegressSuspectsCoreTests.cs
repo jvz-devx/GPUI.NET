@@ -22,6 +22,13 @@ static class RegressSuspectsCoreTests
         string.Join(" | ", tabs.TabGroups.Select(g => string.Join(",", g.Select(t => $"{t.Handle.Id.Value}:{t.Title}"))))
         + $" visible={tabs.IsVisible} next={tabs.NextTabGroupWindow(probe)?.Id.Value}";
 
+    sealed class ThrowingAssets : IAssetSource
+    {
+        public int Loads;
+        public byte[]? Load(string path) { Loads++; throw new IOException("asset store offline: " + path); }
+        public IReadOnlyList<string> List(string path) => [];
+    }
+
     static readonly Rgba Marker = Rgba.FromRgb(0xC02030);
 
     // A side for an RgbaImage: negative, small, or 2^15..2^20, where Width * Height * 4 overflows int (2^15 squared times 4 wraps to 0).
@@ -235,6 +242,34 @@ static class RegressSuspectsCoreTests
                         Assert.SequenceEqual(inside ? new[] { 0 } : Array.Empty<int>(), clicked, $"click on character {c.Click} with range [{c.Start}, {end})");
                     }
                 }, cases: 60));
+        });
+
+        t.Group("regress/svg-asset-error", t =>
+        {
+            // R13-SUSPECTS item 13: an exception from IAssetSource.Load escaped Svg's paint and failed the frame. Upstream svg.rs logs
+            // the asset error (log_err) and paints the rest; a failed image load here is logged and remembered the same way.
+            t.Test("a throwing asset source under Svg.Path is logged once and the rest of the frame paints", () =>
+                Prop.ForAll(g => g.Int(1, 4), frames =>
+                {
+                    var assets = new ThrowingAssets();
+                    var log = new StringWriter();
+                    var stderr = Console.Error;
+                    Console.SetError(log);
+                    try
+                    {
+                        using var cx = TestAppContext.New(new Size(100, 100));
+                        cx.Update(app => app.AssetSource = assets);
+                        var handle = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div().Size(100)
+                            .Child(Ui.Svg().Path("icons/broken.svg").Size(16).TextColor(Rgba.Black))
+                            .Child(Ui.Div().Size(10).Bg(Marker))));
+                        for (int i = 0; i < frames; i++) { cx.Update(_ => handle.Window.Refresh()); cx.RunUntilParked(); }
+                        Assert.True(H.Quads(cx.Scene(handle.Window)!).Any(q => q.Background.Color0 == Marker), "the element after the svg painted");
+                        Assert.Equal(1, assets.Loads, "the failure is remembered like a missing file");
+                    }
+                    finally { Console.SetError(stderr); }
+                    var text = log.ToString();
+                    Assert.True(text.Contains("icons/broken.svg", StringComparison.Ordinal) && text.Contains("asset store offline", StringComparison.Ordinal), text);
+                }, cases: 8));
         });
 
         t.Group("regress/surface-size", t =>

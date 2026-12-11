@@ -847,6 +847,7 @@ regress/window-tabs-thread/a worker call to any tab-model mutator throws the thr
 regress/animation-zero-repeat/a repeating animation needs a positive duration; a zero one-shot animation ends at once at 1
 regress/anchored-local-switch/Local mode at a position inside an element at O places like Window mode at O + position, switched anchors included
 regress/interactive-text-ranges/OnClick with a range outside the text throws and keeps the ranges and listener it had
+regress/svg-asset-error/a throwing asset source under Svg.Path is logged once and the rest of the frame paints
 regress/glyph rounds/windows that open, draw and close one after another miss their own glyphs only in their first frame
 guards/action-registry: a name keeps its first type, another type throws, the same type re-registers
 guards/action-registry: two action types with the same default name cannot both register

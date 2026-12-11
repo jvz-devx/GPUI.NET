@@ -551,8 +551,19 @@ internal sealed class SvgSourceCache(Dictionary<string, byte[]?> sources)
             return sources[path];
         }
 
-        var data = core.LoadAsset(path);
-        if (data is null) Console.Error.WriteLine($"[gpx] svg '{path}' not found in App.AssetSource or on disk");
+        // An asset source that throws is logged and remembered like a missing file, as a failed image load is (GPUI svg.rs:
+        // log_err), so one broken icon does not fail the frame or reload on every paint.
+        byte[]? data;
+        try
+        {
+            data = core.LoadAsset(path);
+            if (data is null) Console.Error.WriteLine($"[gpx] svg '{path}' not found in App.AssetSource or on disk");
+        }
+        catch (Exception ex)
+        {
+            data = null;
+            Console.Error.WriteLine($"[gpx] loading svg '{path}' failed: {ex.GetType().Name}: {ex.Message}");
+        }
         var bytes = data?.LongLength ?? 0;
         if (bytes > ByteLimit) return data;
 
