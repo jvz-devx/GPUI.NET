@@ -19,7 +19,14 @@
     <!-- Lane T2: secure-field checks of the DevTools inspector (headless). -->
     <ProjectReference Include="../../src/Gpx.DevTools/Gpx.DevTools.csproj" />
     <ProjectReference Include="../Gpx.TestKit/Gpx.TestKit.csproj" />
+    <!-- R12-DOCS: DocExamples.cs compiles the Kit's <example> blocks, and the build copies Gpx.Kit.xml next to the binary. -->
+    <ProjectReference Include="../../src/Gpx.Kit/Gpx.Kit.csproj" />
     <Compile Include="../Shared/StubRenderers.cs" Link="Shared/StubRenderers.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- R12-DOCS: the doc-example test compares the XML docs' <example> code with this source, so a binary run outside the
+         checkout still finds it (TestFiles.Find). -->
+    <None Include="DocExamples.cs" Link="testdata/tests/Gpx.Testing.Tests/DocExamples.cs" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <Import Project="$(GpxRoot)src/Gpx.Platform.Mac/build/Gpx.Platform.Mac.targets" Condition="'$(GpxMacNative)' != 'false'" />
 </Project>

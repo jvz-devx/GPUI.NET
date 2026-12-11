@@ -53,6 +53,19 @@ public sealed class Application
     /// <remarks>Blocks until the application quits, then shuts it down (OnQuit callbacks, windows closed, entities released) if
     /// <see cref="App.Quit"/> didn't already. An exception that escapes the platform run loop shuts the application down too and
     /// propagates from this call. The caller's SynchronizationContext is restored on return.</remarks>
+    /// <example>
+    /// Opens one window whose root view is a <c>CounterView</c> (see <see cref="IRender{T}"/>). <c>platform</c> is the host's
+    /// platform: <c>new MacPlatform()</c>, <c>new WindowsPlatform()</c> or <c>new LinuxPlatform()</c>.
+    /// <code>
+    /// Application.New(platform).Run(cx =&gt;
+    /// {
+    ///     cx.OpenWindow(
+    ///         new WindowOptions { Title = "Counter", Bounds = new Bounds(200, 200, 360, 240) },
+    ///         (window, cx) =&gt; cx.New(() =&gt; new CounterView()));
+    ///     cx.Activate(true);
+    /// });
+    /// </code>
+    /// </example>
     public void Run(Action<App> onFinishLaunching)
     {
         var callerContext = SynchronizationContext.Current;

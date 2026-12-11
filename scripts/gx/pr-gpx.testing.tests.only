@@ -19,6 +19,16 @@ dispatcher/DispatchAfter/Mac Quit stops each manually driven dispatcher even if 
 dispatcher/DispatchAfter/Mac posts overdue timers in deadline order and rejects over-range delays
 disposed contexts/session rejects UI operations without drawing or retrying
 disposed contexts/test app rejects operations without invoking callbacks
+doc examples/every <example> block in the XML docs is compiled here line for line
+doc examples/the application example compiles
+doc examples/counter: UiSession, Locator.Click, Expect.ToHaveText
+doc examples/entities: New, Update, Read
+doc examples/Observe runs after the observed entity notifies
+doc examples/Emit reaches Subscribe
+doc examples/Spawn awaits BackgroundExecutor.Run and applies the result with TryUpdate
+doc examples/KeyBinding and BindKeys dispatch to OnAction in the key context
+doc examples/Locator.Fill types into a labelled text input
+doc examples/Kit: Root hosts the Dialog that a Button opens
 expect diagnostics/timeout explains a missing accessibility ID in an empty tree and in an unrelated tree
 expect/count, hidden, not visible (and its failure text), attached, strict duplicates fail at once
 expect/failure: expected vs actual, the locator, the budget, the element and a tree excerpt

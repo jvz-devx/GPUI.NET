@@ -79,6 +79,14 @@ public sealed class LocatorAssertions
     /// <exception cref="ExpectationFailedException">The condition (or, after <see cref="Not"/>, its negation) did not hold within the budget, or more
     /// than one element matches (strict mode; fails at once, also under <see cref="Not"/>).</exception>
     /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
+    /// <example>
+    /// Waiting for a label to show the new count after a click:
+    /// <code>
+    /// using var ui = UiSession.OpenHeadless&lt;CounterView&gt;((window, cx) =&gt; new CounterView(), out var view);
+    /// ui.GetByRole(AccessibilityRole.Button, "Increment").Click();
+    /// ui.Expect(ui.GetByRole(AccessibilityRole.StaticText)).ToHaveText("Count: 1");
+    /// </code>
+    /// </example>
     public void ToHaveText(TextMatch text) => One($"ToHaveText({text})", "text " + text, e =>
     {
         var t = e.Name ?? e.Value;

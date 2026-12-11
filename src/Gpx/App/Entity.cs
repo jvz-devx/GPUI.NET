@@ -83,6 +83,18 @@ public sealed class Entity<T> : AnyEntity, IIntoElement where T : class
     /// Update callback, use the state parameter instead.</exception>
     /// <exception cref="InvalidOperationException">Called off the UI thread, or <paramref name="cx"/> belongs to another
     /// application.</exception>
+    /// <example>
+    /// Reading state after an update:
+    /// <code>
+    /// Entity&lt;TodoList&gt; todos = cx.New(() =&gt; new TodoList());
+    /// todos.Update(cx, (list, cx) =&gt;
+    /// {
+    ///     list.Items.Add("Write docs");
+    ///     cx.Notify();
+    /// });
+    /// int count = todos.Read(cx).Items.Count;
+    /// </code>
+    /// </example>
     public T Read(App cx)
     {
         var core = cx.Core;
@@ -118,6 +130,18 @@ public sealed class Entity<T> : AnyEntity, IIntoElement where T : class
     /// <see cref="App.New{T}(Func{Context{T}, T})"/> builder is still running.</exception>
     /// <exception cref="InvalidOperationException">Called off the UI thread, or <paramref name="cx"/> belongs to another
     /// application.</exception>
+    /// <example>
+    /// Update leases the state for the callback; Notify tells observers and windows that it changed:
+    /// <code>
+    /// Entity&lt;TodoList&gt; todos = cx.New(() =&gt; new TodoList());
+    /// todos.Update(cx, (list, cx) =&gt;
+    /// {
+    ///     list.Items.Add("Write docs");
+    ///     cx.Notify();
+    /// });
+    /// int count = todos.Read(cx).Items.Count;
+    /// </code>
+    /// </example>
     public void Update(App cx, Action<T, Context<T>> f)
     {
         var core = BeginUpdate(cx);
@@ -283,6 +307,21 @@ public sealed class WeakEntity<T> where T : class
     /// <exception cref="EntityAlreadyBorrowedException">The entity is already being updated or its builder is still running.</exception>
     /// <exception cref="InvalidOperationException">Called off the UI thread, or <paramref name="cx"/> belongs to another
     /// application.</exception>
+    /// <example>
+    /// In async work started with Spawn, the entity may be released while the work awaits:
+    /// <code>
+    /// cx.Spawn(async (weak, app) =&gt;
+    /// {
+    ///     // Count off the UI thread, then apply the result if the entity is still alive.
+    ///     int words = await app.BackgroundExecutor.Run(() =&gt; text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length);
+    ///     weak.TryUpdate(app, (self, cx) =&gt;
+    ///     {
+    ///         self.Words = words;
+    ///         cx.Notify();
+    ///     });
+    /// });
+    /// </code>
+    /// </example>
     public bool TryUpdate(App cx, Action<T, Context<T>> f)
     {
         cx.Core.CheckEntityIdentity(_identity);

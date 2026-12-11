@@ -95,6 +95,14 @@ public sealed partial class UiSession : IDisposable
     /// <exception cref="ArgumentOutOfRangeException"><see cref="UiTestOptions.TimeoutFrames"/> is less than 1.</exception>
     /// <remarks>An exception thrown by <paramref name="setup"/> or <paramref name="build"/> propagates after the new context
     /// was disposed.</remarks>
+    /// <example>
+    /// A headless test of a <c>CounterView</c> (see <see cref="IRender{T}"/>): click its button and wait for the label.
+    /// <code>
+    /// using var ui = UiSession.OpenHeadless&lt;CounterView&gt;((window, cx) =&gt; new CounterView(), out var view);
+    /// ui.GetByRole(AccessibilityRole.Button, "Increment").Click();
+    /// ui.Expect(ui.GetByRole(AccessibilityRole.StaticText)).ToHaveText("Count: 1");
+    /// </code>
+    /// </example>
     public static UiSession OpenHeadless<V>(Func<Window, Context<V>, V> build, out Entity<V> view, UiTestOptions? options = null,
         Size? windowSize = null, Action<App>? setup = null, int? seed = null) where V : class, IRender<V>
     {
@@ -212,6 +220,14 @@ public sealed partial class UiSession : IDisposable
     /// <exception cref="ArgumentNullException"><paramref name="locator"/> is null.</exception>
     /// <exception cref="ArgumentException">The locator belongs to a different <see cref="UiSession"/>.</exception>
     /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
+    /// <example>
+    /// Expectations retry on new frames until they hold or the budget runs out:
+    /// <code>
+    /// using var ui = UiSession.OpenHeadless&lt;CounterView&gt;((window, cx) =&gt; new CounterView(), out var view);
+    /// ui.GetByRole(AccessibilityRole.Button, "Increment").Click();
+    /// ui.Expect(ui.GetByRole(AccessibilityRole.StaticText)).ToHaveText("Count: 1");
+    /// </code>
+    /// </example>
     public LocatorAssertions Expect(Locator locator)
     {
         ThrowIfDisposed();

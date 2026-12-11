@@ -337,6 +337,21 @@ public sealed class BackgroundExecutor
     /// <returns>A task with the result or exception of <paramref name="work"/>. Awaited inside a Spawn, it is cancelled when that spawn's
     /// scope is (entity released or app quit) while <paramref name="work"/> keeps running. From an already cancelled Spawn,
     /// <paramref name="work"/> does not run and the task never completes.</returns>
+    /// <example>
+    /// From an entity's Spawn: compute off the UI thread, then apply the result on the UI thread.
+    /// <code>
+    /// cx.Spawn(async (weak, app) =&gt;
+    /// {
+    ///     // Count off the UI thread, then apply the result if the entity is still alive.
+    ///     int words = await app.BackgroundExecutor.Run(() =&gt; text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length);
+    ///     weak.TryUpdate(app, (self, cx) =&gt;
+    ///     {
+    ///         self.Words = words;
+    ///         cx.Notify();
+    ///     });
+    /// });
+    /// </code>
+    /// </example>
     public Task<T> Run<T>(Func<T> work)
     {
         var token = SpawnScope.CurrentToken(_dispatcher);

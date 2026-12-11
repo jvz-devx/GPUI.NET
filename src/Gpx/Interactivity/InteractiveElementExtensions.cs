@@ -316,6 +316,17 @@ public static class InteractiveElementExtensions
     /// <param name="l">Called on the UI thread with the event, the window and the app. Each call adds a listener.</param>
     /// <returns><paramref name="e"/>, for chaining.</returns>
     /// <remarks>Without an <see cref="Id{T}(T, ElementId)"/> the frame that lays the element out throws <see cref="InvalidOperationException"/> naming the fix.</remarks>
+    /// <example>
+    /// Inside a view's Render: the element needs an id to receive clicks.
+    /// <code>
+    /// .Child(Ui.Div().Id("increment").Role(AccessibilityRole.Button).AriaLabel("Increment").Child("+")
+    ///     .OnClick(cx.Listener&lt;ClickEvent&gt;((self, e, window, cx) =&gt;
+    ///     {
+    ///         self.Count++;
+    ///         cx.Notify();
+    ///     })));
+    /// </code>
+    /// </example>
     public static T OnClick<T>(this T e, Action<ClickEvent, Window, App> l) where T : IInteractiveElement { e.Interactivity.ClickListeners.Add(l); return e; }
     /// <summary>Right/middle-button click.</summary>
     /// <typeparam name="T">The element type, kept so the call chains.</typeparam>
@@ -538,6 +549,15 @@ public static class DivInteractivityExtensions
     /// <param name="listener">Called on the UI thread with the action, the window and the app. Each call adds a listener. The
     /// element needs keyboard focus on it or a descendant (for example <c>.TrackFocus(handle)</c>) to be on the dispatch path.</param>
     /// <returns><paramref name="e"/>, for chaining.</returns>
+    /// <example>
+    /// A view that handles <c>SaveNote</c> while it has focus (bound with <see cref="App.BindKeys(IEnumerable{KeyBinding})"/>):
+    /// <code>
+    /// public IIntoElement Render(Window window, Context&lt;NotesEditor&gt; cx) =&gt;
+    ///     // The "NotesEditor" bindings apply while focus is inside this element.
+    ///     Ui.Div().Id("notes").KeyContext("NotesEditor").TrackFocus(_focus).SizeFull()
+    ///         .OnAction(cx.Listener&lt;SaveNote&gt;((self, action, window, cx) =&gt; self.Saves++));
+    /// </code>
+    /// </example>
     public static Div OnAction<A>(this Div e, Action<A, Window, App> listener) where A : IAction => e.OnAction<Div, A>(listener);
     /// <summary>Handles action A in the capture phase (root to focused, before descendants see it).</summary>
     /// <typeparam name="A">The action type; the listener runs only for actions of exactly this type.</typeparam>

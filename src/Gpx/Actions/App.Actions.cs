@@ -42,6 +42,15 @@ public partial class App
     /// same context depth.</summary>
     /// <param name="bindings">The bindings to add, in order.</param>
     /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
+    /// <example>
+    /// At startup: two keystrokes for one action, active while focus is inside an element with key context "NotesEditor" (see
+    /// <see cref="DivInteractivityExtensions.OnAction{A}(Div,Action{A,Window,App})"/>).
+    /// <code>
+    /// cx.BindKeys(
+    ///     new KeyBinding("secondary-s", new SaveNote(), "NotesEditor"),
+    ///     new KeyBinding("ctrl-alt-s", new SaveNote(), "NotesEditor"));
+    /// </code>
+    /// </example>
     public void BindKeys(params IEnumerable<KeyBinding> bindings) { Core.CheckThread(nameof(BindKeys)); Keymap.Add(bindings); }
 
     /// <summary>Set by event/action dispatch; listeners call StopPropagation() or Propagate().</summary>

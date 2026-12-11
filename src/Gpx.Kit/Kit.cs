@@ -18,11 +18,47 @@ public static class Kit
     /// <summary>The window root: applies the Kit theme surface and hosts overlays (dialogs, menus, popovers, tooltips, toasts).</summary>
     /// <param name="content">The window's content.</param>
     /// <returns>A new <see cref="KitRoot"/>, the same as <c>new KitRoot(content)</c>.</returns>
+    /// <example>
+    /// A view whose button opens a confirmation dialog. The dialog renders into the overlay layer that Root hosts.
+    /// <code>
+    /// public IIntoElement Render(Window window, Context&lt;DeleteFileView&gt; cx) =&gt;
+    ///     Kit.Root(Ui.Div().P4()
+    ///         .Child(Kit.Button("Delete").Destructive()
+    ///             .OnClick(cx.Listener&lt;ClickEvent&gt;((self, _, _, cx) =&gt; { self.Confirming = true; cx.Notify(); })))
+    ///         .Child(Kit.Dialog("confirm-delete", Confirming)
+    ///             .Title("Delete file?")
+    ///             .Description("This cannot be undone.")
+    ///             .OnOpenChange(cx.Listener&lt;bool&gt;((self, open, _, cx) =&gt; { self.Confirming = open; cx.Notify(); }))
+    ///             .Footer(
+    ///                 Kit.Button("Cancel").Outline()
+    ///                     .OnClick(cx.Listener&lt;ClickEvent&gt;((self, _, _, cx) =&gt; { self.Confirming = false; cx.Notify(); })),
+    ///                 Kit.Button("Delete file").Destructive()
+    ///                     .OnClick(cx.Listener&lt;ClickEvent&gt;((self, _, _, cx) =&gt; { self.Deleted++; self.Confirming = false; cx.Notify(); })))));
+    /// </code>
+    /// </example>
     public static KitRoot Root(IIntoElement content) => new(content);
 
     /// <summary>A push button (id defaults to "button:" + label).</summary>
     /// <param name="label">The visible text, also the default accessible name.</param>
     /// <returns>A new <see cref="Gpx.ComponentKit.Button"/>, the same as <c>new Button(label)</c>.</returns>
+    /// <example>
+    /// Buttons that open, cancel and confirm a dialog:
+    /// <code>
+    /// public IIntoElement Render(Window window, Context&lt;DeleteFileView&gt; cx) =&gt;
+    ///     Kit.Root(Ui.Div().P4()
+    ///         .Child(Kit.Button("Delete").Destructive()
+    ///             .OnClick(cx.Listener&lt;ClickEvent&gt;((self, _, _, cx) =&gt; { self.Confirming = true; cx.Notify(); })))
+    ///         .Child(Kit.Dialog("confirm-delete", Confirming)
+    ///             .Title("Delete file?")
+    ///             .Description("This cannot be undone.")
+    ///             .OnOpenChange(cx.Listener&lt;bool&gt;((self, open, _, cx) =&gt; { self.Confirming = open; cx.Notify(); }))
+    ///             .Footer(
+    ///                 Kit.Button("Cancel").Outline()
+    ///                     .OnClick(cx.Listener&lt;ClickEvent&gt;((self, _, _, cx) =&gt; { self.Confirming = false; cx.Notify(); })),
+    ///                 Kit.Button("Delete file").Destructive()
+    ///                     .OnClick(cx.Listener&lt;ClickEvent&gt;((self, _, _, cx) =&gt; { self.Deleted++; self.Confirming = false; cx.Notify(); })))));
+    /// </code>
+    /// </example>
     public static Button Button(string label) => new(label);
 
     /// <summary>A checkbox with an app-owned value.</summary>
@@ -78,6 +114,24 @@ public static class Kit
     /// <param name="id">The dialog id, unique among the Kit controls of the rendering view.</param>
     /// <param name="open">Whether the dialog is shown.</param>
     /// <returns>A new <see cref="Gpx.ComponentKit.Dialog"/>, the same as <c>new Dialog(id, open)</c>.</returns>
+    /// <example>
+    /// The view owns the open state: a button sets it, and OnOpenChange clears it on Escape or a scrim click.
+    /// <code>
+    /// public IIntoElement Render(Window window, Context&lt;DeleteFileView&gt; cx) =&gt;
+    ///     Kit.Root(Ui.Div().P4()
+    ///         .Child(Kit.Button("Delete").Destructive()
+    ///             .OnClick(cx.Listener&lt;ClickEvent&gt;((self, _, _, cx) =&gt; { self.Confirming = true; cx.Notify(); })))
+    ///         .Child(Kit.Dialog("confirm-delete", Confirming)
+    ///             .Title("Delete file?")
+    ///             .Description("This cannot be undone.")
+    ///             .OnOpenChange(cx.Listener&lt;bool&gt;((self, open, _, cx) =&gt; { self.Confirming = open; cx.Notify(); }))
+    ///             .Footer(
+    ///                 Kit.Button("Cancel").Outline()
+    ///                     .OnClick(cx.Listener&lt;ClickEvent&gt;((self, _, _, cx) =&gt; { self.Confirming = false; cx.Notify(); })),
+    ///                 Kit.Button("Delete file").Destructive()
+    ///                     .OnClick(cx.Listener&lt;ClickEvent&gt;((self, _, _, cx) =&gt; { self.Deleted++; self.Confirming = false; cx.Notify(); })))));
+    /// </code>
+    /// </example>
     public static Dialog Dialog(ElementId id, bool open) => new(id, open);
 
     /// <summary>A non-modal popover attached to a trigger button.</summary>

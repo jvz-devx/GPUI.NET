@@ -8,6 +8,19 @@ public static class Ui
 {
     /// <summary>A new container (GPUI: div()).</summary>
     /// <returns>A new, empty <see cref="Gpx.Div"/> with no style, children or listeners.</returns>
+    /// <example>
+    /// Inside a view's Render: a row with a label and a clickable element.
+    /// <code>
+    /// Ui.Div().Flex().Gap2().P4()
+    ///     .Child(Ui.Div().Id("count").Role(AccessibilityRole.StaticText).AriaLabel($"Count: {Count}").Child($"Count: {Count}"))
+    ///     .Child(Ui.Div().Id("increment").Role(AccessibilityRole.Button).AriaLabel("Increment").Child("+")
+    ///         .OnClick(cx.Listener&lt;ClickEvent&gt;((self, e, window, cx) =&gt;
+    ///         {
+    ///             self.Count++;
+    ///             cx.Notify();
+    ///         })));
+    /// </code>
+    /// </example>
     public static Div Div() => new();
     /// <summary>A text element (GPUI: a SharedString used as an element).</summary>
     /// <param name="text">The text to show; null shows nothing.</param>

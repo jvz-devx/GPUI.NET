@@ -95,6 +95,18 @@ public partial class App
     /// <exception cref="InvalidOperationException">Called off the UI thread; the application is quitting; <paramref name="build"/>
     /// returned null; or, inside a window builder, the window is already closed.</exception>
     /// <exception cref="EntityReleasedException">Called on a <see cref="Context{T}"/> whose entity was released.</exception>
+    /// <example>
+    /// Creating a model entity, changing it, and reading it back:
+    /// <code>
+    /// Entity&lt;TodoList&gt; todos = cx.New(() =&gt; new TodoList());
+    /// todos.Update(cx, (list, cx) =&gt;
+    /// {
+    ///     list.Items.Add("Write docs");
+    ///     cx.Notify();
+    /// });
+    /// int count = todos.Read(cx).Items.Count;
+    /// </code>
+    /// </example>
     public Entity<T> New<T>(Func<T> build) where T : class => Core.NewEntity<T>(OwnerSlot, _ => build());
 
     /// <summary>Notifies observers of the entity with the given id (deferred to the end of the current update).</summary>
@@ -283,6 +295,18 @@ public partial class App
     /// <exception cref="InvalidOperationException">Called off the UI thread; the application is quitting; or the root entity belongs to
     /// another application.</exception>
     /// <exception cref="EntityReleasedException">The root entity was released while <paramref name="build"/> ran.</exception>
+    /// <example>
+    /// Opening the first window at startup, with a <c>CounterView</c> (see <see cref="IRender{T}"/>) as its root view:
+    /// <code>
+    /// Application.New(platform).Run(cx =&gt;
+    /// {
+    ///     cx.OpenWindow(
+    ///         new WindowOptions { Title = "Counter", Bounds = new Bounds(200, 200, 360, 240) },
+    ///         (window, cx) =&gt; cx.New(() =&gt; new CounterView()));
+    ///     cx.Activate(true);
+    /// });
+    /// </code>
+    /// </example>
     public WindowHandle<V> OpenWindow<V>(WindowOptions options, Func<Window, App, Entity<V>> build) where V : class, IRender<V>
         => Window.Open(Core, options, build);
 

@@ -245,6 +245,14 @@ public sealed class Locator
     /// <exception cref="ActionabilityTimeoutException">The checks did not all hold within the budget (including no match); the message names the condition that never
     /// held.</exception>
     /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
+    /// <example>
+    /// Clicking a button found by role and accessible name, then waiting for the result:
+    /// <code>
+    /// using var ui = UiSession.OpenHeadless&lt;CounterView&gt;((window, cx) =&gt; new CounterView(), out var view);
+    /// ui.GetByRole(AccessibilityRole.Button, "Increment").Click();
+    /// ui.Expect(ui.GetByRole(AccessibilityRole.StaticText)).ToHaveText("Count: 1");
+    /// </code>
+    /// </example>
     public void Click(ClickOptions? options = null) => Session.ClickCore(this, options ?? new ClickOptions(), "Click");
     /// <summary>Double click: two presses with click counts 1 and 2.</summary>
     /// <remarks>Waits and checks as <see cref="Click"/> does; the options' click count is replaced with 2.</remarks>
@@ -293,6 +301,15 @@ public sealed class Locator
     /// or no input handler accepts text once it is focused.</exception>
     /// <exception cref="ActionabilityTimeoutException">The field did not become attached, visible, enabled and stable, or did not take focus, within the budget.</exception>
     /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
+    /// <example>
+    /// Filling a text input found by its accessible label; the setup binds the text input keys.
+    /// <code>
+    /// using var ui = UiSession.OpenHeadless&lt;EmailForm&gt;((window, cx) =&gt; new EmailForm(cx), out var form,
+    ///     setup: TextInputActions.EnsureBindings);
+    /// ui.GetByLabel("Email").Fill("ada@example.com");
+    /// ui.Expect(ui.GetByLabel("Email")).ToHaveValue("ada@example.com");
+    /// </code>
+    /// </example>
     public void Fill(string text) => Session.FillCore(this, text);
     /// <summary>Fill with an empty string.</summary>
     /// <remarks>Waits, checks and focuses as <see cref="Fill(string)"/> does.</remarks>

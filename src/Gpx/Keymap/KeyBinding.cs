@@ -39,6 +39,14 @@ public sealed class KeyBinding
     /// <param name="context">A key-context predicate such as "Editor" or "Editor &amp;&amp; !ReadOnly"; null, empty or whitespace makes the
     /// binding global.</param>
     /// <exception cref="ArgumentNullException"><paramref name="keystrokes"/> or <paramref name="action"/> is null.</exception>
+    /// <example>
+    /// "secondary" is cmd on macOS and ctrl elsewhere; "NotesEditor" limits the bindings to that key context.
+    /// <code>
+    /// cx.BindKeys(
+    ///     new KeyBinding("secondary-s", new SaveNote(), "NotesEditor"),
+    ///     new KeyBinding("ctrl-alt-s", new SaveNote(), "NotesEditor"));
+    /// </code>
+    /// </example>
     public KeyBinding(string keystrokes, IAction action, string? context = null)
         : this(keystrokes, action, context, secondaryIsPlatform: OperatingSystem.IsMacOS()) { }
 

@@ -32,6 +32,17 @@ public sealed class Context<T> : App where T : class
     /// entity for that window's next frame. No frame is scheduled and no observer runs.</remarks>
     /// <exception cref="InvalidOperationException">Called off the UI thread, or observers kept re-notifying each other past the
     /// effect-depth limit.</exception>
+    /// <example>
+    /// Inside a view's Render: change the state, then notify so the window renders the view again.
+    /// <code>
+    /// .Child(Ui.Div().Id("increment").Role(AccessibilityRole.Button).AriaLabel("Increment").Child("+")
+    ///     .OnClick(cx.Listener&lt;ClickEvent&gt;((self, e, window, cx) =&gt;
+    ///     {
+    ///         self.Count++;
+    ///         cx.Notify();
+    ///     })));
+    /// </code>
+    /// </example>
     public void Notify() => Core.Notify(_entity.Slot);
 
     /// <summary>Calls f(this, entity, cx) when entity notifies. Cancelled when either entity is released.</summary>
@@ -43,6 +54,17 @@ public sealed class Context<T> : App where T : class
     /// when either is already released.</returns>
     /// <exception cref="InvalidOperationException">Called off the UI thread, or <paramref name="entity"/> belongs to another
     /// application.</exception>
+    /// <example>
+    /// In the constructor of a view that displays a <c>todos</c> entity:
+    /// <code>
+    /// // Re-render whenever the list notifies. The subscription ends when either entity is released.
+    /// cx.Observe(todos, (self, todos, cx) =&gt;
+    /// {
+    ///     self.Changes++;
+    ///     cx.Notify();
+    /// }).Detach();
+    /// </code>
+    /// </example>
     public Subscription Observe<U>(Entity<U> entity, Action<T, Entity<U>, Context<T>> f) where U : class
     {
         var self = _entity;
@@ -75,6 +97,16 @@ public sealed class Context<T> : App where T : class
     /// when either is already released.</returns>
     /// <exception cref="InvalidOperationException">Called off the UI thread, or <paramref name="emitter"/> belongs to another
     /// application.</exception>
+    /// <example>
+    /// In the constructor of an entity that reacts to a <c>SearchBox</c> entity's <c>SearchChanged</c> events:
+    /// <code>
+    /// cx.Subscribe&lt;SearchBox, SearchChanged&gt;(search, (self, search, e, cx) =&gt;
+    /// {
+    ///     self.LastQuery = e.Query;
+    ///     cx.Notify();
+    /// }).Detach();
+    /// </code>
+    /// </example>
     public Subscription Subscribe<U, E>(Entity<U> emitter, Action<T, Entity<U>, E, Context<T>> f) where U : class, IEventEmitter<E>
     {
         var self = _entity;
@@ -145,6 +177,17 @@ public sealed class Context<T> : App where T : class
     /// <returns>An element event handler (for OnClick, OnAction and the like). It holds the entity weakly. Invoked after the entity was
     /// released it does nothing; invoked while the entity is being updated it throws <see cref="EntityAlreadyBorrowedException"/>; invoked
     /// with a window of another application it throws InvalidOperationException.</returns>
+    /// <example>
+    /// Inside a view's Render: the listener updates the view when the element is clicked.
+    /// <code>
+    /// .Child(Ui.Div().Id("increment").Role(AccessibilityRole.Button).AriaLabel("Increment").Child("+")
+    ///     .OnClick(cx.Listener&lt;ClickEvent&gt;((self, e, window, cx) =&gt;
+    ///     {
+    ///         self.Count++;
+    ///         cx.Notify();
+    ///     })));
+    /// </code>
+    /// </example>
     public Action<E, Window, App> Listener<E>(Action<T, E, Window, Context<T>> f)
     {
         var weak = _entity.WeakHandle;
@@ -272,6 +315,21 @@ public sealed class Context<T> : App where T : class
     /// <returns>A task that completes with <paramref name="f"/>'s task. It is cancelled when this entity is released (at once, without
     /// running f, when it already is) and when f throws OperationCanceledException.</returns>
     /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
+    /// <example>
+    /// Inside an update of a <c>WordCount</c> entity that holds <c>text</c>:
+    /// <code>
+    /// cx.Spawn(async (weak, app) =&gt;
+    /// {
+    ///     // Count off the UI thread, then apply the result if the entity is still alive.
+    ///     int words = await app.BackgroundExecutor.Run(() =&gt; text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length);
+    ///     weak.TryUpdate(app, (self, cx) =&gt;
+    ///     {
+    ///         self.Words = words;
+    ///         cx.Notify();
+    ///     });
+    /// });
+    /// </code>
+    /// </example>
     public Task Spawn(Func<WeakEntity<T>, App, Task> f)
     {
         Core.CheckThread(nameof(Spawn));
@@ -440,6 +498,23 @@ public static class ContextExtensions
     /// effects deep (a subscriber or observer that keeps re-triggering what it reacts to).</exception>
     /// <remarks>A subscriber's exception propagates from the call that flushes effects (this one when no update is running,
     /// otherwise the outermost update); several are wrapped in an <see cref="AggregateException"/>.</remarks>
+    /// <example>
+    /// An entity that emits an event when its query changes:
+    /// <code>
+    /// public sealed record SearchChanged(string Query);
+    ///
+    /// public sealed class SearchBox : IEventEmitter&lt;SearchChanged&gt;
+    /// {
+    ///     public string Query { get; private set; } = "";
+    ///
+    ///     public void SetQuery(string query, Context&lt;SearchBox&gt; cx)
+    ///     {
+    ///         Query = query;
+    ///         cx.Emit(new SearchChanged(query));
+    ///     }
+    /// }
+    /// </code>
+    /// </example>
     public static void Emit<T, E>(this Context<T> cx, E ev) where T : class, IEventEmitter<E> where E : notnull
         => cx.Core.Emit(cx.EntityId, ev);
 }

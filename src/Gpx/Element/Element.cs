@@ -180,6 +180,27 @@ public sealed class AnyElement : IIntoElement
 }
 
 /// <summary>A view: an entity that renders an element tree each frame (GPUI: Render).</summary>
+/// <example>
+/// A view: its fields are the state, and Render turns them into elements. A click handler made with <see
+/// cref="Context{T}.Listener{E}(Action{T,E,Window,Context{T}})"/> updates the view and notifies, so the window renders it
+/// again.
+/// <code>
+/// public sealed class CounterView : IRender&lt;CounterView&gt;
+/// {
+///     public int Count { get; private set; }
+///
+///     public IIntoElement Render(Window window, Context&lt;CounterView&gt; cx) =&gt;
+///         Ui.Div().Flex().Gap2().P4()
+///             .Child(Ui.Div().Id("count").Role(AccessibilityRole.StaticText).AriaLabel($"Count: {Count}").Child($"Count: {Count}"))
+///             .Child(Ui.Div().Id("increment").Role(AccessibilityRole.Button).AriaLabel("Increment").Child("+")
+///                 .OnClick(cx.Listener&lt;ClickEvent&gt;((self, e, window, cx) =&gt;
+///                 {
+///                     self.Count++;
+///                     cx.Notify();
+///                 })));
+/// }
+/// </code>
+/// </example>
 public interface IRender<T> where T : class
 {
     /// <summary>Builds this frame's element tree. Called when the view was notified or its window refreshed.</summary>
