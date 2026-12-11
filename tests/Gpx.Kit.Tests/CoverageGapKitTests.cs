@@ -118,5 +118,120 @@ static class CoverageGapKitTests
                 Assert.Equal(string.Join(",", expected), string.Join(",", focused),
                     $"{c.Orientation}, loop {c.Loop}, disabled [{string.Join(",", c.Disabled)}], keys {string.Join(" ", c.Keys)}");
             }, cases: 80));
+
+        // Placement.Compute for Left/Right (which Popover.Placement accepts) had no caller in any suite. With x and y swapped,
+        // Right must place exactly as Bottom and Left as Top: same flip rule, same alignment, same clamping into the viewport.
+        t.Test("placement: left and right place like bottom and top with the axes swapped", () =>
+            Prop.ForAll(g => (Ax: g.Int(-20, 300), Ay: g.Int(-20, 300), Aw: g.Int(0, 120), Ah: g.Int(0, 60), Cw: g.Int(1, 200), Ch: g.Int(1, 150),
+                Vw: g.Int(50, 400), Vh: g.Int(50, 400), Gap: g.Int(0, 12), Right: g.Bool(),
+                Align: g.Pick(OverlayAlign.Start, OverlayAlign.Center, OverlayAlign.End)), c =>
+            {
+                static Point T(Point p) => new(p.Y, p.X);
+                var anchor = new Bounds(c.Ax, c.Ay, c.Aw, c.Ah);
+                var content = new Size(c.Cw, c.Ch);
+                var viewport = new Size(c.Vw, c.Vh);
+                var vertical = Placement.Compute(anchor, content, viewport, c.Right ? OverlaySide.Bottom : OverlaySide.Top, c.Align, c.Gap);
+                var horizontal = Placement.Compute(new Bounds(c.Ay, c.Ax, c.Ah, c.Aw), new Size(c.Ch, c.Cw), new Size(c.Vh, c.Vw),
+                    c.Right ? OverlaySide.Right : OverlaySide.Left, c.Align, c.Gap);
+                Assert.Equal(T(vertical), horizontal, $"{(c.Right ? "right" : "left")} {c.Align}");
+            }));
+
+        // The whole public Collapsible API had no caller: the retained flag starts at defaultOpen per id, the trigger toggles it by
+        // pointer, accessibility press, Enter and Space, and content is built only while open.
+        t.Test("collapsible: the uncontrolled disclosure starts at its default per id, toggles on click, press, Enter and Space, and builds content only while open", () =>
+        {
+            int built = 0;
+            using var cx = H.Open((w, app) =>
+            {
+                var root = Div().Flex().FlexCol();
+                foreach (var (id, label, dflt) in new[] { ("shipping", "Shipping", false), ("returns", "Returns", true) })
+                {
+                    bool open = Collapsible.Uncontrolled(w, id, dflt, out var setOpen);
+                    root.Child(Collapsible.Build(w, app, id, open, setOpen, Div().H(20).W(120).Role(AccessibilityRole.Button).AriaLabel(label),
+                        () => { built++; return Div().Id(id + "-answer").H(20).Role(AccessibilityRole.Group).AriaLabel(label + " answer"); }));
+                }
+                return root;
+            });
+            AccessibilityTree Tree() { cx.Window!.AccessibilityActive = true; cx.RunUntilParked(); return cx.Window!.AccessibilityTree; }
+            AccessibilityNode Trigger(string label) => Tree().Nodes.Single(n => n.Role == AccessibilityRole.Button && n.Label == label);
+            string Shown() => string.Join(",", Tree().Nodes.Where(n => n.Role == AccessibilityRole.Group).Select(n => n.Label));
+
+            Assert.Equal("Returns answer", Shown(), "each id starts at its own default");
+            cx.SimulateClick(Trigger("Shipping").Bounds.Center);
+            Assert.Equal("Shipping answer,Returns answer", Shown(), "click opens");
+            Assert.True(cx.Update(app => cx.Window!.PerformAccessibilityAction(Trigger("Returns").Id, AccessibilityAction.Click, app)));
+            Assert.Equal("Shipping answer", Shown(), "accessibility press closes the other one only");
+            cx.SimulateKeystrokes("enter");
+            Assert.Equal("Shipping answer,Returns answer", Shown(), "Enter on the focused trigger toggles it again");
+            cx.SimulateKeystrokes("space");
+            Assert.Equal("Shipping answer", Shown(), "Space toggles too");
+            cx.SimulateClick(Trigger("Shipping").Bounds.Center);
+            Assert.Equal("", Shown(), "click closes");
+            built = 0;
+            cx.Update(app => cx.Window!.Refresh());
+            cx.RunUntilParked();
+            Assert.Equal(0, built, "closed content is not built");
+        });
+
+        // CommandPalette: Up (the Prev action) wraps backwards, hovering a row highlights it, a press inside the panel keeps it
+        // open and a press on the scrim around it closes it through OnOpenChange(false).
+        t.Test("command-palette: Up and Down wrap the highlight, hover highlights a row, and only a press on the scrim closes", () =>
+        {
+            bool open = true; var changes = new List<bool>();
+            using var cx = H.Open((w, app) => Div().P(10).Child(Kit.CommandPalette("palette", open)
+                .Commands(Kit.Command("Open file").OnRun((_, _) => { }), Kit.Command("Toggle dark theme").OnRun((_, _) => { }),
+                          Kit.Command("Sort rows").OnRun((_, _) => { }))
+                .OnOpenChange((v, w2, _) => { open = v; changes.Add(v); w2.Refresh(); })));
+            AccessibilityTree Tree() { cx.Window!.AccessibilityActive = true; cx.RunUntilParked(); return cx.Window!.AccessibilityTree; }
+            List<AccessibilityNode> Rows() => Tree().Nodes.Where(n => n.Role == AccessibilityRole.ListItem).ToList();
+            int Highlight() => Rows().FindIndex(r => r.Selected == true);
+
+            int model = 0;
+            Assert.Equal(model, Highlight(), "first command highlighted on open");
+            foreach (var key in new[] { "up", "up", "down", "down", "down", "up" })
+            {
+                cx.SimulateKeystrokes(key);
+                model = (model + (key == "down" ? 1 : -1) + 3) % 3;
+                Assert.Equal(model, Highlight(), $"after {key}");
+            }
+            foreach (int i in new[] { 2, 0, 1 })
+            {
+                cx.SimulateMouseMove(Rows()[i].Bounds.Center);
+                cx.RunUntilParked();
+                Assert.Equal(i, Highlight(), $"hover row {i}");
+            }
+            var query = Tree().Nodes.Single(n => n.Role == AccessibilityRole.TextInput);
+            cx.SimulateClick(query.Bounds.Center);
+            Assert.True(open, "a press inside the panel keeps it open");
+            Assert.Equal(0, changes.Count);
+            cx.SimulateClick(new Point(3, 3));
+            Assert.SequenceEqual(new[] { false }, changes, "a press on the scrim closes once");
+            Assert.False(Tree().Nodes.Any(n => n.Role == AccessibilityRole.Dialog), "palette gone");
+        });
+
+        // Select: Down or Up on the focused, closed trigger opens the list; modified arrows and other keys leave it closed.
+        t.Test("select: Down or Up on the focused closed trigger opens it, modified arrows and other keys do not", () =>
+        {
+            using var cx = H.Open((w, app) => Div().P(10).Child(Kit.Select("plan", "pro").AriaLabel("Plan")
+                .Option("free", "Free").Option("pro", "Pro").Option("team", "Team").OnChange((_, _, _) => { })));
+            AccessibilityTree Tree() { cx.Window!.AccessibilityActive = true; cx.RunUntilParked(); return cx.Window!.AccessibilityTree; }
+            bool? Expanded() => Tree().Nodes.Single(n => n.Role == AccessibilityRole.ComboBox).Expanded;
+            var combo = Tree().Nodes.Single(n => n.Role == AccessibilityRole.ComboBox).Id;
+            Assert.True(cx.Update(app => cx.Window!.PerformAccessibilityAction(combo, AccessibilityAction.Focus, app)));
+            foreach (var key in new[] { "ctrl-down", "alt-up", "shift-down", "x", "left" })
+            {
+                cx.SimulateKeystrokes(key);
+                Assert.Equal(false, Expanded(), key);
+            }
+            foreach (var key in new[] { "down", "up" })
+            {
+                cx.SimulateKeystrokes(key);
+                Assert.Equal(true, Expanded(), key + " opens");
+                Assert.Equal("Pro", Tree() is var t2 && t2.Focused >= 0 ? t2.Nodes[t2.Focused].Label : null, "the selected option is highlighted");
+                cx.SimulateKeystrokes("escape");
+                Assert.Equal(false, Expanded(), "escape closes");
+                Assert.Equal("Plan", Tree() is var t3 && t3.Focused >= 0 ? t3.Nodes[t3.Focused].Label : null, "focus back on the trigger");
+            }
+        });
     });
 }

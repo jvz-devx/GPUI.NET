@@ -81,3 +81,7 @@ regress/tsv/Parse(Format(rows)) returns the rows for any cells and at least one 
 fuzz/tsv: Parse takes any text, in linear time, and Format writes back a rectangular result unchanged
 cover/listnav: HandleKey moves, wraps, jumps and types ahead like a list model
 cover/roving: arrow keys follow the orientation, skip disabled items and wrap only when looping
+cover/placement: left and right place like bottom and top with the axes swapped
+cover/collapsible: the uncontrolled disclosure starts at its default per id, toggles on click, press, Enter and Space, and builds content only while open
+cover/command-palette: Up and Down wrap the highlight, hover highlights a row, and only a press on the scrim closes
+cover/select: Down or Up on the focused closed trigger opens it, modified arrows and other keys do not
