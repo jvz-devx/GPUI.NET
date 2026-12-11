@@ -926,6 +926,9 @@ internal sealed partial class LayoutEngine
             var other => other,
         };
         float crossFree = innerCross - sumCross;
+        // space-around and space-evenly fall back to safe center, which is the start edge (the top or left, also for wrap-reverse)
+        // when the lines overflow (CSS Box Alignment 3 §5.3; Chromium agrees, while space-between falls back to flex-start).
+        if (crossFree < 0 && ac is JustifyContent.SpaceAround or JustifyContent.SpaceEvenly) ac = wrap == FlexWrap.WrapReverse ? JustifyContent.FlexEnd : JustifyContent.FlexStart;
         float crossStart = 0, crossBetween = gapCross;
         if (lineCount > 1 || wrap != FlexWrap.NoWrap)
         {
@@ -981,6 +984,9 @@ internal sealed partial class LayoutEngine
                 case JustifyContent.FlexEnd: start = free; break;
                 case JustifyContent.Center: start = free / 2; break;
                 case JustifyContent.SpaceBetween when free > 0 && lineItems > 1: between += free / (lineItems - 1); break;
+                // Overflowing space-around and space-evenly fall back to safe center: the start edge, which in a reverse direction
+                // is the far end of the line (Chromium: 80 and 60 px items in a 100 px row-reverse put the 60 at 0, the 80 at 60).
+                case JustifyContent.SpaceAround or JustifyContent.SpaceEvenly when free < 0: start = reverse ? free : 0; break;
                 case JustifyContent.SpaceAround when free > 0 && lineItems > 0: start = free / lineItems / 2; between += free / lineItems; break;
                 case JustifyContent.SpaceEvenly when free > 0: start = free / (lineItems + 1); between += free / (lineItems + 1); break;
             }

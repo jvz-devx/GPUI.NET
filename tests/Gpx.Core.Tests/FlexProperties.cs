@@ -144,7 +144,10 @@ static class FlexProperties
                     var line = lines[l];
                     var size = Resolve(line.Select(i => x.Items[i]).ToList(), mainSize, x.GapMain * (line.Count - 1));
                     float free = mainSize - x.GapMain * (line.Count - 1) - line.Select((i, k) => size[k] + 2 * x.Items[i].MainMargin).Sum();
-                    var (start, between) = Distribute(justify, free, line.Count);
+                    // R14-FLEX: an overflowing space-around or space-evenly line falls back to safe center, which is the writing-mode
+                    // Start (CSS Box Alignment 3 §5.3, and Chromium), so the flex end in reverse directions.
+                    var how = free < 0 && justify is JustifyContent.SpaceAround or JustifyContent.SpaceEvenly ? (reverse ? JustifyContent.FlexEnd : JustifyContent.FlexStart) : justify;
+                    var (start, between) = Distribute(how, free, line.Count);
                     float pos = start;
                     foreach (var (i, k) in line.Select((i, k) => (i, k)))
                     {

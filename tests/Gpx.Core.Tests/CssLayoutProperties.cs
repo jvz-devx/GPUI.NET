@@ -67,6 +67,20 @@ static class CssLayoutProperties
                     };
                     var reversed = Lay(Container(true), c.Items.Select(i => Item(i, false)).ToArray());
                     var forward = Lay(Container(false), c.Items.Select(i => Item(i, true)).ToArray());
+                    // R14-FLEX: a line that overflows with space-around or space-evenly packs at the start edge in both directions
+                    // (Chromium), so it is no mirror; the "space-around" property pins that case.
+                    if (c.Justify is JustifyContent.SpaceAround or JustifyContent.SpaceEvenly)
+                    {
+                        float extent = c.Row ? c.Width : c.Height;
+                        for (int k = 0; k < c.Items.Count; k++)
+                        {
+                            var f = forward.Engine.LayoutBounds(forward.Kids[k]);
+                            float start = c.Row ? f.Left : f.Top, end = start + (c.Row ? f.Width : f.Height);
+                            // The forward item's main margins are swapped: Me before it, Ms after it (auto ones are 0 on an overflowing line).
+                            float before = c.Items[k].Me.IsAuto ? 0 : c.Items[k].Me.Value, after = c.Items[k].Ms.IsAuto ? 0 : c.Items[k].Ms.Value;
+                            if (start - before < -0.05f || end + after > extent + 0.05f) return;
+                        }
+                    }
                     for (int k = 0; k < c.Items.Count; k++)
                     {
                         var r = reversed.Engine.LayoutBounds(reversed.Kids[k]);
@@ -196,6 +210,49 @@ static class CssLayoutProperties
                     float height = MathF.Max(c.ContentW / c.Ratio, c.ContentH), width = c.Where == 1 ? height * c.Ratio : c.ContentW;
                     Assert.Near(width, b.Width, 0.05f, $"{where}, ratio {c.Ratio}, content {c.ContentW}x{c.ContentH}: width of {b}");
                     Assert.Near(height, b.Height, 0.05f, $"{where}, ratio {c.Ratio}, content {c.ContentW}x{c.ContentH}: height of {b}");
+                }));
+
+        // R14-FLEX: overflowing space-around and space-evenly
+        tests.Test("space-around: space-around and space-evenly share out free space, and pack at the start edge when the items or lines overflow, also in reverse directions and wrap-reverse", () =>
+            Prop.ForAll(g => (Direction: g.Pick(FlexDirection.Row, FlexDirection.RowReverse, FlexDirection.Column, FlexDirection.ColumnReverse),
+                    Wrap: g.Pick(FlexWrap.NoWrap, FlexWrap.Wrap, FlexWrap.WrapReverse), Evenly: g.Bool(), Main: g.Int(10, 200), Cross: g.Int(10, 200),
+                    Sizes: g.List(1, 5, g => g.Int(5, 90))),
+                c =>
+                {
+                    bool row = c.Direction is FlexDirection.Row or FlexDirection.RowReverse;
+                    bool reverse = c.Direction is FlexDirection.RowReverse or FlexDirection.ColumnReverse;
+                    bool lines = c.Wrap != FlexWrap.NoWrap;
+                    var spacing = c.Evenly ? JustifyContent.SpaceEvenly : JustifyContent.SpaceAround;
+                    // Without wrapping the sizes are the items' main sizes on one line; with it each item fills the main size, so it
+                    // has a line of its own, and the sizes are the lines' cross sizes.
+                    var items = c.Sizes.Select(size => new Style
+                    {
+                        FlexShrink = 0,
+                        Width = row ? (lines ? c.Main : size) : (lines ? size : 10),
+                        Height = row ? (lines ? size : 10) : (lines ? c.Main : size),
+                    }).ToArray();
+                    var laid = Lay(new Style
+                    {
+                        Display = Display.Flex, FlexDirection = c.Direction, FlexWrap = c.Wrap, JustifyContent = spacing, AlignContent = spacing,
+                        AlignItems = AlignItems.FlexStart, Width = row ? c.Main : c.Cross, Height = row ? c.Cross : c.Main,
+                    }, items);
+                    // CSS Box Alignment 3 §5.3: both fall back to safe center, which is the start edge (left or top) when the content
+                    // overflows, also in reverse directions. Chromium: space-around 80 and 60 px items in a 100 px row put the 80 at 0
+                    // and the 60 at 80; in row-reverse the 60 is at 0 and the 80 at 60, not mirrored to overflow on the left.
+                    float extent = lines ? c.Cross : c.Main, free = extent - c.Sizes.Sum();
+                    int n = c.Sizes.Count;
+                    bool mirrored = lines ? c.Wrap == FlexWrap.WrapReverse : reverse;
+                    // Positions run from the far edge when mirrored, so packing at the start edge there means starting at free.
+                    float start = free < 0 ? (mirrored ? free : 0) : c.Evenly ? free / (n + 1) : free / n / 2, between = free < 0 ? 0 : c.Evenly ? free / (n + 1) : free / n;
+                    float offset = start;
+                    for (int k = 0; k < n; k++)
+                    {
+                        float expected = mirrored ? extent - offset - c.Sizes[k] : offset;
+                        offset += c.Sizes[k] + between;
+                        var b = laid.Engine.LayoutBounds(laid.Kids[k]);
+                        float actual = lines == row ? b.Top : b.Left;
+                        Assert.Near(expected, actual, 0.05f, $"{c.Direction} {c.Wrap} {spacing} {c.Main} main x {c.Cross} cross, sizes [{string.Join(", ", c.Sizes)}]: item {k} at {b}");
+                    }
                 }));
 
         // R14-FLEX: the automatic minimum size of an aspect-ratio item, and a min-height transferred to the width

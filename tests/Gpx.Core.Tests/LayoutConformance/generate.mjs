@@ -260,6 +260,11 @@ function handSet() {
     'aspect-ratio stretched around wider content': root({ width: px(150) }, N({ aspect: 2 }, box(250, 10, { shrink: 0 }))),
     'aspect-ratio with a min-height, absolutely positioned': root({}, N({ position: 'absolute', aspect: 2, minHeight: px(40) })),
     'aspect-ratio with a min-height under flex-start': root({ alignItems: 'flex-start' }, N({ aspect: 2, minHeight: px(30) })),
+    // Overflowing space-around and space-evenly pack at the start edge, also in reverse (R14-FLEX C7).
+    'space-around overflowing a row-reverse': root({ direction: 'row-reverse', justify: 'space-around', width: px(100) }, box(80, 10, { shrink: 0 }), box(60, 10, { shrink: 0 })),
+    'space-evenly overflowing a column-reverse': root({ direction: 'column-reverse', justify: 'space-evenly', height: px(50) }, box(10, 40, { shrink: 0 }), box(10, 30, { shrink: 0 })),
+    'align-content space-around with overflowing wrap-reverse lines': root({ wrap: 'wrap-reverse', alignContent: 'space-around', width: px(100), height: px(30) }, box(80, 20), box(80, 20)),
+    'align-content space-evenly with overflowing lines': root({ wrap: 'wrap', alignContent: 'space-evenly', width: px(100), height: px(30) }, box(80, 20), box(80, 20)),
     // Controls: plain flex behaviour that matches today.
     'align-self start under a top border': root({ borderTop: 1, alignItems: 'start' }, box(32, 50, { alignSelf: 'start', marginTop: px(8) })),
     'shrink stops at the min-content of text': root({ width: px(100) }, N({ words: [60, 60] }), box(80, 10, { shrink: 1 })),
