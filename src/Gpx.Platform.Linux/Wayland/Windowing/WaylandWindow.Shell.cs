@@ -177,6 +177,8 @@ internal sealed unsafe partial class WaylandWindow
     internal void RefreshOutputs()
     {
         if (_closed) return;
+        float refreshHz = CurrentOutput()?.Display.RefreshHz ?? 0;
+        _pacing.OutputRefreshNs = refreshHz > 0 ? (long)(1e9 / refreshHz) : 0;
         var scale = WaylandWindowState.Scale(_fractionalScale, _preferredScale, CurrentOutput()?.IntegerScale ?? 1);
         scale = Math.Min(scale, WaylandWindowState.TextureLimit);
         if (ScaleFactor == scale) return;

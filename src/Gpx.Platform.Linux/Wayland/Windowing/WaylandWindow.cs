@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.Versioning;
 using Gpx.Platform.Linux.Accessibility;
 using Gpx.Platform.Linux.Rendering;
@@ -39,7 +40,18 @@ internal sealed unsafe partial class WaylandWindow : IPlatformWindow, IWaylandIn
     readonly HashSet<nint> _outputs = [];
     readonly SoftwareAtlas _initialAtlas = new();
     WaylandProxy _surface = null!, _xdg = null!;
-    WaylandProxy? _top, _popup, _dialog, _decoration, _viewport, _fractional, _callback;
+    WaylandProxy? _top, _popup, _dialog, _decoration, _viewport, _fractional;
+    // The frame callback requested for the next presented frame (kept across a failed present: it rides the next commit), and
+    // the callbacks of presented frames still waiting for wl_callback.done.
+    WaylandProxy? _nextCallback;
+    readonly List<WaylandProxy> _callbacks = [];
+    // Picks 1 or 2 frames in flight for GPU renderers. The software renderer always uses 1: it has two wl_buffers, and the
+    // compositor holds the one it shows.
+    readonly WaylandFramePacing _pacing = new();
+    long _tickStart;
+    int TargetDepth => _renderer is WaylandSoftwareRenderer ? 1 : _pacing.Depth;
+    internal WaylandFramePacing Pacing => _pacing;
+    internal IReadOnlyList<WaylandProxy> FrameCallbacks => _callbacks;
     WaylandWindowState _state, _pendingState;
     WindowDecorations _mode, _pendingMode;
     WindowControls _controls = new();
@@ -254,6 +266,7 @@ internal sealed unsafe partial class WaylandWindow : IPlatformWindow, IWaylandIn
     void RunFrame(bool retry)
     {
         if (_closed || !_frames.BeginTick(retry)) return;
+        _tickStart = Stopwatch.GetTimestamp();
         try
         {
             bool force = _forceFrame;
@@ -273,6 +286,7 @@ internal sealed unsafe partial class WaylandWindow : IPlatformWindow, IWaylandIn
             if (_frames.State == FrameState.AwaitingCallback) { ForceFrame(); return; }
             _frames.Request();
             if (!_frames.BeginTick()) return;
+            _tickStart = Stopwatch.GetTimestamp();
             try { Present(scene); } finally { _frames.EndTick(); }
         }
         else Present(scene);
@@ -280,7 +294,8 @@ internal sealed unsafe partial class WaylandWindow : IPlatformWindow, IWaylandIn
 
     void Present(Scene scene)
     {
-        _callback ??= _surface.MarshalNewObject(WlSurfaceOp.Frame, WaylandInterfaces.WlCallback,
+        _frames.Depth = TargetDepth;
+        _nextCallback ??= _surface.MarshalNewObject(WlSurfaceOp.Frame, WaylandInterfaces.WlCallback,
             versionOverride: 1, listener: OnFrameDone);
         bool success = false;
         try
@@ -292,7 +307,13 @@ internal sealed unsafe partial class WaylandWindow : IPlatformWindow, IWaylandIn
                 IPresentGatedRenderer gpu => gpu.PresentBlockedReason == null,
                 _ => true
             };
-            if (success) _atspi?.AfterFrame();
+            if (success)
+            {
+                _callbacks.Add(_nextCallback!);
+                _nextCallback = null;
+                _pacing.FramePresented((long)Stopwatch.GetElapsedTime(_tickStart).TotalNanoseconds);
+                _atspi?.AfterFrame();
+            }
             if (success && ++DrawCount == 1)
             {
                 // A popup can receive configure before its parent has attached its first buffer.
@@ -310,7 +331,15 @@ internal sealed unsafe partial class WaylandWindow : IPlatformWindow, IWaylandIn
     void OnFrameDone(WaylandProxy callback, uint opcode, WlEventArgs args)
     {
         callback.Dispose();
-        _callback = null;
+        if (ReferenceEquals(callback, _nextCallback))
+        {
+            _nextCallback = null;
+            _frames.CallbackDone(presentedFrame: false);
+            return;
+        }
+        _callbacks.Remove(callback);
+        _pacing.CallbackDone((long)(Stopwatch.GetTimestamp() * (1e9 / Stopwatch.Frequency)), _frames.TakeContinuous());
+        _frames.Depth = TargetDepth;
         _frames.CallbackDone();
     }
 
@@ -383,7 +412,10 @@ internal sealed unsafe partial class WaylandWindow : IPlatformWindow, IWaylandIn
             owner._popupStack.Remove(this);
         }
         _children.CloseAll(child => child.ReleaseTree(true, closed));
-        _callback?.Dispose();
+        _nextCallback?.Dispose();
+        _nextCallback = null;
+        foreach (var callback in _callbacks) callback.Dispose();
+        _callbacks.Clear();
         try { _rendering.Dispose(); }
         catch (Exception ex) { LinuxPlatform.ReportException("Wayland renderer disposal", ex); }
         _decoration?.MarshalDestroy(ZxdgToplevelDecorationV1Op.Destroy);

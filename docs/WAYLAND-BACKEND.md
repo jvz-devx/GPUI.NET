@@ -202,10 +202,32 @@ With `GPX_RENDERER=software`, or no Vulkan adapter/surface, `WaylandWindow` uses
 
 - `Unconfigured`: before the first `xdg_surface.configure`; `RequestFrame()` is ignored until the initial configure runs the first frame.
 - `Ticking`: inside `OnRequestFrame`; a re-entrant `RequestFrame()` moves to `RescheduleRequested`.
-- `AwaitingCallback`: `Draw()` registered a `wl_surface.frame` callback and presented; the next frame starts on `wl_callback.done`.
+- `AwaitingCallback`: as many presented frames as `Depth` allows are waiting for their `wl_callback.done`; the next frame starts
+  when one arrives. Every presented frame carries its own `wl_surface.frame` callback.
 - `Scheduled`: `RequestFrame()` while `Parked`; wakes the event loop on the next turn without a timer.
 - `PresentationFailed` / `RetryScheduled`: no new buffer was attached, so no frame callback is guaranteed; a 60 Hz (`16.667 ms`) retry tick is scheduled.
 - `Parked`: idle; zero callbacks, timers and draws.
+
+`Depth` is 1 or 2, chosen per window by `WaylandFramePacing`; the software renderer always uses 1 because it has two
+`wl_buffer`s and the compositor holds the one it shows. Upstream GPUI uses 1: a frame starts only after the compositor has shown
+the previous one, which gives the lowest latency. On Mutter 50 with Mesa 26.2 `done` arrives 5-11 ms after vblank, so a frame
+whose CPU and GPU work does not fit in what is left of the refresh misses the next latch. That happens on a UHD 630 at the
+default clocks (about 7 ms of GPU work at the GPU's 350 MHz floor plus the CPU at 1.1-1.6 GHz): scrolling the bench app at depth
+1 showed 45.6 displayed frames per second. Depth 2 starts the next frame while the previous one waits for the latch and showed
+59.6, but every frame then reaches the screen about one refresh later (42.8 ms sample-to-photon instead of 33.6).
+
+So the controller starts at 1 and goes to 2 only after 6 missed latches among the last 60 continuous frames. A frame whose own
+CPU time exceeds the refresh (a collection, a page fault) is a stall that depth 2 cannot hide, so its late `done` does not count.
+It probes 1 again after holding 2 for 120 frames, once at least 80% of the last 60 frames kept their CPU time within a quarter of
+the refresh (GPU time needs timestamp queries, which are off by default, so the rest of the refresh is the GPU's margin). A probe
+that misses again doubles the hold, up to 1,920 frames; one that lasts 600 frames resets it. The refresh is the output's mode,
+or the shortest recent interval between `done` events. `tests/Gpx.Linux.Tests/Wayland/WaylandFramePacingTests.cs` holds the
+properties (no flapping, depth 2 only after sustained misses, the return to 1, stalls and breaks are not misses).
+
+Measured with the compositor's presentation feedback (bench/compare/REPORT.md, Wayland latency): at high CPU clocks the
+controller stays at 1 and matches Avalonia's latency; at the default clocks it runs at 2, with Avalonia's frame rate and about
+one refresh more latency. A window whose callbacks stop (hidden, which minimizes on Wayland; occluded; on another workspace)
+parks after at most two frames: no timer and no draw until a `done` arrives.
 
 ## 8. Verification strategy
 

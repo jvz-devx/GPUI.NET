@@ -128,6 +128,62 @@ internal static class WaylandWindowTests
             loop.Request();
             Assert.False(loop.BeginTick());
         });
+        t.Test("frame loop keeps at most Depth presented frames waiting for done and parks without done", () =>
+        {
+            int schedules = 0, retries = 0;
+            var loop = new WaylandFrameLoop(() => schedules++, () => retries++) { Depth = 2 };
+            loop.Configure();
+            void Tick(bool presented, bool again)
+            {
+                Assert.True(loop.BeginTick(loop.State == FrameState.RetryScheduled));
+                if (again) loop.Request();
+                loop.Presented(presented);
+                loop.EndTick();
+            }
+            // A continuous animation: every frame requests the next one.
+            Tick(true, again: true);
+            Assert.Equal(1, loop.InFlight);
+            Assert.Equal(FrameState.Scheduled, loop.State, "one frame in flight: the next starts without waiting for done");
+            Assert.Equal(2, schedules);
+            Tick(true, again: true);
+            Assert.Equal(2, loop.InFlight);
+            Assert.Equal(FrameState.AwaitingCallback, loop.State, "two frames in flight: wait for done");
+            // The compositor stops sending done (minimized, occluded, other workspace): nothing more runs.
+            for (int i = 0; i < 100; i++) { loop.Request(); Assert.False(loop.BeginTick()); }
+            Assert.Equal(2, schedules);
+            Assert.Equal(0, retries);
+            loop.CallbackDone();
+            Assert.Equal(1, loop.InFlight);
+            Assert.Equal(FrameState.Scheduled, loop.State);
+            Assert.Equal(3, schedules);
+            // A failed present adds nothing in flight and backs off on the retry timer.
+            Tick(false, again: true);
+            Assert.Equal(FrameState.RetryScheduled, loop.State);
+            Assert.Equal(1, loop.InFlight);
+            Assert.Equal(1, retries);
+            Tick(true, again: false);
+            Assert.Equal(2, loop.InFlight);
+            Assert.Equal(FrameState.AwaitingCallback, loop.State);
+            // A callback that rode a commit without a presented frame does not count against the frames in flight.
+            loop.CallbackDone(presentedFrame: false);
+            Assert.Equal(2, loop.InFlight);
+            Assert.Equal(FrameState.Parked, loop.State);
+            loop.CallbackDone();
+            loop.CallbackDone();
+            Assert.Equal(0, loop.InFlight);
+            Assert.Equal(FrameState.Parked, loop.State, "idle: no frame was requested");
+            for (int i = 0; i < 100; i++) loop.CallbackDone();
+            Assert.Equal(0, loop.InFlight);
+            // Depth dropping to 1 (fallback to the software renderer) with two frames in flight waits for both.
+            loop.Request();
+            Tick(true, again: true);
+            Tick(true, again: true);
+            loop.Depth = 1;
+            loop.CallbackDone();
+            Assert.Equal(FrameState.AwaitingCallback, loop.State);
+            loop.CallbackDone();
+            Assert.Equal(FrameState.Scheduled, loop.State);
+        });
         t.Test("SHM pixels premultiply ARGB and preserve opaque RGB", () =>
         {
             byte[] rgba = [255, 19, 84, 0, 200, 101, 51, 128, 27, 38, 49, 255];

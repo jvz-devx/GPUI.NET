@@ -1,0 +1,154 @@
+using Gpx.Platform.Linux.Wayland.Windowing;
+using Gpx.Testing;
+
+namespace Gpx.Linux.Tests;
+
+/// <summary>Properties of the adaptive frames-in-flight controller (<see cref="WaylandFramePacing"/>), driven headlessly with
+/// synthetic <c>wl_callback.done</c> times and frame costs.</summary>
+static class WaylandFramePacingTests
+{
+    const long R = 16_666_667; // 60 Hz
+    const long Fast = R / 8, Slow = R / 2; // CPU cost per frame: fits the refresh with margin / does not
+
+    sealed class Sim
+    {
+        public readonly WaylandFramePacing Pacing = new() { OutputRefreshNs = R };
+        long _t = 1_000_000_000;
+        public readonly List<(int Frame, int Depth)> Changes = [];
+        public int Frames;
+        public int Misses;
+        public Sim() => Pacing.CallbackDone(_t, true); // the first done: intervals are measured from here
+
+        /// <summary>One presented frame costing <paramref name="cpu"/>, shown <paramref name="refreshes"/> refreshes after the previous one.</summary>
+        public void Frame(long cpu, int refreshes, bool continuous = true)
+        {
+            int before = Pacing.Depth;
+            Pacing.FramePresented(cpu);
+            _t += refreshes * R;
+            if (refreshes >= 2 && continuous && Pacing.Depth == 1) Misses++;
+            Pacing.CallbackDone(_t, continuous);
+            Frames++;
+            if (Pacing.Depth != before) Changes.Add((Frames, Pacing.Depth));
+        }
+    }
+
+    public static void Register(TestRegistry t) => t.Group("wayland-pacing", t =>
+    {
+        t.Test("frames that keep their refresh never leave one in flight, even with scattered misses", () =>
+            Prop.ForAll(g => g.List(30, 400, g => (g.Bool() ? Fast : Slow, g.Chance(0.03) ? 2 : 1)), frames =>
+            {
+                var sim = new Sim();
+                var recent = new Queue<bool>();
+                foreach (var (cpu, refreshes) in frames)
+                {
+                    recent.Enqueue(refreshes >= 2);
+                    if (recent.Count > WaylandFramePacing.MissWindow) recent.Dequeue();
+                    bool sustained = recent.Count(m => m) >= WaylandFramePacing.MissesToGoAhead;
+                    sim.Frame(cpu, refreshes);
+                    if (!sustained) Assert.Equal(1, sim.Pacing.Depth, "two in flight only after sustained misses");
+                    else break;
+                }
+            }));
+        t.Test("sustained misses move to two in flight as soon as the window holds enough of them", () =>
+            Prop.ForAll(g => (Gap: g.Int(0, WaylandFramePacing.MissWindow / WaylandFramePacing.MissesToGoAhead - 1), Lead: g.Int(0, 50)), c =>
+            {
+                var sim = new Sim();
+                for (int i = 0; i < c.Lead; i++) sim.Frame(Slow, 1);
+                for (int miss = 0; miss < WaylandFramePacing.MissesToGoAhead; miss++)
+                {
+                    Assert.Equal(1, sim.Pacing.Depth);
+                    for (int i = 0; i < c.Gap; i++) sim.Frame(Slow, 1);
+                    sim.Frame(Slow, 2);
+                }
+                Assert.Equal(2, sim.Pacing.Depth);
+                Assert.Equal(1, sim.Pacing.Switches);
+            }));
+        t.Test("returns to one in flight once frames fit the refresh, and stays there", () =>
+            Prop.ForAll(g => g.Int(0, 100), extra =>
+            {
+                var sim = new Sim();
+                for (int i = 0; i < WaylandFramePacing.MissesToGoAhead; i++) sim.Frame(Slow, 2);
+                Assert.Equal(2, sim.Pacing.Depth);
+                for (int i = 0; i < extra; i++) sim.Frame(Slow, 1); // slow frames hold depth 2
+                Assert.Equal(2, sim.Pacing.Depth);
+                for (int i = 0; i < WaylandFramePacing.HoldFrames + WaylandFramePacing.FitFrames; i++) sim.Frame(Fast, 1);
+                Assert.Equal(1, sim.Pacing.Depth, "fast frames for the hold period probe one in flight");
+                for (int i = 0; i < 2 * WaylandFramePacing.ProbeSettledFrames; i++) sim.Frame(Fast, 1);
+                Assert.Equal(1, sim.Pacing.Depth);
+                Assert.Equal(2, sim.Pacing.Switches);
+            }));
+        t.Test("an occasional slow frame does not keep it at two in flight, mostly slow frames do", () =>
+            Prop.ForAll(g => (Every: g.Int(6, 30), Phase: g.Int(0, 5)), c =>
+            {
+                var sim = new Sim();
+                for (int i = 0; i < WaylandFramePacing.MissesToGoAhead; i++) sim.Frame(Slow, 2);
+                Assert.Equal(2, sim.Pacing.Depth);
+                for (int i = 0; i < 4 * WaylandFramePacing.HoldFrames; i++) sim.Frame(i % 2 == 0 ? Slow : Fast, 1);
+                Assert.Equal(2, sim.Pacing.Depth, "half the frames over the fit budget keep two in flight");
+                for (int i = 0; i < WaylandFramePacing.HoldFrames + WaylandFramePacing.FitFrames && sim.Pacing.Depth == 2; i++)
+                    sim.Frame((i + c.Phase) % c.Every == 0 ? Slow : Fast, 1);
+                Assert.Equal(1, sim.Pacing.Depth, $"one slow frame in {c.Every} must not block the return to one in flight");
+            }));
+        t.Test("costs and misses alternating around the thresholds cannot make it flap", () =>
+            Prop.ForAll(g => (Seed: g.Int(0, int.MaxValue), PFast: g.Float(0.3f, 1f), PMiss: g.Float(0f, 0.5f)), c =>
+            {
+                var rng = new Random(c.Seed);
+                var sim = new Sim();
+                const int n = 20_000;
+                for (int i = 0; i < n; i++)
+                    sim.Frame(rng.NextDouble() < c.PFast ? Fast : Slow, rng.NextDouble() < c.PMiss ? 2 : 1);
+                // Every stay at two in flight lasts at least the hold period, and failed probes double it.
+                for (int i = 0; i + 1 < sim.Changes.Count; i++)
+                    if (sim.Changes[i].Depth == 2)
+                        Assert.True(sim.Changes[i + 1].Frame - sim.Changes[i].Frame >= WaylandFramePacing.HoldFrames,
+                            $"left depth 2 after {sim.Changes[i + 1].Frame - sim.Changes[i].Frame} frames");
+                int probes = sim.Changes.Count(ch => ch.Depth == 1);
+                Assert.True(probes <= 2 + n / WaylandFramePacing.HoldFrames, $"{probes} probes in {n} frames");
+                Assert.True(sim.Pacing.Switches == sim.Changes.Count);
+            }, cases: 60));
+        t.Test("a probe that misses again backs off: the hold doubles up to its cap", () =>
+        {
+            var sim = new Sim();
+            for (int i = 0; i < WaylandFramePacing.MissesToGoAhead; i++) sim.Frame(Slow, 2);
+            var holds = new List<int>();
+            int enteredAt = sim.Frames;
+            for (int cycle = 0; cycle < 8; cycle++)
+            {
+                while (sim.Pacing.Depth == 2) sim.Frame(Fast, 1);
+                holds.Add(sim.Frames - enteredAt);
+                for (int i = 0; i < WaylandFramePacing.MissesToGoAhead; i++) sim.Frame(Fast, 2); // the probe misses
+                Assert.Equal(2, sim.Pacing.Depth);
+                enteredAt = sim.Frames;
+            }
+            for (int i = 1; i < holds.Count; i++)
+                Assert.True(holds[i] >= Math.Min(2 * holds[i - 1], WaylandFramePacing.MaxHoldFrames) - 1, string.Join(",", holds));
+            Assert.True(holds[^1] <= WaylandFramePacing.MaxHoldFrames + WaylandFramePacing.FitFrames, string.Join(",", holds));
+        });
+        t.Test("stalls and breaks in the animation are not misses", () =>
+            Prop.ForAll(g => g.List(1, 200, g => g.Int(0, 4)), kinds =>
+            {
+                var sim = new Sim();
+                foreach (int k in kinds)
+                    switch (k)
+                    {
+                        case 0: sim.Frame(Slow, 1); break;
+                        case 1: sim.Frame(Slow, 30); break; // hidden or minimised: no done for half a second
+                        case 2: sim.Frame(Slow, 5, continuous: false); break; // the app went idle in between
+                        case 3: sim.Frame(3 * R, 4); break; // a frame that alone took three refreshes (a collection)
+                        default: sim.Frame(Slow, 1, continuous: false); break;
+                    }
+                Assert.Equal(1, sim.Pacing.Depth);
+                Assert.Equal(0, sim.Pacing.Switches);
+            }));
+        t.Test("without an output mode the refresh comes from the done intervals", () =>
+        {
+            var p = new WaylandFramePacing();
+            long t = 0, r144 = 1_000_000_000 / 144;
+            for (int i = 0; i < 50; i++) { p.FramePresented(Fast); p.CallbackDone(t += r144, true); }
+            Assert.Equal(r144, p.RefreshNs);
+            Assert.Equal(1, p.Depth);
+            for (int i = 0; i < WaylandFramePacing.MissesToGoAhead; i++) { p.FramePresented(Fast); p.CallbackDone(t += 2 * r144, true); }
+            Assert.Equal(2, p.Depth, "two 144 Hz refreshes apart is a miss even though it is shorter than a 60 Hz refresh");
+        });
+    });
+}
