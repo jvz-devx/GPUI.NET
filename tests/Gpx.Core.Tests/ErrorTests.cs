@@ -52,7 +52,9 @@ static class ErrorTests
 
             using (var cx = TestAppContext.New(new Size(100, 100)))
             {
+#pragma warning disable GPX3001 // the test calls App.New off the main thread on purpose to check the guard's message
                 var worker = Assert.Throws<InvalidOperationException>(() => Task.Run(() => cx.App.New(() => new Model())).GetAwaiter().GetResult());
+#pragma warning restore GPX3001
                 Says(worker, "not the main (UI) thread", "Fix:", "BackgroundExecutor");
 
                 var nullBuilder = Assert.Throws<InvalidOperationException>(() => cx.Update(app => app.New<Model>(() => null!)));

@@ -7,7 +7,7 @@ namespace Gpx.Core.Tests;
 // documented behavior of the path, not just that it runs.
 static class CoverageGapTests
 {
-    sealed record Ping : IAction;
+    sealed record CoverPing : IAction;
     sealed record Chord : IAction;
     sealed record Bee : IAction;
 
@@ -93,7 +93,7 @@ static class CoverageGapTests
                     {
                         int index = i;
                         var (stopCapture, propagateBubble) = listeners[i];
-                        cx.App.AddGlobalActionListener(typeof(Ping), (_, phase, app) =>
+                        cx.App.AddGlobalActionListener(typeof(CoverPing), (_, phase, app) =>
                         {
                             log.Add($"{phase}{index}");
                             if (phase == DispatchPhase.Capture && stopCapture) app.StopPropagation();
@@ -101,7 +101,7 @@ static class CoverageGapTests
                         });
                     }
                     Assert.Equal(window ? 1 : 0, cx.App.Windows.Count);
-                    bool handled = cx.App.DispatchMenuAction(new Ping());
+                    bool handled = cx.App.DispatchMenuAction(new CoverPing());
                     return (log, handled);
                 }
 
