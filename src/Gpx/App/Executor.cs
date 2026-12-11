@@ -331,6 +331,12 @@ public sealed class BackgroundExecutor
 
     /// <summary>Runs work on a background thread. Cancelling the owning Spawn stops the wait, not work already running.
     /// Calls from an already-cancelled Spawn return a task that does not resume the caller.</summary>
+    /// <typeparam name="T">The work's result type.</typeparam>
+    /// <param name="work">Runs on a thread-pool thread (on the headless platform, through its seeded background scheduler). It runs off
+    /// the UI thread, so it must not touch the app, entities or windows: their thread checks throw.</param>
+    /// <returns>A task with the result or exception of <paramref name="work"/>. Awaited inside a Spawn, it is cancelled when that spawn's
+    /// scope is (entity released or app quit) while <paramref name="work"/> keeps running. From an already cancelled Spawn,
+    /// <paramref name="work"/> does not run and the task never completes.</returns>
     public Task<T> Run<T>(Func<T> work)
     {
         var token = SpawnScope.CurrentToken(_dispatcher);
@@ -340,12 +346,22 @@ public sealed class BackgroundExecutor
         return Task.Run(() => { try { token.ThrowIfCancellationRequested(); return work(); } finally { Interlocked.Decrement(ref _pending); } }).WaitAsync(token);
     }
     /// <summary>Runs work on a background thread.</summary>
+    /// <param name="work">Runs off the UI thread, as for <see cref="Run{T}(Func{T})"/>.</param>
+    /// <returns>A task that completes when <paramref name="work"/> returns or throws; cancellation as for
+    /// <see cref="Run{T}(Func{T})"/>.</returns>
     public Task Run(Action work) => Run(() => { work(); return true; });
     /// <summary>Runs and awaits async work on a background thread. Cancelling the owning Spawn stops the wait, not work already running.
     /// Calls from an already-cancelled Spawn return a task that does not resume the caller.</summary>
+    /// <param name="work">Started off the UI thread; its awaits continue off the UI thread too.</param>
+    /// <returns>A task that completes with the task of <paramref name="work"/>. An OperationCanceledException from
+    /// <paramref name="work"/> cancels it. Cancellation by the owning Spawn as for <see cref="Run{T}(Func{T})"/>.</returns>
     public Task Run(Func<Task> work) => Run<bool>(async () => { await work(); return true; });
     /// <summary>Runs async work on a background thread. Cancelling the owning Spawn stops the wait, not work already running.
     /// Calls from an already-cancelled Spawn return a task that does not resume the caller.</summary>
+    /// <typeparam name="T">The work's result type.</typeparam>
+    /// <param name="work">Started off the UI thread; its awaits continue off the UI thread too.</param>
+    /// <returns>A task with the result of <paramref name="work"/>. An OperationCanceledException from <paramref name="work"/> cancels
+    /// it. Cancellation by the owning Spawn as for <see cref="Run{T}(Func{T})"/>.</returns>
     public Task<T> Run<T>(Func<Task<T>> work) => Run(work, SpawnScope.CurrentToken(_dispatcher));
 
     /// <summary>Runs app-owned work (shared caches) that must not stop with the calling Spawn: pass CancellationToken.None.</summary>
@@ -421,6 +437,10 @@ public sealed class BackgroundExecutor
 
     /// <summary>Completes after a platform delay (virtual time on headless). Cancelling the owning Spawn stops the wait.
     /// Calls from an already-cancelled Spawn return a task that does not resume the caller.</summary>
+    /// <param name="delay">How long to wait, measured by the platform dispatcher's timer; on the headless platform, virtual time that the
+    /// test advances.</param>
+    /// <returns>A task that completes after <paramref name="delay"/>. Awaited inside a Spawn, it is cancelled when that spawn's scope is.
+    /// From an already cancelled Spawn it never completes.</returns>
     public Task Timer(TimeSpan delay)
     {
         var token = SpawnScope.CurrentToken(_dispatcher);

@@ -25,12 +25,24 @@ public sealed class Context<T> : App where T : class
     /// <summary>A weak handle to the entity this context belongs to.</summary>
     public WeakEntity<T> WeakEntity => _entity.Downgrade();
 
-    /// <summary>Marks this entity changed: observers run and windows that rendered it redraw. Exception (as in GPUI): called while
-    /// a window renders, prepaints or paints, for an entity that window displayed on its last frame and no other window did, it only
-    /// marks the entity for that window's next frame. No frame is scheduled and no observer runs.</summary>
+    /// <summary>Marks this entity changed: observers run and windows that rendered it redraw.</summary>
+    /// <remarks>Inside an update, observers run after the outermost update completes; with no update running they run before
+    /// this returns, and an observer's exception propagates from here. Exception (as in GPUI): called while a window renders,
+    /// prepaints or paints, for an entity that window displayed on its last frame and no other window did, it only marks the
+    /// entity for that window's next frame. No frame is scheduled and no observer runs.</remarks>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or observers kept re-notifying each other past the
+    /// effect-depth limit.</exception>
     public void Notify() => Core.Notify(_entity.Slot);
 
     /// <summary>Calls f(this, entity, cx) when entity notifies. Cancelled when either entity is released.</summary>
+    /// <typeparam name="U">The observed entity's state type.</typeparam>
+    /// <param name="entity">The entity to observe.</param>
+    /// <param name="f">Called on the UI thread after each notify of <paramref name="entity"/>, inside an update of this entity, with this
+    /// entity's state, the observed entity and this entity's context.</param>
+    /// <returns>A subscription: dispose it to stop. It ends by itself when either entity is released, and is inactive from the start
+    /// when either is already released.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or <paramref name="entity"/> belongs to another
+    /// application.</exception>
     public Subscription Observe<U>(Entity<U> entity, Action<T, Entity<U>, Context<T>> f) where U : class
     {
         var self = _entity;
@@ -38,6 +50,14 @@ public sealed class Context<T> : App where T : class
     }
 
     /// <summary>Like Observe, but also passes the window (skipped once the window has closed).</summary>
+    /// <typeparam name="U">The observed entity's state type.</typeparam>
+    /// <param name="entity">The entity to observe.</param>
+    /// <param name="window">The window passed to <paramref name="f"/>; the subscription ends when it closes.</param>
+    /// <param name="f">Called on the UI thread after each notify of <paramref name="entity"/>, inside an update of this entity.</param>
+    /// <returns>A subscription: dispose it to stop. It ends by itself when either entity is released or the window closes, and is
+    /// inactive from the start when one of them already is.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or <paramref name="entity"/> or <paramref name="window"/>
+    /// belongs to another application.</exception>
     public Subscription ObserveIn<U>(Entity<U> entity, Window window, Action<T, Entity<U>, Window, Context<T>> f) where U : class
     {
         window.CheckApp(this);
@@ -46,6 +66,15 @@ public sealed class Context<T> : App where T : class
     }
 
     /// <summary>Calls f(this, emitter, event, cx) for every event E the emitter emits.</summary>
+    /// <typeparam name="U">The emitting entity's state type.</typeparam>
+    /// <typeparam name="E">The event type.</typeparam>
+    /// <param name="emitter">The emitting entity.</param>
+    /// <param name="f">Called on the UI thread for each event of type <typeparamref name="E"/>, after the emitting update completes,
+    /// inside an update of this entity.</param>
+    /// <returns>A subscription: dispose it to stop. It ends by itself when either entity is released, and is inactive from the start
+    /// when either is already released.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or <paramref name="emitter"/> belongs to another
+    /// application.</exception>
     public Subscription Subscribe<U, E>(Entity<U> emitter, Action<T, Entity<U>, E, Context<T>> f) where U : class, IEventEmitter<E>
     {
         var self = _entity;
@@ -56,6 +85,14 @@ public sealed class Context<T> : App where T : class
     }
 
     /// <summary>Like Subscribe, but also passes the window (skipped once the window has closed).</summary>
+    /// <typeparam name="U">The emitting entity's state type.</typeparam>
+    /// <typeparam name="E">The event type.</typeparam>
+    /// <param name="emitter">The emitting entity.</param>
+    /// <param name="window">The window passed to <paramref name="f"/>; the subscription ends when it closes.</param>
+    /// <param name="f">Called on the UI thread for each event of type <typeparamref name="E"/>, inside an update of this entity.</param>
+    /// <returns>A subscription: dispose it to stop. It ends by itself when either entity is released or the window closes.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or <paramref name="emitter"/> or <paramref name="window"/>
+    /// belongs to another application.</exception>
     public Subscription SubscribeIn<U, E>(Entity<U> emitter, Window window, Action<T, Entity<U>, E, Window, Context<T>> f) where U : class, IEventEmitter<E>
     {
         window.CheckApp(this);
@@ -67,6 +104,9 @@ public sealed class Context<T> : App where T : class
     }
 
     /// <summary>Calls f with this entity's final state when it is released.</summary>
+    /// <param name="f">Called once on the UI thread with this entity's last state, as an effect after the release. There is no way
+    /// to remove it.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public void OnRelease(Action<T, App> f)
     {
         Core.CheckThread(nameof(OnRelease));
@@ -74,6 +114,14 @@ public sealed class Context<T> : App where T : class
     }
 
     /// <summary>Calls f(this, releasedState, cx) when other is released (unless this entity was released first).</summary>
+    /// <typeparam name="U">The other entity's state type.</typeparam>
+    /// <param name="other">The entity to watch.</param>
+    /// <param name="f">Called once on the UI thread with this entity's state and <paramref name="other"/>'s last state, after the update
+    /// that released <paramref name="other"/> completes.</param>
+    /// <returns>A subscription: dispose it to cancel. It ends when this entity is released, and is inactive from the start when either
+    /// entity is already released.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or <paramref name="other"/> belongs to another
+    /// application.</exception>
     public Subscription ObserveRelease<U>(Entity<U> other, Action<T, U, App> f) where U : class => ObserveRelease(other, f, null);
 
     Subscription ObserveRelease<U>(Entity<U> other, Action<T, U, App> f, Window? window) where U : class
@@ -91,6 +139,12 @@ public sealed class Context<T> : App where T : class
     /// <summary>Wraps a callback so it updates this entity when invoked (GPUI: cx.listener). Ignored once released.</summary>
     /// <remarks>The listener must be synchronous. For async work, start it with <c>Spawn</c> and apply the result in a separate
     /// synchronous <c>Update</c>; do not retain the state or context across an await.</remarks>
+    /// <typeparam name="E">The event type the listener receives.</typeparam>
+    /// <param name="f">Called with this entity's state, the event, the window and this entity's context, inside an update of this
+    /// entity, each time the returned listener is invoked while the entity is alive.</param>
+    /// <returns>An element event handler (for OnClick, OnAction and the like). It holds the entity weakly. Invoked after the entity was
+    /// released it does nothing; invoked while the entity is being updated it throws <see cref="EntityAlreadyBorrowedException"/>; invoked
+    /// with a window of another application it throws InvalidOperationException.</returns>
     public Action<E, Window, App> Listener<E>(Action<T, E, Window, Context<T>> f)
     {
         var weak = _entity.WeakHandle;
@@ -213,6 +267,11 @@ public sealed class Context<T> : App where T : class
     /// Awaiting the returned task propagates faults to the caller. If the task is abandoned without observing its fault,
     /// <see cref="CallbackDiagnostics"/> reports it during garbage collection, on the finalizer thread.
     /// </summary>
+    /// <param name="f">Started on the next dispatcher turn on the UI thread with a weak handle to this entity; its awaits resume on the
+    /// UI thread. Update the entity through the weak handle (<c>weak.TryUpdate</c>), since it may be released while f awaits.</param>
+    /// <returns>A task that completes with <paramref name="f"/>'s task. It is cancelled when this entity is released (at once, without
+    /// running f, when it already is) and when f throws OperationCanceledException.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public Task Spawn(Func<WeakEntity<T>, App, Task> f)
     {
         Core.CheckThread(nameof(Spawn));
@@ -221,6 +280,11 @@ public sealed class Context<T> : App where T : class
         return Core.SyncContext.Spawn(() => f(weak, app), Scope);
     }
     /// <summary>Spawns async work returning a value; see <see cref="Spawn(Func{WeakEntity{T}, App, Task})"/>.</summary>
+    /// <typeparam name="R">The task's result type.</typeparam>
+    /// <param name="f">Started on the next dispatcher turn on the UI thread with a weak handle to this entity.</param>
+    /// <returns>A task that completes with <paramref name="f"/>'s result. It is cancelled when this entity is released (at once, without
+    /// running f, when it already is).</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public Task<R> Spawn<R>(Func<WeakEntity<T>, App, Task<R>> f)
     {
         Core.CheckThread(nameof(Spawn));
@@ -229,12 +293,16 @@ public sealed class Context<T> : App where T : class
         return Core.SyncContext.Spawn(() => f(weak, app), Scope);
     }
     /// <summary>Cancelled when this entity is released (.NET convenience for passing to awaited APIs).</summary>
+    /// <exception cref="InvalidOperationException">Read off the UI thread.</exception>
     public CancellationToken SpawnToken
     {
         get { Core.CheckThread(nameof(SpawnToken)); return Scope.Token; }
     }
 
     /// <summary>Calls f whenever this entity notifies (GPUI: observe_self).</summary>
+    /// <param name="f">Called on the UI thread after each notify of this entity, inside a new update of it.</param>
+    /// <returns>A subscription: dispose it to stop. It ends when this entity is released.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public Subscription ObserveSelf(Action<T, Context<T>> f)
     {
         var self = _entity;
@@ -242,6 +310,11 @@ public sealed class Context<T> : App where T : class
     }
 
     /// <summary>Calls f for every event E this entity emits (GPUI: subscribe_self).</summary>
+    /// <typeparam name="E">The event type.</typeparam>
+    /// <param name="f">Called on the UI thread for each event of type <typeparamref name="E"/> this entity emits, inside a new update
+    /// of it.</param>
+    /// <returns>A subscription: dispose it to stop. It ends when this entity is released.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public Subscription SubscribeSelf<E>(Action<T, E, Context<T>> f)
     {
         var self = _entity;
@@ -249,6 +322,11 @@ public sealed class Context<T> : App where T : class
     }
 
     /// <summary>Runs f with this entity and the window after the current update (GPUI: defer_in).</summary>
+    /// <param name="window">The window passed to <paramref name="f"/>.</param>
+    /// <param name="f">Called once on the UI thread inside an update of this entity; skipped when the window closed or the entity was
+    /// released in the meantime.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or <paramref name="window"/> belongs to another
+    /// application.</exception>
     public void DeferIn(Window window, Action<T, Window, Context<T>> f)
     {
         window.CheckApp(this);
@@ -257,6 +335,11 @@ public sealed class Context<T> : App where T : class
     }
 
     /// <summary>Runs f before the window's next frame (GPUI: on_next_frame).</summary>
+    /// <param name="window">The window whose next frame runs <paramref name="f"/>; a frame is requested.</param>
+    /// <param name="f">Called once on the UI thread before that frame draws, inside an update of this entity; skipped when the entity
+    /// was released. Dropped when the window is closed.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or <paramref name="window"/> belongs to another
+    /// application.</exception>
     public void OnNextFrame(Window window, Action<T, Window, Context<T>> f)
     {
         window.CheckApp(this);
@@ -265,6 +348,11 @@ public sealed class Context<T> : App where T : class
     }
 
     /// <summary>Calls f with the window when this entity is released, if the window is still open (GPUI: on_release_in).</summary>
+    /// <param name="window">The window passed to <paramref name="f"/>.</param>
+    /// <param name="f">Called once with this entity's last state when it is released, unless the window closed first. Nothing is
+    /// registered when the window is already closed or the entity already released.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or <paramref name="window"/> belongs to another
+    /// application.</exception>
     public void OnReleaseIn(Window window, Action<T, Window, App> f)
     {
         Core.CheckThread(nameof(OnReleaseIn));
@@ -283,17 +371,41 @@ public sealed class Context<T> : App where T : class
     static Action<object, App> ReleaseInCallback(SubEntry entry) => (value, app) => entry.Detach()?.Invoke(value, app);
 
     /// <summary>Calls f when other is released while the window is open (GPUI: observe_release_in).</summary>
+    /// <typeparam name="U">The other entity's state type.</typeparam>
+    /// <param name="other">The entity to watch.</param>
+    /// <param name="window">The window passed to <paramref name="f"/>; the subscription ends when it closes.</param>
+    /// <param name="f">Called once with this entity's state and <paramref name="other"/>'s last state when <paramref name="other"/> is
+    /// released, unless the window closed first.</param>
+    /// <returns>A subscription: dispose it to cancel. It ends when this entity is released or the window closes.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or <paramref name="other"/> or <paramref name="window"/>
+    /// belongs to another application.</exception>
     public Subscription ObserveReleaseIn<U>(Entity<U> other, Window window, Action<T, U, Window, App> f) where U : class
     {
         window.CheckApp(this);
         return ObserveRelease(other, (t, u, app) => { if (!window.IsClosed) f(t, u, window, app); }, window);
     }
 
-    /// <summary>Calls f after the window's size or scale factor changed (GPUI: observe_window_bounds).</summary>
+    /// <summary>Calls f after the window moved on screen or its size or scale factor changed (GPUI: observe_window_bounds).</summary>
+    /// <param name="window">The window to observe.</param>
+    /// <param name="f">Called on the UI thread after each bounds change, inside an update of this entity; skipped once the entity was
+    /// released.</param>
+    /// <returns>A subscription: dispose it to stop. It ends when this entity is released or the window closes.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or <paramref name="window"/> belongs to another
+    /// application.</exception>
     public Subscription ObserveWindowBounds(Window window, Action<T, Window, Context<T>> f) => window.AddBoundsObserver(Wrap(window, f), OwnerSlot!);
     /// <summary>Calls f after the window became active or inactive (GPUI: observe_window_activation).</summary>
+    /// <param name="window">The window to observe; read <see cref="Window.IsActive"/> inside <paramref name="f"/>.</param>
+    /// <param name="f">Called on the UI thread after each activation change, inside an update of this entity.</param>
+    /// <returns>A subscription: dispose it to stop. It ends when this entity is released or the window closes.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or <paramref name="window"/> belongs to another
+    /// application.</exception>
     public Subscription ObserveWindowActivation(Window window, Action<T, Window, Context<T>> f) => window.AddActivationObserver(Wrap(window, f), OwnerSlot!);
     /// <summary>Calls f after the window's light/dark appearance changed (GPUI: observe_window_appearance).</summary>
+    /// <param name="window">The window to observe.</param>
+    /// <param name="f">Called on the UI thread after each appearance change of the window, inside an update of this entity.</param>
+    /// <returns>A subscription: dispose it to stop. It ends when this entity is released or the window closes.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or <paramref name="window"/> belongs to another
+    /// application.</exception>
     public Subscription ObserveWindowAppearance(Window window, Action<T, Window, Context<T>> f) => window.AddAppearanceObserver(Wrap(window, f), OwnerSlot!);
 
     Action<Window, App> Wrap(Window window, Action<T, Window, Context<T>> f)
@@ -304,6 +416,10 @@ public sealed class Context<T> : App where T : class
     }
 
     /// <summary>Calls f when the app quits. Entity release or subscription disposal cancels the callback.</summary>
+    /// <param name="f">Called once on the UI thread with this entity's state when the app quits, before entities are released.</param>
+    /// <returns>A subscription: dispose it to cancel. It ends when this entity is released, and is inactive when the app is already
+    /// quitting.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public Subscription OnAppQuit(Action<T, App> f)
     {
         Core.CheckThread(nameof(OnAppQuit));
@@ -342,10 +458,14 @@ public sealed class Subscription : IDisposable
     internal Subscription(ThreadAffinity affinity, SubEntry? entry) { _affinity = affinity; _entry = entry; }
     internal Subscription(ThreadAffinity affinity, Action onDispose) { _affinity = affinity; _onDispose = onDispose; }
     /// <summary>Creates a subscription that runs <paramref name="onDispose"/> when disposed. You must dispose it on the thread that created it.</summary>
+    /// <param name="onDispose">Run once, by the first <see cref="Dispose"/>; later calls do nothing.</param>
     public Subscription(Action onDispose) : this(new ThreadAffinity(null), onDispose) { _standalone = true; }
     /// <summary>True until disposed or until the subscriber or target is released.</summary>
     public bool IsActive => _entry?.Active ?? (Volatile.Read(ref _onDispose) is not null);
     /// <summary>Stops the subscription. Dispose app registrations on the UI thread and standalone subscriptions on their creating thread.</summary>
+    /// <remarks>Disposing twice, or disposing a subscription that already ended, does nothing.</remarks>
+    /// <exception cref="InvalidOperationException">A subscription from the app or a context was disposed off the UI thread, or a
+    /// standalone subscription off the thread that created it.</exception>
     public void Dispose()
     {
         _affinity.CheckSubscription(_standalone);
