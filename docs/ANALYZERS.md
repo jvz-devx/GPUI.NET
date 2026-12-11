@@ -89,7 +89,9 @@ async shape. GPX0001 covers the shapes that get past those guards:
 - callback parameters that have no guard, such as `new Subscription(async () => ...)`;
 - a lambda that is not async but returns a task from its expression body, as in `OnClick((e, w, app) => SaveAsync())`. The
   lambda binds to the `Action` overload, so the task is dropped and its fault is lost. A `ValueTask` there binds to the guard
-  overload and gets CS0619 instead. Calls into Gpx itself, such as `app.Spawn(...)` or `window.Prompt(...)`, are not reported,
+  overload and gets CS0619 instead. `SaveAsync().ConfigureAwait(false)` drops the same task (the configured awaitable is not
+  task-like, so even a `ValueTask` then binds to `Action`) and is reported too. Calls into Gpx itself, such as `app.Spawn(...)` or
+  `window.Prompt(...)`, are not reported,
   because Gpx tracks those tasks. An explicit discard (`_ = SaveAsync()`) is not reported either. A method group that returns a
   task cannot bind to a `void` callback at all; the compiler reports CS0407.
 

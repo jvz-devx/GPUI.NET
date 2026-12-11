@@ -499,3 +499,5 @@ GPX3001/not reported: a local written again or only invoked, an Elapsed handler 
 GPX7001/UseState in LINQ, List.ForEach and Array.ForEach callbacks is reported; a key built from the item is not
 GPX7004/runs: two same-type UseState calls on one line return one entity, also when a chain puts .UseState on that line
 GPX7004/not reported: other types or lines, a call in a list builder, UseKeyedState and an explicit line
+GPX0001/discarded task/a task dropped through ConfigureAwait is reported; the fix awaits it in app.Spawn
+GPX0001/discarded task/ConfigureAwait on a ValueTask is reported too; on Gpx's own Spawn task it is not

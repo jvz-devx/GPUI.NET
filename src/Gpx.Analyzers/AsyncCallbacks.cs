@@ -74,15 +74,24 @@ internal static class AsyncCallbacks
     }
 
     /// <summary>The call in a non-async lambda's expression body (<c>() =&gt; SaveAsync()</c> or <c>() =&gt; x?.SaveAsync()</c>) when
-    /// it returns a task-like value and is not a call into Gpx itself; else null.</summary>
+    /// it returns a task-like value and is not a call into Gpx itself; else null. <c>SaveAsync().ConfigureAwait(false)</c> counts
+    /// too: the configured awaitable is not task-like, but it wraps the same task, which is dropped the same way.</summary>
     static IOperation? DiscardedTask(IDelegateCreationOperation creation, GpxSymbols gpx)
     {
         if (creation.Target is not IAnonymousFunctionOperation { Symbol.IsAsync: false } function ||
             function.Syntax is not LambdaExpressionSyntax { ExpressionBody: not null } ||
             function.Body.Operations.FirstOrDefault() is not IExpressionStatementOperation { Operation: var body } ||
-            body.Type is not { } type || !gpx.IsTaskLike(type))
+            body.Type is not { } type)
             return null;
         var call = body is IConditionalAccessOperation access ? access.WhenNotNull : body;
+        if (!gpx.IsTaskLike(type))
+        {
+            if (call is not IInvocationOperation { TargetMethod.Name: "ConfigureAwait", Instance: { } configured } || configured.Type is not { } inner ||
+                !gpx.IsTaskLike(inner))
+                return null;
+            call = configured;
+            while (call is IConversionOperation conversion) call = conversion.Operand;
+        }
         return call is IInvocationOperation invocation && !gpx.IsGpx(invocation.TargetMethod) ? body : null;
     }
 

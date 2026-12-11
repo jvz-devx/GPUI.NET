@@ -73,6 +73,40 @@ public static class Gpx0001DiscardTests
             }
             """));
 
+        // R13 review 5, minor 13: ConfiguredTaskAwaitable is not task-like, so `=> SaveAsync().ConfigureAwait(false)` dropped the task
+        // unseen.
+        t.Test("a task dropped through ConfigureAwait is reported; the fix awaits it in app.Spawn", () => Verify.CodeFix("""
+            using Gpx;
+
+            static class Probe
+            {
+                static Task SaveAsync() => Task.CompletedTask;
+
+                public static Div Check() => Ui.Div().OnClick((_, _, _) => {|GPX0001:SaveAsync().ConfigureAwait(false)|});
+            }
+            """, """
+            using Gpx;
+
+            static class Probe
+            {
+                static Task SaveAsync() => Task.CompletedTask;
+
+                public static Div Check() => Ui.Div().OnClick((_, _, app) => { var pending = SaveAsync().ConfigureAwait(false); app.Spawn(async _ => await pending); });
+            }
+            """));
+
+        t.Test("ConfigureAwait on a ValueTask is reported too; on Gpx's own Spawn task it is not", () => Verify.Diagnostics("""
+            using Gpx;
+
+            static class Probe
+            {
+                static ValueTask<int> CountAsync() => new(1);
+
+                public static Div Counted() => Ui.Div().OnClick((_, _, _) => {|GPX0001:CountAsync().ConfigureAwait(false)|});
+                public static Div Spawned() => Ui.Div().OnClick((_, _, a) => a.Spawn(async _ => await Task.Yield()).ConfigureAwait(false));
+            }
+            """));
+
         t.Test("the R12 hazard repro: the OnClick lambda is reported, the delegate stored in a local is a blind spot", () => Verify.Diagnostics("""
             using Gpx;
 
