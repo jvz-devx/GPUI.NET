@@ -277,7 +277,7 @@ public static class Gpx5003Tests
         });
 
         // R14 review, analyzer probe "window used after Close via alias": a copy in a local names the same window.
-        t.Test("regress/a copy of the window or handle in a local is the same window; a reassigned copy or a field is not followed", () => Verify.Diagnostics(Prelude + """
+        t.Test("regress/a copy of the window or handle in a local is the same window; a reassigned copy, a field or the next loop iteration is not followed", () => Verify.Diagnostics(Prelude + """
             sealed class Probe
             {
                 Window? _field;
@@ -289,6 +289,8 @@ public static class Gpx5003Tests
                 public static void Reassigned(Window window, Window other, FocusHandle h) { var w2 = window; w2 = other; window.Close(); w2.Focus(h); }
                 public static void SourceReassigned(Window window, Window other, FocusHandle h) { var w2 = window; window = other; window.Close(); w2.Focus(h); }
                 public void FromField(FocusHandle h) { var w2 = _field!; _field.Close(); w2.Focus(h); }
+                public static void EachLoop(IEnumerable<Window> windows, FocusHandle h) { foreach (var w in windows) { w.Focus(h); var keep = w; keep.Close(); } }
+                public static void WhileLoop(Func<bool> more, Func<Window> next, FocusHandle h) { while (more()) { var w = next(); w.Focus(h); var keep = w; keep.Close(); } }
             }
             """));
 

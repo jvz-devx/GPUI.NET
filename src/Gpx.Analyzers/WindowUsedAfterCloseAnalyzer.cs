@@ -260,7 +260,8 @@ public sealed class WindowUsedAfterCloseAnalyzer : DiagnosticAnalyzer
                     (gpx.IsWindowHandle(check.Property.ContainingType) || gpx.IsWindow(check.Property.ContainingType)) &&
                     WindowTarget(check.Instance, gpx) is { } checkedWindow && Same(checkedWindow, check, target, gpx))
                     return Outcome.Reassigned;
-                if (IsWrite(operation, target.Symbol)) return Outcome.Reassigned;
+                // A write to the variable or to a copy of it, such as a loop's next iteration declaring the copy again, ends the path.
+                if (same.Any(symbol => IsWrite(operation, symbol))) return Outcome.Reassigned;
                 // A shared variable: a call (user code, or Gpx code that runs callbacks) can reassign it.
                 if (!isPrivate && operation is IInvocationOperation or IObjectCreationOperation) return Outcome.Reassigned;
             }

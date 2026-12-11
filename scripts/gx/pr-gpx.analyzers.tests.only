@@ -132,7 +132,7 @@ GPX5003/Focus, ReplaceRoot, handle Update and Read after Close are reported, in 
 GPX5003/a use on every path after the Close is an error, on some paths a warning
 GPX5003/returns, reassignments, IsOpen and IsClosed checks, other windows and calls before Close are not reported
 GPX5003/adversarial renames: the report survives renamed windows, handles and lambdas
-GPX5003/regress/a copy of the window or handle in a local is the same window; a reassigned copy or a field is not followed
+GPX5003/regress/a copy of the window or handle in a local is the same window; a reassigned copy, a field or the next loop iteration is not followed
 GPX5003/no fix is offered
 GPX5001/adversarial renames: the report survives renamed contexts, types and callbacks
 GPX3001/entity, window and App members in every off-thread starter are reported at the member name
