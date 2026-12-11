@@ -243,6 +243,9 @@ internal static unsafe partial class N
     [LibraryImport(Lib)] public static partial int gpx_app_pump(double seconds);
     [LibraryImport(Lib)] public static partial int gpx_is_main_thread();
     [LibraryImport(Lib)] public static partial void gpx_dispatch_main(nint ctx);
+    [LibraryImport(Lib)] public static partial nint gpx_timer_create(delegate* unmanaged<nint, void> fire, delegate* unmanaged<nint, void> cancelled, nint ctx);
+    [LibraryImport(Lib)] public static partial void gpx_timer_set(nint timer, long delayNs, long periodNs);
+    [LibraryImport(Lib)] public static partial void gpx_timer_destroy(nint timer);
 
     [LibraryImport(Lib)] public static partial void gpx_menu_begin();
     [LibraryImport(Lib)] public static partial void gpx_menu_add_menu(char* title, int len);

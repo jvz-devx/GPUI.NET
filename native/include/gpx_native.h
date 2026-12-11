@@ -120,6 +120,11 @@ void gpx_app_hide(void);
 int32_t gpx_app_pump(double seconds);
 int32_t gpx_is_main_thread(void);
 void gpx_dispatch_main(void* ctx);
+// Strict one-shot or repeating GCD timer (DISPATCH_TIMER_STRICT, no leeway) on a user-initiated global queue: the dispatcher's alarm.
+// fire(ctx) runs on that queue; cancelled(ctx) runs once after gpx_timer_destroy, when no fire can follow. delay/period < 0 = never.
+void* gpx_timer_create(void (*fire)(void* ctx), void (*cancelled)(void* ctx), void* ctx);
+void gpx_timer_set(void* timer, int64_t delay_ns, int64_t period_ns);
+void gpx_timer_destroy(void* timer);
 
 // menus: begin, then (menu, items...)*, end. key = key equivalent character(s) (lowercase), keymods = GPX_MOD_*.
 enum {

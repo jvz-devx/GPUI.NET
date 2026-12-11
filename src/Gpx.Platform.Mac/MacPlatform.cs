@@ -380,7 +380,7 @@ internal sealed class MacDispatcher : IPlatformDispatcher
 
     internal MacDispatcher(TimeProvider? clock = null, Action<Action>? post = null, Func<bool>? isMainThread = null)
     {
-        _timers = new DispatcherTimers(clock ?? TimeProvider.System, post ?? PostNative);
+        _timers = new DispatcherTimers(clock ?? MacStrictTimeProvider.Instance, post ?? PostNative);   // strict alarm: see MacStrictTimeProvider
         _isMainThread = isMainThread ?? IsNativeMainThread;
     }
 

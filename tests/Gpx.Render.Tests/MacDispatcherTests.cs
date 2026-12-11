@@ -14,6 +14,7 @@ namespace Gpx.Render.Tests;
 static class MacDispatcherTests
 {
     static MacPlatform P => WindowTests.P;
+    const string DarwinBgChildEnv = "GPX_RENDER_DARWIN_BG_CHILD";
     sealed class Holder { }
 
     static void PumpUntil(Func<bool> done, double seconds, string what)
@@ -29,6 +30,46 @@ static class MacDispatcherTests
     public static void Register(TestRegistry t) => t.Group("dispatcher", t =>
     {
         if (Environment.GetEnvironmentVariable("GPX_SKIP_WINDOW") == "1") { t.Skip("all", "GPX_SKIP_WINDOW=1"); return; }
+        if (Environment.GetEnvironmentVariable(DarwinBgChildEnv) == "1")
+        {
+            // Runs only in the child process below, which first makes itself a darwin background process.
+            t.Test("darwin-bg child: DispatchAfter(20 ms) runs on time", () =>
+            {
+                Assert.Equal(0, H.EnterDarwinBackground(), "setpriority(PRIO_DARWIN_PROCESS, PRIO_DARWIN_BG)");
+                _ = P;
+                var late = new List<double>();
+                for (int i = 0; i < 15; i++)
+                {
+                    long t0 = Stopwatch.GetTimestamp(), t1 = 0;
+                    P.Dispatcher.DispatchAfter(TimeSpan.FromMilliseconds(20), () => t1 = Stopwatch.GetTimestamp());
+                    PumpUntil(() => t1 != 0, 5, "DispatchAfter(20 ms)");
+                    late.Add(Stopwatch.GetElapsedTime(t0, t1).TotalMilliseconds - 20);
+                }
+                late.Sort();
+                string s = FormattableString.Invariant($"late by p50={late[late.Count / 2]:F2} max={late[^1]:F2} ms (n={late.Count})");
+                Console.WriteLine("[darwin-bg] DispatchAfter(20 ms) " + s);
+                Assert.True(late[late.Count / 2] <= 5 && late[^1] <= 40, "on time in a darwin background process: " + s);
+            });
+            return;
+        }
+
+        // GitHub's macOS runners start jobs as darwin background processes (PRIO_DARWIN_BG). The kernel then coalesces ordinary timers:
+        // DispatchAfter(20 ms) on System.Threading.Timer ran 77-100 ms late, and throttled windows drew a third of their frames
+        // (R12-MACCI). The dispatcher arms a strict GCD timer instead (MacStrictTimeProvider).
+        t.Test("timers stay on time when the process runs as a darwin background process (taskpolicy -b, GitHub macOS runners)", () =>
+        {
+            var exe = Environment.ProcessPath ?? throw new AssertionException("no process path");
+            var psi = new ProcessStartInfo(exe) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+            psi.ArgumentList.Add("--filter"); psi.ArgumentList.Add("dispatcher/darwin-bg child");
+            psi.Environment[DarwinBgChildEnv] = "1";
+            psi.Environment["GPX_NO_ACTIVATE"] = "1"; psi.Environment["GPX_BACKGROUND"] = "1";
+            using var p = Process.Start(psi) ?? throw new AssertionException("child did not start");
+            var so = p.StandardOutput.ReadToEndAsync(); var se = p.StandardError.ReadToEndAsync();
+            if (!p.WaitForExit(60_000)) { p.Kill(); throw new AssertionException("child timed out"); }
+            var output = (so.Result + se.Result).Trim();
+            Console.WriteLine(string.Join('\n', output.Split('\n').Where(l => l.StartsWith("[darwin-bg]"))));
+            Assert.True(p.ExitCode == 0 && output.Contains("1 passed, 0 failed"), $"child exit {p.ExitCode}: {output}");
+        });
 
         t.Test("X2: background work runs concurrently on real OS threads, never the main thread (no seeded scheduler)", () =>
         {

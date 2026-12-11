@@ -19,6 +19,13 @@ static partial class H
     [LibraryImport("/usr/lib/libSystem.dylib", StringMarshalling = StringMarshalling.Utf8)]
     private static unsafe partial int sysctlbyname(string name, int* oldp, nint* oldlenp, nint newp, nint newlen);
 
+    /// <summary>Makes this process a darwin background process (setpriority PRIO_DARWIN_PROCESS, PRIO_DARWIN_BG), as `taskpolicy -b`
+    /// does and as GitHub's macOS runners start jobs: the kernel then coalesces ordinary timers by up to ~100 ms. Child processes only.</summary>
+    public static int EnterDarwinBackground() => setpriority(4 /* PRIO_DARWIN_PROCESS */, 0, 0x1000 /* PRIO_DARWIN_BG */);
+
+    [LibraryImport("/usr/lib/libSystem.dylib")]
+    private static partial int setpriority(int which, uint who, int prio);
+
     static OffscreenRenderer? s_renderer;
     static MacTextSystem? s_text;
     public static OffscreenRenderer Renderer => s_renderer ??= new OffscreenRenderer();

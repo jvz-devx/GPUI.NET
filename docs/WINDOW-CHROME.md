@@ -133,6 +133,12 @@ Bounds (I = the limit, P = display-link period measured in the same run, W = mea
 - median gap within [I − 1.5, I + P + 1.5] ms and shortest gap at least 3/4·I − 2 ms (a frame up to I/4 late keeps the cadence);
 - unlimited runs: at least 45 frames/s and at least 90 % of the display-link ticks.
 
+The retry timer is the Mac dispatcher's alarm, a strict GCD timer (`MacStrictTimeProvider`, `gpx_timer_*`: DISPATCH_TIMER_STRICT, no
+leeway). A process running as a darwin background process (`taskpolicy -b`; GitHub's macOS runners start jobs that way) gets ordinary
+timers coalesced: on the MacBook a 20 ms System.Threading.Timer fired 95–100 ms late there, and these tests drew 8–9 and 5–6 frames per
+second instead of 30 and 10. The strict timer fires within 0.2 ms. `dispatcher/timers stay on time when the process runs as a darwin
+background process` pins it in a child process that calls setpriority(PRIO_DARWIN_PROCESS, PRIO_DARWIN_BG).
+
 On a 120 Hz panel the default limit gives 29–30 frames per second, the 100 ms limit 10, and unlimited runs 120–122; each forced resize
 draws inside the call (1.4–9.2 ms including the synchronous Metal present). Not measured on macOS: Low Power Mode and thermal limits (a
 test cannot force them; Core frame-throttle/* cover them) and the high-rate-input exception (needs ≥ 60 real input events per second

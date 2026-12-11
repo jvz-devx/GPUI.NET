@@ -147,6 +147,28 @@ int32_t gpx_is_main_thread(void) { return pthread_main_np() ? 1 : 0; }
 static void dispatch_tramp(void* ctx) { if (g_gpx_cb.dispatch) g_gpx_cb.dispatch(ctx); }
 void gpx_dispatch_main(void* ctx) { dispatch_async_f(dispatch_get_main_queue(), ctx, dispatch_tramp); }
 
+// The dispatcher's alarm. A process running as a darwin background process (PRIO_DARWIN_BG: `taskpolicy -b`, GitHub's macOS runners)
+// has its default timers coalesced: System.Threading.Timer, dispatch_after and run-loop waits of 20 ms fired 77-100 ms late, so
+// throttled frames and DispatchAfter work ran at a third of the asked rate. DISPATCH_TIMER_STRICT timers stay on time there (0.03 ms).
+void* gpx_timer_create(void (*fire)(void*), void (*cancelled)(void*), void* ctx) {
+    dispatch_source_t s = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, DISPATCH_TIMER_STRICT,
+                                                 dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0));
+    if (!s) return NULL;
+    dispatch_set_context(s, ctx);
+    dispatch_source_set_event_handler_f(s, fire);
+    dispatch_source_set_cancel_handler_f(s, cancelled);
+    dispatch_source_set_timer(s, DISPATCH_TIME_FOREVER, DISPATCH_TIME_FOREVER, 0);
+    dispatch_activate(s);
+    return (__bridge_retained void*)s;
+}
+void gpx_timer_set(void* timer, int64_t delay_ns, int64_t period_ns) {
+    dispatch_source_t s = (__bridge dispatch_source_t)timer;
+    dispatch_time_t start = delay_ns < 0 ? DISPATCH_TIME_FOREVER : dispatch_time(DISPATCH_TIME_NOW, delay_ns);
+    dispatch_source_set_timer(s, start, period_ns <= 0 ? DISPATCH_TIME_FOREVER : (uint64_t)period_ns, 0);
+}
+// Releases the caller's reference; GCD keeps the source alive until the cancel handler has run.
+void gpx_timer_destroy(void* timer) { dispatch_source_cancel((__bridge_transfer dispatch_source_t)timer); }
+
 // ------------------------------------------------------------------------------------------------ menus
 static NSMenu* g_building;
 static NSMenu* g_current;
