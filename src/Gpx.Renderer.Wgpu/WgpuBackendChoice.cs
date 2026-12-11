@@ -46,6 +46,18 @@ internal static class WgpuBackendChoice
         return new(true, $"render-only GPU {string.Join(", ", hardware)} (outputs on {string.Join(", ", owners)})");
     }
 
+    /// <summary>The backends a new Windows context tries, in order. The rule only puts Vulkan in front of the default chain (D3D12,
+    /// then the platform's software renderer when the window cannot be created); it never shortens it. <paramref name="demotion"/>
+    /// is why Vulkan already failed at a surface in this process (WgpuContext.VulkanDemotion): then the default chain runs as is.</summary>
+    internal static ulong[] Plan(BackendChoice choice, string? demotion) =>
+        choice.TryVulkan && demotion is null
+            ? [Native.Usage.InstanceBackendVulkan, Native.Usage.InstanceBackendDX12]
+            : [Native.Usage.InstanceBackendDX12];
+
+    /// <summary>The backend_reason GPX_DIAG reports for <see cref="Plan"/>, before the attempts add their outcome.</summary>
+    internal static string PlanReason(BackendChoice choice, string? demotion) =>
+        choice.TryVulkan && demotion is not null ? $"{choice.Reason}; Vulkan failed at a surface earlier ({demotion}), D3D12" : choice.Reason;
+
     /// <summary>Whether the Vulkan adapter wgpu picked is one of the render-only hardware adapters the rule fired for.</summary>
     internal static bool SameHardware(IReadOnlyList<DxgiAdapter> adapters, uint vendorId, uint deviceId) =>
         adapters.Any(a => a.Hardware && a.VendorId == vendorId && a.DeviceId == deviceId);

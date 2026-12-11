@@ -33,3 +33,5 @@ mac-input/modifiers: ModifiersChanged is raised only when the modifiers differ f
 batching/Mac, wgpu and Scene.Batches give exactly the batches the former Mac merge built, on scenes of every kind with frame photos
 backend-choice/render-only GPU behind the basic display adapter (the R14 VM) tries Vulkan; hybrids, desktops and session 0 keep D3D12
 backend-choice/Vulkan only when every hardware adapter is render-only and only basic adapters own outputs; order never matters
+backend-choice/the rule only puts Vulkan in front of the default chain; after a Vulkan surface failure the default chain runs as is
+backend-choice/the R14 VM after a Vulkan surface failure: D3D12 is next, and backend_reason says why

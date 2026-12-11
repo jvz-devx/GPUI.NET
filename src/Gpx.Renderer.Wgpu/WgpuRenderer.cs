@@ -97,13 +97,14 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
         catch (InvalidOperationException) { return null; }
     }
 
-    WgpuRenderer(PlatformSurface surface, IntSize size, float scale, bool offscreen, ISurfaceBackend? backend = null)
+    WgpuRenderer(PlatformSurface surface, IntSize size, float scale, bool offscreen, Func<ISurfaceBackend>? backend = null,
+        Func<WgpuContext>? acquire = null)
     {
         _offscreen = offscreen;
         _platformSurface = surface;
         _windowThread = surface.Kind == SurfaceKind.None ? null : Thread.CurrentThread;
         _scale = scale <= 0 ? 1 : scale;
-        _ctx = WgpuContext.Acquire();
+        _ctx = acquire?.Invoke() ?? WgpuContext.Acquire();
         try
         {
             _atlas = new WgpuAtlas(this, _ctx);
@@ -113,8 +114,20 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
             if (offscreen) Resize(size, _scale);
             else
             {
-                _backend = backend ?? new NativeSurfaceBackend(CreateSurface(surface));
-                ChooseSurfaceConfig();
+                try
+                {
+                    _backend = backend?.Invoke() ?? new NativeSurfaceBackend(CreateSurface(surface));
+                    var caps = ChooseSurfaceConfig();
+                    // Under the render-only rule the first configure is validated now, while D3D12 can still take the window
+                    // (CreateWithVulkanRetry); on any other backend it stays lazy, as before, and a problem blocks presenting.
+                    if (_ctx.RenderOnlyVulkan && ConfigProblem(caps) is { } problem)
+                        throw new InvalidOperationException("surface cannot be configured: " + problem);
+                }
+                catch (Exception e) when (_ctx.RenderOnlyVulkan)
+                {
+                    WgpuContext.DemoteVulkan(_ctx, e.Message);
+                    throw new VulkanSurfaceException(e);
+                }
                 Resize(size, _scale);
             }
             InitTiming();
@@ -132,12 +145,34 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
     internal static WgpuRenderer CreateForSurface(PlatformSurface surface, IntSize devicePixels, float scaleFactor)
     {
         if (surface.Kind == SurfaceKind.None || surface.Handle0 == 0) throw new ArgumentException("no native surface handle", nameof(surface));
-        return new(surface, devicePixels, scaleFactor, false);
+        return CreateWithVulkanRetry(() => new(surface, devicePixels, scaleFactor, false));
     }
 
     /// <summary>Tests: a surface renderer over a fake backend, so configure never reaches wgpu-native's aborting configure.</summary>
     internal static WgpuRenderer CreateWithBackend(ISurfaceBackend backend, IntSize devicePixels, float scaleFactor)
-        => new(PlatformSurface.None, devicePixels, scaleFactor, false, backend);
+        => new(PlatformSurface.None, devicePixels, scaleFactor, false, () => backend);
+
+    /// <summary>Tests: <see cref="CreateForSurface"/>'s path with fake surfaces (one per attempt) and an injected context source.</summary>
+    internal static WgpuRenderer CreateWithBackends(Func<ISurfaceBackend> backend, Func<WgpuContext> acquire, IntSize devicePixels, float scaleFactor)
+        => CreateWithVulkanRetry(() => new(PlatformSurface.None, devicePixels, scaleFactor, false, backend, acquire));
+
+    /// <summary>The surface of a window failed on the render-only rule's Vulkan context (creation, capabilities or the first
+    /// configure's validation). The rule is off for the process by the time this is thrown.</summary>
+    internal sealed class VulkanSurfaceException(Exception inner)
+        : InvalidOperationException("Vulkan on the render-only GPU failed at the surface: " + inner.Message, inner);
+
+    /// <summary>The rule may only put a Vulkan attempt in front of the default chain: when its surface fails, the window is created
+    /// once more on a fresh context, which runs the default chain (D3D12), so it lands there and not on the software renderer.
+    /// Any other failure propagates as before (the platform's software fallback).</summary>
+    static WgpuRenderer CreateWithVulkanRetry(Func<WgpuRenderer> create)
+    {
+        try { return create(); }
+        catch (VulkanSurfaceException e)
+        {
+            Console.Error.WriteLine($"[gpx] wgpu: {e.Message}; creating the window's renderer again on D3D12");
+            return create();
+        }
+    }
 
     internal WgpuRenderer(WgpuContext context, ISurfaceBackend? backend, WgpuAtlas.CreateTexture? createAtlasTexture = null,
         WgpuAtlas.TextureOperations? atlasTextureOperations = null)
@@ -223,12 +258,13 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
         return modes.IsEmpty ? WGPUCompositeAlphaMode.Auto : modes[0];
     }
 
-    void ChooseSurfaceConfig()
+    SurfaceCaps ChooseSurfaceConfig()
     {
         var caps = _backend!.GetCapabilities(_ctx.Adapter);
         if (caps is null || caps.Formats.Length == 0)
             throw new InvalidOperationException("surface is not compatible with the wgpu adapter");
         ChooseFrom(caps);
+        return caps;
     }
 
     void ChooseFrom(SurfaceCaps caps)
@@ -330,7 +366,7 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
         if (!acquired)
         {
             if (IsDisposed) return;
-            RequestFallbackIfBlocked(immediately: false);
+            RequestFallbackIfBlocked(immediately: _vulkanSurfaceFailed);
             if (IsDisposed) return;
             // No surface texture (wgpu reports Occluded until the window server says the window is visible, ~100 ms after it
             // opens, or while it is covered). Keep the frame and present it later from a main-run-loop timer, so a window whose app

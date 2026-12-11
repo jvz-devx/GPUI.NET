@@ -153,12 +153,21 @@ and asserts no call would have aborted; `window/gate…` and `window/occlusion�
   an idle animation at 15 fps, 3-4% with Vulkan on the same GPU). Hybrid laptops are untouched: the integrated GPU owns the screen,
   so D3D12 stays, and HighPerformance still picks the discrete GPU. Outputs DXGI cannot list (session 0) keep D3D12.
   `GPX_WGPU_BACKEND=dx12` turns the rule off. `GPX_DIAG` reports `backend_reason` and `backend_probe_ms`.
+  The rule only adds a Vulkan attempt in front of the default chain (D3D12, then the platform's software renderer); it never
+  shortens it. A window whose surface fails on the rule's Vulkan context (surface creation, capabilities, or the validation of the
+  first configure, which runs at creation under the rule) turns the rule off for the process, detaches that context so no new window
+  gets it, and creates the renderer once more on a fresh context, which runs D3D12. Later contexts report the failure in
+  `backend_reason` ("Vulkan failed at a surface earlier (…), D3D12"). If the capabilities fail between creation and the first frame,
+  the rule is turned off and the fallback is requested at once, so the window passes through software-gdi and its switch back lands
+  on D3D12. After Vulkan configured a surface once, blocks are handled as on any backend. A configure that passes this validation
+  and then fails inside the Vulkan driver still aborts the process (section 5a), as it would on D3D12.
 - Power preference: HighPerformance. `GPX_WGPU_FALLBACK=1` forces the fallback adapter (WARP / lavapipe / llvmpipe).
 - Pipelines: each primitive kind's render pipeline is created when a frame first draws that kind. After a window's first present
   one below-normal background thread creates the rest (`GPX_WGPU_PREWARM=0` turns it off); a frame that needs a pipeline the
   thread is creating waits for that one and never creates a second. Partial redraw's unblended quad and blit pipelines are
   created on use as well and prewarmed with the rest (the quad first, for a small second frame), under their own gate. Device loss
-  stops the thread and teardown joins it.
+  stops the thread and teardown joins it; the join waits for at most the one pipeline being compiled, since wgpu cannot cancel a
+  compile.
 - Device limits: `max_non_sampler_bindings` is requested at 65,536 instead of wgpu's 1,000,000. D3D12 sizes its shader-visible
   descriptor heap from it; the other backends ignore it. `GPX_WGPU_NON_SAMPLER_BINDINGS=<n>|default` overrides it.
 - `RendererInfo`: renderer "wgpu", backend (Metal/Vulkan/Dx12/Dx11/Gl), adapter name, device type, and IsSoftware (adapter type CPU, or

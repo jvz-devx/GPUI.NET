@@ -219,8 +219,8 @@ internal sealed unsafe class WgpuContext
             {
                 var (adapters, choice, probeMs) = WgpuBackendChoice.ProbeAndDecide();
                 BackendProbeMs = probeMs;
-                BackendReason = choice.Reason;
-                if (choice.TryVulkan && adapters is not null)
+                BackendReason = WgpuBackendChoice.PlanReason(choice, s_vulkanDemotion);
+                if (WgpuBackendChoice.Plan(choice, s_vulkanDemotion)[0] == Usage.InstanceBackendVulkan && adapters is not null)
                 {
                     string? failure = null;
                     try
@@ -271,6 +271,29 @@ internal sealed unsafe class WgpuContext
     public double? BackendProbeMs { get; private set; }
     /// <summary>True when the Windows render-only rule fired and Vulkan was used instead of D3D12.</summary>
     internal bool RenderOnlyVulkan { get; private set; }
+    /// <summary>Test hook: treat this context as one the render-only rule put on Vulkan (or, with false, as one it did not).</summary>
+    internal void MarkRenderOnlyVulkan(bool on = true) => RenderOnlyVulkan = on;
+
+    static string? s_vulkanDemotion;
+    /// <summary>Why the render-only rule is off for the rest of the process (a window's Vulkan surface failed), or null.</summary>
+    internal static string? VulkanDemotion { get { lock (s_lock) return s_vulkanDemotion; } }
+
+    /// <summary>A surface of <paramref name="context"/> failed under the render-only rule: later contexts skip Vulkan and run the
+    /// default chain (D3D12), and the context stops being shared, so the next window does not get it back. Windows that already
+    /// present on it keep it. No-op for any other context (a forced GPX_WGPU_BACKEND=vulkan is never demoted).</summary>
+    internal static void DemoteVulkan(WgpuContext context, string why)
+    {
+        lock (s_lock)
+        {
+            if (!context.RenderOnlyVulkan) return;
+            s_vulkanDemotion ??= why;
+            if (ReferenceEquals(s_shared, context)) s_shared = null;
+        }
+        Console.Error.WriteLine($"[gpx] wgpu: Vulkan on the render-only GPU failed at a surface ({why}); new windows use D3D12");
+    }
+
+    /// <summary>Test hook: turns the render-only rule back on.</summary>
+    internal static void ResetVulkanDemotion() { lock (s_lock) s_vulkanDemotion = null; }
 
     /// <summary>Creates instance, adapter, device and shared objects for <paramref name="backends"/>. <paramref name="reject"/> may
     /// refuse the adapter (returns why); on any failure the caller releases what was created.</summary>
@@ -709,7 +732,10 @@ internal sealed unsafe class WgpuContext
 
     // Background prewarm: after a window's first present, the kinds that frame did not need are created on one below-normal
     // thread, so a later frame that first shows a shadow or a path does not stall on FXC. It never runs before the first present,
-    // stops on device loss, and Teardown stops and joins it before any wgpu object is released.
+    // stops on device loss, and Teardown stops and joins it before any wgpu object is released. The join waits for at most the
+    // one pipeline being compiled (prewarm checks the stop flag between kinds), and only when the last window closes. wgpu has no
+    // way to cancel a compile, and handing the release to the prewarm thread instead would let the process exit with that thread
+    // killed inside the shader compiler or driver, so the bounded wait stays.
     readonly object _prewarmGate = new();
     readonly Queue<(WGPUTextureFormat Format, bool Partial)> _prewarmQueue = new();
     readonly HashSet<WGPUTextureFormat> _prewarmRequested = new();

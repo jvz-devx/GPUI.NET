@@ -14,7 +14,7 @@ static class H
     public static OffscreenRenderer MR => s_metal ??= new OffscreenRenderer();
     public static MacTextSystem Text => s_text ??= new MacTextSystem();
     /// <summary>Disposes the shared offscreen renderer (lifecycle tests); the next access creates a new one.</summary>
-    public static void ResetWgpu() { s_wgpu?.Dispose(); s_wgpu = null; }
+    public static void ResetWgpu() { s_wgpu?.Dispose(); s_wgpu = null; WgpuContext.ResetVulkanDemotion(); }
     public static string? DumpDir = Environment.GetEnvironmentVariable("GPX_RENDER_DUMP");
     public static readonly Rgba Red = new(1, 0, 0, 1), Blue = new(0, 0, 1, 1), Green = new(0, 1, 0, 1);
 

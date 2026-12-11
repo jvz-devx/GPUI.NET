@@ -1,4 +1,5 @@
 using Gpx.Renderer.Wgpu;
+using Gpx.Renderer.Wgpu.Native;
 using Gpx.Testing;
 
 namespace Gpx.Wgpu.Tests;
@@ -66,5 +67,33 @@ static class BackendChoiceTests
                 foreach (var a in c.Adapters)
                     Assert.Equal(a.Hardware, WgpuBackendChoice.SameHardware([a], a.VendorId, a.DeviceId), a.ToString());
             }));
+
+        t.Test("the rule only puts Vulkan in front of the default chain; after a Vulkan surface failure the default chain runs as is", () =>
+            Prop.ForAll(g => (Adapters: g.List(0, 5, AnyAdapter), Demotion: g.Chance(0.5) ? null : g.Pick("surface is not compatible with the wgpu adapter", "x")), c =>
+            {
+                var choice = WgpuBackendChoice.Decide(c.Adapters);
+                ulong[] defaultChain = WgpuBackendChoice.Plan(choice with { TryVulkan = false }, null);
+                Assert.Equal(1, defaultChain.Length);
+                Assert.Equal(Usage.InstanceBackendDX12, defaultChain[0], "today's chain is D3D12");
+                var plan = WgpuBackendChoice.Plan(choice, c.Demotion);
+                // Never shorter: the default chain is always the plan's tail.
+                Assert.True(plan.AsSpan()[^defaultChain.Length..].SequenceEqual(defaultChain), "the plan does not end with the default chain");
+                bool vulkanFirst = choice.TryVulkan && c.Demotion is null;
+                Assert.Equal(defaultChain.Length + (vulkanFirst ? 1 : 0), plan.Length, "the rule adds at most one attempt");
+                if (vulkanFirst) Assert.Equal(Usage.InstanceBackendVulkan, plan[0]);
+                string reason = WgpuBackendChoice.PlanReason(choice, c.Demotion);
+                Assert.True(reason.StartsWith(choice.Reason, StringComparison.Ordinal), reason);
+                if (choice.TryVulkan && c.Demotion is not null)
+                    Assert.True(reason.Contains(c.Demotion) && reason.EndsWith("D3D12", StringComparison.Ordinal), reason);
+            }));
+
+        t.Test("the R14 VM after a Vulkan surface failure: D3D12 is next, and backend_reason says why", () =>
+        {
+            var vm = WgpuBackendChoice.Decide([BasicRender(1), Intel(0), Warp()]);
+            Assert.SequenceEqual(new[] { Usage.InstanceBackendVulkan, Usage.InstanceBackendDX12 }, WgpuBackendChoice.Plan(vm, null), "the rule's plan on the VM");
+            const string why = "surface capabilities unavailable (wgpuSurfaceGetCapabilities failed or listed no formats)";
+            Assert.SequenceEqual(new[] { Usage.InstanceBackendDX12 }, WgpuBackendChoice.Plan(vm, why), "the plan after the Vulkan surface failed");
+            Assert.Equal($"{vm.Reason}; Vulkan failed at a surface earlier ({why}), D3D12", WgpuBackendChoice.PlanReason(vm, why));
+        });
     });
 }

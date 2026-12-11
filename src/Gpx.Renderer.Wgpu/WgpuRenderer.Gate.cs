@@ -93,7 +93,7 @@ internal sealed unsafe partial class WgpuRenderer
         var caps = _backend.GetCapabilities(_ctx.Adapter);
         if (caps is null || caps.Formats.Length == 0)
         {
-            Block("surface capabilities unavailable (wgpuSurfaceGetCapabilities failed or listed no formats)");
+            BlockSurface("surface capabilities unavailable (wgpuSurfaceGetCapabilities failed or listed no formats)");
             return false;
         }
         if (_alphaSelectionDirty)
@@ -105,7 +105,7 @@ internal sealed unsafe partial class WgpuRenderer
         {
             ChooseFrom(caps);
             CapsReselections++;
-            if (ConfigProblem(caps) is { } problem) { Block("surface cannot be configured: " + problem); return false; }
+            if (ConfigProblem(caps) is { } problem) { BlockSurface("surface cannot be configured: " + problem); return false; }
         }
         uint max = _ctx.Limits.MaxTextureDimension2D;
         if (max > 0 && ((uint)_size.Width > max || (uint)_size.Height > max))
@@ -145,6 +145,20 @@ internal sealed unsafe partial class WgpuRenderer
         if (changed && !s_quietGate)
             Console.Error.WriteLine($"[gpx] wgpu: presenting blocked ({reason}); frames are skipped and the surface is not configured until this clears");
     }
+
+    /// <summary>A block caused by the surface itself. Under the render-only rule, before Vulkan ever configured this surface (its
+    /// capabilities changed between creation and the first frame), the rule is turned off and the fallback is requested at once:
+    /// the window goes to software-gdi and its switch back creates the renderer on D3D12. After a successful Vulkan configure the
+    /// block is handled as on any backend.</summary>
+    void BlockSurface(string reason)
+    {
+        Block(reason);
+        if (!_ctx.RenderOnlyVulkan || ConfigureCount > 0 || _vulkanSurfaceFailed) return;
+        _vulkanSurfaceFailed = true;
+        WgpuContext.DemoteVulkan(_ctx, reason);
+    }
+
+    bool _vulkanSurfaceFailed;
 
     /// <summary>Called when a surface texture was acquired: ends a blocked period.</summary>
     void Unblock()
