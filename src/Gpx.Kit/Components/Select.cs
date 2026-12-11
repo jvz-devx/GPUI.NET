@@ -20,9 +20,18 @@ public sealed class Select : IRenderOnce
     string? _ariaLabel;
 
     /// <summary>Creates the component; same as the <c>Kit</c> factory (public so copied source from <c>./gx add</c> can build it).</summary>
+    /// <param name="id">Keys the retained open state and the overlay; the trigger's id is derived from it
+    /// (<c>id + ":trigger"</c>), so it must be unique within the rendering view.</param>
+    /// <param name="value">The selected option's value, owned by the app, or null (or a value no option has) to show the
+    /// <see cref="Placeholder"/>.</param>
     public Select(ElementId id, string? value) { _id = id; _value = value; }
 
     /// <summary>Adds an option.</summary>
+    /// <param name="value">Passed to <see cref="OnChange(Action{string, Window, App})"/> and compared (ordinal) with the
+    /// selected value; the first option with a matching value is shown as selected.</param>
+    /// <param name="label">The text in the list and on the trigger while selected; also matched by typeahead.</param>
+    /// <param name="disabled">True to skip the option in keyboard navigation and ignore clicks on it.</param>
+    /// <returns>This select, for chaining.</returns>
     public Select Option(string value, string label, bool disabled = false) { _options.Add((value, label, disabled)); return this; }
     /// <summary>Rejects asynchronous callbacks.</summary>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
@@ -30,14 +39,27 @@ public sealed class Select : IRenderOnce
     public Select OnChange(Func<string, Window, App, ValueTask> handler) => throw new NotSupportedException();
 
     /// <summary>Called with the chosen value.</summary>
+    /// <remarks>The selection does not change by itself: store the value and pass it to the next render. The list closes
+    /// before the handler runs, and choosing the option that is already selected calls it too.</remarks>
+    /// <param name="handler">Runs on the UI thread when an option is clicked or chosen with Enter or Space, with the option's
+    /// value, the window and the app. A later call replaces it.</param>
+    /// <returns>This select, for chaining.</returns>
     public Select OnChange(Action<string, Window, App> handler) { _onChange = handler; return this; }
     /// <summary>Text shown when no option is selected.</summary>
+    /// <param name="text">The placeholder (default "Select…"), also exported as the accessible placeholder.</param>
+    /// <returns>This select, for chaining.</returns>
     public Select Placeholder(string text) { _placeholder = text; return this; }
     /// <summary>Trigger width (default 12rem).</summary>
+    /// <param name="width">The trigger's width; the open list is at least as wide as the trigger.</param>
+    /// <returns>This select, for chaining.</returns>
     public Select Width(Length width) { _width = width; return this; }
     /// <summary>Disables the control.</summary>
+    /// <param name="disabled">True to dim the trigger, ignore clicks on it and drop it from the Tab order; false re-enables.</param>
+    /// <returns>This select, for chaining.</returns>
     public Select Disabled(bool disabled = true) { _disabled = disabled; return this; }
     /// <summary>Name read by screen readers ("Plan"); the selected option is announced as the value.</summary>
+    /// <param name="label">The accessible name of the trigger and of the open list.</param>
+    /// <returns>This select, for chaining.</returns>
     public Select AriaLabel(string label) { _ariaLabel = label; return this; }
 
     // One focus-ring refinement per theme, shared by every select trigger instead of built per select per frame. It is

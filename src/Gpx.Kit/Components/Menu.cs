@@ -19,6 +19,8 @@ public enum MenuItemKind
 public sealed class MenuItem
 {
     /// <summary>Creates the component; same as the <c>Kit</c> factory (public so copied source from <c>./gx add</c> can build it).</summary>
+    /// <param name="kind">Command, separator or section label.</param>
+    /// <param name="label">The visible and accessible text, also matched by typeahead (ignored for a separator).</param>
     public MenuItem(MenuItemKind kind, string label) { Kind = kind; Text = label; }
     // Read back by the menu panel, Select and the command palette (copies of those carry this file along: registry "requires").
     internal MenuItemKind Kind { get; }
@@ -33,6 +35,9 @@ public sealed class MenuItem
 
     /// <summary>Shortcut hint shown on the right (display only), written like a key binding: "secondary-s" shows ⌘S on macOS and
     /// Ctrl+S on Windows (see <see cref="KeyDisplay"/>).</summary>
+    /// <param name="keystrokes">Binding syntax ("secondary-s", "cmd-k cmd-s"), formatted with <see cref="KeyDisplay.Format(string)"/>
+    /// and also exported as the item's accessible key shortcut. Text that doesn't parse is shown as written.</param>
+    /// <returns>This item, for chaining.</returns>
     public MenuItem Shortcut(string keystrokes) { ShortcutText = keystrokes; return this; }
     /// <summary>Rejects asynchronous callbacks.</summary>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
@@ -40,17 +45,31 @@ public sealed class MenuItem
     public MenuItem OnSelect(Func<Window, App, ValueTask> handler) => throw new NotSupportedException();
 
     /// <summary>Called when the item is chosen (after the menu closed).</summary>
+    /// <param name="handler">Runs on the UI thread when the item is clicked or chosen with Enter or Space, with the window and
+    /// the app; before the <see cref="Action(IAction)"/> is dispatched, if both are set. A later call replaces it.</param>
+    /// <returns>This item, for chaining.</returns>
     public MenuItem OnSelect(Action<Window, App> handler) { Handler = handler; return this; }
     /// <summary>Disabled items are skipped by keyboard navigation and ignore clicks.</summary>
+    /// <param name="disabled">True to disable (the item renders dimmed); false re-enables.</param>
+    /// <returns>This item, for chaining.</returns>
     public MenuItem Disabled(bool disabled = true) { IsDisabled = disabled; return this; }
     /// <summary>Destructive (danger-colored) item.</summary>
+    /// <param name="destructive">True for the destructive text and highlight colors.</param>
+    /// <returns>This item, for chaining.</returns>
     public MenuItem Destructive(bool destructive = true) { IsDestructive = destructive; return this; }
     /// <summary>Shows a check mark slot (checked or empty).</summary>
+    /// <remarks>When any item of a menu has a check state, every row gets the check column. The state is exported as the
+    /// item's toggled state (selected state in a <see cref="Select"/> list).</remarks>
+    /// <param name="isChecked">True shows the check mark; false leaves the slot empty.</param>
+    /// <returns>This item, for chaining.</returns>
     public MenuItem Checked(bool isChecked) { IsChecked = isChecked; return this; }
     /// <summary>
     /// Dispatches action when chosen (through the window, from the element focused before the menu opened), and shows its first
     /// key binding as the shortcut unless <see cref="Shortcut"/> was set.
     /// </summary>
+    /// <param name="action">The action dispatched after the <see cref="OnSelect(Action{Window, App})"/> handler; it reaches the
+    /// handlers of the element that had focus when the menu opened, or the window when nothing had focus.</param>
+    /// <returns>This item, for chaining.</returns>
     public MenuItem Action(IAction action) { BoundAction = action; return this; }
 
     internal bool Selectable => Kind == MenuItemKind.Item && !IsDisabled;
@@ -88,9 +107,15 @@ public static class KeyDisplay
     /// <summary>Formats binding syntax for the host OS: "cmd-shift-p" → "⇧⌘P" on macOS, "ctrl-shift-p" → "Ctrl+Shift+P" on
     /// Windows, "ctrl-shift-P" on Linux. Multi-stroke "cmd-k cmd-s" → "⌘K ⌘S" (macOS). GPUI's "secondary-" is resolved for that OS:
     /// "secondary-s" → "⌘S" on macOS, "Ctrl+S" on Windows, "ctrl-S" on Linux. Null or blank yields an empty string.</summary>
+    /// <param name="keystrokes">One or more keystrokes in binding syntax, separated by spaces.</param>
+    /// <returns>The display text, the input unchanged when a stroke doesn't parse, or "" for null or blank input.</returns>
     public static string Format(string? keystrokes) => Format(keystrokes, Os);
 
     /// <summary>Formats binding syntax in the conventions of <paramref name="os"/>. Other text is shown as written; null or blank yields an empty string.</summary>
+    /// <param name="keystrokes">One or more keystrokes in binding syntax, separated by spaces.</param>
+    /// <param name="os">Whose conventions to follow; "secondary-" means cmd on <see cref="KeyDisplayOs.MacOS"/> and ctrl elsewhere.</param>
+    /// <returns>The display text (strokes joined by ", " on Windows and by a space elsewhere), the input unchanged when a stroke
+    /// doesn't parse, or "" for null or blank input.</returns>
     public static string Format(string? keystrokes, KeyDisplayOs os)
     {
         if (string.IsNullOrWhiteSpace(keystrokes)) return "";
@@ -166,6 +191,9 @@ public static class KeyDisplay
     };
 
     /// <summary>The first binding of action in binding syntax ("cmd-s", "cmd-k cmd-s"), or null (for AriaKeyShortcuts).</summary>
+    /// <param name="cx">The app whose keymap (<see cref="App.Keymap"/>) is searched.</param>
+    /// <param name="action">The action to look up.</param>
+    /// <returns>The keystrokes of the first binding the keymap lists for the action, joined by spaces; null when it has none.</returns>
     public static string? BindingFor(App cx, IAction action)
     {
         foreach (var b in cx.Keymap.BindingsForAction(action))
@@ -174,9 +202,16 @@ public static class KeyDisplay
     }
 
     /// <summary>The display text (for the host OS) of the first binding of action in the app's keymap, or null.</summary>
+    /// <param name="cx">The app whose keymap is searched.</param>
+    /// <param name="action">The action to look up.</param>
+    /// <returns><see cref="BindingFor"/> formatted with <see cref="Format(string)"/>, or null when the action has no binding.</returns>
     public static string? ForAction(App cx, IAction action) => ForAction(cx, action, Os);
 
     /// <summary>The display text (for os) of the first binding of action in the app's keymap, or null.</summary>
+    /// <param name="cx">The app whose keymap is searched.</param>
+    /// <param name="action">The action to look up.</param>
+    /// <param name="os">Whose display conventions to use.</param>
+    /// <returns><see cref="BindingFor"/> formatted for <paramref name="os"/>, or null when the action has no binding.</returns>
     public static string? ForAction(App cx, IAction action, KeyDisplayOs os) =>
         BindingFor(cx, action) is { } binding ? Format(binding, os) : null;
 }
@@ -300,17 +335,31 @@ public sealed class DropdownMenu : IRenderOnce
     bool _disabled;
 
     /// <summary>Creates the component; same as the <c>Kit</c> factory (public so copied source from <c>./gx add</c> can build it).</summary>
+    /// <param name="id">Keys the menu's retained open state and its overlay; the trigger button's id is derived from it
+    /// (<c>id + ":trigger"</c>), so it must be unique within the rendering view.</param>
+    /// <param name="label">The trigger button's text and the menu's accessible name.</param>
     public DropdownMenu(ElementId id, string label) { _id = id; _label = label; }
 
     /// <summary>Menu entries.</summary>
+    /// <param name="items">Entries appended in order (each call adds to the earlier ones).</param>
+    /// <returns>This menu, for chaining.</returns>
     public DropdownMenu Items(params MenuItem[] items) { _items.AddRange(items); return this; }
     /// <summary>Trigger button variant (default Outline).</summary>
+    /// <param name="variant">The trigger's look.</param>
+    /// <returns>This menu, for chaining.</returns>
     public DropdownMenu Variant(ButtonVariant variant) { _variant = variant; return this; }
     /// <summary>Trigger size.</summary>
+    /// <param name="size">The trigger button's size; default <see cref="KitSize.Medium"/>.</param>
+    /// <returns>This menu, for chaining.</returns>
     public DropdownMenu Size(KitSize size) { _size = size; return this; }
     /// <summary>Menu alignment under the trigger.</summary>
+    /// <param name="align">Edge of the trigger the menu lines up with; default <see cref="OverlayAlign.Start"/>. The menu opens
+    /// below the trigger, or above when it doesn't fit.</param>
+    /// <returns>This menu, for chaining.</returns>
     public DropdownMenu Align(OverlayAlign align) { _align = align; return this; }
     /// <summary>Disables the trigger.</summary>
+    /// <param name="disabled">True to disable; false re-enables.</param>
+    /// <returns>This menu, for chaining.</returns>
     public DropdownMenu Disabled(bool disabled = true) { _disabled = disabled; return this; }
 
     /// <inheritdoc/>
@@ -378,11 +427,17 @@ public sealed class ContextMenu : IRenderOnce
     string? _ariaLabel;
 
     /// <summary>Creates the component; same as the <c>Kit</c> factory (public so copied source from <c>./gx add</c> can build it).</summary>
+    /// <param name="id">The area's element id, which also keys the menu's retained state and its overlay.</param>
+    /// <param name="content">The element a right click opens the menu over.</param>
     public ContextMenu(ElementId id, IIntoElement content) { _id = id; _content = content; }
 
     /// <summary>Menu entries.</summary>
+    /// <param name="items">Entries appended in order (each call adds to the earlier ones).</param>
+    /// <returns>This context menu, for chaining.</returns>
     public ContextMenu Items(params MenuItem[] items) { _items.AddRange(items); return this; }
     /// <summary>Name of the area read by screen readers; its ShowMenu accessibility action opens the menu at the area's center.</summary>
+    /// <param name="label">The accessible name of the area and of the menu.</param>
+    /// <returns>This context menu, for chaining.</returns>
     public ContextMenu AriaLabel(string label) { _ariaLabel = label; return this; }
 
     /// <inheritdoc/>

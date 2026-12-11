@@ -20,9 +20,19 @@ public sealed class Tabs : IRenderOnce
     string? _ariaLabel;
 
     /// <summary>Creates the component; same as the <c>Kit</c> factory (public so copied source from <c>./gx add</c> can build it).</summary>
+    /// <param name="id">Id of the tab list; the tab, list and panel ids are derived from it, so it must be unique within the
+    /// rendering view.</param>
+    /// <param name="selected">The selected tab's value, owned by the app (ordinal comparison with each
+    /// <see cref="Tab"/> value).</param>
     public Tabs(ElementId id, string selected) { _id = id; _selected = selected; }
 
     /// <summary>Adds a tab.</summary>
+    /// <param name="value">Identifies the tab: compared with the selected value, passed to <see cref="OnChange(Action{string, Window, App})"/>
+    /// and <see cref="Content"/>. Values must be unique in one list; a duplicate makes the render throw
+    /// <see cref="InvalidOperationException"/> (both tabs would claim one focus id).</param>
+    /// <param name="label">The visible and accessible text.</param>
+    /// <param name="disabled">True to dim the tab and ignore clicks on it.</param>
+    /// <returns>This tab list, for chaining.</returns>
     public Tabs Tab(string value, string label, bool disabled = false) { _tabs.Add((value, label, disabled)); return this; }
     /// <summary>Rejects asynchronous callbacks.</summary>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
@@ -30,18 +40,35 @@ public sealed class Tabs : IRenderOnce
     public Tabs OnChange(Func<string, Window, App, ValueTask> handler) => throw new NotSupportedException();
 
     /// <summary>Called with the newly selected value (click, Enter/Space, or arrow keys).</summary>
+    /// <remarks>The selection does not change by itself: store the value and pass it as <c>selected</c> next render. A click on
+    /// the already selected tab does not call the handler; arrow, Home and End keys call it for every tab they move focus to
+    /// (automatic activation).</remarks>
+    /// <param name="handler">Runs on the UI thread during event dispatch with the tab's value, the window and the app. A later
+    /// call replaces it.</param>
+    /// <returns>This tab list, for chaining.</returns>
     public Tabs OnChange(Action<string, Window, App> handler) { _onChange = handler; return this; }
     /// <summary>Renders the panel for the selected value under the tab list.</summary>
+    /// <param name="panel">Called once per render with the selected value; its element is placed in the tab panel. Without
+    /// a call, no panel is rendered.</param>
+    /// <returns>This tab list, for chaining.</returns>
     public Tabs Content(Func<string, IIntoElement> panel) { _content = panel; return this; }
     /// <summary>Tab height scale.</summary>
+    /// <param name="size"><see cref="KitSize.Small"/> makes 1.5rem tabs; any other value 1.75rem. Default <see cref="KitSize.Medium"/>.</param>
+    /// <returns>This tab list, for chaining.</returns>
     public Tabs Size(KitSize size) { _size = size; return this; }
     /// <summary>Stretch the tab list to the parent's width (tabs share it equally).</summary>
+    /// <param name="full">True to stretch; false sizes the list to its tabs.</param>
+    /// <returns>This tab list, for chaining.</returns>
     public Tabs FullWidth(bool full = true) { _fullWidth = full; return this; }
 
     /// <summary>Grows to fill a flex-column parent and gives the panel the remaining height (Flex1, MinH 0), so content such as
     /// <c>DataGrid.Fill()</c> can take the full panel.</summary>
+    /// <param name="fill">True to fill; false keeps the content height.</param>
+    /// <returns>This tab list, for chaining.</returns>
     public Tabs Fill(bool fill = true) { _fill = fill; return this; }
     /// <summary>Name of the tab list read by screen readers ("Settings sections").</summary>
+    /// <param name="label">The accessible name of the tab list.</param>
+    /// <returns>This tab list, for chaining.</returns>
     public Tabs AriaLabel(string label) { _ariaLabel = label; return this; }
 
     // Hover and focus-ring refinements depend only on the theme: one set per theme is shared by every tab instead of built
