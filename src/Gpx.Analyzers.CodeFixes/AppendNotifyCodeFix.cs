@@ -67,7 +67,7 @@ public sealed class AppendNotifyCodeFix : CodeFixProvider
         var body = Body(function);
         if (body is ExpressionSyntax expression && !IsStatementExpression(expression)) return null;
         if (body is null || rename && ContextParameter(function, context) is null) return null;
-        return new Fix(function, rename ? FreeName(function) : context, rename);
+        return new Fix(function, rename ? FreeName(function) : Identifiers.Escape(context), rename);
     }
 
     /// <summary>True for the expressions C# accepts as a statement (assignment, ++/--, call, object creation, await).</summary>

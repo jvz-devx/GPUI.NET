@@ -124,7 +124,6 @@ GPX5002/discarded results and locals, fields and properties that are never dispo
 GPX5002/disposed, using, returned, passed on and Context<T> sources are not reported
 GPX5002/adversarial renames: the report survives renamed sources, apps and types
 GPX5002/the fix removes a cast to App so the Context<T> overload binds
-GPX5002/the fix passes the entity's Context<T> parameter instead of an App
 GPX5002/no fix without a Context<T> for the containing type
 GPX5003/evidence: after Close, Focus, ReplaceRoot and handle Update and Read throw
 GPX5003/Focus, ReplaceRoot, handle Update and Read after Close are reported, in methods, lambdas and local functions
@@ -132,8 +131,6 @@ GPX5003/a use on every path after the Close is an error, on some paths a warning
 GPX5003/returns, reassignments, IsOpen and IsClosed checks, other windows and calls before Close are not reported
 GPX5003/adversarial renames: the report survives renamed windows, handles and lambdas
 GPX5003/no fix is offered
-GPX5001/dropped subscriptions and permanent action listeners that use the entity are reported
-GPX5001/kept subscriptions, callbacks that do not touch the entity and app-level code are not reported
 GPX5001/adversarial renames: the report survives renamed contexts, types and callbacks
 GPX5001/the fix keeps the subscription and disposes it on release, under a name free in the member
 GPX5001/Fix All in one document gives every subscription its own name
@@ -448,7 +445,6 @@ GPX2001/the fix appends a notify on the context, turning an expression body into
 GPX2001/the fix names a discarded context parameter
 GPX2001/no fix when the body returns a value, returns early or throws
 GPX2001/Fix All fixes a listener inside a fixed method and its method
-GPX5001/break-it: static helpers, method groups and constructors are caught; kept but never disposed subscriptions are gaps
 GPX5003/break-it: uses after Close in a method and a lambda are caught; aliases, callees and deferred uses are gaps
 GPX2003/break-it: a notify in try and through cx.Entity are caught; helpers, mutual observers and stored callbacks are gaps
 GPX2002/break-it: notifies after try and inside using are caught; helpers, entity locals and Defer are gaps
@@ -457,3 +453,12 @@ GPX5002/break-it: discards and never-disposed fields are caught; partial disposa
 GPX2001/raw element listeners and deferred callbacks that write through this are reported without a fix, also in generic partial views
 GPX2001/a listener write in a generic view is reported
 GPX2001/the fix keeps a lone '_' context parameter, which is a real parameter, and notifies through it
+GPX5001/break-it: actions, method groups and constructors are caught; static helpers and kept but never disposed subscriptions are gaps
+GPX5001/dropped subscriptions on the root App and permanent action listeners that use the entity are reported
+GPX5001/evidence: subscriptions made on an entity's context end when it is released, detached or not; on the root App they keep running
+GPX5001/no fix inside a lambda whose own context parameter shadows the member's, for actions, static calls or without a context
+GPX5001/subscriptions on a Context<T>, detached or cast to App, kept subscriptions, callbacks that do not touch the entity and app-level code are not reported
+GPX5001/the fix registers the subscription through the member's own context
+GPX5002/no fix inside a lambda whose own context parameter shadows the member's, or for a different context cast to App
+GPX5002/sources disposed by a base or nested class, through another instance or behind a property with a body are not reported
+GPX5002/the fix passes the entity's Context<T> parameter instead of an App, escaping a keyword name

@@ -111,13 +111,15 @@ public static class Gpx5002Tests
             }
             """));
 
-        t.Test("the fix passes the entity's Context<T> parameter instead of an App", () => Verify.CodeFix("""
+        t.Test("the fix passes the entity's Context<T> parameter instead of an App, escaping a keyword name", () => Verify.CodeFix("""
             using Gpx;
 
             sealed class Panel
             {
                 SurfaceSource? _source;
+                SurfaceSource? _other;
                 public Panel(Context<Panel> cx, App app) { _source = {|GPX5002:SurfaceSource.Create(app)|}; }
+                public void Make(App app, Context<Panel> @event) { _other = {|GPX5002:SurfaceSource.Create(app)|}; }
             }
             """, """
             using Gpx;
@@ -125,7 +127,9 @@ public static class Gpx5002Tests
             sealed class Panel
             {
                 SurfaceSource? _source;
+                SurfaceSource? _other;
                 public Panel(Context<Panel> cx, App app) { _source = SurfaceSource.Create(cx); }
+                public void Make(App app, Context<Panel> @event) { _other = SurfaceSource.Create(@event); }
             }
             """));
 
@@ -137,6 +141,65 @@ public static class Gpx5002Tests
             static class Probe
             {
                 public static void Check(App app, Context<Other> other) { {|GPX5002:SurfaceSource.Create(app)|}; }
+            }
+            """));
+
+        t.Test("sources disposed by a base or nested class, through another instance or behind a property with a body are not reported", () => Verify.Diagnostics("""
+            using System;
+            using Gpx;
+
+            class Base : IDisposable
+            {
+                protected SurfaceSource? Source;
+                public void Dispose() => Source?.Dispose();
+            }
+
+            sealed class Derived : Base
+            {
+                public Derived(App app) { Source = SurfaceSource.Create(app); }
+            }
+
+            sealed class Pair
+            {
+                SurfaceSource? _s;
+                public Pair(App app) { _s = SurfaceSource.Create(app); }
+                static void Free(Pair p) => p._s!.Dispose();
+            }
+
+            sealed class Wrapped : IDisposable
+            {
+                SurfaceSource? _backing;
+                SurfaceSource? Source { get => _backing; set => _backing = value; }
+                public Wrapped(App app) { Source = SurfaceSource.Create(app); }
+                public void Dispose() => _backing?.Dispose();
+            }
+
+            public sealed class Shared
+            {
+                internal SurfaceSource? Source;
+                public Shared(App app) { Source = SurfaceSource.Create(app); }
+            }
+
+            sealed class Outer
+            {
+                SurfaceSource? _s;
+                public Outer(App app) { _s = SurfaceSource.Create(app); }
+                sealed class Releaser { public static void Free(Outer o) => o._s!.Dispose(); }
+            }
+            """));
+
+        t.Test("no fix inside a lambda whose own context parameter shadows the member's, or for a different context cast to App", () => Verify.NoCodeFix("""
+            using Gpx;
+
+            sealed class Other { }
+            sealed class Panel
+            {
+                SurfaceSource? _source, _other;
+                public Panel(Context<Panel> cx, App app, Entity<Other> other, Context<Other> foreign)
+                {
+                    other.Update(app, (o, cx) => { _source = {|GPX5002:SurfaceSource.Create(app)|}; });
+                    _other = {|GPX5002:SurfaceSource.Create((App)foreign)|};
+                }
             }
             """));
 

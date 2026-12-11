@@ -1,9 +1,12 @@
-using System.Collections.Immutable;
+using Gpx.Headless;
+using Gpx.Styling;
 using Gpx.Testing;
 
 namespace Gpx.Analyzers.Tests;
 
-/// <summary>GPX5001: an owner-less app-wide registration made from an entity whose callback uses the entity.</summary>
+/// <summary>GPX5001: an owner-less app-wide registration made from an entity whose callback uses the entity. Since 581a689 the
+/// subscription APIs are owned by the entity when called on its <c>Context&lt;T&gt;</c>; only the root <c>App</c> receiver and the
+/// permanent action listeners stay owner-less. The evidence test pins both halves at runtime.</summary>
 public static class Gpx5001Tests
 {
     const string Prelude = """
@@ -15,24 +18,80 @@ public static class Gpx5001Tests
 
         """;
 
+    sealed class Owner { }
+    sealed class Marker { }
+    sealed class Spawned { }
+
+    /// <summary>Registers kind <paramref name="kind"/> on <paramref name="app"/> (a context or the root App).</summary>
+    static Subscription Observe(App app, int kind, Action hit) => kind switch
+    {
+        0 => app.ObserveGlobal<Marker>(_ => hit()),
+        1 => app.ObserveTheme((_, _) => hit()),
+        2 => app.ObserveNew<Spawned>((_, _, _) => hit()),
+        3 => app.ObserveAppearance(_ => hit()),
+        4 => app.ObserveKeyboardLayout(_ => hit()),
+        5 => app.OnThermalStateChange(_ => hit()),
+        _ => app.OnPowerModeChange(_ => hit()),
+    };
+
+    static void Fire(TestAppContext test, int kind, bool flip)
+    {
+        switch (kind)
+        {
+            case 0: test.Update(app => app.SetGlobal(new Marker())); break;
+            case 1: test.Update(app => app.SetTheme(flip ? Theme.Dark : Theme.Light)); break;
+            case 2: test.Update(app => app.New(() => new Spawned())); break;
+            case 3: test.Platform.SimulateAppearanceChange(flip ? WindowAppearance.Dark : WindowAppearance.Light); break;
+            case 4: test.Platform.SimulateKeyboardLayoutChange(new KeyboardLayout(flip ? "a" : "b", "layout")); break;
+            case 5: test.Platform.SimulateThermalStateChange(flip ? ThermalState.Serious : ThermalState.Fair); break;
+            default: test.Platform.SimulatePowerModeChange(flip ? PowerMode.LowPower : PowerMode.HighPower); break;
+        }
+        test.RunUntilParked();
+    }
+
     public static void Register(TestRegistry t) => t.Group("GPX5001", t =>
     {
-        t.Test("dropped subscriptions and permanent action listeners that use the entity are reported", () => Verify.Diagnostics(Prelude + """
+        t.Test("evidence: subscriptions made on an entity's context end when it is released, detached or not; on the root App they keep running", () =>
+        {
+            for (int kind = 0; kind <= 6; kind++)
+                foreach (var how in new[] { "context", "detached", "root" })
+                {
+                    using var test = TestAppContext.New();
+                    test.Update(app => app.SetTheme(Theme.Light));
+                    int calls = 0;
+                    Subscription? sub = null;
+                    var owner = test.New<Owner>(cx =>
+                    {
+                        sub = Observe(how == "root" ? test.App : cx, kind, () => calls++);
+                        if (how == "detached") sub.Detach();
+                        return new Owner();
+                    });
+                    test.RunUntilParked();
+                    Fire(test, kind, flip: true);
+                    Assert.Equal(1, calls, $"kind {kind} {how}: runs while the entity lives");
+                    test.Update(app => owner.Release(app));
+                    test.RunUntilParked();
+                    Fire(test, kind, flip: false);
+                    Assert.Equal(how == "root" ? 2 : 1, calls, $"kind {kind} {how}: calls after the entity was released");
+                }
+        });
+
+        t.Test("dropped subscriptions on the root App and permanent action listeners that use the entity are reported", () => Verify.Diagnostics(Prelude + """
             sealed class Panel : IRender<Panel>
             {
                 int _count;
                 public Panel(Context<Panel> cx, App app)
                 {
-                    {|GPX5001:cx.ObserveGlobal<Settings>(a => _count++)|};
-                    _ = {|GPX5001:cx.ObserveTheme((theme, a) => Refresh())|};
-                    {|GPX5001:cx.ObserveAppearance(a => cx.Notify())|}.Detach();
-                    {|GPX5001:cx.ObserveKeyboardLayout(Changed)|};
-                    {|GPX5001:cx.OnThermalStateChange(a => this.Refresh())|};
-                    {|GPX5001:cx.OnPowerModeChange(a => { if (a.IsMainThread) Refresh(); })|};
-                    {|GPX5001:cx.ObserveNew<Settings>((s, w, c) => _count++)|};
+                    {|GPX5001:app.ObserveGlobal<Settings>(a => _count++)|};
+                    _ = {|GPX5001:app.ObserveTheme((theme, a) => Refresh())|};
+                    {|GPX5001:app.ObserveAppearance(a => cx.Notify())|}.Detach();
+                    {|GPX5001:app.ObserveKeyboardLayout(Changed)|};
+                    {|GPX5001:app.OnThermalStateChange(a => this.Refresh())|};
+                    {|GPX5001:app.OnPowerModeChange(a => { if (a.IsMainThread) Refresh(); })|};
+                    {|GPX5001:app.ObserveNew<Settings>((s, w, c) => _count++)|};
                     {|GPX5001:cx.OnAction<Save>((a, app2) => Refresh())|};
                     {|GPX5001:cx.AddGlobalActionListener(typeof(Save), (a, phase, app2) => Refresh())|};
-                    {|GPX5001:app.ObserveGlobal<Settings>(a => _count++)|};
+                    {|GPX5001:app.OnAction<Save>((a, app2) => Refresh())|};
                 }
 
                 void Refresh() { }
@@ -46,24 +105,33 @@ public static class Gpx5001Tests
             }
             """));
 
-        t.Test("kept subscriptions, callbacks that do not touch the entity and app-level code are not reported", () => Verify.Diagnostics(Prelude + """
+        t.Test("subscriptions on a Context<T>, detached or cast to App, kept subscriptions, callbacks that do not touch the entity and app-level code are not reported", () => Verify.Diagnostics(Prelude + """
             sealed class Panel : IRender<Panel>
             {
+                int _count;
                 Subscription? _theme;
                 readonly List<Subscription> _subs = new();
                 public Panel(Context<Panel> cx, App app)
                 {
-                    _theme = cx.ObserveTheme((theme, a) => Refresh());
-                    _subs.Add(cx.ObserveGlobal<Settings>(a => Refresh()));
-                    var kept = cx.ObserveAppearance(a => Refresh());
+                    cx.ObserveGlobal<Settings>(a => _count++);
+                    _ = cx.ObserveTheme((theme, a) => Refresh());
+                    cx.ObserveAppearance(a => cx.Notify()).Detach();
+                    cx.ObserveKeyboardLayout(Changed);
+                    cx.OnThermalStateChange(a => this.Refresh());
+                    cx.OnPowerModeChange(a => Refresh());
+                    cx.ObserveNew<Settings>((s, w, c) => _count++);
+                    ((App)cx).ObserveGlobal<Settings>(a => _count++);
+                    _theme = app.ObserveTheme((theme, a) => Refresh());
+                    _subs.Add(app.ObserveGlobal<Settings>(a => Refresh()));
+                    var kept = app.ObserveAppearance(a => Refresh());
                     cx.OnRelease((_, _) => kept.Dispose());
-                    cx.ObserveGlobal<Settings>(a => a.RefreshWindows());
-                    cx.ObserveGlobal<Settings>(a => Log(a));
-                    cx.ObserveNew<Settings>((s, w, c) => c.Notify());
+                    app.ObserveGlobal<Settings>(a => a.RefreshWindows());
+                    app.ObserveGlobal<Settings>(a => Log(a));
                     cx.Observe(cx.Entity, (self, e, c) => Refresh());
                 }
 
                 void Refresh() { }
+                void Changed(App app) { }
                 static void Log(App app) { }
                 public IIntoElement Render(Window window, Context<Panel> cx) => Ui.Div();
             }
@@ -89,30 +157,28 @@ public static class Gpx5001Tests
             sealed class $V$ : IRender<$V$>
             {
                 int $n$;
-                public $V$(Context<$V$> $cx$)
+                public $V$(Context<$V$> $cx$, App $app$)
                 {
-                    {|GPX5001:$cx$.ObserveGlobal<Settings>($a$ => $n$++)|};
-                    {|GPX5001:$cx$.OnAction<Save>(($s$, $app$) => $cx$.Notify())|};
+                    {|GPX5001:$app$.ObserveGlobal<Settings>($a$ => $n$++)|};
+                    {|GPX5001:$cx$.OnAction<Save>(($s$, $a2$) => $cx$.Notify())|};
+                    $cx$.ObserveGlobal<Settings>($a3$ => $n$++);
                 }
                 public IIntoElement Render(Window $w$, Context<$V$> $c$) => Ui.Div();
             }
             """));
 
-        t.Test("the fix keeps the subscription and disposes it on release, under a name free in the member", () => Verify.CodeFix(Prelude + """
+        t.Test("the fix registers the subscription through the member's own context", () => Verify.CodeFix(Prelude + """
             sealed class Panel : IRender<Panel>
             {
                 int _count;
-                public Panel(Context<Panel> cx)
+                public Panel(Context<Panel> cx, App app)
                 {
-                    {|GPX5001:cx.ObserveGlobal<Settings>(a => _count++)|};
-                    _ = {|GPX5001:cx.ObserveTheme((theme, a) => _count++)|}; // theme
+                    {|GPX5001:app.ObserveGlobal<Settings>(a => _count++)|};
+                    _ = {|GPX5001:app.ObserveTheme((theme, a) => _count++)|}; // theme
+                    {|GPX5001:app.ObserveAppearance(a => _count++)|}.Detach();
                 }
 
-                public void Wire(App app, Context<Panel> self)
-                {
-                    int subscription = 0;
-                    {|GPX5001:app.ObserveGlobal<Settings>(a => _count += subscription)|};
-                }
+                public void Wire(App app, Context<Panel> @event) => {|GPX5001:app.ObserveGlobal<Settings>(a => _count++)|};
 
                 public IIntoElement Render(Window window, Context<Panel> cx) => Ui.Div();
             }
@@ -120,66 +186,29 @@ public static class Gpx5001Tests
             sealed class Panel : IRender<Panel>
             {
                 int _count;
-                public Panel(Context<Panel> cx)
+                public Panel(Context<Panel> cx, App app)
                 {
-                    var subscription = cx.ObserveGlobal<Settings>(a => _count++);
-                    cx.OnRelease((_, _) => subscription.Dispose());
-                    var subscription2 = cx.ObserveTheme((theme, a) => _count++);
-                    cx.OnRelease((_, _) => subscription2.Dispose()); // theme
+                    cx.ObserveGlobal<Settings>(a => _count++);
+                    _ = cx.ObserveTheme((theme, a) => _count++); // theme
+                    cx.ObserveAppearance(a => _count++).Detach();
                 }
 
-                public void Wire(App app, Context<Panel> self)
-                {
-                    int subscription = 0;
-                    var subscription2 = app.ObserveGlobal<Settings>(a => _count += subscription);
-                    self.OnRelease((_, _) => subscription2.Dispose());
-                }
+                public void Wire(App app, Context<Panel> @event) => @event.ObserveGlobal<Settings>(a => _count++);
 
                 public IIntoElement Render(Window window, Context<Panel> cx) => Ui.Div();
             }
             """));
 
-        t.Test("Fix All in one document gives every subscription its own name", () =>
-        {
-            var (source, _) = Markup.Parse(Prelude + """
-                sealed class Panel
-                {
-                    int _n;
-                    public Panel(Context<Panel> cx)
-                    {
-                        cx.ObserveGlobal<Settings>(a => _n++);
-                        cx.ObserveGlobal<Settings>(a => _n--);
-                        cx.ObserveKeyboardLayout(a => _n = 0);
-                    }
-                }
-                """);
-            var document = Verify.Document(source);
-            var compilation = document.Project.GetCompilationAsync().GetAwaiter().GetResult()!;
-            var diagnostics = Compiler.Diagnostics(compilation).Where(d => d.Id == "GPX5001").ToImmutableArray();
-            Assert.Equal(3, diagnostics.Length);
-            var provider = Compiler.CodeFixes.OfType<global::Gpx.Analyzers.CodeFixes.DisposeOnReleaseCodeFix>().Single();
-            var action = Verify.Actions(document, diagnostics[0]).Single();
-            var fixAll = provider.GetFixAllProvider()!;
-            var context = new Microsoft.CodeAnalysis.CodeFixes.FixAllContext(document, provider, Microsoft.CodeAnalysis.CodeFixes.FixAllScope.Document,
-                action.EquivalenceKey, ["GPX5001"], new FixedDiagnostics(diagnostics), CancellationToken.None);
-            var fix = fixAll.GetFixAsync(context).GetAwaiter().GetResult()!;
-            var changed = fix.GetOperationsAsync(CancellationToken.None).GetAwaiter().GetResult()
-                .OfType<Microsoft.CodeAnalysis.CodeActions.ApplyChangesOperation>().Single().ChangedSolution.GetDocument(document.Id)!;
-            string text = changed.GetTextAsync().GetAwaiter().GetResult().ToString();
-            foreach (string name in new[] { "subscription", "subscription2", "subscription3" })
-                Assert.True(text.Contains($"var {name} = ", StringComparison.Ordinal) && text.Contains($"{name}.Dispose()", StringComparison.Ordinal), text);
-            var after = Compiler.Diagnostics(changed.Project.GetCompilationAsync().GetAwaiter().GetResult()!);
-            Assert.Equal(0, after.Length, string.Join("\n", after.Select(Compiler.Describe)) + "\n" + text);
-        });
-
-        t.Test("no fix for action listeners, detached subscriptions or a missing context", () => Verify.NoCodeFix(Prelude + """
+        t.Test("no fix inside a lambda whose own context parameter shadows the member's, for actions, static calls or without a context", () => Verify.NoCodeFix(Prelude + """
+            sealed class Other { }
             sealed class Panel : IRender<Panel>
             {
                 int _n;
-                public Panel(Context<Panel> cx)
+                public Panel(Context<Panel> cx, App app, Entity<Other> other)
                 {
-                    {|GPX5001:cx.OnAction<Save>((a, app) => _n++)|};
-                    {|GPX5001:cx.ObserveGlobal<Settings>(a => _n++)|}.Detach();
+                    other.Update(app, (o, cx) => { {|GPX5001:app.ObserveGlobal<Settings>(a => _n++)|}; });
+                    {|GPX5001:cx.OnAction<Save>((a, app2) => _n++)|};
+                    {|GPX5001:ThemeExtensions.ObserveTheme(app, (t, a) => _n++)|};
                 }
                 public void Wire(App app) { {|GPX5001:app.ObserveGlobal<Settings>(a => _n++)|}; }
                 public IIntoElement Render(Window window, Context<Panel> cx) => Ui.Div();
@@ -187,34 +216,23 @@ public static class Gpx5001Tests
             """));
 
         // Break-it: five misuse variants. Marked ones are caught; the others are documented gaps (docs/ANALYZERS.md#gpx5001).
-        t.Test("break-it: static helpers, method groups and constructors are caught; kept but never disposed subscriptions are gaps", () => Verify.Diagnostics(Prelude + """
+        t.Test("break-it: actions, method groups and constructors are caught; static helpers and kept but never disposed subscriptions are gaps", () => Verify.Diagnostics(Prelude + """
             sealed class Panel : IRender<Panel>
             {
                 int _n;
                 Subscription? _kept;
-                public Panel(Context<Panel> cx)
+                public Panel(Context<Panel> cx, App app)
                 {
-                    {|GPX5001:cx.OnAction<Save>((a, app) => _n++)|};
-                    {|GPX5001:cx.ObserveGlobal<Settings>(OnSettings)|};
-                    Wire(cx);
-                    var local = cx.ObserveGlobal<Settings>(a => _n++);
-                    _kept = cx.ObserveGlobal<Settings>(a => _n++);
+                    {|GPX5001:cx.OnAction<Save>((a, app2) => _n++)|};
+                    {|GPX5001:app.ObserveGlobal<Settings>(OnSettings)|};
+                    Wire(cx, app);
+                    var local = app.ObserveGlobal<Settings>(a => _n++);
+                    _kept = app.ObserveGlobal<Settings>(a => _n++);
                 }
-                static void Wire(Context<Panel> cx) { {|GPX5001:cx.ObserveGlobal<Settings>(a => cx.Notify())|}; }
+                static void Wire(Context<Panel> cx, App app) { app.ObserveGlobal<Settings>(a => cx.Notify()); }
                 void OnSettings(App app) => _n++;
                 public IIntoElement Render(Window window, Context<Panel> cx) => Ui.Div();
             }
             """));
     });
-
-    sealed class FixedDiagnostics(System.Collections.Immutable.ImmutableArray<Microsoft.CodeAnalysis.Diagnostic> diagnostics)
-        : Microsoft.CodeAnalysis.CodeFixes.FixAllContext.DiagnosticProvider
-    {
-        public override Task<IEnumerable<Microsoft.CodeAnalysis.Diagnostic>> GetDocumentDiagnosticsAsync(Microsoft.CodeAnalysis.Document document, CancellationToken cancellationToken) =>
-            Task.FromResult<IEnumerable<Microsoft.CodeAnalysis.Diagnostic>>(diagnostics);
-        public override Task<IEnumerable<Microsoft.CodeAnalysis.Diagnostic>> GetProjectDiagnosticsAsync(Microsoft.CodeAnalysis.Project project, CancellationToken cancellationToken) =>
-            Task.FromResult<IEnumerable<Microsoft.CodeAnalysis.Diagnostic>>([]);
-        public override Task<IEnumerable<Microsoft.CodeAnalysis.Diagnostic>> GetAllDiagnosticsAsync(Microsoft.CodeAnalysis.Project project, CancellationToken cancellationToken) =>
-            Task.FromResult<IEnumerable<Microsoft.CodeAnalysis.Diagnostic>>(diagnostics);
-    }
 }

@@ -5,19 +5,24 @@ using Microsoft.CodeAnalysis.Operations;
 
 namespace Gpx.Analyzers;
 
-/// <summary>GPX5001: an app-wide registration with no owner, made from an entity, whose callback reaches into the entity. These
-/// registrations are not cancelled when the entity is released, so the callback keeps running against a released view:
-/// <c>ObserveGlobal</c>, <c>ObserveTheme</c>, <c>ObserveNew</c>, <c>App.ObserveAppearance</c>, <c>ObserveKeyboardLayout</c>,
-/// <c>OnThermalStateChange</c>, <c>OnPowerModeChange</c> (they return a Subscription), and <c>App.OnAction</c> and
-/// <c>AddGlobalActionListener</c> (permanent; nothing can remove them).
-/// <para>Reported when (a) the receiver is a <c>Context&lt;T&gt;</c>, or the call sits in an instance member of a type T that implements
-/// <c>IRender&lt;T&gt;</c> or takes a <c>Context&lt;T&gt;</c> parameter; (b) the callback uses <c>this</c> (fields, methods, an instance
-/// method group) or a captured <c>Context&lt;T&gt;</c>; and (c) for a Subscription, the result is dropped: discarded, a statement of
-/// its own, or <c>.Detach()</c>ed. A Subscription stored in a variable, field or collection stays silent (the owner may dispose it).</para></summary>
+/// <summary>GPX5001: an app-wide registration with no owner, made from an entity, whose callback reaches into the entity, so the
+/// callback keeps running against the entity after it is released.
+/// <list type="bullet">
+/// <item><c>ObserveGlobal</c>, <c>ObserveTheme</c>, <c>ObserveNew</c>, <c>ObserveAppearance</c>, <c>ObserveKeyboardLayout</c>,
+/// <c>OnThermalStateChange</c> and <c>OnPowerModeChange</c> on the root <c>App</c>. Called on a <c>Context&lt;T&gt;</c> they are owned
+/// by the entity and end when it is released (the runtime passes <c>OwnerSlot</c>, since 581a689), so that receiver is silent.</item>
+/// <item><c>App.OnAction</c> and <c>AddGlobalActionListener</c>, on any receiver: they are permanent.</item>
+/// </list>
+/// <para>Reported when (a) the receiver is a <c>Context&lt;T&gt;</c> (action listeners only), or the call sits in an instance member of a
+/// type T that implements <c>IRender&lt;T&gt;</c> or takes a <c>Context&lt;T&gt;</c> parameter; (b) the callback uses <c>this</c> (fields,
+/// methods, an instance method group) or a captured <c>Context&lt;T&gt;</c>; and (c) for a Subscription, the result is dropped:
+/// discarded, a statement of its own, or <c>.Detach()</c>ed. A Subscription stored in a variable, field or collection stays silent
+/// (the owner may dispose it).</para></summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class OwnerlessRegistrationAnalyzer : DiagnosticAnalyzer
 {
-    /// <summary>Diagnostic property: the <c>Context&lt;T&gt;</c> the code fix registers the disposal on.</summary>
+    /// <summary>Diagnostic property: the name of the member's own <c>Context&lt;T&gt;</c> parameter, which the code fix makes the
+    /// receiver. Set only when the call is directly in the member body, where that name cannot be shadowed by a lambda parameter.</summary>
     public const string ContextProperty = "Context";
 
     static readonly ImmutableHashSet<string> SubscriptionNames = ImmutableHashSet.Create(
@@ -50,17 +55,22 @@ public sealed class OwnerlessRegistrationAnalyzer : DiagnosticAnalyzer
         if (gpx.Gpx.IsObsoleteError(method)) return;
 
         var receiver = NotifyFlow.Unwrap(NotifyFlow.Receiver(invocation));
+        // Through a Context<T> (also behind a cast to App: OwnerSlot is virtual) the entity owns the subscription.
+        if (subscription && gpx.IsContext(receiver?.Type)) return;
         var member = Member(context.ContainingSymbol);
         if (!gpx.IsContext(receiver?.Type) && !IsEntityMember(member, gpx)) return;
         var callback = invocation.Arguments.LastOrDefault()?.Value is { } last ? NotifyFlow.Unwrap(last) : null;
         if (callback is not IDelegateCreationOperation creation || !ReachesEntity(creation.Target, gpx)) return;
         if (subscription && !Dropped(invocation)) return;
 
-        string? fix = subscription && invocation.Parent is IExpressionStatementOperation or ISimpleAssignmentOperation { Target: IDiscardOperation, Parent: IExpressionStatementOperation }
-            ? FixContext(receiver, member, gpx) : null;
-        string what = subscription ? "its Subscription is dropped, so it is never disposed" : "it can never be removed";
+        string? fix = subscription && NotifyFlow.EnclosingFunction(invocation) is null && member is IMethodSymbol owner &&
+            OwnContext(owner, gpx) is { IsDiscard: false } own && own.Name != "_" ? own.Name : null;
+        string what = subscription ? "it is registered on the root App, which does not end it when the entity is released, and its Subscription is dropped"
+            : "action listeners are permanent: nothing removes them";
+        string how = subscription ? $"register it through the entity's context (cx.{method.Name}(...)), which ends it when the entity is released"
+            : "use the element-level .OnAction(cx.Listener<A>(...)), which lives as long as the element is rendered";
         context.ReportDiagnostic(Diagnostic.Create(GpxRules.OwnerlessRegistration, invocation.Syntax.GetLocation(),
-            fix is null ? null : ImmutableDictionary<string, string?>.Empty.Add(ContextProperty, fix), method.Name, what));
+            fix is null ? null : ImmutableDictionary<string, string?>.Empty.Add(ContextProperty, fix), method.Name, what, how));
     }
 
     /// <summary>The member (method, constructor, accessor) that contains the code, outside lambdas and local functions.</summary>
@@ -126,12 +136,4 @@ public sealed class OwnerlessRegistrationAnalyzer : DiagnosticAnalyzer
         IInvocationOperation { TargetMethod.Name: "Detach" } detach when ReferenceEquals(detach.Instance, invocation) => true,
         _ => false,
     };
-
-    /// <summary>The context the fix registers <c>OnRelease</c> on: the receiver when it is a <c>Context&lt;T&gt;</c> local or parameter,
-    /// else the member's own <c>Context&lt;T&gt;</c> parameter.</summary>
-    static string? FixContext(IOperation? receiver, ISymbol? member, NotifySymbols gpx)
-    {
-        if (gpx.IsContext(receiver?.Type) && NotifyFlow.Key(receiver) is { Name: not "_" } named && named is ILocalSymbol or IParameterSymbol) return named.Name;
-        return member is IMethodSymbol method && OwnContext(method, gpx) is { Name: not "_" } own ? own.Name : null;
-    }
 }

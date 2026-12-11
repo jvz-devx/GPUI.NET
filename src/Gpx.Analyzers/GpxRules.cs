@@ -198,6 +198,8 @@ internal static class GpxRules
         "Gpx.Cache", DiagnosticSeverity.Warning, isEnabledByDefault: true,
         "A cached view renders again only when an entity it read notifies or its bounds, mask, text style or opacity change. Reading a global is not recorded, so a change to it leaves the cached frame on screen.",
         HelpBase + "gpx7003", WellKnownDiagnosticTags.CompilationEnd);
+        "'{0}' registers an app-wide callback that uses this entity, and {1}, so the callback keeps running against the entity after it is released. Fix: {2}.",
+        "ObserveGlobal, ObserveTheme, ObserveNew, ObserveAppearance, ObserveKeyboardLayout, OnThermalStateChange and OnPowerModeChange called on a Context<T> end when that entity is released; on the root App they have no owner. App.OnAction and AddGlobalActionListener are permanent on any receiver. Registered from an entity without an owner, they keep calling into it after it is released.");
 
     public static readonly DiagnosticDescriptor RenderedStateWithoutNotify = Rule("GPX2001", "Gpx.Notify", DiagnosticSeverity.Warning,
         "Rendered state changed without a notify",

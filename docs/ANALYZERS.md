@@ -427,56 +427,62 @@ is registered; a condition that is always true.
 <a id="gpx5001"></a>
 ## GPX5001: app-wide registration from an entity outlives the entity
 
-**Severity:** Warning. **Category:** `Gpx.Lifetime`. **Code fix:** yes, for a dropped `Subscription` with a `Context<T>` in reach.
+**Severity:** Warning. **Category:** `Gpx.Lifetime`. **Code fix:** yes, for a dropped `Subscription` on the root `App` when the
+member has its own `Context<T>` parameter.
 
-Most registrations end when the entity that made them is released: `cx.Observe`, `cx.Subscribe`, element listeners. Some are
-app-wide and have no owner:
+Most registrations end when the entity that made them is released: `cx.Observe`, `cx.Subscribe`, element listeners. So do the
+app-level subscriptions `ObserveGlobal`, `ObserveTheme`, `ObserveNew`, `ObserveAppearance`, `ObserveKeyboardLayout`,
+`OnThermalStateChange` and `OnPowerModeChange` when they are called on a `Context<T>`: the context passes its entity as the
+owner, and releasing the entity cancels them, also after `.Detach()` and also through a cast to `App`. The analyzer test suite
+checks this for each of the seven headless (`GPX5001/evidence: ...`). Two kinds of registration have no owner:
 
-- `ObserveGlobal`, `ObserveTheme`, `ObserveNew`, `App.ObserveAppearance`, `ObserveKeyboardLayout`, `OnThermalStateChange` and
-  `OnPowerModeChange` return a `Subscription` that only `Dispose()` ends. Releasing the entity does not end it.
-- `App.OnAction` and `AddGlobalActionListener` are permanent. Nothing removes them.
+- the same seven subscriptions called on the root `App` (the `App` a callback or `Update` hands you, or one stored in a field):
+  only `Dispose()` ends them;
+- `OnAction` and `AddGlobalActionListener`, on any receiver, are permanent. Nothing removes them.
 
 Registered from an entity with a callback that uses the entity, they keep calling into it after it is released. Code such as
 `cx.Notify()` on a released entity throws, and the entity's fields are never collected.
 
 The rule reports such a call when all three of these hold:
 
-- it is made from an entity: on a `Context<T>`, or in an instance member of a type that implements `IRender<T>` or takes its own
-  `Context<T>`;
+- it is made from an entity: an action listener on a `Context<T>`, or any of these calls in an instance member of a type that
+  implements `IRender<T>` or takes its own `Context<T>`;
 - its callback uses `this` (a field, a method, an instance method group) or a `Context<T>` captured from outside the callback;
-- for the `Subscription` ones, the result is dropped: a statement of its own, `_ = ...`, or `.Detach()`.
+- it is an action listener, or it is a subscription on the root `App` whose result is dropped: a statement of its own, `_ = ...`,
+  or `.Detach()`.
 
 ```csharp
-public Panel(Context<Panel> cx)
+public Panel(Context<Panel> cx, App app)
 {
-    cx.ObserveGlobal<Settings>(app => Reload());   // GPX5001: runs after Panel is released
-    cx.OnAction<Save>((save, app) => Save());       // GPX5001: a permanent global listener
+    app.ObserveGlobal<Settings>(a => Reload());     // GPX5001: the root App does not end it when Panel is released
+    cx.ObserveGlobal<Settings>(a => Reload());      // not reported: ends when Panel is released
+    cx.OnAction<Save>((save, a) => Save());         // GPX5001: a permanent global listener
 }
 ```
 
-Fix: keep the subscription and dispose it when the entity is released. For actions, use an element-level listener, which lives
-only as long as the element is rendered:
+Fix: register the subscription through the entity's context. For actions, use an element-level listener, which lives only as
+long as the element is rendered:
 
 ```csharp
-public Panel(Context<Panel> cx)
+public Panel(Context<Panel> cx, App app)
 {
-    var subscription = cx.ObserveGlobal<Settings>(app => Reload());
-    cx.OnRelease((_, _) => subscription.Dispose());
+    cx.ObserveGlobal<Settings>(a => Reload());
 }
 
 // in Render:
 Ui.Div().OnAction(cx.Listener<Save>((self, save, window, c) => self.Save()));
 ```
 
-The code fix makes the first change. It registers `OnRelease` on the receiver, if that is a `Context<T>`, or else on the member's
-own `Context<T>` parameter, and picks a local name that the member does not use yet. It offers nothing for `OnAction`,
-`AddGlobalActionListener` or a `.Detach()` chain.
+The code fix makes the first change: it replaces the receiver with the member's own `Context<T>` parameter, escaping a keyword
+name (`@event`). It offers nothing for actions, for a static-call form, for a member without its own context parameter (or with
+only a discard), and inside a lambda or local function, where a parameter named like the context can belong to another entity
+(`other.Update(app, (o, cx) => ...)`).
 
-Not reported: a `Subscription` stored in a field, a local or a collection (the owner can dispose it), callbacks that use only
-their own parameters, and registrations in static or app-level code such as `Program.cs`.
+Not reported: subscriptions on a `Context<T>`, a `Subscription` stored in a field, a local or a collection (the owner can dispose
+it), callbacks that use only their own parameters, and registrations in static or app-level code such as `Program.cs`.
 
-Blind spots: a stored `Subscription` that is never disposed; registrations made through helper methods; callbacks that reach the
-entity through a captured local other than a `Context<T>`, such as `var view = this;`.
+Blind spots: a root-`App` `Subscription` that is stored but never disposed; registrations made through helper methods; callbacks
+that reach the entity through a captured local other than a `Context<T>`, such as `var view = this;`.
 
 <a id="gpx5002"></a>
 ## GPX5002: `SurfaceSource.Create(App)` is never disposed
@@ -490,12 +496,15 @@ resources.
 The rule reports `Create(App)` when its result:
 
 - is discarded (`SurfaceSource.Create(app);` or `_ = SurfaceSource.Create(app);`), or
-- is stored in a local, field or auto-property that is never disposed and never handed on. Each use of it only assigns it or
-  calls a member other than `Dispose` on it.
+- is stored in a local, a private field or a private auto-property that is never disposed and never handed on. Each use of it
+  only assigns it or calls a member other than `Dispose` on it.
 
 Passing the source to a method, returning it, storing it elsewhere, `using` it or calling `?.Dispose()` counts as handing it
-on, and the rule stays silent. Fields and properties are checked across the whole type, including the other parts of a partial
-class. Locals are checked across the member.
+on, and the rule stays silent. A `Dispose()` through any instance of the type counts (`p._source!.Dispose()` in a static helper).
+Fields and properties are checked across the whole type, including the other parts of a partial class. Locals are checked across
+the member. A field or property that code outside the type can reach (protected, internal or public), a property with a body,
+and a member of a type with nested types are not reported: a base, derived or nested class, or the backing field, can dispose
+it out of the rule's sight.
 
 ```csharp
 sealed class Panel
@@ -512,10 +521,12 @@ public Panel(Context<Panel> cx, App app) => _source = SurfaceSource.Create(cx);
 ```
 
 The code fix makes that change. It removes a cast such as `SurfaceSource.Create((App)cx)`, or passes the member's
-`Context<T>` parameter for its own type. It offers nothing when neither exists.
+`Context<T>` parameter for its own type (escaping a keyword name). It offers nothing when neither exists, inside a lambda or local
+function (a parameter named like the context can belong to another entity), and for a different entity's context cast to `App`.
 
-Blind spots: a source disposed through another variable or object, or a field disposed from a nested type. A `Dispose()` on
-any path counts, so a source disposed only under an `if` is not reported. A source added to a collection counts as handed on.
+Blind spots (missed reports): a source in a non-private field, in a property with a body, or in a field of a type that has
+nested types (a nested type can dispose it). A `Dispose()` on any path counts, so a source disposed only under an `if` is not
+reported. A source added to a collection counts as handed on.
 
 <a id="gpx5003"></a>
 ## GPX5003: window used after `Close`

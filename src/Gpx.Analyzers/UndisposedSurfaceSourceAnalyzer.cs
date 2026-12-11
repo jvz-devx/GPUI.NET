@@ -47,7 +47,7 @@ public sealed class UndisposedSurfaceSourceAnalyzer : DiagnosticAnalyzer
                         IPropertyReferenceOperation property => property.Property,
                         _ => null,
                     };
-                    if (member is not null && IsSource(operation.Operation.Type, gpx) && NotifyFlow.Key(operation.Operation) is not null && HandsOn(operation.Operation))
+                    if (member is not null && IsSource(operation.Operation.Type, gpx) && HandsOn(operation.Operation))
                         handled[member.OriginalDefinition] = true;
                 }, OperationKind.FieldReference, OperationKind.PropertyReference);
                 symbol.RegisterSymbolEndAction(end =>
@@ -84,19 +84,33 @@ public sealed class UndisposedSurfaceSourceAnalyzer : DiagnosticAnalyzer
                 return NotifyFlow.Key(assignment.Target) switch
                 {
                     ILocalSymbol local => LocalLeak(create, local),
-                    ISymbol member when member is IFieldSymbol or IPropertySymbol && !handled.ContainsKey(member.OriginalDefinition) => $"is stored in '{member.Name}', which is never disposed",
+                    ISymbol member when Checked(member) && !handled.ContainsKey(member.OriginalDefinition) => $"is stored in '{member.Name}', which is never disposed",
                     _ => null,
                 };
             case IVariableInitializerOperation { Parent: IVariableDeclaratorOperation declarator } when !InUsing(declarator):
                 return LocalLeak(create, declarator.Symbol);
-            case IFieldInitializerOperation initializer when initializer.InitializedFields.Length == 1 && !handled.ContainsKey(initializer.InitializedFields[0].OriginalDefinition):
+            case IFieldInitializerOperation initializer when initializer.InitializedFields.Length == 1 && Checked(initializer.InitializedFields[0]) &&
+                !handled.ContainsKey(initializer.InitializedFields[0].OriginalDefinition):
                 return $"is stored in '{initializer.InitializedFields[0].Name}', which is never disposed";
-            case IPropertyInitializerOperation initializer when initializer.InitializedProperties.Length == 1 && !handled.ContainsKey(initializer.InitializedProperties[0].OriginalDefinition):
+            case IPropertyInitializerOperation initializer when initializer.InitializedProperties.Length == 1 && Checked(initializer.InitializedProperties[0]) &&
+                !handled.ContainsKey(initializer.InitializedProperties[0].OriginalDefinition):
                 return $"is stored in '{initializer.InitializedProperties[0].Name}', which is never disposed";
             default:
                 return null;
         }
     }
+
+    /// <summary>True for a member whose every use this pass sees: a private field or private auto-property of the analysed type. A
+    /// protected or wider member can be disposed by a base or derived class or another type, and a property with a body can store
+    /// the source in a field the pass does not connect to it. A nested type can reach private members but runs its own pass, so
+    /// members of a type with nested types are not checked either.</summary>
+    static bool Checked(ISymbol member) => member.DeclaredAccessibility == Accessibility.Private && member.ContainingType.GetTypeMembers().IsEmpty && member switch
+    {
+        IFieldSymbol => true,
+        IPropertySymbol property => property.ContainingType.GetMembers().OfType<IFieldSymbol>()
+            .Any(f => SymbolEqualityComparer.Default.Equals(f.AssociatedSymbol, property.OriginalDefinition)),
+        _ => false,
+    };
 
     static bool InUsing(IOperation operation)
     {
@@ -131,20 +145,19 @@ public sealed class UndisposedSurfaceSourceAnalyzer : DiagnosticAnalyzer
         };
     }
 
-    /// <summary>The <c>Context&lt;T&gt;</c> the code fix can pass instead: the operand of a cast like <c>(App)cx</c>, or the
-    /// enclosing member's <c>Context&lt;T&gt;</c> parameter for its own type T.</summary>
+    /// <summary>The name of the <c>Context&lt;T&gt;</c> the code fix passes instead: the enclosing member's own <c>Context&lt;T&gt;</c>
+    /// parameter for its type T. Only when the call is directly in the member body (no lambda or local function, whose parameters
+    /// could shadow the name or which could run on another thread), and the App argument is not a different context cast to App.</summary>
     static string? ContextFor(IInvocationOperation create, NotifySymbols gpx)
     {
-        var argument = create.Arguments.FirstOrDefault(a => a.Parameter?.Ordinal == 0)?.Value;
-        if (argument is IConversionOperation { Operand: { } operand } && gpx.IsContext(operand.Type) && NotifyFlow.Key(operand) is IParameterSymbol or ILocalSymbol)
-            return operand.Syntax.ToString();
+        if (NotifyFlow.EnclosingFunction(create) is not null) return null;
         var member = create.SemanticModel?.GetEnclosingSymbol(create.Syntax.SpanStart);
-        while (member is IMethodSymbol { MethodKind: MethodKind.AnonymousFunction or MethodKind.LocalFunction }) member = member.ContainingSymbol;
-        if (member is IMethodSymbol method && !method.IsStatic)
-            foreach (var parameter in method.Parameters)
-                if (gpx.IsContext(parameter.Type) && SymbolEqualityComparer.Default.Equals(((INamedTypeSymbol)parameter.Type).TypeArguments[0], method.ContainingType) &&
-                    parameter.Name != "_")
-                    return parameter.Name;
-        return null;
+        if (member is not IMethodSymbol { IsStatic: false } method) return null;
+        var own = method.Parameters.FirstOrDefault(p => gpx.IsContext(p.Type) &&
+            SymbolEqualityComparer.Default.Equals(((INamedTypeSymbol)p.Type).TypeArguments[0], method.ContainingType));
+        if (own is null || own.IsDiscard || own.Name == "_") return null;
+        var argument = NotifyFlow.Unwrap(create.Arguments.FirstOrDefault(a => a.Parameter?.Ordinal == 0)?.Value);
+        if (gpx.IsContext(argument?.Type) && !SymbolEqualityComparer.Default.Equals(NotifyFlow.Key(argument), own)) return null;
+        return own.Name;
     }
 }
