@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CodeActions;
 using Microsoft.CodeAnalysis.CodeFixes;
@@ -9,11 +10,14 @@ using Microsoft.CodeAnalysis.Operations;
 namespace Gpx.Analyzers.CodeFixes;
 
 /// <summary>Fixes GPX0001, and CS0619 where an async lambda hits one of Gpx's <c>[Obsolete(error: true)]</c> async guards, by
-/// making the callback synchronous and moving its body into <c>Spawn</c>:
-/// <c>async (e, w, app) =&gt; body</c> becomes <c>(e, w, app) =&gt; app.Spawn(async _ =&gt; body)</c>, and a callback with a
-/// <c>Context&lt;T&gt; cx</c> becomes <c>cx.Spawn(async (weak, app) =&gt; body)</c>. The receiver is the callback's last App or
-/// Context parameter (a discard is renamed), else an App or Context local or parameter in scope. No fix is offered for method groups,
-/// anonymous methods, callbacks with no App in reach, or callbacks whose delegate returns something other than void or Task.</summary>
+/// making the callback synchronous and running the code after its first await in <c>Spawn</c>:
+/// <c>async (e, w, app) =&gt; { S; await E; T }</c> becomes
+/// <c>(e, w, app) =&gt; { S; var pending = E; app.Spawn(async _ =&gt; { await pending; T }); }</c>. The statements before the
+/// await and the awaited expression still run inside the callback (and its lease), as they did before; only the code that already ran
+/// after the callback returned moves. The receiver is the callback's last App or Context parameter (a discard is renamed), else an
+/// App or Context local or parameter in scope. No fix is offered when the first await is not a plain statement of the body, when the
+/// moved code uses the callback's Context, Window or leased state, or for method groups, anonymous methods, callbacks with no App in
+/// reach, or callbacks whose delegate returns something other than void or Task.</summary>
 [ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(UseSpawnCodeFix))]
 public sealed class UseSpawnCodeFix : CodeFixProvider
 {
@@ -71,6 +75,75 @@ public sealed class UseSpawnCodeFix : CodeFixProvider
         public LambdaExpressionSyntax Replacement { get; } = replacement;
     }
 
+    /// <summary>The body split at its first await: the statements before it, the await, the statement holding it (null for an
+    /// expression body) and the statements after it.</summary>
+    sealed class Split(IReadOnlyList<StatementSyntax> prefix, AwaitExpressionSyntax first, StatementSyntax? statement, IReadOnlyList<StatementSyntax> tail)
+    {
+        public IReadOnlyList<StatementSyntax> Prefix { get; } = prefix;
+        public AwaitExpressionSyntax First { get; } = first;
+        public StatementSyntax? Statement { get; } = statement;
+        public IReadOnlyList<StatementSyntax> Tail { get; } = tail;
+    }
+
+    /// <summary>Where the body can be split: an expression body that is an <c>await</c>, or a block whose first statement with an await
+    /// is <c>await E;</c>, <c>x = await E;</c> or <c>var x = await E;</c>, with no await inside E and no label or goto in the body.
+    /// Any other first await (inside a condition, loop, try, larger expression, <c>await using</c> or <c>await foreach</c>) gives null.</summary>
+    static Split? FindSplit(LambdaExpressionSyntax lambda)
+    {
+        if (lambda.Body is AwaitExpressionSyntax body)
+            return HasAwait(body.Expression) ? null : new Split(Array.Empty<StatementSyntax>(), body, null, Array.Empty<StatementSyntax>());
+        if (lambda.Body is not BlockSyntax block || Own(block).Any(n => n is LabeledStatementSyntax or GotoStatementSyntax)) return null;
+        var statements = block.Statements;
+        for (int i = 0; i < statements.Count; i++)
+        {
+            var statement = statements[i];
+            if (statement is LocalFunctionStatementSyntax || !HasAwait(statement)) continue;
+            var first = statement switch
+            {
+                ExpressionStatementSyntax { Expression: AwaitExpressionSyntax a } => a,
+                ExpressionStatementSyntax { Expression: AssignmentExpressionSyntax { Left: IdentifierNameSyntax, Right: AwaitExpressionSyntax a } assignment }
+                    when assignment.IsKind(SyntaxKind.SimpleAssignmentExpression) => a,
+                LocalDeclarationStatementSyntax { Declaration.Variables: { Count: 1 } variables } declaration
+                    when variables[0].Initializer?.Value is AwaitExpressionSyntax a && declaration.UsingKeyword.IsKind(SyntaxKind.None) &&
+                         declaration.AwaitKeyword.IsKind(SyntaxKind.None) && !declaration.IsConst => a,
+                _ => null,
+            };
+            if (first is null || HasAwait(first.Expression)) return null;
+            return new Split(statements.Take(i).ToArray(), first, statement, statements.Skip(i + 1).ToArray());
+        }
+        return null;
+    }
+
+    /// <summary>The node and its descendants, not entering nested lambdas, anonymous methods or local functions.</summary>
+    static IEnumerable<SyntaxNode> Own(SyntaxNode node) =>
+        node.DescendantNodesAndSelf(n => n == node || n is not (AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax));
+
+    static bool HasAwait(SyntaxNode node) => Own(node).Any(n => n switch
+    {
+        AwaitExpressionSyntax => true,
+        CommonForEachStatementSyntax f => f.AwaitKeyword.IsKind(SyntaxKind.AwaitKeyword),
+        UsingStatementSyntax u => u.AwaitKeyword.IsKind(SyntaxKind.AwaitKeyword),
+        LocalDeclarationStatementSyntax l => l.AwaitKeyword.IsKind(SyntaxKind.AwaitKeyword),
+        _ => false,
+    });
+
+    /// <summary>Awaitables that are safe to create in the callback and await once later: the work they stand for has already started
+    /// (Task, ValueTask and their ConfigureAwait wrappers), or nothing happens before the await (Task.Yield). The rewrite awaits the
+    /// value exactly once, so a ValueTask is never awaited twice.</summary>
+    static readonly string[] Hoistable =
+    [
+        "System.Threading.Tasks.Task", "System.Threading.Tasks.Task`1", "System.Threading.Tasks.ValueTask", "System.Threading.Tasks.ValueTask`1",
+        "System.Runtime.CompilerServices.YieldAwaitable", "System.Runtime.CompilerServices.ConfiguredTaskAwaitable",
+        "System.Runtime.CompilerServices.ConfiguredTaskAwaitable`1", "System.Runtime.CompilerServices.ConfiguredValueTaskAwaitable",
+        "System.Runtime.CompilerServices.ConfiguredValueTaskAwaitable`1",
+    ];
+
+    /// <summary>Keeps the synchronous part of the body in the callback and moves the rest into Spawn:
+    /// <c>async (s, cx) =&gt; { S; var x = await E; T }</c> becomes
+    /// <c>(s, cx) =&gt; { S; var pending = E; cx.Spawn(async (_, _) =&gt; { var x = await pending; T }); }</c>.
+    /// S and E still run inside the callback and its lease. Only code that already ran after the callback returned moves.
+    /// Null (no fix) unless the body splits cleanly (<see cref="FindSplit"/>), E is a <see cref="Hoistable"/> awaitable, and the moved
+    /// code does not use what is valid only during the callback: its Context, its Window, the leased state, or a local computed from them.</summary>
     static Result? Rewrite(LambdaExpressionSyntax lambda, SemanticModel model, GpxSymbols gpx, CancellationToken cancellation)
     {
         if (model.GetOperation(lambda, cancellation) is not IAnonymousFunctionOperation { Parent: IDelegateCreationOperation creation } function ||
@@ -80,12 +153,67 @@ public sealed class UseSpawnCodeFix : CodeFixProvider
         // After the fix the lambda must bind to a synchronous overload: for a guard call, a sibling with a synchronous delegate of the
         // same arity and parameter name; otherwise the bound delegate itself, if it returns void or a plain Task (the Spawn task).
         var task = model.Compilation.GetTypeByMetadataName("System.Threading.Tasks.Task");
+        if (binding.Parameter.Type is not INamedTypeSymbol { DelegateInvokeMethod: { } invoke }) return null;
         if (binding.Guarded ? !HasSynchronousSibling(binding, parameters.Length, gpx)
-            : binding.Parameter.Type is not INamedTypeSymbol { DelegateInvokeMethod: { } invoke } ||
-              !(invoke.ReturnsVoid || SymbolEqualityComparer.Default.Equals(invoke.ReturnType, task)))
+            : !(invoke.ReturnsVoid || SymbolEqualityComparer.Default.Equals(invoke.ReturnType, task)))
             return null;
+        // The callback returns the Spawn task when its delegate returns Task, or, for a guard call whose value is used (such as
+        // `_ = entity.Update(cx, async ...)`), when a synchronous sibling returns a generic result (Update<R>) the task can bind to.
+        // A guard whose own delegate returns a type parameter (Wire<TKey, TTask>) would accept that task too, so it gets no return.
+        bool returnsTask = binding.Guarded
+            ? ValueUsed(creation) &&
+              binding.Parameter.OriginalDefinition.Type is INamedTypeSymbol { DelegateInvokeMethod.ReturnType: not ITypeParameterSymbol } &&
+              HasSynchronousSibling(binding, parameters.Length, gpx, genericResult: true)
+            : !invoke.ReturnsVoid;
+
+        if (FindSplit(lambda) is not { } split) return null;
+        var operand = model.GetTypeInfo(split.First.Expression, cancellation).Type?.OriginalDefinition;
+        if (operand is null || !Hoistable.Any(name => SymbolEqualityComparer.Default.Equals(operand, model.Compilation.GetTypeByMetadataName(name))))
+            return null;
+        // An early 'return;' cannot stay in a callback that now has to return the Spawn task.
+        if (returnsTask && split.Prefix.Any(s => Own(s).OfType<ReturnStatementSyntax>().Any())) return null;
+
+        // What the moved code must not touch: the callback's Context and Window, the entity state the call leases, and locals the
+        // prefix computes from them.
+        var stateTypes = parameters.Where(p => gpx.IsContext(p.Type)).Select(p => ((INamedTypeSymbol)p.Type).TypeArguments[0]).ToList();
+        if (ReceiverOf(creation) is INamedTypeSymbol { TypeArguments.Length: 1 } callReceiver &&
+            (GpxSymbols.Is(callReceiver, gpx.Entity) || GpxSymbols.Is(callReceiver, gpx.WeakEntity) || gpx.IsContext(callReceiver)))
+            stateTypes.Add(callReceiver.TypeArguments[0]);
+        var forbidden = new HashSet<ISymbol>(parameters.Where(p => gpx.IsContext(p.Type) || GpxSymbols.Is(p.Type, gpx.Window) ||
+            stateTypes.Any(t => SymbolEqualityComparer.Default.Equals(t, p.Type))), SymbolEqualityComparer.Default);
+        foreach (var statement in split.Prefix)
+            if (Uses(statement, forbidden, model, cancellation))
+                foreach (var node in Own(statement).Where(n => n is VariableDeclaratorSyntax or SingleVariableDesignationSyntax))
+                    if (model.GetDeclaredSymbol(node, cancellation) is { } local) forbidden.Add(local);
+        if (split.Statement is ExpressionStatementSyntax { Expression: AssignmentExpressionSyntax { Left: IdentifierNameSyntax target } } &&
+            model.GetSymbolInfo(target, cancellation).Symbol is { } assigned && forbidden.Contains(assigned))
+            return null;
+        if (split.Tail.Any(s => Uses(s, forbidden, model, cancellation))) return null;
+
+        // The Spawn lambda captures what the moved code uses from outside it: no ref, out or ref-struct variables.
+        var movedSpans = split.Tail.Select(s => s.FullSpan).ToList();
+        if (split.Statement is { } awaitStatement) movedSpans.Add(awaitStatement.FullSpan);
+        foreach (var statement in split.Tail)
+            foreach (var id in statement.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>())
+            {
+                var symbol = model.GetSymbolInfo(id, cancellation).Symbol;
+                bool byRef = symbol switch
+                {
+                    ILocalSymbol l => l.IsRef || l.Type.IsRefLikeType,
+                    IParameterSymbol p => p.RefKind != RefKind.None || p.Type.IsRefLikeType,
+                    _ => false,
+                };
+                if (byRef && symbol!.DeclaringSyntaxReferences.All(r => !movedSpans.Any(span => span.Contains(r.Span)))) return null;
+            }
+        // A local function declared after the await but called before it would move out of reach.
+        var movedFunctions = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+        foreach (var f in split.Tail.OfType<LocalFunctionStatementSyntax>())
+            if (model.GetDeclaredSymbol(f, cancellation) is { } declaredFunction) movedFunctions.Add(declaredFunction);
+        if (movedFunctions.Count > 0 && split.Prefix.Any(s => Uses(s, movedFunctions, model, cancellation))) return null;
 
         var bodyNames = new HashSet<string>(lambda.Body.DescendantTokens().Where(t => t.IsKind(SyntaxKind.IdentifierToken)).Select(t => t.ValueText));
+        var movedNames = new HashSet<string>(split.Tail.Concat(split.Statement is { } s2 ? new[] { s2 } : Array.Empty<StatementSyntax>())
+            .SelectMany(s => s.DescendantTokens()).Where(t => t.IsKind(SyntaxKind.IdentifierToken)).Select(t => t.ValueText));
         var taken = new HashSet<string>(parameters.Select(p => p.Name));
         bool Free(string name) => !bodyNames.Contains(name) && !taken.Contains(name) && model.LookupSymbols(lambda.SpanStart, name: name).IsEmpty;
         string Fresh(string name)
@@ -130,18 +258,16 @@ public sealed class UseSpawnCodeFix : CodeFixProvider
         }
         taken.UnionWith(renames.Values);
         taken.Add(receiver);
+        string pending = Fresh("pending");
+        // Spawn's own parameters are unused by the moved code. A lone '_' would be a real parameter hiding a '_' that code uses.
+        string spawnParameters = gpx.IsContext(receiverType) ? "(_, _)" : !movedNames.Contains("_") ? "_" : Fresh("spawnApp");
 
-        bool context = gpx.IsContext(receiverType);
-        string spawnParameters = context
-            ? Free("weak") && Free("app") ? "(weak, app)" : "(_, _)"
-            : Free("app") ? "app" : !bodyNames.Contains("_") ? "_" : Fresh("spawnApp");
-
-        // Rename parameter declarations and the body's references to them, then move the body into Spawn.
+        // Rename parameter declarations and the body's references to them.
         var tokens = new Dictionary<SyntaxToken, string>();
         var declared = lambda switch
         {
             ParenthesizedLambdaExpressionSyntax p => p.ParameterList.Parameters.Select(x => x.Identifier).ToArray(),
-            SimpleLambdaExpressionSyntax s => new[] { s.Parameter.Identifier },
+            SimpleLambdaExpressionSyntax simple => new[] { simple.Parameter.Identifier },
             _ => Array.Empty<SyntaxToken>(),
         };
         foreach (var rename in renames)
@@ -153,26 +279,89 @@ public sealed class UseSpawnCodeFix : CodeFixProvider
         }
         var renamed = tokens.Count == 0 ? lambda
             : lambda.ReplaceTokens(tokens.Keys, (original, _) => SyntaxFactory.Identifier(original.LeadingTrivia, tokens[original], original.TrailingTrivia));
-
-        var inner = (LambdaExpressionSyntax)SyntaxFactory.ParseExpression($"async {spawnParameters} => 0");
-        inner = renamed.Body is BlockSyntax block
-            ? inner.WithExpressionBody(null).WithBlock(block.WithoutLeadingTrivia().WithoutTrailingTrivia())
-            : inner.WithExpressionBody(((ExpressionSyntax)renamed.Body).WithoutLeadingTrivia().WithoutTrailingTrivia());
-        var spawn = (InvocationExpressionSyntax)SyntaxFactory.ParseExpression($"{receiver}.Spawn(0)");
-        spawn = spawn.WithArgumentList(spawn.ArgumentList.WithArguments(SyntaxFactory.SingletonSeparatedList(SyntaxFactory.Argument(inner))))
-            .WithLeadingTrivia(renamed.Body.GetLeadingTrivia()).WithTrailingTrivia(renamed.Body.GetTrailingTrivia());
+        var parts = FindSplit(renamed)!;
 
         var modifiers = SyntaxFactory.TokenList(renamed.Modifiers.Where(m =>
             !m.IsKind(SyntaxKind.AsyncKeyword) && !(captured && m.IsKind(SyntaxKind.StaticKeyword))));
-        // A guard whose delegate returns a type parameter (Wire<TKey, TTask>(..., Func<TTask> changed) where TTask : Task) also accepts
-        // the expression lambda returning Spawn's Task, so the call would bind to the guard again. A block body returns nothing.
-        bool statementBody = binding.Guarded && binding.Parameter.OriginalDefinition.Type is INamedTypeSymbol { DelegateInvokeMethod.ReturnType: ITypeParameterSymbol };
-        var replacement = (statementBody
-                ? renamed.WithModifiers(modifiers).WithExpressionBody(null).WithBlock(((BlockSyntax)SyntaxFactory.ParseStatement("{ " + spawn.WithoutTrivia().ToFullString() + "; }"))
-                    .WithLeadingTrivia(renamed.Body.GetLeadingTrivia()).WithTrailingTrivia(renamed.Body.GetTrailingTrivia()))
-                : renamed.WithModifiers(modifiers).WithBlock(null).WithExpressionBody(spawn))
-            .WithLeadingTrivia(lambda.GetLeadingTrivia()).WithTrailingTrivia(lambda.GetTrailingTrivia());
-        return new Result($"Start the async work with {receiver}.Spawn", replacement);
+        var head = renamed.WithModifiers(modifiers).WithoutLeadingTrivia().WithoutTrailingTrivia();
+        string header = head.ToFullString().Substring(0, head.Body.FullSpan.Start - head.FullSpan.Start);
+        string spawnCall = (returnsTask ? "return " : "") + receiver + ".Spawn(async " + spawnParameters + " => ";
+        string operandText = parts.First.Expression.WithoutTrivia().ToFullString();
+        var awaitNode = parts.Statement?.ReplaceNode(parts.First.Expression, SyntaxFactory.IdentifierName(pending).WithTriviaFrom(parts.First.Expression));
+        bool bareAwait = parts.Statement is null or ExpressionStatementSyntax { Expression: AwaitExpressionSyntax };
+        var moved = (awaitNode is null ? Array.Empty<StatementSyntax>() : new[] { awaitNode }).Concat(parts.Tail).ToArray();
+
+        string body;
+        if (renamed.Body is not BlockSyntax block || !block.ToString().Contains('\n'))
+        {
+            string prefix = string.Concat(parts.Prefix.Select(x => x.WithoutTrivia().ToFullString() + " "));
+            string inner = parts.Tail.Count == 0 && bareAwait ? "await " + pending
+                : "{ " + string.Join(" ", moved.Select(x => x.WithoutTrivia().ToFullString())) + " }";
+            body = "{ " + prefix + "var " + pending + " = " + operandText + "; " + spawnCall + inner + "); }";
+        }
+        else
+        {
+            var statement = parts.Statement!;
+            string indent = statement.GetLeadingTrivia().LastOrDefault(t => t.IsKind(SyntaxKind.WhitespaceTrivia)).ToFullString();
+            string newline = statement.GetTrailingTrivia().LastOrDefault(t => t.IsKind(SyntaxKind.EndOfLineTrivia)).ToFullString() is { Length: > 0 } eol ? eol : "\n";
+            var text = new StringBuilder(block.OpenBraceToken.ToFullString());
+            foreach (var p in parts.Prefix) text.Append(p.ToFullString());
+            text.Append(indent).Append("var ").Append(pending).Append(" = ").Append(operandText).Append(';').Append(newline);
+            if (parts.Tail.Count == 0 && bareAwait)
+                text.Append(indent).Append(spawnCall).Append("await ").Append(pending).Append(");").Append(newline);
+            else
+            {
+                text.Append(indent).Append(spawnCall.TrimEnd()).Append(newline).Append(indent).Append('{').Append(newline);
+                foreach (var m in moved) text.Append(Indented(m, "    "));
+                text.Append(indent).Append("});").Append(newline);
+            }
+            text.Append(block.CloseBraceToken.ToFullString());
+            body = text.ToString();
+        }
+        if (SyntaxFactory.ParseExpression(header + body, options: lambda.SyntaxTree.Options) is not LambdaExpressionSyntax replacement ||
+            replacement.ContainsDiagnostics)
+            return null;
+        replacement = replacement.WithLeadingTrivia(lambda.GetLeadingTrivia()).WithTrailingTrivia(lambda.GetTrailingTrivia());
+        return new Result($"Run the code after the first await in {receiver}.Spawn", replacement);
+    }
+
+    /// <summary>The type of the call's receiver: the instance, or the first argument of an extension method call.</summary>
+    static ITypeSymbol? ReceiverOf(IDelegateCreationOperation creation)
+    {
+        IOperation? current = creation;
+        while (current is not null and not IInvocationOperation) current = current.Parent;
+        if (current is not IInvocationOperation invocation) return null;
+        return invocation.Instance?.Type ??
+               (invocation.TargetMethod.IsExtensionMethod && invocation.Arguments.Length > 0 ? invocation.Arguments[0].Value.Type : null);
+    }
+
+    static bool Uses(SyntaxNode node, HashSet<ISymbol> symbols, SemanticModel model, CancellationToken cancellation) =>
+        node.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>()
+            .Any(id => model.GetSymbolInfo(id, cancellation).Symbol is { } symbol && symbols.Contains(symbol));
+
+    /// <summary>The node's text with <paramref name="extra"/> added to the indentation of every line it starts. Only whitespace trivia
+    /// changes, never a token, so string literals keep their content.</summary>
+    static string Indented(SyntaxNode node, string extra)
+    {
+        var first = node.GetFirstToken();
+        return node.ReplaceTokens(node.DescendantTokens(), (original, _) =>
+        {
+            var previous = original.GetPreviousToken();
+            bool lineStart = original == first || previous.TrailingTrivia.Count > 0 && previous.TrailingTrivia.Last().IsKind(SyntaxKind.EndOfLineTrivia);
+            var trivia = new List<SyntaxTrivia>();
+            foreach (var t in original.LeadingTrivia)
+            {
+                if (lineStart && t.IsKind(SyntaxKind.WhitespaceTrivia)) trivia.Add(SyntaxFactory.Whitespace(t.ToFullString() + extra));
+                else
+                {
+                    if (lineStart && !t.IsKind(SyntaxKind.EndOfLineTrivia)) trivia.Add(SyntaxFactory.Whitespace(extra));
+                    trivia.Add(t);
+                }
+                lineStart = t.IsKind(SyntaxKind.EndOfLineTrivia);
+            }
+            if (lineStart) trivia.Add(SyntaxFactory.Whitespace(extra));
+            return original.WithLeadingTrivia(trivia);
+        }).ToFullString();
     }
 
     static ITypeSymbol? TypeOf(ISymbol symbol) => symbol switch
@@ -182,7 +371,15 @@ public sealed class UseSpawnCodeFix : CodeFixProvider
         _ => null,
     };
 
-    static bool HasSynchronousSibling(AsyncCallbackBinding binding, int arity, GpxSymbols gpx)
+    /// <summary>True unless the call is an expression statement (including the body of a void arrow method or lambda).</summary>
+    static bool ValueUsed(IDelegateCreationOperation creation)
+    {
+        IOperation? current = creation;
+        while (current is not null and not IInvocationOperation) current = current.Parent;
+        return current is { Parent: not IExpressionStatementOperation };
+    }
+
+    static bool HasSynchronousSibling(AsyncCallbackBinding binding, int arity, GpxSymbols gpx, bool genericResult = false)
     {
         var method = binding.Method.ReducedFrom ?? binding.Method.OriginalDefinition;
         var type = method.ContainingType;
@@ -191,6 +388,6 @@ public sealed class UseSpawnCodeFix : CodeFixProvider
         return scope.SelectMany(t => t.GetMembers(method.Name)).OfType<IMethodSymbol>().Any(candidate =>
             !gpx.IsObsoleteError(candidate) && candidate.Parameters.Any(p => p.Name == binding.Parameter.Name &&
                 p.Type is INamedTypeSymbol { DelegateInvokeMethod: { } invoke } && invoke.Parameters.Length == arity &&
-                AsyncCallbacks.IsSynchronous(p.Type, gpx)));
+                AsyncCallbacks.IsSynchronous(p.Type, gpx) && (!genericResult || invoke.ReturnType is ITypeParameterSymbol)));
     }
 }

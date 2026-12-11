@@ -98,14 +98,63 @@ entity.Update(app, (state, cx) => cx.Spawn(async (weak, later) =>
 }));
 ```
 
-The code fix applies this rewrite:
+### The code fix
 
-- It removes `async` from the callback and wraps the body in `receiver.Spawn(async ... => body)`.
+The fix is titled "Run the code after the first await in `receiver.Spawn`". It keeps everything that ran inside the callback
+there, and moves only the code that already ran after the callback returned:
+
+```csharp
+// Before: GPX0001.
+counter.Update(app, (Action<Counter, Context<Counter>>)(async (state, cx) =>
+{
+    state.Count++;
+    cx.Notify();
+    await state.SaveAsync();
+    Log("saved");
+}));
+
+// After the fix.
+counter.Update(app, (Action<Counter, Context<Counter>>)((state, cx) =>
+{
+    state.Count++;
+    cx.Notify();
+    var pending = state.SaveAsync();
+    cx.Spawn(async (_, _) =>
+    {
+        await pending;
+        Log("saved");
+    });
+}));
+```
+
+- The statements before the first `await` and the awaited expression still run inside the callback, under its lease.
 - The receiver is the callback's last `App` or `Context<T>` parameter, renamed if it is a discard. Without one, the fix uses an
   `App` or `Context<T>` local or parameter in scope.
+- The callback returns the `Spawn` task when its delegate returns `Task`, or when the call's value is used and a synchronous
+  `Update<R>` overload can take it.
 - It also fixes CS0619 on the guard overloads, when a synchronous overload with the same parameter exists.
-- It offers no fix for method groups, anonymous methods, callbacks with no `App` in reach, or callbacks whose delegate returns
-  something other than `void` or `Task`.
+
+The fix is offered only when all of these hold:
+
+- The first `await` is a plain statement of the body: `await E;`, `x = await E;` or `var x = await E;`. Alternatively, the whole
+  expression body is `await E`.
+- `E` is a `Task`, a `ValueTask` (awaited once, as before), `Task.Yield()`, or one of their `ConfigureAwait` forms.
+- The moved code does not use the callback's `Context<T>`, its `Window`, the entity state, or a local computed from them. Code
+  like that needs `weak.Update(later, ...)`, as in the example above. Write it by hand.
+- The body has no `goto`, and the code that moves captures no `ref` or ref-struct variables.
+
+Otherwise you get the diagnostic and no fix. The fix also offers nothing for method groups, anonymous methods, callbacks with no
+`App` in reach, or callbacks whose delegate returns something other than `void` or `Task`.
+
+The original code is the bug GPX0001 reports, so the fix can't preserve its behavior exactly. Three differences remain, each pinned
+by a before-and-after test that runs on a headless app (`GPX0001/fix/runtime/difference 1` to `3`):
+
+1. If the awaited task has already completed, the rest of the body used to run inside the callback. It now runs after the
+   callback returns.
+2. If the entity is released before the rest runs, the rest is cancelled with the entity's `Spawn` scope. It used to run anyway,
+   against the released entity.
+3. An exception thrown before the first `await` used to be posted to the dispatcher, because an async `void` lambda never throws
+   to its caller. It now propagates out of the call that runs the callback, such as `Update`.
 
 ### GPX0001 and the guard overloads
 

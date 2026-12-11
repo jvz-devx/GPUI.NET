@@ -142,7 +142,7 @@ public static class Gpx0001Tests
 
             static class Probe
             {
-                public static void Check() => Ui.Div().OnClick((Action<ClickEvent, Window, App>)((_, _, app) => app.Spawn(async _ => await Task.Yield())));
+                public static void Check() => Ui.Div().OnClick((Action<ClickEvent, Window, App>)((_, _, app) => { var pending = Task.Yield(); app.Spawn(async _ => await pending); }));
             }
             """));
 
@@ -151,7 +151,7 @@ public static class Gpx0001Tests
 
             static class Probe
             {
-                public static void Run(Entity<object> entity, App app) => _ = entity.Update<Task>(app, (state, cx) => cx.Spawn(async (_, _) => await Task.Yield()));
+                public static void Run(Entity<object> entity, App app) => _ = entity.Update<Task>(app, (state, cx) => { var pending = Task.Yield(); return cx.Spawn(async (_, _) => await pending); });
             }
             """));
 
@@ -162,7 +162,7 @@ public static class Gpx0001Tests
             static class Probe
             {
                 public static void Check(App app, GridSelection<int> selection, Func<IGridRows<int>> rows) =>
-                    GridActions.Wire<int>(Ui.Div(), selection, rows, 0, () => 1, (key, col) => "", () => app.Spawn(async _ => await Task.Yield()));
+                    GridActions.Wire<int>(Ui.Div(), selection, rows, 0, () => 1, (key, col) => "", () => { var pending = Task.Yield(); app.Spawn(async _ => await pending); });
             }
             """));
 
@@ -173,7 +173,7 @@ public static class Gpx0001Tests
             static class Probe
             {
                 public static void Check(App app, GridSelection<int> selection, Func<IGridRows<int>> rows) =>
-                    GridActions.Wire(Ui.Div(), selection, rows, 0, () => 1, (key, col) => "", () => { app.Spawn(async _ => await Task.Yield()); });
+                    GridActions.Wire(Ui.Div(), selection, rows, 0, () => 1, (key, col) => "", () => { var pending = Task.Yield(); app.Spawn(async _ => await pending); });
             }
             """));
 
@@ -186,7 +186,7 @@ public static class Gpx0001Tests
 
             static class Probe
             {
-                public static Div Check(bool flag) => Ui.Div().OnClick(flag ? (_, _, _) => { } : (_, _, app) => app.Spawn(async _ => await Task.Yield()));
+                public static Div Check(bool flag) => Ui.Div().OnClick(flag ? (_, _, _) => { } : (_, _, app) => { var pending = Task.Yield(); app.Spawn(async _ => await pending); });
             }
             """));
 

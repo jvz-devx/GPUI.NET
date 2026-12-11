@@ -354,3 +354,19 @@ GPX0001/adversarial/extension vs static call syntax: applies, and every probe is
 GPX0001/adversarial/partial class: applies, and every probe is still rejected exactly once
 GPX0001/adversarial/generic wrapper: applies, and every probe is still rejected exactly once
 GPX0001/adversarial/expression vs block body: applies, and every probe is still rejected exactly once
+GPX0001/fix/the statements before the first await and the awaited call stay in the Update callback; the rest moves into cx.Spawn
+GPX0001/fix/an awaited result assigned to a local moves with the code that uses it
+GPX0001/fix/no fix: the code after the await reads the leased state
+GPX0001/fix/no fix: the code after the await notifies through the callback's Context
+GPX0001/fix/no fix: the code after the await uses a local computed from the state
+GPX0001/fix/no fix: the first await is inside an if
+GPX0001/fix/no fix: the first await is inside a larger expression
+GPX0001/fix/no fix: the awaited value is not a Task, ValueTask or Task.Yield
+GPX0001/fix/no fix: the first await is an await using
+GPX0001/fix/no fix: an early return before the await, when the callback has to return the Spawn task
+GPX0001/fix/no fix: the code after the await uses the click's Window
+GPX0001/fix/runtime/await Task.Yield in Update: same order before and after; the prefix runs leased, the rest after the callback
+GPX0001/fix/runtime/await Task.Yield in App.Defer: same order before and after
+GPX0001/fix/runtime/difference 1: an already completed task ran the rest inside the callback; after the fix it runs after it
+GPX0001/fix/runtime/difference 2: releasing the entity before the rest runs cancels it after the fix; before, it ran on the released entity
+GPX0001/fix/runtime/difference 3: an exception before the await reached the dispatcher (async void); after the fix it is thrown by Update
