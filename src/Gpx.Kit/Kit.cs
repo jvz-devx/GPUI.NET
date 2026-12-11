@@ -187,6 +187,16 @@ public static class Kit
     public static Tree<TKey> Tree<TKey>(ElementId id, TreeState<TKey> state, IReadOnlyList<TKey> roots, Func<TKey, IReadOnlyList<TKey>> children, Func<TKey, string> label) where TKey : notnull
         => new(id, state, roots, children, label);
 
+    /// <summary>A virtualized list box with single or multiple selection; label(item) is its text.</summary>
+    /// <typeparam name="TKey">The item key type; keys are compared with the default equality comparer and must be unique.</typeparam>
+    /// <param name="id">The list box id, unique among the Kit controls of the rendering view.</param>
+    /// <param name="state">Selection, cursor and scroll position, kept by the app across renders.</param>
+    /// <param name="items">The item keys in display order.</param>
+    /// <param name="label">An item's text.</param>
+    /// <returns>A new <see cref="ListBox{TKey}"/>, the same as <c>new ListBox&lt;TKey&gt;(id, state, items, label)</c>.</returns>
+    public static ListBox<TKey> ListBox<TKey>(ElementId id, ListBoxState<TKey> state, IReadOnlyList<TKey> items, Func<TKey, string> label) where TKey : notnull
+        => new(id, state, items, label);
+
     /// <summary>A command palette with app-owned open state.</summary>
     /// <param name="id">The palette id, unique among the Kit controls of the rendering view.</param>
     /// <param name="open">Whether the palette is shown.</param>

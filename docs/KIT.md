@@ -62,7 +62,7 @@ Open it with `app.OpenWindow(options, (_, app) => app.New(() => new Settings()))
 | Layer | Namespace | What it is |
 |---|---|---|
 | Base | `Gpx.ComponentKit.Base` | Unstyled behaviors: `Pressable`/`Toggle` (click, Enter/Space, disabled, focus), `RovingFocusGroup` (arrow keys, one tab stop), `FocusScope` (trap, auto-focus, restore on unmount), `DismissableLayer` (Escape, outside click, topmost-only), `Collapsible`, `ListNavigator` (up/down/home/end, typeahead with repeated-letter cycling), overlay portal + placement (`Overlays.Request`, flip/shift inside the window), retained state (`KitState`). |
-| Component | `Gpx.ComponentKit` | Styled controls built only from Base + Gpx elements + Gpx.Components text input and grid primitives: Button, Checkbox, Switch, RadioGroup, Slider, ProgressBar, TextField, Tabs, DropdownMenu, ContextMenu, Select, Dialog, Popover, Tooltip, Toast, CommandPalette, DataGrid, Tree. |
+| Component | `Gpx.ComponentKit` | Styled controls built only from Base + Gpx elements + Gpx.Components text input and grid primitives: Button, Checkbox, Switch, RadioGroup, Slider, ProgressBar, TextField, Tabs, DropdownMenu, ContextMenu, Select, Dialog, Popover, Tooltip, Toast, CommandPalette, DataGrid, Tree, ListBox. |
 
 Use Base to build a component with your own look, Component when the default look fits.
 
@@ -162,6 +162,7 @@ self-test (AppKit events, JIT and Native AOT, wgpu and Metal).
 | DismissableLayer | dialog/*, menu/*, popover+tooltip+toast/* |
 | Theme (tokens, light/dark, overrides) | theme/*, KitGallery theme:* |
 | TextField, Tabs, Select, CommandPalette, Tree | textfield/*, tabs/*, select/*, palette/*, tree/* |
+| ListBox | listbox/* |
 | DropdownMenu, ContextMenu | menu/* |
 | Popover, Tooltip, Toast | popover+tooltip+toast/* |
 | DataGrid | datagrid/* (virtualization-bounded-node-count, selection-stable-on-refresh, edit-commit-cancel-focus-restore, copy-tsv, column resize) |
@@ -179,6 +180,7 @@ self-test (AppKit events, JIT and Native AOT, wgpu and Metal).
 | Menus, Select | Down/Up/Enter/Space open from the trigger; Up/Down/Home/End move; letters jump (typeahead); Enter/Space choose; Escape closes and focus returns to the trigger; Tab closes |
 | Dialog | Focus moves in (initial focus or first field); Tab/Shift+Tab cycle inside; Escape closes (unless `.Alert()`); focus returns to the opener |
 | Tree | Up/Down, Right expands then enters, Left collapses then goes to the parent, Home/End, Enter activates, letters jump |
+| ListBox | Up/Down, Page Up/Down, Home/End and letters move the cursor and select it; Enter activates. Multiple selection: Shift+move extends from the anchor, Ctrl+move (Cmd on macOS) moves the cursor only, Space toggles, Shift+Space selects anchor to cursor, Ctrl/Cmd+A selects all |
 | CommandPalette | Type to filter; Up/Down (Ctrl+P/N) move; Enter runs; Escape closes and focus returns |
 | DataGrid | `GridActions`: arrows, Shift extends, Home/End, Cmd+Up/Down, Page Up/Down, Cmd+A, Cmd+C (TSV); Kit adds Enter/F2 to edit, Enter commits, Escape cancels |
 
@@ -241,6 +243,7 @@ NSAccessibility. Collection is off until an assistive client asks, so it costs n
 | CommandPalette | Dialog "Command palette" > query TextInput (label "Search commands") + List "Commands" > ListItem (label, group as description, key shortcut, selected = highlight). The highlighted command is the focused node while the query field has focus (`.AriaActiveDescendantFor(queryFocusHandle)`) | Click runs |
 | DataGrid | Grid (`.AriaLabel`, size = all rows + header row, columns) > Row 0 with ColumnHeader cells, then Row r+1 > Cell (label = text, grid position, selected). Only visible rows have nodes. The cursor cell is the focused node while the grid has focus | Click on a cell moves the cursor there |
 | Tree | List (`.AriaLabel`) > ListItem (label, level, expanded on nodes with children, position among siblings, selected); the selected row is the focused node | Click selects, Expand, Collapse |
+| ListBox | List (`.AriaLabel`, disabled) > ListItem (label, selected, position in set); the cursor item is the focused node. Only visible rows have nodes | Click selects (toggles with multiple selection) |
 
 An accessibility press on a Kit control focuses it first, like a click, so dialogs and menus opened that way return
 focus to it. Core resolves the palette's active descendant into `AccessibilityTree.Focused`, which the Mac export reads
@@ -306,6 +309,32 @@ The sweep repaints without rendering: a canvas draws the segment from `App.Now` 
 `Window.RefreshPaint()` every 1/60 s, so no view renders and no layout runs while it moves. It stops when the bar is no
 longer painted, and with `App.ReduceMotion` the bar stays still. `.RightToLeft()` fills from the right and sweeps right to
 left.
+
+## ListBox
+
+`Kit.ListBox(id, state, items, label)` lists items by key and lets the user pick one or several. Like the tree and the
+grid it keeps its state in an app-owned `ListBoxState<TKey>`, and only visible rows become elements:
+
+```csharp
+readonly ListBoxState<string> _files = new();
+
+Kit.ListBox("files", _files, _names, n => n).AriaLabel("Files")
+    .SelectionMode(ListBoxSelectionMode.Multiple)
+    .OnSelectionChange((selected, w, _) => { _count = selected.Count; w.Refresh(); })
+    .OnActivate((name, w, _) => Open(name))
+```
+
+- Keys must be unique. The list box indexes them once per list: pass a new list after a change instead of editing the
+  old one in place, as with `GridRows.From`. A frame then reads only the visible items, so 100,000 items cost about what
+  30 do.
+- Items that leave the list leave the selection, the cursor and the anchor at the next render. Switching to
+  `ListBoxSelectionMode.Single` keeps one selected item (the cursor item if it is selected).
+- `state.Selected`, `IsSelected`, `FocusedItem`, `Select`, `SetSelected` and `ClearSelection` read and set the selection
+  from code; these do not run `OnSelectionChange`.
+- `.ItemContent(key => ...)` draws custom rows; `label` stays the accessible name and the typeahead text.
+- Multiple selection follows the desktop model (the WAI-ARIA listbox "alternative" keyboard model): a plain arrow or
+  click selects one item. Core has no multiselectable flag yet, so assistive technology is not told that several items
+  can be selected.
 
 ## DataGrid
 

@@ -283,6 +283,7 @@ Gpx.ComponentKit.Kit
   method public static Gpx.ComponentKit.DataGrid<TKey> DataGrid<TKey>(Gpx.ElementId id, Gpx.ComponentKit.DataGridState<TKey> state, Gpx.Components.IGridRows<TKey> rows)
   method public static Gpx.ComponentKit.Dialog Dialog(Gpx.ElementId id, bool open)
   method public static Gpx.ComponentKit.DropdownMenu DropdownMenu(Gpx.ElementId id, string label)
+  method public static Gpx.ComponentKit.ListBox<TKey> ListBox<TKey>(Gpx.ElementId id, Gpx.ComponentKit.ListBoxState<TKey> state, System.Collections.Generic.IReadOnlyList<TKey> items, System.Func<TKey, string> label)
   method public static Gpx.ComponentKit.MenuItem MenuItem(string label)
   method public static Gpx.ComponentKit.MenuItem MenuLabel(string text)
   method public static Gpx.ComponentKit.MenuItem MenuSeparator()
@@ -401,6 +402,37 @@ Gpx.ComponentKit.KitTypography
   property public Gpx.Length Xs { get; init; }
   property public string FontFamily { get; init; }
   property public string MonoFamily { get; init; }
+Gpx.ComponentKit.ListBox<TKey>
+  decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
+  ctor public ListBox(Gpx.ElementId id, Gpx.ComponentKit.ListBoxState<TKey> state, System.Collections.Generic.IReadOnlyList<TKey> items, System.Func<TKey, string> label)
+  method [Obsolete] public Gpx.ComponentKit.ListBox<TKey> OnActivate(System.Func<TKey, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> handler)
+  method [Obsolete] public Gpx.ComponentKit.ListBox<TKey> OnSelectionChange(System.Func<System.Collections.Generic.IReadOnlyCollection<TKey>, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> handler)
+  method public Gpx.ComponentKit.ListBox<TKey> AriaLabel(string label)
+  method public Gpx.ComponentKit.ListBox<TKey> Disabled(bool disabled = true)
+  method public Gpx.ComponentKit.ListBox<TKey> Fill(bool fill = true)
+  method public Gpx.ComponentKit.ListBox<TKey> Height(Gpx.Length height)
+  method public Gpx.ComponentKit.ListBox<TKey> ItemContent(System.Func<TKey, Gpx.IIntoElement> content)
+  method public Gpx.ComponentKit.ListBox<TKey> OnActivate(System.Action<TKey, Gpx.Window, Gpx.App> handler)
+  method public Gpx.ComponentKit.ListBox<TKey> OnSelectionChange(System.Action<System.Collections.Generic.IReadOnlyCollection<TKey>, Gpx.Window, Gpx.App> handler)
+  method public Gpx.ComponentKit.ListBox<TKey> RowHeight(float px)
+  method public Gpx.ComponentKit.ListBox<TKey> SelectionMode(Gpx.ComponentKit.ListBoxSelectionMode mode)
+  method public Gpx.IIntoElement Render(Gpx.Window window, Gpx.App cx)
+Gpx.ComponentKit.ListBoxSelectionMode
+  decl public enum : int
+  value Multiple = 1
+  value Single = 0
+Gpx.ComponentKit.ListBoxState<TKey>
+  decl public sealed class
+  ctor public ListBoxState()
+  method public bool IsSelected(TKey key)
+  method public void ClearSelection()
+  method public void Select(TKey key)
+  method public void SetSelected(System.Collections.Generic.IEnumerable<TKey> keys)
+  property public Gpx.FocusHandle FocusHandle { get; }
+  property public Gpx.UniformListScrollHandle ScrollHandle { get; }
+  property public System.Collections.Generic.IReadOnlyCollection<TKey> Selected { get; }
+  property public TKey FocusedItem { get; }
+  property public bool HasFocusedItem { get; }
 Gpx.ComponentKit.MenuItem
   decl public sealed class
   ctor public MenuItem(Gpx.ComponentKit.MenuItemKind kind, string label)

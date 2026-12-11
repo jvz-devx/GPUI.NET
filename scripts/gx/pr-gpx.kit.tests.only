@@ -107,3 +107,9 @@ progress/a11y: ProgressIndicator with label, numeric value, range and percent te
 progress/regress/progress: the indeterminate sweep animates with paint-only frames, no render or layout, and stops when the bar goes away
 progress/indeterminate sweep: right-to-left runs the other way; reduce motion shows a still bar and requests no frames
 progress/regress/progress: the fill fraction is in [0, 1] for any value and range
+listbox/single: arrows, Page Up/Down, Home/End and typeahead move and select; Enter and double click activate
+listbox/multiple: Shift extends, Ctrl/Cmd moves without selecting, Space toggles, Shift+Space ranges, Ctrl/Cmd+A, modifier clicks
+listbox/virtualized: 100,000 items render only the visible rows, and a frame does not walk the item list
+listbox/a11y: List with ListItem nodes (label, selected, position); the cursor item is the focused node; Click selects
+listbox/removed items leave the selection; a single selection keeps one item; duplicate keys throw; disabled is no tab stop
+listbox/regress/listbox: selection, cursor and anchor stay inside the items, a single selection holds at most one, over random item and selection changes

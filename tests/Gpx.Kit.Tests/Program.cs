@@ -22,4 +22,5 @@ return TestRunner.Run("Gpx.Kit.Tests", args,
     CoverageGapKitTests.Register,
     RadioGroupTests.Register,
     SliderTests.Register,
-    ProgressBarTests.Register);
+    ProgressBarTests.Register,
+    ListBoxTests.Register);

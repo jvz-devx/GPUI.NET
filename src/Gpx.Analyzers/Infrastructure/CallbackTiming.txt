@@ -177,6 +177,8 @@ Gpx.ComponentKit.Command | OnRun | * | Deferred
 Gpx.ComponentKit.DataGrid`1 | OnActivate | * | Deferred
 Gpx.ComponentKit.Tree`1 | OnActivate | * | Deferred
 Gpx.ComponentKit.Tree`1 | OnSelect | * | Deferred
+Gpx.ComponentKit.ListBox`1 | OnActivate | * | Deferred
+Gpx.ComponentKit.ListBox`1 | OnSelectionChange | * | Deferred
 Gpx.ComponentKit.DataGridColumn`1 | Editable | onCommit | Deferred
 Gpx.ComponentKit.Base.BehaviorExtensions | Pressable | onPress | Deferred
 Gpx.ComponentKit.Base.BehaviorExtensions | Toggle | onChange | Deferred
@@ -192,7 +194,10 @@ Gpx.ComponentKit.Base.ListNavigator | * | * | Unknown
 Gpx.ComponentKit.Base.OverlayRequest | * | * | Unknown
 Gpx.ComponentKit.DataGridColumn`1 | .ctor | text | Unknown
 Gpx.ComponentKit.DataGrid`1 | Column | * | Unknown
+Gpx.ComponentKit.Kit | ListBox | * | Unknown
 Gpx.ComponentKit.Kit | Tree | * | Unknown
+Gpx.ComponentKit.ListBox`1 | .ctor | * | Unknown
+Gpx.ComponentKit.ListBox`1 | ItemContent | * | Unknown
 Gpx.ComponentKit.KitThemeExtensions | * | * | Unknown
 Gpx.ComponentKit.Popover | Content | * | Unknown
 Gpx.ComponentKit.ProgressBar | ValueText | * | Unknown

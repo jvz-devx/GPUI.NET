@@ -32,6 +32,7 @@ public sealed class GalleryView : IRender<GalleryView>
     internal readonly ScrollHandle BodyScroll = new();
     public readonly DataGridState<int> Grid = new();
     public readonly TreeState<string> Files = new();
+    public readonly ListBoxState<int> Names = new();
     static readonly Dictionary<string, string[]> s_tree = new()
     {
         ["src"] = ["Gpx.Kit", "Gpx.Components"], ["Gpx.Kit"] = ["Base", "Components", "Kit.cs"], ["Base"] = ["FocusScope.cs", "Overlay.cs"],
@@ -172,10 +173,15 @@ public sealed class GalleryView : IRender<GalleryView>
                 .Column("Role", k => _roles[k], col => col.Width(120))
                 .Column("Score", k => _scores[k].ToString(), col => col.Width(80).RightAligned())));
 
+        var listBox = Card(t, "ListBox", $"{RowCount:N0} items, virtualized, multiple selection: Shift extends, Ctrl/Cmd toggles, Ctrl/Cmd+A selects all.",
+            Kit.ListBox("names", Names, _order, k => _names[k]).AriaLabel("Names").SelectionMode(ListBoxSelectionMode.Multiple).Height(Length.Rems(12))
+                .OnSelectionChange((sel, w, _) => SetStatus(sel.Count + " selected", w))
+                .OnActivate((k, w, _) => SetStatus("Opened " + _names[k], w)));
+
         var body = Div().Id("scroll").Flex1().OverflowYScroll().TrackScroll(BodyScroll).P(Length.Rems(1.5f))
             .Child(Div().Flex().FlexRow().ItemsStart().Gap(Length.Rems(1.5f))
                 .Child(Div().Flex1().Flex().FlexCol().Gap(Length.Rems(1.5f)).Child(buttons).Child(form).Child(tabs).Child(tree).Child(choices))
-                .Child(Div().Flex1().Flex().FlexCol().Gap(Length.Rems(1.5f)).Child(overlays).Child(grid)));
+                .Child(Div().Flex1().Flex().FlexCol().Gap(Length.Rems(1.5f)).Child(overlays).Child(grid).Child(listBox)));
 
         var footer = Div().Flex().FlexRow().ItemsCenter().Px(Length.Rems(1.5f)).H(Length.Rems(2)).BorderT(1).BorderColor(c.Border).Bg(c.Background)
             .TextSize(t.Typography.Xs).TextColor(c.MutedForeground).Child(Status);
