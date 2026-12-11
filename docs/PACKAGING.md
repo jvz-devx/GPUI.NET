@@ -256,9 +256,9 @@ dotnet run --file packaging/first-hour.cs -- --pack --aot --work /tmp/first-hour
 ```
 
 `--pack` builds the packages from the checkout without the macOS shim, so it is refused on macOS; use `pack.sh` there.
-`--window off` skips the window steps; `auto` (the default) skips them without a desktop session (Windows session 0,
-Linux without `DISPLAY` or `WAYLAND_DISPLAY`, macOS over SSH). `--warm-cache` reuses your NuGet HTTP cache, so the
-timings leave out the download.
+`--window off` skips the window steps; `auto` (the default) skips them without a desktop session: Windows session 0,
+Linux without `DISPLAY` or `WAYLAND_DISPLAY`, macOS when this user is not logged in at the console (over SSH with the
+user logged in, the window opens). `--warm-cache` reuses your NuGet HTTP cache, so the timings leave out the download.
 
 ## `./gx add` check
 

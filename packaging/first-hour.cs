@@ -243,8 +243,9 @@ static class FirstHour
             return "Windows session 0 (SSH or a service) has no desktop; run from the logged-on session or pass --window on";
         if (OperatingSystem.IsLinux() && new[] { "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "DISPLAY" }.All(k => string.IsNullOrEmpty(Environment.GetEnvironmentVariable(k))))
             return "neither WAYLAND_DISPLAY nor DISPLAY is set (run under a desktop session or xvfb-run, or pass --window on)";
-        if (OperatingSystem.IsMacOS() && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("SSH_CONNECTION")))
-            return "SSH session without the GUI session's window server; run from Terminal or pass --window on";
+        // Over SSH, AppKit windows open when the same user is logged in at the console (it owns /dev/console); otherwise skip.
+        if (OperatingSystem.IsMacOS() && Capture("/usr/bin/stat", "-f %Su /dev/console").Trim() != Environment.UserName)
+            return "this user has no logged-in macOS desktop session; log in at the Mac or pass --window on";
         return null;
     }
 
