@@ -26,6 +26,7 @@ Console.WriteLine("env: " + env);
 Console.WriteLine("renderer override (GPX_RENDERER): " + (Renderers.EnvironmentOverride ?? "-"));
 int code = TestRunner.Run("Gpx.Linux.Tests", rest.ToArray(),
     LinuxImagingTests.Register, FuzzImagingTests.Register, PngDecoderProperties.Register, GifDecoderProperties.Register, FuzzTextTests.Register, FuzzTextTests.Regressions, PortableTests.Register, AbiTests.Register, TextTests.Register, BidiTests.Register, TextInputShapingTests.Register, TextShapingStateTests.Register, X11Tests.Register, X11ExtTests.Register, AppTests.Register, WgpuTests.Register,
+    FuzzReaderTests.Register,
     DBusTests.Register, DesktopTests.Register,
     ImeTests.Register, X11ComposeTests.Register, X11WindowKindTests.Register,
     AtspiTests.Register,
