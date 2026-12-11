@@ -574,8 +574,6 @@ public sealed partial class Window
     public void CapturePointer(HitboxId id) { _core.CheckThread("Window.CapturePointer"); _capturedHitbox = id; }
     /// <summary>Stops routing mouse events to the captured hitbox.</summary>
     public void ReleasePointer() { _core.CheckThread("Window.ReleasePointer"); _capturedHitbox = null; }
-    /// <summary>Hitbox that receives mouse events until release, or null.</summary>
-    internal HitboxId? CapturedHitbox => _capturedHitbox;
 
     // ---------------------------------------------------------------- listener registration (paint)
 
