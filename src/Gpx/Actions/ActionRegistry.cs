@@ -33,7 +33,8 @@ public sealed class ActionRegistry
     /// <summary>Registers a parameterless action under its own Name.</summary>
     /// <typeparam name="A">The action type.</typeparam>
     /// <param name="factory">Called once now to learn the action's name and runtime type, then on every build.</param>
-    /// <exception cref="ArgumentException">The name is already registered for a different action type.</exception>
+    /// <exception cref="ArgumentException">The name is already registered, unless both registrations are known to build the same
+    /// action type; the first registration stays.</exception>
     public void Register<A>(Func<A> factory) where A : IAction
     {
         var sample = factory();
@@ -77,7 +78,8 @@ public sealed class ActionRegistry
     /// <summary>Registers a parameterless action instance under its <see cref="IAction.Name"/> (action records are immutable,
     /// so the instance is reused for every keymap entry).</summary>
     /// <param name="action">The instance every build of this name returns.</param>
-    /// <exception cref="ArgumentException">The name is already registered for a different action type.</exception>
+    /// <exception cref="ArgumentException">The name is already registered, unless both registrations are known to build the same
+    /// action type; the first registration stays.</exception>
     public void Register(IAction action) => Add(action.Name, action.GetType(), _ => action);
 
     void Add(string name, Type? type, Func<JsonElement?, IAction> build)
