@@ -48,9 +48,15 @@ public sealed class UniformListScrollHandle
     /// <summary>Rows rendered in the last frame.</summary>
     public ItemRange VisibleRange { get; internal set; }
     /// <summary>Scroll offset (negative Y scrolls down).</summary>
+    /// <exception cref="InvalidOperationException">Set off the UI thread (before a list laid the handle out: off the thread
+    /// that created it).</exception>
     public Point Offset { get => Base.Offset; set => Base.Offset = value; }
 
     /// <summary>Scrolls so item ix is visible on the next frame. Non-strict: no scroll if already fully visible.</summary>
+    /// <param name="ix">The 0-based item index.</param>
+    /// <param name="strategy">Where to place the item when the list scrolls.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread (before a list laid the handle out: off the thread
+    /// that created it).</exception>
     public void ScrollToItem(int ix, ScrollStrategy strategy = ScrollStrategy.Top)
     {
         Base.CheckThread("UniformListScrollHandle.ScrollToItem");
@@ -105,6 +111,8 @@ public sealed class UniformList : Element<UniformListState, UniformListState>, I
     public int ItemCount => _count;
 
     /// <summary>Connects a scroll handle (GPUI: .track_scroll(handle)).</summary>
+    /// <param name="handle">The handle that reads and sets this list's scroll position; replaces one set earlier.</param>
+    /// <returns>This list, for chaining.</returns>
     public UniformList TrackScroll(UniformListScrollHandle handle)
     {
         _handle = handle;

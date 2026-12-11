@@ -556,6 +556,10 @@ internal interface IPlatformWindow : IDisposable
 }
 
 /// <summary>Tightly packed RGBA8 image (straight alpha), row-major, top row first.</summary>
+/// <param name="Width">Width in pixels.</param>
+/// <param name="Height">Height in pixels.</param>
+/// <param name="Pixels">The pixel bytes, 4 per pixel (R, G, B, A); expected to hold Width × Height × 4 bytes. The length is
+/// not checked.</param>
 public sealed record RgbaImage(int Width, int Height, byte[] Pixels)
 {
     // The constructor checks the size and the pixel array, so a short array fails here and not later with an
@@ -592,6 +596,11 @@ public sealed record RgbaImage(int Width, int Height, byte[] Pixels)
         return o;
     }
     /// <summary>The pixel at (x, y) as a color (0–1 channels).</summary>
+    /// <param name="x">The column, 0 at the left.</param>
+    /// <param name="y">The row, 0 at the top.</param>
+    /// <returns>The pixel's color with straight alpha.</returns>
+    /// <exception cref="IndexOutOfRangeException">The pixel lies past the end of <see cref="Pixels"/>. Coordinates are not
+    /// checked against Width and Height, so an x past the row reads from the next row.</exception>
     public Rgba GetPixel(int x, int y)
     {
         int i = (y * Width + x) * 4;

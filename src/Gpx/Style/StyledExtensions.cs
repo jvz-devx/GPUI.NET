@@ -383,6 +383,11 @@ public static partial class StyledExtensions
 public static class FluentExtensions
 {
     /// <summary>Applies f when condition is true (GPUI: FluentBuilder::when).</summary>
+    /// <typeparam name="T">The element (or other builder) type.</typeparam>
+    /// <param name="e">The value to build on.</param>
+    /// <param name="condition">Whether to call <paramref name="f"/>.</param>
+    /// <param name="f">Called with <paramref name="e"/> when <paramref name="condition"/> is true.</param>
+    /// <returns>What <paramref name="f"/> returned, or <paramref name="e"/> when <paramref name="condition"/> is false.</returns>
     public static T When<T>(this T e, bool condition, Func<T, T> f) where T : class => condition ? f(e) : e;
     /// <summary>Applies f with the value when it is not null (GPUI: when_some).</summary>
     public static T WhenSome<T, V>(this T e, V? value, Func<T, V, T> f) where T : class where V : class => value is null ? e : f(e, value);

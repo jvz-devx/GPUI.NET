@@ -195,6 +195,9 @@ public sealed class SurfaceSource : IDisposable
     /// or the source is disposed; CPU frames (TryBeginFrame/Submit) keep working in every case. Other windows showing the same
     /// source only show CPU frames. Recreate the target from <see cref="Resized"/> or <see cref="NativeHostChanged"/>.
     /// </summary>
+    /// <param name="reason">Null on success; otherwise why no target was created.</param>
+    /// <returns>The new target, or null.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public INativeSurfaceTarget? TryCreateNativeTarget(out string? reason)
     {
         _core.CheckThread("SurfaceSource.TryCreateNativeTarget");

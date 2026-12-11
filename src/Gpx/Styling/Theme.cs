@@ -168,6 +168,8 @@ public sealed class ActiveTheme
 public static class ThemeExtensions
 {
     /// <summary>The active theme, or <see cref="Styling.Theme.Light"/> when none was set.</summary>
+    /// <param name="cx">The app.</param>
+    /// <returns>The theme set as the active theme, or the light theme.</returns>
     public static Theme Theme(this App cx) => cx.TryGlobal<ActiveTheme>()?.Theme ?? Styling.Theme.Light;
 
     /// <summary>

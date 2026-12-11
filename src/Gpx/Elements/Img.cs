@@ -79,6 +79,9 @@ public sealed class ImageSource
     /// <summary>An already decoded image (GPUI: Arc&lt;RenderImage&gt;); no loading step.</summary>
     public static ImageSource Image(DecodedImage image, string key) => new("image:" + key, null, image);
     /// <summary>One already decoded frame.</summary>
+    /// <param name="image">The frame; drawn as a still image.</param>
+    /// <param name="key">Identifies the image in the cache; give different images different keys.</param>
+    /// <returns>A source that needs no loading.</returns>
     public static ImageSource Image(RgbaImage image, string key) => Image(new DecodedImage([new ImageFrame(image, TimeSpan.Zero)]), key);
     /// <summary><see cref="Uri(string)"/> for http:// and https:// strings, else <see cref="Path"/>.</summary>
     public static implicit operator ImageSource(string pathOrUrl) =>
@@ -465,6 +468,9 @@ public sealed class Svg : Element<DivFrameState, DivFrameState>, IStyled, IState
     /// <summary>Loads the SVG from an asset or file path (cached per app).</summary>
     public Svg Path(string path) { _path = path; _data = null; _key = "path:" + path; return this; }
     /// <summary>Uses SVG bytes directly; key identifies them in the atlas.</summary>
+    /// <param name="key">Identifies the bytes in the atlas; give different SVGs different keys.</param>
+    /// <param name="svg">The SVG document bytes; replaces a path set earlier.</param>
+    /// <returns>This element, for chaining.</returns>
     public Svg Source(string key, byte[] svg) { _data = svg; _path = null; _key = "bytes:" + key; return this; }
     /// <summary>Scales, rotates and moves the drawn SVG around the center of its bounds, and fades it (GPUI: with_transformation).
     /// Layout and hit testing keep the untransformed bounds.</summary>

@@ -316,6 +316,14 @@ public sealed class Context<T> : App where T : class
 public static class ContextExtensions
 {
     /// <summary>Emits an event to subscribers of this entity (delivered after the outermost update; GPUI: cx.emit).</summary>
+    /// <typeparam name="T">The emitting entity's state type.</typeparam>
+    /// <typeparam name="E">The event type; subscribers to this event type receive it.</typeparam>
+    /// <param name="cx">The emitting entity's context.</param>
+    /// <param name="ev">The event.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or called from an effect chain more than 10,000
+    /// effects deep (a subscriber or observer that keeps re-triggering what it reacts to).</exception>
+    /// <remarks>A subscriber's exception propagates from the call that flushes effects (this one when no update is running,
+    /// otherwise the outermost update); several are wrapped in an <see cref="AggregateException"/>.</remarks>
     public static void Emit<T, E>(this Context<T> cx, E ev) where T : class, IEventEmitter<E> where E : notnull
         => cx.Core.Emit(cx.EntityId, ev);
 }

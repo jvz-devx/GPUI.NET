@@ -32,6 +32,11 @@ public static class Refinements
     }
 
     /// <summary>Applies a preset to this element's base style (.NET convenience; GPUI writes the calls inline).</summary>
+    /// <typeparam name="T">The element type, kept so the call chains.</typeparam>
+    /// <param name="e">The element.</param>
+    /// <param name="preset">Called once, now, with the element's base style. A preset that returns a different refinement has
+    /// that refinement merged into the base style.</param>
+    /// <returns><paramref name="e"/>, for chaining.</returns>
     public static T Apply<T>(this T e, Func<StyleRefinement, StyleRefinement> preset) where T : IStyled { Run(preset, e.Style); return e; }
 
     /// <summary>Merges a refinement into this element's base style.</summary>
@@ -56,13 +61,19 @@ public static class ThemeStyles
     public static Func<StyleRefinement, StyleRefinement> CardHover(this Theme t) => StyleProvenance.Named("ThemeStyles.CardHover", s => s.Bg(t.Colors.SurfaceRaised).BorderColor(t.Colors.BorderStrong), t);
 
     /// <summary>Primary button base: accent fill, text-on-accent, small radius, padding.</summary>
+    /// <param name="t">The theme whose tokens the preset reads each time it runs.</param>
+    /// <returns>The preset.</returns>
     public static Func<StyleRefinement, StyleRefinement> ButtonPrimary(this Theme t) => StyleProvenance.Named("ThemeStyles.ButtonPrimary", s => s.Bg(t.Colors.Accent).TextColor(t.Colors.TextOnAccent)
         .Rounded(t.Radii.Sm).Px(t.Spacing.Md).Py(t.Spacing.Sm).CursorPointer(), t);
 
     /// <summary>Primary button hover refinement.</summary>
+    /// <param name="t">The theme whose tokens the preset reads each time it runs.</param>
+    /// <returns>The preset.</returns>
     public static Func<StyleRefinement, StyleRefinement> ButtonPrimaryHover(this Theme t) => StyleProvenance.Named("ThemeStyles.ButtonPrimaryHover", s => s.Bg(t.Colors.AccentHover), t);
 
     /// <summary>Primary button pressed refinement.</summary>
+    /// <param name="t">The theme whose tokens the preset reads each time it runs.</param>
+    /// <returns>The preset.</returns>
     public static Func<StyleRefinement, StyleRefinement> ButtonPrimaryActive(this Theme t) => StyleProvenance.Named("ThemeStyles.ButtonPrimaryActive", s => s.Bg(t.Colors.AccentActive), t);
 
     /// <summary>Focus ring: 2px border in the focus color.</summary>
@@ -73,6 +84,8 @@ public static class ThemeStyles
         .TextSize(t.Typography.SizeBase).FontWeight(t.Typography.Body).TextColor(t.Colors.Text).LineHeight(t.Typography.LineHeight), t);
 
     /// <summary>Muted secondary text (small size, muted color).</summary>
+    /// <param name="t">The theme whose tokens the preset reads each time it runs.</param>
+    /// <returns>The preset.</returns>
     public static Func<StyleRefinement, StyleRefinement> Muted(this Theme t) => StyleProvenance.Named("ThemeStyles.Muted", s => s.TextSize(t.Typography.SizeSm).TextColor(t.Colors.TextMuted), t);
 
     /// <summary>Heading text (heading size, strong weight).</summary>
