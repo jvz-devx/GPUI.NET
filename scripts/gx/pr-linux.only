@@ -60,6 +60,8 @@ text/shaping/harfbuzz/ligature (fi or ffi in a host font)
 text/shaping/harfbuzz/arabic joining + RTL order
 text/shaping/harfbuzz/emoji ZWJ sequence and flag are one glyph
 text/fonts/AddFonts registers a font file's family
+text/wrap/harfbuzz: right-to-left and mixed paragraphs wrap at spaces within the width, and each line's carets stay on it
+text/wrap/simple: right-to-left and mixed paragraphs wrap at spaces within the width, and each line's carets stay on it
 bidi/classes
 bidi/paragraph level from first strong (P2/P3)
 bidi/arabic + latin + digits: levels and visual order

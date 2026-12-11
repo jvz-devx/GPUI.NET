@@ -863,12 +863,65 @@ public sealed class ShapedLine
     float CaretAtCluster(int cluster) => cluster < _clusters.Length ? _clusters[cluster].StartX :
         _clusters.Length == 0 ? Width : _clusters[^1].EndX;
 
-    internal float AdvanceToIndex(int index, ref int cluster)
+    /// <summary>
+    /// The summed widths of the clusters that start before index: how wide text[..index] is on a line of its own. Line breaking
+    /// measures this, not the caret x, which decreases with the index in right-to-left text. Walks on from the previous call's
+    /// cluster and advance, so a caller passing increasing indices visits each cluster once.
+    /// </summary>
+    internal float LogicalAdvance(int index, ref int cluster, ref float advance)
     {
         int previous = cluster;
-        while (cluster < _clusters.Length && _clusters[cluster].Start < index) cluster++;
+        for (; cluster < _clusters.Length && _clusters[cluster].Start < index; cluster++) advance += _clusters[cluster].Right - _clusters[cluster].Left;
         ClusterVisits += cluster - previous + 1;
-        return CaretAtCluster(cluster);
+        return advance;
+    }
+
+    /// <summary>Index of the first cluster (logical order) that starts at or after the UTF-16 index.</summary>
+    internal int ClusterAt(int index)
+    {
+        int low = 0, high = _clusters.Length;
+        while (low < high)
+        {
+            int mid = low + (high - low) / 2;
+            if (_clusters[mid].Start < index) low = mid + 1; else high = mid;
+        }
+        return low;
+    }
+
+    /// <summary>
+    /// Where the visual line text[start..end) sits when it is drawn on its own (see <see cref="LinePlacement"/>). trimmedEnd excludes
+    /// the line's trailing whitespace, which hangs past the line's edge: in right-to-left text it lies left of the words, so the
+    /// line starts at its first word. A line whose clusters are not side by side in the paragraph (it mixes directions and the
+    /// paragraph's other lines sit between them) is packed: its clusters keep their paragraph order, because UAX #9 reorders a
+    /// line's levels the same way as the whole paragraph's (apart from rule L1 for trailing whitespace).
+    /// </summary>
+    internal LinePlacement Place(int start, int end, int trimmedEnd)
+    {
+        int first = ClusterAt(start), last = ClusterAt(end), content = ClusterAt(trimmedEnd);
+        bool blank = content == first;
+        if (blank) content = last;
+        if (first == last) return new LinePlacement(0, 0, 0, null, null);
+        float left = float.PositiveInfinity, right = float.NegativeInfinity, sum = 0, all = 0;
+        for (int k = first; k < last; k++)
+        {
+            var c = _clusters[k];
+            all = MathF.Max(all, c.Right);
+            if (k >= content) continue;
+            left = MathF.Min(left, c.Left); right = MathF.Max(right, c.Right); sum += c.Right - c.Left;
+        }
+        if (right - left <= sum + 0.01f) return new LinePlacement(left, all - left, blank ? 0 : right - left, null, null);
+        // Packed: content clusters in visual order, each moved left by the clusters of other lines that lie before it.
+        int n = content - first;
+        var lefts = new float[n];
+        var widths = new float[n];
+        for (int k = 0; k < n; k++) { var c = _clusters[first + k]; lefts[k] = c.Left; widths[k] = c.Right - c.Left; }
+        Array.Sort(lefts, widths);
+        var shifts = new float[n];
+        float packed = 0;
+        for (int k = 0; k < n; k++) { shifts[k] = lefts[k] - packed; packed += widths[k]; }
+        float trailing = 0;
+        for (int k = content; k < last; k++) trailing += _clusters[k].Right - _clusters[k].Left;
+        return new LinePlacement(lefts[0], packed + trailing, packed, lefts, shifts);
     }
 
     int FirstGlyph(int index)
@@ -923,16 +976,16 @@ public sealed class ShapedLine
         bool known = TryGetInk(text, scale, out _);
         long visits = PaintGlyphVisits;
         var ink = InkExtent.Empty;
-        PaintSegment(origin, lineHeight, 0, Length, 0, window, ref ink);
+        PaintSegment(origin, lineHeight, 0, Length, default, window, ref ink);
         if (!known && PaintGlyphVisits - visits == Glyphs.Length) SetInk(text, scale, ink);
     }
 
     /// <summary>
-    /// Paints the glyphs with indices in [start, end) shifted left by startX. Once a full paint recorded the line's ink extent
+    /// Paints the glyphs with indices in [start, end) placed by place (paragraph x to line x). Once a full paint recorded the line's ink extent
     /// (SetInk), glyphs whose sprites cannot reach the content mask horizontally are skipped; otherwise the extent of each
     /// glyph sprite is added to ink.
     /// </summary>
-    internal void PaintSegment(Point origin, float lineHeight, int start, int end, float startX, Window window, ref InkExtent ink)
+    internal void PaintSegment(Point origin, float lineHeight, int start, int end, in LinePlacement place, Window window, ref InkExtent ink)
     {
         float padTop = (lineHeight - Layout.Ascent - Layout.Descent) / 2;
         float baseline = origin.Y + padTop + Layout.Ascent;
@@ -944,8 +997,9 @@ public sealed class ShapedLine
             int rs = Math.Max(ds, start), re = Math.Min(ds + d.Length, end);
             ds += d.Length;
             if (rs >= re) continue;
-            float x0 = origin.X + XForIndex(rs) - startX, x1 = origin.X + XForIndex(re) - startX;
-            if (re == end && end == Length) x1 = origin.X + Width - startX;
+            // Caret edges: a right-to-left range starts at its right edge, so the two ends are sorted.
+            float xs = XForIndex(rs), xe = re == end && end == Length && (_clusters.Length == 0 || !_clusters[^1].Rtl) ? Width : XForIndex(re);
+            float x0 = origin.X + place.ToLine(MathF.Min(xs, xe)), x1 = origin.X + place.ToLine(MathF.Max(xs, xe));
             if (d.BackgroundColor is { } bg && !bg.IsTransparent)
                 window.PaintQuad(new PaintQuad(new Bounds(x0, origin.Y, x1 - x0, lineHeight), Corners.Zero, bg, Edges.Zero, Rgba.Transparent));
             if (d.Underline is { } u)
@@ -968,7 +1022,7 @@ public sealed class ShapedLine
         var fallback = decorations.Length > 0 ? decorations[^1].Color : Rgba.Black;
         foreach (var g in Glyphs.AsSpan(first, last - first))
         {
-            var p = new Point(origin.X + g.X - startX, baseline + g.Y);
+            var p = new Point(origin.X + place.ToLine(g.X), baseline + g.Y);
             float pen = p.X * scale;
             if (cull && (pen <= before || pen >= after)) continue;
             Bounds raster;
@@ -1020,10 +1074,39 @@ public sealed class ShapedLine
     }
 }
 
+/// <summary>
+/// Where a visual line is drawn: paragraph x to line x (<see cref="ShapedLine.Place"/>). Left is the paragraph x of the line's
+/// left edge, Width its width with trailing whitespace, ContentWidth without. A line whose clusters are not side by side in the
+/// paragraph also carries each cluster's paragraph left (visual order) and how far it moves; default is the identity.
+/// </summary>
+internal readonly struct LinePlacement(float left, float width, float contentWidth, float[]? lefts, float[]? shifts)
+{
+    public float Left => left;
+    public float Width => width;
+    public float ContentWidth => contentWidth;
+
+    public float ToLine(float x) => lefts is null ? x - left : x - shifts![Last(lefts, null, x)];
+
+    public float ToParagraph(float lineX) => lefts is null ? lineX + left : lineX + shifts![Last(lefts, shifts, lineX)];
+
+    // The last cluster whose (packed, when shifts is given) left is at or before x, or 0.
+    static int Last(float[] lefts, float[]? shifts, float x)
+    {
+        int low = 0, high = lefts.Length;
+        while (low < high)
+        {
+            int mid = low + (high - low) / 2;
+            if (lefts[mid] - (shifts?[mid] ?? 0) <= x + 0.001f) low = mid + 1; else high = mid;
+        }
+        return Math.Max(0, low - 1);
+    }
+}
+
 /// <summary>A paragraph line split into visual lines at wrap boundaries (GPUI: WrappedLine).</summary>
 public sealed class WrappedLine
 {
     readonly int[] _boundaries; // UTF-16 index where each wrapped visual line (after the first) starts
+    LinePlacement[]? _placements; // per visual line, computed on first use
 
     /// <summary>Creates a wrapped line from an unwrapped shaped line and the indices where it wraps.</summary>
     public WrappedLine(ShapedLine unwrapped, int[] boundaries)
@@ -1041,25 +1124,36 @@ public sealed class WrappedLine
     /// <summary>Number of visual lines.</summary>
     public int LineCount => _boundaries.Length + 1;
 
-    /// <summary>[start, end) UTF-16 range and x-range of visual line i.</summary>
+    (int Start, int End) Range(int i) => (i == 0 ? 0 : _boundaries[i - 1], i < _boundaries.Length ? _boundaries[i] : Length);
+
+    ref readonly LinePlacement Placement(int i)
+    {
+        var placements = _placements ??= new LinePlacement[LineCount];
+        ref var p = ref placements[i];
+        if (p.Width == 0 && p.Left == 0)
+        {
+            var (s, e) = Range(i);
+            int te = e;
+            while (te > s && char.IsWhiteSpace(Text[te - 1])) te--;
+            p = Unwrapped.Place(s, e, te);
+        }
+        return ref p;
+    }
+
+    /// <summary>
+    /// [start, end) UTF-16 range and x-range of visual line i in the unwrapped line's coordinates: StartX is where the line's left
+    /// edge is, EndX - StartX its width with trailing whitespace. In right-to-left text the line's trailing whitespace lies left
+    /// of StartX.
+    /// </summary>
     public (int Start, int End, float StartX, float EndX) Segment(int i)
     {
-        int s = i == 0 ? 0 : _boundaries[i - 1];
-        int e = i < _boundaries.Length ? _boundaries[i] : Length;
-        float sx = Unwrapped.XForIndex(s);
-        float ex = e >= Length ? Unwrapped.Width : Unwrapped.XForIndex(e);
-        return (s, e, sx, ex);
+        var (s, e) = Range(i);
+        ref readonly var p = ref Placement(i);
+        return (s, e, p.Left, p.Left + p.Width);
     }
 
     /// <summary>Visual width of segment i without trailing whitespace.</summary>
-    public float SegmentWidth(int i)
-    {
-        var (s, e, sx, ex) = Segment(i);
-        int te = e;
-        while (te > s && char.IsWhiteSpace(Text[te - 1])) te--;
-        float tx = te >= Length ? Unwrapped.Width : Unwrapped.XForIndex(te);
-        return MathF.Max(0, tx - sx);
-    }
+    public float SegmentWidth(int i) => Placement(i).ContentWidth;
 
     /// <summary>Widest visual line (trailing whitespace excluded).</summary>
     public float Width
@@ -1076,10 +1170,10 @@ public sealed class WrappedLine
         if (index < 0 || index > Length) return null;
         for (int i = 0; i < LineCount; i++)
         {
-            var (s, e, sx, _) = Segment(i);
+            var (s, e) = Range(i);
             bool last = i == LineCount - 1;
             if (index >= s && (index < e || last && index <= e))
-                return new Point(Unwrapped.XForIndex(index) - sx, i * lineHeight);
+                return new Point(Placement(i).ToLine(Unwrapped.XForIndex(index)), i * lineHeight);
         }
         return null;
     }
@@ -1089,10 +1183,10 @@ public sealed class WrappedLine
     {
         int line = (int)MathF.Floor(p.Y / lineHeight);
         if (line < 0 || line >= LineCount) return null;
-        var (s, e, sx, ex) = Segment(line);
-        float x = p.X + sx;
-        if (x < sx || x >= ex) return null;
-        var idx = Unwrapped.IndexForX(x);
+        var (s, e) = Range(line);
+        ref readonly var place = ref Placement(line);
+        if (p.X < 0 || p.X >= place.Width) return null;
+        var idx = Unwrapped.IndexForX(place.ToParagraph(p.X));
         return idx is { } v && v >= s && v < e ? v : null;
     }
 
@@ -1100,17 +1194,16 @@ public sealed class WrappedLine
     public int ClosestIndexForPosition(Point p, float lineHeight)
     {
         int line = Math.Clamp((int)MathF.Floor(p.Y / lineHeight), 0, LineCount - 1);
-        var (s, e, sx, _) = Segment(line);
-        float x = p.X + sx;
+        var (s, e) = Range(line);
+        ref readonly var place = ref Placement(line);
         int best = s; float bestD = float.MaxValue;
         foreach (var g in Unwrapped.Glyphs)
         {
             if (g.Index < s || g.Index >= e) continue;
-            float d = MathF.Abs(g.X - x);
+            float d = MathF.Abs(place.ToLine(g.X) - p.X);
             if (d < bestD) { bestD = d; best = g.Index; }
         }
-        float endX = e >= Length ? Unwrapped.Width : Unwrapped.XForIndex(e);
-        if (MathF.Abs(endX - x) < bestD)
+        if (MathF.Abs(place.Width - p.X) < bestD)
         {
             // End of a wrapped visual line maps to the position before the trailing boundary: the last cluster start on the line.
             best = line < LineCount - 1 && e > s ? e - 1 : e;
@@ -1140,14 +1233,12 @@ public sealed class WrappedLine
 
     void PaintLine(int i, Point origin, float lineHeight, TextAlign align, float? alignWidth, Window window, ref ShapedLine.InkExtent ink)
     {
-        var (s, e, sx, _) = Segment(i);
+        var (s, e) = Range(i);
+        ref readonly var place = ref Placement(i);
         float dx = 0;
         if (align != TextAlign.Left && alignWidth is { } aw)
-        {
-            float w = SegmentWidth(i);
-            dx = align == TextAlign.Center ? (aw - w) / 2 : aw - w;
-        }
-        Unwrapped.PaintSegment(new Point(origin.X + dx, origin.Y + i * lineHeight), lineHeight, s, e, sx, window, ref ink);
+            dx = align == TextAlign.Center ? (aw - place.ContentWidth) / 2 : aw - place.ContentWidth;
+        Unwrapped.PaintSegment(new Point(origin.X + dx, origin.Y + i * lineHeight), lineHeight, s, e, place, window, ref ink);
     }
 
     /// <summary>
@@ -1200,8 +1291,9 @@ internal static class LineWrapper
     {
         if (text.Length == 0) return 0;
         // Walks grapheme clusters like StringInfo.ParseCombiningCharacters, without allocating the offsets.
+        // Widths are measured in logical order (summed cluster widths): caret x runs backwards in right-to-left text.
         int cluster = 0, prevIdx = -1;
-        float best = 0, segStartX = 0, lastNonSpaceRight = 0, right = 0;
+        float best = 0, segStartX = 0, lastNonSpaceRight = 0, right = 0, advance = 0;
         for (int idx = 0, next; idx < text.Length; prevIdx = idx, idx = next)
         {
             next = idx + StringInfo.GetNextTextElementLength(text.AsSpan(idx));
@@ -1218,7 +1310,7 @@ internal static class LineWrapper
                     lastNonSpaceRight = segStartX;
                 }
             }
-            right = next >= text.Length ? shaped.Width : shaped.AdvanceToIndex(next, ref cluster);
+            right = shaped.LogicalAdvance(next, ref cluster, ref advance);
             if (!isSpace) lastNonSpaceRight = right;
         }
         return MathF.Max(best, lastNonSpaceRight - segStartX);
@@ -1229,10 +1321,12 @@ internal static class LineWrapper
     {
         if (text.Length == 0 || shaped.Width <= wrapWidth) return [];
         var starts = StringInfo.ParseCombiningCharacters(text);
+        // Where each grapheme starts in logical order (summed cluster widths, see ShapedLine.LogicalAdvance).
         var positions = new float[starts.Length + 1];
         int cluster = 0;
-        for (int i = 0; i < starts.Length; i++) positions[i] = shaped.AdvanceToIndex(starts[i], ref cluster);
-        positions[^1] = shaped.Width;
+        float advance = 0;
+        for (int i = 0; i < starts.Length; i++) positions[i] = shaped.LogicalAdvance(starts[i], ref cluster, ref advance);
+        positions[^1] = shaped.LogicalAdvance(text.Length, ref cluster, ref advance);
         var result = new List<int>();
         float lineStartX = 0;
         int lineStartCluster = 0;

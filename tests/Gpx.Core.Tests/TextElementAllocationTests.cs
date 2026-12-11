@@ -135,13 +135,13 @@ static class TextElementAllocationTests
         return (full - clone, paint - clone);
     }
 
-    // LineWrapper.MinContentWidth before it stopped allocating cluster offsets.
+    // LineWrapper.MinContentWidth before it stopped allocating cluster offsets (measuring logical advances, as it does now).
     static float ReferenceMinContentWidth(string text, ShapedLine shaped)
     {
         if (text.Length == 0) return 0;
         var starts = StringInfo.ParseCombiningCharacters(text);
         int cluster = 0;
-        float best = 0, segStartX = 0, lastNonSpaceRight = 0, right = 0;
+        float best = 0, segStartX = 0, lastNonSpaceRight = 0, right = 0, advance = 0;
         for (int ci = 0; ci < starts.Length; ci++)
         {
             int idx = starts[ci];
@@ -160,7 +160,7 @@ static class TextElementAllocationTests
                     lastNonSpaceRight = segStartX;
                 }
             }
-            right = next >= text.Length ? shaped.Width : shaped.AdvanceToIndex(next, ref cluster);
+            right = shaped.LogicalAdvance(next, ref cluster, ref advance);
             if (!isSpace) lastNonSpaceRight = right;
         }
         return MathF.Max(best, lastNonSpaceRight - segStartX);

@@ -119,6 +119,9 @@ regress/list layout: a reveal left past the end by a splice reveals the last ite
 regress/list wheel: a line wheel scrolls by lines times the line height, a pixel wheel by pixels, and an item that stops the wheel keeps the list still
 regress/list state: ItemRange counts, contains and enumerates its half-open span
 regress/list element: ElementId is the id given with Id, and none without it
+regress/text wrap: a wrapped line is drawn from x = 0 in its own bidi order, as wide as its words, and hit tests back to its letters
+regress/text wrap: lines of right-to-left and mixed paragraphs fit the width unless one letter is wider, take every word that fits, and join back to the text
+regress/text wrap: the min-content width of a right-to-left or mixed paragraph is its widest word
 regress/uniform list handle: LogicalScrollTop is the first row the offset reaches, and a strict scroll is deferred as strict
 regress/uniform list: padding and border inset the rows, the measured row sets the row height, and a deferred scroll lands where its strategy puts it
 regress/flex: items in random containers land where line breaking, grow, justify-content, align-content and align-items put them
