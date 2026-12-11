@@ -34,6 +34,7 @@ public static class Gpx6006Tests
             bool f = w.IsClosed;
             if (f) return Ui.Div().{|GPX6006:Active|}(s => s);
             if (f) return Ui.Div().{|GPX6006:OnAuxClick|}((e, win, app) => { });
+            if (f) return Ui.Div().{|GPX6006:OnHover|}((hovered, win, app) => { });
             if (f) return Ui.Div().{|GPX6006:Tooltip|}("tip");
             if (f) return Ui.Div().{|GPX6006:HoverableTooltip|}((win, app) => null!);
             if (f) return Ui.Div().{|GPX6006:Focusable|}();

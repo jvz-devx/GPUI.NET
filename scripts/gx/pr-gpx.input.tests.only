@@ -87,6 +87,7 @@ mouse/click/down and up on different hitboxes is not a click
 mouse/click/overlapping hitboxes all get the click (GPUI), Occlude makes the top one win; ClickCount
 mouse/cursor/per-hitbox cursor style reaches the platform
 mouse/errors/OnClick and Active without Id name the feature and the fix
+mouse/errors/OnHover without Id names the feature and the fix; with an Id it reports enter and leave
 mouse/hover/style applies while hovered and Occlude blocks what is below
 mouse/hover/style paints without an Id
 mouse/listeners/capture root-first then bubble leaf-first; stop propagation

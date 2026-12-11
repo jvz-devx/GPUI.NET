@@ -30,7 +30,7 @@ internal sealed class MissingIdChain(IOperation root, ImmutableArray<IInvocation
 /// Anything else may still get an id later and stays silent.</summary>
 internal sealed class ElementChains(RenderPhaseSymbols symbols)
 {
-    enum Effect { None, Id, Active, ClearActive, Click, AuxClick, Drag, Tooltip, SurfacePointer, Focusable, TrackFocus, TrackScroll, ScrollXY, ScrollX, ScrollY, NoScrollXY, NoScrollX, NoScrollY }
+    enum Effect { None, Id, Active, ClearActive, Click, AuxClick, Drag, Hover, Tooltip, SurfacePointer, Focusable, TrackFocus, TrackScroll, ScrollXY, ScrollX, ScrollY, NoScrollXY, NoScrollX, NoScrollY }
 
     // Gpx core extension methods, by name, with what they do to Interactivity (src/Gpx/Interactivity/InteractiveElementExtensions.cs,
     // SurfaceInput.cs, Style/StyledExtensions.cs, Styling/StateStyles.cs). Apply can set any style, so it ends a scroll as far as this rule knows.
@@ -42,6 +42,7 @@ internal sealed class ElementChains(RenderPhaseSymbols symbols)
         ["OnClick"] = Effect.Click,
         ["OnAuxClick"] = Effect.AuxClick,
         ["OnDrag"] = Effect.Drag,
+        ["OnHover"] = Effect.Hover,
         ["Tooltip"] = Effect.Tooltip,
         ["HoverableTooltip"] = Effect.Tooltip,
         ["OnSurfacePointer"] = Effect.SurfacePointer,
@@ -110,7 +111,7 @@ internal sealed class ElementChains(RenderPhaseSymbols symbols)
 
     bool IsTrigger(IInvocationOperation call) =>
         s_effects.TryGetValue(call.TargetMethod.Name, out var effect) &&
-        effect is Effect.Active or Effect.Click or Effect.AuxClick or Effect.Drag or Effect.Tooltip or Effect.SurfacePointer or Effect.Focusable
+        effect is Effect.Active or Effect.Click or Effect.AuxClick or Effect.Drag or Effect.Hover or Effect.Tooltip or Effect.SurfacePointer or Effect.Focusable
             or Effect.ScrollXY or Effect.ScrollX or Effect.ScrollY &&
         call.TargetMethod.IsExtensionMethod && symbols.IsCore(call.TargetMethod);
 
@@ -203,7 +204,7 @@ internal sealed class ElementChains(RenderPhaseSymbols symbols)
     MissingIdChain? Evaluate(IOperation root, ImmutableArray<IInvocationOperation> calls, IInvocationOperation candidate)
     {
         // For each need, the call that created it (first of its kind after the last call that undid it), or null.
-        IInvocationOperation? active = null, click = null, aux = null, drag = null, tooltip = null, surface = null, focusable = null, scrollX = null, scrollY = null;
+        IInvocationOperation? active = null, click = null, aux = null, drag = null, hover = null, tooltip = null, surface = null, focusable = null, scrollX = null, scrollY = null;
         bool trackFocus = false, trackScroll = false;
         foreach (var call in calls)
         {
@@ -216,6 +217,7 @@ internal sealed class ElementChains(RenderPhaseSymbols symbols)
                 case Effect.Click: click ??= call; break;
                 case Effect.AuxClick: aux ??= call; break;
                 case Effect.Drag: drag ??= call; break;
+                case Effect.Hover: hover ??= call; break;
                 case Effect.Tooltip: tooltip ??= call; break;
                 case Effect.SurfacePointer: surface ??= call; break;
                 case Effect.Focusable: focusable ??= call; break;
@@ -237,6 +239,7 @@ internal sealed class ElementChains(RenderPhaseSymbols symbols)
         Need(click, ".OnClick");
         Need(aux, ".OnAuxClick");
         Need(drag, ".OnDrag");
+        Need(hover, ".OnHover");
         Need(tooltip, ".Tooltip");
         Need(surface, ".OnSurfacePointer");
         Need(focusable, ".Focusable/.TabIndex");
@@ -245,7 +248,7 @@ internal sealed class ElementChains(RenderPhaseSymbols symbols)
         // Report once per chain, at the first call (in chain order) that created a need.
         IInvocationOperation? first = null;
         foreach (var call in calls)
-            if (call == active || call == click || call == aux || call == drag || call == tooltip || call == surface || call == focusable || call == scrollX || call == scrollY)
+            if (call == active || call == click || call == aux || call == drag || call == hover || call == tooltip || call == surface || call == focusable || call == scrollX || call == scrollY)
             { first = call; break; }
         if (first is null || first != candidate) return null;
         return new MissingIdChain(root, calls, candidate, string.Join(", ", needs));

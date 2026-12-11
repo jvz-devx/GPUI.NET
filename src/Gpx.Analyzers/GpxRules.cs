@@ -168,7 +168,7 @@ internal static class GpxRules
     public static readonly DiagnosticDescriptor MissingElementId = Rule("GPX6006", "Gpx.RenderPhase", DiagnosticSeverity.Error,
         "Element keeps state between frames but has no id",
         "{0} keeps state between frames, so this element needs an id, and Gpx throws during layout without one. Fix: add .Id(\"name\") (unique among its siblings) to the element, or for focus and scrolling pass your own handle with .TrackFocus(handle) or .TrackScroll(handle).",
-        "Click, active, drag, tooltip, surface-pointer, focus and scroll state is stored per element id between frames. An element that uses one of them without .Id(...) throws InvalidOperationException in the first layout that renders it.");
+        "Click, active, drag, hover-listener, tooltip, surface-pointer, focus and scroll state is stored per element id between frames. An element that uses one of them without .Id(...) throws InvalidOperationException in the first layout that renders it.");
 
     public static readonly DiagnosticDescriptor RegistrationInRender = Rule("GPX6007", "Gpx.RenderPhase", DiagnosticSeverity.Warning,
         "Lasting registration made on every render",

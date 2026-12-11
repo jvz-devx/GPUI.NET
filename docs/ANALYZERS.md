@@ -1326,11 +1326,11 @@ GPX6005 does not report registrations in `Render`. The frame is being built then
 
 **Severity:** Error. **Category:** `Gpx.RenderPhase`. **Code fix:** yes, outside loops and lambdas.
 
-Gpx stores click, active, drag, tooltip, surface-pointer, focus and scroll state per element id from one frame to the next. An
-element that uses `.Active`, `.OnClick`, `.OnAuxClick`, `.OnDrag`, `.Tooltip`, `.HoverableTooltip`, `.OnSurfacePointer`,
-`.Focusable` or `.TabIndex` (without `.TrackFocus`), or `.OverflowScroll`, `.OverflowXScroll` or `.OverflowYScroll` (without
-`.TrackScroll`) needs `.Id(...)`. Without one, the first layout that renders it throws `InvalidOperationException` and lists the
-methods. GPX6006 reports the same thing at compile time, on the first of those calls.
+Gpx stores click, active, drag, hover-listener, tooltip, surface-pointer, focus and scroll state per element id from one frame
+to the next. An element that uses `.Active`, `.OnClick`, `.OnAuxClick`, `.OnDrag`, `.OnHover`, `.Tooltip`, `.HoverableTooltip`,
+`.OnSurfacePointer`, `.Focusable` or `.TabIndex` (without `.TrackFocus`), or `.OverflowScroll`, `.OverflowXScroll` or
+`.OverflowYScroll` (without `.TrackScroll`) needs `.Id(...)`. Without one, the first layout that renders it throws
+`InvalidOperationException` and lists the methods. GPX6006 reports the same thing at compile time, on the first of those calls.
 
 ```csharp
 // GPX6006 on OnClick: the Div has no id.

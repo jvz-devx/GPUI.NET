@@ -177,6 +177,7 @@ public sealed partial class Interactivity
             if ((_clickListeners?.Count ?? 0) > 0) (needs ??= []).Add(".OnClick");
             if ((_rare?.AuxClickListeners?.Count ?? 0) > 0) (needs ??= []).Add(".OnAuxClick");
             if (DragListener is not null) (needs ??= []).Add(".OnDrag");
+            if (HoverListener is not null) (needs ??= []).Add(".OnHover");   // GPUI: on_hover is on StatefulInteractiveElement
             if (TooltipBuilder is not null) (needs ??= []).Add(".Tooltip");
             if (_rare?.SurfacePointerListeners is { Count: > 0 }) (needs ??= []).Add(".OnSurfacePointer");
             if (Focusable && TrackedFocusHandle is null) (needs ??= []).Add(".Focusable/.TabIndex");

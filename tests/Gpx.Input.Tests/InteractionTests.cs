@@ -136,6 +136,24 @@ static class InteractionTests
 #pragma warning restore GPX6006
             Assert.True(error.Message.Contains(".Active") && error.Message.Contains(".Id(\""), error.Message);
         });
+        // R13-SUSPECTS item 5: OnHover keeps its hovered flag in element state, so without an id it was never called and said
+        // nothing. Upstream GPUI puts on_hover on StatefulInteractiveElement, which only an element with an id implements.
+        t.Test("errors/OnHover without Id names the feature and the fix; with an Id it reports enter and leave", () =>
+        {
+#pragma warning disable GPX6006
+            var ex = Assert.Throws<InvalidOperationException>(() =>
+                Harness.Open((_, _) => Div().Child(Div().W(10).H(10).OnHover((_, _, _) => { }))));
+#pragma warning restore GPX6006
+            Assert.True(ex.Message.Contains(".OnHover") && ex.Message.Contains(".Id(\""), ex.Message);
+            var seen = new List<bool>();
+            var (cx, _) = Harness.Open((_, _) => Div().Size(100).Child(Div().Id("hover").W(10).H(10).OnHover((on, _, _) => seen.Add(on))));
+            using (cx)
+            {
+                cx.SimulateMouseMove(new Point(5, 5));
+                cx.SimulateMouseMove(new Point(50, 50));
+                Assert.SequenceEqual(new[] { true, false }, seen, "enter then leave");
+            }
+        });
     });
 
     internal static bool HasQuad(TestAppContext cx, Rgba color)
