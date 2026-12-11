@@ -62,6 +62,7 @@ public sealed class PathBuilder
     bool _contourOpen;
 
     /// <summary>Starts a path whose first contour begins at start (GPUI: Path::new(start)).</summary>
+    /// <param name="start">The first point of the first contour.</param>
     public PathBuilder(Point start) { _start = _current = start; _contourOpen = true; }
     PathBuilder() { }
 
@@ -72,6 +73,8 @@ public sealed class PathBuilder
     public PathBuilder MoveTo(Point p) { _start = _current = p; _contourOpen = true; return this; }
 
     /// <summary>Straight edge from the current point to p (GPUI: line_to).</summary>
+    /// <param name="p">The end of the edge; it becomes the current point.</param>
+    /// <returns>This builder, for chaining.</returns>
     public PathBuilder LineTo(Point p)
     {
         if (!_contourOpen) MoveTo(_current);
@@ -105,6 +108,7 @@ public sealed class PathBuilder
     }
 
     /// <summary>Closes the current contour (a fill closes contours implicitly; Close only makes it explicit).</summary>
+    /// <returns>This builder, for chaining. A later edge starts a new contour at the closed contour's start point.</returns>
     public PathBuilder Close() { _current = _start; _contourOpen = false; return this; }
 
     /// <summary>

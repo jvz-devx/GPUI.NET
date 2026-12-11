@@ -9,6 +9,12 @@ namespace Gpx;
 public readonly record struct WindowId(ulong Value);
 
 /// <summary>A paint request for a rounded rectangle in logical px (GPUI: PaintQuad / quad() / fill() / outline()).</summary>
+/// <param name="Bounds">The rectangle, in window coordinates.</param>
+/// <param name="CornerRadii">The corner radii.</param>
+/// <param name="Background">The fill.</param>
+/// <param name="BorderWidths">The border width of each edge.</param>
+/// <param name="BorderColor">The border color.</param>
+/// <param name="BorderStyle">The border line style (default solid).</param>
 public readonly record struct PaintQuad(Bounds Bounds, Corners CornerRadii, Background Background, Edges BorderWidths, Rgba BorderColor, BorderStyle BorderStyle = BorderStyle.Solid);
 
 /// <summary>

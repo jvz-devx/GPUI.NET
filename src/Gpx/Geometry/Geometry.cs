@@ -8,6 +8,8 @@ using System.Runtime.InteropServices;
 namespace Gpx;
 
 /// <summary>A 2D point (logical or device pixels depending on context).</summary>
+/// <param name="X">Horizontal coordinate; grows to the right.</param>
+/// <param name="Y">Vertical coordinate; grows downward.</param>
 [StructLayout(LayoutKind.Sequential)]
 public readonly record struct Point(float X, float Y)
 {
@@ -26,6 +28,8 @@ public readonly record struct Point(float X, float Y)
 }
 
 /// <summary>A 2D size.</summary>
+/// <param name="Width">The width.</param>
+/// <param name="Height">The height.</param>
 [StructLayout(LayoutKind.Sequential)]
 public readonly record struct Size(float Width, float Height)
 {
@@ -38,10 +42,16 @@ public readonly record struct Size(float Width, float Height)
 }
 
 /// <summary>An axis-aligned rectangle: origin (top-left) plus size.</summary>
+/// <param name="Origin">The top-left corner.</param>
+/// <param name="Size">The width and height.</param>
 [StructLayout(LayoutKind.Sequential)]
 public readonly record struct Bounds(Point Origin, Size Size)
 {
     /// <summary>Creates bounds from an origin (x, y) and a size.</summary>
+    /// <param name="x">X of the left edge.</param>
+    /// <param name="y">Y of the top edge.</param>
+    /// <param name="width">The width.</param>
+    /// <param name="height">The height.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)] public Bounds(float x, float y, float width, float height) : this(new Point(x, y), new Size(width, height)) { }
     /// <summary>X of the left edge.</summary>
     public float Left => Origin.X;
@@ -60,6 +70,8 @@ public readonly record struct Bounds(Point Origin, Size Size)
     /// <summary>True when width or height is zero or negative.</summary>
     public bool IsEmpty => Size.Width <= 0 || Size.Height <= 0;
     /// <summary>True when the point lies inside (left/top inclusive, right/bottom exclusive).</summary>
+    /// <param name="p">The point, in the same coordinate space as these bounds.</param>
+    /// <returns>True when <paramref name="p"/> is inside.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)] public bool Contains(Point p) => p.X >= Left && p.X < Right && p.Y >= Top && p.Y < Bottom;
     /// <summary>The overlapping area of two bounds (empty when they do not overlap).</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)] public Bounds Intersect(Bounds o)
@@ -73,6 +85,8 @@ public readonly record struct Bounds(Point Origin, Size Size)
     /// <summary>These bounds moved by the given delta.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)] public Bounds Offset(Point d) => new(Origin + d, Size);
     /// <summary>These bounds shrunk by the given edge widths (never negative).</summary>
+    /// <param name="e">The amount to move each edge inward.</param>
+    /// <returns>New bounds; width and height are clamped at 0.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)] public Bounds Inset(Edges e) => new(Left + e.Left, Top + e.Top, MathF.Max(0, Width - e.Left - e.Right), MathF.Max(0, Height - e.Top - e.Bottom));
     /// <summary>Scales origin and size (e.g. logical to device pixels).</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)] public Bounds Scale(float s) => new(Origin * s, Size * s);
@@ -83,6 +97,10 @@ public readonly record struct Bounds(Point Origin, Size Size)
 }
 
 /// <summary>Per-edge values (padding, margin, border widths).</summary>
+/// <param name="Top">The top edge value.</param>
+/// <param name="Right">The right edge value.</param>
+/// <param name="Bottom">The bottom edge value.</param>
+/// <param name="Left">The left edge value.</param>
 [StructLayout(LayoutKind.Sequential)]
 public readonly record struct Edges(float Top, float Right, float Bottom, float Left)
 {
@@ -101,6 +119,8 @@ public readonly record struct Edges(float Top, float Right, float Bottom, float 
 public readonly record struct Corners(float TopLeft, float TopRight, float BottomRight, float BottomLeft)
 {
     /// <summary>The same radius on all four corners.</summary>
+    /// <param name="v">The radius for every corner.</param>
+    /// <returns>Corners with all four radii set to <paramref name="v"/>.</returns>
     public static Corners All(float v) => new(v, v, v, v);
     /// <summary>All corners zero.</summary>
     public static readonly Corners Zero = new(0, 0, 0, 0);

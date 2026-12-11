@@ -61,6 +61,11 @@ public enum TextAlign { /** <summary>Left.</summary> */ Left, /** <summary>Cente
 public enum WhiteSpace { /** <summary>Wrap at the available width.</summary> */ Normal, /** <summary>No wrapping.</summary> */ Nowrap }
 
 /// <summary>A drop shadow (GPUI: BoxShadow). Offset/BlurRadius/SpreadRadius in logical px.</summary>
+/// <param name="Color">The shadow color.</param>
+/// <param name="Offset">How far the shadow is moved from the element, in logical px.</param>
+/// <param name="BlurRadius">The blur radius in logical px.</param>
+/// <param name="SpreadRadius">How far the shadow rectangle grows on each side (negative shrinks it), in logical px.</param>
+/// <param name="Inset">True to draw the shadow inside the element, after its background.</param>
 public readonly record struct BoxShadow(Rgba Color, Point Offset, float BlurRadius, float SpreadRadius = 0, bool Inset = false)
 {
     /// <summary>The same shadow drawn inside the element, after its background (GPUI: BoxShadow::inset).</summary>

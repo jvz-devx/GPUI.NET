@@ -5,6 +5,10 @@ using System.Runtime.Intrinsics;
 namespace Gpx;
 
 /// <summary>sRGB color with straight (non-premultiplied) alpha, each channel 0..1. Used in scene primitives.</summary>
+/// <param name="R">Red, 0..1.</param>
+/// <param name="G">Green, 0..1.</param>
+/// <param name="B">Blue, 0..1.</param>
+/// <param name="A">Alpha (straight, not premultiplied), 0..1.</param>
 [StructLayout(LayoutKind.Sequential)]
 public readonly record struct Rgba(float R, float G, float B, float A)
 {
@@ -126,6 +130,8 @@ static class ColorChannels
 public static class Colors
 {
     /// <summary>Opaque color from 0xRRGGBB.</summary>
+    /// <param name="hex">The color as 0xRRGGBB; bits above the low 24 are ignored.</param>
+    /// <returns>The color with alpha 1.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Rgba Rgb(uint hex) => Rgba.FromRgb(hex);
 }

@@ -11,6 +11,9 @@ public readonly record struct LinearColorStop(Rgba Color, float Percentage);
 public static class Backgrounds
 {
     /// <summary>A color stop at percentage (0..1) along the gradient line (GPUI: linear_color_stop).</summary>
+    /// <param name="color">The stop color (straight alpha).</param>
+    /// <param name="percentage">The position along the gradient line, 0 = start, 1 = end.</param>
+    /// <returns>The stop.</returns>
     public static LinearColorStop LinearColorStop(Rgba color, float percentage) => new(color, percentage);
 
     /// <summary>

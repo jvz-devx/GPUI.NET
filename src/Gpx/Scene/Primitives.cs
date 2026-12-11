@@ -57,6 +57,8 @@ public readonly record struct Background(BackgroundKind Kind, float Angle, Rgba 
     /// <summary>True when nothing would be painted (transparent solid or pattern color, or both gradient stops transparent).</summary>
     public bool IsTransparent => IsGradient ? Color0.A <= 0 && Color1.A <= 0 : Color0.A <= 0;
     /// <summary>A solid fill of the color.</summary>
+    /// <param name="c">The fill color.</param>
+    /// <returns>A solid background of <paramref name="c"/>.</returns>
     public static implicit operator Background(Rgba c) => Solid(c);
 }
 
