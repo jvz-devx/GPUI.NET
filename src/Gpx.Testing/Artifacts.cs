@@ -16,6 +16,15 @@ public sealed partial class UiSession
     /// text), failure.txt (when failure is given) and metadata.json (mode, what the mode does and does not prove, counts).
     /// Files of the same names are overwritten; nothing else in the directory is touched.
     /// </summary>
+    /// <remarks>Writes under any <see cref="UiTestOptions.Artifacts"/> policy, Never included: the policy governs only the automatic writes
+    /// of <see cref="Run(Action)"/> and <see cref="Dispose"/>. A stale capture.png or failure.txt from an earlier write is deleted
+    /// when this write does not produce one.</remarks>
+    /// <param name="failure">The failure to describe in failure.txt and metadata.json; null writes no failure.txt.</param>
+    /// <returns>The directory written to.</returns>
+    /// <exception cref="InvalidOperationException"><see cref="UiTestOptions.ArtifactsDirectory"/> is null.</exception>
+    /// <exception cref="IOException">Creating the directory or writing a file failed.</exception>
+    /// <exception cref="UnauthorizedAccessException">The process may not write to the artifacts directory.</exception>
+    /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
     public string WriteArtifacts(Exception? failure = null)
     {
         ThrowIfDisposed();

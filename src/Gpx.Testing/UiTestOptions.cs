@@ -4,7 +4,7 @@ namespace Gpx.Testing;
 /// <summary>When <see cref="UiSession"/> writes replay artifacts.</summary>
 public enum ArtifactPolicy
 {
-    /// <summary>Never write artifacts.</summary>
+    /// <summary>Never write artifacts automatically (an explicit <see cref="UiSession.WriteArtifacts"/> call still writes).</summary>
     Never,
     /// <summary>Write when <see cref="UiSession.Run(Action)"/> catches a failure, or when <see cref="UiSession.WriteArtifacts"/> is called (default).</summary>
     OnFailure,
