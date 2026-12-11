@@ -211,6 +211,32 @@ static class RegressSuspectsCoreTests
                 }, cases: 200));
         });
 
+        t.Group("regress/interactive-text-ranges", t =>
+        {
+            // R13-SUSPECTS item 12: OnClick stored the ranges before checking them, so after the ArgumentOutOfRangeException the
+            // element kept the invalid ranges with the old listener.
+            t.Test("OnClick with a range outside the text throws and keeps the ranges and listener it had", () =>
+                Prop.ForAll(g => (Start: g.Int(0, 20), Length: g.Int(1, 4), BadStart: g.Int(0, 20), Click: g.Int(0, 23)), c =>
+                {
+                    const string Text = "Read the docs or the FAQ";   // 24 headless glyphs of 8 px at the default 16 px
+                    var clicked = new List<int>();
+                    int end = Math.Min(Text.Length, c.Start + c.Length);
+                    var (cx, h) = H.Window((_, _, _) =>
+                    {
+                        var text = Ui.InteractiveText("t", Ui.Text(Text)).OnClick([(c.Start, end)], (ix, _, _) => clicked.Add(ix));
+                        Assert.Throws<ArgumentOutOfRangeException>(() => text.OnClick([(c.BadStart, c.BadStart + 1), (5, Text.Length + 3)], (ix, _, _) => clicked.Add(100 + ix)));
+                        return text;
+                    }, 400, 100);
+                    using (cx)
+                    {
+                        cx.SimulateClick(new Point(c.Click * 8 + 4, 8));
+                        cx.RunUntilParked();
+                        bool inside = c.Click >= c.Start && c.Click < end;
+                        Assert.SequenceEqual(inside ? new[] { 0 } : Array.Empty<int>(), clicked, $"click on character {c.Click} with range [{c.Start}, {end})");
+                    }
+                }, cases: 60));
+        });
+
         t.Group("regress/surface-size", t =>
         {
             // R12-SUSPECTS item 4: HeadlessNativeTarget sized its pixel array with an int product that wraps

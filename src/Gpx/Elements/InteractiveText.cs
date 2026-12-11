@@ -35,10 +35,13 @@ public sealed class InteractiveText : Element<TextLayout, Hitbox?>
     /// </summary>
     public InteractiveText OnClick(IEnumerable<(int Start, int End)> ranges, Action<int, Window, App> listener)
     {
-        _ranges = ranges.ToArray();
-        foreach (var (s, e) in _ranges)
+        ArgumentNullException.ThrowIfNull(ranges);
+        // Check before storing, so a rejected call leaves the ranges and listener from the last good call.
+        var checkedRanges = ranges.ToArray();
+        foreach (var (s, e) in checkedRanges)
             if (s < 0 || e < s || e > _text.Text.Length)
                 throw new ArgumentOutOfRangeException(nameof(ranges), $"range [{s}, {e}) is outside the text (length {_text.Text.Length}). Fix: use UTF-16 offsets with 0 <= Start <= End <= text length.");
+        _ranges = checkedRanges;
         _onClick = listener;
         return this;
     }
