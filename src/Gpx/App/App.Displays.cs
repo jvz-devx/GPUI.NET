@@ -38,6 +38,9 @@ public partial class App
     /// observe_displays). Removed displays are reported first, then added and changed ones. Read <see cref="Displays"/> inside f for
     /// the new state. Platforms report changes through IPlatformBackend.OnDisplaysChange; the headless platform simulates them.
     /// </summary>
+    /// <param name="f">Called on the UI thread once per changed display.</param>
+    /// <returns>A subscription: dispose it to stop. Made through a <see cref="Context{T}"/>, it also ends when that entity is released.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public Subscription ObserveDisplays(Action<DisplayEvent, App> f)
     {
         Core.CheckThread("ObserveDisplays");
@@ -46,6 +49,9 @@ public partial class App
 
     /// <summary>Opens a file or directory with the system's default application (GPUI: open_with_system). Returns at once; the platform
     /// launches the application in the background. Throws ArgumentException for an empty path.</summary>
+    /// <param name="path">The file or directory to open.</param>
+    /// <exception cref="ArgumentException"><paramref name="path"/> is null or empty.</exception>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public void OpenWithSystem(string path)
     {
         Core.CheckThread(nameof(OpenWithSystem));
