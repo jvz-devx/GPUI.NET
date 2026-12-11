@@ -24,6 +24,7 @@ public sealed class GalleryView : IRender<GalleryView>
     readonly Entity<TextInput> _name, _email;
     public bool Dark, Notifications = true, Terms, DialogOpen, PaletteOpen;
     public string Tab = "account", Plan = "pro";
+    public string? Density = "comfortable";
     public string Status = "Ready.";
     public int DialogOpens;
     internal readonly ScrollHandle BodyScroll = new();
@@ -128,6 +129,11 @@ public sealed class GalleryView : IRender<GalleryView>
             Kit.Tree("files", Files, ["src", "docs", "README.md"], TreeChildren, n => n).AriaLabel("Files").Height(Length.Rems(10))
                 .OnActivate((n, w, _) => SetStatus("Opened " + n, w)));
 
+        var choices = Card(t, "Choices", "RadioGroup: arrow keys move and check, one tab stop.",
+            Kit.RadioGroup("density", Density).AriaLabel("Density")
+                .Option("compact", "Compact", "More rows on screen.").Option("comfortable", "Comfortable").Option("spacious", "Spacious", disabled: true)
+                .OnChange((v, w, _) => { Density = v; SetStatus("Density: " + v, w); }));
+
         var overlays = Card(t, "Overlays", "Dialog (focus trap + restore), dropdown and context menus, popover, tooltip, toast.",
             Row(Probe.Wrap("open-dialog", Kit.Button("Open dialog").Outline().Id("open-dialog").OnClick((_, w, _) => { DialogOpen = true; DialogOpens++; w.Refresh(); })),
                 Probe.Wrap("file-menu", Kit.DropdownMenu("file-menu", "File").Variant(ButtonVariant.Outline).Items(
@@ -162,7 +168,7 @@ public sealed class GalleryView : IRender<GalleryView>
 
         var body = Div().Id("scroll").Flex1().OverflowYScroll().TrackScroll(BodyScroll).P(Length.Rems(1.5f))
             .Child(Div().Flex().FlexRow().ItemsStart().Gap(Length.Rems(1.5f))
-                .Child(Div().Flex1().Flex().FlexCol().Gap(Length.Rems(1.5f)).Child(buttons).Child(form).Child(tabs).Child(tree))
+                .Child(Div().Flex1().Flex().FlexCol().Gap(Length.Rems(1.5f)).Child(buttons).Child(form).Child(tabs).Child(tree).Child(choices))
                 .Child(Div().Flex1().Flex().FlexCol().Gap(Length.Rems(1.5f)).Child(overlays).Child(grid)));
 
         var footer = Div().Flex().FlexRow().ItemsCenter().Px(Length.Rems(1.5f)).H(Length.Rems(2)).BorderT(1).BorderColor(c.Border).Bg(c.Background)

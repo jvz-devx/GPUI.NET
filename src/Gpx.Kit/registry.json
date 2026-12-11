@@ -6,6 +6,7 @@
     "button",
     "toggles",
     "text-field",
+    "radio-group",
     "tabs",
     "menu",
     "select",
@@ -36,6 +37,16 @@
       "types": [
         "Checkbox",
         "Switch"
+      ]
+    },
+    "radio-group": {
+      "title": "RadioGroup",
+      "files": [
+        "Components/RadioGroup.cs"
+      ],
+      "requires": [],
+      "types": [
+        "RadioGroup"
       ]
     },
     "text-field": {
@@ -157,7 +168,8 @@
     "Components/CommandPalette.cs": "f41cf2907cc74f3481a30ba90ad0d46598097dcc4bb976f673232c9c634bdd8b",
     "Components/DataGrid.cs": "7f4877db553241b0b87e7dd1268a6105f60732d07e224494bb0771348438527e",
     "Components/Tree.cs": "07862b8ec8349eb683e2f23f37b98f2531faf8925514e9a7f45cd9739a5c4e1b",
-    "Components/Common.cs": "0fab269da3a435e8cef9deae19136b8406df29271b82d3979c7f5ef5b5c5def8"
+    "Components/Common.cs": "0fab269da3a435e8cef9deae19136b8406df29271b82d3979c7f5ef5b5c5def8",
+    "Components/RadioGroup.cs": "0fb2467b43cd57fe0d2945da9c241bf7763da499acbe2575dd08fdd7f9562aba"
   },
   "fileHashesAbout": "sha256 of each listed file at the last registry update. Gpx.Kit.Tests registry/* fails when a component file changes without updating its hash here (copies carry their own sha256 header from ./gx add).",
   "aliases": {
@@ -171,7 +183,9 @@
     "palette": "command-palette",
     "datagrid": "data-grid",
     "table": "data-grid",
-    "common": "styles"
+    "common": "styles",
+    "radio": "radio-group",
+    "radiogroup": "radio-group"
   },
   "notCopyable": {
     "toast": "Kit.Root draws Gpx.Kit's own toast queue, so a copied Toaster would never be shown. Restyle toasts through the theme instead.",

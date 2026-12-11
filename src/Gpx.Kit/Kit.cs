@@ -73,6 +73,12 @@ public static class Kit
     /// <returns>A new <see cref="Gpx.ComponentKit.Switch"/>, the same as <c>new Switch(id, on)</c>.</returns>
     public static Switch Switch(ElementId id, bool on) => new(id, on);
 
+    /// <summary>A group of radio buttons with an app-owned value (null = none checked).</summary>
+    /// <param name="id">The group id, unique among the Kit controls of the rendering view.</param>
+    /// <param name="value">The checked option's value, or null when none is checked.</param>
+    /// <returns>A new <see cref="Gpx.ComponentKit.RadioGroup"/>, the same as <c>new RadioGroup(id, value)</c>.</returns>
+    public static RadioGroup RadioGroup(ElementId id, string? value) => new(id, value);
+
     /// <summary>A labeled text field around your <see cref="TextInput"/> entity.</summary>
     /// <param name="input">The text input entity the field wraps.</param>
     /// <returns>A new <see cref="Gpx.ComponentKit.TextField"/>, the same as <c>new TextField(input)</c>.</returns>

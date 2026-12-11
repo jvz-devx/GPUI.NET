@@ -90,3 +90,7 @@ cover/placement: left and right place like bottom and top with the axes swapped
 cover/collapsible: the uncontrolled disclosure starts at its default per id, toggles on click, press, Enter and Space, and builds content only while open
 cover/command-palette: Up and Down wrap the highlight, hover highlights a row, and only a press on the scrim closes
 cover/select: Down or Up on the focused closed trigger opens it, modified arrows and other keys do not
+radio/click checks; Tab lands on the checked radio; arrows move and check, wrap and skip disabled; Space checks
+radio/disabled group is no tab stop and ignores clicks and keys
+radio/a11y: Group with RadioButton nodes (checked, position, description, disabled); Click checks and focuses
+radio/regress/radio: arrow keys only ever check enabled options, and every enabled option is reachable

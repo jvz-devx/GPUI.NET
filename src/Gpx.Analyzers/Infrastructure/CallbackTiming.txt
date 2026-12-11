@@ -167,6 +167,7 @@ Gpx.ComponentKit.Checkbox | OnChange | * | Deferred
 Gpx.ComponentKit.Switch | OnChange | * | Deferred
 Gpx.ComponentKit.Select | OnChange | * | Deferred
 Gpx.ComponentKit.Tabs | OnChange | * | Deferred
+Gpx.ComponentKit.RadioGroup | OnChange | * | Deferred
 Gpx.ComponentKit.Dialog | OnOpenChange | * | Deferred
 Gpx.ComponentKit.Popover | OnOpenChange | * | Deferred
 Gpx.ComponentKit.CommandPalette | OnOpenChange | * | Deferred

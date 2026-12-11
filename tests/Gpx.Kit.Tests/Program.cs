@@ -19,4 +19,5 @@ return TestRunner.Run("Gpx.Kit.Tests", args,
     RegressKitTests.Register,
     RegressSuspectsKitTests.Register,
     FuzzTsvTests.Register,
-    CoverageGapKitTests.Register);
+    CoverageGapKitTests.Register,
+    RadioGroupTests.Register);

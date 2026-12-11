@@ -62,7 +62,7 @@ Open it with `app.OpenWindow(options, (_, app) => app.New(() => new Settings()))
 | Layer | Namespace | What it is |
 |---|---|---|
 | Base | `Gpx.ComponentKit.Base` | Unstyled behaviors: `Pressable`/`Toggle` (click, Enter/Space, disabled, focus), `RovingFocusGroup` (arrow keys, one tab stop), `FocusScope` (trap, auto-focus, restore on unmount), `DismissableLayer` (Escape, outside click, topmost-only), `Collapsible`, `ListNavigator` (up/down/home/end, typeahead with repeated-letter cycling), overlay portal + placement (`Overlays.Request`, flip/shift inside the window), retained state (`KitState`). |
-| Component | `Gpx.ComponentKit` | Styled controls built only from Base + Gpx elements + Gpx.Components text input and grid primitives: Button, Checkbox, Switch, TextField, Tabs, DropdownMenu, ContextMenu, Select, Dialog, Popover, Tooltip, Toast, CommandPalette, DataGrid, Tree. |
+| Component | `Gpx.ComponentKit` | Styled controls built only from Base + Gpx elements + Gpx.Components text input and grid primitives: Button, Checkbox, Switch, RadioGroup, TextField, Tabs, DropdownMenu, ContextMenu, Select, Dialog, Popover, Tooltip, Toast, CommandPalette, DataGrid, Tree. |
 
 Use Base to build a component with your own look, Component when the default look fits.
 
@@ -155,6 +155,7 @@ self-test (AppKit events, JIT and Native AOT, wgpu and Metal).
 | Component | Tests (group/name) |
 |---|---|
 | Pressable, Toggle, Button, Checkbox, Switch | button/*, toggles/* |
+| RadioGroup | radio/* |
 | RovingFocusGroup, ListNavigator + typeahead, overlay placement | base/roving, base/listnav/*, base/placement |
 | FocusScope (trap/restore), Dialog | base/focusscope, dialog/*, replay/kit-dialog-focus-restore |
 | DismissableLayer | dialog/*, menu/*, popover+tooltip+toast/* |
@@ -171,6 +172,7 @@ self-test (AppKit events, JIT and Native AOT, wgpu and Metal).
 | Component | Keys |
 |---|---|
 | Button, Checkbox, Switch | Tab to focus; Enter/Space activates |
+| RadioGroup | One tab stop, on the checked radio (else the first enabled one); any arrow key moves to the next or previous enabled radio and checks it, wrapping; Space checks the focused radio |
 | Tabs | Left/Right (or Up/Down when vertical), Home/End; one tab stop |
 | Menus, Select | Down/Up/Enter/Space open from the trigger; Up/Down/Home/End move; letters jump (typeahead); Enter/Space choose; Escape closes and focus returns to the trigger; Tab closes |
 | Dialog | Focus moves in (initial focus or first field); Tab/Shift+Tab cycle inside; Escape closes (unless `.Alert()`); focus returns to the opener |
@@ -224,6 +226,7 @@ NSAccessibility. Collection is off until an assistive client asks, so it costs n
 |---|---|---|
 | Button | Button: label (`.AriaLabel(..)` overrides it for icon buttons), disabled; menu/popover triggers report expanded | Click, Focus |
 | Checkbox, Switch | CheckBox / Switch: label, description, toggled, disabled | Click (toggles), Focus |
+| RadioGroup | Group (`.AriaLabel`, disabled) > RadioButton (label, description, toggled = checked, position in set, disabled) | Click checks and focuses |
 | TextField | TextInput node: label = field label, description = help text or error, disabled, value, placeholder (via `TextInput.AccessibleLabel/AccessibleDescription/AccessibleDisabled`; no wrapper Group). `.Secure()`: the node is `IsSecure` with `ValueLength` only, never the value | Focus on the input |
 | Tabs | TabList (`.AriaLabel`) > Tab (label, selected, position in set, disabled); TabPanel labelled with the selected tab | Click selects |
 | DropdownMenu, ContextMenu | Menu (labelled with the trigger or `ContextMenu.AriaLabel`) > MenuItem (label, key shortcut, position in set, toggled for checkable items, disabled). The highlighted item is the focused node (active descendant). The context-menu area is a Group | Click chooses; ShowMenu on the area opens the menu |
@@ -248,6 +251,22 @@ Tests: `a11y/*` in Gpx.Kit.Tests, and the KitGallery self-test steps `a11y:kit-r
 `a11y:palette-active-descendant`. They read the window's own NSAccessibility tree in-process
 (`MacWindowSimulation.AccessibilityDump`, no VoiceOver or TCC permission); dumps go to
 artifacts/selftest/KitGallery*/a11y-dump*.txt.
+
+## RadioGroup
+
+`Kit.RadioGroup(id, value)` shows a few options at once, where a `Select` would hide them. The value is app-owned and null
+means nothing is checked:
+
+```csharp
+Kit.RadioGroup("density", _density).AriaLabel("Density")
+    .Option("compact", "Compact", "More rows on screen.")
+    .Option("comfortable", "Comfortable")
+    .Option("spacious", "Spacious", disabled: true)
+    .OnChange((v, w, _) => { _density = v; w.Refresh(); })
+```
+
+`.Horizontal()` lays the radios out in a row; the arrow keys work the same in both layouts. `.Disabled()` disables the
+whole group. A radio reports its checked state as `Toggled`, as a checkbox does, so `Expect(...).ToBeChecked()` works on it.
 
 ## DataGrid
 
