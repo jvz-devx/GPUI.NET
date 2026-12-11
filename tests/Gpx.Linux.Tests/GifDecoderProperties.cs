@@ -230,8 +230,8 @@ static class GifDecoderProperties
             byte[] png = [137, 80, 78, 71, 13, 10, 26, 10, 0];
             foreach (byte[] gif in new byte[][] { [.. "GIF87a"u8, 0], [.. "GIF89a"u8, 0] })
                 for (int n = 0; n <= 7; n++) Assert.Equal(n >= 6, GifDecoder.IsGif(gif.AsSpan(0, n)), $"{n} bytes of GIF");
-            for (int n = 0; n <= 9; n++) Assert.Equal(n >= 8, PngDecoder.IsPng(png.AsSpan(0, n)), $"{n} bytes of PNG");
-            Assert.False(GifDecoder.IsGif("GIF88a"u8) || PngDecoder.IsPng([137, 80, 78, 71, 13, 10, 26, 11]));
+            for (int n = 0; n <= 9; n++) Assert.Equal(n >= 8, Png.IsPng(png.AsSpan(0, n)), $"{n} bytes of PNG");
+            Assert.False(GifDecoder.IsGif("GIF88a"u8) || Png.IsPng([137, 80, 78, 71, 13, 10, 26, 11]));
         });
     }
 }
