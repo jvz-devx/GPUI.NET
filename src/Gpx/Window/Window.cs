@@ -180,6 +180,7 @@ public sealed partial class Window
     /// <summary>Whether the platform window is in fullscreen (GPUI: is_fullscreen).</summary>
     public bool IsFullscreen => PlatformWindow.IsFullscreen;
     /// <summary>Toggles fullscreen (GPUI: toggle_fullscreen). No-op on platforms without fullscreen support.</summary>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public void ToggleFullscreen() { _core.CheckThread("Window.ToggleFullscreen"); PlatformWindow.ToggleFullscreen(); }
     /// <summary>Whether the window is in simple (borderless) fullscreen, covering the whole screen including the menu bar (GPUI:
     /// is_simple_fullscreen). Always false on platforms other than macOS.</summary>
@@ -187,12 +188,16 @@ public sealed partial class Window
     /// <summary>Toggles simple (borderless) fullscreen (GPUI: toggle_simple_fullscreen): the window covers its whole screen including the
     /// menu bar and the area around a notch, without moving to its own Space as <see cref="ToggleFullscreen"/> does. macOS only; applied
     /// on the next run-loop turn; ignored while the window is in native fullscreen.</summary>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public void ToggleSimpleFullscreen() { _core.CheckThread("Window.ToggleSimpleFullscreen"); PlatformWindow.ToggleSimpleFullscreen(); }
     /// <summary>Content size in logical px.</summary>
     public Size ViewportSize => _viewport;
     /// <summary>Device pixels per logical pixel.</summary>
     public float ScaleFactor => _scale;
     /// <summary>Size of 1 rem in logical px (default 16).</summary>
+    /// <remarks>Setting it requests no frame; the next frame lays out again with the new size (call <see cref="Refresh()"/> to
+    /// draw one now).</remarks>
+    /// <exception cref="InvalidOperationException">Set off the UI thread.</exception>
     public float RemSize { get; set { _core.CheckThread("Window.RemSize"); field = value; } } = 16;
     /// <summary>The app-wide text system.</summary>
     public TextSystem TextSystem => _core.TextSystem;
@@ -213,6 +218,8 @@ public sealed partial class Window
     /// <summary>Reads back the last presented frame as straight-alpha RGBA8 in device pixels, or null when the renderer cannot read
     /// back (no OS permission involved). For self-tests and pixel checks; it stalls on the GPU, so don't call it every frame. Call it
     /// on the UI thread.</summary>
+    /// <returns>The last presented frame, or null when the renderer cannot read back.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public RgbaImage? CaptureFrame() { _core.CheckThread("Window.CaptureFrame"); return PlatformWindow.CaptureFrame(); }
     /// <summary>The root view.</summary>
     public AnyView? Root => _root;
@@ -224,6 +231,8 @@ public sealed partial class Window
     public EntityId? CurrentView => _viewStack.Count > 0 ? _viewStack[^1] : null;
 
     /// <summary>Sets the title bar text (GPUI: set_window_title).</summary>
+    /// <param name="title">The new title; also used as the window's tab title in a native tab group.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public void SetTitle(string title)
     {
         _core.CheckThread("Window.SetTitle");
@@ -231,12 +240,19 @@ public sealed partial class Window
         _core.WindowTabs.UpdateTabTitle(Id, title);
     }
     /// <summary>Brings the window to front and makes it key (GPUI: activate_window).</summary>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public void Activate() { _core.CheckThread("Window.Activate"); PlatformWindow.Activate(); }
     /// <summary>Minimizes the window (GPUI: minimize_window).</summary>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public void Minimize() { _core.CheckThread("Window.Minimize"); PlatformWindow.Minimize(); }
     /// <summary>Zooms (maximizes) the window (GPUI: zoom_window).</summary>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public void Zoom() { _core.CheckThread("Window.Zoom"); PlatformWindow.Zoom(); }
     /// <summary>Resizes the content area to contentSize logical px (GPUI: resize).</summary>
+    /// <remarks>The platform applies the size; <see cref="ViewportSize"/> and <see cref="ObserveBounds(Action{Window, App})"/>
+    /// observers follow when the platform reports the resize.</remarks>
+    /// <param name="contentSize">The new content size in logical pixels, excluding the title bar and frame.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public void Resize(Size contentSize) { _core.CheckThread("Window.Resize"); PlatformWindow.Resize(contentSize); }
     /// <summary>Content bounds in logical px, origin at the content top-left (layout space). For the position on screen use <see cref="ScreenBounds"/>.</summary>
     public Bounds Bounds => new(new Point(0, 0), _viewport);
@@ -250,7 +266,12 @@ public sealed partial class Window
     [Obsolete(SynchronousCallback.UseSpawn, error: true)]
     public Subscription ObserveBounds(Func<Window, App, ValueTask> f) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
 
-    /// <summary>Calls f after the window's content size or scale factor changed (GPUI: observe_window_bounds).</summary>
+    /// <summary>Calls f after the window moved on screen or its content size or scale factor changed (GPUI:
+    /// observe_window_bounds).</summary>
+    /// <param name="f">Called on the UI thread with this window and the app.</param>
+    /// <returns>A subscription: dispose it to stop. It ends by itself when the window closes; on a closed window an inactive
+    /// subscription is returned and f never runs.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public Subscription ObserveBounds(Action<Window, App> f)
     {
         _core.CheckThread("Window.ObserveBounds");
@@ -262,6 +283,10 @@ public sealed partial class Window
     public Subscription ObserveActivation(Func<Window, App, ValueTask> f) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
 
     /// <summary>Calls f after the window became active or inactive (GPUI: observe_window_activation).</summary>
+    /// <param name="f">Called on the UI thread with this window and the app; read <see cref="IsActive"/> for the new state.</param>
+    /// <returns>A subscription: dispose it to stop. It ends by itself when the window closes; on a closed window an inactive
+    /// subscription is returned and f never runs.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public Subscription ObserveActivation(Action<Window, App> f)
     {
         _core.CheckThread("Window.ObserveActivation");
@@ -282,6 +307,10 @@ public sealed partial class Window
         errors.ThrowPrimary();
     }
     /// <summary>Called before a user-initiated close; return false to keep the window open.</summary>
+    /// <remarks>Only a close the platform asks for (the close button, the system menu) consults f; <see cref="Close"/> closes
+    /// without asking. A window holds one such callback: a second call replaces the first.</remarks>
+    /// <param name="f">Returns true to let the window close, false to keep it open.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public void OnShouldClose(Func<Window, App, bool> f) { _core.CheckThread("Window.OnShouldClose"); _shouldClose = f; }
     /// <summary>Rejects async listeners. Start async work with <c>cx.Spawn</c> inside a synchronous listener.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
@@ -294,12 +323,17 @@ public sealed partial class Window
     public Action<Window, App> HandlerFor<T>(Entity<T> entity, Func<T, Window, Context<T>, ValueTask> f) where T : class
         => throw new NotSupportedException(SynchronousCallback.UseSpawn);
     /// <summary>Closes the window: entities it owns (the root view tree) are released.</summary>
+    /// <remarks>Also cancels the subscriptions scoped to this window, closes the platform window and runs the app's
+    /// OnWindowClosed callbacks. <see cref="OnShouldClose"/> is not consulted. Closing a closed window does nothing.</remarks>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public void Close()
     {
         _core.CheckThread("Window.Close");
         _core.Batch(() => CloseInternal(fromPlatform: false));
     }
     /// <summary>Schedules a full redraw: render, layout, prepaint, paint (GPUI: window.refresh).</summary>
+    /// <remarks>Does nothing on a closed window.</remarks>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public void Refresh() { _core.CheckThread("Window.Refresh"); MarkDirty(); }
 
     /// <summary>
@@ -309,6 +343,7 @@ public sealed partial class Window
     /// Cached views whose subtree holds only divs, text and empty elements replay their last paint on that frame (see
     /// CachedViewReplay), so a change made directly to such a view's kept element objects needs a notify of the view instead.
     /// </summary>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public void RefreshPaint()
     {
         _core.CheckThread("Window.RefreshPaint");
@@ -324,6 +359,9 @@ public sealed partial class Window
     public void OnNextFrame(Func<Window, App, ValueTask> f) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
 
     /// <summary>Runs f before the next frame is drawn and schedules that frame (GPUI: on_next_frame / request_animation_frame).</summary>
+    /// <remarks>f runs once, at the start of the next full frame. On a closed window f is dropped.</remarks>
+    /// <param name="f">Called once on the UI thread with this window and the app.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public void OnNextFrame(Action<Window, App> f)
     {
         _core.CheckThread("Window.OnNextFrame");
@@ -354,6 +392,9 @@ public sealed partial class Window
         errors.ThrowPrimary();
     }
     /// <summary>Schedules another frame (for animations).</summary>
+    /// <remarks>Called while a view renders or paints, it also marks that view changed, so a cached view renders again (GPUI
+    /// parity). Does nothing on a closed window.</remarks>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public void RequestAnimationFrame()
     {
         _core.CheckThread("Window.RequestAnimationFrame");
@@ -726,6 +767,14 @@ public sealed partial class Window
 
     // ---------------- layout ----------------
     /// <summary>Requests a layout node with children (GPUI: window.request_layout).</summary>
+    /// <param name="style">The node's layout style; rem lengths resolve against <see cref="RemSize"/>.</param>
+    /// <param name="children">Nodes requested earlier in this layout pass, in order.</param>
+    /// <param name="cx">The context of the application that opened this window.</param>
+    /// <returns>The new node's id in this window's current layout pass.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or <paramref name="cx"/> belongs to another
+    /// application.</exception>
+    /// <exception cref="ArgumentException">A child id belongs to a different window.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A child id is from an earlier layout pass.</exception>
     public LayoutId RequestLayout(Style style, IEnumerable<LayoutId> children, App cx)
     {
         _core.CheckThread("Window.RequestLayout");
@@ -740,6 +789,13 @@ public sealed partial class Window
         return _layout.RequestLayout(style, RemSize, children);
     }
     /// <summary>Requests a leaf node sized by measure (GPUI: window.request_measured_layout).</summary>
+    /// <param name="style">The node's layout style; rem lengths resolve against <see cref="RemSize"/>.</param>
+    /// <param name="cx">The context of the application that opened this window.</param>
+    /// <param name="measure">Called during <see cref="ComputeLayout"/>, possibly several times, with the known dimensions and the
+    /// available space; returns the node's size in logical pixels.</param>
+    /// <returns>The new node's id in this window's current layout pass.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or <paramref name="cx"/> belongs to another
+    /// application.</exception>
     public LayoutId RequestMeasuredLayout(Style style, App cx, MeasureFunc measure)
     {
         _core.CheckThread("Window.RequestMeasuredLayout");
@@ -753,6 +809,14 @@ public sealed partial class Window
     /// must then get what measure would have computed some other way (Text reshapes in prepaint). Without a key the frame
     /// always runs layout.
     /// </summary>
+    /// <param name="style">The node's layout style; rem lengths resolve against <see cref="RemSize"/>.</param>
+    /// <param name="cx">The context of the application that opened this window.</param>
+    /// <param name="measure">Called during <see cref="ComputeLayout"/> unless the previous layout is reused; returns the node's
+    /// size in logical pixels.</param>
+    /// <param name="reuseKey">Compared with Equals against the previous frame's key for this node.</param>
+    /// <returns>The new node's id in this window's current layout pass.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or <paramref name="cx"/> belongs to another
+    /// application.</exception>
     public LayoutId RequestMeasuredLayout(Style style, App cx, MeasureFunc measure, object reuseKey)
     {
         _core.CheckThread("Window.RequestMeasuredLayout");
@@ -760,6 +824,13 @@ public sealed partial class Window
         return _layout.RequestMeasuredLayout(style, RemSize, (k, a) => measure(k, a, this, cx), reuseKey);
     }
     /// <summary>Computes layout for the subtree rooted at id with the given available space.</summary>
+    /// <param name="id">The subtree's root, requested in this layout pass.</param>
+    /// <param name="availableSpace">The space in logical pixels the root may fill.</param>
+    /// <param name="cx">The context of the application that opened this window.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or <paramref name="cx"/> belongs to another
+    /// application.</exception>
+    /// <exception cref="ArgumentException"><paramref name="id"/> belongs to a different window.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="id"/> is from an earlier layout pass.</exception>
     public void ComputeLayout(LayoutId id, AvailableSize availableSpace, App cx)
     {
         _core.CheckThread("Window.ComputeLayout");
@@ -771,6 +842,10 @@ public sealed partial class Window
         if (top) _nextMeasuredEntity = before != _trackedReads;
     }
     /// <summary>Bounds of a laid-out node in window coordinates: position within its layout root plus the current element offset.</summary>
+    /// <param name="id">A node laid out by <see cref="ComputeLayout"/>.</param>
+    /// <returns>The node's bounds in logical pixels, offset by <see cref="ElementOffset"/>.</returns>
+    /// <exception cref="ArgumentException"><paramref name="id"/> belongs to a different window.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="id"/> is from an earlier layout pass and no longer kept.</exception>
     public Bounds LayoutBounds(LayoutId id) { var b = _layout.LayoutBounds(id); return b.Offset(ElementOffset); }
     internal Size LayoutSize(LayoutId id) => _layout.LayoutBounds(id).Size;
 
@@ -811,6 +886,11 @@ public sealed partial class Window
     }
 
     /// <summary>Runs f with id pushed on the element id stack; f receives the resulting global id (null if id is null).</summary>
+    /// <typeparam name="R">The callback's result type.</typeparam>
+    /// <param name="id">The id to push; null runs f without pushing.</param>
+    /// <param name="f">Called once with the global id: the path of element ids from the root to <paramref name="id"/>.</param>
+    /// <returns>What <paramref name="f"/> returns.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public R WithElementId<R>(ElementId? id, Func<GlobalElementId?, R> f)
     {
         _core.CheckThread("Window.WithElementId");
@@ -824,6 +904,16 @@ public sealed partial class Window
     /// from the previous frame (or default when absent) and returns (result, new state). State survives as long as the
     /// element calls this every frame; it is dropped after a frame in which it was not accessed.
     /// </summary>
+    /// <remarks>State is keyed by <paramref name="id"/> and <typeparamref name="S"/>. A replaced or dropped state that is
+    /// <see cref="IDisposable"/> is disposed. If f throws, the previous state is kept while the window is open.</remarks>
+    /// <typeparam name="S">The state type.</typeparam>
+    /// <typeparam name="R">The callback's result type.</typeparam>
+    /// <param name="id">The element's global id (see <see cref="WithElementId"/>).</param>
+    /// <param name="f">Called once with the previous state (default on first access) and this window; returns the result and
+    /// the state to keep.</param>
+    /// <returns>The result part of what <paramref name="f"/> returns.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or the same state is already being accessed (a nested
+    /// call for the same id and state type).</exception>
     public R WithElementState<S, R>(GlobalElementId id, Func<S?, Window, (R Result, S State)> f)
     {
         _core.CheckThread("Window.WithElementState");
@@ -872,6 +962,12 @@ public sealed partial class Window
     }
 
     /// <summary>Like WithElementState, but a null id runs f without state.</summary>
+    /// <typeparam name="S">The state type.</typeparam>
+    /// <typeparam name="R">The callback's result type.</typeparam>
+    /// <param name="id">The element's global id, or null to run <paramref name="f"/> with default state and keep nothing.</param>
+    /// <param name="f">Called once with the previous state (default when absent) and this window.</param>
+    /// <returns>The result part of what <paramref name="f"/> returns.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or the same state is already being accessed.</exception>
     public R WithOptionalElementState<S, R>(GlobalElementId? id, Func<S?, Window, (R Result, S? State)> f)
     {
         _core.CheckThread("Window.WithOptionalElementState");
@@ -1002,8 +1098,14 @@ public sealed partial class Window
     /// <summary>Offset added to layout bounds during prepaint (scrolling, absolute placement).</summary>
     public Point ElementOffset => _offsetStack.Count > 0 ? _offsetStack[^1] : Point.Zero;
     /// <summary>Runs f with the element offset moved by offset (relative to the current one).</summary>
+    /// <param name="offset">Added to <see cref="ElementOffset"/>, in logical pixels.</param>
+    /// <param name="f">Runs once; the offset is restored when it returns or throws.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public void WithElementOffset(Point offset, Action f) { _core.CheckThread("Window.WithElementOffset"); WithAbsoluteElementOffset(ElementOffset + offset, f); }
     /// <summary>Runs f with the element offset set to offset.</summary>
+    /// <param name="offset">The new <see cref="ElementOffset"/>, in logical pixels.</param>
+    /// <param name="f">Runs once; the offset is restored when it returns or throws.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public void WithAbsoluteElementOffset(Point offset, Action f)
     {
         _core.CheckThread("Window.WithAbsoluteElementOffset");
@@ -1014,6 +1116,9 @@ public sealed partial class Window
     /// <summary>The current clip rectangle (logical px, window coordinates).</summary>
     public Bounds ContentMask => _maskStack.Count > 0 ? _maskStack[^1] : new Bounds(Point.Zero, _viewport);
     /// <summary>Intersects the content mask with mask while f runs (null = unchanged).</summary>
+    /// <param name="mask">A clip rectangle in logical pixels, window coordinates; null leaves <see cref="ContentMask"/> as it is.</param>
+    /// <param name="f">Runs once; the mask is restored when it returns or throws.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public void WithContentMask(Bounds? mask, Action f)
     {
         _core.CheckThread("Window.WithContentMask");
@@ -1022,6 +1127,9 @@ public sealed partial class Window
     }
 
     /// <summary>The inherited text style at this point of the tree.</summary>
+    /// <returns>The default text style refined by every refinement pushed with <see cref="WithTextStyle(TextStyleRefinement?, Action)"/>
+    /// around this call.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public TextStyle TextStyle()
     {
         _core.CheckThread("Window.TextStyle");
@@ -1029,6 +1137,9 @@ public sealed partial class Window
     }
     /// <summary>Pushes a text style refinement for descendants while f runs. A pushed refinement changed in place after a
     /// <see cref="TextStyle()"/> call is not seen until the next push at or below its depth.</summary>
+    /// <param name="style">The refinement; null or empty pushes nothing.</param>
+    /// <param name="f">Runs once; the refinement is popped when it returns or throws.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public void WithTextStyle(TextStyleRefinement? style, Action f)
     {
         _core.CheckThread("Window.WithTextStyle");
@@ -1037,6 +1148,11 @@ public sealed partial class Window
     }
     /// <summary>Runs f with the text style refined by style for the elements inside. A pushed refinement changed in place after a
     /// <see cref="TextStyle()"/> call is not seen until the next push at or below its depth.</summary>
+    /// <typeparam name="R">The callback's result type.</typeparam>
+    /// <param name="style">The refinement; null or empty pushes nothing.</param>
+    /// <param name="f">Runs once; the refinement is popped when it returns or throws.</param>
+    /// <returns>What <paramref name="f"/> returns.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public R WithTextStyle<R>(TextStyleRefinement? style, Func<R> f)
     {
         _core.CheckThread("Window.WithTextStyle");
@@ -1045,11 +1161,15 @@ public sealed partial class Window
     }
 
     /// <summary>Line height (logical px) of the current text style; used e.g. to convert line-based wheel deltas.</summary>
+    /// <exception cref="InvalidOperationException">Read off the UI thread.</exception>
     public float LineHeight => TextStyle().LineHeightPx(RemSize);
 
     /// <summary>Current element opacity (product of ancestors' opacity).</summary>
     public float ElementOpacity => _opacityStack.Count > 0 ? _opacityStack[^1] : 1f;
     /// <summary>Runs f with the paint opacity multiplied by opacity (null leaves it unchanged).</summary>
+    /// <param name="opacity">A factor clamped to 0..1, multiplied into <see cref="ElementOpacity"/>; null leaves it unchanged.</param>
+    /// <param name="f">Runs once; the opacity is restored when it returns or throws.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public void WithElementOpacity(float? opacity, Action f)
     {
         _core.CheckThread("Window.WithElementOpacity");
@@ -1071,6 +1191,10 @@ public sealed partial class Window
     }
 
     /// <summary>Paints a rounded rectangle with optional border.</summary>
+    /// <remarks>Clipped to <see cref="ContentMask"/>; colors are multiplied by <see cref="ElementOpacity"/>.</remarks>
+    /// <param name="q">The quad in logical pixels, window coordinates.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or outside the paint phase (during render, layout or
+    /// prepaint, or outside a frame).</exception>
     public void PaintQuad(PaintQuad q)
     {
         _core.CheckThread("Window.PaintQuad");
@@ -1091,6 +1215,10 @@ public sealed partial class Window
     /// Fills a path (GPUI: paint_path) with color, clipped to the current content mask, with the current element
     /// opacity. Call from paint. Non-zero winding fill; see <see cref="PathBuilder"/>.
     /// </summary>
+    /// <param name="path">The path in logical pixels, window coordinates; fewer than 3 vertices paints nothing.</param>
+    /// <param name="color">The fill.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or outside the paint phase (during render, layout or
+    /// prepaint, or outside a frame).</exception>
     public void PaintPath(PathBuilder path, Background color)
     {
         _core.CheckThread("Window.PaintPath");
@@ -1114,6 +1242,11 @@ public sealed partial class Window
             "painted and are only valid in the paint phase. Fix: call it from an element's Paint or a Canvas paint callback.");
 
     /// <summary>Paints box shadows for a rounded rectangle (GPUI: paint_shadows).</summary>
+    /// <param name="bounds">The shadow-casting rectangle in logical pixels, window coordinates.</param>
+    /// <param name="cornerRadii">Its corner radii in logical pixels.</param>
+    /// <param name="shadows">The shadows; inset entries are skipped (see <see cref="PaintInsetShadows"/>).</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or outside the paint phase (during render, layout or
+    /// prepaint, or outside a frame).</exception>
     public void PaintShadows(Bounds bounds, Corners cornerRadii, IReadOnlyList<BoxShadow> shadows)
     {
         _core.CheckThread("Window.PaintShadows");
@@ -1140,6 +1273,11 @@ public sealed partial class Window
     /// element's background and before its children and border. Drop (non-inset) entries are ignored here. The hole is bounds offset by the
     /// shadow offset and shrunk by its spread; its radii shrink by the spread (never below 0). Each shadow is one <see cref="InsetShadow"/>.
     /// </summary>
+    /// <param name="bounds">The element's rectangle in logical pixels, window coordinates.</param>
+    /// <param name="cornerRadii">Its corner radii in logical pixels.</param>
+    /// <param name="shadows">The shadows; non-inset and fully transparent entries are skipped.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or outside the paint phase (during render, layout or
+    /// prepaint, or outside a frame).</exception>
     public void PaintInsetShadows(Bounds bounds, Corners cornerRadii, IReadOnlyList<BoxShadow> shadows)
     {
         _core.CheckThread("Window.PaintInsetShadows");
@@ -1166,6 +1304,12 @@ public sealed partial class Window
     }
 
     /// <summary>Paints an underline starting at origin (top-left of the line stroke), width logical px.</summary>
+    /// <param name="origin">The stroke's top-left in logical pixels, window coordinates.</param>
+    /// <param name="width">The line's length in logical pixels.</param>
+    /// <param name="style">Thickness, wavy and an optional color that overrides <paramref name="color"/>.</param>
+    /// <param name="color">The color used when <paramref name="style"/> has none.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or outside the paint phase (during render, layout or
+    /// prepaint, or outside a frame).</exception>
     public void PaintUnderline(Point origin, float width, UnderlineStyle style, Rgba color)
     {
         _core.CheckThread("Window.PaintUnderline");
@@ -1183,6 +1327,12 @@ public sealed partial class Window
     }
 
     /// <summary>Paints a strikethrough line starting at origin, width logical px.</summary>
+    /// <param name="origin">The stroke's top-left in logical pixels, window coordinates.</param>
+    /// <param name="width">The line's length in logical pixels.</param>
+    /// <param name="style">Thickness and an optional color that overrides <paramref name="color"/>.</param>
+    /// <param name="color">The color used when <paramref name="style"/> has none.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or outside the paint phase (during render, layout or
+    /// prepaint, or outside a frame).</exception>
     public void PaintStrikethrough(Point origin, float width, StrikethroughStyle style, Rgba color)
     {
         _core.CheckThread("Window.PaintStrikethrough");
@@ -1200,10 +1350,23 @@ public sealed partial class Window
     internal const int SubpixelVariants = 4;
 
     /// <summary>Paints a monochrome glyph whose baseline origin is at origin (logical px), rasterized via the atlas.</summary>
+    /// <param name="origin">The baseline origin in logical pixels, window coordinates.</param>
+    /// <param name="font">The font, from the window's <see cref="TextSystem"/>.</param>
+    /// <param name="glyph">The glyph in that font.</param>
+    /// <param name="fontSize">The font size in logical pixels.</param>
+    /// <param name="color">The glyph color, multiplied by <see cref="ElementOpacity"/>.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or outside the paint phase (during render, layout or
+    /// prepaint, or outside a frame).</exception>
     public void PaintGlyph(Point origin, FontId font, GlyphId glyph, float fontSize, Rgba color)
         => PaintGlyph(BeginGlyphRun(), origin, font, glyph, fontSize, color, out _);
 
     /// <summary>Paints a color (emoji) glyph whose baseline origin is at origin (logical px).</summary>
+    /// <param name="origin">The baseline origin in logical pixels, window coordinates.</param>
+    /// <param name="font">The font, from the window's <see cref="TextSystem"/>.</param>
+    /// <param name="glyph">The glyph in that font.</param>
+    /// <param name="fontSize">The font size in logical pixels.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or outside the paint phase (during render, layout or
+    /// prepaint, or outside a frame).</exception>
     public void PaintEmoji(Point origin, FontId font, GlyphId glyph, float fontSize)
     {
         // Named guards first, so a misuse reports PaintEmoji rather than the shared glyph-run entry point.
@@ -1321,8 +1484,18 @@ public class AnyWindowHandle
     /// <summary>The root view's entity type.</summary>
     public Type? RootViewType => Window.Root?.Entity.EntityType;
     /// <summary>Returns a typed handle if the root view is a V (GPUI: downcast), else null.</summary>
+    /// <typeparam name="V">The expected root view type.</typeparam>
+    /// <returns>The window's <see cref="WindowHandle{V}"/>, or null when its root view is another type.</returns>
     public WindowHandle<V>? Downcast<V>() where V : class, IRender<V> => Window.Handle as WindowHandle<V>;
     /// <summary>Runs f with the window (GPUI: AnyWindowHandle::update). Throws with a fix if the window closed.</summary>
+    /// <remarks>f runs inside an update: effects it queues run when it returns, and an observer's exception propagates from
+    /// this call.</remarks>
+    /// <typeparam name="R">The callback's result type.</typeparam>
+    /// <param name="cx">The context of the application that opened the window.</param>
+    /// <param name="f">Called once, synchronously, with the window and <paramref name="cx"/>.</param>
+    /// <returns>What <paramref name="f"/> returns.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, <paramref name="cx"/> belongs to another
+    /// application, or the window is closed.</exception>
     public R Update<R>(App cx, Func<Window, App, R> f)
     {
         Window.CheckApp(cx);
@@ -1336,6 +1509,10 @@ public class AnyWindowHandle
     public Task Update(App cx, Func<Window, App, ValueTask> f) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
 
     /// <summary>Runs f with the window; see <see cref="Update{R}"/>.</summary>
+    /// <param name="cx">The context of the application that opened the window.</param>
+    /// <param name="f">Called once, synchronously, with the window and <paramref name="cx"/>.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, <paramref name="cx"/> belongs to another
+    /// application, or the window is closed.</exception>
     public void Update(App cx, Action<Window, App> f) => Update<bool>(cx, (w, c) => { f(w, c); return true; });
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is AnyWindowHandle h && h.Window == Window;
@@ -1367,6 +1544,15 @@ public sealed class WindowHandle<V> : AnyWindowHandle where V : class, IRender<V
     /// <summary>The root view of the window.</summary>
     public Entity<V> RootView { get; }
     /// <summary>Updates the root view with access to the window.</summary>
+    /// <remarks>An <see cref="Entity{T}.Update{R}(App, Func{T, Context{T}, R})"/> of <see cref="RootView"/>: the same lease,
+    /// effect flushing and exceptions apply.</remarks>
+    /// <typeparam name="R">The callback's result type.</typeparam>
+    /// <param name="cx">The context of the application that opened the window.</param>
+    /// <param name="f">Called once, synchronously, with the root view's state, the window and the root view's context.</param>
+    /// <returns>What <paramref name="f"/> returns.</returns>
+    /// <exception cref="EntityAlreadyBorrowedException">The root view is already being updated.</exception>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, <paramref name="cx"/> belongs to another
+    /// application, or the window is closed.</exception>
     public R Update<R>(App cx, Func<V, Window, Context<V>, R> f)
     {
         Window.CheckApp(cx);
@@ -1379,8 +1565,19 @@ public sealed class WindowHandle<V> : AnyWindowHandle where V : class, IRender<V
     public Task Update(App cx, Func<V, Window, Context<V>, ValueTask> f) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
 
     /// <summary>Updates the root view with the window and a context for it.</summary>
+    /// <param name="cx">The context of the application that opened the window.</param>
+    /// <param name="f">Called once, synchronously, with the root view's state, the window and the root view's context.</param>
+    /// <exception cref="EntityAlreadyBorrowedException">The root view is already being updated.</exception>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, <paramref name="cx"/> belongs to another
+    /// application, or the window is closed.</exception>
     public void Update(App cx, Action<V, Window, Context<V>> f) => Update<bool>(cx, (v, w, c) => { f(v, w, c); return true; });
     /// <summary>Reads the root view.</summary>
+    /// <param name="cx">The context of the application that opened the window.</param>
+    /// <returns>The root view's state object (see <see cref="Entity{T}.Read(App)"/>).</returns>
+    /// <exception cref="EntityReleasedException">The root view was released (closing the window releases it).</exception>
+    /// <exception cref="EntityAlreadyBorrowedException">The root view is being updated.</exception>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or <paramref name="cx"/> belongs to another
+    /// application.</exception>
     public V Read(App cx)
     {
         Window.CheckApp(cx);
