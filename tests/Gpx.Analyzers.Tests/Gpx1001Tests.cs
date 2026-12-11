@@ -532,6 +532,66 @@ public static class Gpx1001Tests
                 }
                 """ + "\n" + Counter));
 
+            // R13 review 5, finding 4: inlining kept the inner block, but a nested block may not reuse a name of the code around it, so the
+            // fixed code failed with CS0136.
+            t.Test("no fix when an inlined body would redeclare a name of the code around it", () => Verify.NoCodeFix("""
+                using Gpx;
+
+                static class Probe
+                {
+                    static bool Parse(string text, out int value) { value = text.Length; return true; }
+
+                    public static void Run(Entity<Counter> counter, App app)
+                    {
+                        counter.Update(app, (s, c) =>
+                        {
+                            int x = 1;
+                            {|GPX1001:counter.Update|}(c, (s2, c2) => { int x = 2; s2.Count += x; });
+                            s.Count += x;
+                        });
+                        counter.Update(app, (s, c) =>
+                        {
+                            {|GPX1001:counter.Update|}(c, (s2, c2) => { if (s2.Count > 0) { int later = 2; s2.Count += later; } });
+                            int later = 3;
+                            s.Count += later;
+                        });
+                        counter.Update(app, (s, c) => {|GPX1001:counter.Update|}(c, (s2, c2) => Parse("app", out var app) && app > s2.Count));
+                    }
+                }
+                """ + "\n" + Counter));
+
+            t.Test("an inlined body that declares names nothing else uses keeps its block and compiles", () => Verify.CodeFix("""
+                using Gpx;
+
+                static class Probe
+                {
+                    public static void Run(Entity<Counter> counter, App app)
+                    {
+                        counter.Update(app, (s, c) =>
+                        {
+                            int x = 1;
+                            {|GPX1001:counter.Update|}(c, (s2, c2) => { int y = 2; s2.Count += y; });
+                            s.Count += x;
+                        });
+                    }
+                }
+                """ + "\n" + Counter, """
+                using Gpx;
+
+                static class Probe
+                {
+                    public static void Run(Entity<Counter> counter, App app)
+                    {
+                        counter.Update(app, (s, c) =>
+                        {
+                            int x = 1;
+                            { int y = 2; s.Count += y; }
+                            s.Count += x;
+                        });
+                    }
+                }
+                """ + "\n" + Counter));
+
             t.Test("no fix when the outer state name is shadowed at the use", () => Verify.NoCodeFix("""
                 using Gpx;
 

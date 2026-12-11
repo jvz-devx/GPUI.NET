@@ -91,6 +91,9 @@ public sealed class EntityBorrowCodeFix : CodeFixProvider
         if (lambda.Block is { } block && (expressionBody || block.DescendantNodes(n => n is not AnonymousFunctionExpressionSyntax and not LocalFunctionStatementSyntax).OfType<ReturnStatementSyntax>().Any()))
             return null;
 
+        // A lambda's locals may reuse names of the code around it; once inlined they may not (CS0136, CS0128). Offer nothing on a clash.
+        if (Clashes(lambda.Body, lambda, invocation)) return null;
+
         // Rename the inner state and context parameters to the outer ones at every reference.
         var renames = new Dictionary<SyntaxNode, SyntaxNode>();
         var innerState = function.Symbol.Parameters[0];
@@ -122,6 +125,40 @@ public sealed class EntityBorrowCodeFix : CodeFixProvider
         if (!declares && statementNode.Parent is BlockSyntax or SwitchSectionSyntax && inner.Statements.Count > 0)
             return (title, statementNode, inner.Statements.Select(s => (SyntaxNode)s.WithAdditionalAnnotations(Formatter.Annotation)).ToImmutableArray());
         return (title, statementNode, ImmutableArray.Create<SyntaxNode>(inner.WithTriviaFrom(statementNode).WithAdditionalAnnotations(Formatter.Annotation)));
+    }
+
+    /// <summary>True when a name the lambda <paramref name="body"/> declares (outside its own nested functions) is also a parameter, local, local
+    /// function or range variable anywhere else in the member around <paramref name="statement"/>, outside <paramref name="lambda"/>.
+    /// Wider than the scopes C# checks (a sibling lambda's local counts too), so a fix that is offered always compiles.</summary>
+    static bool Clashes(CSharpSyntaxNode body, SyntaxNode lambda, SyntaxNode statement)
+    {
+        var inner = new HashSet<string>(Declared(body, root: body), StringComparer.Ordinal);
+        if (inner.Count == 0) return false;
+        var member = statement.Ancestors().FirstOrDefault(a => a is MemberDeclarationSyntax or CompilationUnitSyntax) ?? statement.SyntaxTree.GetRoot();
+        return member.DescendantNodes(n => n != lambda).Where(n => !lambda.Span.Contains(n.Span)).SelectMany(n => Names(n)).Any(inner.Contains);
+    }
+
+    /// <summary>The names declared in <paramref name="node"/>'s subtree, not counting the insides of nested lambdas and local functions
+    /// (only the local function's own name).</summary>
+    static IEnumerable<string> Declared(SyntaxNode node, SyntaxNode root) =>
+        node.DescendantNodes(n => n == root || n is not (AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax)).SelectMany(Names);
+
+    static IEnumerable<string> Names(SyntaxNode node)
+    {
+        switch (node)
+        {
+            case VariableDeclaratorSyntax declarator: yield return declarator.Identifier.ValueText; break;
+            case SingleVariableDesignationSyntax designation: yield return designation.Identifier.ValueText; break;
+            case LocalFunctionStatementSyntax function: yield return function.Identifier.ValueText; break;
+            case ForEachStatementSyntax loop: yield return loop.Identifier.ValueText; break;
+            case CatchDeclarationSyntax { Identifier.ValueText: { Length: > 0 } caught }: yield return caught; break;
+            case ParameterSyntax parameter: yield return parameter.Identifier.ValueText; break;
+            case FromClauseSyntax from: yield return from.Identifier.ValueText; break;
+            case LetClauseSyntax let: yield return let.Identifier.ValueText; break;
+            case JoinClauseSyntax join: yield return join.Identifier.ValueText; break;
+            case JoinIntoClauseSyntax into: yield return into.Identifier.ValueText; break;
+            case QueryContinuationSyntax continuation: yield return continuation.Identifier.ValueText; break;
+        }
     }
 
     static IOperation? Unwrap(IOperation? operation)

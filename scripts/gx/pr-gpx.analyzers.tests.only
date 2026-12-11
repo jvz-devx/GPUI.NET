@@ -481,3 +481,5 @@ GPX3001/a method group used from two files is reported once, in its own file, th
 GPX1004/a captured primary-constructor context is reported the same after a partial analysis of one method
 GPX3003/a task awaited on every path before the wait has finished: await, WhenAll, ConfigureAwait, WaitAsync, both branches, do-while and a WhenAny winner check stay clean
 GPX3003/a path that skips the await still reports: one branch, a loop that may not run, WhenAny with no check, another task awaited, an exception path out of try, a reassigned local
+GPX1001/code fix/no fix when an inlined body would redeclare a name of the code around it
+GPX1001/code fix/an inlined body that declares names nothing else uses keeps its block and compiles
