@@ -449,5 +449,34 @@ static class CoverageGapTests
                     Assert.Equal((int)MathF.Floor(after / row), handle.LogicalScrollTop, at + ": logical scroll top");
                 }
             }, cases: 80));
+
+        // A Task spawn body that throws OperationCanceledException before returning a task (a non-async lambda) ends the spawned
+        // task cancelled with the exception's token, reports no fault (FailOnSpawnFault stays quiet) and leaves nothing pending,
+        // like a body that throws it after an await. Any other synchronous exception is a reported fault.
+        tests.Test("spawn: a Task body that throws OperationCanceledException synchronously ends cancelled with its token and reports no fault", () =>
+        {
+            var token = new CancellationToken(canceled: true);
+            using (var cx = TestAppContext.New())
+            {
+                Task sync = null!, async = null!;
+                cx.Update(app =>
+                {
+                    sync = app.Spawn(_ => throw new OperationCanceledException("stop", token));
+                    async = app.Spawn(async _ => { await Task.Yield(); throw new OperationCanceledException("stop", token); });
+                });
+                cx.RunUntilParked();
+                Assert.True(sync.IsCanceled, $"synchronous throw: {sync.Status}");
+                Assert.Equal(token, Assert.Throws<TaskCanceledException>(() => sync.GetAwaiter().GetResult()).CancellationToken, "the exception's token");
+                Assert.True(async.IsCanceled, $"throw after an await: {async.Status}");
+                Assert.Equal(0, cx.PendingSpawnCount, "nothing pending");
+            }
+            using (var cx = TestAppContext.New())
+            {
+                Task failed = null!;
+                cx.Update(app => { failed = app.Spawn(_ => throw new InvalidOperationException("boom")); });
+                Assert.Throws<Exception>(() => cx.RunUntilParked());
+                Assert.True(failed.IsFaulted, $"other exceptions fault: {failed.Status}");
+            }
+        });
     }
 }

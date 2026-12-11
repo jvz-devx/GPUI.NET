@@ -805,3 +805,4 @@ cover/keymap: KeyContext add, set, extend, clear, primary, equality and text rou
 cover/keys: DispatchKeystroke types, runs bindings and replays an unfinished chord like platform key input
 cover/text styles: nested text sizes resolve to the deepest setter at any depth, before and after deep subtrees
 cover/uniform list: ScrollToItem and ScrollToItemStrict place the item per strategy and LogicalScrollTop follows
+cover/spawn: a Task body that throws OperationCanceledException synchronously ends cancelled with its token and reports no fault
