@@ -58,8 +58,9 @@ static class DifferentialStyleTests
             }, cases: 150);
         });
 
-        // StyleRefinement keeps its rarely set fields in a lazily created object that Clone copies and Refine fills: a model of
-        // the last value set per property must read back from every refinement, whichever refinement or clone was written.
+        // StyleRefinement and its TextStyleRefinement keep their rarely set fields in lazily created objects that Clone copies and
+        // Refine fills: a model of the last value set per property must read back from every refinement, whichever refinement or
+        // clone was written.
         tests.Test("style refinement storage: random sets, clears, clones and refines read back what a per-property model holds", () =>
         {
             Prop.ForAll(g => g.List(1, 80, NextStorageOp), ops =>
@@ -73,7 +74,7 @@ static class DifferentialStyleTests
                     {
                         case 0:
                             set!.Apply(ra);
-                            ma[set.Property.Name] = set.Value;
+                            ma[Key(set.Property, set.OnText)] = set.Value;
                             break;
                         case 1:
                             refinements.Add((ra.Clone(), new(ma)));
@@ -85,26 +86,34 @@ static class DifferentialStyleTests
                             break;
                     }
                     foreach (var (r, model) in refinements)
-                        foreach (var p in StyleProps)
-                        {
-                            var want = Show(model.GetValueOrDefault(p.Name));
-                            var got = Show(p.GetValue(r));
-                            if (want != got) Assert.Fail($"step {step} ({kind}): {p.Name} reads {got}, the model holds {want}");
-                        }
+                    {
+                        foreach (var p in StyleProps) Check(step, kind, Key(p, false), p.GetValue(r), model);
+                        foreach (var p in TextProps) Check(step, kind, Key(p, true), r.TextOrNull is { } t ? p.GetValue(t) : null, model);
+                    }
                 }
             }, cases: 150);
         });
     });
 
-    // 0: set or clear one style field, 1: clone, 2: refine with another refinement.
+    static string Key(PropertyInfo p, bool onText) => onText ? "Text." + p.Name : p.Name;
+
+    static void Check(int step, int kind, string key, object? value, Dictionary<string, object?> model)
+    {
+        var want = Show(model.GetValueOrDefault(key));
+        var got = Show(value);
+        if (want != got) Assert.Fail($"step {step} ({kind}): {key} reads {got}, the model holds {want}");
+    }
+
+    // 0: set or clear one style or text field, 1: clone, 2: refine with another refinement.
     static (int Kind, int A, int B, Set? Set) NextStorageOp(Gen g)
     {
         int kind = g.Int(0, 9) switch { < 6 => 0, < 8 => 1, _ => 2 };
         Set? set = null;
         if (kind == 0)
         {
-            var p = g.Pick(StyleProps);
-            set = new Set(p, false, g.Chance(0.2) ? null : Value(g, Nullable.GetUnderlyingType(p.PropertyType) ?? p.PropertyType));
+            bool text = g.Chance(0.3);
+            var p = g.Pick(text ? TextProps : StyleProps);
+            set = new Set(p, text, g.Chance(0.2) ? null : Value(g, Nullable.GetUnderlyingType(p.PropertyType) ?? p.PropertyType));
         }
         return (kind, g.Int(0, 99), g.Int(0, 99), set);
     }

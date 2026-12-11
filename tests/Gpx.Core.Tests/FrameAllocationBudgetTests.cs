@@ -51,14 +51,16 @@ static class FrameAllocationBudgetTests
     }
 
     // Measured on Linux x64 with .NET 11 when the budgets were set, B per element and frame: a plain div with the cell's box styles
-    // 563, a grid cell 1,980 and a list row with one cell 2,968. Before style refinements kept their rarely set fields (insets,
-    // margins, max sizes, grid, scrollbar and others) in a lazily created object they were 723, 2,139 and 3,288; before text leaves
-    // were measured without a per-frame delegate and closure the cell and row were 2,300 and 3,448; before the lazy rare
-    // interactivity fields, shared plain text runs and reused list-row layout arrays 2,980 and 4,952. These budgets reject all of
-    // them. Each window is measured through Alloc.Measure (a no-GC region), like every other allocation assertion.
+    // 563, a grid cell 1,884 and a list row with one cell 2,872. Before text style refinements kept their rarely set fields (line
+    // height, decorations, alignment, clamp and others) in a lazily created object the cell and row were 1,980 and 2,968; before
+    // style refinements did the same (insets, margins, max sizes, grid, scrollbar and others) all three were 723, 2,139 and
+    // 3,288; before text leaves were measured without a per-frame delegate and closure the cell and row were 2,300 and 3,448;
+    // before the lazy rare interactivity fields, shared plain text runs and reused list-row layout arrays 2,980 and 4,952. These
+    // budgets reject all of them. Each window is measured through Alloc.Measure (a no-GC region), like every other allocation
+    // assertion.
     const double PlainDivBytes = 620;
-    const double CellBytes = 2_060;
-    const double ListRowBytes = 3_100;
+    const double CellBytes = 1_940;
+    const double ListRowBytes = 2_920;
 
     public static void Register(TestRegistry tests) => tests.Group("frame allocation budget", group =>
     {

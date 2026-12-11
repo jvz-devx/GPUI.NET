@@ -590,17 +590,23 @@ public sealed partial class TextStyleRefinement
     string? _fontFamily;
     Length _fontSize;
     FontWeight _fontWeight;
-    FontStyle _fontStyle;
-    FontFeatures? _fontFeatures;
-    FontFallbacks? _fontFallbacks;
-    Length _lineHeight;
-    Rgba _backgroundColor;
-    UnderlineStyle _underline;
-    StrikethroughStyle _strikethrough;
     WhiteSpace _whiteSpace;
     TextOverflow? _textOverflow;
-    TextAlign _textAlign;
-    int _lineClamp;
+    RareFields? _rare;
+
+    // Fields most text refinements leave unset (flags column "rare"), created on the first write to one of them.
+    sealed class RareFields
+    {
+        internal FontStyle _fontStyle;
+        internal FontFeatures? _fontFeatures;
+        internal FontFallbacks? _fontFallbacks;
+        internal Length _lineHeight;
+        internal Rgba _backgroundColor;
+        internal UnderlineStyle _underline;
+        internal StrikethroughStyle _strikethrough;
+        internal TextAlign _textAlign;
+        internal int _lineClamp;
+    }
 
     /// <summary>Text color, or null to inherit.</summary>
     public Rgba? Color { get => (_set & ColorBit) != 0 ? _color : null; set { if (value is { } v) { _color = v; _set |= ColorBit; } else _set &= ~ColorBit; } }
@@ -611,27 +617,27 @@ public sealed partial class TextStyleRefinement
     /// <summary>Font weight, or null to inherit.</summary>
     public FontWeight? FontWeight { get => (_set & FontWeightBit) != 0 ? _fontWeight : null; set { if (value is { } v) { _fontWeight = v; _set |= FontWeightBit; } else _set &= ~FontWeightBit; } }
     /// <summary>Font style, or null to inherit.</summary>
-    public FontStyle? FontStyle { get => (_set & FontStyleBit) != 0 ? _fontStyle : null; set { if (value is { } v) { _fontStyle = v; _set |= FontStyleBit; } else _set &= ~FontStyleBit; } }
+    public FontStyle? FontStyle { get => (_set & FontStyleBit) != 0 ? _rare!._fontStyle : null; set { if (value is { } v) { (_rare ??= new())._fontStyle = v; _set |= FontStyleBit; } else _set &= ~FontStyleBit; } }
     /// <summary>OpenType feature settings, or null to inherit.</summary>
-    public FontFeatures? FontFeatures { get => _fontFeatures; set { _fontFeatures = value; _set = value is null ? _set & ~FontFeaturesBit : _set | FontFeaturesBit; } }
+    public FontFeatures? FontFeatures { get => (_set & FontFeaturesBit) != 0 ? _rare!._fontFeatures : null; set { if (value is null) { _set &= ~FontFeaturesBit; if (_rare is { } rare) rare._fontFeatures = null; } else { (_rare ??= new())._fontFeatures = value; _set |= FontFeaturesBit; } } }
     /// <summary>Fallback families, or null to inherit.</summary>
-    public FontFallbacks? FontFallbacks { get => _fontFallbacks; set { _fontFallbacks = value; _set = value is null ? _set & ~FontFallbacksBit : _set | FontFallbacksBit; } }
+    public FontFallbacks? FontFallbacks { get => (_set & FontFallbacksBit) != 0 ? _rare!._fontFallbacks : null; set { if (value is null) { _set &= ~FontFallbacksBit; if (_rare is { } rare) rare._fontFallbacks = null; } else { (_rare ??= new())._fontFallbacks = value; _set |= FontFallbacksBit; } } }
     /// <summary>Line height, or null to inherit.</summary>
-    public Length? LineHeight { get => (_set & LineHeightBit) != 0 ? _lineHeight : null; set { if (value is { } v) { _lineHeight = v; _set |= LineHeightBit; } else _set &= ~LineHeightBit; } }
+    public Length? LineHeight { get => (_set & LineHeightBit) != 0 ? _rare!._lineHeight : null; set { if (value is { } v) { (_rare ??= new())._lineHeight = v; _set |= LineHeightBit; } else _set &= ~LineHeightBit; } }
     /// <summary>Text background color, or null to inherit.</summary>
-    public Rgba? BackgroundColor { get => (_set & BackgroundColorBit) != 0 ? _backgroundColor : null; set { if (value is { } v) { _backgroundColor = v; _set |= BackgroundColorBit; } else _set &= ~BackgroundColorBit; } }
+    public Rgba? BackgroundColor { get => (_set & BackgroundColorBit) != 0 ? _rare!._backgroundColor : null; set { if (value is { } v) { (_rare ??= new())._backgroundColor = v; _set |= BackgroundColorBit; } else _set &= ~BackgroundColorBit; } }
     /// <summary>Underline, or null to inherit.</summary>
-    public UnderlineStyle? Underline { get => (_set & UnderlineBit) != 0 ? _underline : null; set { if (value is { } v) { _underline = v; _set |= UnderlineBit; } else _set &= ~UnderlineBit; } }
+    public UnderlineStyle? Underline { get => (_set & UnderlineBit) != 0 ? _rare!._underline : null; set { if (value is { } v) { (_rare ??= new())._underline = v; _set |= UnderlineBit; } else _set &= ~UnderlineBit; } }
     /// <summary>Strikethrough, or null to inherit.</summary>
-    public StrikethroughStyle? Strikethrough { get => (_set & StrikethroughBit) != 0 ? _strikethrough : null; set { if (value is { } v) { _strikethrough = v; _set |= StrikethroughBit; } else _set &= ~StrikethroughBit; } }
+    public StrikethroughStyle? Strikethrough { get => (_set & StrikethroughBit) != 0 ? _rare!._strikethrough : null; set { if (value is { } v) { (_rare ??= new())._strikethrough = v; _set |= StrikethroughBit; } else _set &= ~StrikethroughBit; } }
     /// <summary>White-space mode, or null to inherit.</summary>
     public WhiteSpace? WhiteSpace { get => (_set & WhiteSpaceBit) != 0 ? _whiteSpace : null; set { if (value is { } v) { _whiteSpace = v; _set |= WhiteSpaceBit; } else _set &= ~WhiteSpaceBit; } }
     /// <summary>Overflow (ellipsis) mode, or null to inherit.</summary>
     public TextOverflow? TextOverflow { get => _textOverflow; set { _textOverflow = value; _set = value is null ? _set & ~TextOverflowBit : _set | TextOverflowBit; } }
     /// <summary>Text alignment, or null to inherit.</summary>
-    public TextAlign? TextAlign { get => (_set & TextAlignBit) != 0 ? _textAlign : null; set { if (value is { } v) { _textAlign = v; _set |= TextAlignBit; } else _set &= ~TextAlignBit; } }
+    public TextAlign? TextAlign { get => (_set & TextAlignBit) != 0 ? _rare!._textAlign : null; set { if (value is { } v) { (_rare ??= new())._textAlign = v; _set |= TextAlignBit; } else _set &= ~TextAlignBit; } }
     /// <summary>Maximum number of lines, or null for no limit.</summary>
-    public int? LineClamp { get => (_set & LineClampBit) != 0 ? _lineClamp : null; set { if (value is { } v) { _lineClamp = v; _set |= LineClampBit; } else _set &= ~LineClampBit; } }
+    public int? LineClamp { get => (_set & LineClampBit) != 0 ? _rare!._lineClamp : null; set { if (value is { } v) { (_rare ??= new())._lineClamp = v; _set |= LineClampBit; } else _set &= ~LineClampBit; } }
 
     /// <summary>True when no field is set.</summary>
     public bool IsEmpty => _set == 0;
@@ -648,17 +654,17 @@ public sealed partial class TextStyleRefinement
         if ((m & FontFamilyBit) != 0) _fontFamily = r._fontFamily;
         if ((m & FontSizeBit) != 0) _fontSize = r._fontSize;
         if ((m & FontWeightBit) != 0) _fontWeight = r._fontWeight;
-        if ((m & FontStyleBit) != 0) _fontStyle = r._fontStyle;
-        if ((m & FontFeaturesBit) != 0) _fontFeatures = r._fontFeatures;
-        if ((m & FontFallbacksBit) != 0) _fontFallbacks = r._fontFallbacks;
-        if ((m & LineHeightBit) != 0) _lineHeight = r._lineHeight;
-        if ((m & BackgroundColorBit) != 0) _backgroundColor = r._backgroundColor;
-        if ((m & UnderlineBit) != 0) _underline = r._underline;
-        if ((m & StrikethroughBit) != 0) _strikethrough = r._strikethrough;
+        if ((m & FontStyleBit) != 0) (_rare ??= new())._fontStyle = r._rare!._fontStyle;
+        if ((m & FontFeaturesBit) != 0) (_rare ??= new())._fontFeatures = r._rare!._fontFeatures;
+        if ((m & FontFallbacksBit) != 0) (_rare ??= new())._fontFallbacks = r._rare!._fontFallbacks;
+        if ((m & LineHeightBit) != 0) (_rare ??= new())._lineHeight = r._rare!._lineHeight;
+        if ((m & BackgroundColorBit) != 0) (_rare ??= new())._backgroundColor = r._rare!._backgroundColor;
+        if ((m & UnderlineBit) != 0) (_rare ??= new())._underline = r._rare!._underline;
+        if ((m & StrikethroughBit) != 0) (_rare ??= new())._strikethrough = r._rare!._strikethrough;
         if ((m & WhiteSpaceBit) != 0) _whiteSpace = r._whiteSpace;
         if ((m & TextOverflowBit) != 0) _textOverflow = r._textOverflow;
-        if ((m & TextAlignBit) != 0) _textAlign = r._textAlign;
-        if ((m & LineClampBit) != 0) _lineClamp = r._lineClamp;
+        if ((m & TextAlignBit) != 0) (_rare ??= new())._textAlign = r._rare!._textAlign;
+        if ((m & LineClampBit) != 0) (_rare ??= new())._lineClamp = r._rare!._lineClamp;
         _set |= r._set;
         return this;
     }
@@ -672,17 +678,17 @@ public sealed partial class TextStyleRefinement
         if ((m & FontFamilyBit) != 0 && !EqualityComparer<string?>.Default.Equals(_fontFamily, r!._fontFamily)) return false;
         if ((m & FontSizeBit) != 0 && !EqualityComparer<Length>.Default.Equals(_fontSize, r!._fontSize)) return false;
         if ((m & FontWeightBit) != 0 && !EqualityComparer<FontWeight>.Default.Equals(_fontWeight, r!._fontWeight)) return false;
-        if ((m & FontStyleBit) != 0 && !EqualityComparer<FontStyle>.Default.Equals(_fontStyle, r!._fontStyle)) return false;
-        if ((m & FontFeaturesBit) != 0 && !EqualityComparer<FontFeatures?>.Default.Equals(_fontFeatures, r!._fontFeatures)) return false;
-        if ((m & FontFallbacksBit) != 0 && !EqualityComparer<FontFallbacks?>.Default.Equals(_fontFallbacks, r!._fontFallbacks)) return false;
-        if ((m & LineHeightBit) != 0 && !EqualityComparer<Length>.Default.Equals(_lineHeight, r!._lineHeight)) return false;
-        if ((m & BackgroundColorBit) != 0 && !EqualityComparer<Rgba>.Default.Equals(_backgroundColor, r!._backgroundColor)) return false;
-        if ((m & UnderlineBit) != 0 && !EqualityComparer<UnderlineStyle>.Default.Equals(_underline, r!._underline)) return false;
-        if ((m & StrikethroughBit) != 0 && !EqualityComparer<StrikethroughStyle>.Default.Equals(_strikethrough, r!._strikethrough)) return false;
+        if ((m & FontStyleBit) != 0 && !EqualityComparer<FontStyle>.Default.Equals(_rare!._fontStyle, r!._rare!._fontStyle)) return false;
+        if ((m & FontFeaturesBit) != 0 && !EqualityComparer<FontFeatures?>.Default.Equals(_rare!._fontFeatures, r!._rare!._fontFeatures)) return false;
+        if ((m & FontFallbacksBit) != 0 && !EqualityComparer<FontFallbacks?>.Default.Equals(_rare!._fontFallbacks, r!._rare!._fontFallbacks)) return false;
+        if ((m & LineHeightBit) != 0 && !EqualityComparer<Length>.Default.Equals(_rare!._lineHeight, r!._rare!._lineHeight)) return false;
+        if ((m & BackgroundColorBit) != 0 && !EqualityComparer<Rgba>.Default.Equals(_rare!._backgroundColor, r!._rare!._backgroundColor)) return false;
+        if ((m & UnderlineBit) != 0 && !EqualityComparer<UnderlineStyle>.Default.Equals(_rare!._underline, r!._rare!._underline)) return false;
+        if ((m & StrikethroughBit) != 0 && !EqualityComparer<StrikethroughStyle>.Default.Equals(_rare!._strikethrough, r!._rare!._strikethrough)) return false;
         if ((m & WhiteSpaceBit) != 0 && !EqualityComparer<WhiteSpace>.Default.Equals(_whiteSpace, r!._whiteSpace)) return false;
         if ((m & TextOverflowBit) != 0 && !EqualityComparer<TextOverflow?>.Default.Equals(_textOverflow, r!._textOverflow)) return false;
-        if ((m & TextAlignBit) != 0 && !EqualityComparer<TextAlign>.Default.Equals(_textAlign, r!._textAlign)) return false;
-        if ((m & LineClampBit) != 0 && !EqualityComparer<int>.Default.Equals(_lineClamp, r!._lineClamp)) return false;
+        if ((m & TextAlignBit) != 0 && !EqualityComparer<TextAlign>.Default.Equals(_rare!._textAlign, r!._rare!._textAlign)) return false;
+        if ((m & LineClampBit) != 0 && !EqualityComparer<int>.Default.Equals(_rare!._lineClamp, r!._rare!._lineClamp)) return false;
         return true;
     }
 }

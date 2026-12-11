@@ -103,7 +103,7 @@ Edit the inputs in `tools/stylegen/`, not the C#. `families.tsv` maps method pre
 `@expand` applies a scale to named prefixes. Setters that are not one value of a scale are hand-written in
 `src/Gpx/Style/StyledExtensions.cs`, the other part of the partial class, which the generator does not touch. `style-fields.tsv` and
 `text-fields.tsv` list each field once with its type, flags (`layout`, `ref` for a reference type, `noprovenance` to
-skip the provenance table, as `Debug` and `DebugBelow` do; `rare` for a style field most elements leave unset, which the
+skip the provenance table, as `Debug` and `DebugBelow` do; `rare` for a style or text field most elements leave unset, which the
 refinement keeps in a lazily created object so a refinement without such fields stays small) and doc; style rows add the default and an optional
 `refinement_doc`. A row adds the `Style` auto-property, its refinement property and presence bit. `Style` has no public
 fields, so code cannot take a `ref` to a style value.

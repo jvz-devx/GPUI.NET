@@ -171,8 +171,15 @@ def style_fields(style, text):
     out += [f'    const uint {f.bit} = 1u << {f.index};' for f in text]
     out += [f'    const uint LayoutMask = {mask(text, "layout", "u")};', '',
             '    uint _set;']
-    out += [f'    {f.backing_type} {f.backing};' for f in text]
-    out.append('')
+    out += [f'    {f.backing_type} {f.backing};' for f in text if not f.rare]
+    out += ['    RareFields? _rare;',
+            '',
+            '    // Fields most text refinements leave unset (flags column "rare"), created on the first write to one of them.',
+            '    sealed class RareFields',
+            '    {']
+    out += [f'        internal {f.backing_type} {f.backing};' for f in text if f.rare]
+    out += ['    }',
+            '']
     out += [f.property(f.row['doc']) for f in text]
     out += ['',
             '    /// <summary>True when no field is set.</summary>',
@@ -185,7 +192,7 @@ def style_fields(style, text):
             '    /// <returns>This refinement, now holding the union of both sets of fields, for chaining.</returns>',
             '    public TextStyleRefinement Refine(TextStyleRefinement r)',
             '    {']
-    out += copy_set(text, 'r._set', lambda f: f'{f.backing} = r.{f.backing}')
+    out += copy_set(text, 'r._set', lambda f: f'{f.write} = r.{f.read}')
     out += ['        _set |= r._set;',
             '        return this;',
             '    }',
@@ -195,7 +202,7 @@ def style_fields(style, text):
             '    {',
             '        var m = r?._set ?? 0;',
             '        if (_set != m) return false;']
-    out += [f'        if ((m & {f.bit}) != 0 && !EqualityComparer<{f.backing_type}>.Default.Equals({f.backing}, r!.{f.backing})) return false;'
+    out += [f'        if ((m & {f.bit}) != 0 && !EqualityComparer<{f.backing_type}>.Default.Equals({f.read}, r!.{f.read})) return false;'
             for f in text]
     out += ['        return true;',
             '    }',
