@@ -187,8 +187,7 @@ internal static class KeymapSyntax
     {
         var p = new PredicateParser<T, TBuilder>(source, builder);
         p.SkipWs();
-        var result = p.Expr(0, out _);
-        p.SkipWs();
+        var result = p.Expr(0, out _); // Expr stops after skipping whitespace
         if (!p.AtEnd) throw new FormatException($"unexpected character '{source[p.Pos]}' in context predicate '{source}'");
         return result;
     }
@@ -248,18 +247,17 @@ internal static class KeymapSyntax
             return s.Substring(start, Pos - start);
         }
 
+        // Every caller of Expr skips whitespace first, and Expr returns only after skipping it.
         T Primary(out string? identifier)
         {
             identifier = null;
             if (++_terms > MaxTerms) throw new FormatException($"context predicate '{s}' has more than {MaxTerms} terms");
-            SkipWs();
             if (AtEnd) throw new FormatException($"unexpected end of context predicate '{s}'");
             char c = s[Pos];
             if (c == '(')
             {
                 Pos++; SkipWs();
                 var inner = Expr(0, out identifier);
-                SkipWs();
                 if (AtEnd || s[Pos] != ')') throw new FormatException($"expected ')' in context predicate '{s}'");
                 Pos++;
                 return inner;
