@@ -31,6 +31,13 @@ static class DamageTests
             Differential(partial, full, new IntSize(Width, Height), s => partial.Render(s), cases: 60, appearDisappear: true);
         });
 
+        t.Test("differential: partial redraws of batch-coalesced scenes (Order rewritten) equal full redraws pixel for pixel", () =>
+        {
+            using var partial = WgpuRenderer.CreateOffscreen(new IntSize(Width, Height), 1);
+            using var full = WgpuRenderer.CreateOffscreen(new IntSize(Width, Height), 1);
+            Differential(partial, full, new IntSize(Width, Height), s => partial.Render(s), cases: 60, appearDisappear: true, coalesce: true);
+        });
+
         t.Test("a primitive that disappears or appears mid-scene redraws only its rectangle, though later Orders move", () =>
         {
             using var r = WgpuRenderer.CreateOffscreen(new IntSize(Width, Height), 1);
@@ -122,11 +129,11 @@ static class DamageTests
     /// <paramref name="draw"/>, which returns the frame it drew) and off on <paramref name="full"/> (offscreen). Requires the same
     /// pixels every frame, and partial redraws in more than a quarter of the frames.</summary>
     internal static void Differential(WgpuRenderer partial, WgpuRenderer full, IntSize size, Func<Scene, RgbaImage> draw, int cases,
-        bool appearDisappear = false)
+        bool appearDisappear = false, bool coalesce = false)
     {
         partial.PartialRedraw = true;
         full.PartialRedraw = false;
-        long frames = 0, partialBefore = partial.PartialFrames;
+        long frames = 0, coalesced = 0, partialBefore = partial.PartialFrames;
         Prop.ForAll(g => (Seed: g.Int(0, int.MaxValue), Frames: g.Int(2, 7)), c =>
         {
             var rng = new Random(c.Seed);
@@ -137,9 +144,11 @@ static class DamageTests
             for (int frame = 0; frame < c.Frames; frame++)
             {
                 if (frame > 0) Edit(rng, items, size, ref clear, appearDisappear);
-                var expected = full.Render(Build(items, clear, size, full.Atlas));
-                var actual = draw(Build(items, clear, size, partial.Atlas));
+                var expected = full.Render(Build(items, clear, size, full.Atlas, coalesce));
+                var scene = Build(items, clear, size, partial.Atlas, coalesce);
+                var actual = draw(scene);
                 frames++;
+                if (scene.Coalescer is { } co && co.LastBatches < co.LastRuns) coalesced++;
                 var errors = WgpuContext.DrainErrors();
                 Assert.True(errors.Length == 0, "wgpu reported errors: " + string.Join(" | ", errors));
                 if (FirstDifference(expected, actual) is { } at)
@@ -151,6 +160,7 @@ static class DamageTests
         long partialFrames = partial.PartialFrames - partialBefore;
         Assert.True(partialFrames > frames / 4, $"only {partialFrames} of {frames} frames were partial redraws ({partial.PartialUnavailableReason ?? "available"})");
         Assert.Equal(0L, full.PartialFrames, "the full renderer drew a partial frame");
+        if (coalesce) Assert.True(coalesced > frames / 4, $"only {coalesced} of {frames} frames were reordered by batch coalescing");
     }
 
     static Scene NewScene(int w, int h, Rgba clear) => new() { ViewportSize = new IntSize(w, h), ClearColor = clear, ScaleFactor = 1 };
@@ -218,9 +228,11 @@ static class DamageTests
         }
     }
 
-    static Scene Build(List<Item> items, Rgba clear, IntSize size, IPlatformAtlas atlas)
+    // coalesce: every scene goes through BatchCoalescer (Scene.Finish), which rewrites Order to its draw order.
+    static Scene Build(List<Item> items, Rgba clear, IntSize size, IPlatformAtlas atlas, bool coalesce = false)
     {
         var s = NewScene(size.Width, size.Height, clear);
+        if (coalesce) s.CoalesceMinBatches = 0;
         foreach (var item in items)
         {
             var b = item.Bounds;
