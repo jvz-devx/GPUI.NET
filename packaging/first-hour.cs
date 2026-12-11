@@ -148,7 +148,8 @@ static class FirstHour
         var sw = Stopwatch.StartNew();
         int code = Run(exe ?? dotnet, args, dir, log);
         double secs = sw.Elapsed.TotalSeconds;
-        string output = File.ReadAllText(log);
+        // The checks read plain text: drop terminal colour codes (dotnet test colours its summary on CI runners, e.g. "\e[32m  succeeded").
+        string output = Regex.Replace(File.ReadAllText(log), @"\x1B\[[0-9;?]*[A-Za-z]", "");
         var (ok, detail) = code != 0 ? (false, $"exit {code}") : check?.Invoke(output) ?? (true, "");
         steps.Add((step, secs, ok ? "ok" : "FAIL", detail));
         if (!ok)

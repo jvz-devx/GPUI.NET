@@ -245,6 +245,19 @@ jobs:
       - name: Gpx.Wgpu.Tests (offscreen, on the adapter wgpu finds)
         if: ${{ !cancelled() && steps.bootstrap.outcome == 'success' }}
         run: dotnet run --file scripts/gx.cs -- test --suite Gpx.Wgpu.Tests --results test-evidence/wgpu 2>&1 | tee test-evidence/wgpu.log
+      # The new-user path on Windows, timed: packages packed from the checkout (with the wgpu_native.dll bootstrap fetched), the
+      # gpx-app template, build -warnaserror, dotnet test, the window, then Native AOT with only the Win32 backend in the exe.
+      # continue-on-error until it has passed on this runner; the result is in first-hour.txt in the uploaded logs.
+      - name: First-hour walkthrough (gpx-app template from the packages)
+        if: ${{ !cancelled() && steps.bootstrap.outcome == 'success' }}
+        continue-on-error: true
+        run: |
+          set +e
+          dotnet run --file packaging/first-hour.cs -- --pack --aot --work "$RUNNER_TEMP/first-hour" 2>&1 | tee test-evidence/first-hour.log
+          rc=${PIPESTATUS[0]}
+          cp "$RUNNER_TEMP"/first-hour/first-hour.* test-evidence/ 2>/dev/null
+          cp -r "$RUNNER_TEMP/first-hour/logs" test-evidence/first-hour-logs 2>/dev/null
+          exit "$rc"
       - name: Upload logs and test results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

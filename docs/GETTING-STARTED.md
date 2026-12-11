@@ -76,8 +76,9 @@ dotnet run --file packaging/first-hour.cs -- --feed ~/gpx-feed --aot --work /tmp
 dotnet run --file packaging/first-hour.cs -- --pack --aot --work /tmp/first-hour    # Linux or Windows checkout: build the feed first
 ```
 
-`--pack` builds every package except the macOS native shim, so its feed (`<work>/feed`) serves Windows and Linux. On
-macOS, build the feed with `packaging/pack.sh` ([Packaging](PACKAGING.md#build-the-packages)).
+`--pack` builds the packages the template uses (not `Gpx.DevTools`) without the macOS native shim, so its feed
+(`<work>/feed`) serves Windows and Linux. On macOS, build the feed with `packaging/pack.sh`
+([Packaging](PACKAGING.md#build-the-packages)).
 
 ## Under the hood
 

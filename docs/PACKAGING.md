@@ -292,7 +292,7 @@ Linux pr-check in [`headless.yml`](../.github/workflows/headless.yml):
 |---|---|
 | Linux x64 (`ubuntu-latest`) | `scripts/gx/linux.slnf` Release `-warnaserror`; `gx.cs api-check` (builds `managed.slnx` Release `-warnaserror`); `tools/stylegen/test_generate.py`; portable suites; `kit-add-check.sh --pack`; `first-hour.cs --pack --aot` under Xvfb; doc links |
 | macOS arm64 (`macos-15`) | wgpu-native fetch; `Gpx.slnx` Release `-warnaserror`; `api-check`; portable suites; `Gpx.Render.Tests`; `kit-add-check.sh` (project); `pack.sh` (`0.1.0-local`); `verify-packages.sh`; `kit-add-check.sh --feed` |
-| Windows x64 (`windows-latest`) | `Gpx.Windows.Tests`, `Gpx.Core.Tests`, `Gpx.Kit.Tests`, `Gpx.Input.Tests` Release `-warnaserror` for `win-x64` without wgpu; portable suites |
+| Windows x64 (`windows-latest`) | `Gpx.Windows.Tests`, `Gpx.Core.Tests`, `Gpx.Kit.Tests`, `Gpx.Input.Tests` Release `-warnaserror` for `win-x64` without wgpu; portable suites; desktop and wgpu suites; `first-hour.cs --pack --aot` (continue-on-error) |
 
 The macOS jobs use `actions/setup-dotnet` with `global.json` and link that SDK to `.tools/dotnet-sdk-11.0.100`, where
 `scripts/env.sh` expects it. They pass `--min-free-gib 10` to `pack.sh` and set `GPX_MIN_FREE_GIB=10` for `fetch.sh`.
