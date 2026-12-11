@@ -237,6 +237,29 @@ static class FlexProperties
             Assert.Equal(new Bounds(20, 0, 0, 10), engine.LayoutBounds(z), "Z");
         });
 
+        t.Test("regress/flex resolve: a pass whose open items all have no base size, and a slightly negative mixed violation, follow CSS 9.7", () =>
+        {
+            // Z (0 px, shrink 1) is the only flexible item in an overflowing row, so its scaled shrink factor sums to zero and it
+            // keeps its 0 px instead of dividing by that sum.
+            var engine = new LayoutEngine();
+            var p = engine.RequestLayout(new Style { Width = 10, MinWidth = 0, FlexShrink = 0, Height = 10 }, 16, []);
+            var z = engine.RequestLayout(new Style { Width = 0, MinWidth = 0, FlexShrink = 1, Height = 10 }, 16, []);
+            var root = engine.RequestLayout(new Style { Display = Display.Flex, Width = 5, Height = 10 }, 16, [p, z]);
+            engine.ComputeLayout(root, AvailableSize.Definite(new Size(5, 10)), 1);
+            Assert.Equal(new Bounds(0, 0, 10, 10), engine.LayoutBounds(p), "P");
+            Assert.Equal(new Bounds(10, 0, 0, 10), engine.LayoutBounds(z), "Z");
+
+            // 40 px shared by A (max 10) and B (min 29.2): A is clamped down by 10 and B up by 9.2, a total of -0.8, so only A
+            // freezes. B then takes the 30 px A leaves; freezing B at its min as well left it at 29.2.
+            engine = new LayoutEngine();
+            var a = engine.RequestLayout(new Style { Width = 0, MinWidth = 0, MaxWidth = 10, FlexGrow = 1, Height = 10 }, 16, []);
+            var b = engine.RequestLayout(new Style { Width = 0, MinWidth = 29.2f, FlexGrow = 1, Height = 10 }, 16, []);
+            root = engine.RequestLayout(new Style { Display = Display.Flex, Width = 40, Height = 10 }, 16, [a, b]);
+            engine.ComputeLayout(root, AvailableSize.Definite(new Size(40, 10)), 1);
+            Assert.Equal(new Bounds(0, 0, 10, 10), engine.LayoutBounds(a), "A");
+            Assert.Equal(new Bounds(10, 0, 30, 10), engine.LayoutBounds(b), "B");
+        });
+
         t.Test("regress/layout: padding wider than the available space hands a measured child zero space, never negative", () =>
         {
             foreach (var direction in new[] { FlexDirection.Row, FlexDirection.Column })

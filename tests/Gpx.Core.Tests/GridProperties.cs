@@ -389,6 +389,43 @@ static class GridProperties
             Assert.Equal(new Bounds(0, 10, 90, 10), third[1], "B");
         });
 
+        t.Test("regress/grid edges: hidden items leave no rows and take what they hold with them; implicit columns wider than the grid keep their size", () =>
+        {
+            // Every child hidden: no rows, so no row gap either, and the grid is as tall as its padding.
+            var e = new LayoutEngine();
+            var hidden = e.RequestLayout(new Style { Display = Display.None, Width = 10, Height = 10 }, 16, []);
+            var root = e.RequestLayout(new Style { Display = Display.Grid, Width = 50, GapY = 5, PaddingTop = 3, PaddingBottom = 3 }, 16, [hidden]);
+            e.ComputeLayout(root, AvailableSize.Definite(new Size(100, 100)), 1);
+            Assert.Equal(new Bounds(0, 0, 50, 6), e.LayoutBounds(root), "grid of hidden items");
+
+            // X holds L in frame 1; in frame 2 X is hidden and L is unchanged, so L's kept box must not survive.
+            e = new LayoutEngine();
+            LayoutId Frame(Display display, out LayoutId leaf)
+            {
+                e.Clear();
+                leaf = e.RequestLayout(new Style { Width = 10, Height = 10 }, 16, []);
+                var x = e.RequestLayout(new Style { Display = display, PaddingLeft = 4, PaddingTop = 4 }, 16, [leaf]);
+                var grid = e.RequestLayout(new Style { Display = Display.Grid, Width = 50, Height = 50 }, 16, [x]);
+                e.ComputeLayout(grid, AvailableSize.Definite(new Size(50, 50)), 1);
+                return x;
+            }
+            Frame(Display.Flex, out var shown);
+            Assert.Equal(new Bounds(4, 4, 10, 10), e.LayoutBounds(shown), "L while X shows");
+            Frame(Display.None, out var gone);
+            Assert.Equal(new Bounds(0, 0, 0, 0), e.LayoutBounds(gone), "L once X is hidden");
+
+            // Implicit columns of 10.6 and 5 px overflow a 15 px grid by 0.6 px; they keep their size rather than share the overflow.
+            e = new LayoutEngine();
+            var first = e.RequestLayout(new Style { Width = 10.6f, Height = 10 }, 16, []);
+            var second = e.RequestLayout(new Style
+            {
+                Width = 5, Height = 10, GridLocation = new GridLocation(new GridLine(GridPlacement.Line(2), GridPlacement.Auto), GridLine.Auto),
+            }, 16, []);
+            root = e.RequestLayout(new Style { Display = Display.Grid, Width = 15 }, 16, [first, second]);
+            e.ComputeLayout(root, AvailableSize.Definite(new Size(100, 100)), 1);
+            Assert.Equal(11f, e.LayoutBounds(second).Left, "the second column starts after 10.6 px");
+        });
+
         t.Test("regress/grid align: a centered item centers its margin box in the row, as in flex", () =>
         {
             // The row is 40 px; the item is 10 px with 4 px above and 16 px below, so its margin box (30 px) starts at 5 and the
