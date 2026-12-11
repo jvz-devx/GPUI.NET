@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CodeActions;
 using Microsoft.CodeAnalysis.CodeFixes;
@@ -63,44 +62,15 @@ public sealed class AddElementIdCodeFix : CodeFixProvider
         foreach (var call in chain.Calls)
             if (call.TargetMethod.Name == "Child")
                 foreach (var argument in call.Arguments)
-                    if (argument.Value.ConstantValue is { HasValue: true, Value: string text } && Kebab(text) is { Length: > 0 } kebab) { name = kebab; break; }
-                    else if (argument.Value is IConversionOperation { Operand.ConstantValue: { HasValue: true, Value: string inner } } && Kebab(inner) is { Length: > 0 } k) { name = k; break; }
+                    if (argument.Value.ConstantValue is { HasValue: true, Value: string text } && IdText.Kebab(text) is { Length: > 0 } kebab) { name = kebab; break; }
+                    else if (argument.Value is IConversionOperation { Operand.ConstantValue: { HasValue: true, Value: string inner } } && IdText.Kebab(inner) is { Length: > 0 } k) { name = k; break; }
         if (name is null)
         {
             var member = rootSyntax.FirstAncestorOrSelf<MemberDeclarationSyntax>();
-            string owner = member is null ? "element" : Kebab(model.GetDeclaredSymbol(member)?.Name ?? "element");
+            string owner = member is null ? "element" : IdText.Kebab(model.GetDeclaredSymbol(member)?.Name ?? "element");
             name = $"{(owner.Length > 0 ? owner : "element")}-{rootSyntax.GetLocation().GetLineSpan().StartLinePosition.Line + 1}";
         }
         // Keep it distinct from the literal ids already in the type.
-        var used = new HashSet<string>(StringComparer.Ordinal);
-        if (rootSyntax.FirstAncestorOrSelf<TypeDeclarationSyntax>() is { } type)
-            foreach (var invocation in type.DescendantNodes().OfType<InvocationExpressionSyntax>())
-                if (invocation.Expression is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Id" } &&
-                    invocation.ArgumentList.Arguments.Count == 1 &&
-                    invocation.ArgumentList.Arguments[0].Expression is LiteralExpressionSyntax { Token.Value: string existing })
-                    used.Add(existing);
-        string unique = name;
-        for (int i = 2; used.Contains(unique); i++) unique = $"{name}-{i}";
-        return unique;
-    }
-
-    /// <summary>"Save draft!" becomes "save-draft"; at most 32 characters.</summary>
-    static string Kebab(string text)
-    {
-        var builder = new StringBuilder();
-        bool dash = false;
-        for (int i = 0; i < text.Length && builder.Length < 32; i++)
-        {
-            char c = text[i];
-            if (char.IsLetterOrDigit(c) && c < 128)
-            {
-                if (char.IsUpper(c) && i > 0 && char.IsLower(text[i - 1]) && builder.Length > 0) dash = true;
-                if (dash && builder.Length > 0) builder.Append('-');
-                builder.Append(char.ToLowerInvariant(c));
-                dash = false;
-            }
-            else dash = true;
-        }
-        return builder.ToString();
+        return IdNames.Unique(name, rootSyntax);
     }
 }

@@ -418,3 +418,16 @@ GPX7001/keys built from the item, single calls and helper loops are not reported
 GPX7002/handles created unconditionally in Render are reported
 GPX7002/fields, ??=, conditionals, constructors and UseState initializers are not reported
 render-state/adversarial: GPX6007 and GPX7002 survive rewrites, and memoized or conditional forms stay clean
+GPX6008/an app with overlays and no Kit.Root is reported once, at the first overlay in file order
+GPX6008/each overlay factory counts: Dialog, ContextMenu, DropdownMenu, Select, Popover, Tooltip, CommandPalette
+GPX6008/Kit.Root or new KitRoot anywhere in the app, a library, and an app with only buttons are not reported
+GPX6008/adversarial: the report survives spellings and placements, and any root silences it
+GPX6009/a repeated label is reported at the second button; the fix appends .Id named after the label
+GPX6009/third and later buttons, new Button, Children arrays and Kit.Root are reported; the fix keeps ids distinct
+GPX6009/ids, different labels, conditions, lambdas, overlays, locals, helpers and variable labels are not reported
+GPX6009/a listener body and a loop are not the Render's own statements
+GPX6009/adversarial: the report survives spellings and wrappers, and every exemption silences it
+GPX7003/Global, TryGlobal, GlobalOrDefault and HasGlobal read while a cached view renders are reported
+GPX7003/observed globals, uncached views, listener reads and an observer in a base class are not reported
+GPX7003/observing a different global does not count
+GPX7003/adversarial: the report survives spellings and placements, and an observer anywhere in the view silences it

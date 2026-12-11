@@ -182,6 +182,23 @@ internal static class GpxRules
         "{0} creates a new handle on every render, so the scroll position, measured sizes or focus it holds are lost each frame. Fix: create it once in the constructor and keep it in a field.",
         "ListState, ScrollHandle, UniformListScrollHandle and FocusHandle carry state from one frame to the next. Render runs every frame, so a handle created there starts empty each time.");
 
+    public static readonly DiagnosticDescriptor DuplicateButtonLabel = Rule("GPX6009", "Gpx.RenderPhase", DiagnosticSeverity.Warning,
+        "Two Kit buttons with the same label and no id in one Render",
+        "Kit.Button(\"{0}\") has no .Id and the same label as the button on line {1}, so both claim the id 'button:{0}' and Kit throws when they render in the same view. Fix: give this one its own id, e.g. .Id(\"{2}\").",
+        "Kit.Button without .Id keys its focus and press state by \"button:\" + label. Two such buttons rendered by one view in one frame claim the same id, and KitState throws.");
+
+    public static readonly DiagnosticDescriptor OverlayWithoutKitRoot = new("GPX6008", "Kit overlay in an app that never calls Kit.Root",
+        "{0} needs a Kit.Root in its window, and this app never calls Kit.Root, so Kit throws when the overlay renders. Fix: return Kit.Root(yourContent) from the root view's Render.",
+        "Gpx.RenderPhase", DiagnosticSeverity.Warning, isEnabledByDefault: true,
+        "Kit dialogs, menus, Select, Popover, Tooltip and CommandPalette register with the overlay layer of Kit.Root. In a window without one, Overlays.Request throws InvalidOperationException.",
+        HelpBase + "gpx6008", WellKnownDiagnosticTags.CompilationEnd);
+
+    public static readonly DiagnosticDescriptor CachedViewReadsUnobservedGlobal = new("GPX7003", "Cached view reads a global it doesn't observe",
+        "{0} is read in Render of {1}, which is rendered through ToAnyView().Cached(...), and {1} never observes it, so the view keeps showing the old value after it changes. Fix: in the constructor, cx.ObserveGlobal<{2}>(_ => cx.Notify()) and keep the subscription.",
+        "Gpx.Cache", DiagnosticSeverity.Warning, isEnabledByDefault: true,
+        "A cached view renders again only when an entity it read notifies or its bounds, mask, text style or opacity change. Reading a global is not recorded, so a change to it leaves the cached frame on screen.",
+        HelpBase + "gpx7003", WellKnownDiagnosticTags.CompilationEnd);
+
     static DiagnosticDescriptor Rule(string id, string category, DiagnosticSeverity severity, string title, string message, string description) =>
         new(id, title, message, category, severity, isEnabledByDefault: true, description, HelpBase + id.ToLowerInvariant());
 }

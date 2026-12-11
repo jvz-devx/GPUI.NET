@@ -50,6 +50,9 @@ the analyzer DLLs ship.
 | [GPX6007](#gpx6007) | Warning | Lasting registration made on every render |
 | [GPX7001](#gpx7001) | Warning | Render-scoped state requested with the same key on every iteration |
 | [GPX7002](#gpx7002) | Warning | Handle that keeps state between frames created on every render |
+| [GPX6008](#gpx6008) | Warning | Kit overlay in an app that never calls `Kit.Root` |
+| [GPX6009](#gpx6009) | Warning | Two Kit buttons with the same label and no id in one Render |
+| [GPX7003](#gpx7003) | Warning | Cached view reads a global it doesn't observe |
 
 ## Suppressing a diagnostic
 
@@ -1327,6 +1330,93 @@ public IIntoElement Render(Window w, Context<Inbox> cx) => Ui.List(_list, (ix, w
 
 Memoized creation (`_list ??= new ListState(n)`), creation behind a condition, and creation inside a `UseState` initializer are not
 reported. Handles created in helpers called from `Render`, or in item builders, are not seen.
+
+<a id="gpx6008"></a>
+## GPX6008: Kit overlay in an app that never calls Kit.Root
+
+**Severity:** Warning. **Category:** `Gpx.RenderPhase`. **Code fix:** no.
+
+Kit dialogs, menus, `Select`, `Popover`, `Tooltip` and `CommandPalette` draw through the overlay layer that `Kit.Root` adds to the
+window. In a window without one, `Overlays.Request` throws `InvalidOperationException` the first time the overlay renders (a dialog
+only when it opens). GPX6008 runs once per compilation: when an application (`OutputKind` console or windows) calls `Kit.Dialog`,
+`Kit.ContextMenu`, `Kit.DropdownMenu`, `Kit.Select`, `Kit.Popover`, `Kit.Tooltip` or `Kit.CommandPalette` (or `new` on those types)
+and never calls `Kit.Root(...)` or `new KitRoot(...)`, it reports the first overlay in source order.
+
+```csharp
+public IIntoElement Render(Window w, Context<Shell> cx) =>
+    Ui.Div().Child(Kit.Dialog("confirm", _open).Title("Delete?"));   // GPX6008: no Kit.Root anywhere in the app
+```
+
+Fix: return `Kit.Root(...)` from the root view's `Render`:
+
+```csharp
+public IIntoElement Render(Window w, Context<Shell> cx) =>
+    Kit.Root(Ui.Div().Child(Kit.Dialog("confirm", _open).Title("Delete?")));
+```
+
+Libraries are skipped, because the app that uses them may provide the root. An app whose `Kit.Root` call lives in a referenced
+library, or that opens one window with a root and another without, is not checked correctly: the first is reported (suppress it),
+the second is not. Toasts are not counted; `Kit.Root` itself requests them.
+
+<a id="gpx6009"></a>
+## GPX6009: two Kit buttons with the same label and no id in one Render
+
+**Severity:** Warning. **Category:** `Gpx.RenderPhase`. **Code fix:** yes (one at a time, no Fix All).
+
+A `Kit.Button` without `.Id(...)` keeps its focus and press state under the id `"button:" + label`. When one view renders two of
+them with the same label in one frame, `KitState.Claim` throws `InvalidOperationException`. GPX6009 reports the second and later
+`Kit.Button("label")` (or `new Button("label")`) with the same constant label in one `Render`, when every one of them:
+
+- has no `.Id(...)` in its chain;
+- is an unconditional statement of `Render` (not in `if`, `?:`, a loop, a lambda or a local function);
+- reaches the returned element tree only through core element calls (`.Child`, `.Children`, `Ui.Div(...)`), arrays and `Kit.Root`.
+
+```csharp
+public IIntoElement Render(Window w, Context<Editor> cx) => Ui.Div()
+    .Child(Kit.Button("Save").OnClick(SaveDraft))
+    .Child(Kit.Button("Save").Primary().OnClick(Publish));   // GPX6009
+```
+
+Fix: give the second one its own id. The code fix appends `.Id("save-2")` (the label in kebab case and the button's position, kept
+distinct from the other literal ids in the type); rename it to something meaningful:
+
+```csharp
+    .Child(Kit.Button("Save").Id("save-publish").Primary().OnClick(Publish));
+```
+
+Buttons inside another Kit control (a dialog's content renders under the overlay's own id scope), kept in a local, built in a
+helper, or labelled from a variable are not counted. Other Kit controls take an explicit id and are not checked.
+
+<a id="gpx7003"></a>
+## GPX7003: cached view reads a global it doesn't observe
+
+**Severity:** Warning. **Category:** `Gpx.Cache`. **Code fix:** no.
+
+A view rendered through `entity.ToAnyView().Cached(...)` renders again only when an entity it read notifies, or when its bounds,
+content mask, text style or opacity change. Reading a global records nothing, and `SetGlobal`/`UpdateGlobal` only call global
+observers, so the cached frame keeps showing the old value. GPX7003 runs once per compilation. For each view type `T` that is
+rendered through `ToAnyView().Cached(...)` somewhere in the compilation, it reports `Global<G>()`, `TryGlobal<G>()`,
+`GlobalOrDefault<G>(...)` and `HasGlobal<G>()` read during `T`'s `Render` (its body, or a callback that runs in its layout such as
+an `Update` lambda or a list item builder) when no member of `T` or its base types calls `ObserveGlobal<G>`.
+
+```csharp
+sealed class Sidebar : IRender<Sidebar>
+{
+    public IIntoElement Render(Window w, Context<Sidebar> cx) =>
+        Ui.Div().Child(cx.Global<Settings>().Compact ? "S" : "Sidebar");   // GPX7003 when rendered with .Cached(...)
+}
+```
+
+Fix: observe the global and notify, and keep the subscription (see [GPX5001](#gpx5001)):
+
+```csharp
+public Sidebar(Context<Sidebar> cx) => _settings = cx.ObserveGlobal<Settings>(_ => cx.Notify());
+```
+
+Reads in listeners are not reported: they do not affect what the cached frame shows. Globals read through helpers (such as Kit's
+`cx.KitTheme()`), views cached through a wrapper, and observers registered from another type are not seen; an observer registered
+from another type is reported anyway, so suppress it there. Mutable static fields read in `Render` have the same problem but are
+not reported: nothing can observe them, and most static fields read in `Render` are caches or constants.
 
 ## Writing a rule
 

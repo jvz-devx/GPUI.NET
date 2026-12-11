@@ -39,3 +39,6 @@ GPX6005 | Gpx.RenderPhase | Error | FramePhaseAnalyzer
 GPX6007 | Gpx.RenderPhase | Warning | RenderRegistrationAnalyzer
 GPX7001 | Gpx.Cache | Warning | UseStateInLoopAnalyzer
 GPX7002 | Gpx.Cache | Warning | PerFrameHandleAnalyzer
+GPX6009 | Gpx.RenderPhase | Warning | DuplicateButtonLabelAnalyzer
+GPX6008 | Gpx.RenderPhase | Warning | OverlayWithoutKitRootAnalyzer
+GPX7003 | Gpx.Cache | Warning | CachedViewGlobalAnalyzer
