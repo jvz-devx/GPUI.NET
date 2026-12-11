@@ -76,7 +76,9 @@ internal sealed unsafe partial class WindowsWindow : IPlatformWindow
 
     internal void AttachHandle(nint hwnd) { _hwnd = hwnd; _platform.Windows[hwnd] = this; }
     internal WindowsPlatform Platform => _platform;
-    public nint Hwnd => _hwnd; // 0 after it was destroyed
+    // Keeps its value after WM_DESTROY, when the handle is dead and Close/Dispose skip it. Not zeroed: Win32 reads hwnd 0 as the
+    // thread or the desktop (SetTimer, PostMessageW, InvalidateRect), which is worse than a dead handle.
+    public nint Hwnd => _hwnd;
 
     public string? FallbackReason { get; private set; }
     internal SurfacePreflight? Preflight { get; private set; } // null when wgpu was not asked for
