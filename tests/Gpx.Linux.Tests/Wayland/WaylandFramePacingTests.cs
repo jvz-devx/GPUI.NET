@@ -49,6 +49,22 @@ static class WaylandFramePacingTests
                     else break;
                 }
             }));
+        t.Test("a steady miss rate below the threshold keeps one in flight for good; at the threshold it moves to two", () =>
+            Prop.ForAll(g => (Rate: g.Int(1, WaylandFramePacing.MissesToGoAhead), Phase: g.Int(0, 59), Slow: g.Bool()), c =>
+            {
+                // Rate misses in every MissWindow frames, evenly spread (one a second at 60 Hz is Rate 1): one refresh of latency on
+                // every frame would cost more than the misses, which the window removes at their cause (docs/WAYLAND-BACKEND.md 7.3).
+                int every = WaylandFramePacing.MissWindow / c.Rate;
+                var sim = new Sim();
+                for (int i = 0; i < 20_000 && sim.Pacing.Depth == 1; i++)
+                    sim.Frame(c.Slow ? Slow : Fast, (i + c.Phase) % every == 0 ? 2 : 1);
+                if (c.Rate < WaylandFramePacing.MissesToGoAhead)
+                {
+                    Assert.Equal(1, sim.Pacing.Depth, $"{c.Rate} misses in every {WaylandFramePacing.MissWindow} frames");
+                    Assert.Equal(0, sim.Pacing.Switches);
+                }
+                else Assert.Equal(2, sim.Pacing.Depth, $"{c.Rate} misses in every {WaylandFramePacing.MissWindow} frames are sustained");
+            }));
         t.Test("sustained misses move to two in flight as soon as the window holds enough of them", () =>
             Prop.ForAll(g => (Gap: g.Int(0, WaylandFramePacing.MissWindow / WaylandFramePacing.MissesToGoAhead - 1), Lead: g.Int(0, 50)), c =>
             {

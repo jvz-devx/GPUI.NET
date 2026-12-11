@@ -273,8 +273,19 @@ internal sealed unsafe partial class WaylandWindow : IPlatformWindow, IWaylandIn
             _forceFrame = false;
             OnRequestFrame?.Invoke(new(false, force));
         }
-        finally { _frames.EndTick(); }
+        finally
+        {
+            _frames.EndTick();
+            if (_frames.State == FrameState.AwaitingCallback && IdleCollection) CollectWhileWaiting();
+        }
     }
+
+    /// <summary>Collects young garbage while the window waits for <c>wl_callback.done</c>, when the runtime says the young
+    /// generation's budget is nearly used (GCCollectionMode.Optimized collects only with less than about 30% of it left), so the
+    /// collection runs in the wait instead of inside the next frame, where it would push the commit past the compositor's
+    /// latch (docs/WAYLAND-BACKEND.md section 7.3). <c>GPX_WAYLAND_IDLE_GC=0</c> turns it off.</summary>
+    static void CollectWhileWaiting() => GC.Collect(0, GCCollectionMode.Optimized, blocking: true);
+    static readonly bool IdleCollection = Environment.GetEnvironmentVariable("GPX_WAYLAND_IDLE_GC") != "0";
 
     public void Draw(Scene scene)
     {

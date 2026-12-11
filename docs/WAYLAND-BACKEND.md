@@ -222,7 +222,16 @@ It probes 1 again after holding 2 for 120 frames, once at least 80% of the last 
 the refresh (GPU time needs timestamp queries, which are off by default, so the rest of the refresh is the GPU's margin). A probe
 that misses again doubles the hold, up to 1,920 frames; one that lasts 600 frames resets it. The refresh is the output's mode,
 or the shortest recent interval between `done` events. `tests/Gpx.Linux.Tests/Wayland/WaylandFramePacingTests.cs` holds the
-properties (no flapping, depth 2 only after sustained misses, the return to 1, stalls and breaks are not misses).
+properties (no flapping, depth 2 only after sustained misses, the return to 1, stalls and breaks are not misses, and a steady
+miss rate below the threshold keeps 1 for good).
+
+Fewer than 6 misses in 60 is still visible stutter, so the window removes their causes rather than going to 2 for them, which
+would cost a refresh of latency on every frame. Traced on Mutter 50 (bench idle-anim at depth 1), a tick starts on `done` about
+5 ms before the previous frame's vblank and the latch is about 8-9 ms after it, so a frame has about 13 ms. Most misses were
+frames with a garbage collection inside (a young collection there took 5-6 ms at the default clocks). So after a frame, while
+the window waits for `done`, it runs `GC.Collect(0, GCCollectionMode.Optimized)`: the runtime collects only when less than about
+30% of the young generation's budget is left, so the collection happens in the wait instead of inside the next frame
+(`GPX_WAYLAND_IDLE_GC=0` turns it off).
 
 Measured with the compositor's presentation feedback (bench/compare/REPORT.md, Wayland latency): at high CPU clocks the
 controller stays at 1 and matches Avalonia's latency; at the default clocks it runs at 2, with Avalonia's frame rate and about

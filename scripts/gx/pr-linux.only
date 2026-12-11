@@ -222,6 +222,7 @@ wayland-window/frame loop parks, coalesces, waits for done and backs off on fail
 wayland-window/frame loop keeps at most Depth presented frames waiting for done and parks without done
 wayland-renderer/GPU frames: one in flight until refreshes are missed, then two; none without done; resize and close in flight
 wayland-pacing/frames that keep their refresh never leave one in flight, even with scattered misses
+wayland-pacing/a steady miss rate below the threshold keeps one in flight for good; at the threshold it moves to two
 wayland-pacing/sustained misses move to two in flight as soon as the window holds enough of them
 wayland-pacing/returns to one in flight once frames fit the refresh, and stays there
 wayland-pacing/an occasional slow frame does not keep it at two in flight, mostly slow frames do
