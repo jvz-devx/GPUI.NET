@@ -369,6 +369,45 @@ static class RegressPinPropertyTests
                 for (int i = 0; i < open.Count; i++) Assert.True(open[i].FrameCount > frames[i], $"open window {i} did not draw the loaded image");
                 Assert.Equal(open.Count + closed.Count > 0 ? 1 : 0, http.Requests, "image requests");
             }, cases: 15));
+
+        // Preloads and drops of 1 to 4 MiB images into the app cache with a null budget or into a RetainAllImageCache. Every
+        // completed image stays until it is dropped, however far the total passes the 8 MiB default budget.
+        // fix 2120c92 (unbounded half): the default budget bounds the app cache, while a null budget and retain-all caches keep everything
+        tests.Test("regress/retain-all images: a null budget or a retain-all cache keeps every image past the default budget until dropped", () =>
+            Prop.ForAll(g => new RetainCase(g.Chance(0.5), Enumerable.Range(0, 10).Select(_ => g.Int(512, 1024)).ToArray(),
+                g.List(1, 30, g => (Drop: g.Chance(0.2), Key: g.Int(0, 9)))), x =>
+            {
+                using var test = TestAppContext.New();
+                var app = test.App;
+                var retainAll = x.RetainAll ? new RetainAllImageCache() : null;
+                if (retainAll is null) app.DecodedImageCacheBudget = null;
+                var cache = retainAll?.Cache ?? app.Core.Images;
+                var pixels = new Dictionary<int, byte[]>();
+                ImageSource Source(int key)
+                {
+                    int side = x.Sides[key];
+                    if (!pixels.TryGetValue(side, out var bytes)) pixels[side] = bytes = new byte[4 * side * side];
+                    return ImageSource.Image(new RgbaImage(side, side, bytes), $"retain-all-{key}");
+                }
+                var kept = new HashSet<int>();
+                for (int step = 0; step < x.Ops.Count; step++)
+                {
+                    var (drop, key) = x.Ops[step];
+                    if (drop) { if (retainAll is null) app.DropImage(Source(key)); else retainAll.Remove(Source(key)); kept.Remove(key); }
+                    else { cache.Get(Source(key), null, app.Core); kept.Add(key); }
+                    test.RunUntilParked();
+                    for (int k = 0; k < x.Sides.Length; k++)
+                        Assert.Equal(kept.Contains(k) ? ImageLoadState.Loaded : ImageLoadState.None,
+                            cache.Peek(Source(k).Key)?.State ?? ImageLoadState.None, $"step {step}: image {k}");
+                    Assert.Equal(kept.Sum(k => 4L * x.Sides[k] * x.Sides[k]), cache.DecodedBytes, $"step {step}: decoded bytes");
+                }
+            }, cases: 40));
+    }
+
+    sealed record RetainCase(bool RetainAll, int[] Sides, List<(bool Drop, int Key)> Ops)
+    {
+        public override string ToString() => $"{(RetainAll ? "retain-all cache" : "app cache, null budget")} sides [{string.Join(", ", Sides)}] " +
+            $"ops [{string.Join(", ", Ops.Select(op => (op.Drop ? "drop " : "preload ") + op.Key))}]";
     }
 
     // Open and close are not inlined and return no window: a Debug frame keeps temporaries alive to the end of the method, so a
