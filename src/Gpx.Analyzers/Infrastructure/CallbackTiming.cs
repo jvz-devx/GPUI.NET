@@ -16,11 +16,14 @@ internal enum CallbackTiming
     /// <c>Entity&lt;T&gt;.Read</c>, <c>Window.WithElementState</c>.</summary>
     InlineUnleased,
     /// <summary>Runs during the layout work of a frame: <c>IRender&lt;T&gt;.Render</c>, <c>IRenderOnce.Render</c>, <c>Element.RequestLayout</c>,
-    /// <c>UniformList</c> rows. Usually the Layout phase, but a subtree built in Prepaint (a ContainerQuery child, a list row, a cached
-    /// view that re-renders) does this work during Prepaint.</summary>
+    /// measure callbacks. Usually the Layout phase, but a subtree built in Prepaint (a ContainerQuery child, a list row, a cached view that
+    /// re-renders) does this work during Prepaint.</summary>
     FrameLayout,
-    /// <summary>Runs during prepaint: the first <c>Ui.Canvas</c> callback, <c>Element.Prepaint</c>, <c>ContainerQuery</c> and <c>List</c>
-    /// item builders.</summary>
+    /// <summary>An element builder that builds part of the frame in Layout or in Prepaint, depending on the element: the <c>ContainerQuery</c>,
+    /// <c>List</c> and <c>UniformList</c> builders. ContainerQuery and List build in their own Prepaint; UniformList measures a row during
+    /// layout and renders its rows in Prepaint. Rules treat it as the frame's layout work that may also be prepaint.</summary>
+    FrameLayoutOrPrepaint,
+    /// <summary>Runs during prepaint: the first <c>Ui.Canvas</c> callback, <c>Element.Prepaint</c>.</summary>
     FramePrepaint,
     /// <summary>Runs during paint: the second <c>Ui.Canvas</c> callback, <c>Element.Paint</c>.</summary>
     FramePaint,

@@ -61,7 +61,10 @@ public sealed class CachedViewGlobalAnalyzer : DiagnosticAnalyzer
                 if (!s_reads.Contains(method.Name)) return;
                 if (operation.ContainingSymbol is not IMethodSymbol { ContainingType: { } viewType } body ||
                     CallbackTimingTable.Default.ForBody(body) != CallbackTiming.FrameLayout) return;
-                if (ExecutionContexts.Effective(call, CallbackTimingTable.Default).Timing != CallbackTiming.FrameLayout) return;
+                // The view's layout work: its Render body, an inline callback there, or an element builder it passes (list rows,
+                // ContainerQuery). Listeners, Spawn bodies and Canvas callbacks are not.
+                if (ExecutionContexts.Effective(call, CallbackTimingTable.Default).Timing is not (CallbackTiming.FrameLayout or
+                    CallbackTiming.FrameLayoutOrPrepaint)) return;
                 reads.Add((viewType, global, CallName.Location(call), $"{method.Name}<{global.Name}>()"));
             }, OperationKind.Invocation);
             start.RegisterCompilationEndAction(end =>

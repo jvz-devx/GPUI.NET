@@ -57,7 +57,7 @@ public sealed class FramePhaseAnalyzer : DiagnosticAnalyzer
                 var call = (IInvocationOperation)operation.Operation;
                 if (!rules.TryGetValue(call.TargetMethod.OriginalDefinition, out int index)) return;
                 var (rule, _, bad) = s_table[index];
-                var where = FrameContexts.Of(call, symbols);
+                var where = FrameContexts.Of(call);
                 if (System.Array.IndexOf(bad, where) < 0) return;
                 operation.ReportDiagnostic(Diagnostic.Create(rule, CallName.Location(call),
                     call.TargetMethod.ContainingType.Name + "." + call.TargetMethod.Name, FrameContexts.Describe(where)));

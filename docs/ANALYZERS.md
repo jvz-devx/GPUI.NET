@@ -1586,6 +1586,8 @@ own:
   `type | member | parameter | timing`. A test fails when a public delegate parameter has no line. Add one when you add a
   callback API. Lines match only types from the Gpx assemblies or the framework. `FrameLayout` is the layout work of a frame,
   which a subtree built in Prepaint (a `ContainerQuery` child, a list row, a cached view) does during Prepaint.
+  `FrameLayoutOrPrepaint` is an element builder (`ContainerQuery`, `List`, `UniformList`) that runs in Layout or Prepaint
+  depending on the element; the render-phase rules treat it as either.
 - `ExecutionContexts.Classify(operation, table)` returns where an operation runs. The innermost lambda or local function
   decides. A lambda passed to a method that has no table line is `Unknown`. Inline callbacks such as `Update` have their own
   timing. `Chain` and `Effective` look through them to the frame phase or deferred context around them.

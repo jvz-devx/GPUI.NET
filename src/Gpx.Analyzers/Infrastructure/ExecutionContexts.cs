@@ -29,8 +29,9 @@ internal readonly struct ExecutionContext
 
     public bool IsKnown => Timing != CallbackTiming.Unknown;
 
-    /// <summary>A frame phase: layout, prepaint or paint.</summary>
-    public bool IsFrame => Timing is CallbackTiming.FrameLayout or CallbackTiming.FramePrepaint or CallbackTiming.FramePaint;
+    /// <summary>A frame phase: layout, layout or prepaint, prepaint or paint.</summary>
+    public bool IsFrame => Timing is CallbackTiming.FrameLayout or CallbackTiming.FrameLayoutOrPrepaint or CallbackTiming.FramePrepaint or
+        CallbackTiming.FramePaint;
 
     public override string ToString() => $"{Timing}{(Parameter is null ? "" : $" via {Parameter.ContainingSymbol.Name}({Parameter.Name})")}";
 }

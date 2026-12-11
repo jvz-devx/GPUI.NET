@@ -12,8 +12,8 @@ internal enum FrameContext
     Layout,
     /// <summary>An <c>Element&lt;,&gt;.Prepaint</c> override, the first <c>Ui.Canvas</c> callback.</summary>
     Prepaint,
-    /// <summary>A callback of a <c>Ui</c> builder or of the <c>ListElement</c>, <c>UniformList</c> or <c>ContainerQuery</c>
-    /// constructors: list items and container queries are built during Layout or Prepaint.</summary>
+    /// <summary>An element builder (<see cref="CallbackTiming.FrameLayoutOrPrepaint"/>): a <c>ContainerQuery</c>, <c>List</c> or
+    /// <c>UniformList</c> callback, through <c>Ui</c> or the element constructor. It runs during Layout or Prepaint.</summary>
     LayoutOrPrepaint,
     /// <summary>An <c>Element&lt;,&gt;.Paint</c> override, the second <c>Ui.Canvas</c> callback.</summary>
     Paint,
@@ -23,21 +23,19 @@ internal enum FrameContext
     Spawn,
 }
 
-/// <summary>The render-phase view of the shared classifier (<see cref="ExecutionContexts"/>, <see cref="CallbackTimingTable"/>). The
-/// only refinement is <see cref="FrameContext.LayoutOrPrepaint"/>: the table files every <c>Ui</c> builder callback under layout,
-/// but list items and container queries can be built in Prepaint (<c>ContainerQuery</c> renders its child in Prepaint), so
-/// GPX6003 must stay silent there.</summary>
+/// <summary>The render-phase view of the shared classifier (<see cref="ExecutionContexts"/>, <see cref="CallbackTimingTable"/>): one
+/// frame context per timing. Element builders are <see cref="FrameContext.LayoutOrPrepaint"/>, so a call that is valid in either
+/// phase (GPX6003's DeferDraw, GPX6004's UseState) stays silent there.</summary>
 internal static class FrameContexts
 {
     /// <summary>The frame context <paramref name="operation"/> runs in, after inline callbacks (<c>Update</c>, <c>When</c>, ...).</summary>
-    public static FrameContext Of(IOperation operation, RenderPhaseSymbols symbols)
+    public static FrameContext Of(IOperation operation)
     {
         var context = ExecutionContexts.Effective(operation, CallbackTimingTable.Default);
         return context.Timing switch
         {
-            CallbackTiming.FrameLayout when context.Parameter?.ContainingSymbol is IMethodSymbol builder && IsBuilder(builder, symbols) =>
-                FrameContext.LayoutOrPrepaint,
             CallbackTiming.FrameLayout => FrameContext.Layout,
+            CallbackTiming.FrameLayoutOrPrepaint => FrameContext.LayoutOrPrepaint,
             CallbackTiming.FramePrepaint => FrameContext.Prepaint,
             CallbackTiming.FramePaint => FrameContext.Paint,
             CallbackTiming.Deferred or CallbackTiming.DeferredLeased => FrameContext.Deferred,
@@ -52,13 +50,6 @@ internal static class FrameContexts
     {
         var context = ExecutionContexts.Classify(operation, CallbackTimingTable.Default);
         return context is { Function: null, Timing: CallbackTiming.FrameLayout } && Statements.IsUnconditional(operation);
-    }
-
-    static bool IsBuilder(IMethodSymbol method, RenderPhaseSymbols symbols)
-    {
-        var type = method.ContainingType.OriginalDefinition;
-        if (SymbolEqualityComparer.Default.Equals(type, symbols.Ui)) return true;
-        return method.MethodKind == MethodKind.Constructor && type.Name is "ListElement" or "UniformList" or "ContainerQuery" && symbols.IsCore(type);
     }
 
     /// <summary>"during layout (Render)" and so on, for diagnostic messages.</summary>

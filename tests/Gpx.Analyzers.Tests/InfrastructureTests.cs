@@ -116,6 +116,16 @@ public static class InfrastructureTests
                 "ContainerQuery: Prepaint; List: Prepaint; Render: Layout; Render in a List row: Prepaint; Render of a cached view: Prepaint; " +
                 "Render under ContainerQuery: Prepaint; UniformList: Layout+Prepaint",
                 string.Join("; ", seen.Select(e => e.Key + ": " + string.Join("+", e.Value))));
+            // The builders run in Prepaint (ContainerQuery, List) or in both phases (UniformList): the table files them all as
+            // FrameLayoutOrPrepaint, through Ui and through the element constructors.
+            var api = ApiCompilation();
+            string Builder(string type, string member) => $"{type}.{member}: " + Table.ForParameter(api.GetTypeByMetadataName(type)!.GetMembers(member)
+                .OfType<IMethodSymbol>().SelectMany(m => m.Parameters).Single(p => p.Type.TypeKind == TypeKind.Delegate));
+            Assert.Equal(
+                "Gpx.Ui.ContainerQuery: FrameLayoutOrPrepaint; Gpx.Ui.List: FrameLayoutOrPrepaint; Gpx.Ui.UniformList: FrameLayoutOrPrepaint; " +
+                "Gpx.ContainerQuery..ctor: FrameLayoutOrPrepaint; Gpx.ListElement..ctor: FrameLayoutOrPrepaint; Gpx.UniformList..ctor: FrameLayoutOrPrepaint",
+                string.Join("; ", new[] { Builder("Gpx.Ui", "ContainerQuery"), Builder("Gpx.Ui", "List"), Builder("Gpx.Ui", "UniformList"),
+                    Builder("Gpx.ContainerQuery", ".ctor"), Builder("Gpx.ListElement", ".ctor"), Builder("Gpx.UniformList", ".ctor") }));
         });
 
         t.Test("timing table: Window.ReplaceRoot builds the view the way App.New does, with its entity leased", () =>
