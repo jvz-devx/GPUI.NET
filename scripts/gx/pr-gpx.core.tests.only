@@ -750,9 +750,16 @@ window-tabs/upstream: sync_tab_group follows the platform's grouping; an unchang
 regress/wrapped hit test: the closest index is a grapheme boundary, also at the end of a wrapped line
 regress/grid-span: an auto-placed item spans min(n, columns) columns for every ushort span n
 regress/grid-row-pinned: items pinned to a full row get new columns, never overlap, and layout ends
+regress/flex-resolve: main sizes match CSS flexbox §9.7 for items with definite basis, min and max
 regress/list-splice: the logical top stays on an existing item, and a list filled from empty starts at its first item
 invariant/LineOf: matches the linear-scan model on sorted starts
 invariant/LineOf: any non-empty input gives an in-range local boundary, sorted or not
+invariant/flex: sizes are finite, non-negative and inside [min, max]; unclamped lines fill the container exactly
+invariant/flex: in a single-line row no item gets smaller when the container gets wider
+invariant/grid: minmax(0, 1fr) columns split the definite width minus gaps equally, never below zero
+invariant/grid: minmax(min-content, 1fr) columns keep their content and fill the definite width when the content fits (find the size of an fr)
+invariant/grid: under max-content sizing every 1fr column gets the largest max-content contribution
+invariant/grid: columns never shrink when the definite width grows
 regress/standalone shaping: without frames, a key shaped 512 or more distinct keys ago is evicted and the newest stays cached
 regress/glyph rasters: windows drawing at any ratio keep every live glyph cached once drawn, after any other window stops or closes
 regress/gx: an option value that is missing, blank or another option is a usage error

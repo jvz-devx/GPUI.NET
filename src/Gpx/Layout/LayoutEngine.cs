@@ -495,7 +495,7 @@ internal sealed partial class LayoutEngine
         public float Basis, Hypo, MinMain, MaxMain, Target, Cross, MinCross, MaxCross;
         public float MMainS, MMainE, MCrossS, MCrossE;
         public bool AutoMainS, AutoMainE, AutoCrossS, AutoCrossE, Frozen;
-        public float Grow, Shrink;
+        public float Grow, Shrink, Violation;
         public float? CrossStyle;
         public AlignItems Align;
         public float PosMain, PosCross;
@@ -509,7 +509,7 @@ internal sealed partial class LayoutEngine
             Basis = Hypo = MinMain = MaxMain = Target = Cross = MinCross = MaxCross = 0;
             MMainS = MMainE = MCrossS = MCrossE = 0;
             AutoMainS = AutoMainE = AutoCrossS = AutoCrossE = Frozen = false;
-            Grow = Shrink = 0;
+            Grow = Shrink = Violation = 0;
             CrossStyle = null;
             Align = default;
             PosMain = PosCross = 0;
@@ -930,12 +930,6 @@ internal sealed partial class LayoutEngine
     {
         float sumHypo = gaps; for (int i = from; i < to; i++) sumHypo += items[i].OuterHypo;
         bool growing = sumHypo < containerMain;
-        float initialFree = containerMain - gaps;
-        for (int i = from; i < to; i++)
-        {
-            var it = items[i];
-            initialFree -= (it.Grow == 0 && growing) || (it.Shrink == 0 && !growing) ? it.OuterHypo : it.Basis + it.MMainS + it.MMainE;
-        }
         for (int i = from; i < to; i++)
         {
             var it = items[i];
@@ -943,6 +937,9 @@ internal sealed partial class LayoutEngine
             float factor = growing ? it.Grow : it.Shrink;
             it.Frozen = factor == 0 || (growing && it.Basis > it.Hypo) || (!growing && it.Basis < it.Hypo);
         }
+        // Step 3: frozen items (also those frozen at a min or max that differs from their basis) count their outer target size.
+        float initialFree = containerMain - gaps;
+        for (int i = from; i < to; i++) { var it = items[i]; initialFree -= it.Frozen ? it.OuterTarget : it.Basis + it.MMainS + it.MMainE; }
         for (int iter = 0; iter <= to - from; iter++)
         {
             bool anyUnfrozen = false; for (int i = from; i < to; i++) if (!items[i].Frozen) { anyUnfrozen = true; break; }
@@ -972,15 +969,17 @@ internal sealed partial class LayoutEngine
                 float c = Clamp(t, it.MinMain, it.MaxMain);
                 totalViolation += c - t;
                 it.Target = c;
+                it.Violation = c - t;
             }
+            // Step 4e freezes only the items that violated their min (positive total) or max (negative total); an item that merely
+            // sits at its min keeps its flex factor in the next round's sum.
             for (int i = from; i < to; i++)
             {
                 var it = items[i];
                 if (it.Frozen) continue;
-                float raw = it.Target;
                 if (totalViolation == 0) it.Frozen = true;
-                else if (totalViolation > 0 && raw <= it.MinMain + 1e-4f) it.Frozen = true;
-                else if (totalViolation < 0 && raw >= it.MaxMain - 1e-4f) it.Frozen = true;
+                else if (totalViolation > 0 && it.Violation > 0) it.Frozen = true;
+                else if (totalViolation < 0 && it.Violation < 0) it.Frozen = true;
             }
             if (totalViolation == 0) break;
         }

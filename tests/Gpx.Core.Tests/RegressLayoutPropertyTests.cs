@@ -47,6 +47,29 @@ static class RegressLayoutPropertyTests
                         Assert.False(boxes[i].Intersects(boxes[j]), $"items {i} {boxes[i]} and {j} {boxes[j]} overlap");
             }, cases: 100));
 
+        // R13-INV2 counterexamples in ResolveFlexible (CSS flexbox §9.7): (a) step 3 counted an item frozen at its max (growing) or
+        // min (shrinking) at its flex base size, not its clamped target size, so the "factors sum below 1" rule shared out the wrong
+        // initial free space; (b) step 4e froze every item sitting at its min, violation or not, which dropped its factor from the
+        // next round's sum and could trigger that rule, overflowing the container.
+        g.Test("flex-resolve: main sizes match CSS flexbox §9.7 for items with definite basis, min and max", () =>
+        {
+            static void Check(float container, float gap, InvariantLayoutProperties.FlexItem[] items)
+            {
+                var want = InvariantLayoutProperties.SpecFlex(container, gap, items);
+                var got = InvariantLayoutProperties.EngineFlex(container, gap, items);
+                for (int k = 0; k < want.Length; k++)
+                    Assert.Near(want[k], got[k], 0.05f, $"item {k} of {InvariantLayoutProperties.Show(container, gap, items)}: spec [{string.Join(", ", want)}], engine [{string.Join(", ", got)}]");
+            }
+            float inf = float.PositiveInfinity;
+            // (a) A is frozen at max 100 (basis 200 > hypothetical 100); B (grow 0.5) gets half of 300 - 100 = 200, not half of 100.
+            Check(300, 0, [new(200, 0, 100, 1, 1, 0), new(0, 0, inf, 0.5f, 1, 0)]);
+            // (b) the last item (basis 0) sits at its min without violating it; it stays unfrozen, so the line fills 130.77 px.
+            Check(130.76697f, 0, [new(1.3337761f, 0, inf, 0.9617065f, 1.3421196f, 5.7214527f), new(199.80336f, 0, inf, 2.6797428f, 0.04843291f, 0),
+                new(178.20682f, 0, inf, 0.5f, 2, 0), new(217.65518f, 0, inf, 1, 2, 0), new(0, 0, inf, 3, 0.441785f, 0)]);
+            Prop.ForAll(r => (Container: r.Float(0, 600), Gap: r.Chance(0.3) ? r.Float(0, 20) : 0f, Items: r.List(1, 5, InvariantLayoutProperties.NextItem).ToArray()),
+                c => Check(c.Container, c.Gap, c.Items), cases: 400);
+        });
+
         // 59fef0a
         g.Test("layout-id: an id past the active pass range throws instead of reading a pooled node", () => Prop.ForAll(r => (
                 First: r.Int(1, 30), Keep: r.Int(0, 30), Truncate: r.Bool()),
