@@ -238,24 +238,27 @@ static class ToolingRegressionTests
             Prop.ForAll(g =>
             {
                 static string Segment(Gen h) => h.String(1, 5, "abcdef0123_");
+                // The expected folders are recorded as the arguments are made, not recomputed from the finished list.
                 var runner = new List<string>();
+                var written = new List<string>();
                 foreach (string option in g.List(0, 5, h => h.Pick("--results", "--env-json", "--evidence", "--only", "--filter", "--list")))
                 {
                     runner.Add(option);
                     if (option == "--list") continue;
-                    string relative = Path.Combine([.. g.List(1, 3, Segment)]);
-                    runner.Add(g.Bool() ? relative : Path.Combine(base_, relative));
+                    string[] parts = [.. g.List(1, 3, Segment)];
+                    bool absolute = g.Bool();
+                    runner.Add(absolute ? Path.Combine([base_, .. parts]) : Path.Combine(parts));
+                    if (option is "--results" or "--env-json" or "--evidence")
+                        written.Add(Path.Combine([absolute ? base_ : Directory.GetCurrentDirectory(), .. parts[..^1]]));
                 }
                 string? results = g.Bool() ? null : Path.Combine(base_, Segment(g));
                 string[] segments = [.. g.List(1, 5, Segment)];
-                return (Artifacts: Path.Combine(base_, "artifacts"), Results: results, Runner: runner.ToArray(), Segments: segments, Existing: g.Int(0, segments.Length));
+                return (Artifacts: Path.Combine(base_, "artifacts"), Results: results, Runner: runner.ToArray(), Written: written, Segments: segments, Existing: g.Int(0, segments.Length));
             }, x =>
             {
                 List<(string, string)> expected = [("artifacts", x.Artifacts)];
                 if (x.Results != null) expected.Add(("results", x.Results));
-                for (int i = 0; i + 1 < x.Runner.Length; i++)
-                    if (x.Runner[i] is "--results" or "--env-json" or "--evidence")
-                        expected.Add(("results", Path.GetDirectoryName(Path.GetFullPath(x.Runner[i + 1]))!));
+                expected.AddRange(x.Written.Select(folder => ("results", folder)));
                 Assert.SequenceEqual(expected, Policy.TestSpaceTargets(x.Artifacts, x.Results, x.Runner));
 
                 string existing = Path.GetFullPath(Path.Combine([base_, .. x.Segments.Take(x.Existing)]));
