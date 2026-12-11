@@ -1117,7 +1117,8 @@ own:
   decides. A lambda passed to a method that has no table line is `Unknown`. Inline callbacks such as `Update` have their own
   timing. `Chain` and `Effective` look through them to the frame phase or deferred context around them.
 - `UseAfter.IsReachedAfter(first, then, symbol, onEveryPath)` checks whether `then` runs after `first` in the same function, on
-  some path or on every path, with no write to `symbol` in between. It uses the control-flow graph.
+  some path or on every path, with no write to `symbol` in between. It uses the control-flow graph and runs `finally`
+  blocks on the paths that leave a `try`. Exception paths are not followed.
 - `Statements.IsUnconditional(operation)` checks that the operation is not inside a branch, loop, `catch`, `??`, `?.`,
   short-circuit operand, lambda or local function.
 - `Statements.IsSameEntity(a, b, ...)` treats as the same entity: the same symbol, a `var` alias that is never reassigned,

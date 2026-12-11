@@ -274,6 +274,28 @@ public static class InfrastructureTests
             static class P { static async System.Threading.Tasks.Task M(System.IDisposable d) { {|A:await System.Threading.Tasks.Task.Yield()|}; {|B:d.ToString()|}; } }
             """);
 
+        Case("a finally after A runs B on every path", true, true, """
+            static class P { static void M(System.IDisposable d) { try { {|A:d.Dispose()|}; } finally { {|B:d.ToString()|}; } } }
+            """);
+        Case("a return inside the try still runs the finally", true, true, """
+            static class P { static void M(System.IDisposable d, bool f) { try { {|A:d.Dispose()|}; if (f) return; d.GetHashCode(); } finally { {|B:d.ToString()|}; } } }
+            """);
+        Case("nested finally regions run innermost first, then the outer one", true, true, """
+            static class P { static void M(System.IDisposable d) { try { try { {|A:d.Dispose()|}; } finally { d.GetHashCode(); } } finally { {|B:d.ToString()|}; } } }
+            """);
+        Case("a return through a finally does not reach the code after the try", false, false, """
+            static class P { static void M(System.IDisposable d, bool f) { try { if (f) { {|A:d.Dispose()|}; return; } } finally { d.GetHashCode(); } {|B:d.ToString()|}; } }
+            """);
+        Case("normal completion of the try runs the finally, then the code after it", true, true, """
+            static class P { static void M(System.IDisposable d) { try { {|A:d.Dispose()|}; } finally { d.GetHashCode(); } {|B:d.ToString()|}; } }
+            """);
+        Case("from inside a finally, the code after the try", true, true, """
+            static class P { static void M(System.IDisposable d) { try { d.GetHashCode(); } finally { {|A:d.Dispose()|}; } {|B:d.ToString()|}; } }
+            """);
+        Case("a write in the finally resets the symbol", false, false, """
+            static class P { static void M(System.IDisposable d, System.IDisposable e) { try { {|A:d.Dispose()|}; } finally { d = e; } {|B:d.ToString()|}; } }
+            """, symbol: "d");
+
         void Case(string name, bool some, bool every, string markup, string? symbol = null) => t.Test($"use-after: {name}", () =>
         {
             var (source, expected) = Markup.Parse(markup);

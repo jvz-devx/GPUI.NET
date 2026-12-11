@@ -377,3 +377,10 @@ GPX0001/discarded task/not reported: Gpx's own tasks (Spawn, Prompt), an explici
 GPX0001/discarded task/a ValueTask-returning expression lambda binds to the guard: CS0619 only, never GPX0001
 GPX0001/discarded task/a Task-returning method group cannot bind to OnClick at all (CS0407), so there is nothing for GPX0001 to report
 GPX0001/discarded task/runtime: before the fix the task's fault is lost; after it, Spawn reports the fault
+infrastructure/use-after: a finally after A runs B on every path
+infrastructure/use-after: a return inside the try still runs the finally
+infrastructure/use-after: nested finally regions run innermost first, then the outer one
+infrastructure/use-after: a return through a finally does not reach the code after the try
+infrastructure/use-after: normal completion of the try runs the finally, then the code after it
+infrastructure/use-after: from inside a finally, the code after the try
+infrastructure/use-after: a write in the finally resets the symbol

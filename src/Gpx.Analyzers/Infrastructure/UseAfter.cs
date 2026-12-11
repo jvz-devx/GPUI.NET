@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.FlowAnalysis;
 using Microsoft.CodeAnalysis.Operations;
@@ -101,6 +102,16 @@ internal static class UseAfter
     static bool InNestedFunction(IOperation operation, TextSpan span) =>
         operation.DescendantsAndSelf().Any(o => o is IFlowAnonymousFunctionOperation && o.Syntax.Span.Contains(span));
 
+    /// <summary>A search position: a block, plus where each finally region being run goes when it completes (innermost on top).
+    /// A branch out of a try runs the finally regions it leaves before its destination; the last block of a finally ends in a
+    /// structured-exception-handling branch with no destination, which continues to the next entry here.</summary>
+    sealed class Position(int block, ImmutableStack<int> after)
+    {
+        public int Block { get; } = block;
+        public ImmutableStack<int> After { get; } = after;
+        public string Key => Block + "|" + string.Join(",", After);
+    }
+
     static bool Search(ControlFlowGraph graph, (int Block, int Index) from, (int Block, int Index) to, ISymbol? symbol, bool onEveryPath)
     {
         // Same block, later operation: reached if nothing in between writes the symbol.
@@ -108,16 +119,30 @@ internal static class UseAfter
             return !Writes(graph.Blocks[from.Block], from.Index + 1, to.Index, symbol);
         // Leave the first block; a write after `first` in its own block ends every path.
         if (Writes(graph.Blocks[from.Block], from.Index + 1, int.MaxValue, symbol)) return false;
-        var visited = new HashSet<int>();
-        var pending = new Stack<int>();
-        foreach (int next in Successors(graph.Blocks[from.Block])) pending.Push(next);
+        var visited = new HashSet<string>();
+        var pending = new Stack<Position>();
         bool reached = false;
+        // False when a path ends without reaching `then` and every path is required.
+        bool Follow(BasicBlock block, ImmutableStack<int> after)
+        {
+            foreach (var next in Successors(graph, block, after))
+            {
+                if (next is null)
+                {
+                    if (onEveryPath) return false;  // a path whose continuation is unknown
+                    continue;
+                }
+                pending.Push(next);
+            }
+            return true;
+        }
+        if (!Follow(graph.Blocks[from.Block], ImmutableStack<int>.Empty)) return false;
         while (pending.Count > 0)
         {
-            int ordinal = pending.Pop();
-            if (!visited.Add(ordinal)) continue;
-            var block = graph.Blocks[ordinal];
-            if (ordinal == to.Block && !Writes(block, 0, to.Index, symbol))
+            var position = pending.Pop();
+            if (!visited.Add(position.Key)) continue;
+            var block = graph.Blocks[position.Block];
+            if (position.Block == to.Block && !Writes(block, 0, to.Index, symbol))
             {
                 reached = true;
                 if (!onEveryPath) return true;
@@ -128,15 +153,53 @@ internal static class UseAfter
                 if (onEveryPath) return false;  // a path that never reaches `then`
                 continue;
             }
-            foreach (int next in Successors(block)) pending.Push(next);
+            if (!Follow(block, position.After)) return false;
         }
         return reached;
     }
 
-    static IEnumerable<int> Successors(BasicBlock block)
+    /// <summary>The positions after <paramref name="block"/> on normal control flow (exceptions are not followed). A null entry is a
+    /// path that ends without a known continuation.</summary>
+    static IEnumerable<Position?> Successors(ControlFlowGraph graph, BasicBlock block, ImmutableStack<int> after)
     {
-        if (block.FallThroughSuccessor?.Destination is { } fall) yield return fall.Ordinal;
-        if (block.ConditionalSuccessor?.Destination is { } conditional) yield return conditional.Ordinal;
+        foreach (var branch in new[] { block.FallThroughSuccessor, block.ConditionalSuccessor })
+        {
+            if (branch is null) continue;
+            if (branch.Semantics == ControlFlowBranchSemantics.StructuredExceptionHandling)
+            {
+                // The end of a finally (or fault) region: continue where the branch that entered it was going. When the search began
+                // inside the region, that branch is unknown: continue wherever any branch through the region goes.
+                if (!after.IsEmpty)
+                {
+                    yield return new Position(after.Peek(), after.Pop());
+                    continue;
+                }
+                var region = block.EnclosingRegion;
+                while (region is not null && region.Kind != ControlFlowRegionKind.Finally) region = region.EnclosingRegion;
+                if (region is null)
+                {
+                    yield return null;  // a fault region: only exceptions run it
+                    continue;
+                }
+                foreach (var source in graph.Blocks)
+                    foreach (var through in new[] { source.FallThroughSuccessor, source.ConditionalSuccessor })
+                        if (through is { Destination: { } target } && through.FinallyRegions.IndexOf(region) is var at and >= 0)
+                            yield return at + 1 < through.FinallyRegions.Length
+                                ? new Position(through.FinallyRegions[at + 1].FirstBlockOrdinal, ImmutableStack<int>.Empty.Push(target.Ordinal))
+                                : new Position(target.Ordinal, ImmutableStack<int>.Empty);
+                continue;
+            }
+            if (branch.Destination is not { } destination) continue;  // throw, rethrow, error
+            if (branch.FinallyRegions.IsEmpty)
+            {
+                yield return new Position(destination.Ordinal, after);
+                continue;
+            }
+            // Run each finally region the branch leaves, innermost first, then go to the destination.
+            var next = after.Push(destination.Ordinal);
+            for (int i = branch.FinallyRegions.Length - 1; i >= 1; i--) next = next.Push(branch.FinallyRegions[i].FirstBlockOrdinal);
+            yield return new Position(branch.FinallyRegions[0].FirstBlockOrdinal, next);
+        }
     }
 
     static bool Writes(BasicBlock block, int start, int end, ISymbol? symbol)
