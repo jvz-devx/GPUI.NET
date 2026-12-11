@@ -30,6 +30,19 @@ public static class BorrowEvidence
         throw new AssertionException($"expected {exception}; Probe.Run() returned normally");
     }
 
+    /// <summary>Verifies the markup, then runs <c>Probe.Run()</c> and requires it to return normally: the fixed shape of a rule works.</summary>
+    public static void Runs(string markup)
+    {
+        var compilation = Diagnostics(markup);
+        using var image = new MemoryStream();
+        var emitted = compilation.Emit(image);
+        Assert.True(emitted.Success, "probe does not compile:\n  " + string.Join("\n  ", emitted.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)));
+        var run = Assembly.Load(image.ToArray()).GetType("Probe")?.GetMethod("Run", BindingFlags.Public | BindingFlags.Static)
+            ?? throw new AssertionException("probe has no public static Probe.Run()");
+        try { run.Invoke(null, null); }
+        catch (TargetInvocationException thrown) { throw new AssertionException($"expected Probe.Run() to return normally, got {thrown.InnerException}"); }
+    }
+
     /// <summary><see cref="Verify.Diagnostics"/> for one file compiled with Gpx.Platform.Headless as well (TestAppContext).</summary>
     public static Compilation Diagnostics(string markup)
     {

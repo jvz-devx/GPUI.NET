@@ -40,6 +40,59 @@ public static class Gpx1003Tests
             }
             """, "Leaked"));
 
+        t.Test("runs flat: the fixed shape keeps one entity per render position, in IRenderOnce too", () => BorrowEvidence.Runs("""
+            using System;
+            using Gpx;
+            using Gpx.Headless;
+
+            sealed class Model { public int N; }
+            sealed class Badge : IRender<Badge> { public IIntoElement Render(Window window, Context<Badge> cx) => Ui.Div(); }
+
+            sealed class Once : IRenderOnce
+            {
+                public IIntoElement Render(Window window, App cx) => Ui.Div().Child(window.UseState(cx, () => new Badge()));
+            }
+
+            sealed class Panel : IRender<Panel>
+            {
+                public IIntoElement Render(Window window, Context<Panel> cx)
+                {
+                    var model = window.UseState<Model>(cx, (_, c) => new Model { N = 1 });
+                    return Ui.Div().Child(Ui.Text(model.Read(cx).N.ToString())).Child(window.UseState(cx, () => new Badge())).Child(new Once());
+                }
+            }
+
+            public static class Probe
+            {
+                public static void Run()
+                {
+                    using var app = TestAppContext.New();
+                    var handle = app.OpenWindow(() => new Panel());
+                    app.Draw();
+                    int before = app.Update(a => a.EntityCount);
+                    for (int i = 0; i < 3; i++)
+                    {
+                        app.Update(a => handle.RootView.Notify(a));
+                        app.Draw();
+                    }
+                    int after = app.Update(a => a.EntityCount);
+                    if (after != before) throw new InvalidOperationException($"{before} live entities before three renders, {after} after");
+                }
+            }
+            """));
+
+        t.Test("no code fix: two creations of the same type on one line, which UseState would merge into one entity", () => Verify.NoCodeFix("""
+            using Gpx;
+
+            sealed class Badge : IRender<Badge> { public IIntoElement Render(Window window, Context<Badge> cx) => Ui.Div(); }
+
+            sealed class Panel : IRender<Panel>
+            {
+                public IIntoElement Render(Window window, Context<Panel> cx) =>
+                    Ui.Div().Child({|GPX1003:cx.New|}(() => new Badge())).Child({|GPX1003:cx.New|}(() => new Badge()));
+            }
+            """));
+
         t.Test("reported: an argument, a discard, a statement, a return and a local used only as a receiver or argument, in IRenderOnce too", () => Verify.Diagnostics("""
             using Gpx;
 

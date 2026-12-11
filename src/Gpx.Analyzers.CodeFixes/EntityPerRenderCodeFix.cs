@@ -15,7 +15,8 @@ namespace Gpx.Analyzers.CodeFixes;
 /// <item><c>cx.New&lt;T&gt;(c =&gt; v)</c> becomes <c>window.UseState&lt;T&gt;(cx, (_, c) =&gt; v)</c>.</item>
 /// </list>
 /// Offered only when Render's <c>Window</c> parameter has a name, the receiver is explicit, and a context builder is a lambda
-/// without explicit parameter types. The entity's lifetime changes from "until the owner is released" to "while rendered", which is
+/// without explicit parameter types, and not when another <c>New</c> or <c>UseState</c> of the same type sits on the same line:
+/// UseState keys its entity by the calling line, so the two would become one entity. The entity's lifetime changes from "until the owner is released" to "while rendered", which is
 /// what a per-render entity means, but each site is a decision, so there is no Fix All.</summary>
 [ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(EntityPerRenderCodeFix))]
 public sealed class EntityPerRenderCodeFix : CodeFixProvider
@@ -40,10 +41,28 @@ public sealed class EntityPerRenderCodeFix : CodeFixProvider
                 invocation.Expression is not MemberAccessExpressionSyntax { Expression: var receiver } ||
                 model.GetOperation(invocation, context.CancellationToken) is not IInvocationOperation call || call.Arguments.Length != 1)
                 continue;
+            if (SharesLine(invocation, call, model, context.CancellationToken)) continue;
             if (Rewrite(invocation, receiver, call, window, gpx, model) is not { } replacement) continue;
             context.RegisterCodeFix(CodeAction.Create($"Use {window}.UseState", _ =>
                 Task.FromResult(document.WithSyntaxRoot(root.ReplaceNode(invocation, replacement.WithTriviaFrom(invocation)))), "GPX1003.UseState"), diagnostic);
         }
+    }
+
+    /// <summary>True when another New or UseState call for the same state type starts on the same line of the same member.</summary>
+    static bool SharesLine(InvocationExpressionSyntax invocation, IInvocationOperation call, SemanticModel model, CancellationToken cancellation)
+    {
+        var tree = invocation.SyntaxTree;
+        int line = tree.GetLineSpan(invocation.Span, cancellation).StartLinePosition.Line;
+        var member = invocation.FirstAncestorOrSelf<MemberDeclarationSyntax>();
+        if (member is null) return true;
+        foreach (var other in member.DescendantNodes().OfType<InvocationExpressionSyntax>())
+        {
+            if (other == invocation || tree.GetLineSpan(other.Span, cancellation).StartLinePosition.Line != line) continue;
+            if (model.GetSymbolInfo(other, cancellation).Symbol is IMethodSymbol { Name: "New" or "UseState", IsGenericMethod: true } method &&
+                SymbolEqualityComparer.Default.Equals(method.TypeArguments[0], call.TargetMethod.TypeArguments[0]))
+                return true;
+        }
+        return false;
     }
 
     static ExpressionSyntax? Rewrite(InvocationExpressionSyntax invocation, ExpressionSyntax receiver, IInvocationOperation call, string window, GpxSymbols gpx, SemanticModel model)

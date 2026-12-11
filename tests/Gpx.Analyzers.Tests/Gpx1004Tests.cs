@@ -95,7 +95,7 @@ public static class Gpx1004Tests
             }
             """));
 
-        t.Test("not reported: locals, App parameters, WeakEntity and Entity, initializer-only primary-constructor use and plain App storage", () => Verify.Diagnostics("""
+        t.Test("not reported: locals, App parameters, WeakEntity and Entity, initializer-only primary-constructor use, plain App storage and a handler set on another object", () => Verify.Diagnostics("""
             using Gpx;
 
             sealed class Model { }
@@ -130,6 +130,19 @@ public static class Gpx1004Tests
             {
                 App? _app;
                 public void Attach(App app) => _app = app;
+            }
+
+            sealed class Dialog { public System.Action? OnClose { get; set; } }
+
+            sealed class Opener : IRender<Opener>
+            {
+                Dialog? _dialog;
+                public IIntoElement Render(Window window, Context<Opener> cx)
+                {
+                    // A handler on another object belongs to that object; GPX1004 checks only the context itself there.
+                    _dialog = new Dialog { OnClose = () => cx.Notify() };
+                    return Ui.Div();
+                }
             }
             """));
     });

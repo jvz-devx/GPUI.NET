@@ -322,7 +322,7 @@ GPX1006/runs and throws: Update right after Release
 GPX1006/runs and throws: a weak handle read inside another entity's Update after Release
 GPX1006/severity: Error when every path reaches the use, Warning when only some do
 GPX1006/reported: aliases, headless Read and a nested inline callback
-GPX1006/not reported: use before release, reassignment, IsReleased checks, Upgrade, TryUpdate, deferred callbacks, fields and other entities
+GPX1006/not reported: use before release, reassignment, IsReleased checks, Upgrade, TryUpdate, deferred callbacks, fields, other entities and a release per loop item
 GPX1006/reported: a cast receiver, ?., a switch arm, Downgrade and an alias taken after the release
 GPX1006/not reported (known gap): a release inside a helper or local function
 GPX1003/runs and leaks: every render adds a live entity
@@ -331,7 +331,11 @@ GPX1003/not reported: fields, ??=, conditions, loops, callbacks, helpers and con
 GPX1003/code fix: cx.New to window.UseState, with the type spelled out for a context builder
 GPX1003/no code fix: a discarded Window parameter, a method group builder and a typed lambda parameter
 GPX1004/reported: field and property assignments, ??=, a conversion to App, initializers and a captured primary-constructor parameter
-GPX1004/not reported: locals, App parameters, WeakEntity and Entity, initializer-only primary-constructor use and plain App storage
+GPX1004/not reported: locals, App parameters, WeakEntity and Entity, initializer-only primary-constructor use, plain App storage and a handler set on another object
 GPX1003/reported: a cast receiver, an explicit type argument and a local passed on; not seen in an array
 GPX1004/reported: a cast, this-qualified and static targets, and a stored lambda that captures the context
 GPX1004/not reported (known gap): a context in a tuple, a collection or a positional record
+GPX1001/runs and throws/Read of the view inside a When callback in its Render
+GPX1001/runs and throws/an OpenWindow builder inside an Update of the entity it reads
+GPX1003/runs flat: the fixed shape keeps one entity per render position, in IRenderOnce too
+GPX1003/no code fix: two creations of the same type on one line, which UseState would merge into one entity

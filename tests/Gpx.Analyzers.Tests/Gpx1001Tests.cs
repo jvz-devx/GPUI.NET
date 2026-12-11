@@ -188,6 +188,50 @@ public static class Gpx1001Tests
                     }
                 }
                 """, "EntityAlreadyBorrowedException"));
+
+            t.Test("Read of the view inside a When callback in its Render", () => BorrowEvidence.Throws("""
+                using Gpx;
+                using Gpx.Headless;
+
+                sealed class Panel : IRender<Panel>
+                {
+                    public int Count;
+                    public IIntoElement Render(Window window, Context<Panel> cx) =>
+                        Ui.Div().When(true, d => d.Child(Ui.Text({|GPX1001:cx.Entity.Read|}(cx).Count.ToString())));
+                }
+
+                public static class Probe
+                {
+                    public static void Run()
+                    {
+                        using var app = TestAppContext.New();
+                        app.OpenWindow(() => new Panel());
+                        app.Draw();
+                    }
+                }
+                """, "EntityAlreadyBorrowedException"));
+
+            t.Test("an OpenWindow builder inside an Update of the entity it reads", () => BorrowEvidence.Throws("""
+                using Gpx;
+                using Gpx.Headless;
+
+                sealed class Counter { public int Count; }
+                sealed class View : IRender<View> { public IIntoElement Render(Window window, Context<View> cx) => Ui.Div(); }
+
+                public static class Probe
+                {
+                    public static void Run()
+                    {
+                        using var app = TestAppContext.New();
+                        var counter = app.New(() => new Counter());
+                        app.Update(cx => counter.Update(cx, (s, c) => c.OpenWindow(new WindowOptions(), (w, a) =>
+                        {
+                            _ = {|GPX1001:counter.Read|}(a);
+                            return a.New(() => new View());
+                        })));
+                    }
+                }
+                """, "EntityAlreadyBorrowedException"));
         });
 
         t.Group("reported", t =>

@@ -183,7 +183,7 @@ public static class Gpx1006Tests
             }
             """));
 
-        t.Test("not reported: use before release, reassignment, IsReleased checks, Upgrade, TryUpdate, deferred callbacks, fields and other entities", () => BorrowEvidence.Diagnostics("""
+        t.Test("not reported: use before release, reassignment, IsReleased checks, Upgrade, TryUpdate, deferred callbacks, fields, other entities and a release per loop item", () => BorrowEvidence.Diagnostics("""
             using Gpx;
 
             sealed class Counter { public int Count; }
@@ -245,6 +245,21 @@ public static class Gpx1006Tests
                 {
                     e.Release(cx);
                     _ = f.Read(cx);
+                }
+
+                static void EachOnce(System.Collections.Generic.List<Entity<Counter>> list, App cx)
+                {
+                    foreach (var e in list)
+                    {
+                        _ = e.Read(cx);
+                        e.Release(cx);
+                    }
+                    for (int i = 0; i < list.Count; i++)
+                    {
+                        var e = list[i];
+                        e.Update(cx, (s, _) => s.Count++);
+                        e.Release(cx);
+                    }
                 }
             }
             """));

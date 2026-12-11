@@ -947,7 +947,8 @@ report:
 - handles in fields, because other code may assign them in between.
 
 Releases it cannot see: an owner's release that takes this entity with it, a closed window, app quit, and releases in other
-methods or local functions. It also misses a use in a `finally` block after a release in its `try` block.
+methods or local functions. It also misses a release inside a callback with the use after that call
+(`app.Update(a => e.Release(a)); app.Update(a => e.Read(a));`), and a use in a `finally` block after a release in its `try` block.
 
 <a id="gpx1003"></a>
 ## GPX1003: entity created on every render
@@ -1005,10 +1006,12 @@ Fix: keep `cx.WeakEntity` (or the `Entity<T>` handle) and update it later with t
 `_self.TryUpdate(app, (s, c) => ...)`.
 
 The rule reports an assignment (`=` or `??=`) or initializer of a field or property whose value is a `Context<T>`, also after a
-conversion to `App` or `object`, and a stored lambda that captures a `Context<T>` from the method around it. It also reports a
+conversion to `App` or `object`, and a lambda that captures a `Context<T>` from the method around it and is stored in a
+field or property of this object or a static one. It also reports a
 `Context<T>` primary-constructor parameter used in a method, accessor or lambda, which the compiler keeps in a hidden field.
 Storing a parameter typed `App` is not reported. It does not see a context put in a tuple or a collection, passed to a method
-that stores it, or kept as a positional record property.
+that stores it, kept as a positional record property, or captured by a handler set on another object
+(`new Dialog { OnClose = () => cx.Notify() }`).
 
 ## Writing a rule
 
