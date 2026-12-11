@@ -7,8 +7,9 @@ namespace Gpx.Analyzers;
 
 /// <summary>GPX4001: a Spawn body that reaches entity state around the lease instead of through its WeakEntity:
 /// <list type="bullet">
-/// <item>a captured <c>Context&lt;T&gt;</c> parameter of an enclosing method or callback;</item>
-/// <item>a write (assignment, compound assignment, ++/--) through the captured state parameter of an enclosing leased callback (one
+/// <item>a captured <c>Context&lt;T&gt;</c> parameter of an enclosing method or callback, or a captured <c>Context&lt;T&gt;</c>
+/// local declared outside the body (<c>var c = cx;</c>);</item>
+/// <item>a write (assignment, compound assignment, ++/--, deconstruction, <c>ref</c>/<c>out</c> argument) through the captured state parameter of an enclosing leased callback (one
 /// that receives both a <c>T</c> and a <c>Context&lt;T&gt;</c>, such as <c>Update</c>, <c>Listener</c> or an observer);</item>
 /// <item>a write to a field or property of <c>this</c> when <c>this</c> is the entity: the Spawn is started from a
 /// <c>Context&lt;ThisType&gt;</c>, or the type implements <c>IRender&lt;ThisType&gt;</c>.</item>
@@ -41,14 +42,18 @@ public sealed class CapturedLeaseAnalyzer : DiagnosticAnalyzer
                     if (candidate is IParameterReferenceOperation { Parameter: { } context } reference && symbols.IsContext(context.Type) &&
                         !SymbolEqualityComparer.Default.Equals(context.ContainingSymbol, body.Symbol))
                         Report(operation, reference, $"the context '{context.Name}'");
-                    else if (WriteTarget(candidate) is { } target && Root(target) is { } root)
-                    {
-                        if (root is IParameterReferenceOperation { Parameter: { } state } && IsLeasedState(state, symbols) &&
-                            !SymbolEqualityComparer.Default.Equals(state.ContainingSymbol, body.Symbol))
-                            Report(operation, target, $"the state '{state.Name}'");
-                        else if (root is IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance } && thisIsEntity)
-                            Report(operation, target, "the entity's own state (this)");
-                    }
+                    else if (candidate is ILocalReferenceOperation { Local: { } local } captured && symbols.IsContext(local.Type) && !Declares(body, local))
+                        Report(operation, captured, $"the context '{local.Name}'");
+                    else
+                        foreach (var target in WriteTargets(candidate))
+                        {
+                            if (Root(target) is not { } root) continue;
+                            if (root is IParameterReferenceOperation { Parameter: { } state } && IsLeasedState(state, symbols) &&
+                                !SymbolEqualityComparer.Default.Equals(state.ContainingSymbol, body.Symbol))
+                                Report(operation, target, $"the state '{state.Name}'");
+                            else if (root is IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance } && thisIsEntity)
+                                Report(operation, target, "the entity's own state (this)");
+                        }
                 }
             }, OperationKind.Invocation);
         });
@@ -57,13 +62,30 @@ public sealed class CapturedLeaseAnalyzer : DiagnosticAnalyzer
     static void Report(OperationAnalysisContext context, IOperation at, string what) =>
         context.ReportDiagnostic(Diagnostic.Create(GpxRules.CapturedLease, at.Syntax.GetLocation(), what));
 
-    /// <summary>The member written by an assignment, compound assignment or increment.</summary>
-    static IOperation? WriteTarget(IOperation operation) => operation switch
+    /// <summary>The members written by an assignment, compound assignment, increment, deconstruction (<c>(A, B) = ...</c>) or a
+    /// <c>ref</c> or <c>out</c> argument (<c>Interlocked.Increment(ref A)</c>).</summary>
+    static IEnumerable<IOperation> WriteTargets(IOperation operation)
     {
-        IAssignmentOperation assignment => assignment.Target,
-        IIncrementOrDecrementOperation increment => increment.Target,
-        _ => null,
-    } is IMemberReferenceOperation member ? member : null;
+        var written = operation switch
+        {
+            IAssignmentOperation assignment => assignment.Target,
+            IIncrementOrDecrementOperation increment => increment.Target,
+            IArgumentOperation { Parameter.RefKind: RefKind.Ref or RefKind.Out } argument => argument.Value,
+            _ => null,
+        };
+        var pending = new Stack<IOperation>();
+        if (written is not null) pending.Push(written);
+        while (pending.Count > 0)
+        {
+            var target = pending.Pop();
+            if (target is IMemberReferenceOperation) yield return target;
+            else if (target is ITupleOperation tuple)
+                foreach (var element in tuple.Elements) pending.Push(ThreadSymbols.Unwrap(element));
+        }
+    }
+
+    static bool Declares(IAnonymousFunctionOperation body, ILocalSymbol local) =>
+        local.DeclaringSyntaxReferences.Any(r => r.SyntaxTree == body.Syntax.SyntaxTree && body.Syntax.Span.Contains(r.Span));
 
     /// <summary>The start of a member chain: <c>state</c> in <c>state.A.B</c>, <c>this</c> (explicit or implicit) in <c>Count</c>.</summary>
     static IOperation? Root(IOperation operation)

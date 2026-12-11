@@ -106,6 +106,57 @@ public static class Gpx4001Tests
             }
             """));
 
+        // R13 review 5, minor 7: a deconstruction, a ref argument and a context kept in a local went unreported.
+        t.Test("reported: deconstruction and ref or out writes, and a context alias declared outside the body", () => Verify.Diagnostics("""
+            using System.Threading;
+            using Gpx;
+
+            sealed class Doc : IRender<Doc>
+            {
+                public int A, B, Hits, Parsed;
+                public IIntoElement Render(Window window, Context<Doc> cx) => Ui.Div();
+
+                public void Load(Context<Doc> cx)
+                {
+                    var c = cx;
+                    Context<Doc> again = c;
+                    c = again;
+                    cx.Spawn(async (weak, app) =>
+                    {
+                        await Task.Yield();
+                        ({|GPX4001:A|}, {|GPX4001:this.B|}) = (1, 2);
+                        Interlocked.Increment(ref {|GPX4001:Hits|});
+                        int.TryParse("3", out {|GPX4001:Parsed|});
+                        {|GPX4001:c|}.Notify();
+                        {|GPX4001:again|}.Notify();
+                    });
+                }
+            }
+            """));
+
+        t.Test("not reported: deconstruction into locals, ref to a local, and a context local declared in a nested callback", () => Verify.Diagnostics("""
+            using System.Threading;
+            using Gpx;
+
+            sealed class Doc : IRender<Doc>
+            {
+                public int A;
+                public IIntoElement Render(Window window, Context<Doc> cx) => Ui.Div();
+
+                public void Load(Context<Doc> cx)
+                {
+                    cx.Spawn(async (weak, app) =>
+                    {
+                        await Task.Yield();
+                        var (x, y) = (1, 2);
+                        int hits = x + y;
+                        Interlocked.Increment(ref hits);
+                        weak.TryUpdate(app, (self, inner) => { var mine = inner; (self.A, hits) = (hits, 0); mine.Notify(); });
+                    });
+                }
+            }
+            """));
+
         t.Test("adversarial rewrites keep every report", () => ThreadVariants.Check("""
             using Gpx;
 

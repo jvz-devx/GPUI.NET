@@ -752,8 +752,9 @@ A `Spawn` body starts on a later dispatcher turn, outside the update or listener
 that callback received are only valid during the callback. A captured context still works at run time, but it skips the borrow
 rules, and its `Notify` does nothing once the entity is released. GPX4001 reports, in the direct statements of a `Spawn` body:
 
-- a `Context<T>` parameter of an enclosing method or callback;
-- a write (assignment, compound assignment, `++`, `--`) through the state parameter of an enclosing callback that also takes a
+- a `Context<T>` parameter of an enclosing method or callback, or a `Context<T>` local declared outside the body (`var c = cx;`);
+- a write (assignment, compound assignment, `++`, `--`, deconstruction such as `(A, B) = (1, 2)`, or a `ref` or `out` argument such
+  as `Interlocked.Increment(ref Hits)`) through the state parameter of an enclosing callback that also takes a
   `Context<T>` of that state type (`Update`, `Listener`, observers);
 - a write to a field or property of `this` when `this` is the entity: the `Spawn` is called on a `Context<ThisType>`, or the type
   implements `IRender<ThisType>`.

@@ -490,3 +490,5 @@ GPX1001/reported/pattern and deconstruction aliases and the view's own handle in
 GPX1001/not reported/not the view's own handle: a field set from elsewhere, a mutable field, another view type; and aliases written again
 GPX1001/code fix/no fix when an inlined body would redeclare a name of the code around it
 GPX1001/code fix/an inlined body that declares names nothing else uses keeps its block and compiles
+GPX4001/reported: deconstruction and ref or out writes, and a context alias declared outside the body
+GPX4001/not reported: deconstruction into locals, ref to a local, and a context local declared in a nested callback
