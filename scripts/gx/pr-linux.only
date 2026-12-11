@@ -71,6 +71,7 @@ text input/long line with kerning pairs, punctuation and non-ASCII matches whole
 text shaping/a line shapes the same after other lines, failed calls and on other threads (harfbuzz)
 text shaping/a line shapes the same after other lines, failed calls and on other threads (simple engine)
 text shaping/simple engine clusters are the graphemes StringInfo finds (CR LF, controls, marks, emoji)
+differential/harfbuzz clusters: random lines of multi-glyph clusters, marks, bidi and emoji tile the line in visual order
 portable/xi2/scroll valuators → fractional line deltas
 portable/xi2/a wheel notch, a smooth-scroll increment and a Wayland discrete step scroll the same lines on random wheel moves
 portable/dnd/text-uri-list round trip
