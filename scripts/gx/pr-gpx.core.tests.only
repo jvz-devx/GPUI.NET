@@ -793,3 +793,4 @@ notify/during-draw: a notify from Render, Prepaint or Paint schedules no frame a
 fuzz/clipboard-metadata: MetadataJson returns a value or default for any metadata text
 fuzz/clipboard-mime: FromMimeType reads every format's own type in any case and spacing, and nothing else throws
 differential/a11y focus: random active descendants, claims, focus moves and frames focus the node the aria rules name, and only it
+differential/hover watches: every watch of one group hitbox follows the mouse, in layout and in paint
