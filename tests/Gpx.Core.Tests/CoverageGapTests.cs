@@ -33,6 +33,31 @@ static class CoverageGapTests
 
     static void Regress(TestRegistry tests)
     {
+        // A spawned task that its body cancels reports the body's cancellation token, for Task and Task<R> bodies, before or after
+        // an await, as BackgroundExecutor.Run does. Before the fix, a body that completed cancelled (an await that threw
+        // OperationCanceledException, or Task.FromCanceled) ended the spawned task with CancellationToken.None, so code comparing
+        // TaskCanceledException.CancellationToken with its own token could not recognise its own cancellation.
+        tests.Test("spawn: a task its body cancels reports the body's cancellation token", () =>
+        {
+            var token = new CancellationToken(canceled: true);
+            using var cx = TestAppContext.New();
+            var tasks = new List<(string What, Task Task)>();
+            cx.Update(app =>
+            {
+                tasks.Add(("Task, synchronous throw", app.Spawn(_ => throw new OperationCanceledException("stop", token))));
+                tasks.Add(("Task, throw after an await", app.Spawn(async _ => { await Task.Yield(); throw new OperationCanceledException("stop", token); })));
+                tasks.Add(("Task, FromCanceled", app.Spawn(_ => Task.FromCanceled(token))));
+                tasks.Add(("Task<int>, throw after an await", app.Spawn<int>(async _ => { await Task.Yield(); throw new OperationCanceledException("stop", token); })));
+                tasks.Add(("Task<int>, FromCanceled", app.Spawn(_ => Task.FromCanceled<int>(token))));
+            });
+            cx.RunUntilParked();
+            foreach (var (what, task) in tasks)
+            {
+                Assert.True(task.IsCanceled, what + ": " + task.Status);
+                Assert.Equal(token, Assert.Throws<TaskCanceledException>(() => task.GetAwaiter().GetResult()).CancellationToken, what);
+            }
+        });
+
         // TextSystem.ShapeLine extends the last run when the runs do not cover the text ("runs must cover the text" is not
         // enforced): the result equals shaping with the last run that covered text lengthened, and with no runs it shapes in the
         // system font. Before the fix, the font came from the last run with text but the color and decorations from the last run

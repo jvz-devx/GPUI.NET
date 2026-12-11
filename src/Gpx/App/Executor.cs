@@ -230,7 +230,8 @@ internal sealed class MainThreadSynchronizationContext(IPlatformDispatcher dispa
             }
             else if (TryComplete())
             {
-                if (done.IsCanceled) Cancel();
+                // Keep the body's token (TaskCanceledException(Task) reads it without rethrowing), as Fail and BackgroundExecutor do.
+                if (done.IsCanceled) Cancel(new TaskCanceledException(done).CancellationToken);
                 else
                 {
                     _headless?.SpawnFinished();
