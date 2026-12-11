@@ -1,0 +1,33 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:CompareAvalonia"
+        x:Class="CompareAvalonia.MainWindow"
+        Title="Compare (Avalonia)"
+        Width="1280" Height="820"
+        WindowStartupLocation="Manual" Position="80,60">
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Height="52" Padding="20,0" BorderThickness="0,0,0,1" BorderBrush="#E4E4E7">
+      <Grid ColumnDefinitions="Auto,16,320,*,Auto,16,Auto" VerticalAlignment="Center">
+        <TextBlock Grid.Column="0" Text="Orders" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />
+        <TextBox Grid.Column="2" x:Name="FilterBox" Watermark="Filter customers" />
+        <ProgressBar Grid.Column="4" x:Name="Busy" IsIndeterminate="True" Width="160" VerticalAlignment="Center" />
+        <CheckBox Grid.Column="6" x:Name="AnimateBox" IsChecked="True" Content="Animate" />
+      </Grid>
+    </Border>
+    <Border DockPanel.Dock="Bottom" Height="30" Padding="16,0" BorderThickness="0,1,0,0" BorderBrush="#E4E4E7">
+      <TextBlock x:Name="Status" FontSize="12" VerticalAlignment="Center" />
+    </Border>
+    <DataGrid x:Name="Grid" Margin="16" IsReadOnly="True" SelectionMode="Extended" RowHeight="28"
+              CanUserSortColumns="False" CanUserReorderColumns="False" GridLinesVisibility="Horizontal">
+      <DataGrid.Columns>
+        <DataGridTextColumn x:DataType="local:OrderRow" Header="#" Binding="{Binding Number}" Width="80" />
+        <DataGridTextColumn x:DataType="local:OrderRow" Header="Customer" Binding="{Binding Customer}" Width="220" />
+        <DataGridTextColumn x:DataType="local:OrderRow" Header="Region" Binding="{Binding Region}" Width="90" />
+        <DataGridTextColumn x:DataType="local:OrderRow" Header="Qty" Binding="{Binding Qty}" Width="70" />
+        <DataGridTextColumn x:DataType="local:OrderRow" Header="Price" Binding="{Binding Price}" Width="100" />
+        <DataGridTextColumn x:DataType="local:OrderRow" Header="Total" Binding="{Binding Total}" Width="120" />
+        <DataGridTextColumn x:DataType="local:OrderRow" Header="Status" Binding="{Binding Status}" Width="90" />
+      </DataGrid.Columns>
+    </DataGrid>
+  </DockPanel>
+</Window>

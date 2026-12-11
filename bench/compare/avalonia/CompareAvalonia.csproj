@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The comparison app on Avalonia (bench/compare/SPEC.md): Fluent theme, DataGrid, TextBox, indeterminate ProgressBar.
+       Publish: dotnet publish -c Release -r <rid> (Native AOT; -p:PublishAot=false for JIT self-contained).
+       -p:CmpWayland=true adds Avalonia.Wayland and selects it when CMP_AVALONIA_WAYLAND=1 (early-stage backend, opt-in). -->
+  <PropertyGroup>
+    <RootNamespace>CompareAvalonia</RootNamespace>
+    <AssemblyName>CompareAvalonia</AssemblyName>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <AvaloniaVersion>12.2.1</AvaloniaVersion>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(CmpWayland)' == 'true'">
+    <DefineConstants>$(DefineConstants);CMP_WAYLAND</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Desktop" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Controls.DataGrid" Version="12.1.2" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(CmpWayland)' == 'true'">
+    <PackageReference Include="Avalonia.Wayland" Version="$(AvaloniaVersion)" />
+  </ItemGroup>
+</Project>

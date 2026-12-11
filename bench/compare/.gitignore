@@ -1,0 +1,2 @@
+# The repository ignores results/ folders; the comparison keeps its raw data here on purpose.
+!results/

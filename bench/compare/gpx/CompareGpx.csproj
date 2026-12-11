@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The comparison app on Gpx (bench/compare/SPEC.md): Gpx.Kit DataGrid, TextField, Switch, and an animated progress bar.
+       Publish on the target OS: dotnet publish -c Release -r <linux-x64|win-x64|osx-arm64> (Native AOT; -p:PublishAot=false for
+       JIT self-contained). Run native/wgpu/fetch.sh <rid> first so the wgpu native library lands next to the executable. -->
+  <PropertyGroup>
+    <RootNamespace>CompareGpx</RootNamespace>
+    <AssemblyName>CompareGpx</AssemblyName>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">linux-x64</RuntimeIdentifier>
+    <DefineConstants Condition="$(RuntimeIdentifier.StartsWith('linux'))">$(DefineConstants);CMP_LINUX</DefineConstants>
+    <DefineConstants Condition="$(RuntimeIdentifier.StartsWith('win'))">$(DefineConstants);CMP_WINDOWS</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Components/Gpx.Components.csproj" />
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Renderer.Wgpu/Gpx.Renderer.Wgpu.csproj" />
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Kit/Gpx.Kit.csproj" />
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Platform.Linux/Gpx.Platform.Linux.csproj" Condition="$(RuntimeIdentifier.StartsWith('linux'))" />
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Platform.Windows/Gpx.Platform.Windows.csproj" Condition="$(RuntimeIdentifier.StartsWith('win'))" />
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Platform.Mac/Gpx.Platform.Mac.csproj" Condition="$(RuntimeIdentifier.StartsWith('osx'))" />
+  </ItemGroup>
+  <Import Project="$(GpxRoot)src/Gpx.Platform.Mac/build/Gpx.Platform.Mac.targets" Condition="$(RuntimeIdentifier.StartsWith('osx'))" />
+  <Import Project="$(GpxRoot)src/Gpx.Renderer.Wgpu/build/Gpx.Renderer.Wgpu.targets" />
+</Project>

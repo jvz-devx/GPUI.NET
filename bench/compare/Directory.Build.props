@@ -1,0 +1,22 @@
+<Project>
+  <!-- Shared build settings for the two comparison apps (bench/compare/gpx and bench/compare/avalonia). Both inherit the
+       repository props (net11.0, InvariantGlobalization, artifacts/ output) and then get the same publish settings here, so
+       the two Native AOT builds differ only in the framework they use. Not part of Gpx.slnx, the gate or pr-check. -->
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <SelfContained>true</SelfContained>
+    <PublishAot>true</PublishAot>
+    <IsAotCompatible>true</IsAotCompatible>
+    <OptimizationPreference>Speed</OptimizationPreference>
+    <Nullable>enable</Nullable>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(PublishAot)' == 'true'">
+    <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
+    <PublishReferencesSymbols>false</PublishReferencesSymbols>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)shared/CompareCore.cs" Link="Shared/CompareCore.cs" />
+  </ItemGroup>
+</Project>

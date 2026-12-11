@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""Summarises run_linux.py output (DIR/runs/*.json) into DIR/summary.json and DIR/summary.md.
+
+Definitions (SPEC.md):
+  startup_ms       spawn -> first present seen by the hook (first frame handed to the display server); Linux only
+  marker_ms        spawn -> the app's own CMP_FIRST_FRAME marker (cross-check of the in-app signal used on Windows and macOS)
+  first_frame_ms   startup_ms where the hook ran, marker_ms elsewhere
+  frame intervals  gaps between consecutive presents inside [CMP_WORKLOAD_START, CMP_DONE]
+  over_budget      intervals longer than 1.5 refreshes (at least one refresh missed)
+  missed           sum over intervals of round(interval / refresh) - 1: refreshes that showed no new frame
+  rss_mb           VmRSS (external /proc sample) at the end of the workload
+  cpu_pct          process CPU time / wall time over the workload, from /proc (utime+stime), 100 = one core
+Each table cell is the median over repetitions with [min-max] and the repetition count.
+"""
+import glob, json, os, statistics, sys
+
+REFRESH_MS = 1000 / 60
+
+
+def pct(sorted_vals, p):
+    if not sorted_vals: return None
+    k = (len(sorted_vals) - 1) * p
+    lo = int(k)
+    hi = min(lo + 1, len(sorted_vals) - 1)
+    return sorted_vals[lo] + (sorted_vals[hi] - sorted_vals[lo]) * (k - lo)
+
+
+def window(rec):
+    m = rec["markers"]
+    start = m.get("CMP_WORKLOAD_START", [{}])[0].get("t_ns")
+    done = m.get("CMP_DONE", [{}])[-1].get("t_ns")
+    return start, done
+
+
+def metrics(rec):
+    out = dict(app=rec["app"], kind=rec["kind"], idx=rec["idx"], rc=rec["rc"])
+    pres = [p[0] for p in rec["presents"]]
+    if rec["kind"].startswith("startup"):
+        hooked = rec.get("present_source", "hook" if pres else "in-app") == "hook"
+        out["startup_ms"] = (pres[0] - rec["spawn_ns"]) / 1e6 if pres and hooked else None
+        ff = rec["markers"].get("CMP_FIRST_FRAME", [{}])[0]
+        out["marker_ms"] = (ff["t_ns"] - rec["spawn_ns"]) / 1e6 if "t_ns" in ff else None
+        out["first_frame_ms"] = out["startup_ms"] if hooked else out["marker_ms"]
+        rss = [s[1] for s in rec["proc"] if s[1] is not None]
+        out["rss_mb"] = rss[-1] / 2**20 if rss else None
+        return out
+    start, done = window(rec)
+    if start is None or done is None:
+        out["error"] = "no workload window"
+        return out
+    inside = [t for t in pres if start <= t <= done]
+    iv = sorted((b - a) / 1e6 for a, b in zip(inside, inside[1:]))
+    elapsed = (done - start) / 1e9
+    out["presents"] = len(inside)
+    out["fps"] = (len(inside) - 1) / ((inside[-1] - inside[0]) / 1e9) if len(inside) > 2 else 0
+    if iv:
+        out.update(p50=pct(iv, .5), p95=pct(iv, .95), p99=pct(iv, .99), max=iv[-1],
+                   over_budget=sum(1 for x in iv if x > 1.5 * REFRESH_MS),
+                   missed=sum(max(0, round(x / REFRESH_MS) - 1) for x in iv))
+    procs = [s for s in rec["proc"] if s[1] is not None]
+    a = next((s for s in procs if s[0] >= start), None)
+    b = next((s for s in reversed(procs) if s[0] <= done), None)
+    if a and b and b[0] > a[0]:
+        out["cpu_pct"] = 100 * (b[2] - a[2]) / ((b[0] - a[0]) / 1e9)
+        out["rss_mb"] = b[1] / 2**20
+    d = rec["markers"].get("CMP_DONE", [{}])[-1]
+    out["cpu_pct_inapp"] = d.get("cpu_pct")
+    out["alloc_mb"] = d.get("allocated", 0) / 2**20
+    out["gc0"], out["gc2"] = d.get("gc0"), d.get("gc2")
+    out["first_visible_row"], out["rows"] = d.get("first_visible_row"), d.get("rows")
+    freq = [f[1] for f in rec["freq"] if start <= f[0] <= done]
+    out["cpu_mhz"] = statistics.median(freq) if freq else None
+    gpu = [f[2] for f in rec["freq"] if start <= f[0] <= done and f[2]]
+    out["gpu_mhz"] = statistics.median(gpu) if gpu else None
+    drm = [x[1] for x in rec["drm"] if x[0] <= done]
+    out["gpu_mem_mb"] = drm[-1] / 1024 if drm else None
+    return out
+
+
+def agg(values):
+    v = [x for x in values if x is not None]
+    if not v: return None
+    return dict(median=statistics.median(v), min=min(v), max=max(v), n=len(v))
+
+
+def fmt(a, digits=1):
+    if a is None: return "-"
+    return f"{a['median']:.{digits}f} [{a['min']:.{digits}f}-{a['max']:.{digits}f}] n={a['n']}"
+
+
+def main(d):
+    runs = [metrics(json.load(open(f))) for f in sorted(glob.glob(os.path.join(d, "runs", "*.json")))]
+    groups = {}
+    for r in runs:
+        groups.setdefault((r["kind"], r["app"]), []).append(r)
+    summary = {}
+    for (kind, app), rs in sorted(groups.items()):
+        keys = sorted({k for r in rs for k, v in r.items() if isinstance(v, (int, float)) and k not in ("idx",)})
+        summary.setdefault(kind, {})[app] = {k: agg([r.get(k) for r in rs]) for k in keys}
+        summary[kind][app]["failed_runs"] = [r["idx"] for r in rs if r["rc"] != 0 or r.get("error")]
+    json.dump(dict(runs=runs, summary=summary), open(os.path.join(d, "summary.json"), "w"), indent=1)
+    lines = [f"# Summary of {os.path.basename(os.path.abspath(d))}", "", "Median [min-max] n=repetitions. Definitions: bench/compare/tools/analyze.py.", ""]
+    cols = {
+        "startup": ["first_frame_ms", "startup_ms", "marker_ms", "rss_mb"],
+        "idle": ["cpu_pct", "rss_mb", "presents", "cpu_mhz"],
+        "frames": ["fps", "p50", "p95", "p99", "max", "over_budget", "missed", "cpu_pct", "rss_mb", "alloc_mb", "gc0", "cpu_mhz", "first_visible_row"],
+    }
+    for kind in sorted(summary):
+        c = cols["startup"] if kind.startswith("startup") else cols["idle"] if kind.startswith("idle") else cols["frames"]
+        lines += [f"## {kind}", "", "| app | " + " | ".join(c) + " | failed |", "|---|" + "---|" * (len(c) + 1)]
+        for app, s in sorted(summary[kind].items()):
+            lines.append(f"| {app} | " + " | ".join(fmt(s.get(k), 0 if k in ("presents", "over_budget", "missed", "gc0", "first_visible_row", "cpu_mhz") else 1) for k in c)
+                         + f" | {s['failed_runs'] or '-'} |")
+        lines.append("")
+    open(os.path.join(d, "summary.md"), "w").write("\n".join(lines))
+    print("\n".join(lines))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])
