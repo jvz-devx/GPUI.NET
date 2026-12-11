@@ -27,7 +27,14 @@ static class TimingTests
         Assert.True(r.WaitForFrameTimings(TimeSpan.FromSeconds(5)), "earlier timings resolved");
         r.DrainFrameTimings(sink);
         sink.Clear();
-        for (int i = 0; i < n; i++) r.Draw(s);
+        // Paced: a GPU-bound scene must not run more frames ahead than the renderer has timing slots (8), or BeginTiming gives up
+        // after 100 ms and the frame has no gpu_ms by design ("all timing slots busy"). On the R14 VM's Intel GPU under Vulkan the
+        // 1,500-shadow frames hit that in about one run in three.
+        for (int i = 0; i < n; i++)
+        {
+            if (r.PendingFrameTimings >= 4) Assert.True(r.WaitForFrameTimings(TimeSpan.FromSeconds(10)), $"timings resolved ({r.PendingFrameTimings} pending)");
+            r.Draw(s);
+        }
         Assert.True(r.WaitForFrameTimings(TimeSpan.FromSeconds(10)), $"timings resolved ({r.PendingFrameTimings} pending)");
         r.DrainFrameTimings(sink);
         return sink;
