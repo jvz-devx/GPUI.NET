@@ -69,6 +69,10 @@ public interface IEntityInputHandler<TSelf> where TSelf : class
 
 /// <summary>Adapts a view implementing <see cref="IEntityInputHandler{TSelf}"/> to <see cref="IElementInputHandler"/>
 /// (GPUI: ElementInputHandler). Each call runs inside <c>view.Update</c>.</summary>
+/// <typeparam name="V">The view's state type.</typeparam>
+/// <param name="view">The view that receives the input calls.</param>
+/// <param name="elementBounds">The input element's bounds in window coordinates (logical px), passed to
+/// <see cref="IEntityInputHandler{TSelf}.BoundsForRange"/>.</param>
 public sealed class ElementInputHandler<V>(Entity<V> view, Bounds elementBounds) : IElementInputHandler
     where V : class, IEntityInputHandler<V>
 {

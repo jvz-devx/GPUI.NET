@@ -95,6 +95,8 @@ public static class Renderers
 {
     static readonly List<IRendererFactory> s_factories = [];
     /// <summary>Registers a factory, replacing any factory with the same case-insensitive name.</summary>
+    /// <param name="factory">The factory; its name is compared case-insensitively.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="factory"/> is null.</exception>
     /// <exception cref="ArgumentException">The factory does not come from a Gpx renderer package.</exception>
     public static void Register(IRendererFactory factory)
     {
