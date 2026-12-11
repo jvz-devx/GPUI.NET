@@ -84,8 +84,11 @@ target: the offscreen texture, or for a window a texture of the swapchain's view
 swapchain image (swapchains need not allow COPY_DST, and wgpu-native has no damage-region present). When the retained target holds
 the previous frame and the damage covers at most 60% of the target, the pass loads it, scissors to the damage, clears the damage with
 an unblended quad and draws every batch again inside it. Full redraws: first frame, size, format or clear-color change, paths or
-surfaces in this or the previous frame, a length change in any list, a frame not drawn into the retained target. Two full frames in
-a row (scrolling) skip the retained target and its blit. Pixels equal a full redraw: `partial redraw/differential` (Gpx.Wgpu.Tests,
+surfaces in this or the previous frame, a frame not drawn into the retained target. A primitive that appears or disappears moves
+the Order of everything painted after it: a list is compared as a prefix equal to the previous frame's, a suffix equal but for an
+Order moved by one delta, and the middle, whose old and new instances are damage. The frame is drawn in full only when lists move by
+different deltas, or by more than one while a kept instance is painted after a moved one (their order could change). Two full
+frames in a row (scrolling) skip the retained target and its blit. Pixels equal a full redraw: `partial redraw/differential` (Gpx.Wgpu.Tests,
 offscreen) and `wgpu/X11 differential` (Gpx.Linux.Tests, through a swapchain).
 
 **Where the work happens:** CPU: scene build, a memcpy of the primitive lists, batch iteration and encoding (~0.5 ms for 10k quads).

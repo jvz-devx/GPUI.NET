@@ -684,6 +684,7 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
             }
             UploadKind(PrimitiveKind.Surface, _surfaceScratch.AsSpan(0, sf.Length));
         }
+        FinishDamage();
     }
 
     void UploadKind<T>(PrimitiveKind kind, Span<T> items) where T : unmanaged

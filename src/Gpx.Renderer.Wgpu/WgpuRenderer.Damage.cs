@@ -15,8 +15,11 @@ namespace Gpx.Renderer.Wgpu;
 // its vertex rectangle (DamageRect mirrors the vertex shaders), so a pixel outside the damage is covered by the same unchanged
 // instances, with the same data and draw order (Order is part of the compared bytes), in both frames. A sprite names its atlas
 // tile by a tile id that is never reused, and a live tile's texels never change, so equal sprite bytes sample equal texels.
+// A primitive that appears or disappears moves the Order of everything painted after it, in every list; those instances are
+// equal but for Order and keep their paint order, so they are not damage (UploadKindDiff, FinishDamage).
 // Anything else that changes pixels forces a full redraw: target size, format or clear color, paths and surfaces (drawn from
-// state the instance bytes do not cover), a count change in any list, and any frame that did not draw into the retained target.
+// state the instance bytes do not cover), Order moves that could change the paint order of kept instances, and any frame that
+// did not draw into the retained target.
 // Wayland, X11 and DXGI partial presents are not reachable through wgpu-native, so the whole retained image is presented; the
 // blit costs one full-target pass per frame instead of redrawing every primitive.
 internal sealed unsafe partial class WgpuRenderer
@@ -63,43 +66,124 @@ internal sealed unsafe partial class WgpuRenderer
         _diffSpecial = special;
         _damageLeft = _damageTop = float.MaxValue;
         _damageRight = _damageBottom = float.MinValue;
+        _moveDelta = 0;
+        _moveMixed = _anyKept = false;
+        _maxKept = 0;
+        _minMoved = uint.MaxValue;
     }
 
-    /// <summary>Uploads a kind list, writing only the instances that differ from the previous frame's, and adds their old and
-    /// new rectangles to the damage.</summary>
+    /// <summary>Uploads a kind list, writing only what differs from the previous frame's, and adds the old and new rectangles of
+    /// the instances that changed to the damage. The list is split into a prefix equal to the previous frame's, a suffix equal
+    /// to it except for an Order moved by the same amount (everything painted after a primitive that appeared or disappeared),
+    /// and the middle between them. With equal lengths, a middle instance equal to its old one is kept; with different lengths
+    /// every middle instance, old and new, is damage. <see cref="FinishDamage"/> then checks that the moved Orders keep the
+    /// paint order of every kept instance.</summary>
     void UploadKindDiff<T>(PrimitiveKind kind, Span<T> items, bool rewrite) where T : unmanaged
     {
         int k = (int)kind;
         var bytes = MemoryMarshal.AsBytes(items);
         ref var previous = ref _previous[k];
         int previousBytes = _previousBytes[k];
-        if (bytes.Length != previousBytes || rewrite)
+        if (previousBytes < 0)
         {
-            if (bytes.Length != previousBytes) _damageFull = true;
+            _damageFull = true;
             if (items.Length > 0) WriteInstances(k, bytes, 0, bytes.Length);
             Keep(ref previous, bytes);
             _previousBytes[k] = bytes.Length;
             return;
         }
-        if (bytes.Length == 0 || bytes.SequenceEqual(previous.AsSpan(0, bytes.Length))) return;
         int size = sizeof(T);
-        var old = MemoryMarshal.Cast<byte, T>(previous.AsSpan(0, bytes.Length));
-        int runStart = -1, runEnd = -1;
-        for (int i = 0; i < items.Length; i++)
+        var prev = previous.AsSpan(0, previousBytes);
+        if (bytes.Length == previousBytes && !rewrite && bytes.SequenceEqual(prev))
         {
-            if (bytes.Slice(i * size, size).SequenceEqual(previous.AsSpan(i * size, size))) continue;
-            if (!_damageFull)
-            {
-                AddDamage(DamageRect(in old[i]));
-                AddDamage(DamageRect(in items[i]));
-            }
-            // Coalesce writes of changes up to 8 instances apart.
-            if (runStart >= 0 && i - runEnd <= 8) { runEnd = i + 1; continue; }
-            if (runStart >= 0) WriteInstances(k, bytes, runStart * size, (runEnd - runStart) * size);
-            runStart = i; runEnd = i + 1;
+            if (items.Length > 0) NoteKept(OrderAt(bytes, items.Length - 1, size));
+            return;
         }
-        if (runStart >= 0) WriteInstances(k, bytes, runStart * size, (runEnd - runStart) * size);
-        bytes.CopyTo(previous);
+        int oldCount = previousBytes / size, count = items.Length, common = Math.Min(oldCount, count);
+        int prefix = Math.Min(bytes.CommonPrefixLength(prev) / size, common);
+        // The suffix: equal but for Order, all moved by the delta of the last instance.
+        int suffix = 0;
+        long delta = 0;
+        if (prefix < common)
+        {
+            delta = (long)OrderAt(bytes, count - 1, size) - OrderAt(prev, oldCount - 1, size);
+            while (suffix < common - prefix && EqualButOrder(bytes, count - 1 - suffix, prev, oldCount - 1 - suffix, size)
+                   && (long)OrderAt(bytes, count - 1 - suffix, size) - OrderAt(prev, oldCount - 1 - suffix, size) == delta)
+                suffix++;
+        }
+        if (suffix == 0) delta = 0;
+        int oldEnd = oldCount - suffix, end = count - suffix;   // the middle: old [prefix, oldEnd), new [prefix, end)
+        var old = MemoryMarshal.Cast<byte, T>(prev);
+        int runStart = -1, runEnd = -1;
+        if (count == oldCount)
+        {
+            for (int i = prefix; i < end; i++)
+            {
+                if (bytes.Slice(i * size, size).SequenceEqual(prev.Slice(i * size, size))) { NoteKept(OrderAt(bytes, i, size)); continue; }
+                if (!_damageFull)
+                {
+                    AddDamage(DamageRect(in old[i]));
+                    AddDamage(DamageRect(in items[i]));
+                }
+                // Coalesce writes of changes up to 8 instances apart.
+                if (runStart >= 0 && i - runEnd <= 8) { runEnd = i + 1; continue; }
+                if (runStart >= 0) WriteInstances(k, bytes, runStart * size, (runEnd - runStart) * size);
+                runStart = i; runEnd = i + 1;
+            }
+        }
+        else if (!_damageFull)
+        {
+            for (int i = prefix; i < oldEnd; i++) AddDamage(DamageRect(in old[i]));
+            for (int i = prefix; i < end; i++) AddDamage(DamageRect(in items[i]));
+        }
+        if (prefix > 0) NoteKept(OrderAt(bytes, prefix - 1, size));
+        if (suffix > 0)
+        {
+            if (delta == 0) NoteKept(OrderAt(bytes, count - 1, size));
+            else NoteMoved(delta, Math.Min(OrderAt(bytes, end, size), OrderAt(prev, oldEnd, size)));
+        }
+        // The suffix moved in the buffer (another length) or changed its Order bytes: write from the end of the prefix on.
+        if (rewrite) WriteInstances(k, bytes, 0, bytes.Length);
+        else if (count != oldCount || delta != 0) { if (count > prefix) WriteInstances(k, bytes, prefix * size, (count - prefix) * size); }
+        else if (runStart >= 0) WriteInstances(k, bytes, runStart * size, (runEnd - runStart) * size);
+        Keep(ref previous, bytes);
+        _previousBytes[k] = bytes.Length;
+    }
+
+    // Every instance kind starts with its uint Order (Primitives.cs, AtlasFrame.cs).
+    static uint OrderAt(ReadOnlySpan<byte> bytes, int index, int size) => MemoryMarshal.Read<uint>(bytes.Slice(index * size, 4));
+
+    static bool EqualButOrder(ReadOnlySpan<byte> a, int i, ReadOnlySpan<byte> b, int j, int size) =>
+        a.Slice(i * size + 4, size - 4).SequenceEqual(b.Slice(j * size + 4, size - 4));
+
+    // The frame's Order moves, checked by FinishDamage. Kept: the highest Order of an instance kept with the same Order. Moved:
+    // the common delta of the moved suffixes, and their lowest Order in either frame (each list is sorted by Order).
+    long _moveDelta;
+    bool _moveMixed, _anyKept;
+    uint _maxKept, _minMoved;
+
+    void NoteKept(uint order)
+    {
+        _anyKept = true;
+        if (order > _maxKept) _maxKept = order;
+    }
+
+    void NoteMoved(long delta, uint minOrder)
+    {
+        if (_moveDelta != 0 && _moveDelta != delta) _moveMixed = true;
+        _moveDelta = delta;
+        if (minOrder < _minMoved) _minMoved = minOrder;
+    }
+
+    /// <summary>Ends the diff of an upload. A pixel outside the damage is painted by kept and moved instances only, with the same
+    /// data in both frames; it is the same pixel if their paint order is the same. Moved instances keep their order among
+    /// themselves (one delta). A kept instance keeps its order against a moved one unless its Order lies strictly between the
+    /// moved one's old and new Order: impossible for a delta of one, as Orders are distinct whole numbers; for a larger delta,
+    /// every kept Order must be below every moved one. Otherwise the frame is drawn in full.</summary>
+    void FinishDamage()
+    {
+        if (_moveDelta == 0) return;
+        if (_moveMixed || (Math.Abs(_moveDelta) > 1 && _anyKept && _maxKept >= _minMoved)) _damageFull = true;
     }
 
     /// <summary>Records how the uploaded frame was drawn: partially (scissor), in full into the retained target, or straight to the

@@ -24,6 +24,78 @@ static class DamageTests
             Differential(partial, full, new IntSize(Width, Height), s => partial.Render(s), cases: 60);
         });
 
+        t.Test("differential: partial redraws across primitives that appear and disappear equal full redraws pixel for pixel", () =>
+        {
+            using var partial = WgpuRenderer.CreateOffscreen(new IntSize(Width, Height), 1);
+            using var full = WgpuRenderer.CreateOffscreen(new IntSize(Width, Height), 1);
+            Differential(partial, full, new IntSize(Width, Height), s => partial.Render(s), cases: 60, appearDisappear: true);
+        });
+
+        t.Test("a primitive that disappears or appears mid-scene redraws only its rectangle, though later Orders move", () =>
+        {
+            using var r = WgpuRenderer.CreateOffscreen(new IntSize(Width, Height), 1);
+            using var full = WgpuRenderer.CreateOffscreen(new IntSize(Width, Height), 1);
+            r.PartialRedraw = true;
+            full.PartialRedraw = false;
+            Scene Frame(bool bar, IPlatformAtlas atlas)
+            {
+                var s = NewScene(Width, Height, Rgba.White);
+                s.Insert(Quad(new Bounds(0, 0, Width, Height), new Rgba(0.9f, 0.9f, 0.9f, 1)));
+                s.Insert(Quad(new Bounds(4, 4, 8, 8), new Rgba(1, 0, 0, 1)));
+                if (bar) s.Insert(Quad(new Bounds(20, 10, 8, 4), new Rgba(0, 0, 1, 1)));   // like a progress bar clipped out of view
+                s.Insert(Quad(new Bounds(40, 30, 8, 8), new Rgba(0, 1, 0, 1)));
+                s.Insert(new MonochromeSprite { Bounds = new Bounds(50, 4, 8, 8), ContentMask = Everything, Color = new Rgba(0, 0, 0, 1), Tile = Tile(atlas, false, 1)!.Value });
+                return s;
+            }
+            r.Render(Frame(true, r.Atlas));
+            foreach (bool bar in new[] { false, true, false })
+            {
+                var img = r.Render(Frame(bar, r.Atlas));
+                Assert.Equal(new IntBounds(19, 9, 10, 6), r.LastDamage, bar ? "the bar appears" : "the bar disappears");
+                if (FirstDifference(full.Render(Frame(bar, full.Atlas)), img) is { } at) Assert.Fail($"pixel ({at.X},{at.Y}) differs from a full redraw");
+            }
+            Assert.Equal(3L, r.PartialFrames);
+        });
+
+        t.Test("Order moves that change the paint order of kept primitives redraw in full", () =>
+        {
+            using var r = WgpuRenderer.CreateOffscreen(new IntSize(Width, Height), 1);
+            using var full = WgpuRenderer.CreateOffscreen(new IntSize(Width, Height), 1);
+            r.PartialRedraw = true;
+            full.PartialRedraw = false;
+            // Frame 1 paints two small quads, a red quad, then a glyph over it. Frame 2 paints one small quad elsewhere, the glyph,
+            // then the red quad over it: the red quad keeps its Order and bytes, the glyph's Order moves by -2 past it, and the
+            // small quads' rectangles are the only damage. The overlap must still change.
+            var atlasTile = Tile(r.Atlas, false, 1)!.Value;
+            var fullTile = Tile(full.Atlas, false, 1)!.Value;
+            Scene Frame(bool second, AtlasTile tile)
+            {
+                var s = NewScene(Width, Height, Rgba.White);
+                var red = Quad(new Bounds(20, 20, 12, 12), new Rgba(1, 0, 0, 1));
+                var glyph = new MonochromeSprite { Bounds = new Bounds(22, 22, 8, 8), ContentMask = Everything, Color = new Rgba(0, 0, 0, 1), Tile = tile };
+                if (!second)
+                {
+                    s.Insert(Quad(new Bounds(2, 2, 4, 4), new Rgba(0, 0, 1, 1)));
+                    s.Insert(Quad(new Bounds(8, 2, 4, 4), new Rgba(0, 0, 1, 1)));
+                    s.Insert(red);
+                    s.Insert(glyph);
+                }
+                else
+                {
+                    s.Insert(Quad(new Bounds(2, 40, 4, 4), new Rgba(0, 1, 0, 1)));
+                    s.Insert(glyph);
+                    s.Insert(red);
+                }
+                return s;
+            }
+            r.Render(Frame(false, atlasTile));
+            full.Render(Frame(false, fullTile));
+            var img = r.Render(Frame(true, atlasTile));
+            if (FirstDifference(full.Render(Frame(true, fullTile)), img) is { } at)
+                Assert.Fail($"pixel ({at.X},{at.Y}) differs from a full redraw (damage {r.LastDamage?.ToString() ?? "full"})");
+            Assert.True(r.LastDamage is null, $"drawn in full, not with damage {r.LastDamage}");
+        });
+
         t.Test("a moved quad redraws only its old and new rectangle; an unchanged frame draws nothing", () =>
         {
             using var r = WgpuRenderer.CreateOffscreen(new IntSize(Width, Height), 1);
@@ -49,7 +121,8 @@ static class DamageTests
     /// <summary>Draws random scenes, each edited over 2 to 7 frames, with partial redraw on <paramref name="partial"/> (through
     /// <paramref name="draw"/>, which returns the frame it drew) and off on <paramref name="full"/> (offscreen). Requires the same
     /// pixels every frame, and partial redraws in more than a quarter of the frames.</summary>
-    internal static void Differential(WgpuRenderer partial, WgpuRenderer full, IntSize size, Func<Scene, RgbaImage> draw, int cases)
+    internal static void Differential(WgpuRenderer partial, WgpuRenderer full, IntSize size, Func<Scene, RgbaImage> draw, int cases,
+        bool appearDisappear = false)
     {
         partial.PartialRedraw = true;
         full.PartialRedraw = false;
@@ -63,7 +136,7 @@ static class DamageTests
             var clear = PickClear(rng);
             for (int frame = 0; frame < c.Frames; frame++)
             {
-                if (frame > 0) Edit(rng, items, size, ref clear);
+                if (frame > 0) Edit(rng, items, size, ref clear, appearDisappear);
                 var expected = full.Render(Build(items, clear, size, full.Atlas));
                 var actual = draw(Build(items, clear, size, partial.Atlas));
                 frames++;
@@ -110,14 +183,22 @@ static class DamageTests
         _ => new Rgba(1, 0, 0, 0.5f),
     };
 
-    // One frame's edits: mostly changes that keep every list's length (partial redraws), sometimes ones that do not.
-    static void Edit(Random rng, List<Item> items, IntSize size, ref Rgba clear)
+    // One frame's edits: mostly changes that keep every list's length, sometimes ones that do not. With appearDisappear, most
+    // edits insert or remove primitives (one or a few), which moves the Order of everything painted after them.
+    static void Edit(Random rng, List<Item> items, IntSize size, ref Rgba clear, bool appearDisappear = false)
     {
         int edits = rng.Next(0, 3);
         for (int e = 0; e < edits && items.Count > 0; e++)
         {
             int i = rng.Next(items.Count);
             var item = items[i];
+            if (appearDisappear && rng.Next(3) > 0)
+            {
+                for (int n = rng.Next(1, 4); n > 0; n--)
+                    if (rng.Next(2) == 0) items.Insert(Math.Min(i, items.Count), NewItem(rng, size));
+                    else if (items.Count > 1) items.RemoveAt(Math.Min(i, items.Count - 1));
+                continue;
+            }
             switch (rng.Next(9))
             {
                 case 0: case 1:
