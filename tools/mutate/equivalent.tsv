@@ -160,34 +160,8 @@ src/Gpx/Layout/LayoutEngine.Grid.cs|LayoutEngine.Mark|relational|g.Occ.Length < 
 src/Gpx/Layout/LayoutEngine.Grid.cs|LayoutEngine.Mark|constant|2|1|1	Capacity only: Math.Max(need, ...) holds at least need cells either way and only the first OccRows * cols are read.
 src/Gpx/Layout/LayoutEngine.Grid.cs|LayoutEngine.Mark|constant|2|3|1	Capacity only: Math.Max(need, ...) holds at least need cells either way and only the first OccRows * cols are read.
 src/Gpx/Layout/LayoutEngine.Grid.cs|LayoutEngine.Mark|arithmetic|g.Occ.Length * 2|g.Occ.Length / 2|1	Capacity only: Math.Max(need, ...) holds at least need cells either way and only the first OccRows * cols are read.
-src/Gpx/Layout/LayoutEngine.Grid.cs|LayoutEngine.StretchAutoTracks|constant|0|1|4	Explicit tracks come first, so a single flexible track is track 0; SizeFlexTracks already gave it what the others leave, so free <= 0 (up to float rounding far below half a pixel) and nothing stretches.
-src/Gpx/Layout/LayoutEngine.Grid.cs|LayoutEngine.StretchAutoTracks|constant|0|(-1)|5	nauto is 0 only when every track is flexible, and the loop above has returned then.
-src/Gpx/Layout/LayoutEngine.Grid.cs|LayoutEngine.StretchAutoTracks|relational|free <= 0|free < 0|1	With free = 0 each auto track grows by 0.
 src/Gpx/Layout/LayoutEngine.Grid.cs|LayoutEngine.Offset|relational|i < tracks.Length|i <= tracks.Length|1	start is a track inside the grid, so i < start stops the loop before tracks.Length.
 src/Gpx/Layout/LayoutEngine.Grid.cs|LayoutEngine.Span|constant|0|(-1)|2	start is inside the grid and span >= 1, so end - start - 1 >= 0.
-src/Gpx/Layout/LayoutEngine.Grid.cs|LayoutEngine.SizeFlexTracks|constant|0|1|1	Without flexible tracks both branches change nothing (fr stays unused; the definite loop breaks at count == 0).
-src/Gpx/Layout/LayoutEngine.Grid.cs|LayoutEngine.SizeFlexTracks|constant|0|(-1)|3	Without flexible tracks both branches change nothing (fr stays unused; the definite loop breaks at count == 0).
-src/Gpx/Layout/LayoutEngine.Grid.cs|LayoutEngine.SizeFlexTracks|constant|0|(-1)|4	fr is the maximum over at least one flexible track of non-negative sizes, so it ends at 0 or more either way.
-src/Gpx/Layout/LayoutEngine.Grid.cs|LayoutEngine.SizeFlexTracks|constant|0|1|8	Explicit (flexible) tracks come first, so track 0 is flexible whenever any track is, and fixedSum never includes it.
-src/Gpx/Layout/LayoutEngine.Grid.cs|LayoutEngine.SizeFlexTracks|constant|0|(-1)|11	With no open track nothing freezes or takes the share, so the pass breaks having changed nothing.
-src/Gpx/Layout/LayoutEngine.Grid.cs|LayoutEngine.SizeFlexTracks|constant|0|(-1)|12	A negative share freezes every open track (its base is at least 0), so no track ever takes it.
-src/Gpx/Layout/LayoutEngine.Grid.cs|LayoutEngine.SizeFlexTracks|relational|size[i] > share|size[i] >= share|1	A track whose base equals the share keeps that size frozen, and the others share the same amount next pass.
-src/Gpx/Layout/LayoutEngine.Grid.cs|LayoutEngine.Grid|constant|0|(-1)|3	Without a template, -1 and 0 explicit tracks resolve every line alike (negative lines clamp to 0) and make no track flexible.
-src/Gpx/Layout/LayoutEngine.Grid.cs|LayoutEngine.Grid|constant|0|(-1)|4	Without a template, -1 and 0 explicit tracks resolve every line alike (negative lines clamp to 0) and make no track flexible.
-src/Gpx/Layout/LayoutEngine.Grid.cs|LayoutEngine.Grid|constant|1|0|1	Every visible item spans at least one column, so cols reaches 1; with none, an empty column adds no width and has no item.
-src/Gpx/Layout/LayoutEngine.Grid.cs|LayoutEngine.Grid|constant|0|1|5	lockedRows only sizes the row cursor buffer; a longer one is never read past the rows in use.
-src/Gpx/Layout/LayoutEngine.Grid.cs|LayoutEngine.Grid|logical|it.ColAuto && !it.RowAuto|it.ColAuto || !it.RowAuto|1	lockedRows only sizes the row cursor buffer; a longer one is never read past the rows in use.
-src/Gpx/Layout/LayoutEngine.Grid.cs|LayoutEngine.Grid|constant|1|2|2	lockedRows only sizes the row cursor buffer; a longer one is never read past the rows in use.
-src/Gpx/Layout/LayoutEngine.Grid.cs|LayoutEngine.Grid|relational|c + it.ColSpan > cols|c + it.ColSpan >= cols|1	Widening to the current column count lays the occupancy out unchanged.
-src/Gpx/Layout/LayoutEngine.Grid.cs|LayoutEngine.Grid|relational|++c + it.ColSpan > cols|++c + it.ColSpan >= cols|1	Widening to the current column count lays the occupancy out unchanged.
-src/Gpx/Layout/LayoutEngine.Grid.cs|LayoutEngine.Grid|arithmetic|c + it.ColSpan|c - it.ColSpan|5	Free rejects every start past the last column, so wrapping later only adds failed probes before the same next row.
-src/Gpx/Layout/LayoutEngine.Grid.cs|LayoutEngine.Grid|logical|flex && (colMinKind == GridTemplateMinSize.MaxContent || innerW is null)|flex || (colMinKind == GridTemplateMinSize.MaxContent || innerW is null)|1	The extra max-content measurement only fills FlexContent, which SizeFlexTracks reads only in indefinite space, where needMax is already true.
-src/Gpx/Layout/LayoutEngine.Grid.cs|LayoutEngine.Grid|constant|0|(-1)|23	Compute floors a known width at the item's padding and border (0 or more), so -1 and 0 lay out alike.
-src/Gpx/Layout/LayoutEngine.Grid.cs|LayoutEngine.Grid|logical|rowFlex[r] && innerH is null|rowFlex[r] || innerH is null|1	RowContent is read only for flexible rows in indefinite space, where the original also fills it.
-src/Gpx/Layout/LayoutEngine.Grid.cs|LayoutEngine.Grid|constant|0|(-1)|24	With no rows there is no track to size, so the space passed is unused.
-src/Gpx/Layout/LayoutEngine.Grid.cs|LayoutEngine.Grid|constant|0|(-1)|25	With no rows there is no track to stretch, so the space passed is unused.
-src/Gpx/Layout/LayoutEngine.Grid.cs|LayoutEngine.Grid|constant|0|(-1)|26	cols is at least 1, so cols - 1 >= 0.
-src/Gpx/Layout/LayoutEngine.Grid.cs|LayoutEngine.Grid|constant|0|(-1)|32	Compute floors a known height at the item's padding and border (0 or more), so -1 and 0 lay out alike.
 src/Gpx/Layout/LayoutEngine.cs|LayoutEngine.ResolveFlexible|constant|0|(-1)|2	Each pass freezes at least one item (a zero violation all, a positive one the items it raised, a negative one those it lowered), so n items need at most n passes; every bound here allows n or more.
 src/Gpx/Layout/LayoutEngine.cs|LayoutEngine.ResolveFlexible|constant|0|1|2	Each pass freezes at least one item (a zero violation all, a positive one the items it raised, a negative one those it lowered), so n items need at most n passes; every bound here allows n or more.
 src/Gpx/Layout/LayoutEngine.cs|LayoutEngine.ResolveFlexible|arithmetic|to - from|to + from|1	Each pass freezes at least one item (a zero violation all, a positive one the items it raised, a negative one those it lowered), so n items need at most n passes; every bound here allows n or more.
