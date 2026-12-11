@@ -854,3 +854,4 @@ regress/leak: OnReleaseIn on a long-lived entity drops its callback and the wind
 regress/action-registry: factories declared as IAction keep a name's first runtime type like concrete ones
 regress/action-registry: an IAction factory that needs arguments is checked on build, and may re-register
 regress/spawn: a task its body cancels reports the body's cancellation token
+regress/prompt focus: in and out listeners alternate and match the rendered focus path across a prompt's answer, release and cancel

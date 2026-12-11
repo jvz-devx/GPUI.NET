@@ -402,6 +402,101 @@ static class RegressPinPropertyTests
                     Assert.Equal(kept.Sum(k => 4L * x.Sides[k] * x.Sides[k]), cache.DecodedBytes, $"step {step}: decoded bytes");
                 }
             }, cases: 40));
+
+        // A prompt takes focus; its view is then answered, released (the next frame's prepaint cancels the prompt and may move
+        // focus back) or outlived by focus moves, blurs, draws and parks in any order, including a focus move in the update
+        // that releases the view. Focus in and out listeners on the element focused before, another element, the prompt and
+        // an element inside the prompt must each fire once per change: per handle the events alternate, starting with an in,
+        // after every draw or park the last one says whether the handle is on the rendered focus path, and an out names the
+        // leaf that lost focus. No fix: it guards the cancel path of "R12-RESOLVE3: Give focus back on a released-prompt cancel only
+        // while focus is still on the prompt" and the end-of-frame focus events it relies on.
+        tests.Test("regress/prompt focus: in and out listeners alternate and match the rendered focus path across a prompt's answer, release and cancel", () =>
+            Prop.ForAll(g => (HadFocus: g.Bool(), Steps: g.List(1, 8, h => h.Pick("release", "release+chosen", "answer", "before", "chosen", "prompt", "inner", "blur", "draw", "park"))), input =>
+            {
+                using var test = TestAppContext.New(new Size(200, 200));
+                var before = test.App.FocusHandle();
+                var chosen = test.App.FocusHandle();
+                var promptFocus = test.App.FocusHandle();
+                var inner = test.App.FocusHandle();
+                var window = test.OpenWindow(() => new FnView((_, _, _) =>
+                    Ui.Div().Size(100).Child(Ui.Div().Size(10).TrackFocus(before)).Child(Ui.Div().Size(10).TrackFocus(chosen)))).Window;
+                test.RunUntilParked();
+                FocusHandle[] handles = [before, chosen, promptFocus, inner];
+                string[] names = ["before", "chosen", "prompt", "inner"];
+                var events = handles.Select(_ => new List<string>()).ToArray();
+                var listeners = new List<IDisposable>();
+                for (int i = 0; i < handles.Length; i++)
+                {
+                    var log = events[i];
+                    var own = handles[i];
+                    bool isPrompt = i == 2;
+                    listeners.Add(window.OnFocusIn(handles[i], test.App, (Action<Window, App>)((_, _) => log.Add("in"))));
+                    // The blurred handle is the previous leaf: the handle itself, or inner under the prompt.
+                    listeners.Add(window.OnFocusOut(handles[i], test.App, (Action<FocusOutEvent, Window, App>)((e, _, _) =>
+                        log.Add(e.Blurred.Equals(own) || isPrompt && e.Blurred.Equals(inner) ? "out" : $"out of {e.Blurred.Id}"))));
+                }
+                Entity<FocusPromptView>? view = null;
+                test.App.SetPromptBuilder((_, _, _, _, handle, win, app) =>
+                {
+                    view = app.New(() => new FocusPromptView(promptFocus, inner));
+                    return handle.WithView(view, promptFocus, win, app);
+                });
+                test.Update(_ => { if (input.HadFocus) window.Focus(before); else window.Blur(); });
+                _ = window.Prompt(PromptLevel.Info, "Continue?", null, PromptButton.Ok("OK"));
+                test.RunUntilParked();
+
+                void Check(string after)
+                {
+                    var focused = window.FocusedHandle;
+                    for (int i = 0; i < handles.Length; i++)
+                    {
+                        var log = events[i];
+                        for (int e = 0; e < log.Count; e++)
+                            Assert.Equal(e % 2 == 0 ? "in" : "out", log[e], $"{after}: {names[i]} event {e + 1} of [{string.Join(" ", log)}]");
+                        bool onPath = focused is not null && focused.IsRendered(window) && handles[i].ContainsFocused(window);
+                        Assert.Equal(onPath, log.Count % 2 == 1, $"{after}: {names[i]} on the focus path (focused {focused?.Id}), events [{string.Join(" ", log)}]");
+                    }
+                }
+
+                Check("the prompt");
+                bool released = false, answered = false;
+                foreach (var step in input.Steps)
+                {
+                    switch (step)
+                    {
+                        case "release":
+                            if (!released) { released = true; test.Update(app => view!.Release(app)); }
+                            break;
+                        case "release+chosen":
+                            bool release = !released;
+                            released = true;
+                            test.Update(app => { if (release) view!.Release(app); window.Focus(chosen); });
+                            break;
+                        case "answer":
+                            if (!released && !answered) { answered = true; test.Update(app => view!.Update(app, (_, c) => c.Emit(new PromptResponse(0)))); }
+                            break;
+                        case "blur": test.Update(_ => window.Blur()); break;
+                        case "draw": test.Draw(window); Check("draw"); break;
+                        case "park": test.RunUntilParked(); Check("park"); break;
+                        default:
+                            var target = step switch { "before" => before, "chosen" => chosen, "prompt" => promptFocus, _ => inner };
+                            test.Update(_ => window.Focus(target));
+                            break;
+                    }
+                }
+                if (!released) test.Update(app => view!.Release(app));
+                test.RunUntilParked();
+                Check("the end");
+                test.Draw(window);
+                Check("a frame after the end");
+                foreach (var listener in listeners) listener.Dispose();
+            }, cases: 150));
+    }
+
+    sealed class FocusPromptView(FocusHandle focus, FocusHandle inner) : IRender<FocusPromptView>, IEventEmitter<PromptResponse>
+    {
+        public IIntoElement Render(Window window, Context<FocusPromptView> cx) =>
+            Ui.Div().Size(40).TrackFocus(focus).Child(Ui.Div().Size(10).TrackFocus(inner));
     }
 
     sealed record RetainCase(bool RetainAll, int[] Sides, List<(bool Drop, int Key)> Ops)
