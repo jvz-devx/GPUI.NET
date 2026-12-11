@@ -85,6 +85,7 @@ regress/renderer: CPU and Direct3D11 requests in any spelling start no GPU path;
 regress/dispatcher: DispatchAfter runs every action in deadline order, never before its deadline, whatever the alarm delivery
 regress/evidence: every string round-trips through the JSON writer
 regress/shutdown: any number of quits during dispatch or launch never reaches the next platform
+regress/shutdown: shutting platforms down in any order leaves the newest live one routing window messages
 regress/a11y: a node whose announced properties did not change raises no property change
 regress/dispatcher: a failed wake post never latches the queue and every item runs once
 fuzz/clipboard: DibToBmp takes any block and returns null or the block behind a file header with an unwrapped pixel offset

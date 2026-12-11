@@ -12,7 +12,39 @@ static class PlatformShutdownTests
         // 222babe: shutdown removed only one pending WM_QUIT, so a second quit posted during dispatch or launch shut down the next platform.
         suite.Test("regress/shutdown: any number of quits during dispatch or launch never reaches the next platform", () =>
             Prop.ForAll(g => (DuringDispatch: g.Bool(), ExtraQuits: g.Int(1, 6)), x => QuitsLeaveSuccessorAlive(x.DuringDispatch, x.ExtraQuits), cases: 50));
+        // R12-WINDESK: shutting down a later platform set the routing platform to null, so an earlier live platform's windows stopped
+        // getting WM_DESTROY (dialog owners stayed disabled, OnClose never ran) on the real desktop.
+        suite.Test("regress/shutdown: shutting platforms down in any order leaves the newest live one routing window messages", () =>
+            Prop.ForAll(g =>
+            {
+                var order = Enumerable.Range(0, ShutdownPlatforms).ToList();
+                for (int i = order.Count - 1; i > 0; i--) { int j = g.Int(0, i); (order[i], order[j]) = (order[j], order[i]); }
+                return order.Take(g.Int(1, order.Count)).ToList();
+            }, ShutdownKeepsNewestLiveCurrent, cases: 50));
         suite.Group("portable/platform/shutdown", Portable);
+    }
+
+    const int ShutdownPlatforms = 5;
+
+    // Opens five platforms on this thread, shuts down the given ones in that order and checks the routing platform after each.
+    static void ShutdownKeepsNewestLiveCurrent(List<int> shutdownOrder)
+    {
+        var prior = WindowsPlatform.Current;
+        var platforms = Enumerable.Range(0, ShutdownPlatforms).Select(_ => new WindowsPlatform(new FakeNative(0))).ToList();
+        var live = new List<WindowsPlatform>(platforms);
+        try
+        {
+            Assert.True(ReferenceEquals(platforms[^1], WindowsPlatform.Current), "the newest platform routes window messages");
+            foreach (int index in shutdownOrder)
+            {
+                platforms[index].Quit();
+                live.Remove(platforms[index]);
+                var expected = live.Count > 0 ? live[^1] : prior;
+                Assert.True(ReferenceEquals(expected, WindowsPlatform.Current), $"after shutting down platform {index}, the newest live one routes");
+            }
+        }
+        finally { foreach (var platform in live) platform.Quit(); }
+        Assert.True(ReferenceEquals(prior, WindowsPlatform.Current), "the platform that was current before is current again");
     }
 
     static void Portable(TestRegistry tests)
