@@ -11,6 +11,7 @@ public interface IIntoElement
     /// but its first layout pass throws <see cref="InvalidOperationException"/>. Pass the model entity to a view and use
     /// that view as the child element instead.
     /// </remarks>
+    /// <returns>The element. An <see cref="AnyElement"/> returns itself.</returns>
     AnyElement IntoElement();
 }
 
@@ -84,6 +85,12 @@ public sealed class AnyElement : IIntoElement
     public LayoutId LayoutId => _layoutId;
 
     /// <summary>Phase 1: request layout for this element and its children.</summary>
+    /// <param name="window">The window being drawn.</param>
+    /// <param name="cx">The app that owns <paramref name="window"/>.</param>
+    /// <returns>The layout node of this element, for <see cref="Window.LayoutBounds"/> or a parent's child list.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="cx"/> belongs to another application than
+    /// <paramref name="window"/>, or the element's own layout throws it (an interactive element with a stateful feature and no
+    /// id).</exception>
     public LayoutId RequestLayout(Window window, App cx)
     {
         window.CheckApp(cx);
@@ -100,6 +107,10 @@ public sealed class AnyElement : IIntoElement
     }
 
     /// <summary>Phase 2: bounds come from the computed layout plus the window's current element offset.</summary>
+    /// <param name="window">The window being drawn.</param>
+    /// <param name="cx">The app that owns <paramref name="window"/>.</param>
+    /// <exception cref="InvalidOperationException"><see cref="RequestLayout"/> was never called on this element, or
+    /// <paramref name="cx"/> belongs to another application than <paramref name="window"/>.</exception>
     public void Prepaint(Window window, App cx)
     {
         window.CheckApp(cx);
@@ -115,6 +126,10 @@ public sealed class AnyElement : IIntoElement
     }
 
     /// <summary>Phase 3: paint. Each element paint is wrapped in a dispatch node (input/focus tree).</summary>
+    /// <param name="window">The window being drawn.</param>
+    /// <param name="cx">The app that owns <paramref name="window"/>.</param>
+    /// <exception cref="InvalidOperationException">The element was not prepainted since its last layout request or paint, or
+    /// <paramref name="cx"/> belongs to another application than <paramref name="window"/>.</exception>
     public void Paint(Window window, App cx)
     {
         window.CheckApp(cx);
@@ -135,6 +150,12 @@ public sealed class AnyElement : IIntoElement
     }
 
     /// <summary>Requests layout and computes it as an independent root with the given available space; returns its size.</summary>
+    /// <param name="availableSpace">The space the root may fill, in logical px.</param>
+    /// <param name="window">The window being drawn.</param>
+    /// <param name="cx">The app that owns <paramref name="window"/>.</param>
+    /// <returns>The computed size in logical px.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or <paramref name="cx"/> belongs to another
+    /// application than <paramref name="window"/>.</exception>
     public Size LayoutAsRoot(AvailableSize availableSpace, Window window, App cx)
     {
         RequestLayout(window, cx);

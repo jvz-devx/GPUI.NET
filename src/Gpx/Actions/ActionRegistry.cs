@@ -61,6 +61,8 @@ public sealed class ActionRegistry
 
     /// <summary>Registers a parameterless action instance under its <see cref="IAction.Name"/> (action records are immutable,
     /// so the instance is reused for every keymap entry).</summary>
+    /// <param name="action">The instance every build of this name returns.</param>
+    /// <exception cref="ArgumentException">The name is already registered for a different action type.</exception>
     public void Register(IAction action) => Add(action.Name, action.GetType(), _ => action);
 
     void Add(string name, Type? type, Func<JsonElement?, IAction> build)
@@ -81,6 +83,9 @@ public sealed class ActionRegistry
     static string Describe(Type? type) => type?.FullName ?? "a factory whose action type is unknown until it builds (it needs arguments)";
 
     /// <summary>True when an action with this name is registered.</summary>
+    /// <param name="name">The action name, matched case-sensitively ("editor::Undo").</param>
+    /// <returns>True when the name is registered.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is null.</exception>
     public bool Contains(string name) => _byName.ContainsKey(name);
     /// <summary>Every registered action name.</summary>
     public IEnumerable<string> Names => _byName.Keys;

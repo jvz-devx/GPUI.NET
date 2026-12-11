@@ -141,6 +141,8 @@ public sealed class Keymap
     /// <summary>Bindings whose action equals <paramref name="action"/>, oldest first (the last one has the highest precedence). A binding is
     /// left out when a NoAction or a matching Unbind for the same keystrokes was added after it with no context or a context that
     /// covers the binding's context (GPUI: bindings_for_action).</summary>
+    /// <param name="action">The action to look up; a binding matches when its action has the same type and is equal.</param>
+    /// <returns>The bindings, computed lazily as the sequence is enumerated.</returns>
     public IEnumerable<KeyBinding> BindingsForAction(IAction action)
     {
         for (int ix = 0; ix < _bindings.Count; ix++)
