@@ -11,6 +11,7 @@ public static class Gpx7003Tests
         sealed class Settings { public bool Compact; }
         sealed class Theme { public int Size; }
         sealed class Store { public int Count; }
+        static class Startup { public static void Run(App app) { app.SetGlobal(new Settings()); app.SetGlobal(new Theme()); app.SetGlobal(new Store()); } }
 
         sealed class Shell : IRender<Shell>
         {
@@ -75,6 +76,7 @@ public static class Gpx7003Tests
                 using Gpx;
 
                 sealed class Settings { public bool Compact; }
+                static class Startup { public static void Run(App app) => app.SetGlobal(new Settings()); }
 
                 sealed class Shell : IRender<Shell>
                 {
@@ -150,6 +152,7 @@ public static class Gpx7003Tests
             sealed class Settings { public bool Compact; }
             sealed class Theme { public int Size; }
             sealed class Store { public int Count; }
+            static class Startup { public static void Run(App app) { app.SetGlobal(new Settings()); app.SetGlobal(new Theme()); app.SetGlobal(new Store()); } }
 
             sealed class Shell : IRender<Shell>
             {

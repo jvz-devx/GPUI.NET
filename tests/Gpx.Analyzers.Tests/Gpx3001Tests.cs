@@ -12,6 +12,7 @@ public static class Gpx3001Tests
         using Gpx;
 
         sealed class Store { public int[] Rows = []; public int Count; }
+        static class Startup { public static void Run(App app) => app.SetGlobal(new Store()); }
 
         """;
 

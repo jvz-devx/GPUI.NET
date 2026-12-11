@@ -65,7 +65,7 @@ public static class Gpx2001Tests
                 {
                     var label = Title + Label;
                     foreach (var item in _items) label += item;
-                    return Ui.Div().Child(label + _cells[0] + _cache)
+                    return Ui.Div().Id("view").Child(label + _cells[0] + _cache)
                         .OnClick(cx.Listener<ClickEvent>((self, e, w, c) => {|GPX2001:self.Count++|}))
                         .OnMouseDown(MouseButton.Left, cx.Listener<MouseDownEvent>((self, e, w, c) => { {|GPX2001:Title = "down"|}; }));
                 }
@@ -103,7 +103,7 @@ public static class Gpx2001Tests
                 public IIntoElement Render(Window window, Context<View> cx)
                 {
                     Count = Count + 0;
-                    return Ui.Div().Child(Count.ToString())
+                    return Ui.Div().Id("view").Child(Count.ToString())
                         .OnClick(cx.Listener<ClickEvent>((self, e, w, c) => { self.Count++; if (self.Count > 3) c.Notify(); }))
                         .OnMouseDown(MouseButton.Left, cx.Listener<MouseDownEvent>((self, e, w, c) => { self.Count++; w.Refresh(); }))
                         .OnMouseUp(MouseButton.Left, cx.Listener<MouseUpEvent>((self, e, w, c) => { self.Count++; Changed(c); }))
@@ -134,7 +134,7 @@ public static class Gpx2001Tests
                 public int Count;
                 public bool Open;
                 public IIntoElement Render(Window window, Context<Box<T>> cx) =>
-                    Ui.Div().Child($"{Count} {Open}")
+                    Ui.Div().Id("view").Child($"{Count} {Open}")
                         .OnClick((e, w, app) => {|GPX2001:Count++|})
                         .OnMouseDown(MouseButton.Left, (e, w, app) => { {|GPX2001:Open = true|}; })
                         .OnMouseUp(MouseButton.Left, (e, w, app) => { Open = false; w.Refresh(); })
@@ -155,7 +155,7 @@ public static class Gpx2001Tests
             {
                 public bool Open;
                 public IIntoElement Render(Window window, Context<Box<T>> cx) =>
-                    Ui.Div().Child(Open.ToString()).OnClick(cx.Listener<ClickEvent>((self, e, w, c) => {|GPX2001:self.Open = !self.Open|}));
+                    Ui.Div().Id("view").Child(Open.ToString()).OnClick(cx.Listener<ClickEvent>((self, e, w, c) => {|GPX2001:self.Open = !self.Open|}));
             }
             """));
 
@@ -165,7 +165,7 @@ public static class Gpx2001Tests
             sealed class View : IRender<View>
             {
                 public int Count;
-                public IIntoElement Render(Window window, Context<View> cx) => Ui.Div().Child(Count.ToString());
+                public IIntoElement Render(Window window, Context<View> cx) => Ui.Div().Id("view").Child(Count.ToString());
                 public void Wire(Context<View> cx, Div div) => div.OnClick(cx.Listener<ClickEvent>((self, e, w, _) => {|GPX2001:self.Count++|}));
             }
             """, """
@@ -174,7 +174,7 @@ public static class Gpx2001Tests
             sealed class View : IRender<View>
             {
                 public int Count;
-                public IIntoElement Render(Window window, Context<View> cx) => Ui.Div().Child(Count.ToString());
+                public IIntoElement Render(Window window, Context<View> cx) => Ui.Div().Id("view").Child(Count.ToString());
                 public void Wire(Context<View> cx, Div div) => div.OnClick(cx.Listener<ClickEvent>((self, e, w, _) => { self.Count++; _.Notify(); }));
             }
             """));
@@ -187,7 +187,7 @@ public static class Gpx2001Tests
             {
                 public int Count, Total;
                 public Entity<Other>? Other;
-                public IIntoElement Render(Window window, Context<View> cx) => Ui.Div().Child($"{Count} {Total}");
+                public IIntoElement Render(Window window, Context<View> cx) => Ui.Div().Id("view").Child($"{Count} {Total}");
                 public void Bump(Context<View> cx)
                 {
                     {|GPX2001:Count++|};
@@ -204,7 +204,7 @@ public static class Gpx2001Tests
             {
                 public int $count$;
                 public IIntoElement Render(Window $w$, Context<$V$> $cx$) =>
-                    Ui.Div().Child($count$.ToString()).OnClick($cx$.Listener<ClickEvent>(($self$, $e$, $w2$, $c$) => {|GPX2001:$self$.$count$++|}));
+                    Ui.Div().Id("view").Child($count$.ToString()).OnClick($cx$.Listener<ClickEvent>(($self$, $e$, $w2$, $c$) => {|GPX2001:$self$.$count$++|}));
                 public void $Bump$(Context<$V$> $c2$) { {|GPX2001:this.$count$ = 2|}; }
             }
             """));
@@ -216,7 +216,7 @@ public static class Gpx2001Tests
             {
                 public int Count;
                 public IIntoElement Render(Window window, Context<View> cx) =>
-                    Ui.Div().Child(Count.ToString()).OnClick(cx.Listener<ClickEvent>((self, e, w, c) => {|GPX2001:self.Count++|}));
+                    Ui.Div().Id("view").Child(Count.ToString()).OnClick(cx.Listener<ClickEvent>((self, e, w, c) => {|GPX2001:self.Count++|}));
 
                 public void Bump(Context<View> cx) => {|GPX2001:Count++|};
 
@@ -234,7 +234,7 @@ public static class Gpx2001Tests
             {
                 public int Count;
                 public IIntoElement Render(Window window, Context<View> cx) =>
-                    Ui.Div().Child(Count.ToString()).OnClick(cx.Listener<ClickEvent>((self, e, w, c) => { self.Count++; c.Notify(); }));
+                    Ui.Div().Id("view").Child(Count.ToString()).OnClick(cx.Listener<ClickEvent>((self, e, w, c) => { self.Count++; c.Notify(); }));
 
                 public void Bump(Context<View> cx) { Count++; cx.Notify(); }
 
@@ -254,7 +254,7 @@ public static class Gpx2001Tests
             sealed class View : IRender<View>
             {
                 public int Count;
-                public IIntoElement Render(Window window, Context<View> cx) => Ui.Div().Child(Count.ToString());
+                public IIntoElement Render(Window window, Context<View> cx) => Ui.Div().Id("view").Child(Count.ToString());
                 public void Twice(Context<View> @event) { {|GPX2001:Count += 2|}; }
             }
             """, """
@@ -263,7 +263,7 @@ public static class Gpx2001Tests
             sealed class View : IRender<View>
             {
                 public int Count;
-                public IIntoElement Render(Window window, Context<View> cx) => Ui.Div().Child(Count.ToString());
+                public IIntoElement Render(Window window, Context<View> cx) => Ui.Div().Id("view").Child(Count.ToString());
                 public void Twice(Context<View> @event) { Count += 2; @event.Notify(); }
             }
             """));
@@ -275,7 +275,7 @@ public static class Gpx2001Tests
             {
                 public int Count;
                 public IIntoElement Render(Window window, Context<View> cx) =>
-                    Ui.Div().Child(Count.ToString()).OnClick(cx.Listener<ClickEvent>((self, _, _, _) => {|GPX2001:self.Count++|}));
+                    Ui.Div().Id("view").Child(Count.ToString()).OnClick(cx.Listener<ClickEvent>((self, _, _, _) => {|GPX2001:self.Count++|}));
             }
             """, """
             using Gpx;
@@ -284,7 +284,7 @@ public static class Gpx2001Tests
             {
                 public int Count;
                 public IIntoElement Render(Window window, Context<View> cx) =>
-                    Ui.Div().Child(Count.ToString()).OnClick(cx.Listener<ClickEvent>((self, _, _, cx2) => { self.Count++; cx2.Notify(); }));
+                    Ui.Div().Id("view").Child(Count.ToString()).OnClick(cx.Listener<ClickEvent>((self, _, _, cx2) => { self.Count++; cx2.Notify(); }));
             }
             """));
 
@@ -294,7 +294,7 @@ public static class Gpx2001Tests
             sealed class View : IRender<View>
             {
                 public int Count;
-                public IIntoElement Render(Window window, Context<View> cx) => Ui.Div().Child(Count.ToString());
+                public IIntoElement Render(Window window, Context<View> cx) => Ui.Div().Id("view").Child(Count.ToString());
                 public int Next(Entity<View> view, App app) => view.Update(app, (v, c) => {|GPX2001:v.Count++|});
                 public void Early(Context<View> cx, bool stop) { {|GPX2001:Count++|}; if (stop) return; Count--; }
                 public void Fail(Context<View> cx) { {|GPX2001:Count++|}; throw new System.InvalidOperationException(); }
@@ -309,7 +309,7 @@ public static class Gpx2001Tests
                 sealed class View : IRender<View>
                 {
                     public int Count;
-                    public IIntoElement Render(Window window, Context<View> cx) => Ui.Div().Child(Count.ToString());
+                    public IIntoElement Render(Window window, Context<View> cx) => Ui.Div().Id("view").Child(Count.ToString());
                     public void Wire(Context<View> cx, Div div)
                     {
                         Count = 0;
@@ -347,11 +347,11 @@ public static class Gpx2001Tests
             {
                 public int Count;
                 public readonly Model Model = new();
-                public IIntoElement Render(Window window, Context<View> cx) => Ui.Div().Child($"{Count} {Model.Value}");
+                public IIntoElement Render(Window window, Context<View> cx) => Ui.Div().Id("view").Child($"{Count} {Model.Value}");
 
                 public void Later(Context<View> cx) => cx.Spawn(async (weak, app) =>
                 {
-                    await Task.Delay(1);
+                    await Task.Yield();
                     weak.TryUpdate(app, (v, c) => {|GPX2001:v.Count++|});
                 });
                 public void Wire(Context<View> cx, Entity<Source> source) => cx.Subscribe<Source, Ping>(source, (self, s, e, c) => {|GPX2001:self.Count = 0|});

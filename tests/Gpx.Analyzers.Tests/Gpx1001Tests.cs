@@ -310,6 +310,7 @@ public static class Gpx1001Tests
                 using Gpx;
 
                 sealed class Settings { public int Size; }
+                static class Startup { public static void Run(App app) => app.SetGlobal(new Settings()); }
 
                 static class Probe
                 {
@@ -351,7 +352,7 @@ public static class Gpx1001Tests
                     {
                         var self = cx.Entity;
                         void Do(App app, Action<CanvasView> f) => self.Update(app, (v, c) => { f(v); c.Notify(); });
-                        return Ui.Div()
+                        return Ui.Div().Id("canvas")
                             .OnClick((e, w, app) => Do(app, v => v.Hover = 1))
                             .OnMouseMove((e, w, app) => self.Update(app, (v, c) => v.Hover = 2))
                             .OnMouseDown(MouseButton.Left, (e, w, app) => cx.Entity.Update(app, (v, c) => v.Hover = 3));

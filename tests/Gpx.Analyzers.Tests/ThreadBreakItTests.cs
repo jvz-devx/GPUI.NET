@@ -28,14 +28,14 @@ public static class ThreadBreakItTests
         ("3002-4 awaitable stored in a local", "GPX3002", "static class P { static void M(App root) => root.Spawn(async app => { var t = Task.CompletedTask.ConfigureAwait(false); await t; app.Refresh(); }); }"),
         ("3002-5 ForceYielding only", "GPX3002", "static class P { static void M(App root) => root.Spawn(async app => { await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding); app.Refresh(); }); }"),
 
-        ("3003-1 Wait in Render", "GPX3003", "sealed class V : IRender<V> { public IIntoElement Render(Window w, Context<V> cx) { cx.Spawn(async (weak, app) => { await Task.Yield(); }).Wait(); return Ui.Div(); } }"),
+        ("3003-1 Wait in Render (the Spawn in Render is also GPX6007)", "GPX3003,GPX6007", "sealed class V : IRender<V> { public IIntoElement Render(Window w, Context<V> cx) { cx.Spawn(async (weak, app) => { await Task.Yield(); }).Wait(); return Ui.Div(); } }"),
         ("3003-2 WaitAll array in OnClick", "GPX3003", "static class P { static Div M(App root) => Ui.Div().Id(\"x\").OnClick((e, w, app) => Task.WaitAll(new[] { app.Spawn(async a => await Task.Yield()) })); }"),
         ("3003-3 adjacent local GetResult", "GPX3003", "static class P { static void M(App app) { var t = app.Spawn(async a => { await Task.Yield(); return 1; }); t.GetAwaiter().GetResult(); } }"),
         ("3003-4 task in a field, Result elsewhere (gap)", "", "sealed class P { Task<int>? _t; void Start(App app) => _t = app.Spawn(async a => { await Task.Yield(); return 1; }); int Get() => _t!.Result; }"),
         ("3003-5 Timer Wait outside callbacks (gap by design)", "", "static class P { static void M(App app) => app.BackgroundExecutor.Timer(TimeSpan.FromSeconds(1)).Wait(); }"),
 
         ("4001-1 captured context", "GPX4001", "static class P { static void M(Context<Model> cx) => cx.Spawn(async (weak, app) => { await Task.Yield(); cx.Notify(); }); }"),
-        ("4001-2 this write in own Spawn", "GPX4001", "sealed class V : IRender<V> { int n; public IIntoElement Render(Window w, Context<V> cx) { cx.Spawn(async (weak, app) => { await Task.Yield(); n++; }); return Ui.Div(); } }"),
+        ("4001-2 this write in own Spawn (the Spawn in Render is also GPX6007)", "GPX4001,GPX6007", "sealed class V : IRender<V> { int n; public IIntoElement Render(Window w, Context<V> cx) { cx.Spawn(async (weak, app) => { await Task.Yield(); n++; }); return Ui.Div(); } }"),
         ("4001-3 leased state write", "GPX4001", "static class P { static void M(App root, Entity<Model> e) => e.Update(root, (model, cx) => cx.Spawn(async (weak, app) => { await Task.Yield(); model.Count = 1; })); }"),
         ("4001-4 leased state read only (gap by design)", "", "static class P { static void M(App root, Entity<Model> e) => e.Update(root, (model, cx) => cx.Spawn(async (weak, app) => { await Task.Yield(); var n = model.Count; })); }"),
         ("4001-5 leased state mutated by a helper (gap)", "", "static class P { static void Bump(Model m) => m.Count++; static void M(App root, Entity<Model> e) => e.Update(root, (model, cx) => cx.Spawn(async (weak, app) => { await Task.Yield(); Bump(model); })); }"),

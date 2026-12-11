@@ -248,7 +248,10 @@ public static class FramePhaseTests
         string receiver = g.Pick(win, "(" + win + ")", win + "!");
         bool alias = g.Chance(0.25);
         string statement = string.Format(call, alias ? "alias" : receiver, app);
-        if (g.Chance(0.25)) statement = $"_state.Update({app}, (s, c) => {{ {statement}; }})";
+        // In a Spawn body after the await, a captured _state.Update is GPX4003 (it throws once the entity is released), so the inline
+        // wrapper there is the Spawn's own weak.TryUpdate, which runs its callback inline in the same way.
+        if (g.Chance(0.25))
+            statement = where == "spawn" ? $"weak.TryUpdate({app}, (s, c) => {{ {statement}; }})" : $"_state.Update({app}, (s, c) => {{ {statement}; }})";
         string body = alias ? $"{{ var alias = {receiver}; {statement}; }}" : g.Bool() ? statement : $"{{ {statement}; }}";
         string Lambda(string parameters, string typed) => g.Bool() ? $"({parameters}) => {body}" : $"({typed}) => {body}";
         string render = where switch

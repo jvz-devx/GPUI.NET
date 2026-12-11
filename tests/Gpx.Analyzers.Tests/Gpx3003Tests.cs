@@ -27,7 +27,7 @@ public static class Gpx3003Tests
                     app.Spawn(async a => await Load(a)).GetAwaiter().{|GPX3003:GetResult|}();
                     app.Spawn(async a => await Load(a)).ConfigureAwait(false).GetAwaiter().{|GPX3003:GetResult|}();
                     (app.Spawn(async a => await Load(a))).{|GPX3003:Wait|}(CancellationToken.None);
-                    Ui.Div().OnClick((e, w, a) => a.Spawn(async b => await Load(b)).{|GPX3003:Wait|}());
+                    Ui.Div().Id("probe").OnClick((e, w, a) => a.Spawn(async b => await Load(b)).{|GPX3003:Wait|}());
                 }
             }
             """));
@@ -39,7 +39,7 @@ public static class Gpx3003Tests
                 {
                     var tick = cx.BackgroundExecutor.Timer(TimeSpan.FromSeconds(1));
                     tick.{|GPX3003:Wait|}();
-                    return Ui.Div().OnClick((e, w, app) =>
+                    return Ui.Div().Id("probe").OnClick((e, w, app) =>
                     {
                         var spawned = app.Spawn(async a => { await Task.Yield(); return 1; });
                         int value = spawned.{|GPX3003:Result|};
@@ -62,7 +62,7 @@ public static class Gpx3003Tests
                     int value = spawned.Result;
                     var timer = app.BackgroundExecutor.Timer(TimeSpan.Zero);
                     timer.Wait();
-                    Ui.Div().OnClick((e, w, a) =>
+                    Ui.Div().Id("probe").OnClick((e, w, a) =>
                     {
                         var later = a.Spawn(async b => { await Task.Yield(); return 2; });
                         if (later.IsCompleted) value = later.Result;
@@ -89,7 +89,7 @@ public static class Gpx3003Tests
                     done = app.Spawn(async a => await Task.Yield()).{|GPX3003:Wait|}(200, CancellationToken.None);
                     var second = app.Spawn(async a => await Task.Yield());
                     Task.{|GPX3003:WaitAll|}(second, Task.CompletedTask);
-                    Ui.Div().OnClick((e, w, a) =>
+                    Ui.Div().Id("probe").OnClick((e, w, a) =>
                     {
                         var tick = a.BackgroundExecutor.Timer(TimeSpan.FromSeconds(1));
                         a.Refresh();
