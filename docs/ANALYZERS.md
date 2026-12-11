@@ -1545,6 +1545,43 @@ wrapper, and observers whose callback is a method group or reaches the view thro
 anyway, so suppress it there. Mutable static fields read in `Render` have the same problem but are
 not reported: nothing can observe them, and most static fields read in `Render` are caches or constants.
 
+## Analyzer cost
+
+The analyzers run in every `examples/` and `tests/` project. Measured on 2026-12-11 at 6251169e, on a boat sandbox (AMD EPYC,
+8 cores, shared, so wall times vary by tens of percent from run to run). Rerun with `scripts/gx/analyzer-cost.sh`.
+
+Cold builds (`--no-incremental`, `-m:4`), with and without the analyzers (`-p:GpxAnalyzers=false`), interleaved, 3 runs each:
+
+| Build | Wall, analyzers on | Wall, analyzers off | Gpx.Analyzers time (`ReportAnalyzer`) |
+| --- | --- | --- | --- |
+| `scripts/gx/linux.slnf` | 89.2, 91.2, 91.9 s | 104.5, 80.6, 68.4 s | 12.6, 10.6, 9.0 s: 6.7 to 7.6% of the summed `Csc` time |
+| `examples/Workbench` | 26.5, 22.5, 23.8 s | 20.8, 21.9, 21.4 s | 0.51, 0.42, 0.52 s: 1.8 to 2.0% of `Csc` |
+
+The wall-time difference is within the run-to-run spread (an earlier interleaved series of the same builds had the analyzers-on
+runs faster on average). The `Csc` time is summed over projects that compile in parallel, so its share overstates the wall-time
+effect. The slowest rules in `linux.slnf` are `StrongAfterAwaitAnalyzer`, `KeyContextAnalyzer`,
+`RenderedStateWithoutNotifyAnalyzer`, `ActionNameAnalyzer` and `EntityBorrowAnalyzer`, each between 0.4 and 0.75% of `Csc` time. No
+rule is above 1%.
+
+One edited file, as the IDE analyzes it: a comment appended to the largest file of the project (a new compilation per edit), then
+that file's semantic diagnostics, then the GPX analyzers on that file. Medians of 6 edits after a warm-up; compilation-end actions,
+which the IDE runs only for full-solution analysis, are not included:
+
+| File | Compiler | GPX analyzers | GPX callbacks | No-op analyzer |
+| --- | --- | --- | --- | --- |
+| Workbench `WorkbenchSelfTest.cs`, 405 lines | 198 ms | 408 ms | 153 ms | 1.4 ms |
+| KitGallery `SelfTestRunner.cs`, 294 lines | 48 ms | 104 ms | 30 ms | 1.5 ms |
+| Gpx.Kit `Menu.cs`, 430 lines | 46 ms | 103 ms | 27 ms | 0.8 ms |
+
+After an edit, the GPX analyzers take about twice as long as the compiler's semantic diagnostics for that file. The analyzer
+callbacks are a third of that or less. No single rule takes more than 8 ms per edit. The no-op analyzer registers nothing, so the
+driver's fixed cost is about 1 ms. The time outside the callbacks is not attributed to any rule; most of it is probably building the operation
+trees and symbol events that operation and symbol analyzers need. A second run of the same measurement gave 288 ms for
+Workbench, so these figures are good to a factor of about 1.5.
+
+GPX1006 grows steeply with the number of releases of one handle in a single method (R13-REVIEW5 finding 12); R13-ARESOLVE owns that
+fix.
+
 ## Writing a rule
 
 The analyzers live in two projects.
