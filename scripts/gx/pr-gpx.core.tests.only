@@ -765,7 +765,7 @@ guards/effect-loop: a self-retriggering observer, subscriber, global observer or
 guards/effect-loop: converging observer chains and wide notify batches never trip the depth limit
 guards/input-frame: window input registrations throw outside a frame and work during paint
 guards/input-frame: a key listener registered outside a frame is reported, not silently dropped
-hazards/GPX2002: a view that notifies itself in Render draws another frame after every frame
+hazards/GPX2002: a view that notifies itself in Render draws one extra frame, then waits for another cause
 hazards/GPX3003: a main-thread wait on a Spawn task cannot complete until the main thread is released
 hazards/GPX0001: a Task-returning expression lambda binds to OnClick's Action overload and its fault is lost
 differential/cached views: random model, pane, root, hover, hide, show and paint-only changes draw what uncached views refreshed every time draw
@@ -786,3 +786,5 @@ differential/image cache: random preload, drop and budget sequences keep the ima
 differential/glyph raster cache: random glyph, frame-finish and line-frame sequences return what the platform rasterizes
 differential/hover index: random overlapping boxes, behaviors and mouse moves report and paint the hover a top-down walk gives
 regress/glyph rounds/short-lived windows beside a steady window miss again only glyphs their last draw turned away, at most Steady/8 per draw
+notify/outside-draw: every notify path outside a draw runs observers once and redraws with the new state
+notify/during-draw: a notify from Render, Prepaint or Paint schedules no frame and runs no observers; the next frame shows it

@@ -9,21 +9,30 @@ static class HazardReproTests
 {
     public static void Register(TestRegistry tests)
     {
-        // GPX2002. The notify is flushed after the frame ends, marks the rendered view dirty and requests another frame,
-        // so an unconditional notify redraws on every vsync. Bounded here at Frames; RunUntilParked would never return
-        // without the bound, because it checks its time budget only once no frame is pending.
-        tests.Test("hazards/GPX2002: a view that notifies itself in Render draws another frame after every frame", () =>
+        // GPX2002. A notify during the draw only invalidates the view for the next frame (GPUI: invalidate_view during a draw
+        // phase): no frame is requested and no observer runs. The first frame is the exception, because the view is not yet
+        // displayed then, so its notify takes the normal path and draws one more frame. After that the view sits idle until
+        // something else asks for a frame, and that frame renders it again.
+        tests.Test("hazards/GPX2002: a view that notifies itself in Render draws one extra frame, then waits for another cause", () =>
         {
-            const int Frames = 25;
             using var cx = TestAppContext.New(new Size(100, 100));
-            int renders = 0;
+            // Bounded so the old behavior (a frame after every frame) fails here instead of never parking.
+            const int Bound = 25;
+            int renders = 0, observed = 0;
             var handle = cx.OpenWindow(() => new FnView((_, _, view) =>
             {
-                if (++renders <= Frames) view.Notify();
+                if (++renders <= Bound) view.Notify();
                 return Ui.Div().Size(10);
             }));
+            using var observer = cx.App.Observe(handle.RootView, (_, _) => observed++);
             cx.RunUntilParked();
-            Assert.Equal(Frames + 1, renders);
+            Assert.Equal(2, renders);
+            Assert.False(handle.Window.IsDirty);
+            int observedBefore = observed;
+            handle.Window.Refresh();
+            cx.RunUntilParked();
+            Assert.Equal(3, renders);
+            Assert.Equal(observedBefore, observed);
             Assert.False(handle.Window.IsDirty);
         });
 

@@ -405,7 +405,7 @@ public sealed partial class Window
         }
         _scene.Clear(); _lastRoot = null;
         _renderedEntities.Clear(); _rootLayoutEntities.Clear();
-        _animatedViews.Clear(); _pendingAnimations.Clear();
+        _animatedViews.Clear(); _pendingAnimations.Clear(); _notifiedDuringDraw = false;
         _elementPaths.Clear(); _unusedElementPaths.Clear();
         _rootLayoutPaths.Clear(); _nextRootLayoutPaths.Clear();
         if (!_trackingFrame)
@@ -501,7 +501,7 @@ public sealed partial class Window
     void DrawFrame(bool paintOnly)
     {
         if (IsClosed || _root is null) return;
-        if (paintOnly && (_lastRoot is null || PlatformWindow.ContentSize != _layoutViewport || PlatformWindow.ScaleFactor != _layoutScale || RemSize != _layoutRem))
+        if (paintOnly && (_notifiedDuringDraw || _lastRoot is null || PlatformWindow.ContentSize != _layoutViewport || PlatformWindow.ScaleFactor != _layoutScale || RemSize != _layoutRem))
             paintOnly = false;
         var previous = TextSystem.SetLineFrame(_textLines);
         try
@@ -540,6 +540,7 @@ public sealed partial class Window
                 _dirty = false;
                 _paintDirty = false;
                 _animationFramePending = false;
+                _notifiedDuringDraw = false;
                 _viewport = PlatformWindow.ContentSize;
                 _scale = PlatformWindow.ScaleFactor;
                 InputBeginFrame();

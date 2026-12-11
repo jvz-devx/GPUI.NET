@@ -9,6 +9,7 @@ public sealed partial class Window
     ulong _viewFrame;
     bool _refreshAll = true, _frameRefreshing = true;
     bool _trackingFrame, _retirementWake, _measuredEntity, _nextMeasuredEntity;
+    bool _notifiedDuringDraw; // InvalidateDuringDraw ran since the last full frame: the next frame must render, not replay paint
     internal bool IsPaintOnlyViewFrame { get; private set; }
     ulong _trackedReads;
     HashSet<EntityId> _rootLayoutEntities = new(), _nextRootLayoutEntities = new();
@@ -233,6 +234,23 @@ public sealed partial class Window
         _nextRenderedEntities.Add(id);
         if (_accessScope.Capture is { } capture)
             (capture.Reads ??= new()).TryAdd(id, (revision, AnimationStamp(id)));
+    }
+
+    /// <summary>
+    /// A notify made while this window renders, prepaints or paints (GPUI: invalidate_view with draw_phase != None): when this
+    /// window displayed id on its last committed frame and no other window did, id's cached views are invalidated for the next
+    /// full frame and true is returned, so no Notify effect is queued, no observer runs and no frame is requested. The change
+    /// shows on the next frame something else asks for, which is then drawn in full. Entities first read during this frame, or
+    /// also shown in another window, take the normal notify path (GPUI: only windows tracking the entity invalidate it).
+    /// </summary>
+    internal bool InvalidateDuringDraw(EntityId id, IReadOnlyList<Window> windows)
+    {
+        if (!_inFrame || _phase == FramePhase.Idle || !_renderedEntities.Contains(id)) return false;
+        for (int i = 0; i < windows.Count; i++)
+            if (!ReferenceEquals(windows[i], this) && windows[i]._renderedEntities.Contains(id)) return false;
+        MarkViewDirty(id);
+        _notifiedDuringDraw = true;
+        return true;
     }
 
     internal void OnEntityNotified(EntityId id)

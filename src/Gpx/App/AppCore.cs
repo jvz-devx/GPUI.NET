@@ -658,6 +658,9 @@ internal sealed class AppCore
     public void Notify(EntityId id)
     {
         CheckThread("Notify");
+        // GPUI parity (App::notify + WindowInvalidator::invalidate_view): during render, prepaint or paint a notify of an entity
+        // the drawing window displays only invalidates it for the next frame. It schedules no frame and runs no observers.
+        if (DrawingWindow is { } drawing && drawing.InvalidateDuringDraw(id, WindowSnapshot)) return;
         if (_effectDepth > MaxEffectDepth && !_pendingNotify.Contains(id)) ThrowEffectLoop(EffectKind.Notify, id, null);
         if (!_pendingNotify.Add(id)) return;
         _effects.Enqueue(new Effect(EffectKind.Notify, id, null, _effectDepth));
