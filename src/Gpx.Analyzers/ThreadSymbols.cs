@@ -36,7 +36,7 @@ internal sealed class ThreadSymbols
     ImmutableHashSet<ISymbol> _unguarded = ImmutableHashSet<ISymbol>.Empty;
     ImmutableHashSet<ISymbol> _spawn = ImmutableHashSet<ISymbol>.Empty, _timer = ImmutableHashSet<ISymbol>.Empty;
     ImmutableArray<INamedTypeSymbol> _taskTypes = ImmutableArray<INamedTypeSymbol>.Empty;
-    INamedTypeSymbol? _context, _taskFactory, _taskFactoryOfT, _threadPool, _thread, _parallel, _timerType, _taskScheduler;
+    INamedTypeSymbol? _context, _taskFactory, _taskFactoryOfT, _threadPool, _thread, _parallel, _timerType, _timersTimer, _taskScheduler;
     INamedTypeSymbol? _irender, _irenderOnce, _element;
 
     ThreadSymbols(GpxSymbols gpx) => Gpx = gpx;
@@ -60,7 +60,7 @@ internal sealed class ThreadSymbols
             _context = gpx.Context,
             _taskFactory = Type("System.Threading.Tasks.TaskFactory"), _taskFactoryOfT = Type("System.Threading.Tasks.TaskFactory`1"),
             _threadPool = Type("System.Threading.ThreadPool"), _thread = Type("System.Threading.Thread"), _parallel = Type("System.Threading.Tasks.Parallel"),
-            _timerType = Type("System.Threading.Timer"), _taskScheduler = Type("System.Threading.Tasks.TaskScheduler"),
+            _timerType = Type("System.Threading.Timer"), _timersTimer = Type("System.Timers.Timer"), _taskScheduler = Type("System.Threading.Tasks.TaskScheduler"),
             _irender = Type("Gpx.IRender`1"), _irenderOnce = Type("Gpx.IRenderOnce"), _element = Type("Gpx.Element`2"),
         };
         s._mainThreadTypes = new[] { gpx.App, s.Window, s.AnyEntity, s.WeakEntity, s.AnyWindowHandle, Type("Gpx.ListState"), Type("Gpx.ScrollHandle"),
@@ -240,13 +240,67 @@ internal sealed class ThreadSymbols
     /// thread, the name of that API (for messages: "Task.Run"); else null. Recognised: <c>BackgroundExecutor.Run</c>, <c>Task.Run</c>,
     /// <c>TaskFactory.StartNew</c> (unless given a TaskScheduler other than <c>TaskScheduler.Default</c>),
     /// <c>ThreadPool.QueueUserWorkItem</c>/<c>UnsafeQueueUserWorkItem</c>, <c>new Thread(...)</c>, every <c>Parallel</c> method
-    /// (including <c>Parallel.Invoke</c>'s params array) and <c>new System.Threading.Timer(...)</c>.</summary>
+    /// (including <c>Parallel.Invoke</c>'s params array) and <c>new System.Threading.Timer(...)</c>. The delegate may also be kept
+    /// first in a local that is never written again and then passed (<c>Action work = ...; Task.Run(work);</c>), or added to the
+    /// <c>Elapsed</c> event of a <c>System.Timers.Timer</c> that nothing in sight gives a <c>SynchronizingObject</c>.</summary>
     public string? OffThreadStarter(IDelegateCreationOperation creation)
     {
         IOperation current = creation;
         while (current.Parent is IConversionOperation or IParenthesizedOperation or IArrayInitializerOperation or IArrayCreationOperation)
             current = current.Parent;
-        if (current.Parent is not IArgumentOperation argument) return null;
+        return current.Parent switch
+        {
+            IArgumentOperation argument => Starter(argument),
+            IEventAssignmentOperation { Adds: true } assignment when ReferenceEquals(assignment.HandlerValue, current) => ElapsedStarter(assignment),
+            IVariableInitializerOperation { Parent: IVariableDeclaratorOperation { Symbol: { } local } } => StarterThroughLocal(local, creation),
+            _ => null,
+        };
+    }
+
+    /// <summary>The starter that receives <paramref name="local"/> as an argument, when the local holds <paramref name="creation"/>
+    /// and is never written again; else null.</summary>
+    string? StarterThroughLocal(ILocalSymbol local, IDelegateCreationOperation creation)
+    {
+        IOperation root = creation;
+        while (root.Parent is not null) root = root.Parent;
+        foreach (var reference in root.Descendants().OfType<ILocalReferenceOperation>())
+        {
+            if (!SymbolEqualityComparer.Default.Equals(reference.Local, local)) continue;
+            IOperation at = reference;
+            while (at.Parent is IConversionOperation or IParenthesizedOperation) at = at.Parent;
+            if (at.Parent is IArgumentOperation argument && Starter(argument) is { } starter &&
+                Statements.AliasOf(reference) is { } source && ReferenceEquals(Unwrap(source), creation))
+                return starter;
+        }
+        return null;
+    }
+
+    /// <summary>For <c>timer.Elapsed += handler</c> on a <c>System.Timers.Timer</c>, which raises Elapsed on the thread pool unless
+    /// it has a <c>SynchronizingObject</c>: the starter name, when the timer is a local, a new timer, or a field or property of this
+    /// type, and no <c>SynchronizingObject</c> is set in the method (for a local or new timer) or mentioned in the type (for a field
+    /// or property). Else null.</summary>
+    string? ElapsedStarter(IEventAssignmentOperation assignment)
+    {
+        if (assignment.EventReference is not IEventReferenceOperation { Event: { Name: "Elapsed" } elapsed, Instance: { } instance } ||
+            !Is(elapsed.ContainingType, _timersTimer))
+            return null;
+        const string name = "a System.Timers.Timer Elapsed handler";
+        switch (Unwrap(instance))
+        {
+            case ILocalReferenceOperation or IObjectCreationOperation:
+                IOperation root = assignment;
+                while (root.Parent is not null) root = root.Parent;
+                return root.Descendants().Any(o => o is IPropertyReferenceOperation { Property.Name: "SynchronizingObject" } property &&
+                    Is(property.Property.ContainingType, _timersTimer)) ? null : name;
+            case IMemberReferenceOperation { Instance: null or IInstanceReferenceOperation, Member.ContainingType: { } type }:
+                return type.DeclaringSyntaxReferences.Any(r => r.GetSyntax().DescendantTokens().Any(t => t.ValueText == "SynchronizingObject")) ? null : name;
+            default:
+                return null;
+        }
+    }
+
+    string? Starter(IArgumentOperation argument)
+    {
         var (method, all) = argument.Parent switch
         {
             IInvocationOperation invocation => (invocation.TargetMethod, invocation.Arguments),

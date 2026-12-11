@@ -16,7 +16,7 @@ public static class ThreadBreakItTests
 
     static readonly (string Name, string Expected, string Body)[] Cases =
     [
-        ("3001-1 delegate stored in a local first (gap)", "", "static class P { static void M(Entity<Model> store, App app) { Func<int> f = () => store.Read(app).Count; Task.Run(f); } }"),
+        ("3001-1 delegate stored in a local first", "GPX3001", "static class P { static void M(Entity<Model> store, App app) { Func<int> f = () => store.Read(app).Count; Task.Run(f); } }"),
         ("3001-2 state argument cast back to App", "GPX3001", "static class P { static void M(App app) { ThreadPool.QueueUserWorkItem(static s => ((App)s!).RefreshWindows(), app); } }"),
         ("3001-3 method group into new Thread", "GPX3001", "static class P { static Window W = null!; static void Worker() => W.Refresh(); static void M() => new Thread(Worker).Start(); }"),
         ("3001-4 StartNew LongRunning", "GPX3001", "static class P { static void M(Entity<Model> store, App app) => Task.Factory.StartNew(() => store.Notify(app), TaskCreationOptions.LongRunning); }"),

@@ -494,3 +494,5 @@ GPX4001/reported: deconstruction and ref or out writes, and a context alias decl
 GPX4001/not reported: deconstruction into locals, ref to a local, and a context local declared in a nested callback
 GPX3003/a Spawn or Timer task inside Task.WhenAll or WaitAsync is reported, directly and through locals
 GPX3003/not reported: WhenAny, composites of other tasks and a composite awaited first
+GPX3001/a lambda kept in a local and then started, and a System.Timers.Timer Elapsed handler, are reported
+GPX3001/not reported: a local written again or only invoked, an Elapsed handler with a SynchronizingObject, and a timer from elsewhere

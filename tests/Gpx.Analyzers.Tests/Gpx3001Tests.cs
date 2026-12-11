@@ -193,6 +193,51 @@ public static class Gpx3001Tests
             Assert.Equal(1, expected.Distinct().Count(), "every run, order and file order gives the same diagnostic");
         });
 
+        // R13 review 5, minor 9: a delegate kept in a local before Task.Run, and a System.Timers.Timer Elapsed handler, were not seen.
+        t.Test("a lambda kept in a local and then started, and a System.Timers.Timer Elapsed handler, are reported", () => Verify.Diagnostics(Store + """
+            sealed class Ticker
+            {
+                readonly System.Timers.Timer _timer = new(100);
+                public void Start(Entity<Store> store, App app) => _timer.Elapsed += (_, _) => store.{|GPX3001:Notify|}(app);
+            }
+
+            static class Probe
+            {
+                public static void Check(Entity<Store> store, App app)
+                {
+                    Action work = () => store.{|GPX3001:Update|}(app, (s, c) => s.Count++);
+                    _ = Task.Run(work);
+                    var timer = new System.Timers.Timer(100);
+                    timer.Elapsed += (_, _) => store.{|GPX3001:Notify|}(app);
+                    new System.Timers.Timer(5).Elapsed += delegate { app.{|GPX3001:RefreshWindows|}(); };
+                }
+            }
+            """));
+
+        t.Test("not reported: a local written again or only invoked, an Elapsed handler with a SynchronizingObject, and a timer from elsewhere", () => Verify.Diagnostics(Store + """
+            sealed class Synced
+            {
+                readonly System.Timers.Timer _timer = new(100);
+                public Synced(System.ComponentModel.ISynchronizeInvoke sync) => _timer.SynchronizingObject = sync;
+                public void Start(Entity<Store> store, App app) => _timer.Elapsed += (_, _) => store.Notify(app);
+            }
+
+            static class Probe
+            {
+                public static void Check(Entity<Store> store, App app, System.Timers.Timer given, System.ComponentModel.ISynchronizeInvoke sync)
+                {
+                    Action rewritten = () => store.Notify(app);
+                    rewritten = () => { };
+                    _ = Task.Run(rewritten);
+                    Action local = () => store.Notify(app);
+                    local();
+                    var timer = new System.Timers.Timer(100) { SynchronizingObject = sync };
+                    timer.Elapsed += (_, _) => store.Notify(app);
+                    given.Elapsed += (_, _) => store.Notify(app);
+                }
+            }
+            """));
+
         t.Test("blind spots stay silent: helpers, method groups from another file, ContinueWith", () => Verify.Diagnostics(Store + """
             static partial class Probe
             {

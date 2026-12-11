@@ -616,7 +616,9 @@ Entities, windows, `App` and `Context<T>` belong to the app's main thread. Their
 `InvalidOperationException` ("... not the main (UI) thread. Fix: ...") when called from anywhere else; a few, such as
 `App.Global<G>`, don't check and race instead. GPX3001 reports these members in code that runs off the main thread: the body of
 a lambda, anonymous method or method group passed to `BackgroundExecutor.Run`, `Task.Run`, `TaskFactory.StartNew`,
-`ThreadPool.QueueUserWorkItem`, `new Thread(...)`, `Parallel.*` or `new System.Threading.Timer(...)`.
+`ThreadPool.QueueUserWorkItem`, `new Thread(...)`, `Parallel.*` or `new System.Threading.Timer(...)`, also when the lambda is
+kept first in a local that is never written again (`Action work = () => ...; Task.Run(work);`), and the body of a handler added to
+the `Elapsed` event of a `System.Timers.Timer`, which runs on the thread pool unless the timer has a `SynchronizingObject`.
 
 ```csharp
 cx.Spawn(async (weak, app) =>
@@ -662,7 +664,10 @@ What GPX3001 does not see:
 - a method group whose method is declared in another file. A method used as several off-thread method groups is reported
   once, for the first of them in its own file, whatever order the files are analysed in;
 - continuations: `ContinueWith`, and code after `ConfigureAwait(false)` (that is GPX3002);
-- threads started behind your own APIs.
+- threads started behind your own APIs;
+- an `Elapsed` handler on a timer the code did not create or keep in a field of its own type (a parameter), since a
+  `SynchronizingObject` may be set elsewhere; any mention of `SynchronizingObject` in the method (for a local timer) or the type
+  (for a field) also keeps the rule silent.
 
 Suppress (see [Suppressing a diagnostic](#suppressing-a-diagnostic)) only in code that a test runs off the main thread on purpose, to check the runtime guard.
 
