@@ -17,16 +17,27 @@ public sealed class Checkbox : IRenderOnce
     Action<bool, Window, App>? _onChange;
 
     /// <summary>Creates the component; same as the <c>Kit</c> factory (public so copied source from <c>./gx add</c> can build it).</summary>
+    /// <param name="id">Element id; keys the retained focus state, so it must be unique among the Kit controls of the rendering
+    /// view (a duplicate makes the render throw <see cref="InvalidOperationException"/>).</param>
+    /// <param name="isChecked">The current value, owned by the app; <see cref="OnChange(Action{bool, Window, App})"/> receives its negation.</param>
     public Checkbox(ElementId id, bool isChecked) { _id = id; _checked = isChecked; }
 
     /// <summary>Label to the right of the box (clicking it toggles too).</summary>
+    /// <param name="label">The visible label; also the accessible name unless <see cref="AriaLabel"/> is set.</param>
+    /// <returns>This checkbox, for chaining.</returns>
     public Checkbox Label(string label) { _label = label; return this; }
     /// <summary>Name read by screen readers when the checkbox has no <see cref="Label"/> of its own (its label is a separate element,
     /// as in a table row); takes precedence over <see cref="Label"/> for assistive technology.</summary>
+    /// <param name="label">The accessible name.</param>
+    /// <returns>This checkbox, for chaining.</returns>
     public Checkbox AriaLabel(string label) { _ariaLabel = label; return this; }
     /// <summary>Muted helper text under the label.</summary>
+    /// <param name="text">The helper text; also exported as the accessible description.</param>
+    /// <returns>This checkbox, for chaining.</returns>
     public Checkbox Description(string text) { _description = text; return this; }
     /// <summary>Disabled: ignores input, skipped by Tab, dimmed.</summary>
+    /// <param name="disabled">True to disable; false re-enables.</param>
+    /// <returns>This checkbox, for chaining.</returns>
     public Checkbox Disabled(bool disabled = true) { _disabled = disabled; return this; }
     /// <summary>Rejects asynchronous callbacks.</summary>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
@@ -34,6 +45,10 @@ public sealed class Checkbox : IRenderOnce
     public Checkbox OnChange(Func<bool, Window, App, ValueTask> handler) => throw new NotSupportedException();
 
     /// <summary>Called with the new value.</summary>
+    /// <remarks>The checkbox does not change by itself: store the value the handler receives and pass it to the next render.</remarks>
+    /// <param name="handler">Runs on the UI thread when the checkbox is clicked or activated with Enter or Space, with the
+    /// negated current value, the window and the app. Not called while disabled. A later call replaces it.</param>
+    /// <returns>This checkbox, for chaining.</returns>
     public Checkbox OnChange(Action<bool, Window, App> handler) { _onChange = handler; return this; }
 
     // One focus-ring refinement per theme, shared by every checkbox instead of built per checkbox per frame. It is handed
@@ -88,16 +103,28 @@ public sealed class Switch : IRenderOnce
     Action<bool, Window, App>? _onChange;
 
     /// <summary>Creates the component; same as the <c>Kit</c> factory (public so copied source from <c>./gx add</c> can build it).</summary>
+    /// <param name="id">Element id; keys the retained focus state, so it must be unique among the Kit controls of the rendering
+    /// view (a duplicate makes the render throw <see cref="InvalidOperationException"/>).</param>
+    /// <param name="on">The current value, owned by the app; <see cref="OnChange(Action{bool, Window, App})"/> receives its negation.</param>
     public Switch(ElementId id, bool on) { _id = id; _on = on; }
 
     /// <summary>Label to the right of the switch.</summary>
+    /// <param name="label">The visible label; also the accessible name unless <see cref="AriaLabel"/> is set.</param>
+    /// <returns>This switch, for chaining.</returns>
     public Switch Label(string label) { _label = label; return this; }
     /// <summary>Name read by screen readers when the switch has no <see cref="Label"/> of its own (a settings row whose label is a
     /// separate element); takes precedence over <see cref="Label"/> for assistive technology.</summary>
+    /// <param name="label">The accessible name.</param>
+    /// <returns>This switch, for chaining.</returns>
     public Switch AriaLabel(string label) { _ariaLabel = label; return this; }
     /// <summary>Disabled: ignores input, skipped by Tab, dimmed.</summary>
+    /// <param name="disabled">True to disable; false re-enables.</param>
+    /// <returns>This switch, for chaining.</returns>
     public Switch Disabled(bool disabled = true) { _disabled = disabled; return this; }
     /// <summary>Small or medium (large renders as medium).</summary>
+    /// <param name="size"><see cref="KitSize.Small"/> draws a 28×16 px track; any other value a 36×20 px track. Default
+    /// <see cref="KitSize.Medium"/>.</param>
+    /// <returns>This switch, for chaining.</returns>
     public Switch Size(KitSize size) { _size = size; return this; }
     /// <summary>Rejects asynchronous callbacks.</summary>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
@@ -105,6 +132,10 @@ public sealed class Switch : IRenderOnce
     public Switch OnChange(Func<bool, Window, App, ValueTask> handler) => throw new NotSupportedException();
 
     /// <summary>Called with the new value.</summary>
+    /// <remarks>The switch does not change by itself: store the value the handler receives and pass it to the next render.</remarks>
+    /// <param name="handler">Runs on the UI thread when the switch is clicked or activated with Enter or Space, with the negated
+    /// current value, the window and the app. Not called while disabled. A later call replaces it.</param>
+    /// <returns>This switch, for chaining.</returns>
     public Switch OnChange(Action<bool, Window, App> handler) { _onChange = handler; return this; }
 
     // The knob shadow is the same for every switch: one shared list instead of a list and two arrays per switch per

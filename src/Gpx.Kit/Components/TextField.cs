@@ -23,28 +23,53 @@ public sealed class TextField : IRenderOnce
     Length? _width;
 
     /// <summary>Creates the component; same as the <c>Kit</c> factory (public so copied source from <c>./gx add</c> can build it).</summary>
+    /// <param name="input">The app-owned input entity (create it once with <see cref="TextInput.New"/>). The field reads it
+    /// while rendering and writes its accessible label, description and disabled state, plus the settings this builder was
+    /// given, to it; rendering a released input throws <see cref="EntityReleasedException"/>.</param>
     public TextField(Entity<TextInput> input) { _input = input; }
 
     /// <summary>Label above the field.</summary>
+    /// <param name="label">The visible label; also the input's accessible name.</param>
+    /// <returns>This text field, for chaining.</returns>
     public TextField Label(string label) { _label = label; return this; }
     /// <summary>Muted help text under the field.</summary>
+    /// <param name="text">The help text; also the input's accessible description while no <see cref="Error"/> is set.</param>
+    /// <returns>This text field, for chaining.</returns>
     public TextField Description(string text) { _description = text; return this; }
     /// <summary>Validation message (destructive color, replaces the description); null clears it.</summary>
+    /// <param name="message">The message shown under the field and exported as the accessible description, or null for none.
+    /// While set, the border uses the destructive color.</param>
+    /// <returns>This text field, for chaining.</returns>
     public TextField Error(string? message) { _error = message; return this; }
     /// <summary>Disabled: not focusable by Tab or mouse, dimmed. Focus is removed if the field had it.</summary>
+    /// <remarks>Focus is removed through a deferred <see cref="Window.Blur"/> after the render that sees the field disabled.</remarks>
+    /// <param name="disabled">True to disable; false re-enables.</param>
+    /// <returns>This text field, for chaining.</returns>
     public TextField Disabled(bool disabled = true) { _disabled = disabled; return this; }
     /// <summary>Password entry: sets the input's <see cref="TextInput.Secure"/> (masked bullets, no copy/cut, value kept out of the
     /// accessibility tree, only its length). Without this call the input's own Secure setting is left as it is.</summary>
+    /// <param name="secure">The value written to <see cref="TextInput.Secure"/> on each render.</param>
+    /// <returns>This text field, for chaining.</returns>
     public TextField Secure(bool secure = true) { _secure = secure; return this; }
     /// <summary>Read-only: sets the input's <see cref="TextInput.ReadOnly"/> (focusable, selectable and copyable, but not editable).
     /// Without this call the input's own setting is left as it is.</summary>
+    /// <param name="readOnly">The value written to <see cref="TextInput.ReadOnly"/> on each render.</param>
+    /// <returns>This text field, for chaining.</returns>
     public TextField ReadOnly(bool readOnly = true) { _readOnly = readOnly; return this; }
     /// <summary>Maximum length in UTF-16 code units (null: no limit): sets the input's <see cref="TextInput.MaxLength"/>. Without this
     /// call the input's own setting is left as it is.</summary>
+    /// <param name="maxLength">The value written to <see cref="TextInput.MaxLength"/> on each render: a limit in UTF-16 code
+    /// units, or null for none. A negative value makes the render throw <see cref="ArgumentOutOfRangeException"/> (the
+    /// <see cref="TextInput.MaxLength"/> setter's check).</param>
+    /// <returns>This text field, for chaining.</returns>
     public TextField MaxLength(int? maxLength) { _maxLength = maxLength; _maxLengthSet = true; return this; }
     /// <summary>Height scale.</summary>
+    /// <param name="size">The box height (<see cref="KitStyle.Height"/>); default <see cref="KitSize.Medium"/>.</param>
+    /// <returns>This text field, for chaining.</returns>
     public TextField Size(KitSize size) { _size = size; return this; }
     /// <summary>Fixed width (default: fill the parent).</summary>
+    /// <param name="width">The width of the field, label and help text together.</param>
+    /// <returns>This text field, for chaining.</returns>
     public TextField Width(Length width) { _width = width; return this; }
 
     /// <inheritdoc/>

@@ -39,45 +39,79 @@ public sealed class Button : IRenderOnce
     bool? _expanded;
 
     /// <summary>Creates the component; same as the <c>Kit</c> factory (public so copied source from <c>./gx add</c> can build it).</summary>
+    /// <param name="label">The visible text; also the default accessible name and the default id ("button:" + label).</param>
     public Button(string label) { _label = label; }
 
     /// <summary>The element id (default "button:" + label).</summary>
+    /// <remarks>The id keys the button's retained focus and press state. It must be unique among the Kit controls of one view
+    /// (and one overlay): two that claim the same id in one frame make the render throw <see cref="InvalidOperationException"/>.</remarks>
+    /// <param name="id">The id, unique within the rendering view.</param>
+    /// <returns>This button, for chaining.</returns>
     public Button Id(ElementId id) { _id = id; return this; }
     /// <summary>Sets the variant.</summary>
+    /// <param name="variant">The look; an undefined enum value renders as <see cref="ButtonVariant.Primary"/>.</param>
+    /// <returns>This button, for chaining.</returns>
     public Button Variant(ButtonVariant variant) { _variant = variant; return this; }
     /// <summary>Primary (default) variant.</summary>
+    /// <returns>This button, for chaining.</returns>
     public Button Primary() => Variant(ButtonVariant.Primary);
     /// <summary>Secondary variant.</summary>
+    /// <returns>This button, for chaining.</returns>
     public Button Secondary() => Variant(ButtonVariant.Secondary);
     /// <summary>Outline variant.</summary>
+    /// <returns>This button, for chaining.</returns>
     public Button Outline() => Variant(ButtonVariant.Outline);
     /// <summary>Ghost variant.</summary>
+    /// <returns>This button, for chaining.</returns>
     public Button Ghost() => Variant(ButtonVariant.Ghost);
     /// <summary>Destructive variant.</summary>
+    /// <returns>This button, for chaining.</returns>
     public Button Destructive() => Variant(ButtonVariant.Destructive);
     /// <summary>Link variant.</summary>
+    /// <returns>This button, for chaining.</returns>
     public Button Link() => Variant(ButtonVariant.Link);
     /// <summary>Sets the size.</summary>
+    /// <param name="size">Control height and horizontal padding (<see cref="KitStyle.Height"/>, <see cref="KitStyle.PaddingX"/>);
+    /// default <see cref="KitSize.Medium"/>.</param>
+    /// <returns>This button, for chaining.</returns>
     public Button Size(KitSize size) { _size = size; return this; }
     /// <summary>Small size.</summary>
+    /// <returns>This button, for chaining.</returns>
     public Button Small() => Size(KitSize.Small);
     /// <summary>Large size.</summary>
+    /// <returns>This button, for chaining.</returns>
     public Button Large() => Size(KitSize.Large);
     /// <summary>A disabled button ignores input, is skipped by Tab and renders at half opacity.</summary>
+    /// <param name="disabled">True to disable; false re-enables.</param>
+    /// <returns>This button, for chaining.</returns>
     public Button Disabled(bool disabled = true) { _disabled = disabled; return this; }
     /// <summary>Stretches to the parent's width.</summary>
+    /// <param name="full">True for the full width of the parent; false sizes the button to its content.</param>
+    /// <returns>This button, for chaining.</returns>
     public Button FullWidth(bool full = true) { _fullWidth = full; return this; }
     /// <summary>Shows the pressed/open look persistently (a trigger whose popup is open).</summary>
+    /// <param name="pressed">True for the pressed fill; ignored while the button is disabled.</param>
+    /// <returns>This button, for chaining.</returns>
     public Button Pressed(bool pressed = true) { _pressed = pressed; return this; }
     /// <summary>An element (icon, glyph) before the label.</summary>
+    /// <param name="element">The element; a later call replaces it.</param>
+    /// <returns>This button, for chaining.</returns>
     public Button Leading(IIntoElement element) { _leading = element; return this; }
     /// <summary>An element (chevron, shortcut) after the label.</summary>
+    /// <param name="element">The element; a later call replaces it.</param>
+    /// <returns>This button, for chaining.</returns>
     public Button Trailing(IIntoElement element) { _trailing = element; return this; }
     /// <summary>Tab order position (default 0: document order).</summary>
+    /// <param name="index">The focus handle's tab index.</param>
+    /// <returns>This button, for chaining.</returns>
     public Button TabIndex(int index) { _tabIndex = index; return this; }
     /// <summary>Name read by screen readers when the visible label is not enough (icon buttons such as "×"). Default: the label.</summary>
+    /// <param name="label">The accessible name.</param>
+    /// <returns>This button, for chaining.</returns>
     public Button AriaLabel(string label) { _ariaLabel = label; return this; }
     /// <summary>Reports an expanded/collapsed state to accessibility (a trigger that opens a menu or popover).</summary>
+    /// <param name="expanded">True while the popup the button controls is open. Without a call no expanded state is reported.</param>
+    /// <returns>This button, for chaining.</returns>
     public Button Expanded(bool expanded) { _expanded = expanded; return this; }
     /// <summary>Rejects asynchronous callbacks.</summary>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
@@ -85,6 +119,11 @@ public sealed class Button : IRenderOnce
     public Button OnClick(Func<ClickEvent, Window, App, ValueTask> handler) => throw new NotSupportedException();
 
     /// <summary>Called on click or keyboard activation.</summary>
+    /// <remarks>Not called while the button is disabled. An accessibility press first moves focus to the button, as a mouse
+    /// click does.</remarks>
+    /// <param name="handler">Runs on the UI thread during event dispatch with the click event, the window and the app. A later
+    /// call replaces the handler.</param>
+    /// <returns>This button, for chaining.</returns>
     public Button OnClick(Action<ClickEvent, Window, App> handler) { _onClick = handler; return this; }
 
     // The id the button's retained press/focus state is keyed by.
