@@ -28,6 +28,30 @@ public static class Gpx2003Tests
                 Assert.Equal(Limit, test.Read(box).Runs, "observer runs inside one Update");
             });
 
+            t.Test("an unconditional notify runs until the effect-depth guard, which throws InvalidOperationException with a Fix: line", () =>
+            {
+                using var test = TestAppContext.New();
+                var box = test.New<Box>(_ => new Box());
+                test.Update(app => box.Update(app, (_, cx) => cx.ObserveSelf((self, c) => { self.Runs++; c.Notify(); })));
+                var error = Assert.Throws<InvalidOperationException>(() => test.Update(app => box.Notify(app)));
+                Assert.True(error.Message.Contains("Fix:", StringComparison.Ordinal), error.Message);
+                Assert.Equal(10_001, test.Read(box).Runs, "observer runs before the guard throws");
+            });
+
+            t.Test("an observer that disposes its own subscription before it notifies runs once", () =>
+            {
+                using var test = TestAppContext.New();
+                var box = test.New<Box>(_ => new Box());
+                test.Update(app => box.Update(app, (_, cx) =>
+                {
+                    Subscription? once = null;
+                    once = cx.ObserveSelf((self, c) => { once!.Dispose(); self.Runs++; c.Notify(); });
+                }));
+                test.Update(app => box.Notify(app));
+                test.Update(app => box.Notify(app));
+                Assert.Equal(1, test.Read(box).Runs, "one-shot observer runs");
+            });
+
             t.Test("a SubscribeSelf handler that emits the event it handles runs again in the same flush for as long as it emits", () =>
             {
                 using var test = TestAppContext.New();
@@ -143,6 +167,33 @@ public static class Gpx2003Tests
                 }
 
                 static bool Emit(Context<Me> c, Ping e) { c.Emit(e); return true; }
+            }
+            """));
+
+        t.Test("one-shot observers that dispose their own subscription are not reported; disposing another subscription is", () => Verify.Diagnostics("""
+            using Gpx;
+
+            sealed class Ping { }
+            sealed class Me : IEventEmitter<Ping> { }
+
+            sealed class Probe
+            {
+                Subscription? _once;
+
+                public void Check(Entity<Me> me, App app, Subscription other)
+                {
+                    me.Update(app, (s, cx) =>
+                    {
+                        Subscription? once = null;
+                        once = cx.ObserveSelf((self, c) => { once!.Dispose(); c.Notify(); });
+                        Subscription? later = null;
+                        later = cx.ObserveSelf((self, c) => { c.Notify(); later?.Dispose(); });
+                        _once = cx.SubscribeSelf<Ping>((self, e, c) => { _once!.Dispose(); c.Emit(e); });
+                        Subscription? wrong = null;
+                        wrong = cx.ObserveSelf((self, c) => { other.Dispose(); {|GPX2003:c.Notify()|}; });
+                        var kept = cx.ObserveSelf((self, c) => {|GPX2003:c.Notify()|});
+                    });
+                }
             }
             """));
 

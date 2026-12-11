@@ -385,10 +385,12 @@ draw, so it takes the normal path, runs observers and draws the window again on 
 
 Gpx delivers notifications, events and global changes from one loop that runs until nothing is queued. Delivery takes the
 entry off the queue before it calls the observers. An observer that notifies the entity it observes queues the same delivery
-again, so the loop never empties. The UI thread spins inside it the first time the observer runs, until a runtime guard throws
-`InvalidOperationException` after 10,000 chained effects ("Effects kept triggering more effects past 10000 steps"). The analyzer
-test suite reproduces the loop headless with a callback that stops after 1000 runs, below the guard (`GPX2003/evidence/...`):
-every run happens inside the one update that started it.
+again, so the loop never empties on its own. The first time the observer runs, the loop runs 10,000 chained steps inside the
+update that started it. Then the effect-depth guard throws `InvalidOperationException` ("Effects kept triggering more effects
+past 10000 steps ... Fix: notify, emit or set only when the state actually changed"). The failing callback is skipped for the
+rest of that flush, and the error is rethrown when the flush ends. The analyzer test suite reproduces both halves headless
+(`GPX2003/evidence/...`): a callback that stops after 1000 runs makes every run inside one update, and an unconditional one
+makes the update throw after the guard's 10,000 steps.
 
 The rule reports these calls when they run every time the callback runs (not inside `if`, `?:`, `??`, `&&`/`||`, a loop or a
 `catch`, and not after an earlier `return`):
@@ -418,7 +420,10 @@ cx.ObserveSelf((self, c) => { if (self.Dirty) { self.Dirty = false; c.Notify(); 
 There is no code fix, because the right condition depends on the code.
 
 Not reported, because they stop on their own: `SetTheme(theme)` in a theme observer (setting the active theme again does
-nothing) and `RemoveGlobal<G>()` in an observer of `G` (it notifies only when it removed something).
+nothing) and `RemoveGlobal<G>()` in an observer of `G` (it notifies only when it removed something). A one-shot observer is
+not reported either: when the registration's `Subscription` is assigned to a variable or field that the callback disposes
+(`once = cx.ObserveSelf((s, c) => { once!.Dispose(); c.Notify(); });`), the disposed entry is not delivered again, so the
+callback runs once.
 
 Blind spots: two observers that notify each other (A notifies B, B notifies A; the runtime guard catches it); a re-trigger
 through a helper method, a local copy of the context or entity, or a nested callback; a callback stored in a variable before it

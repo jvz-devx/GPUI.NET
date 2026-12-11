@@ -6,8 +6,10 @@ using Microsoft.CodeAnalysis.Operations;
 namespace Gpx.Analyzers;
 
 /// <summary>GPX2003: an observer or subscriber that unconditionally re-triggers what it observes. Each delivery queues the next one,
-/// and the effect loop (<c>AppCore.FlushEffects</c>) runs until its queue is empty, so it never returns on its own: the UI thread
-/// spins until the effect-depth guard throws (10,000 chained effects).
+/// and the effect loop (<c>AppCore.FlushEffects</c>) runs until its queue is empty, so it never empties on its own: it runs 10,000
+/// chained steps, then the effect-depth guard throws InvalidOperationException, the callback is skipped for the rest of that flush,
+/// and the error is rethrown when the flush ends. A callback that disposes the Subscription it was assigned to is a one-shot
+/// observer and is not reported.
 /// <list type="bullet">
 /// <item><c>cx.ObserveSelf((s, c) =&gt; c.Notify())</c>: notifies the entity it observes.</item>
 /// <item><c>cx.Observe(e, (self, e2, c) =&gt; e2.Notify(c))</c>, <c>ObserveIn</c>, <c>app.Observe(e, (e2, a) =&gt; e2.Notify(a))</c>: notifies the
@@ -52,6 +54,7 @@ public sealed class SelfTriggeringObserverAnalyzer : DiagnosticAnalyzer
         var registration = (IInvocationOperation)context.Operation;
         if (Describe(registration, gpx, out var lambda) is not { } source || lambda is null) return;
         var body = lambda.Body;
+        if (DisposesItself(registration, body)) return;
         foreach (var operation in body.Descendants())
         {
             if (operation is not IInvocationOperation call || !NotifyFlow.InSameFunction(call, body)) continue;
@@ -60,6 +63,30 @@ public sealed class SelfTriggeringObserverAnalyzer : DiagnosticAnalyzer
             context.ReportDiagnostic(Diagnostic.Create(GpxRules.SelfTriggeringObserver, call.Syntax.GetLocation(),
                 ImmutableArray.Create(registration.Syntax.GetLocation()), what, registration.TargetMethod.Name));
         }
+    }
+
+    /// <summary>True when the registration's Subscription is assigned to a variable that the callback disposes, as a one-shot
+    /// observer does: <c>once = cx.ObserveSelf((s, c) =&gt; { once!.Dispose(); c.Notify(); })</c>. Dispose cancels the entry, and
+    /// the effect loop skips a cancelled entry, so the re-trigger is not delivered to this callback again.</summary>
+    static bool DisposesItself(IInvocationOperation registration, IOperation body)
+    {
+        var parent = registration.Parent;
+        while (parent is IConversionOperation) parent = parent.Parent;
+        if (parent is not ISimpleAssignmentOperation assignment || NotifyFlow.Key(assignment.Target) is not { } stored) return false;
+        foreach (var operation in body.Descendants())
+            if (operation is IInvocationOperation { TargetMethod.Name: "Dispose", Arguments.Length: 0 } dispose &&
+                SymbolEqualityComparer.Default.Equals(NotifyFlow.Key(Instance(dispose)), stored))
+                return true;
+        return false;
+    }
+
+    /// <summary>The call's receiver, looking through <c>x?.Dispose()</c> to <c>x</c>.</summary>
+    static IOperation? Instance(IInvocationOperation call)
+    {
+        if (call.Instance is not IConditionalAccessInstanceOperation) return call.Instance;
+        for (var current = call.Parent; current is not null; current = current.Parent)
+            if (current is IConditionalAccessOperation access) return access.Operation;
+        return null;
     }
 
     /// <summary>The registration's callback and what it watches, or null when <paramref name="registration"/> is not one this rule knows.</summary>

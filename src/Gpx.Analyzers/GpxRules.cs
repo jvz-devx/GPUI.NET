@@ -23,8 +23,8 @@ internal static class GpxRules
 
     public static readonly DiagnosticDescriptor SelfTriggeringObserver = Rule("GPX2003", "Gpx.Notify", DiagnosticSeverity.Error,
         "Observer re-triggers the source it observes",
-        "This {1} callback {0} on every run, so each delivery queues the next one and the effect loop never empties: the UI thread spins the first time the callback runs, until Gpx throws InvalidOperationException after 10,000 chained effects. Fix: re-trigger only when something changed (if (changed) ...), or notify, emit or update something other than the source.",
-        "Gpx delivers notifications, events and global changes in a loop that runs until no effect is queued. A callback that unconditionally re-triggers its own source keeps that loop running forever.");
+        "This {1} callback {0} on every run, so each delivery queues the next one and the effect loop never empties on its own: the first time the callback runs, the loop runs 10,000 chained steps, then Gpx throws InvalidOperationException, skips this callback for the rest of the flush and rethrows the error when the flush ends. Fix: re-trigger only when something changed (if (changed) ...), or notify, emit or update something other than the source.",
+        "Gpx delivers notifications, events and global changes in a loop that runs until no effect is queued. A callback that unconditionally re-triggers its own source keeps that loop running until the effect-depth guard throws after 10,000 chained steps.");
 
     public static readonly DiagnosticDescriptor WindowUsedAfterClose = Rule("GPX5003", "Gpx.Lifetime", DiagnosticSeverity.Error,
         "Window used after Close",

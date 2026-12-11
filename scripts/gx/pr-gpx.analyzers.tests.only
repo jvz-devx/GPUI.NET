@@ -453,6 +453,9 @@ GPX5002/break-it: discards and never-disposed fields are caught; partial disposa
 GPX2001/raw element listeners and deferred callbacks that write through this are reported without a fix, also in generic partial views
 GPX2001/a listener write in a generic view is reported
 GPX2001/the fix keeps a lone '_' context parameter, which is a real parameter, and notifies through it
+GPX2003/evidence/an observer that disposes its own subscription before it notifies runs once
+GPX2003/evidence/an unconditional notify runs until the effect-depth guard, which throws InvalidOperationException with a Fix: line
+GPX2003/one-shot observers that dispose their own subscription are not reported; disposing another subscription is
 GPX5001/break-it: actions, method groups and constructors are caught; static helpers and kept but never disposed subscriptions are gaps
 GPX5001/dropped subscriptions on the root App and permanent action listeners that use the entity are reported
 GPX5001/evidence: subscriptions made on an entity's context end when it is released, detached or not; on the root App they keep running
