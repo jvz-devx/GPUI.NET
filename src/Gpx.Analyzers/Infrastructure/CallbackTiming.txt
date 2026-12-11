@@ -168,6 +168,7 @@ Gpx.ComponentKit.Switch | OnChange | * | Deferred
 Gpx.ComponentKit.Select | OnChange | * | Deferred
 Gpx.ComponentKit.Tabs | OnChange | * | Deferred
 Gpx.ComponentKit.RadioGroup | OnChange | * | Deferred
+Gpx.ComponentKit.Slider | OnChange | * | Deferred
 Gpx.ComponentKit.Dialog | OnOpenChange | * | Deferred
 Gpx.ComponentKit.Popover | OnOpenChange | * | Deferred
 Gpx.ComponentKit.CommandPalette | OnOpenChange | * | Deferred
@@ -194,6 +195,8 @@ Gpx.ComponentKit.DataGrid`1 | Column | * | Unknown
 Gpx.ComponentKit.Kit | Tree | * | Unknown
 Gpx.ComponentKit.KitThemeExtensions | * | * | Unknown
 Gpx.ComponentKit.Popover | Content | * | Unknown
+Gpx.ComponentKit.ProgressBar | ValueText | * | Unknown
+Gpx.ComponentKit.Slider | ValueText | * | Unknown
 Gpx.ComponentKit.Tabs | Content | * | Unknown
 Gpx.ComponentKit.Tree`1 | .ctor | * | Unknown
 

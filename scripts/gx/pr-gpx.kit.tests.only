@@ -94,3 +94,16 @@ radio/click checks; Tab lands on the checked radio; arrows move and check, wrap 
 radio/disabled group is no tab stop and ignores clicks and keys
 radio/a11y: Group with RadioButton nodes (checked, position, description, disabled); Click checks and focuses
 radio/regress/radio: arrow keys only ever check enabled options, and every enabled option is reachable
+slider/keyboard: arrows step, Page Up/Down jump, Home/End go to the ends; one tab stop; disabled is skipped
+slider/keys pressed before the next frame step from the last reported value
+slider/click on the track moves the thumb there, dragging follows; vertical and right-to-left count from the minimum end
+slider/right-to-left swaps Left and Right; vertical steps up with Up and Right
+slider/a11y: Slider node with label, value, range, step and value text; Increment and Decrement step it
+slider/invalid range and step throw; a value outside the range shows clamped
+slider/regress/slider: a shown value is always in [min, max], on a step from min, and showing it again keeps it
+slider/regress/slider: every value reported by keys, clicks and drags is in [min, max] and on a step
+progress/determinate fill follows the value, clamps to the range and fills from the right when right-to-left
+progress/a11y: ProgressIndicator with label, numeric value, range and percent text; indeterminate has no value; not focusable
+progress/regress/progress: the indeterminate sweep animates with paint-only frames, no render or layout, and stops when the bar goes away
+progress/indeterminate sweep: right-to-left runs the other way; reduce motion shows a still bar and requests no frames
+progress/regress/progress: the fill fraction is in [0, 1] for any value and range

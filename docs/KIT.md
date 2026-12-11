@@ -62,7 +62,7 @@ Open it with `app.OpenWindow(options, (_, app) => app.New(() => new Settings()))
 | Layer | Namespace | What it is |
 |---|---|---|
 | Base | `Gpx.ComponentKit.Base` | Unstyled behaviors: `Pressable`/`Toggle` (click, Enter/Space, disabled, focus), `RovingFocusGroup` (arrow keys, one tab stop), `FocusScope` (trap, auto-focus, restore on unmount), `DismissableLayer` (Escape, outside click, topmost-only), `Collapsible`, `ListNavigator` (up/down/home/end, typeahead with repeated-letter cycling), overlay portal + placement (`Overlays.Request`, flip/shift inside the window), retained state (`KitState`). |
-| Component | `Gpx.ComponentKit` | Styled controls built only from Base + Gpx elements + Gpx.Components text input and grid primitives: Button, Checkbox, Switch, RadioGroup, TextField, Tabs, DropdownMenu, ContextMenu, Select, Dialog, Popover, Tooltip, Toast, CommandPalette, DataGrid, Tree. |
+| Component | `Gpx.ComponentKit` | Styled controls built only from Base + Gpx elements + Gpx.Components text input and grid primitives: Button, Checkbox, Switch, RadioGroup, Slider, ProgressBar, TextField, Tabs, DropdownMenu, ContextMenu, Select, Dialog, Popover, Tooltip, Toast, CommandPalette, DataGrid, Tree. |
 
 Use Base to build a component with your own look, Component when the default look fits.
 
@@ -156,6 +156,7 @@ self-test (AppKit events, JIT and Native AOT, wgpu and Metal).
 |---|---|
 | Pressable, Toggle, Button, Checkbox, Switch | button/*, toggles/* |
 | RadioGroup | radio/* |
+| Slider, ProgressBar | slider/*, progress/* |
 | RovingFocusGroup, ListNavigator + typeahead, overlay placement | base/roving, base/listnav/*, base/placement |
 | FocusScope (trap/restore), Dialog | base/focusscope, dialog/*, replay/kit-dialog-focus-restore |
 | DismissableLayer | dialog/*, menu/*, popover+tooltip+toast/* |
@@ -173,6 +174,7 @@ self-test (AppKit events, JIT and Native AOT, wgpu and Metal).
 |---|---|
 | Button, Checkbox, Switch | Tab to focus; Enter/Space activates |
 | RadioGroup | One tab stop, on the checked radio (else the first enabled one); any arrow key moves to the next or previous enabled radio and checks it, wrapping; Space checks the focused radio |
+| Slider | Right/Up step up, Left/Down step down (Left and Right swap with `.RightToLeft()`); Page Up/Down jump by `.PageStep` (default a tenth of the range); Home/End go to the minimum and maximum |
 | Tabs | Left/Right (or Up/Down when vertical), Home/End; one tab stop |
 | Menus, Select | Down/Up/Enter/Space open from the trigger; Up/Down/Home/End move; letters jump (typeahead); Enter/Space choose; Escape closes and focus returns to the trigger; Tab closes |
 | Dialog | Focus moves in (initial focus or first field); Tab/Shift+Tab cycle inside; Escape closes (unless `.Alert()`); focus returns to the opener |
@@ -227,6 +229,8 @@ NSAccessibility. Collection is off until an assistive client asks, so it costs n
 | Button | Button: label (`.AriaLabel(..)` overrides it for icon buttons), disabled; menu/popover triggers report expanded | Click, Focus |
 | Checkbox, Switch | CheckBox / Switch: label, description, toggled, disabled | Click (toggles), Focus |
 | RadioGroup | Group (`.AriaLabel`, disabled) > RadioButton (label, description, toggled = checked, position in set, disabled) | Click checks and focuses |
+| Slider | Slider (`.AriaLabel`, numeric value, min, max, step, value text from `.ValueText`, disabled) | Increment, Decrement, Focus |
+| ProgressBar | ProgressIndicator (`.AriaLabel`, numeric value, min, max, value text, default the percentage); an indeterminate bar has no value. Not focusable | none |
 | TextField | TextInput node: label = field label, description = help text or error, disabled, value, placeholder (via `TextInput.AccessibleLabel/AccessibleDescription/AccessibleDisabled`; no wrapper Group). `.Secure()`: the node is `IsSecure` with `ValueLength` only, never the value | Focus on the input |
 | Tabs | TabList (`.AriaLabel`) > Tab (label, selected, position in set, disabled); TabPanel labelled with the selected tab | Click selects |
 | DropdownMenu, ContextMenu | Menu (labelled with the trigger or `ContextMenu.AriaLabel`) > MenuItem (label, key shortcut, position in set, toggled for checkable items, disabled). The highlighted item is the focused node (active descendant). The context-menu area is a Group | Click chooses; ShowMenu on the area opens the menu |
@@ -267,6 +271,41 @@ Kit.RadioGroup("density", _density).AriaLabel("Density")
 
 `.Horizontal()` lays the radios out in a row; the arrow keys work the same in both layouts. `.Disabled()` disables the
 whole group. A radio reports its checked state as `Toggled`, as a checkbox does, so `Expect(...).ToBeChecked()` works on it.
+
+## Slider
+
+`Kit.Slider(id, value)` picks a number from a range by dragging or with the keys. The value is app-owned:
+
+```csharp
+Kit.Slider("volume", _volume).Range(0, 100).Step(5).AriaLabel("Volume")
+    .ValueText(v => v + " %")
+    .OnChange((v, w, _) => { _volume = v; w.Refresh(); })
+```
+
+- The slider reports only values inside `Range` and on a `Step` counted from the minimum, and never the same value twice in
+  a row. When the range is not a whole number of steps, the largest value is the last step below the maximum, as in an
+  HTML range input. `Step(0)` makes it continuous.
+- A value from the app outside the range or between steps is shown at the nearest allowed value; NaN shows the minimum.
+  `Range` and `Step` throw `ArgumentOutOfRangeException` for NaN, infinite or reversed bounds and negative steps.
+- A click on the track moves the thumb there, and the drag keeps following the pointer outside the slider until the
+  button is released.
+- `.Vertical()` puts the minimum at the bottom; `.RightToLeft()` puts it on the right of a horizontal slider and swaps
+  Left and Right. `.TrackLength(..)` sets the length along the axis (default: full width, or 10rem when vertical).
+
+## ProgressBar
+
+`Kit.ProgressBar(id, value)` shows how far some work is (default range 0 to 100, clamped). A null value shows an
+indeterminate bar, a segment that sweeps along the track:
+
+```csharp
+Kit.ProgressBar("upload", _sent).Range(0, _total).AriaLabel("Uploading report.pdf")
+Kit.ProgressBar("sync", null).AriaLabel("Syncing")
+```
+
+The sweep repaints without rendering: a canvas draws the segment from `App.Now` and asks for the next frame with
+`Window.RefreshPaint()` every 1/60 s, so no view renders and no layout runs while it moves. It stops when the bar is no
+longer painted, and with `App.ReduceMotion` the bar stays still. `.RightToLeft()` fills from the right and sweeps right to
+left.
 
 ## DataGrid
 

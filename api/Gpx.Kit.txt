@@ -287,8 +287,10 @@ Gpx.ComponentKit.Kit
   method public static Gpx.ComponentKit.MenuItem MenuLabel(string text)
   method public static Gpx.ComponentKit.MenuItem MenuSeparator()
   method public static Gpx.ComponentKit.Popover Popover(Gpx.ElementId id, string triggerLabel)
+  method public static Gpx.ComponentKit.ProgressBar ProgressBar(Gpx.ElementId id, double? value)
   method public static Gpx.ComponentKit.RadioGroup RadioGroup(Gpx.ElementId id, string value)
   method public static Gpx.ComponentKit.Select Select(Gpx.ElementId id, string value)
+  method public static Gpx.ComponentKit.Slider Slider(Gpx.ElementId id, double value)
   method public static Gpx.ComponentKit.Switch Switch(Gpx.ElementId id, bool on)
   method public static Gpx.ComponentKit.Tabs Tabs(Gpx.ElementId id, string selected)
   method public static Gpx.ComponentKit.TextField TextField(Gpx.Entity<Gpx.Components.TextInput> input)
@@ -424,6 +426,15 @@ Gpx.ComponentKit.Popover
   method public Gpx.ComponentKit.Popover Placement(Gpx.ComponentKit.Base.OverlaySide side, Gpx.ComponentKit.Base.OverlayAlign align = (Gpx.ComponentKit.Base.OverlayAlign)0)
   method public Gpx.ComponentKit.Popover Variant(Gpx.ComponentKit.ButtonVariant variant)
   method public Gpx.IIntoElement Render(Gpx.Window window, Gpx.App cx)
+Gpx.ComponentKit.ProgressBar
+  decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
+  ctor public ProgressBar(Gpx.ElementId id, double? value)
+  method public Gpx.ComponentKit.ProgressBar AriaLabel(string label)
+  method public Gpx.ComponentKit.ProgressBar Range(double min, double max)
+  method public Gpx.ComponentKit.ProgressBar RightToLeft(bool rtl = true)
+  method public Gpx.ComponentKit.ProgressBar ValueText(System.Func<double, string> format)
+  method public Gpx.ComponentKit.ProgressBar Width(Gpx.Length width)
+  method public Gpx.IIntoElement Render(Gpx.Window window, Gpx.App cx)
 Gpx.ComponentKit.RadioGroup
   decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
   ctor public RadioGroup(Gpx.ElementId id, string value)
@@ -444,6 +455,21 @@ Gpx.ComponentKit.Select
   method public Gpx.ComponentKit.Select Option(string value, string label, bool disabled = false)
   method public Gpx.ComponentKit.Select Placeholder(string text)
   method public Gpx.ComponentKit.Select Width(Gpx.Length width)
+  method public Gpx.IIntoElement Render(Gpx.Window window, Gpx.App cx)
+Gpx.ComponentKit.Slider
+  decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
+  ctor public Slider(Gpx.ElementId id, double value)
+  method [Obsolete] public Gpx.ComponentKit.Slider OnChange(System.Func<double, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> handler)
+  method public Gpx.ComponentKit.Slider AriaLabel(string label)
+  method public Gpx.ComponentKit.Slider Disabled(bool disabled = true)
+  method public Gpx.ComponentKit.Slider OnChange(System.Action<double, Gpx.Window, Gpx.App> handler)
+  method public Gpx.ComponentKit.Slider PageStep(double step)
+  method public Gpx.ComponentKit.Slider Range(double min, double max)
+  method public Gpx.ComponentKit.Slider RightToLeft(bool rtl = true)
+  method public Gpx.ComponentKit.Slider Step(double step)
+  method public Gpx.ComponentKit.Slider TrackLength(Gpx.Length length)
+  method public Gpx.ComponentKit.Slider ValueText(System.Func<double, string> format)
+  method public Gpx.ComponentKit.Slider Vertical(bool vertical = true)
   method public Gpx.IIntoElement Render(Gpx.Window window, Gpx.App cx)
 Gpx.ComponentKit.Switch
   decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce

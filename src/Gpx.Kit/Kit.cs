@@ -79,6 +79,18 @@ public static class Kit
     /// <returns>A new <see cref="Gpx.ComponentKit.RadioGroup"/>, the same as <c>new RadioGroup(id, value)</c>.</returns>
     public static RadioGroup RadioGroup(ElementId id, string? value) => new(id, value);
 
+    /// <summary>A slider with an app-owned value (default range 0 to 100, step 1).</summary>
+    /// <param name="id">The slider id, unique among the Kit controls of the rendering view.</param>
+    /// <param name="value">The current value.</param>
+    /// <returns>A new <see cref="Gpx.ComponentKit.Slider"/>, the same as <c>new Slider(id, value)</c>.</returns>
+    public static Slider Slider(ElementId id, double value) => new(id, value);
+
+    /// <summary>A progress bar (default range 0 to 100); a null value shows an indeterminate bar.</summary>
+    /// <param name="id">The bar id, unique within the rendering view.</param>
+    /// <param name="value">The progress, or null when the amount of work is unknown.</param>
+    /// <returns>A new <see cref="Gpx.ComponentKit.ProgressBar"/>, the same as <c>new ProgressBar(id, value)</c>.</returns>
+    public static ProgressBar ProgressBar(ElementId id, double? value) => new(id, value);
+
     /// <summary>A labeled text field around your <see cref="TextInput"/> entity.</summary>
     /// <param name="input">The text input entity the field wraps.</param>
     /// <returns>A new <see cref="Gpx.ComponentKit.TextField"/>, the same as <c>new TextField(input)</c>.</returns>

@@ -7,6 +7,8 @@
     "toggles",
     "text-field",
     "radio-group",
+    "slider",
+    "progress-bar",
     "tabs",
     "menu",
     "select",
@@ -47,6 +49,26 @@
       "requires": [],
       "types": [
         "RadioGroup"
+      ]
+    },
+    "slider": {
+      "title": "Slider",
+      "files": [
+        "Components/Slider.cs"
+      ],
+      "requires": [],
+      "types": [
+        "Slider"
+      ]
+    },
+    "progress-bar": {
+      "title": "ProgressBar",
+      "files": [
+        "Components/ProgressBar.cs"
+      ],
+      "requires": [],
+      "types": [
+        "ProgressBar"
       ]
     },
     "text-field": {
@@ -169,7 +191,9 @@
     "Components/DataGrid.cs": "7f4877db553241b0b87e7dd1268a6105f60732d07e224494bb0771348438527e",
     "Components/Tree.cs": "07862b8ec8349eb683e2f23f37b98f2531faf8925514e9a7f45cd9739a5c4e1b",
     "Components/Common.cs": "0fab269da3a435e8cef9deae19136b8406df29271b82d3979c7f5ef5b5c5def8",
-    "Components/RadioGroup.cs": "0fb2467b43cd57fe0d2945da9c241bf7763da499acbe2575dd08fdd7f9562aba"
+    "Components/RadioGroup.cs": "0fb2467b43cd57fe0d2945da9c241bf7763da499acbe2575dd08fdd7f9562aba",
+    "Components/Slider.cs": "e03478e83cb4f462e6fcf4ba7a53eea90d6cd5ea55d870c82d2baf7d2292802a",
+    "Components/ProgressBar.cs": "46848567181c868679e7f2ebc81261d278a0d5767d01158ce045b7b6f0e85e81"
   },
   "fileHashesAbout": "sha256 of each listed file at the last registry update. Gpx.Kit.Tests registry/* fails when a component file changes without updating its hash here (copies carry their own sha256 header from ./gx add).",
   "aliases": {
@@ -185,7 +209,10 @@
     "table": "data-grid",
     "common": "styles",
     "radio": "radio-group",
-    "radiogroup": "radio-group"
+    "radiogroup": "radio-group",
+    "progress": "progress-bar",
+    "progressbar": "progress-bar",
+    "range": "slider"
   },
   "notCopyable": {
     "toast": "Kit.Root draws Gpx.Kit's own toast queue, so a copied Toaster would never be shown. Restyle toasts through the theme instead.",
