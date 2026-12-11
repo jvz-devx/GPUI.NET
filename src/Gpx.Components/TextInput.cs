@@ -771,7 +771,8 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
     int? IEntityInputHandler<TextInput>.CharacterIndexForPoint(Point point, Window window, Context<TextInput> cx)
     {
         if ((MultiLineLayout ? LastLines is null : LastLine is null) || LastBounds is not { } b || !b.Contains(point)) return null;
-        return IndexForPosition(point);
+        // The point maps through the last frame, which after an edit can put the offset inside a cluster of the current text.
+        return Model.SnapToBoundary(IndexForPosition(point));
     }
 }
 

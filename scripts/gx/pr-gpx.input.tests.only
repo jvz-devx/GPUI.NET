@@ -167,6 +167,7 @@ unfocused key dispatch/replayed children update the unfocused target
 unfocused key dispatch/warm key-up allocation does not scale with the layout tree
 regress/grid copy: after the grid loses columns, copy asks only for cells of the columns it has
 regress/ime bounds: the marked range's bounds right after an edit match the bounds after the next frame
+regress/ime point: the offset at any point is a grapheme boundary of the current text, also right after an edit
 regress/text edit ranges: any IME or replace range keeps text, caret and marked range on scalar boundaries in bounds
 regress/keystroke parse: spellings ignore case, modified letters are lowercase, and unknown or repeated modifiers or keys throw
 regress/keystroke parse: unknown-<code> keys round-trip, and secondary with control or platform throws on every OS

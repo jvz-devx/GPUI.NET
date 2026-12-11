@@ -122,6 +122,39 @@ static class RegressionProperties
                 Assert.Equal(want, cx.ClipboardText, $"columns {sel.Columns} of {columns}");
             }, cases: 60));
 
+        // R11-INV counterexample: CharacterIndexForPoint maps a point through the last painted frame. After an edit that frame no
+        // longer matches the text, and the offset it gave could fall inside a surrogate pair or cluster of the current text.
+        tests.Test("ime point: the offset at any point is a grapheme boundary of the current text, also right after an edit", () =>
+            Prop.ForAll(g =>
+            {
+                string Text(int min, int max) => string.Concat(g.List(min, max, g => g.Pick("a", "\U0001F600", "e\u0301", "\n")));
+                return (MultiLine: g.Bool(), Text: Text(1, 6), Start: g.Int(0, 12), Length: g.Int(0, 4), Insert: Text(0, 4),
+                    Points: g.List(1, 8, g => (X: g.Float(0, 120), Y: g.Float(0, 80))));
+            }, x =>
+            {
+                Entity<TextInput> input = null!;
+                var (cx, _) = Harness.Open((w, ctx) =>
+                {
+                    if (input is null)
+                    {
+                        input = TextInput.New(ctx, "", "");
+                        input.Read(ctx).MultiLine = x.MultiLine;
+                        input.Read(ctx).Model.SetText(x.Text);
+                    }
+                    return Ui.Div().W(200).H(120).Child(input);
+                });
+                cx.Update(app => input.Read(app).FocusHandle.Focus(cx.Window!));
+                cx.RunUntilParked();
+                var h = cx.PlatformWindow().InputHandler!;
+                int len = cx.Read(input).Text.Length, start = Math.Min(x.Start, len);
+                h.ReplaceTextInRange(new Utf16Range(start, Math.Min(start + x.Length, len)), x.Insert);
+                var origin = cx.Read(input).LastBounds!.Value.Origin;
+                var model = cx.Read(input).Model;
+                foreach (var (px, py) in x.Points)
+                    if (h.CharacterIndexForPoint(new Point(origin.X + px, origin.Y + py)) is { } i)
+                        Assert.Equal(model.SnapToBoundary(i), i, $"offset {i} at ({px}, {py}) in \"{model.Text}\"");
+            }));
+
         // R11-INV counterexample: IME bounds came from the last painted frame, so after an edit that had not been painted yet (keys
         // queued ahead of the frame, then a composition) Windows placed the candidate window over the old text. A platform that asks
         // right after the edit must get the same rectangle as after the next frame.
