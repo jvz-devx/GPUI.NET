@@ -550,7 +550,9 @@ public sealed class TextSystem
             list.Add(new DecorationRun(len, r.Color, r.BackgroundColor, r.Underline, r.Strikethrough));
             total += len;
         }
-        if (total < length && runs.Count > 0)
+        // Like ToFontRuns: text past the runs takes the style of the last run that covered text.
+        if (total < length && list.Count > 0) list[^1] = list[^1] with { Length = list[^1].Length + length - total };
+        else if (total < length && runs.Count > 0)
         {
             var r = runs[^1];
             list.Add(new DecorationRun(length - total, r.Color, r.BackgroundColor, r.Underline, r.Strikethrough));
