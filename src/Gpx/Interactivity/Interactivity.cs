@@ -39,6 +39,40 @@ public sealed partial class Interactivity
     /// <summary>The element's base style; Styled fluent methods write here.</summary>
     public StyleRefinement BaseStyle { get; }
 
+    // Members most elements never set (focus and group styles, tooltips, drag and drop, the rarer listener kinds) live in a side
+    // object created on first set: a data grid builds a few hundred interactive cells per frame.
+    sealed class RareMembers
+    {
+        public StyleRefinement? FocusStyle;
+        public StyleRefinement? InFocusStyle;
+        public StyleRefinement? FocusVisibleStyle;
+        public string? Group;
+        public (string Group, StyleRefinement Style)? GroupHoverStyle;
+        public (string Group, StyleRefinement Style)? GroupActiveStyle;
+        public Func<Window, App, AnyView>? TooltipBuilder;
+        public bool TooltipHoverable;
+        public TimeSpan? TooltipShowDelay;
+        public DragSource? DragListener;
+        public Func<object, Window, App, bool>? CanDrop;
+        public List<Action<ClickEvent, Window, App>>? AuxClickListeners;
+        public List<Action<KeyUpEvent, DispatchPhase, Window, App>>? KeyUpListeners;
+        public List<Action<ModifiersChangedEvent, Window, App>>? ModifiersChangedListeners;
+        public List<(Type Type, Action<object, Window, App> Listener)>? DropListeners;
+        public List<(Type Type, Func<StyleRefinement, StyleRefinement> Style)>? DragOverStyles;
+        public List<(Type Type, string Group, StyleRefinement Style)>? GroupDragOverStyles;
+        public List<Action<MousePressureEvent, DispatchPhase, Hitbox, Window, App>>? MousePressureListeners;
+        public List<Action<PinchEvent, DispatchPhase, Hitbox, Window, App>>? PinchListeners;
+        public List<Action<SurfacePointerEvent, Window, App>>? SurfacePointerListeners;
+
+        // The rare part of Interactivity.HasHitboxInput, so an element without rare members pays one null check for it.
+        public bool HasHitboxInput =>
+            Group is not null || GroupHoverStyle is not null || GroupActiveStyle is not null || TooltipBuilder is not null || DragListener is not null
+            || !IsEmpty(SurfacePointerListeners) || !IsEmpty(MousePressureListeners) || !IsEmpty(PinchListeners) || !IsEmpty(AuxClickListeners)
+            || !IsEmpty(DropListeners) || !IsEmpty(DragOverStyles) || !IsEmpty(GroupDragOverStyles);
+    }
+    RareMembers? _rare;
+    RareMembers Rare => _rare ??= new();
+
     /// <summary>Creates an interaction configuration with an empty base style.</summary>
     public Interactivity() : this(new()) { }
 
@@ -50,17 +84,17 @@ public sealed partial class Interactivity
     /// <summary>Refinement applied while pressed (.Active).</summary>
     public StyleRefinement? ActiveStyle { get; internal set; }
     /// <summary>Refinement applied while the focus handle is focused (.Focus).</summary>
-    public StyleRefinement? FocusStyle { get; internal set; }
+    public StyleRefinement? FocusStyle { get => _rare?.FocusStyle; internal set { if (value is not null || _rare is not null) Rare.FocusStyle = value; } }
     /// <summary>Refinement applied while focus is inside this element (.InFocus).</summary>
-    public StyleRefinement? InFocusStyle { get; internal set; }
+    public StyleRefinement? InFocusStyle { get => _rare?.InFocusStyle; internal set { if (value is not null || _rare is not null) Rare.InFocusStyle = value; } }
     /// <summary>Refinement applied while focused after keyboard input (.FocusVisible).</summary>
-    public StyleRefinement? FocusVisibleStyle { get; internal set; }
+    public StyleRefinement? FocusVisibleStyle { get => _rare?.FocusVisibleStyle; internal set { if (value is not null || _rare is not null) Rare.FocusVisibleStyle = value; } }
     /// <summary>Group name that descendants refer to with GroupHover/GroupActive/GroupDragOver (.Group).</summary>
-    public string? Group { get; internal set; }
+    public string? Group { get => _rare?.Group; internal set { if (value is not null || _rare is not null) Rare.Group = value; } }
     /// <summary>Refinement applied while the named group is hovered (.GroupHover).</summary>
-    public (string Group, StyleRefinement Style)? GroupHoverStyle { get; internal set; }
+    public (string Group, StyleRefinement Style)? GroupHoverStyle { get => _rare?.GroupHoverStyle; internal set { if (value is not null || _rare is not null) Rare.GroupHoverStyle = value; } }
     /// <summary>Refinement applied while the named group is pressed (.GroupActive).</summary>
-    public (string Group, StyleRefinement Style)? GroupActiveStyle { get; internal set; }
+    public (string Group, StyleRefinement Style)? GroupActiveStyle { get => _rare?.GroupActiveStyle; internal set { if (value is not null || _rare is not null) Rare.GroupActiveStyle = value; } }
 
     // focus / keyboard
     /// <summary>Key context added to the dispatch path (.KeyContext).</summary>
@@ -87,41 +121,35 @@ public sealed partial class Interactivity
         public static readonly List<T> Value = [];
     }
 
-    // listeners
+    // listeners: created on first registration with room for one, since most elements register one listener of a kind
     List<Action<MouseDownEvent, DispatchPhase, Hitbox, Window, App>>? _mouseDownListeners;
-    internal List<Action<MouseDownEvent, DispatchPhase, Hitbox, Window, App>> MouseDownListeners => _mouseDownListeners ??= [];
+    internal List<Action<MouseDownEvent, DispatchPhase, Hitbox, Window, App>> MouseDownListeners => _mouseDownListeners ??= new(1);
     List<Action<MouseUpEvent, DispatchPhase, Hitbox, Window, App>>? _mouseUpListeners;
-    internal List<Action<MouseUpEvent, DispatchPhase, Hitbox, Window, App>> MouseUpListeners => _mouseUpListeners ??= [];
+    internal List<Action<MouseUpEvent, DispatchPhase, Hitbox, Window, App>> MouseUpListeners => _mouseUpListeners ??= new(1);
     List<Action<MouseMoveEvent, DispatchPhase, Hitbox, Window, App>>? _mouseMoveListeners;
-    internal List<Action<MouseMoveEvent, DispatchPhase, Hitbox, Window, App>> MouseMoveListeners => _mouseMoveListeners ??= [];
+    internal List<Action<MouseMoveEvent, DispatchPhase, Hitbox, Window, App>> MouseMoveListeners => _mouseMoveListeners ??= new(1);
     List<Action<MouseExitEvent, DispatchPhase, Hitbox, Window, App>>? _mouseExitListeners;
-    internal List<Action<MouseExitEvent, DispatchPhase, Hitbox, Window, App>> MouseExitListeners => _mouseExitListeners ??= [];
+    internal List<Action<MouseExitEvent, DispatchPhase, Hitbox, Window, App>> MouseExitListeners => _mouseExitListeners ??= new(1);
     List<Action<ScrollWheelEvent, DispatchPhase, Hitbox, Window, App>>? _scrollWheelListeners;
-    internal List<Action<ScrollWheelEvent, DispatchPhase, Hitbox, Window, App>> ScrollWheelListeners => _scrollWheelListeners ??= [];
+    internal List<Action<ScrollWheelEvent, DispatchPhase, Hitbox, Window, App>> ScrollWheelListeners => _scrollWheelListeners ??= new(1);
     List<Action<ClickEvent, Window, App>>? _clickListeners;
-    internal List<Action<ClickEvent, Window, App>> ClickListeners => _clickListeners ??= [];
-    List<Action<ClickEvent, Window, App>>? _auxClickListeners;
-    internal List<Action<ClickEvent, Window, App>> AuxClickListeners => _auxClickListeners ??= [];
+    internal List<Action<ClickEvent, Window, App>> ClickListeners => _clickListeners ??= new(1);
+    internal List<Action<ClickEvent, Window, App>> AuxClickListeners => Rare.AuxClickListeners ??= new(1);
     List<Action<KeyDownEvent, DispatchPhase, Window, App>>? _keyDownListeners;
-    internal List<Action<KeyDownEvent, DispatchPhase, Window, App>> KeyDownListeners => _keyDownListeners ??= [];
-    List<Action<KeyUpEvent, DispatchPhase, Window, App>>? _keyUpListeners;
-    internal List<Action<KeyUpEvent, DispatchPhase, Window, App>> KeyUpListeners => _keyUpListeners ??= [];
-    List<Action<ModifiersChangedEvent, Window, App>>? _modifiersChangedListeners;
-    internal List<Action<ModifiersChangedEvent, Window, App>> ModifiersChangedListeners => _modifiersChangedListeners ??= [];
+    internal List<Action<KeyDownEvent, DispatchPhase, Window, App>> KeyDownListeners => _keyDownListeners ??= new(1);
+    internal List<Action<KeyUpEvent, DispatchPhase, Window, App>> KeyUpListeners => Rare.KeyUpListeners ??= new(1);
+    internal List<Action<ModifiersChangedEvent, Window, App>> ModifiersChangedListeners => Rare.ModifiersChangedListeners ??= new(1);
     List<(Type Type, Action<IAction, DispatchPhase, Window, App> Listener)>? _actionListeners;
-    internal List<(Type Type, Action<IAction, DispatchPhase, Window, App> Listener)> ActionListeners => _actionListeners ??= [];
+    internal List<(Type Type, Action<IAction, DispatchPhase, Window, App> Listener)> ActionListeners => _actionListeners ??= new(1);
     internal Action<bool, Window, App>? HoverListener;
-    internal DragSource? DragListener;
-    internal Func<Window, App, AnyView>? TooltipBuilder;
-    internal bool TooltipHoverable; //.HoverableTooltip
-    internal TimeSpan? TooltipShowDelay; //.TooltipShowDelay
-    List<(Type Type, Action<object, Window, App> Listener)>? _dropListeners;
-    internal List<(Type Type, Action<object, Window, App> Listener)> DropListeners => _dropListeners ??= [];
-    List<(Type Type, Func<StyleRefinement, StyleRefinement> Style)>? _dragOverStyles;
-    internal List<(Type Type, Func<StyleRefinement, StyleRefinement> Style)> DragOverStyles => _dragOverStyles ??= [];
-    List<(Type Type, string Group, StyleRefinement Style)>? _groupDragOverStyles;
-    internal List<(Type Type, string Group, StyleRefinement Style)> GroupDragOverStyles => _groupDragOverStyles ??= [];
-    internal Func<object, Window, App, bool>? CanDrop;
+    internal DragSource? DragListener { get => _rare?.DragListener; set { if (value is not null || _rare is not null) Rare.DragListener = value; } }
+    internal Func<Window, App, AnyView>? TooltipBuilder { get => _rare?.TooltipBuilder; set { if (value is not null || _rare is not null) Rare.TooltipBuilder = value; } }
+    internal bool TooltipHoverable { get => _rare?.TooltipHoverable ?? false; set { if (value || _rare is not null) Rare.TooltipHoverable = value; } }
+    internal TimeSpan? TooltipShowDelay { get => _rare?.TooltipShowDelay; set { if (value is not null || _rare is not null) Rare.TooltipShowDelay = value; } }
+    internal List<(Type Type, Action<object, Window, App> Listener)> DropListeners => Rare.DropListeners ??= new(1);
+    internal List<(Type Type, Func<StyleRefinement, StyleRefinement> Style)> DragOverStyles => Rare.DragOverStyles ??= new(1);
+    internal List<(Type Type, string Group, StyleRefinement Style)> GroupDragOverStyles => Rare.GroupDragOverStyles ??= new(1);
+    internal Func<object, Window, App, bool>? CanDrop { get => _rare?.CanDrop; set { if (value is not null || _rare is not null) Rare.CanDrop = value; } }
 
     Point _scrollOffset;
     Size _contentSize;
@@ -147,10 +175,10 @@ public sealed partial class Interactivity
             List<string>? needs = null;
             if (ActiveStyle is not null) (needs ??= []).Add(".Active");
             if ((_clickListeners?.Count ?? 0) > 0) (needs ??= []).Add(".OnClick");
-            if ((_auxClickListeners?.Count ?? 0) > 0) (needs ??= []).Add(".OnAuxClick");
+            if ((_rare?.AuxClickListeners?.Count ?? 0) > 0) (needs ??= []).Add(".OnAuxClick");
             if (DragListener is not null) (needs ??= []).Add(".OnDrag");
             if (TooltipBuilder is not null) (needs ??= []).Add(".Tooltip");
-            if (SurfacePointerListeners.Count > 0) (needs ??= []).Add(".OnSurfacePointer");
+            if (_rare?.SurfacePointerListeners is { Count: > 0 }) (needs ??= []).Add(".OnSurfacePointer");
             if (Focusable && TrackedFocusHandle is null) (needs ??= []).Add(".Focusable/.TabIndex");
             if ((BaseStyle.OverflowX == Overflow.Scroll || BaseStyle.OverflowY == Overflow.Scroll) && TrackedScrollHandle is null) (needs ??= []).Add(".OverflowScroll");
             if (needs is not null)
@@ -208,7 +236,7 @@ public sealed partial class Interactivity
         Action<Style, Point, Hitbox?, Window, App, T> f, bool shareStyle = true, DivFrameState? frame = null)
     {
         _contentSize = contentSize;
-        if (GroupHoverStyle is not null || (_groupDragOverStyles?.Count ?? 0) != 0) window.TrackGroupHover();
+        if (GroupHoverStyle is not null || (_rare?.GroupDragOverStyles?.Count ?? 0) != 0) window.TrackGroupHover();
         WithState(id, window, (Owner: this, id, bounds, App: cx, args, f, shareStyle, frame), static (state, w, call) =>
         {
             var (owner, elementId, bounds, app, args, callback, shareStyle, frame) = call;
@@ -231,13 +259,10 @@ public sealed partial class Interactivity
 
     // Everything but a cursor that needs a hitbox: pointer listeners, hover/press state, groups, focus, scroll, drag and drop.
     bool HasHitboxInput =>
-        HitboxBehavior != HitboxBehavior.Normal || Group is not null || IsScrollable || TrackedFocusHandle is not null
-        || HoverStyle is not null || ActiveStyle is not null || GroupHoverStyle is not null || GroupActiveStyle is not null
-        || HoverListener is not null || TooltipBuilder is not null || DragListener is not null
-        || SurfacePointerListeners.Count > 0 || MousePressureListeners.Count > 0 || PinchListeners.Count > 0
+        HitboxBehavior != HitboxBehavior.Normal || IsScrollable || TrackedFocusHandle is not null
+        || HoverStyle is not null || ActiveStyle is not null || HoverListener is not null
         || !IsEmpty(_mouseDownListeners) || !IsEmpty(_mouseUpListeners) || !IsEmpty(_mouseMoveListeners) || !IsEmpty(_mouseExitListeners)
-        || !IsEmpty(_scrollWheelListeners) || !IsEmpty(_clickListeners) || !IsEmpty(_auxClickListeners)
-        || !IsEmpty(_dropListeners) || !IsEmpty(_dragOverStyles) || !IsEmpty(_groupDragOverStyles);
+        || !IsEmpty(_scrollWheelListeners) || !IsEmpty(_clickListeners) || _rare is { HasHitboxInput: true };
 
     /// <summary>
     /// True when prepaint and paint register nothing but scene primitives and a bare dispatch node: no hitbox, key context or
@@ -247,7 +272,7 @@ public sealed partial class Interactivity
     /// </summary>
     internal bool IsPaintInert =>
         BaseStyle.Cursor is null && !HasHitboxInput && !Focusable && !TabGroup && KeyContext is null && Aria is null
-        && IsEmpty(_keyDownListeners) && IsEmpty(_keyUpListeners) && IsEmpty(_modifiersChangedListeners) && IsEmpty(_actionListeners)
+        && IsEmpty(_keyDownListeners) && IsEmpty(_actionListeners) && (_rare is null || IsEmpty(_rare.KeyUpListeners) && IsEmpty(_rare.ModifiersChangedListeners))
         && _layoutState?.Scroll is null;
 
     bool ShouldInsertHitbox(Style style) => style.Cursor is not null || HasHitboxInput;
@@ -317,10 +342,10 @@ public sealed partial class Interactivity
             bool can = CanDrop?.Invoke(drag.Value, window, cx) ?? true;
             if (can)
             {
-                foreach (var (t, group, s) in OrEmpty(_groupDragOverStyles))
+                foreach (var (t, group, s) in OrEmpty(_rare?.GroupDragOverStyles))
                     if (t.IsInstanceOfType(drag.Value) && window.GroupHitbox(group) is { } gid && window.IsHitboxHovered(gid, false)) Layer(ref style, s);
                 if (hitbox.IsHovered(window))
-                    foreach (var (t, f) in OrEmpty(_dragOverStyles))
+                    foreach (var (t, f) in OrEmpty(_rare?.DragOverStyles))
                         if (t.IsInstanceOfType(drag.Value)) Layer(ref style, f(new StyleRefinement()));
             }
         }
@@ -393,9 +418,9 @@ public sealed partial class Interactivity
         void Add(string name, int count) { if (count > 0) listeners.Add(count == 1 ? name : $"{name}×{count}"); }
         Add("MouseDown", (_mouseDownListeners?.Count ?? 0)); Add("MouseUp", (_mouseUpListeners?.Count ?? 0)); Add("MouseMove", (_mouseMoveListeners?.Count ?? 0));
         Add("MouseExit", (_mouseExitListeners?.Count ?? 0)); Add("ScrollWheel", (_scrollWheelListeners?.Count ?? 0)); Add("Click", (_clickListeners?.Count ?? 0));
-        Add("AuxClick", (_auxClickListeners?.Count ?? 0)); Add("KeyDown", (_keyDownListeners?.Count ?? 0)); Add("KeyUp", (_keyUpListeners?.Count ?? 0));
-        Add("ModifiersChanged", (_modifiersChangedListeners?.Count ?? 0)); Add("Drop", (_dropListeners?.Count ?? 0));
-        Add("MousePressure", MousePressureListeners.Count); Add("Pinch", PinchListeners.Count);
+        Add("AuxClick", (_rare?.AuxClickListeners?.Count ?? 0)); Add("KeyDown", (_keyDownListeners?.Count ?? 0)); Add("KeyUp", (_rare?.KeyUpListeners?.Count ?? 0));
+        Add("ModifiersChanged", (_rare?.ModifiersChangedListeners?.Count ?? 0)); Add("Drop", (_rare?.DropListeners?.Count ?? 0));
+        Add("MousePressure", _rare?.MousePressureListeners?.Count ?? 0); Add("Pinch", _rare?.PinchListeners?.Count ?? 0);
         if (HoverListener is not null) listeners.Add("Hover");
         if (DragListener is not null) listeners.Add("Drag");
         if (TooltipBuilder is not null) listeners.Add("Tooltip");
@@ -425,16 +450,16 @@ public sealed partial class Interactivity
         RegisterHitboxListeners(_mouseMoveListeners, hitbox, window);
         RegisterHitboxListeners(_mouseExitListeners, hitbox, window);
         RegisterHitboxListeners(_scrollWheelListeners, hitbox, window);
-        RegisterHitboxListeners(MousePressureListeners, hitbox, window);
-        RegisterHitboxListeners(PinchListeners, hitbox, window);
+        RegisterHitboxListeners(_rare?.MousePressureListeners, hitbox, window);
+        RegisterHitboxListeners(_rare?.PinchListeners, hitbox, window);
 
-        if (_dropListeners is { Count: > 0 } dropListeners) PaintDropListener(dropListeners.ToArray(), CanDrop, hitbox, window);
+        if (_rare?.DropListeners is { Count: > 0 } dropListeners) PaintDropListener(dropListeners.ToArray(), CanDrop, hitbox, window);
 
         if (state is null) return;
 
-        if ((_clickListeners?.Count ?? 0) > 0 || (_auxClickListeners?.Count ?? 0) > 0 || DragListener is not null)
+        if ((_clickListeners?.Count ?? 0) > 0 || (_rare?.AuxClickListeners?.Count ?? 0) > 0 || DragListener is not null)
         {
-            var click = new ClickHandlers(hitbox, state, _clickListeners?.ToArray() ?? [], _auxClickListeners?.ToArray() ?? [], DragListener);
+            var click = new ClickHandlers(hitbox, state, _clickListeners?.ToArray() ?? [], _rare?.AuxClickListeners?.ToArray() ?? [], DragListener);
             window.OnMouseEvent<MouseDownEvent>(click, ClickHandlers.Press);
             if (DragListener is not null) window.OnMouseEvent<MouseMoveEvent>(click, ClickHandlers.StartDrag);
             window.OnMouseEvent<MouseUpEvent>(click, ClickHandlers.Release);
@@ -695,8 +720,8 @@ public sealed partial class Interactivity
     {
         if (KeyContext is not null) window.SetKeyContext(KeyContext);
         foreach (var l in OrEmpty(_keyDownListeners)) window.OnKeyEvent<KeyDownEvent>(l);
-        foreach (var l in OrEmpty(_keyUpListeners)) window.OnKeyEvent<KeyUpEvent>(l);
-        foreach (var l in OrEmpty(_modifiersChangedListeners)) window.OnModifiersChanged(l);
+        foreach (var l in OrEmpty(_rare?.KeyUpListeners)) window.OnKeyEvent<KeyUpEvent>(l);
+        foreach (var l in OrEmpty(_rare?.ModifiersChangedListeners)) window.OnModifiersChanged(l);
         foreach (var (t, l) in OrEmpty(_actionListeners)) window.OnActionListener(t, l);
 
         // Keyboard activation: Enter/Space down then up on the focused element fires click listeners, unless focus moved

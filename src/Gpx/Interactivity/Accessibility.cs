@@ -99,21 +99,65 @@ public enum AccessibilityActions
 }
 
 // Accessibility properties set with the .Role(...)/.Aria*(...) builders; AccessibilityNode documents each field.
+// The fields list cells, rows and buttons set every frame stay inline; the rest live in a side object created on first set,
+// since a grid builds a few hundred of these per frame.
 internal sealed class AriaProperties
 {
     public AccessibilityRole? Role;   // null: not a node
-    public string? Label, Description, Value, Placeholder, KeyShortcuts, AuthorId, Url;
-    public IReadOnlyList<string>? Controls;
-    public AccessibilityLive? Live;
-    public AccessibilityToggled? Toggled;
-    public bool? Selected, Expanded;
+    public string? Label, Value;
+    public bool? Selected;
     public bool Disabled, ActiveDescendant;
-    // Reported as focused while this handle has keyboard focus, wherever its element is (AriaActiveDescendantFor).
-    public FocusHandle? ActiveDescendantFor;
-    public double? NumericValue, MinValue, MaxValue, Step;
-    public int? Level, PositionInSet, SizeOfSet, RowIndex, ColumnIndex, RowCount, ColumnCount;
-    // Secure (password) field: the exported node never carries Value, only IsSecure and the value's grapheme count.
-    public bool Secure;
+    public int? RowIndex, ColumnIndex;
+
+    sealed class RareFields
+    {
+        public string? Description;
+        public string? Placeholder;
+        public string? KeyShortcuts;
+        public string? AuthorId;
+        public string? Url;
+        public IReadOnlyList<string>? Controls;
+        public AccessibilityLive? Live;
+        public AccessibilityToggled? Toggled;
+        public bool? Expanded;
+        public FocusHandle? ActiveDescendantFor;
+        public double? NumericValue;
+        public double? MinValue;
+        public double? MaxValue;
+        public double? Step;
+        public int? Level;
+        public int? PositionInSet;
+        public int? SizeOfSet;
+        public int? RowCount;
+        public int? ColumnCount;
+        public bool Secure;
+    }
+    RareFields? _rare;
+    RareFields Rare => _rare ??= new();
+
+    // ActiveDescendantFor: reported as focused while this handle has keyboard focus, wherever its element is
+    // (AriaActiveDescendantFor). Secure (password) field: the exported node never carries Value, only IsSecure and the
+    // value's grapheme count.
+    public string? Description { get => _rare?.Description; set { if (value is not null || _rare is not null) Rare.Description = value; } }
+    public string? Placeholder { get => _rare?.Placeholder; set { if (value is not null || _rare is not null) Rare.Placeholder = value; } }
+    public string? KeyShortcuts { get => _rare?.KeyShortcuts; set { if (value is not null || _rare is not null) Rare.KeyShortcuts = value; } }
+    public string? AuthorId { get => _rare?.AuthorId; set { if (value is not null || _rare is not null) Rare.AuthorId = value; } }
+    public string? Url { get => _rare?.Url; set { if (value is not null || _rare is not null) Rare.Url = value; } }
+    public IReadOnlyList<string>? Controls { get => _rare?.Controls; set { if (value is not null || _rare is not null) Rare.Controls = value; } }
+    public AccessibilityLive? Live { get => _rare?.Live; set { if (value is not null || _rare is not null) Rare.Live = value; } }
+    public AccessibilityToggled? Toggled { get => _rare?.Toggled; set { if (value is not null || _rare is not null) Rare.Toggled = value; } }
+    public bool? Expanded { get => _rare?.Expanded; set { if (value is not null || _rare is not null) Rare.Expanded = value; } }
+    public FocusHandle? ActiveDescendantFor { get => _rare?.ActiveDescendantFor; set { if (value is not null || _rare is not null) Rare.ActiveDescendantFor = value; } }
+    public double? NumericValue { get => _rare?.NumericValue; set { if (value is not null || _rare is not null) Rare.NumericValue = value; } }
+    public double? MinValue { get => _rare?.MinValue; set { if (value is not null || _rare is not null) Rare.MinValue = value; } }
+    public double? MaxValue { get => _rare?.MaxValue; set { if (value is not null || _rare is not null) Rare.MaxValue = value; } }
+    public double? Step { get => _rare?.Step; set { if (value is not null || _rare is not null) Rare.Step = value; } }
+    public int? Level { get => _rare?.Level; set { if (value is not null || _rare is not null) Rare.Level = value; } }
+    public int? PositionInSet { get => _rare?.PositionInSet; set { if (value is not null || _rare is not null) Rare.PositionInSet = value; } }
+    public int? SizeOfSet { get => _rare?.SizeOfSet; set { if (value is not null || _rare is not null) Rare.SizeOfSet = value; } }
+    public int? RowCount { get => _rare?.RowCount; set { if (value is not null || _rare is not null) Rare.RowCount = value; } }
+    public int? ColumnCount { get => _rare?.ColumnCount; set { if (value is not null || _rare is not null) Rare.ColumnCount = value; } }
+    public bool Secure { get => _rare?.Secure ?? false; set { if (value || _rare is not null) Rare.Secure = value; } }
 }
 
 /// <summary>One node of the exported accessibility tree (window logical px bounds). Records compare by value, so two trees
@@ -231,7 +275,8 @@ public sealed partial class Interactivity
 {
     /// <summary>Accessibility properties (null until a <c>.Role</c>/<c>.Aria*</c> builder is used).</summary>
     internal AriaProperties? Aria;
-    internal readonly List<(AccessibilityAction Action, Action<Window, App> Handler)> AccessibilityActionListeners = [];
+    List<(AccessibilityAction Action, Action<Window, App> Handler)>? _accessibilityActionListeners;
+    internal List<(AccessibilityAction Action, Action<Window, App> Handler)> AccessibilityActionListeners => _accessibilityActionListeners ??= new(1);
 
     int RecordAccessibility(GlobalElementId? id, Bounds bounds, InteractiveElementState? state, Window window, App cx)
     {
@@ -261,7 +306,7 @@ public sealed partial class Interactivity
             focus = window.AccessibilityFocusFor(previous, fh);
             window.OnAccessibilityAction(key, AccessibilityAction.Focus, focus.Handler);
         }
-        foreach (var (act, h) in AccessibilityActionListeners)
+        foreach (var (act, h) in OrEmpty(_accessibilityActionListeners))
         {
             actions |= (AccessibilityActions)(1 << (int)act);
             window.OnAccessibilityAction(key, act, h);

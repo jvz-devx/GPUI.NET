@@ -64,12 +64,12 @@ public static class SurfaceInputExtensions
 
 public sealed partial class Interactivity
 {
-    internal readonly List<Action<SurfacePointerEvent, Window, App>> SurfacePointerListeners = [];
+    internal List<Action<SurfacePointerEvent, Window, App>> SurfacePointerListeners => Rare.SurfacePointerListeners ??= new(1);
 
     void PaintSurfacePointerListeners(Hitbox? hitbox, InteractiveElementState? state, Window window)
     {
-        if (SurfacePointerListeners.Count == 0 || hitbox is null || state is null) return;
-        PaintSurfacePointerListeners(SurfacePointerListeners.ToArray(), hitbox, state, window);
+        if (_rare?.SurfacePointerListeners is not { Count: > 0 } listeners || hitbox is null || state is null) return;
+        PaintSurfacePointerListeners(listeners.ToArray(), hitbox, state, window);
     }
 
     // Separate from the check above so the closures over hitbox and state are made only for elements with surface listeners.

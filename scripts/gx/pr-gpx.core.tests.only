@@ -257,6 +257,8 @@ executor-threads/App PRIMARY selection wrappers round-trip on the headless platf
 executor-threads/a second background worker runs while the first is held
 executor-threads/entity access off the main thread throws with a fix; dispatching to the main thread is thread-safe and FIFO per sender
 executor-threads/results from pool threads reach entities through the main thread; timers stay on the virtual clock
+frame allocation budget/a data grid cell stays within its per-frame allocation budget
+frame allocation budget/a uniform list row with a grid cell stays within its per-frame allocation budget
 frame invalidation/cached render tracks a scroll offset before its container attaches
 frame invalidation/list scroll invalidates a cached render that reads logical scroll top
 frame invalidation/list scroll invalidates a cached render that reads tail following

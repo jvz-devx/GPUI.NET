@@ -1,0 +1,93 @@
+using Gpx.Headless;
+using Gpx.Testing;
+
+namespace Gpx.Core.Tests;
+
+// Steady-state allocation budgets for a frame, per element. A data grid redraws hundreds of cells per frame, and the cell recipe
+// below is the one Kit's DataGrid builds: an id, a grid role and position, selection, a mouse and an accessibility handler,
+// whitespace-nowrap text and its label. Each test measures the difference between 300 and 100 elements, so the window's fixed
+// cost per frame drops out. The console line prints the measured values; the budgets sit a little above them, so a field or a
+// list that goes back to being allocated eagerly per element fails here.
+static class FrameAllocationBudgetTests
+{
+    static readonly string[] Labels = Enumerable.Range(0, 300).Select(index => "cell " + index).ToArray();
+    static readonly Action<MouseDownEvent, Window, App> s_down = static (_, _, _) => { };
+    static readonly Action<Window, App> s_click = static (_, _) => { };
+
+    static Div Cell(int index) => Ui.Div().Id(index).Flex().ItemsCenter().W(40).FlexShrink0().H(Length.Full).Px(2)
+        .OverflowHidden().WhitespaceNowrap().Border(1).BorderColor(Rgba.Transparent)
+        .Role(AccessibilityRole.Cell).AriaGridPosition(1, index).AriaSelected(false).AriaActiveDescendant(false)
+        .OnAccessibilityAction(AccessibilityAction.Click, s_click)
+        .AriaLabel(Labels[index]).Child(Labels[index])
+        .OnMouseDown(MouseButton.Left, s_down);
+
+    static Div Row(int index) => Ui.Div().Id(index).Flex().FlexRow().H(4).Role(AccessibilityRole.Row).AriaGridPosition(row: index + 1)
+        .Child(Cell(index));
+
+    // Bytes one element adds to a full frame (a refresh), after the warm-up frames have filled the window's caches.
+    static double PerElement(Func<int, IIntoElement> root)
+    {
+        long Measure(int count)
+        {
+            using var cx = TestAppContext.New(new Size(2000, 2000));
+            var handle = cx.OpenWindow(() => new FnView((_, _, _) => root(count)));
+            var window = handle.Window;
+            void Frame()
+            {
+                cx.Update(_ => window.Refresh());
+                cx.RunUntilParked();
+            }
+            const int steps = 24;
+            for (int warmup = 0; warmup < steps; warmup++) Frame();
+            long drawn = 0;
+            // 24 frames of 300 elements allocate about 17-25 MB, so the region is larger than the default.
+            long allocated = Alloc.Measure(() => { for (int index = 0; index < steps; index++) Frame(); },
+                setup: () => drawn = window.FrameCount, regionBytes: 64L << 20);
+            long frames = window.FrameCount - drawn;
+            Assert.Equal(steps, (int)frames, "every refresh draws a frame");
+            return allocated / frames;
+        }
+        return (Measure(300) - Measure(100)) / 200.0;
+    }
+
+    // Measured on Linux x64 with .NET 11 when the budgets were set, B per element and frame: a grid cell 2,300 (a plain div with the
+    // same box styles 723) and a list row with one cell 3,448. Before the lazy rare fields, shared plain text runs and reused list-row
+    // layout arrays they were 2,980 and 4,952, which these budgets reject. Each window is measured through Alloc.Measure (a
+    // no-GC region), like every other allocation assertion.
+    const double CellBytes = 2_450;
+    const double ListRowBytes = 3_600;
+
+    public static void Register(TestRegistry tests) => tests.Group("frame allocation budget", group =>
+    {
+        group.Test("a data grid cell stays within its per-frame allocation budget", () =>
+        {
+            double plain = PerElement(count =>
+            {
+                var root = Ui.Div().Flex().FlexWrap().SizeFull();
+                for (int index = 0; index < count; index++) root.Child(Ui.Div().W(40).H(4).Px(2).Border(1).BorderColor(Rgba.Transparent));
+                return root;
+            });
+            double cell = PerElement(count =>
+            {
+                var root = Ui.Div().Flex().FlexWrap().SizeFull();
+                for (int index = 0; index < count; index++) root.Child(Cell(index));
+                return root;
+            });
+            Console.WriteLine($"frame allocation budget, B per element and frame: plain div {plain:F0}, grid cell {cell:F0} (budget {CellBytes:F0})");
+            Assert.True(cell <= CellBytes, $"a grid cell allocated {cell:F0} B per frame, the budget is {CellBytes:F0} B");
+        });
+
+        group.Test("a uniform list row with a grid cell stays within its per-frame allocation budget", () =>
+        {
+            double row = PerElement(count => Ui.Div().SizeFull().Child(
+                Ui.UniformList("rows", count, static (range, _, _) =>
+                {
+                    var rows = new List<Div>(range.Count);
+                    for (int index = range.Start; index < range.End; index++) rows.Add(Row(index));
+                    return rows;
+                }).SizeFull()));
+            Console.WriteLine($"frame allocation budget, B per list row and frame: {row:F0} (budget {ListRowBytes:F0})");
+            Assert.True(row <= ListRowBytes, $"a list row allocated {row:F0} B per frame, the budget is {ListRowBytes:F0} B");
+        });
+    });
+}

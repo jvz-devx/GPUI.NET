@@ -85,7 +85,6 @@ public sealed class StyledText : Element<TextLayout, TextLayout>
     // run and, at equal length, its run array. Run arrays are never written after they are built.
     [ThreadStatic] static TextStyle? t_runStyle;
     [ThreadStatic] static TextRun t_baseRun;
-    [ThreadStatic] static TextRun[]? t_plainRuns;
 
     readonly string _text;
     List<(int Start, int End, HighlightStyle Style)>? _highlights;
@@ -111,15 +110,32 @@ public sealed class StyledText : Element<TextLayout, TextLayout>
 
     static TextRun BaseRun(TextStyle style)
     {
-        if (!ReferenceEquals(t_runStyle, style)) { t_baseRun = style.ToRun(0); t_plainRuns = null; t_runStyle = style; }
+        if (!ReferenceEquals(t_runStyle, style)) { t_baseRun = style.ToRun(0); t_runStyle = style; }
         return t_baseRun;
     }
 
+    // One-run arrays by text length for the last few style instances (compared by reference), so neighbouring texts of
+    // different lengths, and the min-content measure of a text after its layout request, share arrays instead of each
+    // allocating one per frame.
+    const int PlainRunStyles = 4, PlainRunLengths = 128;
+    [ThreadStatic] static TextStyle?[]? t_plainRunStyles;
+    [ThreadStatic] static TextRun[]?[][]? t_plainRunTables;
+    [ThreadStatic] static int t_plainRunNext;
+
     static TextRun[] PlainRuns(TextStyle style, int length)
     {
-        var baseRun = BaseRun(style);
-        if (t_plainRuns is { } runs && runs[0].Length == length) return runs;
-        return t_plainRuns = [baseRun with { Length = length }];
+        if ((uint)length >= PlainRunLengths) return [BaseRun(style) with { Length = length }];
+        var styles = t_plainRunStyles ??= new TextStyle?[PlainRunStyles];
+        var tables = t_plainRunTables ??= new TextRun[]?[PlainRunStyles][];
+        int slot = -1;
+        for (int index = 0; index < PlainRunStyles; index++) if (ReferenceEquals(styles[index], style)) { slot = index; break; }
+        if (slot < 0)
+        {
+            slot = t_plainRunNext; t_plainRunNext = (slot + 1) % PlainRunStyles;
+            styles[slot] = style;
+            if (tables[slot] is { } table) Array.Clear(table); else tables[slot] = new TextRun[]?[PlainRunLengths];
+        }
+        return tables[slot][length] ??= [BaseRun(style) with { Length = length }];
     }
 
     IReadOnlyList<TextRun> BuildRuns(TextStyle style)

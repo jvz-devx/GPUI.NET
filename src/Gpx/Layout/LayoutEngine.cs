@@ -138,6 +138,7 @@ internal sealed partial class LayoutEngine
     }
 
     const int CacheLimit = 32;
+    const int InitialCacheSize = 4;
 
     static long s_nextOrigin;
     readonly long _origin = Interlocked.Increment(ref s_nextOrigin);
@@ -294,7 +295,10 @@ internal sealed partial class LayoutEngine
             DiscardNodes(0, Math.Max(_count, _lastCount));
             _lastCount = -1;
         }
-        else DiscardNodes(Math.Max(0, _lastCount), _count);
+        // The tail past the last top-level compute holds nodes requested after layout (prepaint: list rows), which the next
+        // frame requests again, so their child arrays and small measure-cache arrays (emptied) stay instead of being reallocated
+        // every frame. Both hold only ints and floats, so keeping them retains nothing.
+        else DiscardNodes(Math.Max(0, _lastCount), _count, keepArrays: true);
         ShrinkPool(Math.Max(_count, _lastCount));
         _count = 0; _changed = false; _computes = 0; LastComputeReused = false;
     }
@@ -314,16 +318,16 @@ internal sealed partial class LayoutEngine
         _computes = 1;
     }
 
-    void DiscardNodes(int start, int end)
+    void DiscardNodes(int start, int end, bool keepArrays = false)
     {
         for (int index = start; index < end; index++)
         {
             var node = _nodes[index];
             node.Style = null!;
-            node.Children = [];
+            if (!keepArrays) node.Children = [];
             node.Measure = null;
             node.MeasureKey = null;
-            node.Cache = null;
+            if (!keepArrays || node.Cache is { Length: > InitialCacheSize }) node.Cache = null;
             node.CacheCount = 0;
             node.Sig = default;
             node.Flags = NodeFlags.None;
@@ -336,8 +340,21 @@ internal sealed partial class LayoutEngine
 
     public LayoutId RequestLayout(Style style, float rem, IEnumerable<LayoutId> children)
     {
+        if (children is LayoutId[] array) return RequestLayout(style, rem, array.AsSpan());
         if (_requestTarget is { } target) return target.RequestLayout(style, rem, children);
-        return Request(style, rem, children is LayoutId[] { Length: 0 } ? [] : children.Select(_activeIndex).ToArray(), null, null);
+        return Request(style, rem, children.Select(_activeIndex).ToArray(), null, null);
+    }
+
+    /// <summary>Requests a node with these children. When the pooled node this request lands on already lists the same
+    /// children (the usual case from frame to frame), its child array is kept instead of allocating a new one.</summary>
+    public LayoutId RequestLayout(Style style, float rem, ReadOnlySpan<LayoutId> children)
+    {
+        if (_requestTarget is { } target) return target.RequestLayout(style, rem, children);
+        if (children.Length == 0) return Request(style, rem, [], null, null);
+        Span<int> kids = children.Length <= 64 ? stackalloc int[children.Length] : new int[children.Length];
+        for (int index = 0; index < kids.Length; index++) kids[index] = ActiveIndex(children[index]);
+        int[]? previous = _count < _nodes.Count ? _nodes[_count].Children : null;
+        return Request(style, rem, previous is not null && previous.AsSpan().SequenceEqual(kids) ? previous : kids.ToArray(), null, null);
     }
 
     public LayoutId RequestMeasuredLayout(Style style, float rem, Func<KnownSize, AvailableSize, Size> measure, object? reuseKey = null) =>
@@ -545,7 +562,7 @@ internal sealed partial class LayoutEngine
 
     static void Store(Node n, in CacheKey key, Size size, int frame)
     {
-        var cache = n.Cache ??= new CacheEntry[4];
+        var cache = n.Cache ??= new CacheEntry[InitialCacheSize];
         int index = n.CacheCount;
         if (index == cache.Length)
         {

@@ -141,4 +141,5 @@ return TestRunner.Run("Gpx.Core.Tests", args,
     ExecutorCompletionTests.Register,
     SceneReplayTests.Register,
     InvariantLayoutProperties.Register,
-    RegressAppPropertyTests.Register);
+    RegressAppPropertyTests.Register,
+    FrameAllocationBudgetTests.Register);

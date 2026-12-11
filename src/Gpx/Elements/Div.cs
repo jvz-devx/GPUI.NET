@@ -157,7 +157,8 @@ public sealed class Div : Element<DivFrameState, DivFrameState>, IStyled, IParen
     {
         frame.Style = style;
         var children = frame.LayoutChildren;
-        var ids = children.Count == 0 ? [] : new LayoutId[children.Count];
+        // The ids only live until the layout engine copies them, so short child lists use a stack buffer.
+        Span<LayoutId> ids = children.Count <= 32 ? stackalloc LayoutId[children.Count] : new LayoutId[children.Count];
         using (window.PushTextStyleScope(style.Text))
             for (int index = 0; index < ids.Length; index++) ids[index] = children[index].RequestLayout(window, cx);
         return window.RequestLayout(style, ids, cx);

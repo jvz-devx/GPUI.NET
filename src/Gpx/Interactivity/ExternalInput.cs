@@ -37,8 +37,9 @@ public sealed partial class Window
 
 public sealed partial class Interactivity
 {
-    internal readonly List<Action<MousePressureEvent, DispatchPhase, Hitbox, Window, App>> MousePressureListeners = [];
-    internal readonly List<Action<PinchEvent, DispatchPhase, Hitbox, Window, App>> PinchListeners = [];
+    // Created on first registration, in the rare-members object: most interactive elements never take pressure or pinch input.
+    internal List<Action<MousePressureEvent, DispatchPhase, Hitbox, Window, App>> MousePressureListeners => Rare.MousePressureListeners ??= new(1);
+    internal List<Action<PinchEvent, DispatchPhase, Hitbox, Window, App>> PinchListeners => Rare.PinchListeners ??= new(1);
 }
 
 /// <summary>Force-touch pressure and pinch listeners (GPUI: on_mouse_pressure, capture_mouse_pressure, on_pinch, capture_pinch).</summary>

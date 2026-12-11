@@ -732,6 +732,13 @@ public sealed partial class Window
         CheckApp(cx);
         return _layout.RequestLayout(style, RemSize, children);
     }
+    /// <summary>Span form for elements that collect child ids in a stack buffer.</summary>
+    internal LayoutId RequestLayout(Style style, ReadOnlySpan<LayoutId> children, App cx)
+    {
+        _core.CheckThread("Window.RequestLayout");
+        CheckApp(cx);
+        return _layout.RequestLayout(style, RemSize, children);
+    }
     /// <summary>Requests a leaf node sized by measure (GPUI: window.request_measured_layout).</summary>
     public LayoutId RequestMeasuredLayout(Style style, App cx, MeasureFunc measure)
     {
