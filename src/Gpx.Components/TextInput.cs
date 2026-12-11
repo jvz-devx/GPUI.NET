@@ -570,6 +570,27 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
         return lo;
     }
 
+    /// <summary>Width of the painted caret (logical px).</summary>
+    internal const float CaretWidth = 1.5f;
+
+    /// <summary>Horizontal scroll (≤ 0) that keeps the caret inside a field of the given width, changing scroll as little as
+    /// possible and never scrolling past the end of content of contentWidth.</summary>
+    internal static float ScrollToCaret(float scroll, float caretX, float width, float contentWidth)
+    {
+        float avail = MathF.Max(0, width - CaretWidth);
+        if (caretX + scroll > avail) scroll = avail - caretX;
+        if (caretX + scroll < 0) scroll = -caretX;
+        return Math.Clamp(scroll, MathF.Min(0, avail - contentWidth), 0);
+    }
+
+    /// <summary>Runs for text of length characters with [start, end) underlined (the IME's marked range); start &lt; end.</summary>
+    internal static void AddMarkedRuns(List<TextRun> runs, TextRun baseRun, int start, int end, int length)
+    {
+        if (start > 0) runs.Add(baseRun with { Length = start });
+        runs.Add(baseRun with { Length = end - start, Underline = new UnderlineStyle(1, baseRun.Color) });
+        if (end < length) runs.Add(baseRun with { Length = length - end });
+    }
+
     internal void SetLineStyle(float fontSize, TextRun run) { _lineFontSize = fontSize; _lineRun = run; }
 
     // The model's text [start, end) shaped like the last frame, or null before the first one.
@@ -808,22 +829,12 @@ internal sealed class TextInputElement(Entity<TextInput> input) : Element<bool, 
         var runs = new List<TextRun>();
         if (placeholder) runs.Add(baseRun with { Color = baseRun.Color with { A = baseRun.Color.A * 0.45f } });
         else if (m.MarkedRange is { } mr0 && new Utf16Range(t.ToDisplay(mr0.Start), t.ToDisplay(mr0.End)) is var mr && mr.End <= display.Length && mr.Length > 0)
-        {
-            if (mr.Start > 0) runs.Add(baseRun with { Length = mr.Start });
-            runs.Add(baseRun with { Length = mr.Length, Underline = new UnderlineStyle(1, baseRun.Color) });
-            if (mr.End < display.Length) runs.Add(baseRun with { Length = display.Length - mr.End });
-        }
+            TextInput.AddMarkedRuns(runs, baseRun, mr.Start, mr.End, display.Length);
         else runs.Add(baseRun);
         var line = t.Shaper.Shape(window.TextSystem, display, fontSize, runs);
 
         float caretX = placeholder ? 0 : line.XForIndex(t.ToDisplay(m.Caret));
-        const float CaretWidth = 1.5f;
-        float avail = MathF.Max(0, bounds.Width - CaretWidth);
-        float scroll = t.ScrollX;
-        if (caretX + scroll > avail) scroll = avail - caretX;
-        if (caretX + scroll < 0) scroll = -caretX;
-        float minScroll = MathF.Min(0, avail - (placeholder ? 0 : line.Width));
-        scroll = Math.Clamp(scroll, minScroll, 0);
+        float scroll = TextInput.ScrollToCaret(t.ScrollX, caretX, bounds.Width, placeholder ? 0 : line.Width);
         t.ScrollX = scroll; t.LastLine = placeholder ? t.Shaper.Empty(window.TextSystem.ShapeLine("", fontSize, [baseRun with { Length = 0 }])) : line;
         t.LastBounds = bounds; t.LastLineHeight = lh; t.LastText = m.Text;
         t.SetLineStyle(fontSize, baseRun);
@@ -835,7 +846,7 @@ internal sealed class TextInputElement(Entity<TextInput> input) : Element<bool, 
             float x0 = line.XForIndex(t.ToDisplay(m.Selection.Start)), x1 = line.XForIndex(t.ToDisplay(m.Selection.End));
             frame.Selection = new Bounds(bounds.Left + scroll + x0, top, x1 - x0, lh);
         }
-        frame.Caret = new Bounds(bounds.Left + scroll + caretX, top, CaretWidth, lh);
+        frame.Caret = new Bounds(bounds.Left + scroll + caretX, top, TextInput.CaretWidth, lh);
         return frame;
     }
 
@@ -918,14 +929,9 @@ internal sealed class TextInputMultiLineElement(Entity<TextInput> input) : Eleme
 
         int caretLine = placeholder ? 0 : TextInput.LineOf(starts, m.Caret);
         float caretX = placeholder ? 0 : lines[caretLine].XForIndex(m.Caret - starts[caretLine]);
-        const float CaretWidth = 1.5f;
-        float avail = MathF.Max(0, bounds.Width - CaretWidth);
         float widest = 0;
         if (!placeholder) foreach (var line in lines) widest = MathF.Max(widest, line.Width);
-        float scroll = t.ScrollX;
-        if (caretX + scroll > avail) scroll = avail - caretX;
-        if (caretX + scroll < 0) scroll = -caretX;
-        scroll = Math.Clamp(scroll, MathF.Min(0, avail - widest), 0);
+        float scroll = TextInput.ScrollToCaret(t.ScrollX, caretX, bounds.Width, widest);
         t.ScrollX = scroll;
         // While the placeholder shows, hit testing sees one empty line.
         t.LastLines = placeholder ? [system.ShapeLine("", fontSize, [baseRun with { Length = 0 }])] : lines;
@@ -949,7 +955,7 @@ internal sealed class TextInputMultiLineElement(Entity<TextInput> input) : Eleme
                 if (right > left) frame.Selection.Add(new Bounds(bounds.Left + scroll + left, bounds.Top + i * lh, right - left, lh));
             }
         }
-        frame.Caret = new Bounds(bounds.Left + scroll + caretX, bounds.Top + caretLine * lh, CaretWidth, lh);
+        frame.Caret = new Bounds(bounds.Left + scroll + caretX, bounds.Top + caretLine * lh, TextInput.CaretWidth, lh);
         return frame;
     }
 
@@ -959,11 +965,8 @@ internal sealed class TextInputMultiLineElement(Entity<TextInput> input) : Eleme
         string s = text.Substring(start, end - start);
         if (marked is { } mr && mr.Start < end && mr.End > start && s.Length > 0)
         {
-            int a = Math.Max(mr.Start, start) - start, b = Math.Min(mr.End, end) - start;
             var runs = new List<TextRun>(3);
-            if (a > 0) runs.Add(baseRun with { Length = a });
-            runs.Add(baseRun with { Length = b - a, Underline = new UnderlineStyle(1, baseRun.Color) });
-            if (b < s.Length) runs.Add(baseRun with { Length = s.Length - b });
+            TextInput.AddMarkedRuns(runs, baseRun, Math.Max(mr.Start, start) - start, Math.Min(mr.End, end) - start, s.Length);
             return system.ShapeLine(s, fontSize, runs);
         }
         return system.ShapeLine(s, fontSize, [baseRun with { Length = s.Length }]);
@@ -1049,22 +1052,11 @@ internal sealed class TextInputLine
     // Chunk c starts at _xs[c]; chunk 0 adds nothing, so its values keep their exact bits (signed zeros included).
     float ChunkX(int c, float x) => c == 0 ? x : _xs[c] + x;
 
-    int ChunkAt(int index)
-    {
-        int lo = 0, hi = _starts.Length - 1;
-        while (lo < hi)
-        {
-            int mid = (lo + hi + 1) >> 1;
-            if (_starts[mid] <= index) lo = mid; else hi = mid - 1;
-        }
-        return lo;
-    }
-
     /// <summary><see cref="ShapedLine.XForIndex"/> of the whole line.</summary>
     public float XForIndex(int index)
     {
         if (!_chunked) return _lines[0].XForIndex(index);
-        int c = ChunkAt(index);
+        int c = TextInput.LineOf(_starts, index);
         return ChunkX(c, _lines[c].XForIndex(index - _starts[c]));
     }
 
