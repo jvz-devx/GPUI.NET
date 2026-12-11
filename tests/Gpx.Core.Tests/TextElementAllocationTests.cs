@@ -135,33 +135,28 @@ static class TextElementAllocationTests
         return (full - clone, paint - clone);
     }
 
-    // LineWrapper.MinContentWidth before it stopped allocating cluster offsets (measuring logical advances, as it does now).
+    // LineWrapper.MinContentWidth before it stopped allocating cluster offsets (measuring logical advances, as it does now), with
+    // the UAX #14 break opportunities it uses today.
     static float ReferenceMinContentWidth(string text, ShapedLine shaped)
     {
         if (text.Length == 0) return 0;
         var starts = StringInfo.ParseCombiningCharacters(text);
+        var breaks = new byte[text.Length];
+        LineBreaker.Opportunities(text, breaks);
         int cluster = 0;
         float best = 0, segStartX = 0, lastNonSpaceRight = 0, right = 0, advance = 0;
         for (int ci = 0; ci < starts.Length; ci++)
         {
             int idx = starts[ci];
             int next = ci + 1 < starts.Length ? starts[ci + 1] : text.Length;
-            int cp = LineWrapper.CodePointAt(text, idx);
-            bool isSpace = char.IsWhiteSpace(text[idx]);
-            if (ci > 0)
+            if (ci > 0 && breaks[idx] != LineBreaker.None)
             {
-                int prevIdx = starts[ci - 1];
-                int prevCp = LineWrapper.CodePointAt(text, prevIdx);
-                bool prevSpace = char.IsWhiteSpace(text[prevIdx]);
-                if ((prevSpace && !isSpace) || (prevCp == '-' && !isSpace) || LineWrapper.IsCjk(cp) || LineWrapper.IsCjk(prevCp))
-                {
-                    best = MathF.Max(best, lastNonSpaceRight - segStartX);
-                    segStartX = right;
-                    lastNonSpaceRight = segStartX;
-                }
+                best = MathF.Max(best, lastNonSpaceRight - segStartX);
+                segStartX = right;
+                lastNonSpaceRight = segStartX;
             }
             right = shaped.LogicalAdvance(next, ref cluster, ref advance);
-            if (!isSpace) lastNonSpaceRight = right;
+            if (!LineWrapper.Hangs(text, idx)) lastNonSpaceRight = right;
         }
         return MathF.Max(best, lastNonSpaceRight - segStartX);
     }

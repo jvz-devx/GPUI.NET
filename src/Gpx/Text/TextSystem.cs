@@ -1,5 +1,6 @@
 // Core text system over IPlatformTextSystem (GPUI: TextSystem / WindowTextSystem / LineLayoutCache / LineWrapper;
 // gpui/src/text_system.rs, text_system/line_layout.rs, text_system/line_wrapper.rs). Behavior mirrored, code our own.
+using System.Buffers;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 
@@ -1269,8 +1270,8 @@ public sealed class WrappedLine
 }
 
 /// <summary>
-/// Line breaking (GPUI: LineWrapper): break opportunities after whitespace, after a hyphen, and between CJK characters;
-/// a word longer than the line breaks at grapheme-cluster boundaries, never inside a cluster.
+/// Line breaking (GPUI: LineWrapper): break opportunities by UAX #14 (LineBreaker), taken at grapheme-cluster starts; white
+/// space at the end of a line hangs. A word longer than the line breaks at grapheme-cluster boundaries, never inside a cluster.
 /// </summary>
 internal static class LineWrapper
 {
@@ -1281,39 +1282,38 @@ internal static class LineWrapper
         while (e.MoveNext()) yield return e.ElementIndex;
     }
 
-    /// <summary>True for code points in CJK ranges (each may wrap on its own).</summary>
-    public static bool IsCjk(int cp) =>
-        cp is >= 0x1100 and <= 0x11FF or >= 0x2E80 and <= 0x9FFF or >= 0xA960 and <= 0xA97F or >= 0xAC00 and <= 0xD7FF
-        or >= 0xF900 and <= 0xFAFF or >= 0xFE30 and <= 0xFE4F or >= 0xFF00 and <= 0xFFEF or >= 0x20000 and <= 0x3FFFF;
+    /// <summary>True when the character at index hangs at the end of a line: white space that is not a no-break space (GL:
+    /// U+00A0, U+2007, U+202F). Hanging space neither overflows the line nor counts toward the min-content width.</summary>
+    public static bool Hangs(string text, int index) =>
+        char.IsWhiteSpace(text[index]) && LineBreaker.ClassOf(text[index]) != LineBreakClass.GL;
 
     /// <summary>Width of the widest unbreakable segment (min-content width; trailing whitespace excluded).</summary>
     public static float MinContentWidth(string text, ShapedLine shaped)
     {
         if (text.Length == 0) return 0;
-        // Walks grapheme clusters like StringInfo.ParseCombiningCharacters, without allocating the offsets.
-        // Widths are measured in logical order (summed cluster widths): caret x runs backwards in right-to-left text.
-        int cluster = 0, prevIdx = -1;
-        float best = 0, segStartX = 0, lastNonSpaceRight = 0, right = 0, advance = 0;
-        for (int idx = 0, next; idx < text.Length; prevIdx = idx, idx = next)
+        var breaks = ArrayPool<byte>.Shared.Rent(text.Length);
+        try
         {
-            next = idx + StringInfo.GetNextTextElementLength(text.AsSpan(idx));
-            int cp = CodePointAt(text, idx);
-            bool isSpace = char.IsWhiteSpace(text[idx]);
-            if (prevIdx >= 0)
+            LineBreaker.Opportunities(text, breaks);
+            // Walks grapheme clusters like StringInfo.ParseCombiningCharacters, without allocating the offsets.
+            // Widths are measured in logical order (summed cluster widths): caret x runs backwards in right-to-left text.
+            int cluster = 0;
+            float best = 0, segStartX = 0, lastNonSpaceRight = 0, right = 0, advance = 0;
+            for (int idx = 0, next; idx < text.Length; idx = next)
             {
-                int prevCp = CodePointAt(text, prevIdx);
-                bool prevSpace = char.IsWhiteSpace(text[prevIdx]);
-                if ((prevSpace && !isSpace) || (prevCp == '-' && !isSpace) || IsCjk(cp) || IsCjk(prevCp))
+                next = idx + StringInfo.GetNextTextElementLength(text.AsSpan(idx));
+                if (breaks[idx] != LineBreaker.None)
                 {
                     best = MathF.Max(best, lastNonSpaceRight - segStartX);
                     segStartX = right;
                     lastNonSpaceRight = segStartX;
                 }
+                right = shaped.LogicalAdvance(next, ref cluster, ref advance);
+                if (!Hangs(text, idx)) lastNonSpaceRight = right;
             }
-            right = shaped.LogicalAdvance(next, ref cluster, ref advance);
-            if (!isSpace) lastNonSpaceRight = right;
+            return MathF.Max(best, lastNonSpaceRight - segStartX);
         }
-        return MathF.Max(best, lastNonSpaceRight - segStartX);
+        finally { ArrayPool<byte>.Shared.Return(breaks); }
     }
 
     /// <summary>Computes wrap boundaries (start index of each visual line after the first) for a shaped line.</summary>
@@ -1327,35 +1327,33 @@ internal static class LineWrapper
         float advance = 0;
         for (int i = 0; i < starts.Length; i++) positions[i] = shaped.LogicalAdvance(starts[i], ref cluster, ref advance);
         positions[^1] = shaped.LogicalAdvance(text.Length, ref cluster, ref advance);
-        var result = new List<int>();
-        float lineStartX = 0;
-        int lineStartCluster = 0;
-        int lastCandidate = -1; // cluster index where a new line may start
-        for (int ci = 0; ci < starts.Length; ci++)
+        var breaks = ArrayPool<byte>.Shared.Rent(text.Length);
+        try
         {
-            int idx = starts[ci];
-            int cp = CodePointAt(text, idx);
-            bool isSpace = char.IsWhiteSpace(text[idx]);
-            if (ci > lineStartCluster)
+            LineBreaker.Opportunities(text, breaks);
+            var result = new List<int>();
+            float lineStartX = 0;
+            int lineStartCluster = 0;
+            int lastCandidate = -1; // cluster index where a new line may start
+            for (int ci = 0; ci < starts.Length; ci++)
             {
-                int prevIdx = starts[ci - 1];
-                int prevCp = CodePointAt(text, prevIdx);
-                bool prevSpace = char.IsWhiteSpace(text[prevIdx]);
-                if ((prevSpace && !isSpace) || (prevCp == '-' && !isSpace) || IsCjk(cp) || IsCjk(prevCp)) lastCandidate = ci;
+                int idx = starts[ci];
+                if (ci > lineStartCluster && breaks[idx] != LineBreaker.None) lastCandidate = ci;
+                float right = positions[ci + 1];
+                if (!Hangs(text, idx) && right - lineStartX > wrapWidth + 0.01f && ci > lineStartCluster)
+                {
+                    int breakAt = lastCandidate > lineStartCluster ? lastCandidate : ci;
+                    result.Add(starts[breakAt]);
+                    lineStartCluster = breakAt;
+                    lineStartX = positions[breakAt];
+                    lastCandidate = -1;
+                    ci = breakAt; // re-scan from the new line start
+                    continue;
+                }
             }
-            float right = positions[ci + 1];
-            if (!isSpace && right - lineStartX > wrapWidth + 0.01f && ci > lineStartCluster)
-            {
-                int breakAt = lastCandidate > lineStartCluster ? lastCandidate : ci;
-                result.Add(starts[breakAt]);
-                lineStartCluster = breakAt;
-                lineStartX = positions[breakAt];
-                lastCandidate = -1;
-                ci = breakAt; // re-scan from the new line start
-                continue;
-            }
+            return result.ToArray();
         }
-        return result.ToArray();
+        finally { ArrayPool<byte>.Shared.Return(breaks); }
     }
 
     /// <summary>Unicode scalar at UTF-16 index i (lone surrogates are returned as-is).</summary>

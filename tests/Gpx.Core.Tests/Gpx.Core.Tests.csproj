@@ -19,6 +19,8 @@
     <EmbeddedResource Include="NegativeCompile/ActionAllowlist.txt" LogicalName="ActionAllowlist" />
     <!-- The layout conformance corpus, copied so a published test binary finds it without the checkout (TestFiles.Find). -->
     <None Include="LayoutConformance/*.json;LayoutConformance/known-failures.txt" Link="testdata/tests/Gpx.Core.Tests/LayoutConformance/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- Unicode's line break test data (tools/linebreakgen), for LineBreakTests. -->
+    <None Include="Unicode/LineBreakTest.txt" Link="testdata/tests/Gpx.Core.Tests/Unicode/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <Target Name="EmbedCallbackMetadata" BeforeTargets="AssignTargetPaths" DependsOnTargets="ResolveReferences">
     <ItemGroup>

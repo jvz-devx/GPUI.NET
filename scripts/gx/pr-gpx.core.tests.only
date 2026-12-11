@@ -441,6 +441,10 @@ lifecycle/min size clamps resize; bounds and activation observers
 lifecycle/observe_new sees entities with their window
 lifecycle/observe_self, subscribe_self, defer_in, on_release_in
 lifecycle/open/close N windows releases window-owned entities
+line break/UAX #14: every line of LineBreakTest-17.0.0.txt
+line break/mandatory breaks follow BK, CR, LF and NL; CR LF is one break
+line break/regress/line breaking: no break at a no-break space, before a digit after a hyphen, or before closing punctuation
+line break/regress/line breaking: a line never starts with closing CJK punctuation; a no-break space does not hang
 list measurements/non-finite wheel deltas leave the scroll position unchanged
 list measurements/remeasure items preserves unrelated heights
 list measurements/wheel estimate reads no row heights
