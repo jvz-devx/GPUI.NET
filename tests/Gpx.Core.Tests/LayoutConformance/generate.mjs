@@ -272,6 +272,8 @@ function handSet() {
     // The cross size an item is aligned by is at least its padding + border (R14-FLEX C8).
     'width 0 with padding centred in a column': root({ direction: 'column', alignItems: 'center' }, N({ width: px(0), paddingRight: px(10) })),
     'height 0 with a border at flex-end': root({ alignItems: 'flex-end' }, N({ width: px(10), height: px(0), borderBottom: 5 })),
+    'max-height 0 with padding, absolutely positioned': root({ height: px(300) }, N({ maxHeight: px(0), position: 'absolute', paddingBottom: px(10) })),
+    'text with a max-width below its padding': root({ direction: 'column', alignItems: 'flex-start' }, I({ maxWidth: px(4), paddingLeft: px(10), words: [30] })),
     'stretched into a 0 px line with padding': root({ height: px(0) }, N({ width: px(10), paddingTop: px(6) })),
     // Controls: plain flex behaviour that matches today.
     'align-self start under a top border': root({ borderTop: 1, alignItems: 'start' }, box(32, 50, { alignSelf: 'start', marginTop: px(8) })),

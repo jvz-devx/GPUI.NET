@@ -282,6 +282,30 @@ static class CssLayoutProperties
                     Assert.Near(expected, b.Height, 0.05f, $"{what}: item {b}");
                 }));
 
+        // R14-FLEX: a leaf's max size never takes its border box below its padding + border
+        tests.Test("leaf padding floor: a leaf whose max-width or max-height is below its padding + border is that big, in flow or absolutely positioned", () =>
+            Prop.ForAll(g => (Max: g.Int(0, 30), Padding: g.Int(0, 20), Border: g.Int(0, 6), Content: g.Int(0, 40), Vertical: g.Bool(), Absolute: g.Bool(), Measured: g.Bool()),
+                c =>
+                {
+                    var engine = new LayoutEngine();
+                    var style = new Style { FlexShrink = 0 };
+                    if (c.Absolute) style.Position = Position.Absolute;
+                    if (c.Vertical) { style.Width = 10; style.MaxHeight = c.Max; style.PaddingBottom = c.Padding; style.BorderTop = c.Border; }
+                    else { style.Height = 10; style.MaxWidth = c.Max; style.PaddingLeft = c.Padding; style.BorderRight = c.Border; }
+                    var leaf = c.Measured
+                        ? engine.RequestMeasuredLayout(style, 16, (known, avail) => new Size(c.Vertical ? 10 : c.Content, c.Vertical ? c.Content : 10))
+                        : engine.RequestLayout(style, 16, []);
+                    var root = engine.RequestLayout(new Style { Display = Display.Flex, AlignItems = AlignItems.FlexStart, FlexDirection = c.Vertical ? FlexDirection.Row : FlexDirection.Column, Width = 300, Height = 300 }, 16, [leaf]);
+                    engine.ComputeLayout(root, AvailableSize.Definite(new Size(2000, 2000)), 64);
+                    var b = engine.LayoutBounds(leaf);
+                    // CSS Box Sizing: the border box is at least its padding + border. Chromium: max-height 0 with 10 px of padding,
+                    // absolutely positioned or not, is 10 tall.
+                    float content = c.Measured ? c.Content : 0;
+                    float expected = MathF.Max(MathF.Min(content + c.Padding + c.Border, c.Max), c.Padding + c.Border);
+                    string what = $"{(c.Absolute ? "absolute" : "in flow")} {(c.Measured ? "measured" : "empty")} leaf, max {(c.Vertical ? "height" : "width")} {c.Max}, padding {c.Padding}, border {c.Border}, content {c.Content}";
+                    Assert.Near(expected, c.Vertical ? b.Height : b.Width, 0.05f, $"{what}: {b}");
+                }));
+
         // R14-FLEX: the cross size an item is aligned by is never below its padding + border
         tests.Test("cross padding floor: an item whose cross size is smaller than its padding + border is that big, and is aligned and stretched as that big", () =>
             Prop.ForAll(g => (Row: g.Bool(), Align: g.Pick(AlignItems.Start, AlignItems.FlexStart, AlignItems.Center, AlignItems.End, AlignItems.FlexEnd, AlignItems.Stretch),

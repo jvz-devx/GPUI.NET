@@ -687,8 +687,10 @@ internal sealed partial class LayoutEngine
             var content = n.Measure is not null
                 ? sw is null && iaw.IsDefinite ? FitContent(n, known, iaw.Value, maxW - pbw, iah) : RunMeasure(n, known, new AvailableSize(iaw, iah))
                 : Size.Zero;
-            float w = sw ?? Clamp(content.Width + pbw, minW, maxW);
-            float h = sh ?? Clamp(content.Height + pbh, minH, maxH);
+            // A max size below the padding + border still leaves the border box that big (Chromium: max-height 0 with 10 px of
+            // padding is 10 tall), as a specified size does above.
+            float w = sw ?? MathF.Max(Clamp(content.Width + pbw, minW, maxW), pbw);
+            float h = sh ?? MathF.Max(Clamp(content.Height + pbh, minH, maxH), pbh);
             return new Size(w, h);
         }
         // Flex and Grid measure passes return (sw, sh) when both are known; their children only matter when placing them.
