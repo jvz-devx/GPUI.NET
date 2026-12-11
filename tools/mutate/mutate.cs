@@ -230,6 +230,10 @@ static IEnumerable<string> Blame(string text, int line, int col, List<Mutant> al
     var tree = CSharpSyntaxTree.ParseText(text, parse);
     var pos = tree.GetText().Lines[Math.Max(0, line - 1)].Start + Math.Max(0, col - 1);
     var token = tree.GetRoot().FindToken(Math.Min(pos, text.Length - 1));
+    // An operator error (CS0019, e.g. an enum compared with a mutated 0) points at the binary expression: blame its operands.
+    var operands = token.Parent!.AncestorsAndSelf().OfType<BinaryExpressionSyntax>().Where(b => b.SpanStart == pos)
+        .SelectMany(b => new[] { b.Left, b.Right }).Select(SwitchId).OfType<int>().ToHashSet();
+    if (operands.Count > 0) return all.Where(m => operands.Contains(m.Id)).Select(m => m.Key);
     foreach (var a in token.Parent!.AncestorsAndSelf())
         if (SwitchId(a) is int id) return all.Where(m => m.Id == id).Select(m => m.Key);
     var member = token.Parent!.AncestorsAndSelf().FirstOrDefault(n => n is MemberDeclarationSyntax);
@@ -503,11 +507,14 @@ sealed class Rewriter(string file, List<Mutant> all, HashSet<string> excluded, s
         return Wrap(node, visited, "constant", [.. alts]);
     }
 
+    // default, null and numeric zero already are what "default" would return.
+    static bool IsDefault(ExpressionSyntax e) => e is LiteralExpressionSyntax l && (l.IsKind(SyntaxKind.DefaultLiteralExpression)
+        || l.IsKind(SyntaxKind.NullLiteralExpression) || l.IsKind(SyntaxKind.NumericLiteralExpression) && Convert.ToDouble(l.Token.Value) == 0);
+
     public override SyntaxNode? VisitReturnStatement(ReturnStatementSyntax node)
     {
         var visited = (ReturnStatementSyntax)base.VisitReturnStatement(node)!;
-        if (node.Expression is not { } e || node.Expression is RefExpressionSyntax || e is LiteralExpressionSyntax { RawKind: (int)SyntaxKind.DefaultLiteralExpression or (int)SyntaxKind.NullLiteralExpression })
-            return visited;
+        if (node.Expression is not { } e || node.Expression is RefExpressionSyntax || IsDefault(e)) return visited;
         string alt = e.IsKind(SyntaxKind.TrueLiteralExpression) ? "false" : e.IsKind(SyntaxKind.FalseLiteralExpression) ? "true" : "default";
         return visited.WithExpression(Wrap(e, visited.Expression!, "return", alt));
     }
@@ -526,7 +533,7 @@ sealed class Rewriter(string file, List<Mutant> all, HashSet<string> excluded, s
         var e = node.Expression;
         if (voidish || e is RefExpressionSyntax || e is ThrowExpressionSyntax) return visited;
         string alt = e.IsKind(SyntaxKind.TrueLiteralExpression) ? "false" : e.IsKind(SyntaxKind.FalseLiteralExpression) ? "true" : "default";
-        if (e is LiteralExpressionSyntax { RawKind: (int)SyntaxKind.DefaultLiteralExpression or (int)SyntaxKind.NullLiteralExpression }) return visited;
+        if (IsDefault(e)) return visited;
         return visited.WithExpression(Wrap(e, visited.Expression, "return", alt));
     }
 
