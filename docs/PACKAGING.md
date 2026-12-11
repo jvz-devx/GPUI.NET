@@ -232,19 +232,26 @@ verifier's exit code. `--artifacts-path` keeps the verifier's build output next 
 
 ## `./gx add` check
 
-[`scripts/gx/kit-add-check.sh`](../scripts/gx/kit-add-check.sh) (macOS, like `./gx add`) proves copied Kit components
-compile outside the repository. It creates a console app `KitAddCheck` in a fresh directory outside the checkout (empty
-`Directory.Build.props`/`.targets` shut out the repo's settings), checks that no `InternalsVisibleTo` in `src/` names it,
-runs `./gx add` for each component in `src/Gpx.Kit/registry.json` into its own folder and namespace and once for all,
-and builds with `dotnet build -c Release -warnaserror`, which must report 0 warnings and 0 errors.
+[`scripts/gx/kit-add-check.sh`](../scripts/gx/kit-add-check.sh) proves copied Kit components compile outside the
+repository. It creates console apps named `KitAddCheck` in a fresh directory outside the checkout (empty
+`Directory.Build.props`/`.targets` shut out the repo's settings) and checks that no `InternalsVisibleTo` in `src/` names
+them. It runs `./gx add` for each component in `src/Gpx.Kit/registry.json` into its own app, and once more with every
+component into one more app. Each copy set gets its own app, as a user adds a component once: two copies of a component
+in one app declare the same action names, which GPX8003 rejects. All apps build in one `dotnet build -c Release
+-warnaserror`, which must report 0 warnings and 0 errors.
 
 ```sh
-scripts/gx/kit-add-check.sh                                  # ProjectReference to src/Gpx.Kit
+scripts/gx/kit-add-check.sh                                  # ProjectReference to src/Gpx.Kit (no Gpx analyzers on the copies)
 scripts/gx/kit-add-check.sh --feed artifacts/packages        # PackageReference to Gpx.Kit from the feed (private NuGet cache)
+scripts/gx/kit-add-check.sh --pack                           # packs Gpx, Gpx.Components and Gpx.Kit first, then as --feed
 ```
 
+`--pack` needs no native shim, so it runs on Linux: the Linux CI job and the queue gate (`scripts/gx/examples-check.sh`)
+use it, so a new analyzer that rejects Kit copies fails there too, not only in the macOS package steps. The registry is
+read with `plutil` on macOS and `jq` elsewhere ([`scripts/gx/registry.sh`](../scripts/gx/registry.sh)).
+
 Results: `results/<label>/kit-add-check-<stamp>/` (`$GPX_AGENT`, default `dx`): `summary.txt`, `files.txt`, `add.log`,
-`build.log`.
+`build.log`, and `pack.log` with `--pack`.
 
 ## CI and release workflow
 
@@ -253,7 +260,7 @@ Linux pr-check in [`headless.yml`](../.github/workflows/headless.yml):
 
 | Job | Checks |
 |---|---|
-| Linux x64 (`ubuntu-latest`) | `scripts/gx/linux.slnf` Release `-warnaserror`; `gx.cs api-check` (builds `managed.slnx` Release `-warnaserror`); `tools/stylegen/test_generate.py`; portable suites; doc links |
+| Linux x64 (`ubuntu-latest`) | `scripts/gx/linux.slnf` Release `-warnaserror`; `gx.cs api-check` (builds `managed.slnx` Release `-warnaserror`); `tools/stylegen/test_generate.py`; portable suites; `kit-add-check.sh --pack`; doc links |
 | macOS arm64 (`macos-15`) | wgpu-native fetch; `Gpx.slnx` Release `-warnaserror`; `api-check`; portable suites; `Gpx.Render.Tests`; `kit-add-check.sh` (project); `pack.sh` (`0.1.0-local`); `verify-packages.sh`; `kit-add-check.sh --feed` |
 | Windows x64 (`windows-latest`) | `Gpx.Windows.Tests`, `Gpx.Core.Tests`, `Gpx.Kit.Tests`, `Gpx.Input.Tests` Release `-warnaserror` for `win-x64` without wgpu; portable suites |
 

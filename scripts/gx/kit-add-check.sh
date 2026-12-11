@@ -1,30 +1,37 @@
 #!/usr/bin/env bash
-# scripts/gx/kit-add-check.sh [--feed DIR [--version V]] [--work DIR] [--out DIR] [--keep]
+# scripts/gx/kit-add-check.sh [--feed DIR [--version V] | --pack] [--work DIR] [--out DIR] [--keep]
 # Checks that ./gx add output compiles in a standalone app that is not a friend assembly of any Gpx package.
-#  1. Creates a console app (dotnet new console defaults: net11.0, Nullable, ImplicitUsings; plus the AOT and trim analyzers) in a
+#  1. Creates console apps (dotnet new console defaults: net11.0, Nullable, ImplicitUsings; plus the AOT and trim analyzers) in a
 #     fresh directory OUTSIDE the checkout, fenced with empty Directory.Build.props/.targets so no repository build settings leak in.
-#     Its assembly name (KitAddCheck) must not appear in any InternalsVisibleTo of src/; the script checks that.
-#  2. Runs scripts/gx/add.sh once per component in src/Gpx.Kit/registry.json "order" (each into its own folder and namespace, so a
-#     component must compile with only the files its "requires" brings), and once with every component together.
-#  3. dotnet build -c Release -warnaserror: must succeed with 0 warnings and 0 errors.
-# References: by default a ProjectReference to src/Gpx.Kit (fast, before packing). With --feed, a PackageReference to Gpx.Kit from that
-# folder feed (version from Gpx.<version>.nupkg, or --version), restored into a private NuGet cache: what a package consumer gets.
-# macOS only, like ./gx add (plutil reads the registry). Runs under the shared heavy-work lock (scripts/locked.sh).
-# Output: DIR (default results/<GPX_AGENT, default dx>/kit-add-check-<stamp>/): build.log, files.txt, summary.txt.
+#     Their assembly name (KitAddCheck) must not appear in any InternalsVisibleTo of src/; the script checks that.
+#  2. Runs scripts/gx/add.sh once per component in src/Gpx.Kit/registry.json "order" (each into its own app, so a component must
+#     compile with only the files its "requires" brings), and once with every component together (one more app). One app per copy
+#     set, as a user adds a component once: two copies of a component in one app declare the same action names (GPX8003).
+#  3. dotnet build -c Release -warnaserror of all the apps (one generated .slnx): must succeed with 0 warnings and 0 errors.
+# References: by default a ProjectReference to src/Gpx.Kit (fast, before packing; the Gpx analyzers do not flow through it). With
+# --feed, a PackageReference to Gpx.Kit from that folder feed (version from Gpx.<version>.nupkg, or --version), restored into a
+# private NuGet cache: what a package consumer gets, analyzers included. --pack makes that feed first: dotnet pack of Gpx (with its
+# analyzers), Gpx.Components and Gpx.Kit from this checkout through packaging/nuget/Gpx.Packaging.props into WORK/feed. It needs no
+# native shim, so it runs on Linux too (CI and the queue gate); the full, release-shaped feed stays packaging/pack.sh's (macOS).
+# Runs under the shared heavy-work lock (scripts/locked.sh) where that lock exists (macOS lockf); elsewhere it runs directly.
+# The registry is read with plutil on macOS and jq elsewhere (scripts/gx/registry.sh).
+# Output: DIR (default results/<GPX_AGENT, default dx>/kit-add-check-<stamp>/): pack.log, add.log, build.log, files.txt, summary.txt.
 # Exit: 0 pass, 1 check failed, 2 usage error. DOTNET overrides the dotnet executable (default: the project-local SDK from env.sh).
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 source "$ROOT/packaging/version.sh"
+source "$HERE/registry.sh"
 ARGS=("$@")
 die2() { echo "kit-add-check: $*" >&2; exit 2; }
 fail() { echo "kit-add-check: FAILED: $*" >&2; [ -n "${OUT:-}" ] && echo "FAILED: $*" >> "$OUT/summary.txt"; exit 1; }
 
-FEED=""; VERSION=""; WORK=""; OUT=""; KEEP=0
+FEED=""; VERSION=""; PACK=0; WORK=""; OUT=""; KEEP=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --feed) [ $# -ge 2 ] || die2 "--feed needs a directory"; FEED="$2"; shift ;;
     --version) [ $# -ge 2 ] || die2 "--version needs a value"; VERSION="$2"; shift ;;
+    --pack) PACK=1 ;;
     --work) [ $# -ge 2 ] || die2 "--work needs a directory"; WORK="$2"; shift ;;
     --out) [ $# -ge 2 ] || die2 "--out needs a directory"; OUT="$2"; shift ;;
     --keep) KEEP=1 ;;
@@ -33,18 +40,23 @@ while [ $# -gt 0 ]; do
   esac; shift
 done
 [ -z "$VERSION" ] || [ -n "$FEED" ] || die2 "--version needs --feed"
-command -v plutil >/dev/null 2>&1 || [ -x /usr/bin/plutil ] || die2 "needs macOS plutil (./gx add reads src/Gpx.Kit/registry.json with it)"
+[ "$PACK" = 0 ] || [ -z "$FEED" ] || die2 "--pack makes its own feed; pass --pack or --feed, not both"
+reg_reader >/dev/null || die2 "needs macOS plutil or jq (./gx add reads src/Gpx.Kit/registry.json with it)"
 
-if [ "${GPX_IN_LOCK:-}" != "1" ]; then GPX_AGENT="${GPX_AGENT:-dx}" exec "$ROOT/scripts/locked.sh" "$0" ${ARGS[@]+"${ARGS[@]}"}; fi
+if [ "${GPX_IN_LOCK:-}" != "1" ] && [ -x /usr/bin/lockf ]; then GPX_AGENT="${GPX_AGENT:-dx}" exec "$ROOT/scripts/locked.sh" "$0" ${ARGS[@]+"${ARGS[@]}"}; fi
 source "$ROOT/scripts/env.sh"
 D="${DOTNET:-$DOTNET_ROOT/dotnet}"
 REG="$ROOT/src/Gpx.Kit/registry.json"
-reg() { plutil -extract "$1" raw -o - "$REG"; }
+reg() { reg_extract "$REG" "$1"; }
 
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 OUT="${OUT:-$ROOT/results/${GPX_AGENT:-dx}/kit-add-check-$STAMP}"
 mkdir -p "$OUT"; OUT="$(cd "$OUT" && pwd)"; : > "$OUT/summary.txt"
 say() { echo "[kit-add-check] $*" | tee -a "$OUT/summary.txt" >&2; }
+# count_diags LOG -> "<warnings> <errors>" (coded MSBuild diagnostics; NuGet's uncoded "error :" counts as an error).
+count_diags() {
+  echo "$(grep -cE ': warning [A-Z]+[0-9]+' "$1" || true) $(grep -cE ': error [A-Z]+[0-9]+|: error :' "$1" || true)"
+}
 
 # Feed mode: resolve the folder feed and the Gpx.Kit version.
 if [ -n "$FEED" ]; then
@@ -70,7 +82,28 @@ case "$WORK/" in "$ROOT"/*) die2 "--work $WORK is inside the checkout; use a dir
 [ -z "$(ls -A "$WORK")" ] || die2 "--work $WORK is not empty"
 [ "$KEEP" = 1 ] || trap 'rm -rf "$WORK"' EXIT
 APP_NAME=KitAddCheck
-APP="$WORK/$APP_NAME"; mkdir -p "$APP"
+
+# --pack: Gpx (with the analyzers it ships), Gpx.Components and Gpx.Kit into WORK/feed. The analyzer projects are in the solution so
+# they build in Release (a project reference missing from the solution builds in its default Debug configuration; pack.sh does the same).
+if [ "$PACK" = 1 ]; then
+  VERSION="$(gpx_default_package_version "$ROOT")"
+  FEED="$WORK/feed"; mkdir -p "$FEED" "$WORK/pack"
+  { echo "<Solution>"
+    for p in Gpx Gpx.Components Gpx.Kit Gpx.Analyzers Gpx.Analyzers.CodeFixes; do echo "  <Project Path=\"$ROOT/src/$p/$p.csproj\" />"; done
+    echo "</Solution>"; } > "$WORK/pack/KitPack.slnx"
+  say "dotnet pack Gpx Gpx.Components Gpx.Kit $VERSION -> $FEED"
+  set +e
+  "$D" pack "$WORK/pack/KitPack.slnx" -c Release -p:GpxPack=true "-p:GpxPackageVersion=$VERSION" "-p:ArtifactsPath=$WORK/pack/msbuild/" \
+    -o "$FEED" -nodeReuse:false -m:"${GPX_MAXCPU:-4}" -p:UseSharedCompilation=false > "$OUT/pack.log" 2>&1
+  rc=$?
+  set -e
+  read -r nwarn nerr <<< "$(count_diags "$OUT/pack.log")"
+  if [ "$rc" != 0 ] || [ "$nwarn" != 0 ] || [ "$nerr" != 0 ]; then
+    grep -E ': (warning|error) ' "$OUT/pack.log" | sed -E 's/ \[[^]]*\]$//' | sort -u | head -n 40 >&2 || true
+    fail "pack exit $rc, $nwarn warnings, $nerr errors (see $OUT/pack.log)"
+  fi
+  for p in Gpx Gpx.Components Gpx.Kit; do [ -f "$FEED/$p.$VERSION.nupkg" ] || fail "pack wrote no $p.$VERSION.nupkg (see $OUT/pack.log)"; done
+fi
 say "work $WORK, references $([ -n "$FEED" ] && echo "package Gpx.Kit $VERSION from $FEED" || echo "project src/Gpx.Kit")"
 
 # 1. Not a friend: no src/ project or source grants internals to this assembly name.
@@ -104,7 +137,18 @@ EOF
 else
   ref="    <ProjectReference Include=\"$ROOT/src/Gpx.Kit/Gpx.Kit.csproj\" />"
 fi
-cat > "$APP/$APP_NAME.csproj" <<EOF
+
+# 2. One app per copy set: every component on its own, then all of them together. Each app's Program.cs names its LocalKit, so the
+# copy is compiled and used.
+pascal() { printf '%s' "$1" | awk -F- '{ s = ""; for (i = 1; i <= NF; i++) s = s toupper(substr($i, 1, 1)) substr($i, 2); print s }'; }
+n="$(reg order)"; i=0; ids=""
+while [ "$i" -lt "$n" ]; do ids="$ids $(reg "order.$i")"; i=$((i + 1)); done
+[ -n "$ids" ] || fail "registry order is empty"
+sets=""
+copy() {  # copy <set> <component...>: app WORK/<set>/<set>.csproj, files in Ui/<set>, namespace KitAddCheck.<set>
+  local set="$1" app="$WORK/$1" ns="$APP_NAME.$1"; shift
+  mkdir -p "$app"
+  cat > "$app/$set.csproj" <<EOF
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -121,44 +165,30 @@ $ref
   </ItemGroup>
 </Project>
 EOF
-
-# 2. Copy every component on its own, then all of them together.
-pascal() { printf '%s' "$1" | awk -F- '{ s = ""; for (i = 1; i <= NF; i++) s = s toupper(substr($i, 1, 1)) substr($i, 2); print s }'; }
-n="$(reg order)"; i=0; ids=""
-while [ "$i" -lt "$n" ]; do ids="$ids $(reg "order.$i")"; i=$((i + 1)); done
-[ -n "$ids" ] || fail "registry order is empty"
-namespaces=""
-copy() {  # copy <namespace suffix> <component...>
-  local ns="$APP_NAME.$1"; shift
-  (cd "$APP" && "$ROOT/scripts/gx/add.sh" "$@" --to "$APP/Ui/${ns#$APP_NAME.}" --namespace "$ns") >> "$OUT/add.log" 2>&1 \
+  (cd "$app" && "$ROOT/scripts/gx/add.sh" "$@" --to "$app/Ui/$set" --namespace "$ns") >> "$OUT/add.log" 2>&1 \
     || { cat "$OUT/add.log" >&2; fail "./gx add $* failed (see $OUT/add.log)"; }
-  namespaces="$namespaces $ns"
+  printf '// Generated by scripts/gx/kit-add-check.sh.\nConsole.WriteLine(typeof(%s.LocalKit).FullName);\n' "$ns" > "$app/Program.cs"
+  sets="$sets $set"
 }
 for id in $ids; do copy "Only$(pascal "$id")" "$id"; done
 copy AllComponents $ids
-(cd "$APP" && find Ui -type f -name '*.cs' | LC_ALL=C sort) > "$OUT/files.txt"
-say "copied $(echo $ids | wc -w | tr -d ' ') components one by one and together: $(wc -l < "$OUT/files.txt" | tr -d ' ') files ($OUT/files.txt)"
-if grep -rl '^namespace Gpx\.ComponentKit;$' "$APP/Ui" >/dev/null 2>&1; then fail "a copied file still declares namespace Gpx.ComponentKit"; fi
+(cd "$WORK" && find . -path '*/Ui/*' -type f -name '*.cs' | sed 's:^\./::' | LC_ALL=C sort) > "$OUT/files.txt"
+say "copied $(echo $ids | wc -w | tr -d ' ') components one by one and together into $(echo $sets | wc -w | tr -d ' ') apps: $(wc -l < "$OUT/files.txt" | tr -d ' ') files ($OUT/files.txt)"
+if grep -rl '^namespace Gpx\.ComponentKit;$' "$WORK"/*/Ui >/dev/null 2>&1; then fail "a copied file still declares namespace Gpx.ComponentKit"; fi
+{ echo "<Solution>"; for set in $sets; do echo "  <Project Path=\"$set/$set.csproj\" />"; done; echo "</Solution>"; } > "$WORK/$APP_NAME.slnx"
 
-# Program.cs names each copy's LocalKit, so every namespace is compiled and used.
-{
-  echo "// Generated by scripts/gx/kit-add-check.sh."
-  echo "Type[] kits = ["
-  for ns in $namespaces; do echo "    typeof($ns.LocalKit),"; done
-  echo "];"
-  echo 'Console.WriteLine(string.Join(Environment.NewLine, kits.Select(t => t.FullName)));'
-} > "$APP/Program.cs"
-
-# 3. Release build, warnings as errors.
+# 3. Release build of every app, warnings as errors.
 say "dotnet build -c Release -warnaserror"
 set +e
-(cd "$WORK" && "$D" build "$APP/$APP_NAME.csproj" -c Release -warnaserror -nodeReuse:false -m:"${GPX_MAXCPU:-4}" -p:UseSharedCompilation=false) > "$OUT/build.log" 2>&1
+(cd "$WORK" && "$D" build "$WORK/$APP_NAME.slnx" -c Release -warnaserror -nodeReuse:false -m:"${GPX_MAXCPU:-4}" -p:UseSharedCompilation=false) > "$OUT/build.log" 2>&1
 rc=$?
 set -e
-nwarn="$(grep -cE ': warning [A-Z]+[0-9]+' "$OUT/build.log" || true)"
-nerr="$(grep -cE ': error [A-Z]+[0-9]+' "$OUT/build.log" || true)"
+read -r nwarn nerr <<< "$(count_diags "$OUT/build.log")"
 if [ "$rc" != 0 ] || [ "$nwarn" != 0 ] || [ "$nerr" != 0 ]; then
   grep -E ': (warning|error) ' "$OUT/build.log" | sed -E 's/ \[[^]]*\]$//' | sort -u | head -n 40 >&2 || true
   fail "build exit $rc, $nwarn warnings, $nerr errors (see $OUT/build.log)"
 fi
-say "PASS: $APP_NAME builds in Release with -warnaserror: 0 warnings, 0 errors ($(echo $namespaces | wc -w | tr -d ' ') copy sets) -> $OUT"
+built=0
+for set in $sets; do [ -f "$WORK/$set/bin/Release/net11.0/$APP_NAME.dll" ] && built=$((built + 1)); done
+[ "$built" = "$(echo $sets | wc -w | tr -d ' ')" ] || fail "only $built of $(echo $sets | wc -w | tr -d ' ') apps produced $APP_NAME.dll (see $OUT/build.log)"
+say "PASS: $built $APP_NAME apps build in Release with -warnaserror: 0 warnings, 0 errors, ${SECONDS} s -> $OUT"

@@ -58,6 +58,16 @@ jobs:
       - name: Portable test suites
         if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
         run: dotnet run --file scripts/gx.cs -- test --group portable --results test-evidence/portable 2>&1 | tee test-evidence/portable.log
+      # The macOS job runs this against the full pack; here Gpx (with its analyzers), Gpx.Components and Gpx.Kit are packed from the
+      # checkout, so an analyzer that rejects ./gx add copies fails on Linux too, not only in the macOS-only package steps.
+      - name: ./gx add check (packages packed from the checkout)
+        if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
+        run: |
+          pin="$(python3 -c 'import json; print(json.load(open("global.json"))["sdk"]["version"])')"
+          sdk_root="${DOTNET_ROOT:-$(dirname "$(python3 -c 'import os, shutil; print(os.path.realpath(shutil.which("dotnet")))')")}"
+          mkdir -p .tools
+          ln -sfn "$sdk_root" ".tools/dotnet-sdk-$pin"
+          scripts/gx/kit-add-check.sh --pack --work "$RUNNER_TEMP/kit-add-pack" --out test-evidence/kit-add-check-pack
       - name: Documentation links
         if: ${{ !cancelled() }}
         run: python3 scripts/qa/doc-links.py 2>&1 | tee test-evidence/doc-links.log

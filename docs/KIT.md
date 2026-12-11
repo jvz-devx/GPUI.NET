@@ -104,7 +104,7 @@ A theme switch repaints without new layout; the tests check that bounds stay the
 Every file in `src/Gpx.Kit/Components` is plain C# on the public Base API. State styles go through
 `.Hover(StyleRefinement)`, `.Active(..)` and `.FocusVisible(..)`, never `Interactivity` fields. To restyle past what the
 theme tokens allow, copy the component into your app and change it (the shadcn model). `./gx add` (`scripts/gx/add.sh`)
-is macOS-only, uses `plutil` to read the registry, and copies local files from this repository, never from the network:
+reads the registry with `plutil` on macOS (`jq` elsewhere), and copies local files from this repository, never from the network:
 
 ```sh
 ./gx add --list                                   # what can be copied

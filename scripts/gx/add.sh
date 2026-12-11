@@ -7,16 +7,18 @@
 # Copies call LocalKit.X (a generated LocalKit.cs: Kit's factories in your namespace) so copies build each other; Ui.X calls
 # become global::Gpx.Ui.X because a folder named Ui would hide Gpx.Ui.
 # Refuses to overwrite an existing file unless --force; checks every target before writing any. Prints the files written.
-# bash 3.2 compatible (macOS /bin/bash): no associative arrays, no mapfile. JSON is read with macOS plutil.
+# bash 3.2 compatible (macOS /bin/bash): no associative arrays, no mapfile. JSON is read with macOS plutil, or with jq where
+# plutil is missing (Linux CI and the queue gate run scripts/gx/kit-add-check.sh); see scripts/gx/registry.sh.
 set -euo pipefail
 source "$(cd "$(dirname "$0")" && pwd)/common.sh"
+source "$S/registry.sh"
 
 KIT="$ROOT/src/Gpx.Kit"
 REG="$KIT/registry.json"
 [ -f "$REG" ] || die "add: registry not found: ${REG#$ROOT/}"
-command -v plutil >/dev/null 2>&1 || die "add: needs macOS plutil to read ${REG#$ROOT/}"
+reg_reader >/dev/null || die "add: needs macOS plutil or jq to read ${REG#$ROOT/}"
 
-reg() { plutil -extract "$1" raw -o - "$REG" 2>/dev/null; }
+reg() { reg_extract "$REG" "$1"; }
 
 usage() {
   cat >&2 <<'EOF'
