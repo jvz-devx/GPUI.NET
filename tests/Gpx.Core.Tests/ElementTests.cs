@@ -160,10 +160,14 @@ static class ElementTests
                 return app.New(() => new FnView((v, w2, c) => Ui.Div().P(5).Child(child)));
             });
             Assert.Equal(new Bounds(5, 5, 10, 10), cx.Scene()!.Quads[0].Bounds);
-            int before = h.Read(cx.App).Renders;
+            int before = h.Read(cx.App).Renders, childBefore = child!.Read(cx.App).Renders;
+            long frames = h.Window.FrameCount;
             cx.Update(app => child!.Update(app, (v, c) => c.Notify()));
             cx.RunUntilParked();
-            Assert.Equal(before + 1, h.Read(cx.App).Renders, "window redraws (root view re-rendered) when a child view notifies");
+            Assert.Equal(frames + 1, h.Window.FrameCount, "window redraws when a child view notifies");
+            Assert.Equal(childBefore + 1, child.Read(cx.App).Renders, "the child renders again");
+            // Without view reuse every view renders on every frame; with it, the root keeps its tree.
+            Assert.Equal(h.Window.ViewReuse ? before : before + 1, h.Read(cx.App).Renders, "root view renders");
         });
         t.Test("non-view entity as child gives a clear error", () =>
         {

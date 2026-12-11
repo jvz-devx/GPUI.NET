@@ -408,6 +408,7 @@ public sealed partial class Window
         NoteInvalidation();
         if (_reasons is not null) Invalidated(InvalidationKind.AnimationFrame, null, null);
         if (CurrentView is { } view) MarkViewDirty(view); // GPUI: request_animation_frame notifies the current view (cached views re-render)
+        else _renderAllViews = true; // from outside any view: every plain view renders, as without view reuse
         if (_animationFramePending) return;
         _animationFramePending = true;
         PlatformWindow.RequestAnimationFrame();
@@ -498,6 +499,7 @@ public sealed partial class Window
         if (DeferFrameForThrottle(mandatory: force)) return;
         _forceFramePending = false;
         if (force && _reasons is not null) Invalidated(InvalidationKind.Forced);
+        if (force) _renderAllViews = true; // a redraw the OS asked for renders every plain view, as without view reuse
         DrawFrame(paintOnly: !HasFullFrameDemand && !force);
     }
 
@@ -536,6 +538,7 @@ public sealed partial class Window
     internal void Draw(bool paintOnly = false)
     {
         if (IsClosed || _root is null) return;
+        if (!paintOnly) _renderAllViews = true;
         if (FrameBlocked)
         {
             if (paintOnly) _paintDirty = true;

@@ -11,6 +11,10 @@ namespace Gpx.Core.Tests;
 static class DifferentialViewReuseTests
 {
     sealed class Model { public int Value; }
+    // A global the nested pane reads while it renders, without observing it.
+    sealed class Accent { public int Value; }
+    // A global the odd panes' ink canvas reads while painting.
+    sealed class PaintAccent { public int Value; }
 
     // A stateless component that reads a model while it renders. In a kept tree it renders again during layout, so its read
     // reaches the view through what the layout read, not what Render read. Its size is fixed: only that read can see the change.
@@ -18,6 +22,14 @@ static class DifferentialViewReuseTests
     {
         public IIntoElement Render(Window window, App cx) =>
             Ui.Div().W(6).H(5).FlexShrink0().Bg(Color(model.Read(cx).Value + index));
+    }
+
+    // A stateless component whose color shows a scroll offset. In a kept tree it renders during layout, so the offset is a paint
+    // input of the view's layout; its size is fixed, so no box moves when the offset changes.
+    sealed class ScrollTint(ScrollHandle handle, int index) : IRenderOnce
+    {
+        public IIntoElement Render(Window window, App cx) =>
+            Ui.Div().W(5).H(3).FlexShrink0().Bg(Color((int)-handle.Offset.Y % 7 + index));
     }
 
     sealed class Pane(int index) : IRender<Pane>
@@ -30,6 +42,7 @@ static class DifferentialViewReuseTests
         public List<string> Log = [];
         public FocusHandle? Field;
         public readonly ScrollHandle InnerScroll = new();
+        public ScrollHandle SideScroll = new();  // pane 2's second scroll area, shown by pane 0 (layout) and pane 4 (prepaint)
 
         public IIntoElement Render(Window window, Context<Pane> cx)
         {
@@ -42,7 +55,15 @@ static class DifferentialViewReuseTests
             // Pane 2 scrolls its own content at its top: its prepaint reads its scroll offset.
             if (index == 2)
                 box.Child(Ui.Div().Id("inner-scroll").W(20).H(8).FlexShrink0().FlexCol().OverflowYScroll().TrackScroll(InnerScroll)
-                    .Child(Ui.Div().W(20).H(5).FlexShrink0().Bg(Color(value + 3))).Child(Ui.Div().W(20).H(30).FlexShrink0().Bg(Color(value + 4))));
+                    .Child(Ui.Div().W(20).H(5).FlexShrink0().Bg(Color(value + 3))).Child(Ui.Div().W(20).H(30).FlexShrink0().Bg(Color(value + 4))))
+                    .Child(Ui.Div().Id("side-scroll").W(10).H(6).FlexShrink0().FlexCol().OverflowYScroll().TrackScroll(SideScroll)
+                        .Child(Ui.Div().W(10).H(40).FlexShrink0().Bg(Color(value + 5))));
+            // Pane 0 shows pane 2's side offset through a component that renders during layout; the nested pane 4 reads it while
+            // prepainting a canvas. Neither moves a box when it changes.
+            var side = SideScroll;
+            if (index == 0) box.Child(new ScrollTint(side, index));
+            if (index == PaneCount)
+                box.Child(Ui.Canvas((_, _, _) => (int)-side.Offset.Y % 7, (bounds, v, w, _) => w.PaintQuad(Ui.Fill(bounds, Color(v + 1)))).W(5).H(3).FlexShrink0());
             box
                 .Child(Ui.Div().Id($"hot{index}").W(12.15f).H(8).FlexShrink0().Bg(Color(index)).Hover(s => s.Bg(Color(index + 5)))
                     .CursorPointer().OnClick((_, _, app) =>
@@ -55,12 +76,19 @@ static class DifferentialViewReuseTests
                 .Child(new Badge(ModelsOf[(Reads + 1) % RenderModels], index));
             // Pane 1 reads the inherited text style while it renders.
             if (index == 1) box.Child(Ui.Div().W(4).H(3).FlexShrink0().Bg(window.TextStyle().Color));
+            // Pane 1 shows whether its field has focus (focus changes refresh the window). Pane 3's text is in px and it has a
+            // rem-sized corner radius in a box of fixed size, so a rem change moves no box in it but changes what it paints.
+            if (index == 1) box.Child(Ui.Div().W(4).H(3).FlexShrink0().Bg(Color(Field.IsFocused(window) ? 5 : 0)));
+            if (index == 3) box.TextSize(Length.Px(10)).LineHeight(Length.Px(12))
+                .Child(Ui.Div().W(8).H(6).FlexShrink0().Rounded(Length.Rems(0.2f)).Bg(Color(index + 1)));
+            if (index == PaneCount) box.Child(Ui.Div().W(5).H(3).FlexShrink0().Bg(Color(cx.TryGlobal<Accent>()?.Value ?? 0)));
             if (index == 3 && Scroll is { } scroll) box.Child(Ui.Div().W(4 + (int)-scroll.Offset.Y % 5).H(3).FlexShrink0().Bg(Color(index)));
             var models = ModelsOf;
             if (index % 2 == 1)
             {
                 var ink = Ink;
-                box.Child(Ui.Canvas(static (_, _, _) => 0, (bounds, _, w, _) => w.PaintQuad(Ui.Fill(bounds, Color(ink[0])))).W(6).H(3).FlexShrink0());
+                box.Child(Ui.Canvas(static (_, _, _) => 0, (bounds, _, w, app) =>
+                    w.PaintQuad(Ui.Fill(bounds, Color(ink[0] + (app.TryGlobal<PaintAccent>()?.Value ?? 0))))).W(6).H(3).FlexShrink0());
                 // Reads a model nothing else reads, while painting.
                 box.Child(Ui.Canvas(static (_, _, _) => 0, (bounds, _, w, app) => w.PaintQuad(Ui.Fill(bounds, Color(models[PaintModel].Read(app).Value + 1))))
                     .W(5).H(3).FlexShrink0());
@@ -127,7 +155,8 @@ static class DifferentialViewReuseTests
                 window.ViewReuse = reuse;
                 for (int m = 0; m < Models.Length; m++) { int v = m; Models[m] = app.New(() => new Model { Value = v }); }
                 var scroll = new ScrollHandle();
-                for (int p = 0; p < Panes.Length; p++) { int i = p; Panes[p] = app.New(() => new Pane(i) { ModelsOf = Models, Ink = Ink, Log = Log, Scroll = scroll }); }
+                var side = new ScrollHandle();
+                for (int p = 0; p < Panes.Length; p++) { int i = p; Panes[p] = app.New(() => new Pane(i) { ModelsOf = Models, Ink = Ink, Log = Log, Scroll = scroll, SideScroll = side }); }
                 // The last pane lives inside pane 0.
                 Panes[0].Update(app, (pane, _) => pane.Inner = Panes[PaneCount]);
                 return root = app.New(() => new Root { Panes = [.. Panes.Take(PaneCount)], Scroll = scroll });
@@ -211,6 +240,22 @@ static class DifferentialViewReuseTests
             Run([new SetModel(0, 5), new SetModel(0, 6), new Wheel(75, 4, -7), new SetModel(0, 2), new Wheel(75, 4, -20), new SetModel(0, 3)],
                 side => Assert.True(side.Cx.Update(app => side.Panes[2].Read(app).InnerScroll.Offset.Y) < 0, "pane 2's own content scrolled")));
 
+        // Globals record nothing when read. The nested pane reads one while rendering and the odd panes' ink canvases read another
+        // while painting; a change shows on the next frame, full or paint-only, as it does when every view renders and paints.
+        tests.Test("plain view reuse: a changed global shows in views that read it while rendering or painting", () =>
+            Run([new SetModel(0, 5), new SetModel(0, 6), new SetAccent(3, 1), new PaintAccentScroll(2), new SetModel(0, 2),
+                new PaintAccentScroll(5), new SetAccent(4, 0), new SetModel(0, 3)]));
+
+        // Pane 2's side scroll area moves no box in panes 0 and 4, which show its offset from layout and prepaint.
+        tests.Test("plain view reuse: an offset read while laying out or prepainting shows in views whose boxes stay in place", () =>
+            Run([new SetModel(2, 5), new SetModel(2, 6), new WheelSide(-7), new SetModel(2, 2), new WheelSide(-20), new SetModel(2, 3),
+                new WheelSide(7)],
+                side => Assert.True(side.Cx.Update(app => side.Panes[2].Read(app).SideScroll.Offset.Y) < 0, "pane 2's side area scrolled")));
+
+        // Pane 3's corner radius is in rems inside a box of fixed size: a rem change moves no box but changes what it paints.
+        tests.Test("plain view reuse: a rem size change repaints rem-sized paint in boxes that stay in place", () =>
+            Run([new SetModel(2, 5), new SetModel(2, 6), new SetRem(20, 0), new SetModel(2, 2), new SetRem(12, 2), new SetModel(2, 3)]));
+
         tests.Test("plain view reuse: while one pane changes every frame, the others replay", () =>
         {
             using var side = new Side(reuse: true);
@@ -259,6 +304,53 @@ static class DifferentialViewReuseTests
             s.Panes[Pane].Update(app, (p, _) => p.Untracked = Value);
             s.Window.Refresh();
         });
+    }
+
+    // Sets a global the nested pane reads without observing it, then notifies another pane: the next frame must show the new value
+    // in the nested pane too, as a frame that renders every view does.
+    sealed record SetAccent(int Value, int Pane) : Op
+    {
+        public override void Apply(Side s) => s.Cx.Update(app =>
+        {
+            app.SetGlobal(new Accent { Value = Value });
+            s.Panes[Pane].Notify(app);
+        });
+    }
+
+    // Sets a global the ink canvases read while painting, without notifying anything, then scrolls pane 2's own content: the
+    // paint-only frame that draws must paint the odd panes with the new value, as painting every view does. When pane 2 is
+    // hidden or clipped and the wheel scrolls the root instead, the root's notify draws a full frame (pane 3 read its offset);
+    // when the wheel scrolls nothing, no frame draws, so a RefreshPaint asks for one.
+    sealed record PaintAccentScroll(int Value) : Op
+    {
+        public override void Apply(Side s)
+        {
+            s.Cx.Update(app => app.SetGlobal(new PaintAccent { Value = Value }));
+            var pane = s.Cx.Update(app => s.Panes[2].Read(app));
+            var root = pane.Scroll!;
+            var (before, inner) = (root.Offset, pane.InnerScroll.Offset);
+            s.Cx.SimulateScroll(pane.InnerScroll.Bounds.Center, new Point(0, inner.Y < 0 ? 5 : -5), default, s.Window);
+            s.Cx.RunUntilParked();
+            if (root.Offset != before) s.Cx.Update(app => s.Root.Notify(app));
+            else if (pane.InnerScroll.Offset == inner) s.Cx.Update(_ => s.Window.RefreshPaint());
+        }
+    }
+
+    // Wheels over pane 2's side scroll area, then notifies the root for a full frame, where pane 0 (which read the offset
+    // while laying out) and pane 4 (while prepainting) show the new offset although none of their boxes moved.
+    sealed record WheelSide(float Dy) : Op
+    {
+        public override void Apply(Side s)
+        {
+            var side = s.Cx.Update(app => s.Panes[2].Read(app).SideScroll);
+            new Wheel(side.Bounds.Center.X, side.Bounds.Center.Y, Dy).Apply(s);
+        }
+    }
+
+    // Sets the rem size (which requests no frame) and notifies a pane, so the next frame lays out at the new size.
+    sealed record SetRem(float Rem, int Pane) : Op
+    {
+        public override void Apply(Side s) => s.Cx.Update(app => { s.Window.RemSize = Rem; s.Panes[Pane].Notify(app); });
     }
 
     sealed record RootChange(int Shift, int Tint) : Op
@@ -339,7 +431,18 @@ static class DifferentialViewReuseTests
         < 3 => new SetModel(g.Int(0, Models - 1), g.Int(0, 6)),
         < 5 => new SetLocal(g.Int(0, PaneCount), g.Int(0, 6)),
         5 => new ReadOther(g.Int(0, PaneCount), g.Int(0, RenderModels - 1)),
-        6 => g.Bool() ? new NotifyOnly(g.Int(0, PaneCount)) : new Untracked(g.Int(0, PaneCount), g.Int(0, 6)),
+        6 => g.Int(0, 2) switch
+        {
+            0 => new NotifyOnly(g.Int(0, PaneCount)),
+            1 => new Untracked(g.Int(0, PaneCount), g.Int(0, 6)),
+            _ => new SetAccent(g.Int(0, 6), g.Int(0, PaneCount - 1)),
+        },
+        17 => g.Int(0, 2) switch
+        {
+            0 => new PaintAccentScroll(g.Int(0, 6)),
+            1 => new SetRem(g.Pick(16f, 16f, 12f, 20f), g.Int(0, PaneCount)),
+            _ => new WheelSide(g.Pick(-20f, -7f, 7f, 20f)),
+        },
         7 => new RootChange(g.Int(0, PaneCount - 1), g.Int(0, 3)),
         8 => new Root2(g.Int(0, 4), g.Pick(0f, 3f, 3.3f, 3.4f, 3.4f, 8f), g.Chance(0.3) ? g.Int(0, PaneCount - 1) : -1),
         9 => new PaintOnly(g.Int(0, 6)),

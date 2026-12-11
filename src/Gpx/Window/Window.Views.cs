@@ -34,7 +34,11 @@ public sealed partial class Window
         ulong _checkedFrame, _checkedRevision;
         bool _valid;
 
-        public void AddPath(ElementPath path) => (_paths ??= new()).Add(path);
+        /// <summary>Notes only entity reads and paint inputs, not element states and paths: no cached view holds it, so nothing
+        /// ever retains them from it (a plain view's layout capture outside any cached view; see ViewElement).</summary>
+        public bool ReadsOnly;
+
+        public void AddPath(ElementPath path) { if (!ReadsOnly) (_paths ??= new()).Add(path); }
 
         /// <summary>Empties the capture so the state that owns it alone can fill it again.</summary>
         public void Reset()
@@ -124,6 +128,9 @@ public sealed partial class Window
             foreach (var id in _pendingAnimations) _animatedViews[id] = _viewFrame;
             _pendingAnimations.Clear();
             _refreshAll = false;
+            _renderingAllViews = _renderAllViews || _globalRevision != _core.GlobalRevision;
+            _renderAllViews = false;
+            _globalRevision = _core.GlobalRevision;
             _layout.BlockTopReuse = _measuredEntity;
             _nextMeasuredEntity = false;
             _nextRootLayoutEntities.Clear();
@@ -298,7 +305,7 @@ public sealed partial class Window
         var old = _accessScope with { IsRestore = true, PreviousPaintInputCapture = t_paintInputCapture };
         t_paintInputCapture = scope.IsRestore ? scope.PreviousPaintInputCapture : scope.Capture;
         _accessScope = new(scope.Capture, scope.DeferredPaint);
-        _stateCapture = scope.Capture?.States;
+        _stateCapture = scope.Capture is { ReadsOnly: false } capture ? capture.States : null;
         return old;
     }
 

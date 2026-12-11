@@ -107,6 +107,7 @@ static class CachedReplayTests
         var states = (Dictionary<(GlobalElementId, Type), object?>)typeof(Window).GetField("_renderedState", fields)!.GetValue(window)!;
         var state = states.Values.OfType<Window.IViewCacheState>()
             .Select(state => (State: state, Prepaint: (PrepaintRecord)state.GetType().GetField("Prepaint")!.GetValue(state)!))
+            .Where(candidate => candidate.Prepaint is not null)   // a plain view's state holds no records until it records
             .MaxBy(candidate => candidate.Prepaint.Buffer.Hitboxes.Length);
         var prepaint = state.Prepaint.Buffer;
         var paint = (PaintRecord)state.State.GetType().GetField("Paint")!.GetValue(state.State)!;

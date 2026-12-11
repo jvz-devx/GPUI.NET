@@ -137,6 +137,7 @@ static class CachedDependencyTests
             Assert.Equal(3, Count(cx, handle.Window, Changed));
             int renders = cx.Read(removed!).Renders;
             showLast = false;
+            handle.RootView.Notify(cx.App);   // the root reads showLast outside any entity
             color = Ink; leaf.Notify(cx.App); cx.RunUntilParked();
             Assert.Equal(2, Count(cx, handle.Window, Ink));
             color = Changed; leaf.Notify(cx.App); cx.RunUntilParked();

@@ -24,8 +24,19 @@ public sealed partial class Window
     /// <summary>Plain views that replayed their prepaint and paint records.</summary>
     internal int ViewReuseReplays { get; private set; }
 
+    // Window.Draw (the forced full draw test contexts use), a frame the OS forces and RequestAnimationFrame from outside any view
+    // render every plain view, as a frame without reuse does.
+    bool _renderAllViews, _renderingAllViews;
+    // The app's GlobalRevision at the last full frame: a global changed since renders every plain view (global reads are untracked).
+    ulong _globalRevision;
+
     internal bool CanReuseViews => _viewReuse && !InspectorActive;
+    /// <summary>This frame may keep plain views' element trees (not refreshed, not a forced full draw).</summary>
+    internal bool CanKeepViews => IsViewCacheValid && !_renderingAllViews;
     internal ulong ViewFrame => _viewFrame;
+    internal ulong GlobalRevision => _core.GlobalRevision;
+    /// <summary>No capture that keeps element states and paths is open (no cached view's, no recording view's).</summary>
+    internal bool OutsideRetainingCapture => _accessScope.Capture is null or { ReadsOnly: true };
     internal void CountViewReuse(bool replay) { if (replay) ViewReuseReplays++; else ViewReuseHits++; }
 
     /// <summary>The index the next layout node of this window's own layout gets, or -1 when nodes go elsewhere (a cached
@@ -66,6 +77,8 @@ internal sealed class ViewElement<T>(Entity<T> entity) : Element<AnyElement, boo
         /// <summary>What the records below (made from Element; a render drops them) were made with.</summary>
         public Bounds Bounds, Mask;
         public float Opacity, Scale, Rem;
+        /// <summary>The app's GlobalRevision: a paint callback may read a global, which records nothing.</summary>
+        public ulong Globals;
         public int NodeStart = -1, NodeEnd = -1;
         public Bounds[] Nodes = [];
         public Window.AccessCapture LayoutAccess = new(), PrepaintAccess = new(), PaintAccess = new();
@@ -119,7 +132,7 @@ internal sealed class ViewElement<T>(Entity<T> entity) : Element<AnyElement, boo
         }
         st.UsedFrame = w.ViewFrame;
         _state = st;
-        if (w.IsViewCacheValid && st.Element is { } kept && Equals(st.RenderTextStyle, ts)
+        if (w.CanKeepViews && st.Element is { } kept && Equals(st.RenderTextStyle, ts)
             && st.RenderAccess.IsValid(w) && st.RenderAccess.PaintInputsAreCurrent())
         {
             // Nothing Render read changed: keep the tree, and keep what Render read and shaped tracked for this frame.
@@ -147,7 +160,9 @@ internal sealed class ViewElement<T>(Entity<T> entity) : Element<AnyElement, boo
             _rendered = true;
         }
         // Lay the tree out in place, noting what the layout read and which layout nodes are the subtree's.
-        var layoutAccess = _layoutAccess = new();
+        // Layout runs on every full frame, so it keeps its element states and paths itself; only a cached view or a recording
+        // view around this one replays without laying it out and needs them in the capture.
+        var layoutAccess = _layoutAccess = new() { ReadsOnly = w.OutsideRetainingCapture };
         w.AttachAccess(layoutAccess);
         var scope = w.SetAccessScope(new(layoutAccess, null));
         int start = w.ViewLayoutMark;
@@ -176,6 +191,7 @@ internal sealed class ViewElement<T>(Entity<T> entity) : Element<AnyElement, boo
                 return true;
             }
             var mask = window.ContentMask; float op = window.ElementOpacity;
+            bool hadRecords = st.Prepaint is not null;
             if (CanReplay(st, bounds, mask, op, window))
             {
                 window.RetainAccess(st.PrepaintAccess);
@@ -186,17 +202,21 @@ internal sealed class ViewElement<T>(Entity<T> entity) : Element<AnyElement, boo
                 _mode = Mode.Replay;
                 return true;
             }
-            // A scroll moves what the records hold, so recording on a scroll frame is wasted. A view whose records keep failing
-            // (a child that changes every frame) records again after 2, 4, ... 64 frames, so it does not snapshot every frame.
+            if (hadRecords)
+            {
+                // Records that could not be replayed are dropped, so they hold no old buffers. A view whose records keep failing
+                // (a child that changes every frame) records again at once, then after 2, 4, ... 64 frames, so it does not
+                // snapshot every frame.
+                st.Misses = Math.Min(st.Misses + 1, 7);
+                st.NextRecord = st.Misses == 1 ? 0 : window.ViewFrame + (1UL << (st.Misses - 1));
+                st.Prepaint = null;
+                if (st.Paint is not { OwnsBuffer: true, Children: null }) st.Paint = null;   // a lone buffer stays as storage
+            }
+            // A scroll moves what the records hold, so recording on a scroll frame is wasted.
             if (window.IsScrollPaint || window.ViewFrame < st.NextRecord)
             {
                 child.Prepaint(window, cx);
                 return true;
-            }
-            if (st.Prepaint is not null)
-            {
-                st.Misses = Math.Min(st.Misses + 1, 6);
-                st.NextRecord = window.ViewFrame + (1UL << st.Misses);
             }
             Record(st, child, bounds, mask, op, window, cx);
             _mode = Mode.Record;
@@ -210,7 +230,7 @@ internal sealed class ViewElement<T>(Entity<T> entity) : Element<AnyElement, boo
         && st.Prepaint is { Replayable: true } pre && st.Paint is { } paint
         && st.Bounds == bounds && st.Mask == mask
         && BitConverter.SingleToInt32Bits(st.Opacity) == BitConverter.SingleToInt32Bits(op)
-        && st.Scale == w.ScaleFactor && st.Rem == w.RemSize
+        && st.Scale == w.ScaleFactor && st.Rem == w.RemSize && st.Globals == w.GlobalRevision
         && st.NodeStart == _nodeStart && st.NodeEnd == _nodeEnd && w.SameLayoutBounds(_nodeStart, _nodeEnd, st.Nodes)
         && st.LayoutAccess.IsValid(w) && st.LayoutAccess.PaintInputsAreCurrent()
         && st.PrepaintAccess.IsValid(w) && st.PrepaintAccess.PaintInputsAreCurrent()
@@ -221,7 +241,7 @@ internal sealed class ViewElement<T>(Entity<T> entity) : Element<AnyElement, boo
     void Record(ReuseState st, AnyElement child, Bounds bounds, Bounds mask, float op, Window w, App cx)
     {
         st.Bounds = bounds; st.Mask = mask; st.Opacity = op;
-        st.Scale = w.ScaleFactor; st.Rem = w.RemSize;
+        st.Scale = w.ScaleFactor; st.Rem = w.RemSize; st.Globals = w.GlobalRevision;
         st.NodeStart = _nodeStart; st.NodeEnd = _nodeEnd;
         w.CopyLayoutBounds(_nodeStart, _nodeEnd, ref st.Nodes);
         st.LayoutAccess = _layoutAccess!;

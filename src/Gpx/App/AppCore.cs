@@ -815,8 +815,13 @@ internal sealed class AppCore
         if (removed) NotifyGlobal(t);
         return removed;
     }
+    /// <summary>Counts global sets, updates and removals. Reading a global records nothing, so a frame after a change renders every
+    /// plain view again (see Window.ViewReuse), as it would without view reuse.</summary>
+    internal ulong GlobalRevision { get; private set; }
+
     public void NotifyGlobal(Type t)
     {
+        GlobalRevision++;
         if (!_globalObservers.TryGetValue(t, out var list)) return;
         Enqueue(EffectKind.NotifyGlobal, default, list, t);
         if (UpdateDepth == 0) FlushEffects();

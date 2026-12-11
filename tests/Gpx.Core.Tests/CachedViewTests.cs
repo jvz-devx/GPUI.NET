@@ -47,11 +47,11 @@ static class CachedViewTests
             // The reused tree still paints: its text is in the scene.
             Assert.True(cx.Scene()!.MonochromeSprites.Count > 0, "reused subtree painted its text");
 
-            // Notifying the pane re-renders it (and its ancestors).
+            // Notifying the pane re-renders it. Its ancestor renders too without view reuse; with it, the ancestor keeps its tree.
             cx.Update(app => pane.Update(app, (p, c) => { p.Text = "changed"; c.Notify(); }));
             cx.RunUntilParked();
             Assert.Equal(2, cx.Read(pane).Renders);
-            Assert.Equal(5, cx.Read(shell).Renders, "ancestor view of a notified view renders too");
+            Assert.Equal(h.Window.ViewReuse ? 4 : 5, cx.Read(shell).Renders, "ancestor view of a notified view");
 
             // Bounds change → re-render.
             cx.Update(app => shell.Update(app, (s, c) => { s.PaneWidth = 120; c.Notify(); }));
