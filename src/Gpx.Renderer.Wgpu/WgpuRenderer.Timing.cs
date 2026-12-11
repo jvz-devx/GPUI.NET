@@ -18,6 +18,9 @@ internal readonly record struct WgpuFrameTiming(long Frame, double CpuMs, double
     public double? AcquireMs { get; init; }
     /// <summary>Time inside wgpuSurfacePresent (not part of CpuMs); null for offscreen frames.</summary>
     public double? PresentMs { get; init; }
+    /// <summary>How the frame was drawn (docs/WGPU.md section 5, partial redraw): "partial" (only the damage, over the retained
+    /// frame), "retained" (in full into the retained texture, then blitted) or "direct" (in full straight into the target).</summary>
+    public string? Redraw { get; init; }
 
     /// <summary>The <c>GPX_FRAME</c> JSON payload; presented_ns is always null (wgpu-native has no presentation feedback).</summary>
     public string ToTraceJson(ulong intervalNs)
@@ -33,6 +36,7 @@ internal readonly record struct WgpuFrameTiming(long Frame, double CpuMs, double
         if (GpuDoneUptimeNs is { } gd) sb.Append(",\"gpu_done_ns\":").Append(gd);
         if (AcquireMs is { } am) sb.Append(",\"acquire_ms\":").Append(am.ToString("F4", inv));
         if (PresentMs is { } pm) sb.Append(",\"present_ms\":").Append(pm.ToString("F4", inv));
+        if (Redraw is { } rd) sb.Append(",\"redraw\":\"").Append(rd).Append('"');
         sb.Append(",\"renderer\":\"wgpu\"}");
         return sb.ToString();
     }
@@ -56,6 +60,7 @@ internal sealed unsafe partial class WgpuRenderer
         public int WorkDone;       // written by the queue work-done callback
         public uint WorkStatus;
         public int PendingCallbacks;
+        public int Redraw;         // RedrawName index of the frame
         public long Frame;
         public double CpuMs, AcquireMs, PresentMs;
         public ulong SubmitNs, PresentNs;
@@ -221,13 +226,14 @@ internal sealed unsafe partial class WgpuRenderer
             string reason = _querySet == 0 ? GpuTimingUnavailableReason! : "all timing slots busy (GPU more than 8 frames behind)";
             long n = Interlocked.Increment(ref s_frameCounter);
             var t = new WgpuFrameTiming(n, cpuMs, null, reason, submitNs, presented ? presentNs : null, null, presented)
-                { AcquireMs = acquireMs < 0 ? null : acquireMs, PresentMs = presentMs < 0 ? null : presentMs };
+                { AcquireMs = acquireMs < 0 ? null : acquireMs, PresentMs = presentMs < 0 ? null : presentMs, Redraw = RedrawName(_lastRedraw) };
             Complete(t);
             return;
         }
         var s = &_slots[slot];
         s->State = 1; s->MapDone = 0; s->MapStatus = 0; s->WorkDone = 0; s->WorkStatus = 0;
         s->CpuMs = cpuMs; s->AcquireMs = acquireMs; s->PresentMs = presentMs; s->SubmitNs = submitNs; s->PresentNs = presentNs; s->Presented = presented ? 1 : 0;
+        s->Redraw = _lastRedraw;
         if (s_lateResolve)
         {
             var wcb = new WGPUCallbackInfo
@@ -293,7 +299,8 @@ internal sealed unsafe partial class WgpuRenderer
                     if (Volatile.Read(ref s->MapDone) == 0) break;   // the device is stuck: leave the slot in flight
                     long n = Interlocked.Increment(ref s_frameCounter);
                     var t = new WgpuFrameTiming(n, s->CpuMs, gpu, reason, s->SubmitNs, s->Presented != 0 ? s->PresentNs : null, doneNs, s->Presented != 0)
-                        { AcquireMs = s->AcquireMs < 0 ? null : s->AcquireMs, PresentMs = s->PresentMs < 0 ? null : s->PresentMs };
+                        { AcquireMs = s->AcquireMs < 0 ? null : s->AcquireMs, PresentMs = s->PresentMs < 0 ? null : s->PresentMs,
+                          Redraw = RedrawName(s->Redraw) };
                     s->State = 0;
                     Complete(t);
                     lock (_timingLock) { _timingTail++; Monitor.PulseAll(_timingLock); }

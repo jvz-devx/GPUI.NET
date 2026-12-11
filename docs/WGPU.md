@@ -60,7 +60,7 @@ WgpuRendererFactory ("wgpu") ──> WgpuRenderer (one per window / offscreen ta
                                    └─ timing (WgpuRenderer.Timing.cs): TIMESTAMP_QUERY set, resolve/read buffers, 8-slot ring,
                                         "gpx-wgpu-timing" thread that resolves, maps and prints GPX_FRAME
 ```
-Per frame (`Draw`): the primitive lists are uploaded verbatim (`wgpuQueueWriteBuffer`) into one read-only storage buffer per kind,
+Per frame (`Draw`): the primitive lists are uploaded (`wgpuQueueWriteBuffer`, only the changed instances, see Partial redraw) into one read-only storage buffer per kind,
 growing in powers of two from 4 KiB. One render pass replays `Scene.Batches()` in paint order with one instanced triangle-strip draw
 per batch (`first_instance` addresses the batch); surface sprites draw one each (own texture). Clipping is a fragment discard against
 ContentMask (half-open, like Metal). Colors arrive straight-alpha and sRGB-encoded; shaders premultiply and blend (One,
@@ -76,6 +76,17 @@ Loop-Blinn test; the main pass draws one quad per path. Regions that do not fit 
 counted (`PathsSkipped`). When timed, the pre-pass writes the begin timestamp, so `gpu_ms`
 covers both passes. A primitive kind without a pipeline is skipped and logged once; a background kind above 4 is drawn as an sRGB
 gradient and logged once.
+
+**Partial redraw** (`WgpuRenderer.Damage.cs`, default on, `GPX_WGPU_PARTIAL=0` turns it off): each kind list is compared with the
+previous frame's bytes, only changed instances are written, and the damage is the union of the old and new pixel rectangles of the
+changed instances (vertex rectangle within the content mask; shadows include their blur margin). The frame is drawn into a retained
+target: the offscreen texture, or for a window a texture of the swapchain's view format that a blit pass then draws into the
+swapchain image (swapchains need not allow COPY_DST, and wgpu-native has no damage-region present). When the retained target holds
+the previous frame and the damage covers at most 60% of the target, the pass loads it, scissors to the damage, clears the damage with
+an unblended quad and draws every batch again inside it. Full redraws: first frame, size, format or clear-color change, paths or
+surfaces in this or the previous frame, a length change in any list, a frame not drawn into the retained target. Two full frames in
+a row (scrolling) skip the retained target and its blit. Pixels equal a full redraw: `partial redraw/differential` (Gpx.Wgpu.Tests,
+offscreen) and `wgpu/X11 differential` (Gpx.Linux.Tests, through a swapchain).
 
 **Where the work happens:** CPU: scene build, a memcpy of the primitive lists, batch iteration and encoding (~0.5 ms for 10k quads).
 GPU: all rasterization, SDFs, blur and blending. Compositor: the frame is presented to the window's CAMetalLayer (`wgpuSurfacePresent`,
@@ -156,7 +167,8 @@ and asserts no call would have aborted; `window/gate…` and `window/occlusion�
   buffer, maps it and completes the result. `GPX_WGPU_TS_RESOLVE=inline` restores the in-frame resolve for experiments. The ring has 8
   slots; a frame that finds none free within 100 ms reports `gpu_ms: null`, `gpu_ms_reason: "all timing slots busy (GPU more than 8 frames behind)"`.
 - **GPX_FRAME** (`GPX_TRACE_FRAMES=1`), printed in submission order once the GPU time is known:
-  `{"n","uptime_ns","presented_ns":null,"cpu_ms","gpu_ms"[,"gpu_ms_reason"],"interval_ns","present_call_ns","gpu_done_ns","acquire_ms","present_ms","renderer":"wgpu"}`.
+  `{"n","uptime_ns","presented_ns":null,"cpu_ms","gpu_ms"[,"gpu_ms_reason"],"interval_ns","present_call_ns","gpu_done_ns","acquire_ms","present_ms","redraw","renderer":"wgpu"}`;
+  `redraw` is `partial`, `retained` or `direct` (see Partial redraw in section 5).
   `uptime_ns` = after queue submit (Metal: after commit); `cpu_ms` = Draw start → submit (upload, acquire, encode, submit);
   `interval_ns` = display interval from the screen's `maximumFramesPerSecond` (omitted offscreen); `present_call_ns` = when
   `wgpuSurfacePresent` returned; `gpu_done_ns` = when the timing thread saw the frame complete; `acquire_ms` = the part of

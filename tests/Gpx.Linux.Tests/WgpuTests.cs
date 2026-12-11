@@ -96,6 +96,33 @@ static class WgpuTests
             Report.Add("wgpu.glyph_bright_pixels", bright);
             Assert.True(bright > 60, "glyph pixels " + bright);
         });
+        // Partial redraw on a surface: each frame is drawn into the retained texture (in full or inside its damage) and copied into
+        // the swapchain image. The presented image is read back and compared with an offscreen full redraw (DamageTests).
+        t.Test("X11 differential: partially redrawn presents equal full redraws pixel for pixel", () =>
+        {
+            RequireWindow();
+            using var p = new LinuxPlatform();
+            using var w = p.OpenX11Window(new WindowOptions
+            {
+                Title = "gpx-partial", Show = false, Focus = false, Bounds = new Bounds(40, 40, 96, 64), Renderer = RendererPreference.Wgpu,
+            });
+            Assert.Equal("wgpu", w.RendererName, w.FallbackReason);
+            var r = (WgpuRenderer)w.Renderer!;
+            Assert.True(r.CapturesSwapchainTexture, "surface must support COPY_SRC for presented-frame readback");
+            using var full = WgpuRenderer.CreateOffscreen(w.DevicePixelSize, 1);
+            r.ReadBackPresentedFrames = true;
+            try
+            {
+                Gpx.Wgpu.Tests.DamageTests.Differential(r, full, w.DevicePixelSize, scene =>
+                {
+                    w.Draw(scene);
+                    Assert.Equal(0L, r.PresentErrors, "present errors");
+                    return Assert.NotNull(r.LastPresentedImage, $"presented frame ({r.LastSkipReason})");
+                }, cases: 25);
+            }
+            finally { r.ReadBackPresentedFrames = false; }
+        });
+
         t.Test("X11 window Vulkan surface presents through Xvfb", () =>
         {
             RequireWindow();

@@ -70,10 +70,17 @@ static class TimingTests
         t.Test("GPU time grows with GPU work (1,500 blurred full-size shadows vs a clear-only frame)", () =>
         {
             var r = WR;
-            double empty = Median(Frames(r, NewScene(1024, 1024, Rgba.White), 12).Select(f => f.GpuMs!.Value));
-            double heavy = Median(Frames(r, Busy(1024, 1024, 1500), 12).Select(f => f.GpuMs!.Value));
-            Console.WriteLine($"    clear-only {empty:F4} ms, 1500 shadows {heavy:F4} ms (1024x1024)");
-            Assert.True(heavy > empty * 2 && heavy > 0.2, $"heavy {heavy:F4} ms vs empty {empty:F4} ms");
+            // Full frames: with partial redraw, the repeats of an unchanged scene would draw nothing.
+            bool partial = r.PartialRedraw;
+            r.PartialRedraw = false;
+            try
+            {
+                double empty = Median(Frames(r, NewScene(1024, 1024, Rgba.White), 12).Select(f => f.GpuMs!.Value));
+                double heavy = Median(Frames(r, Busy(1024, 1024, 1500), 12).Select(f => f.GpuMs!.Value));
+                Console.WriteLine($"    clear-only {empty:F4} ms, 1500 shadows {heavy:F4} ms (1024x1024)");
+                Assert.True(heavy > empty * 2 && heavy > 0.2, $"heavy {heavy:F4} ms vs empty {empty:F4} ms");
+            }
+            finally { r.PartialRedraw = partial; }
         });
 
         t.Test("GPX_FRAME payload is single-line JSON with E's fields (and a JSON-safe reason when gpu_ms is null)", () =>
@@ -91,6 +98,7 @@ static class TimingTests
                 Assert.True(e.GetProperty("cpu_ms").GetDouble() > 0, "cpu_ms number");
                 Assert.Equal(8_333_333ul, e.GetProperty("interval_ns").GetUInt64());
                 Assert.Equal("wgpu", e.GetProperty("renderer").GetString());
+                Assert.True(e.GetProperty("redraw").GetString() is "partial" or "retained", "offscreen frames draw into the retained target");
                 Assert.False(e.TryGetProperty("gpu_ms_reason", out _), "no reason when gpu_ms is present");
             }
             var nul = new WgpuFrameTiming(7, 0.5, null, "adapter \"X\\Y\" has no TIMESTAMP_QUERY", 100, 120, null, true);

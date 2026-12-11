@@ -277,6 +277,7 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
             if (_target == 0) throw new InvalidOperationException($"offscreen target {size.Width}x{size.Height} allocation failed");
             _targetView = wgpuTextureCreateView(_target, null);
             _hasFrame = false;
+            _retainedCurrent = false;
         }
         else
         {
@@ -304,11 +305,15 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
         CollectBatches(scene);
         _clear = scene.ClearColor;
         _hasFrame = true;
+        _canPartial = _retainedCurrent;
+        _retainedCurrent = false;
         if (_offscreen)
         {
             int slot = BeginTiming();
             var enc = wgpuDeviceCreateCommandEncoder(_ctx.Device, null);
-            Encode(enc, _targetView, WGPUTextureFormat.RGBA8Unorm, slot);
+            var scissor = PartialRedraw && _canPartial ? DamageScissor() : null;
+            Encode(enc, _targetView, WGPUTextureFormat.RGBA8Unorm, slot, scissor);
+            NoteRedraw(scissor, retained: true);
             EncodeTimingResolve(enc, slot);
             Submit(enc);
             long submitted = Stopwatch.GetTimestamp();
@@ -365,7 +370,27 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
         try
         {
             view = CreateSurfaceView(tex);
-            if (ReadBackPresentedFrames) LastPresentedImage = ReadBack(tex, _viewFormat, view, slot);
+            // Partial when the retained frame is the previous one and the damage is small; a full frame after a full frame
+            // (scrolling) skips the retained texture and its blit; otherwise full into the retained texture, so the next frame
+            // can be partial.
+            IntBounds? scissor = null;
+            bool retained = false;
+            if (SurfaceRetainable)
+            {
+                var damage = DamageScissor();
+                if (damage is not null && _canPartial) { scissor = damage; retained = true; }
+                else retained = !(damage is null && _previousFull);
+            }
+            if (retained)
+            {
+                var encoder = wgpuDeviceCreateCommandEncoder(_ctx.Device, null);
+                Encode(encoder, RetainedView(), _viewFormat, slot, scissor, blitFollows: true);
+                BlitRetained(encoder, view, slot);
+                EncodeTimingResolve(encoder, slot);
+                Submit(encoder);
+                if (ReadBackPresentedFrames) LastPresentedImage = ReadBack(tex, _viewFormat, null);
+            }
+            else if (ReadBackPresentedFrames) LastPresentedImage = ReadBack(tex, _viewFormat, view, slot);
             else
             {
                 var encoder = wgpuDeviceCreateCommandEncoder(_ctx.Device, null);
@@ -373,6 +398,7 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
                 EncodeTimingResolve(encoder, slot);
                 Submit(encoder);
             }
+            NoteRedraw(scissor, retained);
             submitted = Stopwatch.GetTimestamp();
             LastCpuMs = Stopwatch.GetElapsedTime(t0, submitted).TotalMilliseconds;
             LastDrawPresented = _backend!.Present() == WGPUStatus.Success;
@@ -590,6 +616,7 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
     void Upload(Scene scene)
     {
         scene.Finish();   // settle the draw order before any kind list is uploaded (batch coalescing reorders the lists)
+        BeginDamage(scene);
         float* globals = stackalloc float[4] { _size.Width, _size.Height, 0, 0 };
         wgpuQueueWriteBuffer(_ctx.Queue, _uniform, 0, globals, 16);
         UploadKind(PrimitiveKind.Shadow, scene.Shadows.AsWritableSpan());
@@ -622,11 +649,12 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
 
     void UploadKind<T>(PrimitiveKind kind, Span<T> items) where T : unmanaged
     {
-        if (items.Length == 0) return;
         ref var kb = ref _kinds[(int)kind];
         ulong bytes = (ulong)(items.Length * sizeof(T));
+        bool rewrite = false;
         if (bytes > kb.Capacity)
         {
+            rewrite = true;
             ulong cap = Math.Max(4096, kb.Capacity);
             while (cap < bytes) cap *= 2;
             if (kb.BindGroup != 0) { wgpuBindGroupRelease(kb.BindGroup); kb.BindGroup = 0; }
@@ -642,25 +670,34 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
             kb.BindGroup = wgpuDeviceCreateBindGroup(_ctx.Device, &gd);
             if (kind == PrimitiveKind.Path) InvalidateCoveragePassGroup();   // it binds this buffer too
         }
-        fixed (T* p = items) wgpuQueueWriteBuffer(_ctx.Queue, kb.Buffer, 0, p, (nuint)bytes);
+        UploadKindDiff(kind, items, rewrite);
     }
 
     void CollectBatches(Scene scene) => _batchCount = _atlasFrame.CollectBatches(scene, ref _batches);
 
-    void Encode(nint encoder, nint view, WGPUTextureFormat format, int timingSlot = -1)
+    /// <summary>Encodes the frame into view: in full (cleared), or with a scissor (WgpuRenderer.Damage.cs) over the loaded previous
+    /// frame, where the scissor is cleared and every batch drawn again inside it.</summary>
+    void Encode(nint encoder, nint view, WGPUTextureFormat format, int timingSlot = -1, IntBounds? scissor = null, bool blitFollows = false)
     {
-        double a = Math.Clamp(_clear.A, 0, 1);
+        // Premultiplied in float, as the quad shader premultiplies the partial redraw's fill (EncodeFill).
+        var fillColor = FillColor;
+        float a = fillColor.A;
         var color = new WGPURenderPassColorAttachment
         {
             View = view,
             DepthSlice = Sentinel.DepthSliceUndefined,
-            LoadOp = WGPULoadOp.Clear,
+            LoadOp = scissor is null ? WGPULoadOp.Clear : WGPULoadOp.Load,
             StoreOp = WGPUStoreOp.Store,
-            ClearValue = new WGPUColor { R = _clear.R * a, G = _clear.G * a, B = _clear.B * a, A = a },   // premultiplied
+            ClearValue = new WGPUColor { R = fillColor.R * a, G = fillColor.G * a, B = fillColor.B * a, A = a },   // premultiplied
         };
         var rp = new WGPURenderPassDescriptor { Label = WGPUStringView.Null, ColorAttachmentCount = 1, ColorAttachments = &color };
         WGPUPassTimestampWrites tw = default, pathTw;
-        if (timingSlot >= 0) { tw = TimestampWritesFor(timingSlot); rp.TimestampWrites = &tw; }
+        if (timingSlot >= 0)
+        {
+            tw = TimestampWritesFor(timingSlot);
+            if (blitFollows) tw.EndOfPassWriteIndex = uint.MaxValue;   // the blit pass writes the end, so gpu_ms covers it
+            rp.TimestampWrites = &tw;
+        }
         if (_pathsReady)
         {
             // Path coverage pre-pass. When timed, the frame's begin timestamp moves to this pass so gpu_ms covers both passes.
@@ -670,8 +707,25 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
         }
         var pass = wgpuCommandEncoderBeginRenderPass(encoder, &rp);
         var pipelines = _ctx.Pipelines(format);
+        // A surface creates the partial-redraw pipelines with the others, in its first frame (context-owned, cached per format).
+        if (!_offscreen && PartialRedraw && _warmFormat != format)
+        {
+            _ctx.ReplaceQuadPipeline(format);
+            _ctx.BlitPipeline(format);
+            _warmFormat = format;
+        }
         int boundKind = -1; nint boundAtlas = 0;
-        for (int i = 0; i < _batchCount; i++)
+        int batchCount = _batchCount;
+        if (scissor is { } sc)
+        {
+            if (sc.Width <= 0 || sc.Height <= 0) batchCount = 0;   // nothing changed: the loaded frame is the frame
+            else
+            {
+                wgpuRenderPassEncoderSetScissorRect(pass, (uint)sc.X, (uint)sc.Y, (uint)sc.Width, (uint)sc.Height);
+                EncodeFill(pass, format, sc);
+            }
+        }
+        for (int i = 0; i < batchCount; i++)
         {
             var b = _batches[i];
             if (b.Count <= 0) continue;
@@ -865,6 +919,8 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
         }
         if (_uniform != 0) { wgpuBufferDestroy(_uniform); wgpuBufferRelease(_uniform); _uniform = 0; }
         ReleaseTarget();
+        ReleaseDamageResources();
+        ResetDamage();
         _atlasFrame.Clear();
         _atlas?.ReleaseResources();
     }

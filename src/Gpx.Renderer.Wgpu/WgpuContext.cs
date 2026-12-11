@@ -73,6 +73,7 @@ internal sealed unsafe class WgpuContext
     readonly nint[] _kindLayouts = new nint[KindCount];                     // group 0 per PrimitiveKind: uniform + storage(binding kind+1)
     readonly nint[] _pipelineLayouts = new nint[KindCount];
     readonly Dictionary<WGPUTextureFormat, nint[]> _pipelines = new();
+    readonly Dictionary<WGPUTextureFormat, nint> _replacePipelines = new();
 
     /// <summary>Validation/internal errors reported by wgpu since the last <see cref="DrainErrors"/> (uncaptured error callback).</summary>
     public static string[] DrainErrors() { var l = new List<string>(); while (s_errors.TryDequeue(out var e)) l.Add(e); return [.. l]; }
@@ -497,6 +498,7 @@ internal sealed unsafe class WgpuContext
             var pld = new WGPUPipelineLayoutDescriptor { Label = WGPUStringView.Null, BindGroupLayoutCount = sprite || path ? 2u : 1u, BindGroupLayouts = layouts };
             _pipelineLayouts[k] = wgpuDeviceCreatePipelineLayout(Device, &pld);
         }
+        EnsureBlit();
     }
 
     internal nint KindLayout(PrimitiveKind kind) => _kindLayouts[(int)kind];
@@ -564,6 +566,114 @@ internal sealed unsafe class WgpuContext
                 pipelines[kind] = create(Device, &descriptor);
                 if (pipelines[kind] == 0) throw new InvalidOperationException($"wgpu render pipeline '{names[kind]}' creation failed");
             }
+        }
+    }
+
+    /// <summary>The quad pipeline without blending (it writes the quad's color, alpha included), created on first use per format.
+    /// A partial redraw clears its damage rectangle with it (WgpuRenderer.Damage.cs).</summary>
+    internal nint ReplaceQuadPipeline(WGPUTextureFormat format)
+    {
+        lock (_pipelines)
+        {
+            if (_replacePipelines.TryGetValue(format, out var cached)) return cached;
+            var vs = "vs_quad"u8; var fs = "fs_quad"u8;
+            nint pipeline;
+            fixed (byte* v = vs) fixed (byte* f = fs)
+            {
+                var target = new WGPUColorTargetState { Format = format, Blend = null, WriteMask = Usage.ColorWriteAll };
+                var frag = new WGPUFragmentState { Module = ShaderModule, EntryPoint = WGPUStringView.From(f, fs.Length), TargetCount = 1, Targets = &target };
+                var d = new WGPURenderPipelineDescriptor
+                {
+                    Label = WGPUStringView.Null,
+                    Layout = _pipelineLayouts[(int)PrimitiveKind.Quad],
+                    Vertex = new WGPUVertexState { Module = ShaderModule, EntryPoint = WGPUStringView.From(v, vs.Length) },
+                    Primitive = new WGPUPrimitiveState
+                    {
+                        Topology = WGPUPrimitiveTopology.TriangleStrip, StripIndexFormat = WGPUIndexFormat.Undefined,
+                        FrontFace = WGPUFrontFace.CCW, CullMode = WGPUCullMode.None,
+                    },
+                    Multisample = new WGPUMultisampleState { Count = 1, Mask = uint.MaxValue },
+                    Fragment = &frag,
+                };
+                pipeline = wgpuDeviceCreateRenderPipeline(Device, &d);
+            }
+            if (pipeline == 0) throw new InvalidOperationException("wgpu render pipeline 'quad (replace)' creation failed");
+            _replacePipelines.Add(format, pipeline);
+            return pipeline;
+        }
+    }
+
+    // Copies a texture of the target's size into the target, texel for texel (a swapchain image need not allow COPY_DST).
+    const string BlitShader = """
+        @group(0) @binding(0) var source: texture_2d<f32>;
+        @vertex fn vs_blit(@builtin(vertex_index) vid: u32) -> @builtin(position) vec4<f32> {
+            let c = vec2<f32>(f32((vid << 1u) & 2u), f32(vid & 2u));
+            return vec4<f32>(c.x * 2.0 - 1.0, 1.0 - c.y * 2.0, 0.0, 1.0);
+        }
+        @fragment fn fs_blit(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
+            return textureLoad(source, vec2<i32>(floor(p.xy)), 0);
+        }
+        """;
+    nint _blitModule, _blitLayout, _blitPipelineLayout;
+    readonly Dictionary<WGPUTextureFormat, nint> _blitPipelines = new();
+
+    /// <summary>Group 0 of the blit pipeline: the source texture (unfilterable reads with textureLoad).</summary>
+    internal nint BlitLayout { get { lock (_pipelines) { EnsureBlit(); return _blitLayout; } } }
+
+    void EnsureBlit()
+    {
+        if (_blitModule != 0) return;
+        var src = Encoding.UTF8.GetBytes(BlitShader);
+        fixed (byte* code = src)
+        {
+            var wgsl = new WGPUShaderSourceWGSL { Chain = new WGPUChainedStruct { SType = SType.ShaderSourceWGSL }, Code = WGPUStringView.From(code, src.Length) };
+            var md = new WGPUShaderModuleDescriptor { NextInChain = &wgsl.Chain, Label = WGPUStringView.Null };
+            _blitModule = wgpuDeviceCreateShaderModule(Device, &md);
+        }
+        if (_blitModule == 0) throw new InvalidOperationException("WGSL blit shader module creation failed");
+        var entry = new WGPUBindGroupLayoutEntry
+        {
+            Binding = 0, Visibility = Usage.ShaderFragment,
+            Texture = new WGPUTextureBindingLayout { SampleType = WGPUTextureSampleType.UnfilterableFloat, ViewDimension = WGPUTextureViewDimension.D2 },
+        };
+        var ld = new WGPUBindGroupLayoutDescriptor { Label = WGPUStringView.Null, EntryCount = 1, Entries = &entry };
+        _blitLayout = wgpuDeviceCreateBindGroupLayout(Device, &ld);
+        var layout = _blitLayout;
+        var pld = new WGPUPipelineLayoutDescriptor { Label = WGPUStringView.Null, BindGroupLayoutCount = 1, BindGroupLayouts = &layout };
+        _blitPipelineLayout = wgpuDeviceCreatePipelineLayout(Device, &pld);
+    }
+
+    /// <summary>The blit pipeline for a target format (no blending), created on first use.</summary>
+    internal nint BlitPipeline(WGPUTextureFormat format)
+    {
+        lock (_pipelines)
+        {
+            if (_blitPipelines.TryGetValue(format, out var cached)) return cached;
+            EnsureBlit();
+            var vs = "vs_blit"u8; var fs = "fs_blit"u8;
+            nint pipeline;
+            fixed (byte* v = vs) fixed (byte* f = fs)
+            {
+                var target = new WGPUColorTargetState { Format = format, Blend = null, WriteMask = Usage.ColorWriteAll };
+                var frag = new WGPUFragmentState { Module = _blitModule, EntryPoint = WGPUStringView.From(f, fs.Length), TargetCount = 1, Targets = &target };
+                var d = new WGPURenderPipelineDescriptor
+                {
+                    Label = WGPUStringView.Null,
+                    Layout = _blitPipelineLayout,
+                    Vertex = new WGPUVertexState { Module = _blitModule, EntryPoint = WGPUStringView.From(v, vs.Length) },
+                    Primitive = new WGPUPrimitiveState
+                    {
+                        Topology = WGPUPrimitiveTopology.TriangleList, StripIndexFormat = WGPUIndexFormat.Undefined,
+                        FrontFace = WGPUFrontFace.CCW, CullMode = WGPUCullMode.None,
+                    },
+                    Multisample = new WGPUMultisampleState { Count = 1, Mask = uint.MaxValue },
+                    Fragment = &frag,
+                };
+                pipeline = wgpuDeviceCreateRenderPipeline(Device, &d);
+            }
+            if (pipeline == 0) throw new InvalidOperationException("wgpu render pipeline 'blit' creation failed");
+            _blitPipelines.Add(format, pipeline);
+            return pipeline;
         }
     }
 
@@ -642,6 +752,13 @@ internal sealed unsafe class WgpuContext
         PollWait();
         foreach (var p in _pipelines.Values) foreach (var h in p) if (h != 0) wgpuRenderPipelineRelease(h);
         _pipelines.Clear();
+        foreach (var h in _replacePipelines.Values) wgpuRenderPipelineRelease(h);
+        _replacePipelines.Clear();
+        foreach (var h in _blitPipelines.Values) wgpuRenderPipelineRelease(h);
+        _blitPipelines.Clear();
+        if (_blitPipelineLayout != 0) { wgpuPipelineLayoutRelease(_blitPipelineLayout); _blitPipelineLayout = 0; }
+        if (_blitLayout != 0) { wgpuBindGroupLayoutRelease(_blitLayout); _blitLayout = 0; }
+        if (_blitModule != 0) { wgpuShaderModuleRelease(_blitModule); _blitModule = 0; }
         for (int k = 0; k < KindCount; k++)
         {
             if (_pipelineLayouts[k] != 0) { wgpuPipelineLayoutRelease(_pipelineLayouts[k]); _pipelineLayouts[k] = 0; }
