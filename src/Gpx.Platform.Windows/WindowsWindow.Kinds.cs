@@ -20,6 +20,10 @@ internal sealed unsafe partial class WindowsWindow
         if (!WindowKindStyle.IsModalOwned(_options.Kind)) return;
         nint owner = DialogOwnerSourceForTests is { } source ? source() : User32.GetActiveWindow();
         if (owner == 0 || User32.IsWindow(owner) == 0) return;
+        // Counted per owner: several dialogs can share one (each opened without taking focus), and the first to close must not
+        // re-enable the owner while the others are still open.
+        var counts = _platform.DisabledDialogOwners;
+        counts[owner] = counts.GetValueOrDefault(owner) + 1;
         User32.EnableWindow(owner, 0);
         _owner = owner;
     }
@@ -39,6 +43,9 @@ internal sealed unsafe partial class WindowsWindow
         nint owner = _owner;
         if (owner == 0) return;
         _owner = 0;
+        var counts = _platform.DisabledDialogOwners;
+        if (counts.TryGetValue(owner, out int open) && open > 1) { counts[owner] = open - 1; return; }
+        counts.Remove(owner);
         if (User32.IsWindow(owner) == 0) return;
         User32.EnableWindow(owner, 1);
         if (activate && User32.IsWindowVisible(owner) != 0 && Environment.GetEnvironmentVariable("GPX_NO_ACTIVATE") != "1")

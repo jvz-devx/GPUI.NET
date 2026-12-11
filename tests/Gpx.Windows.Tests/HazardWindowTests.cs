@@ -87,7 +87,51 @@ static partial class HazardWindowTests
         SecondPlatform(t);
         FullQueue(t);
         TextSystemShutdown(t);
+        SharedOwner(t);
     }
+
+    // fix "R11-HAZ: Keep a dialog owner disabled until its last dialog closes"
+    static void SharedOwner(TestRegistry t) =>
+        W(t, "regress/lifetime: an owner shared by several dialogs stays disabled until the last one is gone", () =>
+            Prop.ForAll(g => (Dialogs: g.Int(2, 3), Order: g.Int(0, 5), Dispose: g.Bool()), input =>
+            {
+                var owner = Open();
+                Shared.Pump();
+                var dialogs = new List<WindowsWindow>();
+                try
+                {
+                    // Dialogs opened without taking focus leave the owner as the active window, so each one is owned by it.
+                    WindowsWindow.DialogOwnerSourceForTests = () => owner.Hwnd;
+                    try
+                    {
+                        for (int i = 0; i < input.Dialogs; i++)
+                            dialogs.Add((WindowsWindow)P.OpenWindow(new WindowOptions
+                            {
+                                Title = "gpx-hazard-dialog", Kind = WindowKind.Dialog, Show = false, Focus = false,
+                                Bounds = new Bounds(new Point(80, 80), new Size(200, 120)),
+                            }));
+                    }
+                    finally { WindowsWindow.DialogOwnerSourceForTests = null; }
+                    Assert.True(User32.IsWindowEnabled(owner.Hwnd) == 0, "owner disabled while its dialogs are open");
+                    var order = Enumerable.Range(0, dialogs.Count).Select(i => (i + input.Order) % dialogs.Count).ToList();
+                    if (input.Order >= 3) order.Reverse();
+                    for (int i = 0; i < order.Count; i++)
+                    {
+                        var dialog = dialogs[order[i]];
+                        if (input.Dispose) dialog.Dispose(); else dialog.Close();
+                        Shared.Pump();
+                        bool last = i == order.Count - 1;
+                        Assert.Equal(last, User32.IsWindowEnabled(owner.Hwnd) != 0,
+                            last ? "owner enabled after its last dialog" : $"owner enabled with {order.Count - 1 - i} dialog(s) still open");
+                    }
+                }
+                finally
+                {
+                    foreach (var dialog in dialogs) dialog.Dispose();
+                    owner.Close();
+                    Shared.Pump();
+                }
+            }, cases: 12));
 
     // fix "R11-HAZ: Dispose the DirectWrite text system when its WindowsPlatform shuts down"
     static void TextSystemShutdown(TestRegistry t) =>

@@ -22,6 +22,7 @@ public sealed unsafe partial class WindowsPlatform : IPlatformBackend
     readonly Lazy<DirectWriteTextSystem> _textSystem = new(() => new DirectWriteTextSystem());
     readonly List<Action> _onQuit = [];
     internal readonly Dictionary<nint, WindowsWindow> Windows = new();
+    internal readonly Dictionary<nint, int> DisabledDialogOwners = new(); // owner HWND -> dialogs open on it (WindowsWindow.Kinds.cs)
     internal readonly VsyncThread Vsync;
     internal nint Instance { get; }
     IReadOnlyList<PlatformMenu> _menus = [];
