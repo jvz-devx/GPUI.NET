@@ -286,7 +286,9 @@ real delivery by Windows is unproven.
   BI_BITFIELDS masks count toward the BMP pixel offset only for a 40-byte header.
 - With `GPX_PASTEBOARD_NAME` the item stays in-process (`ClipboardCodec.PrivateRoundTrip`: strings combined, first image, no paths).
 - Test `clipboard/isolated window station…` uses the real clipboard inside its own window station (`GpxClipboardTest-<pid>`), so
-  the user's clipboard is untouched. Not covered: other apps' formats (e.g. "HTML Format") and CF_DIBV5 (read as synthesized CF_DIB).
+  the user's clipboard is untouched. Two guards back that: the parent asserts that its own window station's clipboard
+  sequence number did not change, and a child whose isolation step fails exits (codes 10-15) before any clipboard call.
+  Not covered: other apps' formats (e.g. "HTML Format") and CF_DIBV5 (read as synthesized CF_DIB).
 
 **Dispatcher.** One `WM_GPX_DISPATCH` per batch; each drain runs only what was queued before it and re-posts for the rest.
 `DispatchAfter` re-arms a .NET timer that fires before its Stopwatch due time (.NET timers follow the ~15.6 ms tick and can fire

@@ -33,7 +33,7 @@ Groups:
 - `desktop`: the full Style and DevTools suites, renderer suites and the host's desktop backend. It needs a configured
   desktop with the platform libraries and pinned wgpu-native; on macOS also Xcode with the Metal Toolchain.
 - `soak`: the reliability suite on the host RID. `QA_SCALE` sets its cycle counts.
-- No group or suite runs `portable` and `desktop`, so the managed Style and DevTools checks run twice.
+- With no `--group` or `--suite`, `test` runs both `portable` and `desktop`, so the managed Style and DevTools checks run twice.
 
 `test --list-suites --group desktop --host windows` (or `--host macos`) previews another host without building.
 

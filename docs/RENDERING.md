@@ -52,8 +52,8 @@ opening fails with the original startup error. Any other registered factory name
    `GPX_DEBUG=1` diagnostics line says which ran).
 7. **Present.** `[commandBuffer presentDrawable:]`, commit. During live resize the layer uses `presentsWithTransaction` and the frame
    is committed and presented synchronously in the resize callback, so content and frame change together.
-8. **Compositor.** WindowServer/Core Animation composites the layer with the window frame, titlebar, shadow and other windows; Gpx
-   draws none of those.
+8. **Compositor.** WindowServer/Core Animation composites the layer with the window frame, titlebar, shadow, rounded window
+   corners and other windows; Gpx draws none of those.
 
 The command buffer's completed handler records GPU time (`GPUEndTime − GPUStartTime`) and the drawable's presented handler records
 `presentedTime`, feeding an internal per-window timing ring (read via the `GPX_FRAME` / `GPX_PRESENTED` trace lines). Layout, paint

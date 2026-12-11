@@ -10,7 +10,8 @@
 # machine's checkout, home, temp dirs and host name. wgpu-native libraries must equal the pinned upstream files in .tools/wgpu-native/<tag>/ when present; a forbidden
 # string inside such an identical upstream file is info only (upstream builds on hosted runners, whose /Users/runner/ is $HOME there).
 # Set-wide: the expected package set is complete; no package depends on or bundles Gpx.Testing or Gpx.DevTools; Gpx.Testing depends on
-# exactly Gpx + Gpx.Platform.Headless and names no test framework or backend in its metadata; api/<Id>.txt exists for every package.
+# exactly Gpx + Gpx.Platform.Headless and names no test framework or backend in its metadata; when api/ is present, api/<Id>.txt
+# exists for every package.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"

@@ -5,7 +5,7 @@
 # apart from additions. packaging/api-tool reads compiled metadata without loading it and prints sorted, fully qualified, invariant text.
 # Release builds only (Debug has #if DEBUG members). --feed DIR (default artifacts/packages) checks lib/net11.0/<Id>.dll of every
 # Gpx*.nupkg; --build (default with --update) checks a Release build of the managed solution; --baselines swaps api/ for tests of the
-# check itself; --update rewrites api/*.txt, and that diff is the review (git diff -- api/).
+# check itself; --update rewrites api/*.txt, and that diff is the review: accept it only after reading it (git diff -- api/).
 # Report: results/<GPX_AGENT|N2>/api-check-<stamp>/ (report.txt, summary.json, <Assembly>.current.txt). Exit 0 match (or --update),
 # 1 a difference, a missing baseline or a baseline without an assembly, 2 usage or build error. On macOS it runs under scripts/locked.sh.
 set -euo pipefail

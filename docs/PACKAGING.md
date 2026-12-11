@@ -135,7 +135,8 @@ roots and host name; across the feed exactly the 10 packages, no package dependi
 Gpx.DevTools, Gpx.Testing depending on exactly Gpx + Gpx.Platform.Headless, and an `api/<Id>.txt` per package; `Gpx`
 carries both analyzer DLLs and no Gpx dependency excludes `Analyzers`. When
 `.tools/wgpu-native/<tag>/` holds the verified upstream files, packed wgpu-native libraries must be byte-identical to
-them; upstream build paths inside them (`/Users/runner/…`) are info, not failures.
+them; upstream build paths inside them (`/Users/runner/…`) are info, not failures. Upstream builds them on GitHub-hosted
+macOS runners, whose `$HOME` is `/Users/runner/`, so on such a runner a scan for the home directory matches them too.
 
 ## Clean-consumer check
 
@@ -152,9 +153,13 @@ dotnet run --file packaging/verify-consumer.cs -- --compare <results A> <results
 ```
 
 Each run works in `<work>/consumer-<stamp>-r<N>/` (default `<checkout>/../work`, outside the tree) with a private feed,
-a `nuget.config` mapping `Gpx*` to that feed and the rest to nuget.org, a `global.json` pinning SDK 11.0.100, a private
-SDK copy when the SDK sits under a forbidden path, and a cleared environment (isolated HOME/TMP/`NUGET_PACKAGES`; on
-Windows the system variables the SDK and AOT linker need). The NuGet configs restore read go to
+a `nuget.config` mapping `Gpx*` to that feed and the rest to nuget.org, a `global.json` pinning SDK 11.0.100, and a
+private SDK copy: always on macOS (an APFS clone, so no extra disk), elsewhere only when the SDK sits under a forbidden
+path. Every command runs in a cleared environment that holds only HOME and TMPDIR in the run directory, a PATH of the SDK
+and the system directories, `DOTNET_*` and `NUGET_*` settings (private `NUGET_PACKAGES` and HTTP cache), and
+`LANG`/`LC_ALL=C`. On Windows it also keeps the system variables the SDK, MSBuild and the Native AOT linker lookup need
+(SystemRoot, ComSpec, PATHEXT, ProgramFiles*, ProgramData and the like), with USERPROFILE, APPDATA, LOCALAPPDATA, TEMP and
+TMP inside the run directory. The NuGet configs restore read go to
 `nuget-config-paths.txt` (`dotnet nuget config paths`); `fallbackPackageFolders` is cleared. The script header
 describes the steps:
 
@@ -167,7 +172,8 @@ describes the steps:
   are **recorded as skipped with the reason**. `--window on` forces them, `--no-window` skips them.
 - Compile checks of the other two OS branches, then a Native AOT publish for the RID with the same self-tests (each run
   must report the expected `nativeAot` value).
-- Checks: 0 coded warnings (CS/IL/AOT/NU/MSB); the publish file set; system-only native dependencies (`otool -L`, PE
+- Checks: 0 coded warnings (CS/IL/AOT/NU/MSB); the publish output is the executable (with its `.dSYM`, `.pdb` or
+  `.dbg`) and, on win-x64 and linux-x64, the wgpu-native library, which is required there; system-only native dependencies (`otool -L`, PE
   imports in System32 or api-sets, `ldd`), also for the shipped wgpu-native; no forbidden path in `obj/` (incl.
   `project.assets.json`), `bin/` or `publish/` (also `/`, JSON-escaped and UTF-16 forms); restore sources and resolved
   versions; no Gpx.Testing or Gpx.DevTools (or `UiSession`, `LocatorAssertions`, `ActionabilityTimeoutException`) in the AOT binary or the app's

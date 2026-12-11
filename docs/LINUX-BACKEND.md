@@ -155,7 +155,7 @@ pointer events then stop for those windows. `DesktopFacts()` `pointer_backend` r
 - Displays (`X11Displays.cs`): RandR ≥ 1.5 monitors (`XRRGetMonitors`) of every X screen, default screen first; the RandR primary (else
   the first) is `IsPrimary`; id = screen·256 + index + 1; bounds in logical px; refresh from the CRTC mode (dot clock /
   (htotal·vtotal)), 0 when unknown; `DisplayInfos` adds name, mm size, device bounds, RandR scale and source. Without RandR: one display
-  per core screen. Multi-monitor on one screen and non-96-dpi monitors are untested (Xvfb cannot produce them).
+  per core screen. Multi-monitor on one screen and non-96-dpi monitors are untested (the Xvfb runs do not set them up).
 - Native AOT: wgpu-native loads as `libwgpu_native.so` next to the executable (dlopen); the Gpx.Renderer.Wgpu targets copy it. Static
   linking of `libwgpu_native.a` on Linux was not attempted.
 

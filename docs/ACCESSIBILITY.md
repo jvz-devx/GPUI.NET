@@ -256,7 +256,8 @@ been checked. A person on a Linux desktop with at-spi2-core would check that:
 1. Orca announces the Workbench and KitGallery windows, and Tab/Shift-Tab read the focused control's name and role.
 2. Buttons, checkboxes and switches can be pressed from Orca, and the new state is read.
 3. In a text input, Orca reads characters, words, lines and the selection; a secure input reads "bullet" or nothing, never the text.
-4. In the 100,000-row DataGrid, table navigation reads "row N of 100000", the column header and the cell, including unrendered rows.
+4. In the 100,000-row DataGrid, table navigation reads "row N of 100000", the column header and the cell. Watch what Orca does
+   on rows that are not rendered: `GetAccessibleAt` returns the null reference for them (see Table / TableCell above).
 5. Enabling and disabling Orca at runtime switches collection without a crash or stale tree; Accerciser shows no defunct object as live.
 6. Opening, updating and closing a large tree keeps Orca current through cache additions and removals.
 7. Editing, selection, copy, cut and paste target the focused field; secure fields expose neither editable text nor contents;
