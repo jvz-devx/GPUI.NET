@@ -789,3 +789,5 @@ differential/hover index: random overlapping boxes, behaviors and mouse moves re
 regress/glyph rounds/short-lived windows beside a steady window miss again only glyphs their last draw turned away, at most Steady/8 per draw
 notify/outside-draw: every notify path outside a draw runs observers once and redraws with the new state
 notify/during-draw: a notify from Render, Prepaint or Paint schedules no frame and runs no observers; the next frame shows it
+fuzz/clipboard-metadata: MetadataJson returns a value or default for any metadata text
+fuzz/clipboard-mime: FromMimeType reads every format's own type in any case and spacing, and nothing else throws

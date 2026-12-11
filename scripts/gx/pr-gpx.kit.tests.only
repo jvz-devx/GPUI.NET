@@ -78,3 +78,4 @@ regress/datagrid/double-clicking any editable cell leaves the editor focused
 regress/kit-state/a create that throws leaves nothing it captured reachable once the call returns
 regress/tree-mouse/a click batched after keys acts on the node painted under it, or on nothing once that row is gone
 regress/tsv/Parse(Format(rows)) returns the rows for any cells and at least one column
+fuzz/tsv: Parse takes any text, in linear time, and Format writes back a rectangular result unchanged

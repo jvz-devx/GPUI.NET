@@ -129,4 +129,5 @@ return TestRunner.Run("Gpx.Core.Tests", args,
     DispatchTurnsTests.Register,
     InvariantProperties.Register,
     RegressSuspectsCoreTests.Register,
-    RegressGlyphCloseTests.Register);
+    RegressGlyphCloseTests.Register,
+    FuzzClipboardTests.Register);

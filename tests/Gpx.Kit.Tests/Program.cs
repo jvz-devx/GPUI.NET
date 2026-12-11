@@ -17,4 +17,5 @@ return TestRunner.Run("Gpx.Kit.Tests", args,
     WorkbenchLauncherTests.Register,
     RegressTextEditTests.Register,
     RegressKitTests.Register,
-    RegressSuspectsKitTests.Register);
+    RegressSuspectsKitTests.Register,
+    FuzzTsvTests.Register);

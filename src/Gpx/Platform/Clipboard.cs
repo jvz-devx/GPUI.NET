@@ -97,7 +97,12 @@ public sealed record ClipboardString(string Text, string? Metadata = null) : Cli
     public T? MetadataJson<T>(JsonTypeInfo<T> typeInfo)
     {
         if (Metadata is null) return default;
-        try { return JsonSerializer.Deserialize(Metadata, typeInfo); }
+        // Metadata comes from another process and may hold a lone surrogate, which is not JSON text (Deserialize(string) threw
+        // ArgumentException on it while transcoding).
+        var utf8 = new byte[Encoding.UTF8.GetMaxByteCount(Metadata.Length)];
+        if (System.Text.Unicode.Utf8.FromUtf16(Metadata, utf8, out _, out int length, replaceInvalidSequences: false) != System.Buffers.OperationStatus.Done)
+            return default;
+        try { return JsonSerializer.Deserialize(utf8.AsSpan(0, length), typeInfo); }
         catch (JsonException) { return default; }
     }
 

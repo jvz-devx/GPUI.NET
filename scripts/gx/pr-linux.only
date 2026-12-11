@@ -15,6 +15,9 @@ fuzz/webp: Decode returns null or whole frames for any damage to a valid file
 fuzz/svg: Render returns null or an image of the asked size for damaged SVG text, sizes and transforms
 regress/gif-lzw-alloc: frames with little or no data allocate in proportion to the data, not to their declared size
 regress/jpeg-restart: a long scan whose restart markers are missing decodes in linear time
+fuzz/uri-list: ParsePaths takes any text, and reads back every absolute path Build writes
+fuzz/compound-text: Decode takes any bytes, and reads back what Encode writes
+fuzz/wayland-mime: Decode takes any MIME type and bytes and gives an image or text item
 text/fallback/primary ordered and continuing grapheme spans
 imaging/native/WebP static and animated canvases and timestamps
 imaging/native/SVG viewBox and affine transform preserve straight RGBA
