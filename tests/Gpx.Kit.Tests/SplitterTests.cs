@@ -196,6 +196,20 @@ static class SplitterTests
                 Assert.Throws<ArgumentOutOfRangeException>(() => new Splitter("x", Div(), Div()).KeyStep(0));
             });
 
+            t.Test("a stacked splitter nested in a pane, without a height, fills and tiles that pane", () =>
+            {
+                KitAnchor left = new(), top = new(), bottom = new(), outer = new(), inner = new();
+                var cx = H.Open((w, app) => Div().P(10).Child(Div().FlexShrink0().W(600).H(300).Child(
+                    new Splitter("o", Pane(left), new Splitter("i", Pane(top), Pane(bottom)).Vertical().DefaultSplit(0.25).AnchoredBy(inner))
+                        .AnchoredBy(outer))));
+                Bounds o = H.B(outer), tp = H.B(top), bt = H.B(bottom), inn = H.B(inner);
+                string at = $"outer {o}, inner {inn}, top {tp}, bottom {bt}";
+                Assert.True(Math.Abs(inn.Height - 300) <= Eps, "the inner splitter fills the pane's height: " + at);
+                Assert.True(Math.Abs(tp.Height - 75) <= Eps, "a quarter for the top pane: " + at);
+                Assert.True(Math.Abs(bt.Top - tp.Bottom - Splitter.HandleSize) <= Eps && Math.Abs(bt.Bottom - o.Bottom) <= Eps, "tiles: " + at);
+                Assert.True(Math.Abs(H.B(left).Right + Splitter.HandleSize - inn.Left) <= Eps, "the inner splitter starts after the outer handle: " + at);
+            });
+
             t.Test("regress/splitter: panes and handle tile the container and keep their minimums over random drags, keys, actions and resizes", () =>
             {
                 Prop.ForAll(g =>

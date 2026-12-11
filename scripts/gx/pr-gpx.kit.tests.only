@@ -129,3 +129,4 @@ numeric/an app that keeps its value gets it shown again; a new value from the ap
 numeric/invalid range, step and decimals throw; NaN and out-of-range values show clamped
 numeric/regress/numeric: every reported value is in range and rounded, and a commit shows the value
 numeric/with nothing typed, Escape closes the enclosing dialog and popover; with typing it only reverts
+splitter/a stacked splitter nested in a pane, without a height, fills and tiles that pane
