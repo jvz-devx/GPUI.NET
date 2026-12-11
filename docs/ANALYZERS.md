@@ -15,11 +15,10 @@ the analyzer DLLs ship.
 
 | ID | Severity | Title |
 | --- | --- | --- |
-| [GPX0001](#gpx0001) | Error | Async lambda or method group passed to a synchronous Gpx callback |
+| [GPX0001](#gpx0001) | Error | Async lambda, method group or discarded task passed to a synchronous Gpx callback |
 | [GPX0101](#gpx0101) | Error | Invalid constant keystroke text |
 | [GPX0102](#gpx0102) | Error | Invalid constant key context or context predicate |
 | [GPX0103](#gpx0103) | Error | Constant argument that the API always rejects |
-| [GPX0001](#gpx0001) | Error | Async lambda, method group or discarded task passed to a synchronous Gpx callback |
 | [GPX2001](#gpx2001) | Warning | Rendered state changed without a notify |
 | [GPX2002](#gpx2002) | Warning | Render notifies the view it is rendering |
 | [GPX2003](#gpx2003) | Error | Observer re-triggers the source it observes |
@@ -600,7 +599,9 @@ Blind spots:
 - a close in a helper method, or by the user or the platform;
 - a use through a copy of the variable (`var copy = w;`) or through a different handle to the same window;
 - `w?.Close()`;
-- a use inside a lambda that runs later, such as `app.Defer(a => w.Focus(h))` after the `Close()`.
+- a use inside a lambda that runs later, such as `app.Defer(a => w.Focus(h))` after the `Close()`;
+- a field use after an intervening call, even one that cannot reassign it.
+
 <a id="gpx3001"></a>
 ## GPX3001: main-thread API used off the main thread
 
@@ -975,6 +976,7 @@ a method or generic type of another library that references Gpx counts as set, s
 `TryGlobal`, `HasGlobal` and `RemoveGlobal` do not throw and are not reported. A `SetGlobal<T>` or `GlobalOrDefault<T>` call
 with a type parameter as `T` could set any global, so it turns the rule off for the assembly. The rule does not check the order
 of calls: a set in a method that never runs, or a `RemoveGlobal<G>` before the read, is not reported.
+
 <a id="gpx1001"></a>
 ## GPX1001: entity read or updated while it is already leased
 
@@ -1533,8 +1535,6 @@ re-render the cached child and does not count. Globals read through helpers (suc
 wrapper, and observers whose callback is a method group or reaches the view through a helper are not seen; the last is reported
 anyway, so suppress it there. Mutable static fields read in `Render` have the same problem but are
 not reported: nothing can observe them, and most static fields read in `Render` are caches or constants.
-- a use inside a lambda that runs later, such as `app.Defer(a => w.Focus(h))` after the `Close()`;
-- a field use after an intervening call, even one that cannot reassign it.
 
 ## Writing a rule
 

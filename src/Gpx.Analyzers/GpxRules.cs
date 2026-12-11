@@ -38,8 +38,9 @@ internal static class GpxRules
 
     public static readonly DiagnosticDescriptor OwnerlessRegistration = Rule("GPX5001", "Gpx.Lifetime", DiagnosticSeverity.Warning,
         "App-wide registration from an entity outlives the entity",
-        "'{0}' registers an app-wide callback that uses this entity, and {1}. Releasing the entity does not cancel it, so the callback keeps running against a released entity. Fix: keep the Subscription and dispose it in cx.OnRelease(...); for actions, use the element-level .OnAction(cx.Listener<A>(...)).",
-        "ObserveGlobal, ObserveTheme, ObserveNew, App.ObserveAppearance, ObserveKeyboardLayout, OnThermalStateChange and OnPowerModeChange have no owner, and App.OnAction and AddGlobalActionListener are permanent. Registered from an entity, they keep calling into it after it is released.");
+        "'{0}' registers an app-wide callback that uses this entity, and {1}. Fix: {2}.",
+        "ObserveGlobal, ObserveTheme, ObserveNew, ObserveAppearance, ObserveKeyboardLayout, OnThermalStateChange and OnPowerModeChange called on a Context<T> end when that entity is released; on the root App they have no owner. App.OnAction and AddGlobalActionListener are permanent on any receiver. Registered from an entity without an owner, they keep calling into it after it is released.");
+
     public static readonly DiagnosticDescriptor OffThread = Rule("GPX3001", "Gpx.Threading", DiagnosticSeverity.Error,
         "Main-thread Gpx API used off the main thread",
         "'{0}' may only run on the main thread, but this code runs off it ({1}), so {2}. Fix: do only pure work off the main thread; await it inside cx.Spawn and use '{0}' after the await.",
@@ -113,6 +114,7 @@ internal static class GpxRules
         "Gpx.Globals", DiagnosticSeverity.Warning, isEnabledByDefault: true,
         "App.Global<G> and UpdateGlobal<G> throw when no global of type G is set. The type is internal to this assembly, so only this assembly can set it.",
         HelpBase + "gpx8004", WellKnownDiagnosticTags.CompilationEnd);
+
     public static readonly DiagnosticDescriptor EntityBorrowed = Rule("GPX1001", "Gpx.Ownership", DiagnosticSeverity.Error,
         "Entity read or updated while it is already leased",
         "'{0}' is {1} while {2} already leases it, so this throws EntityAlreadyBorrowedException every time it runs. Fix: use the state and Context<T> that {2} passed in, or schedule the change after the update with cx.Defer(...).",
@@ -142,6 +144,7 @@ internal static class GpxRules
         "Context<T> stored beyond its callback",
         "'{0}' keeps a {1} after the callback that received it returns, so later code can change the entity without its lease or after it was released, when Notify does nothing. Fix: store the entity handle or cx.WeakEntity and update it later with the App you have then.",
         "A Context<T> is valid only inside the callback Gpx handed it to, while the entity is leased. Kept in a field, a property or a captured primary-constructor parameter, it lets later code act on the entity outside that lease.");
+
     public static readonly DiagnosticDescriptor PaintOutsidePaint = Rule("GPX6001", "Gpx.RenderPhase", DiagnosticSeverity.Error,
         "Paint call outside the paint phase",
         "{0} is called {1}, and Gpx throws when it is called outside the paint phase. Fix: paint from an element's Paint override or the second Ui.Canvas callback, using state the earlier phase or the event stored.",
@@ -198,9 +201,6 @@ internal static class GpxRules
         "Gpx.Cache", DiagnosticSeverity.Warning, isEnabledByDefault: true,
         "A cached view renders again only when an entity it read notifies or its bounds, mask, text style or opacity change. Reading a global is not recorded, so a change to it leaves the cached frame on screen.",
         HelpBase + "gpx7003", WellKnownDiagnosticTags.CompilationEnd);
-        "'{0}' registers an app-wide callback that uses this entity, and {1}, so the callback keeps running against the entity after it is released. Fix: {2}.",
-        "'{0}' registers an app-wide callback that uses this entity, and {1}. Fix: {2}.",
-        "ObserveGlobal, ObserveTheme, ObserveNew, ObserveAppearance, ObserveKeyboardLayout, OnThermalStateChange and OnPowerModeChange called on a Context<T> end when that entity is released; on the root App they have no owner. App.OnAction and AddGlobalActionListener are permanent on any receiver. Registered from an entity without an owner, they keep calling into it after it is released.");
 
     public static readonly DiagnosticDescriptor RenderedStateWithoutNotify = Rule("GPX2001", "Gpx.Notify", DiagnosticSeverity.Warning,
         "Rendered state changed without a notify",
