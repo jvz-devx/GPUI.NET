@@ -81,7 +81,6 @@ internal enum WGPUStorageTextureAccess : uint { BindingNotUsed = 0, Undefined = 
 internal enum WGPUCompareFunction : uint { Undefined = 0 }
 internal enum WGPUStatus : uint { Success = 1, Error = 2 }
 internal enum WGPULogLevel : uint { Off = 0, Error = 1, Warn = 2, Info = 3, Debug = 4, Trace = 5 }
-internal enum WGPUErrorFilter : uint { Validation = 1, OutOfMemory = 2, Internal = 3 }
 
 internal enum WGPUTextureFormat : uint
 {
@@ -153,7 +152,7 @@ internal unsafe struct WGPURequestAdapterOptions
     public nint CompatibleSurface;
 }
 
-/// <summary>Shared shape of every WGPU*CallbackInfo with a mode field (RequestAdapter/RequestDevice/BufferMap/DeviceLost/QueueWorkDone/PopErrorScope).</summary>
+/// <summary>Shared shape of every WGPU*CallbackInfo with a mode field (RequestAdapter/RequestDevice/BufferMap/DeviceLost/QueueWorkDone).</summary>
 [StructLayout(LayoutKind.Sequential)]
 internal unsafe struct WGPUCallbackInfo
 {
@@ -595,7 +594,6 @@ internal static unsafe partial class Wgpu
     [LibraryImport(Lib)] public static partial nint wgpuDeviceCreateSampler(nint device, WGPUSamplerDescriptor* descriptor);
     [LibraryImport(Lib)] public static partial nint wgpuDeviceCreateBindGroup(nint device, WGPUBindGroupDescriptor* descriptor);
     [LibraryImport(Lib)] public static partial nint wgpuDeviceCreateCommandEncoder(nint device, WGPUCommandEncoderDescriptor* descriptor);
-    [LibraryImport(Lib)] public static partial void wgpuDevicePushErrorScope(nint device, WGPUErrorFilter filter);
     [LibraryImport(Lib)] public static partial void wgpuDeviceDestroy(nint device);
     [LibraryImport(Lib)] public static partial void wgpuDeviceRelease(nint device);
 
