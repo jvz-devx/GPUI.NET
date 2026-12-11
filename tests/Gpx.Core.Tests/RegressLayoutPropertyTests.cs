@@ -70,6 +70,82 @@ static class RegressLayoutPropertyTests
                 c => Check(c.Container, c.Gap, c.Items), cases: 400);
         });
 
+        // R13-INV2 counterexample: with an indefinite size in an axis (auto height; auto width under max-content sizing), fr tracks
+        // were sized from their content only and never redone against the container's min or max size (CSS Grid 1 §11.7), and auto
+        // tracks did not stretch to a definite min size (§11.8). GridRows(3).MinH(300) with 10 px items gave three 10 px rows in a
+        // 300 px grid; GridCols(2).MinW(300) with empty items gave two 0 px columns in a 300 px grid.
+        g.Test("grid-min-max: with an indefinite size, fr tracks fill the min size and fit the max size, and auto tracks stretch to the min", () => Prop.ForAll(r => (
+                Rows: r.Bool(), N: r.Int(1, 4), Kind: r.Chance(0.25) ? (GridTemplateMinSize?)null : r.Pick(GridTemplateMinSize.Zero, GridTemplateMinSize.MinContent, GridTemplateMinSize.MaxContent),
+                Content: r.List(4, 4, x => x.Chance(0.2) ? 0f : x.Float(0, 120)).ToArray(), Gap: r.Chance(0.5) ? r.Float(0, 20) : 0f,
+                Min: r.Chance(0.3) ? (float?)null : r.Float(0, 600), Max: r.Chance(0.5) ? (float?)null : r.Float(0, 600), Pad: r.Chance(0.3) ? r.Float(0, 10) : 0f),
+            c =>
+            {
+                // One content item (fixed size in the axis) and one probe (stretched, reads the track) per track.
+                var engine = new LayoutEngine();
+                var kids = new List<LayoutId>();
+                var probes = new LayoutId[c.N];
+                for (int k = 0; k < c.N; k++)
+                {
+                    kids.Add(engine.RequestLayout(c.Rows ? new Style { Height = Length.Px(c.Content[k]), Width = Length.Px(10) } : new Style { Width = Length.Px(c.Content[k]), Height = Length.Px(10) }, 16, []));
+                    kids.Add(probes[k] = engine.RequestLayout(c.Rows ? new Style { Width = Length.Px(10) } : new Style { Height = Length.Px(10) }, 16, []));
+                }
+                var template = c.Kind is { } kind ? new GridTemplate((ushort)c.N, kind) : (GridTemplate?)null;
+                var style = new Style { Display = Display.Grid, PaddingTop = Length.Px(c.Pad), PaddingLeft = Length.Px(c.Pad) };
+                if (c.Rows)
+                {
+                    // Columns: two of 10 px; rows: the tracks under test, filled row by row as content, probe.
+                    style.GridCols = new GridTemplate(2); style.Width = Length.Px(20 + c.Pad); style.GapY = Length.Px(c.Gap);
+                    style.GridRows = template;
+                    if (c.Min is { } mn) style.MinHeight = Length.Px(mn);
+                    if (c.Max is { } mx) style.MaxHeight = Length.Px(mx);
+                }
+                else
+                {
+                    // Columns under test: N of them, content in row 1 and probes in row 2.
+                    style.GridCols = template ?? new GridTemplate(0); style.GapX = Length.Px(c.Gap);
+                    if (c.Min is { } mn) style.MinWidth = Length.Px(mn);
+                    if (c.Max is { } mx) style.MaxWidth = Length.Px(mx);
+                }
+                if (!c.Rows && template is null) return;   // implicit columns come from placement, not a template: rows cover auto tracks
+                // Row-major placement: rows mode puts (content, probe) side by side; columns mode needs content first, then probes.
+                IEnumerable<LayoutId> order = c.Rows ? kids : Enumerable.Range(0, c.N).Select(k => kids[2 * k]).Concat(probes);
+                var root = engine.RequestLayout(style, 16, order);
+                engine.ComputeLayout(root, AvailableSize.MaxContent, 64);
+
+                // Oracle (CSS Grid 1 §11.7, §11.7.1, §11.8; auto tracks have no fr and are only stretched).
+                float gaps = c.Gap * (c.N - 1), pad = c.Pad;
+                float lo = MathF.Max(0, (c.Min ?? 0) - pad), hi = MathF.Max(0, (c.Max ?? float.PositiveInfinity) - pad);
+                var content = c.Content.Take(c.N).ToArray();
+                float[] want;
+                if (c.Kind is not { } k2)
+                {
+                    want = content.ToArray();
+                    float free = lo - gaps - want.Sum();
+                    if (free > 0) for (int i = 0; i < want.Length; i++) want[i] += free / want.Length;
+                }
+                else
+                {
+                    var bases = content.Select(h => k2 == GridTemplateMinSize.Zero ? 0f : h).ToArray();
+                    float SizeOfFr(float space)
+                    {
+                        var flexible = Enumerable.Range(0, c.N).ToList();
+                        while (true)
+                        {
+                            float leftover = space - Enumerable.Range(0, c.N).Where(i => !flexible.Contains(i)).Sum(i => bases[i]);
+                            float fr = flexible.Count == 0 ? 0 : MathF.Max(0, leftover / flexible.Count);
+                            if (flexible.RemoveAll(i => bases[i] > fr) == 0) return fr;
+                        }
+                    }
+                    float fr0 = content.Max();
+                    float grid = bases.Sum(b => MathF.Max(b, fr0)) + gaps;
+                    float used = grid < lo ? SizeOfFr(lo - gaps) : grid > hi ? SizeOfFr(hi - gaps) : fr0;
+                    want = bases.Select(b => MathF.Max(b, used)).ToArray();
+                }
+                var got = probes.Select(id => c.Rows ? engine.LayoutBounds(id).Height : engine.LayoutBounds(id).Width).ToArray();
+                string what = $"{(c.Rows ? "rows" : "columns")} {c.Kind?.ToString() ?? "auto"} x{c.N}, content [{string.Join(", ", content)}], gap {c.Gap}, pad {c.Pad}, min {c.Min}, max {c.Max}: want [{string.Join(", ", want)}], got [{string.Join(", ", got)}]";
+                for (int i = 0; i < c.N; i++) Assert.Near(want[i], got[i], 0.05f, $"track {i}: " + what);
+            }, cases: 300));
+
         // 59fef0a
         g.Test("layout-id: an id past the active pass range throws instead of reading a pooled node", () => Prop.ForAll(r => (
                 First: r.Int(1, 30), Keep: r.Int(0, 30), Truncate: r.Bool()),

@@ -44,6 +44,7 @@ internal sealed partial class LayoutEngine
         public int OccRows;
         public float[] ColW = new float[4], FlexContent = new float[4], RowH = new float[4], RowContent = new float[4], ItemW = new float[8];
         public bool[] ColFlex = new bool[4], RowFlex = new bool[4], Frozen = new bool[4];
+        public float[] Base = new float[4];   // track base sizes kept for a redo against min/max size (FitIndefinite)
 
         public GridItem Add(Node node)
         {
@@ -72,6 +73,7 @@ internal sealed partial class LayoutEngine
             if (RowH.Length > reserve) { RowH = new float[reserve]; RowContent = new float[reserve]; RowFlex = new bool[reserve]; }
             if (ItemW.Length > reserve) ItemW = new float[reserve];
             if (Frozen.Length > reserve) Frozen = new bool[reserve];
+            if (Base.Length > reserve) Base = new float[reserve];
         }
     }
 
@@ -209,8 +211,11 @@ internal sealed partial class LayoutEngine
                 else flexContent[c] = MathF.Max(flexContent[c], maxc);
             }
         }
+        colW.CopyTo(Zeroed(ref g.Base, cols));
         SizeFlexTracks(colW, colFlex, innerW is { } iw ? iw - gapX * (cols - 1) : null, flexContent, Zeroed(ref g.Frozen, cols));
         if (innerW is { } iw2) StretchAutoTracks(colW, colFlex, iw2 - gapX * (cols - 1));
+        else if (iaw.Kind != AvailableSpaceKind.MinContent)   // under a min-content constraint the fr is not redone (CSS Grid 1 §11.7)
+            FitIndefinite(colW, g.Base.AsSpan(0, cols), colFlex, gapX * (cols - 1), MathF.Max(0, minW - pbw), MathF.Max(0, maxW - pbw), Zeroed(ref g.Frozen, cols));
 
         // ---- row sizing (items laid out at their column width) ----
         var rowH = Zeroed(ref g.RowH, rows);
@@ -234,8 +239,10 @@ internal sealed partial class LayoutEngine
             if (!rowFlex[r] || rowMinKind != GridTemplateMinSize.Zero) rowH[r] = MathF.Max(rowH[r], h);
             if (rowFlex[r] && innerH is null) rowContent[r] = MathF.Max(rowContent[r], h);
         }
+        rowH.CopyTo(Zeroed(ref g.Base, rows));
         SizeFlexTracks(rowH, rowFlex, innerH is { } ih ? ih - gapY * Math.Max(0, rows - 1) : null, rowContent, Zeroed(ref g.Frozen, rows));
         if (innerH is { } ih2) StretchAutoTracks(rowH, rowFlex, ih2 - gapY * Math.Max(0, rows - 1));
+        else FitIndefinite(rowH, g.Base.AsSpan(0, rows), rowFlex, gapY * Math.Max(0, rows - 1), MathF.Max(0, minH - pbh), MathF.Max(0, maxH - pbh), Zeroed(ref g.Frozen, rows));
 
         float contentW = Sum(colW) + gapX * Math.Max(0, cols - 1);
         float contentH = Sum(rowH) + gapY * Math.Max(0, rows - 1);
@@ -279,6 +286,24 @@ internal sealed partial class LayoutEngine
         float free = space - used;
         if (nauto == 0 || free <= 0) return;
         for (int i = 0; i < size.Length; i++) size[i] += free / nauto;
+    }
+
+    /// <summary>Tracks sized against indefinite free space, then fitted to the container's min/max inner size (CSS Grid 1 §11.7:
+    /// "If using this flex fraction would cause the grid to be smaller than the grid container's min-width/height (or larger than
+    /// the grid container's max-width/height), then redo this step, treating the free space as definite"; min wins, as in Taffy),
+    /// and auto tracks stretched to a definite min size (§11.8: "If the free space is indefinite, but the grid container has a
+    /// definite min-width/height, use that size to calculate the free space for this step instead"). bases: the sizes before the
+    /// first SizeFlexTracks pass. frozen: zeroed, size.Length long.</summary>
+    static void FitIndefinite(Span<float> size, ReadOnlySpan<float> bases, ReadOnlySpan<bool> flex, float gaps, float min, float max, Span<bool> frozen)
+    {
+        float grid = Sum(size) + gaps;
+        float? space = grid < min ? min : grid > max ? max : null;
+        if (space is { } fill)
+        {
+            bases.CopyTo(size);
+            SizeFlexTracks(size, flex, fill - gaps, default, frozen);
+        }
+        StretchAutoTracks(size, flex, min - gaps);
     }
 
     static float Offset(ReadOnlySpan<float> tracks, int start, float gap) { float o = 0; for (int i = 0; i < start && i < tracks.Length; i++) o += tracks[i] + gap; return o; }

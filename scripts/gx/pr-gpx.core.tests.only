@@ -751,6 +751,7 @@ regress/wrapped hit test: the closest index is a grapheme boundary, also at the 
 regress/grid-span: an auto-placed item spans min(n, columns) columns for every ushort span n
 regress/grid-row-pinned: items pinned to a full row get new columns, never overlap, and layout ends
 regress/flex-resolve: main sizes match CSS flexbox §9.7 for items with definite basis, min and max
+regress/grid-min-max: with an indefinite size, fr tracks fill the min size and fit the max size, and auto tracks stretch to the min
 regress/list-splice: the logical top stays on an existing item, and a list filled from empty starts at its first item
 invariant/LineOf: matches the linear-scan model on sorted starts
 invariant/LineOf: any non-empty input gives an in-range local boundary, sorted or not
