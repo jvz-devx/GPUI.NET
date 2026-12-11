@@ -179,6 +179,7 @@ regress/keystroke parse: null throws ArgumentNullException; a bare unknown- pref
 regress/key binding: null arguments throw ArgumentNullException and an empty keystroke sequence throws FormatException
 regress/keymap: Version grows on every change, and bindings added after a lookup are found
 regress/keymap: a binding on the typed character matches when no binding uses the typed key
+regress/keymap: an Add whose sequence throws leaves the keymap as it was, and every listed binding dispatches
 regress/keymap: BindingsForAction matches the action's value, skips disablers, and only a later disabler on the same keys hides a binding
 regress/key context: parsing skips whitespace, rejects stray characters, chains Add and Set, and keeps entries, Primary, Extend, equality and text
 regress/context predicate: whitespace anywhere, precedence and left associativity, Not text, and errors for a lone ! or a missing operand

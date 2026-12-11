@@ -59,6 +59,41 @@ static class KeymapProperties
             Assert.Equal(0, keymap.BindingsForInput(typed, Ctx("A")).Bindings.Count);
         });
 
+        // R13-REVIEW5 finding 4: Add(IEnumerable) appended a lazy sequence's items before it threw and never bumped Version, so after
+        // a lookup had built the first-key index those bindings were listed but never dispatched.
+        t.Test("regress/keymap: an Add whose sequence throws leaves the keymap as it was, and every listed binding dispatches", () =>
+            Prop.ForAll(g => g.List(1, 10, g => (Op: g.Int(0, 4), Keys: g.List(1, 5, g => g.Pick("ctrl-a", "ctrl-b", "x", "?")), ThrowAt: g.Int(0, 5))), ops =>
+            {
+                var keymap = new Keymap();
+                foreach (var (op, keys, throwAt) in ops)
+                {
+                    var before = keymap.Bindings.ToArray();
+                    int version = keymap.Version;
+                    var bindings = keys.Select((k, i) => new KeyBinding(k, new MoveBy(i))).ToArray();
+                    switch (op)
+                    {
+                        case 0: keymap.Add(bindings[0]); break;
+                        case 1: keymap.Add(bindings.ToList()); break;
+                        case 2: keymap.Add(bindings.Select(b => b)); break; // lazy, completes
+                        case 3: keymap.BindingsForInput([Keystroke.Parse(keys[0])], Ctx("A")); break; // builds the first-key index
+                        default: // lazy, throws after throwAt items (a bad shortcut in user settings)
+                            IEnumerable<KeyBinding> Failing() { for (int i = 0; i < bindings.Length; i++) { if (i == throwAt) throw new FormatException("bad shortcut"); yield return bindings[i]; } }
+                            if (throwAt >= bindings.Length) { keymap.Add(Failing()); break; }
+                            Assert.Throws<FormatException>(() => keymap.Add(Failing()));
+                            Assert.SequenceEqual(before, keymap.Bindings, "the keymap is unchanged after a throwing Add");
+                            Assert.Equal(version, keymap.Version, "Version is unchanged after a throwing Add");
+                            break;
+                    }
+                    // Every listed binding dispatches: one keystroke finds exactly the listed bindings on it, newest first.
+                    foreach (var key in new[] { "ctrl-a", "ctrl-b", "x", "?" })
+                    {
+                        var typed = Keystroke.Parse(key);
+                        var expected = keymap.Bindings.Where(b => b.Keystrokes.Count == 1 && b.Keystrokes[0].Equals(typed)).Reverse();
+                        Assert.SequenceEqual(expected, keymap.BindingsForInput([typed], Ctx("A")).Bindings, $"bindings dispatched for {key}");
+                    }
+                }
+            }));
+
         // KeystrokeMatching: "?" matches a shift-/ press whose KeyChar is "?", also when no binding is on the "/" key itself.
         t.Test("regress/keymap: a binding on the typed character matches when no binding uses the typed key", () =>
         {

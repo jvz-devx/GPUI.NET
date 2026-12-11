@@ -21,8 +21,16 @@ public sealed class Keymap
     /// <summary>Every binding, oldest first (insertion order).</summary>
     public IReadOnlyList<KeyBinding> Bindings => _bindings;
 
-    /// <summary>Adds bindings (later ones win at equal context depth).</summary>
-    public void Add(IEnumerable<KeyBinding> bindings) { _bindings.AddRange(bindings); Version++; }
+    /// <summary>Adds bindings (later ones win at equal context depth). All or nothing: when enumerating the sequence throws, the
+    /// keymap is unchanged.</summary>
+    public void Add(IEnumerable<KeyBinding> bindings)
+    {
+        // Enumerated before anything changes: a lazy sequence (bindings parsed from settings) that throws partway would otherwise
+        // leave its first items listed under the old Version, where the first-key index never sees them.
+        KeyBinding[] added = [.. bindings];
+        _bindings.AddRange(added);
+        Version++;
+    }
     /// <summary>Adds one binding.</summary>
     public void Add(KeyBinding binding) { _bindings.Add(binding); Version++; }
     /// <summary>Removes every binding.</summary>
