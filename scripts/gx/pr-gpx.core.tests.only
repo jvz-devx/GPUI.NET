@@ -124,6 +124,7 @@ regress/text wrap: lines of right-to-left and mixed paragraphs fit the width unl
 regress/text wrap: the min-content width of a right-to-left or mixed paragraph is its widest word
 regress/uniform list handle: LogicalScrollTop is the first row the offset reaches, and a strict scroll is deferred as strict
 regress/uniform list: padding and border inset the rows, the measured row sets the row height, and a deferred scroll lands where its strategy puts it
+regress/flex reverse: a row-reverse or column-reverse layout is the mirror of the forward one with each item's main margins swapped
 regress/flex: items in random containers land where line breaking, grow, justify-content, align-content and align-items put them
 regress/flex resolve: small whole-pixel rows, where min and max violations of one pixel are common, match CSS flexbox 9.7
 regress/flex: an item frozen by its max size counts at that size in the initial free space, so grow factors below one still grow

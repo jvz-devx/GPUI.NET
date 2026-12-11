@@ -668,15 +668,19 @@ internal sealed partial class LayoutEngine
             float crem = c.Rem;
             float ml = cs.MarginLeft.Resolve(crem, cpw) ?? 0, mr = cs.MarginRight.Resolve(crem, cpw) ?? 0;
             float mt = cs.MarginTop.Resolve(crem, cpw) ?? 0, mb = cs.MarginBottom.Resolve(crem, cpw) ?? 0;
+            // Main positions are computed flex-relative and mirrored for reverse directions (below), so there the main-start
+            // margin is the physical right (bottom) one: margins stay on their physical side.
             if (row)
             {
-                it.MMainS = ml; it.MMainE = mr; it.MCrossS = mt; it.MCrossE = mb;
-                it.AutoMainS = cs.MarginLeft.IsAuto; it.AutoMainE = cs.MarginRight.IsAuto; it.AutoCrossS = cs.MarginTop.IsAuto; it.AutoCrossE = cs.MarginBottom.IsAuto;
+                it.MMainS = reverse ? mr : ml; it.MMainE = reverse ? ml : mr; it.MCrossS = mt; it.MCrossE = mb;
+                it.AutoMainS = (reverse ? cs.MarginRight : cs.MarginLeft).IsAuto; it.AutoMainE = (reverse ? cs.MarginLeft : cs.MarginRight).IsAuto;
+                it.AutoCrossS = cs.MarginTop.IsAuto; it.AutoCrossE = cs.MarginBottom.IsAuto;
             }
             else
             {
-                it.MMainS = mt; it.MMainE = mb; it.MCrossS = ml; it.MCrossE = mr;
-                it.AutoMainS = cs.MarginTop.IsAuto; it.AutoMainE = cs.MarginBottom.IsAuto; it.AutoCrossS = cs.MarginLeft.IsAuto; it.AutoCrossE = cs.MarginRight.IsAuto;
+                it.MMainS = reverse ? mb : mt; it.MMainE = reverse ? mt : mb; it.MCrossS = ml; it.MCrossE = mr;
+                it.AutoMainS = (reverse ? cs.MarginBottom : cs.MarginTop).IsAuto; it.AutoMainE = (reverse ? cs.MarginTop : cs.MarginBottom).IsAuto;
+                it.AutoCrossS = cs.MarginLeft.IsAuto; it.AutoCrossE = cs.MarginRight.IsAuto;
             }
             it.Align = (block ? (cs.AlignSelf ?? AlignItems.Stretch) : (cs.AlignSelf ?? s.AlignItems ?? AlignItems.Stretch)) switch
             {
