@@ -34,12 +34,17 @@ static class WgpuTests
         {
             Assert.Equal("wgpu", window.RendererName, window.FallbackReason);
             Assert.Equal("Vulkan", window.RendererInfo.Backend);
-            Gpx.Wgpu.Tests.PresentedResize.Check(window, (WgpuRenderer)window.Renderer!, expected =>
+            var renderer = (WgpuRenderer)window.Renderer!;
+            // X11 has no resize handshake for a post-present GPU wait to order, so resized presents never block (R14 bench/compare).
+            Assert.False(renderer.SyncResizePresent, "Xlib surface: resized presents do not wait for the GPU");
+            long syncBefore = renderer.SyncResizePresents;
+            Gpx.Wgpu.Tests.PresentedResize.Check(window, renderer, expected =>
             {
                 Assert.True(platform.RunUntil(() => window.DevicePixelSize == expected, TimeSpan.FromSeconds(3)),
                     $"ConfigureNotify: expected {expected}, got {window.DevicePixelSize}");
                 Assert.False(window.IsMapped, "hidden test window was mapped");
             });
+            Assert.Equal(syncBefore, renderer.SyncResizePresents, "no resized present waited for the GPU");
         }
         var errors = WgpuContext.DrainErrors();
         Assert.True(errors.Length == 0, string.Join(" | ", errors));

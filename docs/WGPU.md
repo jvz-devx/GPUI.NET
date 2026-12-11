@@ -83,6 +83,9 @@ Fifo) and the macOS window server composites it. wgpu-native has no `presentsWit
 Resize and then a synchronous Draw inside the AppKit resize callback; when the presented size differs from the previous present, the
 renderer waits after `wgpuSurfacePresent` until the GPU finished the frame (`wgpuDevicePoll(wait)`, ≈1.2 ms at 1024²,
 `SyncResizePresents`, `LastSyncPresentWaitMs`), so the new-size frame is on the layer before AppKit continues. Normal frames never wait.
+The same wait runs for HWND and Wayland surfaces but not for an Xlib window (`SyncResizePresent`): the X11 backend has no resize
+handshake (`_NET_WM_SYNC_REQUEST`) for it to order, and on the R14 Linux desktop (UHD 630, XWayland) dropping it raised the refresh
+slots per second that got a new frame during continuous resize from 46.5 to 52.4 (bench/compare/REPORT.md).
 
 **Readback:** texture → buffer copy with 256-byte-aligned rows, map, swizzle BGRA→RGBA, un-premultiply with the Metal renderer's
 rounding. `Capture()` on a window re-encodes the last frame into a fresh swapchain texture and copies it before presenting

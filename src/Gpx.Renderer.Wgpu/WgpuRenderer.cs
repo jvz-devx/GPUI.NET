@@ -338,8 +338,13 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
 
     IntSize _lastPresentedSize;
     double _lastAcquireMs = -1;
+    /// <summary>Whether a present whose size changed waits for the GPU (<see cref="PresentEncoded"/>). On for every surface except
+    /// an Xlib window: the X11 backend has no resize handshake (no _NET_WM_SYNC_REQUEST) that the wait could order, so it only stalled
+    /// the UI thread; bench/compare (R14) measured 46.5 → 52.4 refresh slots per second with a new frame during continuous resize.</summary>
+    internal bool SyncResizePresent => _platformSurface.Kind != SurfaceKind.XlibWindow;
     /// <summary>Frames presented synchronously because the surface size changed since the previous present (live resize):
-    /// Draw waits until the GPU finished the frame before it returns to AppKit's resize handler.</summary>
+    /// Draw waits until the GPU finished the frame before it returns to AppKit's resize handler. Stays 0 when
+    /// <see cref="SyncResizePresent"/> is off.</summary>
     internal long SyncResizePresents { get; private set; }
     internal double LastSyncPresentWaitMs { get; private set; }
     /// <summary>Test hook: read back every presented frame into <see cref="LastPresentedImage"/> (synchronous map, slow).</summary>
@@ -347,8 +352,9 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
     /// <summary>The last presented frame when <see cref="ReadBackPresentedFrames"/> is on (straight-alpha RGBA8, device px).</summary>
     internal RgbaImage? LastPresentedImage { get; private set; }
 
-    /// <summary>A frame whose size differs from the previous present (live resize) waits for the GPU, so the new-size drawable
-    /// reaches the compositor before AppKit commits the window's new frame; wgpu-native has no presentsWithTransaction.</summary>
+    /// <summary>A frame whose size differs from the previous present (live resize) waits for the GPU when
+    /// <see cref="SyncResizePresent"/> is on, so the new-size drawable reaches the compositor before AppKit commits the window's new
+    /// frame; wgpu-native has no presentsWithTransaction.</summary>
     void PresentEncoded(nint tex, long t0)
     {
         bool resized = _lastPresentedSize != default && _lastPresentedSize != _size;
@@ -373,7 +379,7 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
             if (!LastDrawPresented) PresentErrors++;
             presentTs = Stopwatch.GetTimestamp();
             presentMs = Stopwatch.GetElapsedTime(submitted, presentTs).TotalMilliseconds;
-            if (resized)
+            if (resized && SyncResizePresent)
             {
                 _ctx.PollWait();
                 LastSyncPresentWaitMs = Stopwatch.GetElapsedTime(presentTs).TotalMilliseconds;
