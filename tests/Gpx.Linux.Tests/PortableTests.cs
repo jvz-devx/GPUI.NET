@@ -91,6 +91,35 @@ static class PortableTests
             var e = Assert.Throws<ArgumentException>(() => X11InputMapping.ScaleFromEnvironment("-2"));
             Assert.True(e.Message.Contains("GPX_X11_SCALE_FACTOR") && e.Message.Contains("positive"), e.Message);
         });
+        // PublishAot=true turns IsDynamicCodeSupported off in the runtimeconfig of the JIT build too; build_kind must still say jit.
+        t.Test("environment/a JIT process with IsDynamicCodeSupported switched off (PublishAot builds) reports build_kind jit", () =>
+        {
+            string dotnet = Path.GetFullPath(Path.Combine(System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory(), "..", "..", "..",
+                OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet"));
+            string dll = Path.Combine(AppContext.BaseDirectory, "Gpx.Linux.Tests.dll"), config = Path.ChangeExtension(dll, ".runtimeconfig.json");
+            if (!File.Exists(dotnet) || !File.Exists(config))
+                throw new TestSkippedException($"needs a framework-dependent JIT run with the dotnet host ({dotnet}) and {Path.GetFileName(config)}");
+            var json = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(config))!.AsObject();
+            var options = json["runtimeOptions"]!.AsObject();
+            if (options["configProperties"] is not System.Text.Json.Nodes.JsonObject properties) options["configProperties"] = properties = new();
+            properties["System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported"] = false;
+            string copy = Path.Combine(Path.GetTempPath(), $"gpx-build-kind-{Environment.ProcessId}.runtimeconfig.json");
+            File.WriteAllText(copy, json.ToJsonString());
+            try
+            {
+                var psi = new System.Diagnostics.ProcessStartInfo(dotnet) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+                foreach (var arg in new[] { "exec", "--runtimeconfig", copy, dll, "--gpx-child", "execution-mode" }) psi.ArgumentList.Add(arg);
+                using var p = System.Diagnostics.Process.Start(psi)!;
+                var stderr = p.StandardError.ReadToEndAsync();
+                string stdout = p.StandardOutput.ReadToEnd();
+                Assert.True(p.WaitForExit(60_000), "child exited");
+                string show = stdout.Trim() + " | " + stderr.Result.Trim();
+                Assert.Equal(0, p.ExitCode, show);
+                Assert.True(stdout.Contains("dynamic-code=False", StringComparison.Ordinal), "the child runs with the PublishAot switch off: " + show);
+                Assert.True(stdout.Contains("build_kind=jit ", StringComparison.Ordinal), "a JIT process reports jit: " + show);
+            }
+            finally { File.Delete(copy); }
+        });
     });
     // The click-count rule both desktop backends promise: a press counts up when it is the same button as the previous press,
     // at most intervalMs later and at most slopX/slopY away on each axis; otherwise it starts again at 1.

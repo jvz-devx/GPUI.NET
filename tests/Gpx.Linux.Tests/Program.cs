@@ -1,10 +1,17 @@
 using Gpx;
 using Gpx.Linux.Tests;
+using Gpx.Platform.Linux;
 using Gpx.Renderer.Wgpu;
 using Gpx.Testing;
 
 // Extra args (stripped before the TestKit runner): --env-json <file> writes environment facts used by results/linux/*.json.
 // GPX_LINUX_REPORT=<file> makes the app/wgpu suites write their measurements (first frame, renderer info, pixel probes) there.
+// --gpx-child execution-mode: the child process of portable/environment/..., which prints the build kind and exits.
+if (args is ["--gpx-child", "execution-mode"])
+{
+    Console.WriteLine($"child: build_kind={LinuxEnvironment.BuildKind} dynamic-code={System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported}");
+    return 0;
+}
 var rest = new List<string>();
 string? envJson = null;
 for (int index = 0; index < args.Length; index++)

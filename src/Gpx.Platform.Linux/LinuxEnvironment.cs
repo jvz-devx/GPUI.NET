@@ -1,5 +1,4 @@
 // Environment facts for logs and results/linux/*.json. Hand-written JSON (no reflection serializer, AOT-safe).
-using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -8,8 +7,8 @@ namespace Gpx.Platform.Linux;
 /// <summary>Describes the process and host: OS, runtime, JIT vs Native AOT, display server variables.</summary>
 public static class LinuxEnvironment
 {
-    /// <summary>"native-aot" when dynamic code is unsupported (Native AOT), else "jit".</summary>
-    internal static string BuildKind => RuntimeFeature.IsDynamicCodeSupported ? "jit" : "native-aot";
+    /// <summary>"native-aot" in a Native AOT process, else "jit" (see <see cref="ProcessCompilation.IsNativeAot"/>).</summary>
+    internal static string BuildKind => ProcessCompilation.IsNativeAot ? "native-aot" : "jit";
 
     static int s_wayland, s_x11;
     static string? s_lastBackend;
