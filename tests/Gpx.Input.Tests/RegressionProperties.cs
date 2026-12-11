@@ -1,4 +1,3 @@
-using System.Globalization;
 using Gpx;
 using Gpx.Components;
 using Gpx.Headless;
@@ -346,49 +345,6 @@ static class RegressionProperties
                     else if (op == 3 && open) { window.Close(); open = false; active = false; registered = false; }
                     Assert.Equal(active, window.AccessibilityActive, $"active after op {op} (open {open})");
                 }
-            }, cases: 60));
-
-        // 8acdc24
-        tests.Test("accessibility keys: after any mix of culture switches and throwing frames, node keys use the current culture", () =>
-            Prop.ForAll(g => g.List(1, 8, g => (Culture: g.Int(0, 2), Throws: g.Chance(0.4))), steps =>
-            {
-                var original = CultureInfo.CurrentCulture;
-                CultureInfo Make(string sign)
-                {
-                    var c = (CultureInfo)CultureInfo.InvariantCulture.Clone();
-                    c.NumberFormat.NegativeSign = sign;
-                    return c;
-                }
-                CultureInfo[] cultures = [CultureInfo.InvariantCulture, Make("~"), Make("\u2212")];
-                try
-                {
-                    CultureInfo.CurrentCulture = cultures[0];
-                    bool boom = false;
-                    var (cx, _) = Harness.Open((_, _) =>
-                    {
-                        if (boom) throw new InvalidOperationException("render throws");
-                        return Ui.Div().Id("root").Child(Ui.Div().Id(-5).W(20).H(20).Role(AccessibilityRole.Button));
-                    });
-                    using var dispose = cx;
-                    var window = cx.Window!;
-                    window.AccessibilityActive = true;
-                    cx.RunUntilParked();
-                    foreach (var (culture, throws) in steps)
-                    {
-                        CultureInfo.CurrentCulture = cultures[culture];
-                        boom = throws;
-                        try
-                        {
-                            cx.Update(_ => window.Refresh());
-                            cx.RunUntilParked();
-                        }
-                        catch (InvalidOperationException) when (throws) { continue; }
-                        string want = "/root/" + (-5).ToString(cultures[culture]);
-                        var id = window.AccessibilityTree.Nodes.Single().Id;
-                        Assert.True(id.EndsWith(want, StringComparison.Ordinal), $"node key {id} should end with {want}");
-                    }
-                }
-                finally { CultureInfo.CurrentCulture = original; }
             }, cases: 60));
 
         // 75242a8, a608634

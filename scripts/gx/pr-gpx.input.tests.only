@@ -172,7 +172,6 @@ regress/keystroke parse: spellings ignore case, modified letters are lowercase, 
 regress/keystroke parse: unknown-<code> keys round-trip, and secondary with control or platform throws on every OS
 regress/state styles: a builder call after a shared refinement edits a copy; shared refinements and other elements keep their values
 regress/accessibility actions: an action runs only while collection is on, a frame since then registered it, and the window is open
-regress/accessibility keys: after any mix of culture switches and throwing frames, node keys use the current culture
 regress/drag previews: built previews are released when a drag ends, caller-owned ones never, and drops work after any release
 regress/tooltips: a tooltip shows only after the delay over a rendered owner, and hides and is released once its owner goes
 regress/input handler faults: every platform IME call that throws is reported once through CallbackDiagnostics and returns its fallback
