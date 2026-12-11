@@ -254,6 +254,7 @@ frame-throttle/thermal: Serious and Critical limit to 16.667 ms, Fair does not; 
 frames/first frame drawn on open; idle = no frames
 frames/hot reload handler refreshes windows
 frames/model read during render triggers redraw on notify
+frames/next-frame callback that registers another one without other changes gets one frame each
 frames/notify of an entity the window never read → no frame
 frames/notify of rendered view → exactly one frame
 frames/paint-only falls back to full frame after resize
