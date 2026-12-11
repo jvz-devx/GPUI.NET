@@ -1,18 +1,12 @@
 # Corpus cases that differ from Chromium today, one per line: "F<n> <set>/<case name>". This list only shrinks:
 # LayoutConformanceTests fails on an unlisted difference and on a listed case that now matches. F<n> names the known divergence
 # the case shows first (attributed from the tree's features; a case may show more than one):
-#   F4  grid items spanning several tracks add nothing to the tracks' sizes
 #   F5  flex-shrink is weighted by the border-box flex base size instead of the inner (content-box) one
 #   F6  the flex base size is not floored at padding + border
 #   F7  aspect-ratio with width and height both auto
 #   I1  a content-sized flex container sums its items' flex base sizes; Chromium sums their max-content contributions and
 #       ignores flex-basis (CSS Flexbox 9.9.1 leaves room for both)
 #   F?  not diagnosed yet
-F4 hand/grid one item spanning three rows
-F4 hand/grid min-content rows spanned by one item
-F4 hand/grid implicit rows spanned with a gap
-F4 hand/grid spanning item and a single-row item
-F4 hand/grid text spanning two min-content columns
 F5 hand/shrink weighted by inner base size
 F5 hand/shrink weighted by inner base size with border
 F5 hand/shrink weighted by inner base size, column
@@ -285,37 +279,15 @@ F6 flex/shallow-195
 F7 flex/shallow-196
 F5 flex/shallow-198
 F7 flex/shallow-199
-F4 grid/grid-4
-F4 grid/grid-7
-F4 grid/grid-10
-F4 grid/grid-11
-F4 grid/grid-25
-F4 grid/grid-28
+F? grid/grid-4
+F? grid/grid-11
 F? grid/grid-43
-F4 grid/grid-56
-F4 grid/grid-67
-F4 grid/grid-71
-F4 grid/grid-72
-F4 grid/grid-75
-F4 grid/grid-97
-F4 grid/grid-100
-F4 grid/grid-101
-F4 grid/grid-106
-F4 grid/grid-115
-F4 grid/grid-121
-F4 grid/grid-125
-F4 grid/grid-129
-F4 grid/grid-142
-F4 grid/grid-144
-F4 grid/grid-147
-F4 grid/grid-158
-F4 grid/grid-170
-F4 grid/grid-178
-F4 grid/grid-187
-F4 grid/grid-227
-F4 grid/grid-228
-F4 grid/grid-245
-F4 grid/grid-250
-F4 grid/grid-259
-F4 grid/grid-264
-F4 grid/grid-285
+F? grid/grid-71
+F? grid/grid-97
+F? grid/grid-115
+F? grid/grid-125
+F? grid/grid-129
+F? grid/grid-170
+F? grid/grid-228
+F? grid/grid-259
+F? grid/grid-264

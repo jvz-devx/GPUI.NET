@@ -185,6 +185,12 @@ function handSet() {
     'grid implicit rows spanned with a gap': G({ cols: 'repeat(1, minmax(min-content, 1fr))' }, { gapRow: 5 }, I({ gr: { span: 1 } }), I({ height: px(54), width: px(39), gr: { span: 2 } })),
     'grid spanning item and a single-row item': G({ cols: 'repeat(2, minmax(0, 1fr))' }, {}, I({ height: px(60), gr: { span: 2 } }), I({ height: px(20) }), I({ height: px(10) })),
     'grid text spanning two min-content columns': G({ cols: 'repeat(2, minmax(min-content, 1fr))' }, { width: px(100) }, I({ words: [150, 20], gc: { span: 2 } }), I({ words: [10] })),
+    'grid span over min-content columns fills the smaller column first': G({ cols: 'repeat(2, minmax(min-content, 1fr))' }, { width: px(100) },
+      I({ width: px(60), height: px(10) }), I({ width: px(200), height: px(10), gc: { span: 2 }, gr: { start: 2 } }), I({ height: px(10), gc: { start: 2 }, gr: { start: 3 } })),
+    'grid span over max-content rows fills the smaller row first': G({ cols: 'repeat(2, minmax(0, 1fr))', rows: 'repeat(2, minmax(max-content, 1fr))' }, {},
+      I({ height: px(44) }), I({ height: px(100), gc: { start: 2 }, gr: { span: 2 } }), I({ gc: { start: 1 }, gr: { start: 2 } })),
+    'grid span over implicit columns shares the extra equally': G({ cols: 'repeat(1, minmax(0, 1fr))' }, { width: px(100) },
+      I({ width: px(60), height: px(10), gc: { start: 2 } }), I({ width: px(200), height: px(10), gc: { start: 2, end: 4 }, gr: { start: 2 } }), I({ height: px(10), gc: { start: 3 }, gr: { start: 3 } })),
     'grid text spanning two max-content columns, auto width': { ...G({ cols: 'repeat(2, minmax(max-content, 1fr))' }, {}, I({ words: [60, 50], gc: { span: 2 } }), I({ words: [20] }), I({ words: [30] })), width: undefined },
     'grid wrapping column-reverse item': { direction: 'row', width: px(332), height: px(338), alignItems: 'end', children: [
       { direction: 'column', wrap: 'wrap-reverse', children: [

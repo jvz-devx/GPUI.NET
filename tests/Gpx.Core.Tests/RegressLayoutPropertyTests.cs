@@ -38,9 +38,7 @@ static class RegressLayoutPropertyTests
                 var root = engine.RequestLayout(new Style { Display = Display.Grid, GridCols = new GridTemplate((ushort)c.Cols), Width = Length.Px(400) }, 16, items);
                 var done = Task.Run(() => engine.ComputeLayout(root, AvailableSize.MaxContent, 1));
                 Assert.True(done.Wait(TimeSpan.FromSeconds(10)), "grid layout did not finish");
-                // Multi-track items do not grow tracks (a documented limit of this grid), so boxes are compared only when every
-                // item spans one column; then a shared cell would show as overlapping boxes.
-                if (c.Items.Any(it => it.Span > 1)) return;
+                // A shared cell would show as overlapping boxes.
                 var boxes = items.Select(engine.LayoutBounds).ToArray();
                 for (int i = 0; i < boxes.Length; i++)
                     for (int j = i + 1; j < boxes.Length; j++)

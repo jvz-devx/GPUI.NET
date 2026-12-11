@@ -2,8 +2,10 @@
 // repeat(n, minmax(zero|min-content|max-content, 1fr)) columns/rows, line/span placement, row-major sparse auto placement,
 // implicit auto rows/columns sized to content, gaps, stretch/start/center/end item alignment). Absolutely positioned children
 // of flex and grid containers are placed here too (PlaceAbsolutes).
-// Known limits: items spanning several tracks do not grow tracks; justify-self is not
-// modeled (items stretch horizontally unless they have a width); dense packing is not supported.
+// Items spanning several tracks grow them as CSS Grid 1 §11.5 steps 3-4 and §11.7 say (auto tracks share extra space
+// equally; flexible ones are filled smallest first, as Chromium does).
+// Known limits: justify-self is not modeled (items stretch horizontally unless they have a width); dense packing is not
+// supported.
 namespace Gpx;
 
 internal sealed partial class LayoutEngine
@@ -46,6 +48,7 @@ internal sealed partial class LayoutEngine
         public float[] ColW = new float[4], FlexContent = new float[4], RowH = new float[4], RowContent = new float[4], ItemW = new float[8];
         public bool[] ColFlex = new bool[4], RowFlex = new bool[4], Frozen = new bool[4];
         public float[] Base = new float[4];   // track base sizes kept for a redo against min/max size (FitIndefinite)
+        public float[] Planned = new float[4]; // per-track increases planned for spanning items (SizeSpanningItems)
         public int[] RowCursor = new int[4];
 
         public GridItem Add(Node node)
@@ -76,6 +79,7 @@ internal sealed partial class LayoutEngine
             if (ItemW.Length > reserve) ItemW = new float[reserve];
             if (Frozen.Length > reserve) Frozen = new bool[reserve];
             if (Base.Length > reserve) Base = new float[reserve];
+            if (Planned.Length > reserve) Planned = new float[reserve];
             if (RowCursor.Length > reserve) RowCursor = new int[reserve];
         }
     }
@@ -226,6 +230,7 @@ internal sealed partial class LayoutEngine
                 else flexContent[c] = MathF.Max(flexContent[c], maxc);
             }
         }
+        SizeSpanningItems(g, true, colW, colFlex, flexContent, gapX, colMinKind, innerW is null, innerW, innerH, default, 0, default);
         colW.CopyTo(Zeroed(ref g.Base, cols));
         SizeFlexTracks(colW, colFlex, innerW is { } iw ? iw - gapX * (cols - 1) : null, flexContent, Zeroed(ref g.Frozen, cols));
         if (innerW is { } iw2) StretchAutoTracks(colW, colFlex, iw2 - gapX * (cols - 1));
@@ -254,6 +259,7 @@ internal sealed partial class LayoutEngine
             if (!rowFlex[r] || rowMinKind != GridTemplateMinSize.Zero) rowH[r] = MathF.Max(rowH[r], h);
             if (rowFlex[r] && innerH is null) rowContent[r] = MathF.Max(rowContent[r], h);
         }
+        SizeSpanningItems(g, false, rowH, rowFlex, rowContent, gapY, rowMinKind, innerH is null, innerW, innerH, colW, gapX, itemW);
         rowH.CopyTo(Zeroed(ref g.Base, rows));
         SizeFlexTracks(rowH, rowFlex, innerH is { } ih ? ih - gapY * Math.Max(0, rows - 1) : null, rowContent, Zeroed(ref g.Frozen, rows));
         if (innerH is { } ih2) StretchAutoTracks(rowH, rowFlex, ih2 - gapY * Math.Max(0, rows - 1));
@@ -289,6 +295,111 @@ internal sealed partial class LayoutEngine
         }
         PlaceAbsolutes(g.Absolutes, g.AbsCount, s, rem, width, height, pl, pt, bl, bt, pbw, pbh);
         return new Size(width, height);
+    }
+
+    /// <summary>
+    /// Items spanning several tracks of one axis (CSS Grid 1 §11.5 steps 3 and 4, and "find the size of an fr" in §11.7). Spans
+    /// that cross only auto tracks, shortest first, grow those tracks by equal shares of what the item's contribution exceeds
+    /// (auto tracks here take max-content sizes, as for single-track items). Spans that cross a flexible track grow only the
+    /// flexible ones: their base sizes when the template's minimum is min-content or max-content, and, when the axis has no
+    /// definite size, the fr size the item needs (frContent, read by SizeFlexTracks). size, flex and frContent are the axis'
+    /// tracks; colW, gapX and itemW are only read for rows (an item's height is measured at its laid-out width).
+    /// Step 4 fills the smallest flexible tracks first, as Chromium does, instead of the spec's equal split.
+    /// </summary>
+    void SizeSpanningItems(GridScratch g, bool columns, Span<float> size, ReadOnlySpan<bool> flex, Span<float> frContent, float gap,
+        GridTemplateMinSize minKind, bool indefinite, float? innerW, float? innerH, ReadOnlySpan<float> colW, float gapX, ReadOnlySpan<float> itemW)
+    {
+        var items = g.Items; int count = g.Count, maxSpan = 1;
+        for (int i = 0; i < count; i++) maxSpan = Math.Max(maxSpan, columns ? items[i].ColSpan : items[i].RowSpan);
+        if (maxSpan == 1) return;
+        var planned = Zeroed(ref g.Planned, size.Length);
+
+        // Step 3: spans of auto tracks only, grouped by span size, the increases of one group applied together.
+        for (int n = 2; n <= maxSpan; n++)
+        {
+            bool any = false;
+            for (int i = 0; i < count; i++)
+            {
+                var it = items[i];
+                int start = columns ? it.Col : it.Row, span = columns ? it.ColSpan : it.RowSpan;
+                if (span != n || FlexIn(flex, start, span) > 0) continue;
+                float extra = Contribution(it, i, columns, false, innerW, innerH, colW, gapX, itemW) - Span(size, start, span, gap);
+                if (extra <= 0) continue;
+                for (int t = start; t < start + span; t++) planned[t] = MathF.Max(planned[t], extra / span);
+                any = true;
+            }
+            if (any) for (int t = 0; t < size.Length; t++) { size[t] += planned[t]; planned[t] = 0; }
+        }
+
+        // Step 4: spans crossing flexible tracks, all together. Their extra goes to the flexible tracks only, filling the smallest
+        // first: each spanned flexible track grows to the fr the item needs (Chromium; the spec's equal split would leave the
+        // tracks uneven). Only tracks with a min-content or max-content minimum grow here.
+        if (minKind != GridTemplateMinSize.Zero)
+        {
+            bool min = columns && minKind == GridTemplateMinSize.MinContent;
+            for (int i = 0; i < count; i++)
+            {
+                var it = items[i];
+                int start = columns ? it.Col : it.Row, span = columns ? it.ColSpan : it.RowSpan;
+                if (span == 1 || FlexIn(flex, start, span) == 0) continue;
+                float fr = ItemFr(size, flex, start, span, gap, Contribution(it, i, columns, min, innerW, innerH, colW, gapX, itemW));
+                for (int t = start; t < start + span; t++) if (flex[t]) planned[t] = MathF.Max(planned[t], fr);
+            }
+            for (int t = 0; t < size.Length; t++) { size[t] = MathF.Max(size[t], planned[t]); planned[t] = 0; }
+        }
+
+        // §11.7, indefinite free space: the fr size is at least what each spanning item needs to fit its max-content
+        // contribution across its span.
+        if (!indefinite) return;
+        for (int i = 0; i < count; i++)
+        {
+            var it = items[i];
+            int start = columns ? it.Col : it.Row, span = columns ? it.ColSpan : it.RowSpan;
+            if (span == 1 || FlexIn(flex, start, span) == 0) continue;
+            float fr = ItemFr(size, flex, start, span, gap, Contribution(it, i, columns, false, innerW, innerH, colW, gapX, itemW));
+            for (int t = start; t < start + span; t++) if (flex[t]) frContent[t] = MathF.Max(frContent[t], fr);
+        }
+    }
+
+    /// <summary>"Find the size of an fr" (CSS Grid 1 §11.7.1) over the tracks one item spans, with its contribution as the space to
+    /// fill: auto tracks keep their size, and flexible tracks already larger than the hypothetical fr are treated as inflexible.</summary>
+    static float ItemFr(ReadOnlySpan<float> size, ReadOnlySpan<bool> flex, int start, int span, float gap, float contribution)
+    {
+        float leftover = contribution - gap * (span - 1);
+        for (int t = start; t < start + span; t++) if (!flex[t]) leftover -= size[t];
+        // The fr only falls as tracks turn inflexible, so "larger than the current fr" marks them without a separate set.
+        float fr = float.PositiveInfinity;
+        while (true)
+        {
+            float rest = leftover; int k = 0;
+            for (int t = start; t < start + span; t++) if (flex[t]) { if (size[t] > fr) rest -= size[t]; else k++; }
+            float next = k == 0 ? 0 : MathF.Max(0, rest / k);
+            bool changed = false;
+            for (int t = start; t < start + span; t++) if (flex[t] && size[t] <= fr && size[t] > next) changed = true;
+            fr = next;
+            if (!changed) return fr;
+        }
+    }
+
+    static int FlexIn(ReadOnlySpan<bool> flex, int start, int span)
+    {
+        int n = 0; for (int t = start; t < start + span && t < flex.Length; t++) if (flex[t]) n++;
+        return n;
+    }
+
+    /// <summary>An item's outer size contribution to a column (min- or max-content width) or to a row (its height at its width).</summary>
+    float Contribution(GridItem it, int index, bool columns, bool min, float? innerW, float? innerH, ReadOnlySpan<float> colW, float gapX, ReadOnlySpan<float> itemW)
+    {
+        var st = it.Node.Style; float crem = it.Node.Rem;
+        if (columns)
+        {
+            var avail = min ? AvailableSpace.MinContent : AvailableSpace.MaxContent;
+            float ml = st.MarginLeft.Resolve(crem, innerW) ?? 0, mr = st.MarginRight.Resolve(crem, innerW) ?? 0;
+            return Compute(it.Node, null, null, avail, avail, null, null, false).Width + ml + mr;
+        }
+        float cw = Span(colW, it.Col, it.ColSpan, gapX), w = itemW[index];
+        float mt = st.MarginTop.Resolve(crem, cw) ?? 0, mb = st.MarginBottom.Resolve(crem, cw) ?? 0;
+        return Compute(it.Node, w, null, AvailableSpace.Definite(w), innerH is null ? AvailableSpace.MaxContent : AvailableSpace.Definite(innerH.Value), cw, innerH, false).Height + mt + mb;
     }
 
     /// <summary>CSS grid "stretch auto tracks": with definite space and no flexible tracks, leftover space is shared equally
