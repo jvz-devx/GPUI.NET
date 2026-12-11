@@ -492,3 +492,5 @@ GPX1001/code fix/no fix when an inlined body would redeclare a name of the code 
 GPX1001/code fix/an inlined body that declares names nothing else uses keeps its block and compiles
 GPX4001/reported: deconstruction and ref or out writes, and a context alias declared outside the body
 GPX4001/not reported: deconstruction into locals, ref to a local, and a context local declared in a nested callback
+GPX3003/a Spawn or Timer task inside Task.WhenAll or WaitAsync is reported, directly and through locals
+GPX3003/not reported: WhenAny, composites of other tasks and a composite awaited first

@@ -9,7 +9,7 @@ namespace Gpx.Analyzers;
 /// <c>.Wait(...)</c> (every overload: a timed wait always times out, because the task can't start while the thread waits),
 /// <c>.Result</c>, <c>.GetAwaiter().GetResult()</c> (also after <c>ConfigureAwait</c>) and <c>Task.WaitAll</c>/<c>Task.WaitAny</c>.
 /// Tasks: a <c>Spawn(...)</c> or <c>BackgroundExecutor.Timer(...)</c> call, directly or through a local declared with it in the same
-/// function and never reassigned. Reported when the wait is known to run on the main thread:
+/// function and never reassigned, also inside <c>Task.WhenAll(...)</c> or <c>task.WaitAsync(...)</c>. Reported when the wait is known to run on the main thread:
 /// <list type="bullet">
 /// <item>a Spawn task, directly or through a local whose declaration is followed by the wait with no call, <c>new</c> or await in
 /// between: anywhere except off-thread code (Spawn checks the thread, so the code is on the main thread, and nothing between can have
@@ -47,29 +47,46 @@ public sealed class BlockingWaitAnalyzer : DiagnosticAnalyzer
                     _ => false,
                 };
                 foreach (var (form, task) in waits)
+                    if (Blocks(task, adjacentSoFar: true, depth: 0) is { } blocked)
+                    {
+                        operation.ReportDiagnostic(Diagnostic.Create(GpxRules.BlockingWait, OffThreadAnalyzer.Location(operation.Operation), form, blocked));
+                        return;
+                    }
+
+                // The kind of main-thread task the wait blocks on ("Spawn", "BackgroundExecutor.Timer"), or null. A composite task
+                // (Task.WhenAll of the tasks, task.WaitAsync(...)) blocks when one of its parts does.
+                string? Blocks(IOperation task, bool adjacentSoFar, int depth)
                 {
                     var source = ThreadSymbols.Unwrap(task);
-                    bool adjacent = true;
+                    bool adjacent = adjacentSoFar;
                     (ILocalSymbol Local, IOperation Declarator)? declared = null;
-                    if (UnderCompletionCheck(operation.Operation, function, (source as ILocalReferenceOperation)?.Local, symbols)) continue;
+                    if (UnderCompletionCheck(operation.Operation, function, (source as ILocalReferenceOperation)?.Local, symbols)) return null;
                     if (source is ILocalReferenceOperation local)
                     {
                         if (AdjacentAssignment(local.Local, operation.Operation) is { } assigned) source = assigned;
-                        else if (function is null || ThreadSymbols.SingleInitializer(function, local.Local) is not var (initializer, declarator)) continue;
+                        else if (function is null || ThreadSymbols.SingleInitializer(function, local.Local) is not var (initializer, declarator)) return null;
                         else
                         {
                             source = initializer;
-                            adjacent = NothingBetween(declarator, operation.Operation);
+                            adjacent = adjacentSoFar && NothingBetween(declarator, operation.Operation);
                             declared = (local.Local, declarator);
                         }
                     }
-                    if (source is not IInvocationOperation call) continue;
+                    if (source is not IInvocationOperation call) return null;
+                    if (Parts(call, symbols) is { } parts)
+                    {
+                        if (depth >= 3) return null;
+                        string? found = null;
+                        foreach (var part in parts)
+                            if ((found = Blocks(part, adjacent, depth + 1)) is not null) break;
+                        if (found is null) return null;
+                        return declared is var (whole, at) && !adjacent && AwaitedOnEveryPath(operation, whole, at, symbols) ? null : found;
+                    }
                     string? kind = symbols.IsSpawn(call.TargetMethod) ? "Spawn" : symbols.IsTimer(call.TargetMethod) ? "BackgroundExecutor.Timer" : null;
-                    if (kind is null || !(mainThread || adjacent && kind == "Spawn")) continue;
+                    if (kind is null || !(mainThread || adjacent && kind == "Spawn")) return null;
                     // A task the function awaited on every path from its declaration to the wait has finished: the wait returns at once.
-                    if (declared is var (held, from) && !adjacent && AwaitedOnEveryPath(operation, held, from, symbols)) continue;
-                    operation.ReportDiagnostic(Diagnostic.Create(GpxRules.BlockingWait, OffThreadAnalyzer.Location(operation.Operation), form, kind));
-                    return;
+                    if (declared is var (held, from) && !adjacent && AwaitedOnEveryPath(operation, held, from, symbols)) return null;
+                    return kind;
                 }
             }, OperationKind.Invocation, OperationKind.PropertyReference);
         });
@@ -106,6 +123,26 @@ public sealed class BlockingWaitAnalyzer : DiagnosticAnalyzer
                 break;
         }
         return waits;
+    }
+
+    /// <summary>The tasks a composite task finishes with: every task of <c>Task.WhenAll(...)</c> (an array, a collection expression or
+    /// the params list) and the receiver of <c>task.WaitAsync(...)</c>; else null. <c>Task.WhenAny</c> is not composite here: it
+    /// finishes with whichever task ends first.</summary>
+    static IEnumerable<IOperation>? Parts(IInvocationOperation call, ThreadSymbols symbols)
+    {
+        var method = call.TargetMethod;
+        if (method is { Name: "WaitAsync", IsStatic: false } && call.Instance is { } inner && IsTaskType(method.ContainingType, symbols))
+            return new[] { inner };
+        if (method is not { Name: "WhenAll", IsStatic: true } || !IsTaskType(method.ContainingType, symbols)) return null;
+        var parts = new List<IOperation>();
+        foreach (var argument in call.Arguments)
+        {
+            var value = ThreadSymbols.Unwrap(argument.Value);
+            if (value is IArrayCreationOperation { Initializer: { } elements }) parts.AddRange(elements.ElementValues);
+            else if (value is ICollectionExpressionOperation collection) parts.AddRange(collection.Elements);
+            else if (IsTaskType(value.Type, symbols)) parts.Add(value);
+        }
+        return parts;
     }
 
     static bool IsTaskType(ITypeSymbol? type, ThreadSymbols symbols) =>

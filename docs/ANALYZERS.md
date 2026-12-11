@@ -716,7 +716,8 @@ Fix: don't block. Let the task run, and move the code that needs its result into
 
 Waits: `.Wait(...)` (every overload), `.Result`, `.GetAwaiter().GetResult()` (also after `ConfigureAwait`), `Task.WaitAll` and
 `Task.WaitAny`. Tasks: a `Spawn(...)` or `Timer(...)` call, directly or through a local that the same function declares with it and
-never reassigns. The rule reports:
+never reassigns, also wrapped in `Task.WhenAll(...)` or `task.WaitAsync(...)`, which finish only after it. `Task.WhenAny(...)` is not
+followed: it can finish with another task. The rule reports:
 
 - a wait on a `Spawn` task, directly or through a local with no call, `new` or await between the declaration (or a
   `task = ...Spawn(...);` assignment in the same block, also to a captured local) and the wait, anywhere except off-thread code
@@ -739,7 +740,7 @@ await Task.WhenAll(t1, t2);
 Use(t1.Result, t2.Result);   // fine: both finished
 ```
 
-Not covered: waits inside helper methods, and tasks kept in fields.
+Not covered: waits inside helper methods, tasks kept in fields, and `Task.WhenAll` given a list built elsewhere (`Task.WhenAll(tasks)`).
 
 Suppress only where another thread is known to pump the dispatcher during the wait.
 

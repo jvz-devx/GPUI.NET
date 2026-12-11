@@ -220,6 +220,44 @@ public static class Gpx3003Tests
             }
             """));
 
+        // R13 review 5, minor 8: a Spawn task wrapped in Task.WhenAll or WaitAsync hid the wait.
+        t.Test("a Spawn or Timer task inside Task.WhenAll or WaitAsync is reported, directly and through locals", () => Verify.Diagnostics(Store + """
+            static class Probe
+            {
+                public static void Check(App app, Task other)
+                {
+                    Ui.Div().Id("a").OnClick((e, w, a) => Task.WhenAll(a.Spawn(async b => await Task.Yield())).{|GPX3003:Wait|}());
+                    Ui.Div().Id("b").OnClick((e, w, a) => a.Spawn(async b => await Task.Yield()).WaitAsync(TimeSpan.FromSeconds(1)).{|GPX3003:Wait|}());
+                    Ui.Div().Id("c").OnClick((e, w, a) => Task.WhenAll([other, a.BackgroundExecutor.Timer(TimeSpan.Zero)]).{|GPX3003:Wait|}());
+                    Ui.Div().Id("d").OnClick((e, w, a) =>
+                    {
+                        var spawned = a.Spawn(async b => { await Task.Yield(); return 1; });
+                        var all = Task.WhenAll(new[] { spawned });
+                        _ = all.{|GPX3003:Result|};
+                    });
+                    Task.WhenAll(other, app.Spawn(async b => await Task.Yield())).GetAwaiter().{|GPX3003:GetResult|}();
+                }
+            }
+            """));
+
+        t.Test("not reported: WhenAny, composites of other tasks and a composite awaited first", () => Verify.Diagnostics(Store + """
+            static class Probe
+            {
+                public static void Check(App app, Task other)
+                {
+                    Ui.Div().Id("a").OnClick((e, w, a) => Task.WhenAny(a.Spawn(async b => await Task.Yield()), other).Wait());
+                    Ui.Div().Id("b").OnClick((e, w, a) => Task.WhenAll(other, Task.Delay(1)).Wait());
+                    Ui.Div().Id("c").OnClick((e, w, a) => other.WaitAsync(TimeSpan.FromSeconds(1)).Wait());
+                    app.Spawn(async a =>
+                    {
+                        var all = Task.WhenAll(a.Spawn(async b => await Task.Yield()));
+                        await all;
+                        all.Wait();
+                    });
+                }
+            }
+            """));
+
         t.Test("adversarial rewrites keep every report", () => ThreadVariants.Check(Store + """
             static class Probe
             {
