@@ -103,11 +103,13 @@ done
 PROJECTS=(Gpx Gpx.Components Gpx.Kit Gpx.Platform.Headless Gpx.Platform.Mac Gpx.Renderer.Wgpu Gpx.Platform.Windows Gpx.Platform.Linux Gpx.DevTools)
 if [ "$TESTING" = 1 ]; then [ -f "$ROOT/src/Gpx.Testing/Gpx.Testing.csproj" ] || { note "--with-testing: src/Gpx.Testing missing"; exit 1; }; PROJECTS+=(Gpx.Testing); fi
 SLNX="$PB/Gpx.Packages.slnx"
-{ echo "<Solution>"; for p in "${PROJECTS[@]}"; do echo "  <Project Path=\"../../src/$p/$p.csproj\" />"; done; echo "</Solution>"; } > "$SLNX"
+# The analyzer projects (packed inside Gpx, IsPackable=false) are listed too: a project reference missing from the solution is built
+# in its default Debug configuration, and Gpx would ship a Debug analyzer build.
+{ echo "<Solution>"; for p in "${PROJECTS[@]}" Gpx.Analyzers Gpx.Analyzers.CodeFixes; do echo "  <Project Path=\"../../src/$p/$p.csproj\" />"; done; echo "</Solution>"; } > "$SLNX"
 props=(-c Release -p:GpxPack=true "-p:GpxPackageVersion=$VERSION" "-p:ArtifactsPath=$PB/msbuild/" "-p:GpxPackNativeDir=$PB/native/" "-p:GpxPackWgpuDir=$WGPU/" -o "$OUT" -m:"$GPX_MAXCPU" -nodeReuse:false)
 note "dotnet pack ${PROJECTS[*]} -> $OUT"
 set +e; "$DOTNET_ROOT/dotnet" pack "$SLNX" "${props[@]}" >> "$LOG" 2>&1; rc=$?; set -e
-grep -E ': (warning|error) [A-Z]+[0-9]+' "$LOG" | sed -E 's/ \[[^]]*\]$//' | sort -u > "$RES/warnings.txt" || true
+grep -E ': (warning|error) [A-Z]+[0-9]+|: error :' "$LOG" | sed -E 's/ \[[^]]*\]$//' | sort -u > "$RES/warnings.txt" || true
 nwarn=$(grep -c ': warning ' "$RES/warnings.txt" || true)
 nerr=$(grep -c ': error ' "$RES/warnings.txt" || true)
 
@@ -148,5 +150,6 @@ cp "$OUT/SHA256SUMS" "$RES/SHA256SUMS" 2>/dev/null || true
 if [ "$rc" = 0 ] && [ "$count" = "${#PROJECTS[@]}" ] && [ "$nver" = "${#PROJECTS[@]}" ] && [ "$nwarn" = 0 ] && [ "$api" != "failed" ]; then
   note "pack OK: $count packages at $VERSION, 0 warnings, $secs s -> $OUT (record: $RES/record.json)"
 else
+  grep ': error ' "$RES/warnings.txt" | head -n 5 | sed 's/^/[pack]   /' | tee -a "$LOG" >&2 || true
   note "pack FAILED: exit $rc, $count/${#PROJECTS[@]} packages ($nver at $VERSION), $nwarn warnings, $nerr errors, api-check $api (see $RES)"; exit 1
 fi

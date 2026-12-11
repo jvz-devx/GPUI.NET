@@ -132,15 +132,17 @@
   </PropertyGroup>
 
   <!-- R10: Gpx carries the GPX analyzers and code fixes (docs/ANALYZERS.md) under analyzers/dotnet/cs, so a consumer gets the rules with
-       the package. They are private project references (no package dependency, nothing in lib/); GetTargetPath names the built DLLs. -->
+       the package. They are private project references (no package dependency, nothing in lib/). OutputItemType collects the DLLs the
+       reference build produced. A separate GetTargetPath call would not do: pack.sh packs a generated .slnx that leaves the analyzers out,
+       so MSBuild builds them with their default configuration (ShouldUnsetParentConfigurationAndPlatform), while the call inherits
+       Configuration=Release and names a release/ folder nobody built (R12-MACCI: "Could not find a part of the path ...release"). -->
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'Gpx'">
     <ProjectReference Include="$(GpxRoot)src/Gpx.Analyzers/Gpx.Analyzers.csproj;$(GpxRoot)src/Gpx.Analyzers.CodeFixes/Gpx.Analyzers.CodeFixes.csproj"
-                      ReferenceOutputAssembly="false" PrivateAssets="all" GpxPackAnalyzer="true" />
+                      ReferenceOutputAssembly="false" PrivateAssets="all" OutputItemType="_GpxAnalyzerAssembly" />
   </ItemGroup>
   <Target Name="GpxPackAnalyzers" BeforeTargets="_GetPackageFiles" Condition="'$(MSBuildProjectName)' == 'Gpx'">
-    <MSBuild Projects="@(ProjectReference)" Condition="'%(ProjectReference.GpxPackAnalyzer)' == 'true'" Targets="GetTargetPath">
-      <Output TaskParameter="TargetOutputs" ItemName="_GpxAnalyzerAssembly" />
-    </MSBuild>
+    <Error Condition="'@(_GpxAnalyzerAssembly->Count())' != '2'"
+           Text="Gpx pack: expected the 2 built analyzer DLLs from the project references, got '@(_GpxAnalyzerAssembly)' (packing with --no-build is not supported)." />
     <ItemGroup>
       <None Include="@(_GpxAnalyzerAssembly)" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
     </ItemGroup>
