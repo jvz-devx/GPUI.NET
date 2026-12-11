@@ -269,3 +269,6 @@ regress/wayland-input: every exception input callbacks throw reaches callback di
 regress/wayland-renderer-startup: any rejected renderer name fails OpenWindow before a surface exists or a factory runs
 regress/run: OnQuit callbacks run once, in order, whether onFinishLaunching quits or throws, and a later Run does not rerun them
 invariant/InterlacedRow: matches the four-pass enumeration and is a permutation
+regress/dev.sh: test SUITE runs that suite's runner with file arguments resolved from the caller's directory
+regress/dev.sh: on Linux every macOS command stops with the Linux pointer before it touches a macOS tool
+regress/bench: the compare script runs bare binary names from the current directory, not from PATH

@@ -43,7 +43,8 @@ int code = TestRunner.Run("Gpx.Linux.Tests", rest.ToArray(),
     WaylandTextInputTests.Register,
     WaylandIntegrationTests.Register,
     SoftwarePresenterTests.Register,
-    InvariantProperties.Register);
+    InvariantProperties.Register,
+    ScriptToolingTests.Register);
 if (code == 2) return code;
 if (OperatingSystem.IsLinux())
 {
