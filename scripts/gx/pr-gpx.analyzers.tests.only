@@ -93,6 +93,7 @@ corpus/examples/WorkbenchLinux/WorkbenchLinux.csproj has no error and no GPX dia
 corpus/examples/WorkbenchUiTests/WorkbenchUiTests.csproj has no error and no GPX diagnostic
 corpus/examples/WorkbenchWin/WorkbenchWin.csproj has no error and no GPX diagnostic
 corpus/src/Gpx.Components/Gpx.Components.csproj has no error and no GPX diagnostic
+corpus/src/Gpx.Desktop/Gpx.Desktop.csproj has no error and no GPX diagnostic
 corpus/src/Gpx.DevTools/Gpx.DevTools.csproj has no error and no GPX diagnostic
 corpus/src/Gpx.Kit/Gpx.Kit.csproj has no error and no GPX diagnostic
 corpus/src/Gpx.Platform.Headless/Gpx.Platform.Headless.csproj has no error and no GPX diagnostic
@@ -100,6 +101,7 @@ corpus/src/Gpx.Platform.Linux/Gpx.Platform.Linux.csproj has no error and no GPX 
 corpus/src/Gpx.Platform.Mac/Gpx.Platform.Mac.csproj has no error and no GPX diagnostic
 corpus/src/Gpx.Platform.Windows/Gpx.Platform.Windows.csproj has no error and no GPX diagnostic
 corpus/src/Gpx.Renderer.Wgpu/Gpx.Renderer.Wgpu.csproj has no error and no GPX diagnostic
+corpus/src/Gpx.Templates/Gpx.Templates.csproj has no error and no GPX diagnostic
 corpus/src/Gpx.Testing/Gpx.Testing.csproj has no error and no GPX diagnostic
 corpus/src/Gpx.Testing/Mac/Gpx.Testing.Mac.csproj has no error and no GPX diagnostic
 corpus/src/Gpx/Gpx.csproj has no error and no GPX diagnostic
