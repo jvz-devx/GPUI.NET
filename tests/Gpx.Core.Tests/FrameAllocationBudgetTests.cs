@@ -50,12 +50,13 @@ static class FrameAllocationBudgetTests
         return (Measure(300) - Measure(100)) / 200.0;
     }
 
-    // Measured on Linux x64 with .NET 11 when the budgets were set, B per element and frame: a grid cell 2,300 (a plain div with the
-    // same box styles 723) and a list row with one cell 3,448. Before the lazy rare fields, shared plain text runs and reused list-row
-    // layout arrays they were 2,980 and 4,952, which these budgets reject. Each window is measured through Alloc.Measure (a
-    // no-GC region), like every other allocation assertion.
-    const double CellBytes = 2_450;
-    const double ListRowBytes = 3_600;
+    // Measured on Linux x64 with .NET 11 when the budgets were set, B per element and frame: a grid cell 2,139 (a plain div with the
+    // same box styles 723) and a list row with one cell 3,288. Before text leaves were measured without a per-frame delegate and
+    // closure they were 2,300 and 3,448, and before the lazy rare fields, shared plain text runs and reused list-row layout arrays
+    // 2,980 and 4,952; these budgets reject both. Each window is measured through Alloc.Measure (a no-GC region), like every other
+    // allocation assertion.
+    const double CellBytes = 2_250;
+    const double ListRowBytes = 3_400;
 
     public static void Register(TestRegistry tests) => tests.Group("frame allocation budget", group =>
     {

@@ -806,7 +806,7 @@ public sealed partial class Window
     {
         _core.CheckThread("Window.RequestMeasuredLayout");
         CheckApp(cx);
-        return _layout.RequestMeasuredLayout(style, RemSize, (k, a) => measure(k, a, this, cx));
+        return _layout.RequestMeasuredLayout(style, RemSize, measure, this, cx, null);
     }
     /// <summary>
     /// Like RequestMeasuredLayout, with a reuse key (Gpx extension). Equal keys (Equals) in consecutive frames promise equal measure
@@ -827,7 +827,14 @@ public sealed partial class Window
     {
         _core.CheckThread("Window.RequestMeasuredLayout");
         CheckApp(cx);
-        return _layout.RequestMeasuredLayout(style, RemSize, (k, a) => measure(k, a, this, cx), reuseKey);
+        return _layout.RequestMeasuredLayout(style, RemSize, measure, this, cx, reuseKey);
+    }
+    /// <summary>Text leaves: the node holds the element itself, so the request allocates no delegate.</summary>
+    internal LayoutId RequestMeasuredLayout(Style style, App cx, ILeafMeasure measure, object reuseKey)
+    {
+        _core.CheckThread("Window.RequestMeasuredLayout");
+        CheckApp(cx);
+        return _layout.RequestMeasuredLayout(style, RemSize, measure, this, cx, reuseKey);
     }
     /// <summary>Computes layout for the subtree rooted at id with the given available space.</summary>
     /// <param name="id">The subtree's root, requested in this layout pass.</param>

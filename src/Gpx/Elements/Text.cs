@@ -76,7 +76,7 @@ public sealed class TextLayout
 }
 
 /// <summary>Text with optional highlight ranges or explicit runs (GPUI: StyledText). Plain strings become StyledText.</summary>
-public sealed class StyledText : Element<TextLayout, TextLayout>
+public sealed class StyledText : Element<TextLayout, TextLayout>, ILeafMeasure
 {
     // The layout engine only reads node styles, so measured text leaves share one. Inspected windows get a private style per
     // node, like divs (Window.ResolveDivBaseStyle).
@@ -179,7 +179,7 @@ public sealed class StyledText : Element<TextLayout, TextLayout>
         _clamp = style.LineClamp;
         var reuseKey = new TextMeasureKey(_text, fontSize, lineHeight, _nowrap, _overflow, _clamp, currentRuns);
         var nodeStyle = window.Inspector is null && !window.Diagnostics.Enabled ? s_leafStyle : new Style();
-        return (window.RequestMeasuredLayout(nodeStyle, cx, _measure ??= Measure, reuseKey), layout);
+        return (window.RequestMeasuredLayout(nodeStyle, cx, (ILeafMeasure)this, reuseKey), layout);
     }
 
     // Measure and Shape read the state of the last RequestLayout (an element is laid out once per frame).
@@ -188,9 +188,8 @@ public sealed class StyledText : Element<TextLayout, TextLayout>
     bool _nowrap;
     TextOverflow? _overflow;
     int? _clamp;
-    MeasureFunc? _measure;
 
-    Size Measure(KnownSize known, AvailableSize avail, Window window, App cx)
+    Size ILeafMeasure.Measure(KnownSize known, AvailableSize avail, Window window, App cx)
     {
         var layout = _layout;
         bool minContent = avail.Width.Kind == AvailableSpaceKind.MinContent;

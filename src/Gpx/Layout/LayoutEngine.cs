@@ -41,6 +41,12 @@ public readonly record struct KnownSize(float? Width, float? Height);
 /// <summary>Measures a leaf's content-box size (GPUI: request_measured_layout callback).</summary>
 public delegate Size MeasureFunc(KnownSize known, AvailableSize available, Window window, App cx);
 
+/// <summary>A leaf that measures itself (text): the layout node holds the element, so a request allocates no delegate.</summary>
+internal interface ILeafMeasure
+{
+    Size Measure(KnownSize known, AvailableSize available, Window window, App cx);
+}
+
 internal sealed partial class LayoutEngine
 {
     sealed class Node
@@ -48,7 +54,11 @@ internal sealed partial class LayoutEngine
         public Style Style = null!;
         public float Rem;
         public int[] Children = [];
-        public Func<KnownSize, AvailableSize, Size>? Measure;
+        // A Func<KnownSize, AvailableSize, Size>, or a MeasureFunc or ILeafMeasure called with MeasureWindow and MeasureApp
+        // (window requests store the measure as given instead of a closure around it).
+        public object? Measure;
+        public Window? MeasureWindow;
+        public App? MeasureApp;
         public Bounds Rel;     // relative to parent border box
         public Bounds Abs;     // relative to the layout root, rounded to device pixels
         public CacheEntry[]? Cache;  // measure results of this layout pass by normalized key; a few entries, searched linearly
@@ -326,6 +336,8 @@ internal sealed partial class LayoutEngine
             node.Style = null!;
             if (!keepArrays) node.Children = [];
             node.Measure = null;
+            node.MeasureWindow = null;
+            node.MeasureApp = null;
             node.MeasureKey = null;
             if (!keepArrays || node.Cache is { Length: > InitialCacheSize }) node.Cache = null;
             node.CacheCount = 0;
@@ -360,7 +372,26 @@ internal sealed partial class LayoutEngine
     public LayoutId RequestMeasuredLayout(Style style, float rem, Func<KnownSize, AvailableSize, Size> measure, object? reuseKey = null) =>
         _requestTarget is { } target ? target.RequestMeasuredLayout(style, rem, measure, reuseKey) : Request(style, rem, [], measure, reuseKey);
 
-    LayoutId Request(Style style, float rem, int[] kids, Func<KnownSize, AvailableSize, Size>? measure, object? reuseKey)
+    /// <summary>A leaf measured by a <see cref="MeasureFunc"/> or <see cref="ILeafMeasure"/>, called with window and cx.</summary>
+    public LayoutId RequestMeasuredLayout(Style style, float rem, object measure, Window window, App cx, object? reuseKey)
+    {
+        if (_requestTarget is { } target) return target.RequestMeasuredLayout(style, rem, measure, window, cx, reuseKey);
+        var id = Request(style, rem, [], measure, reuseKey);
+        var n = _nodes[id.Value];
+        n.MeasureWindow = window;
+        n.MeasureApp = cx;
+        return id;
+    }
+
+    static Size RunMeasure(Node n, KnownSize known, AvailableSize available) => n.Measure switch
+    {
+        ILeafMeasure leaf => leaf.Measure(known, available, n.MeasureWindow!, n.MeasureApp!),
+        MeasureFunc measure => measure(known, available, n.MeasureWindow!, n.MeasureApp!),
+        Func<KnownSize, AvailableSize, Size> measure => measure(known, available),
+        _ => Size.Zero,
+    };
+
+    LayoutId Request(Style style, float rem, int[] kids, object? measure, object? reuseKey)
     {
         bool measured = measure is not null;
         var n = Next(out var id);
@@ -370,7 +401,7 @@ internal sealed partial class LayoutEngine
         var flags = FlagsOf(style, kids, id, measured, ref same);
         bool clean = same && n.TopFrame != 0 && n.TopFrame == _frame - 1;
         Reset(n, clean);
-        n.Style = style; n.Rem = rem; n.Children = kids; n.Measure = measure; n.MeasureKey = reuseKey; n.Sig = sig;
+        n.Style = style; n.Rem = rem; n.Children = kids; n.Measure = measure; n.MeasureWindow = null; n.MeasureApp = null; n.MeasureKey = reuseKey; n.Sig = sig;
         n.Flags = clean ? flags | NodeFlags.Clean : flags;
         return new LayoutId(id, _origin);
     }
@@ -645,7 +676,9 @@ internal sealed partial class LayoutEngine
         if (n.Children.Length == 0)
         {
             var known = new KnownSize(sw is { } x ? x - pbw : null, sh is { } y ? y - pbh : null);
-            var content = n.Measure is { } m ? sw is null && iaw.IsDefinite ? FitContent(m, known, iaw.Value, maxW - pbw, iah) : m(known, new AvailableSize(iaw, iah)) : Size.Zero;
+            var content = n.Measure is not null
+                ? sw is null && iaw.IsDefinite ? FitContent(n, known, iaw.Value, maxW - pbw, iah) : RunMeasure(n, known, new AvailableSize(iaw, iah))
+                : Size.Zero;
             float w = sw ?? Clamp(content.Width + pbw, minW, maxW);
             float h = sh ?? Clamp(content.Height + pbh, minH, maxH);
             return new Size(w, h);
@@ -663,14 +696,14 @@ internal sealed partial class LayoutEngine
     /// that wraps keeps the available width, and text whose widest unbreakable piece overflows it is laid out again at that
     /// width (up to the max-width, cap), so its lines pack as they will be painted.
     /// </summary>
-    static Size FitContent(Func<KnownSize, AvailableSize, Size> measure, KnownSize known, float available, float cap, AvailableSpace ah)
+    static Size FitContent(Node n, KnownSize known, float available, float cap, AvailableSpace ah)
     {
-        var max = measure(known, new AvailableSize(AvailableSpace.MaxContent, ah));
+        var max = RunMeasure(n, known, new AvailableSize(AvailableSpace.MaxContent, ah));
         if (max.Width <= available) return max;
-        var wrapped = measure(known, new AvailableSize(AvailableSpace.Definite(available), ah));
+        var wrapped = RunMeasure(n, known, new AvailableSize(AvailableSpace.Definite(available), ah));
         if (wrapped.Width <= available) return wrapped with { Width = available };
         float width = MathF.Min(wrapped.Width, cap);
-        return width <= available || width >= max.Width ? wrapped : measure(known, new AvailableSize(AvailableSpace.Definite(width), ah));
+        return width <= available || width >= max.Width ? wrapped : RunMeasure(n, known, new AvailableSize(AvailableSpace.Definite(width), ah));
     }
 
     Size Flex(Node n, Style s, float rem, float? sw, float? sh, AvailableSpace iaw, AvailableSpace iah,

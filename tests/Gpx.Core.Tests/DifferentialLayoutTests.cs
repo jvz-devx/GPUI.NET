@@ -30,6 +30,28 @@ static class DifferentialLayoutTests
                 }
             }, cases: 150));
 
+        // Text leaves hand the engine the element itself (ILeafMeasure) and window requests store a MeasureFunc as given, with
+        // the window and app beside it, instead of a closure per request. A kept engine whose leaves switch between the three
+        // kinds from frame to frame (so a reused node changes kind) must give the bounds a fresh engine of closures gives.
+        tests.Test("incremental layout: leaves measured through a closure, a MeasureFunc or an ILeafMeasure, switching per frame, equal a fresh engine", () =>
+            Prop.ForAll(g => (Tree: NewTree(g, 3), Edits: g.List(1, 10, g => g.List(0, 3, NextEdit)), Seed: g.NextULong()), c =>
+            {
+                var engine = new LayoutEngine();
+                var root = c.Tree;
+                var frame = new FrameArgs(16, 1, AvailableSize.Definite(new Size(300, 200)), false);
+                var order = new Gen(c.Seed);
+                for (int f = 0; f <= c.Edits.Count; f++)
+                {
+                    if (f > 0) foreach (var edit in c.Edits[f - 1]) (root, frame) = edit.Apply(root, frame);
+                    ulong requestSeed = order.NextULong(), kindSeed = order.NextULong();
+                    var kept = Lay(engine, root, frame, requestSeed, kindSeed);
+                    var fresh = Lay(new LayoutEngine(), root, frame, requestSeed);
+                    for (int i = 0; i < fresh.Count; i++)
+                        if (!fresh[i].Equals(kept[i]))
+                            Assert.Fail($"frame {f} ({frame}), node {i} of {fresh.Count}: closures {fresh[i]}, mixed kinds {kept[i]}\n{Show(root, 0)}");
+                }
+            }, cases: 100));
+
         // The measure cache keys a node with a percentage min or max height by its parent's height. In a column flex container
         // with a definite height, an auto-height child's basis is measured with max-content available height, so the parent
         // height reaches the key only through that dimension: a clean child kept across frames must not return the size it had
@@ -79,10 +101,12 @@ static class DifferentialLayoutTests
     readonly record struct FrameArgs(float Rem, float Scale, AvailableSize Available, bool SecondRoot);
 
     // Requests every node, children before parents, picking the next ready node at random; returns bounds in tree order.
-    static List<Bounds> Lay(LayoutEngine engine, N root, FrameArgs f, ulong seed)
+    // With kindSeed, each measured leaf is requested at random as a closure, a MeasureFunc or an ILeafMeasure.
+    static List<Bounds> Lay(LayoutEngine engine, N root, FrameArgs f, ulong seed, ulong? kindSeed = null)
     {
         engine.Clear();
         var g = new Gen(seed);
+        var kinds = kindSeed is { } k ? new Gen(k) : null;
         var all = new List<N>();
         void Walk(N n) { all.Add(n); foreach (var k in n.Kids) Walk(k); }
         Walk(root);
@@ -93,8 +117,7 @@ static class DifferentialLayoutTests
             int pick = g.Int(0, ready.Count - 1);
             var n = ready[pick];
             ready.RemoveAt(pick);
-            ids[n] = n.Words >= 0
-                ? engine.RequestMeasuredLayout(n.Style, f.Rem, Measure(n.Seed, n.Words), n.Keyed ? (n.Seed, n.Words) : null)
+            ids[n] = n.Words >= 0 ? RequestLeaf(engine, n, f.Rem, kinds?.Int(0, 2) ?? 0)
                 : engine.RequestLayout(n.Style, f.Rem, n.Kids.Select(k => ids[k]).ToArray());
             foreach (var parent in all)
                 if (parent.Kids.Contains(n) && !ids.ContainsKey(parent) && parent.Kids.All(ids.ContainsKey) && !ready.Contains(parent)) ready.Add(parent);
@@ -103,6 +126,23 @@ static class DifferentialLayoutTests
         // A list or a popover lays a subtree out again as its own root after the frame's top-level pass.
         if (f.SecondRoot && root.Kids.Count > 0) engine.ComputeLayout(ids[root.Kids[^1]], AvailableSize.Definite(new Size(80, 60)), f.Scale);
         return all.Select(n => engine.LayoutBounds(ids[n])).ToList();
+    }
+
+    static LayoutId RequestLeaf(LayoutEngine engine, N n, float rem, int kind)
+    {
+        var measure = Measure(n.Seed, n.Words);
+        object? key = n.Keyed ? (n.Seed, n.Words) : null;
+        return kind switch
+        {
+            1 => engine.RequestMeasuredLayout(n.Style, rem, (MeasureFunc)((known, avail, _, _) => measure(known, avail)), null!, null!, key),
+            2 => engine.RequestMeasuredLayout(n.Style, rem, new Leaf(measure), null!, null!, key),
+            _ => engine.RequestMeasuredLayout(n.Style, rem, measure, key),
+        };
+    }
+
+    sealed class Leaf(Func<KnownSize, AvailableSize, Size> measure) : ILeafMeasure
+    {
+        public Size Measure(KnownSize known, AvailableSize available, Window window, App cx) => measure(known, available);
     }
 
     // Words of fixed widths wrapped greedily, pure in its arguments like a text measure.
