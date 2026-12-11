@@ -180,6 +180,14 @@ internal static class Leases
         return new Lease(ImmutableArray.Create<ISymbol>(context), $"'{method.Name}'", root, null, isThis, Usable(context));
     }
 
+    /// <summary>True when the lease is on the view the code is written in: Render (or another Gpx member) of the view type itself,
+    /// or a callback whose keys include that method's context (a listener registered on it). A field that holds the view's own
+    /// handle (<see cref="Statements.IsOwnHandle"/>) names the leased entity there.</summary>
+    public static bool LeasesOwnView(Lease lease, GpxSymbols gpx) =>
+        lease.StateIsThis || lease.Keys.Any(key =>
+            key is IParameterSymbol { ContainingSymbol: IMethodSymbol { IsStatic: false, MethodKind: MethodKind.Ordinary or MethodKind.ExplicitInterfaceImplementation } method } parameter &&
+            SymbolEqualityComparer.Default.Equals(gpx.ContextEntityType(parameter.Type), method.ContainingType) && ImplementsGpxMember(method, gpx));
+
     static bool ImplementsGpxMember(IMethodSymbol method, GpxSymbols gpx)
     {
         for (var overridden = method.OverriddenMethod; overridden is not null; overridden = overridden.OverriddenMethod)

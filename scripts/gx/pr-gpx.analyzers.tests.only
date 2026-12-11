@@ -482,5 +482,9 @@ GPX3001/a method group used from two files is reported once, in its own file, th
 GPX1004/a captured primary-constructor context is reported the same after a partial analysis of one method
 GPX3003/a task awaited on every path before the wait has finished: await, WhenAll, ConfigureAwait, WaitAsync, both branches, do-while and a WhenAny winner check stay clean
 GPX3003/a path that skips the await still reports: one branch, a loop that may not run, WhenAny with no check, another task awaited, an exception path out of try, a reassigned local
+GPX1001/runs and throws/Read of the view's own handle kept in a field inside its Render
+GPX1001/runs and throws/an is-var alias of the leased handle inside Update
+GPX1001/reported/pattern and deconstruction aliases and the view's own handle in a field, also in a listener
+GPX1001/not reported/not the view's own handle: a field set from elsewhere, a mutable field, another view type; and aliases written again
 GPX1001/code fix/no fix when an inlined body would redeclare a name of the code around it
 GPX1001/code fix/an inlined body that declares names nothing else uses keeps its block and compiles

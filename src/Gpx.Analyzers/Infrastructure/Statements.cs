@@ -94,8 +94,10 @@ internal static class Statements
         }
     }
 
-    /// <summary>The initializer of a local that is declared with one and never written again, else null.</summary>
-    static IOperation? AliasOf(ILocalReferenceOperation reference)
+    /// <summary>The value a local is declared with when it is never written again, else null: the initializer of
+    /// <c>var x = v</c>, the operand of <c>v is var x</c> or <c>v is T x</c>, or the matching element of
+    /// <c>var (x, y) = (v, w)</c>.</summary>
+    internal static IOperation? AliasOf(ILocalReferenceOperation reference)
     {
         var local = reference.Local;
         if (local.IsRef) return null;
@@ -106,11 +108,79 @@ internal static class Statements
         {
             if (operation is IVariableDeclaratorOperation declarator && SymbolEqualityComparer.Default.Equals(declarator.Symbol, local))
                 initializer = declarator.Initializer?.Value;
+            else if (operation is IDeclarationPatternOperation { Parent: IIsPatternOperation pattern } declaration &&
+                     SymbolEqualityComparer.Default.Equals(declaration.DeclaredSymbol, local))
+                initializer = pattern.Value;
             else if (operation is ILocalReferenceOperation other && SymbolEqualityComparer.Default.Equals(other.Local, local) && IsWrite(other))
-                return null;
+            {
+                if (initializer is not null || DeconstructedFrom(other) is not { } element) return null;
+                initializer = element;
+            }
         }
         return initializer;
     }
+
+    /// <summary>For <c>x</c> declared in <c>var (x, y) = (v, w)</c> or <c>(var x, var y) = (v, w)</c>, the element <c>v</c>; else
+    /// null.</summary>
+    static IOperation? DeconstructedFrom(ILocalReferenceOperation declared)
+    {
+        if (!declared.IsDeclaration) return null;
+        IOperation element = declared.Parent is IDeclarationExpressionOperation inner ? inner : declared;
+        if (element.Parent is not ITupleOperation tuple) return null;
+        int index = tuple.Elements.IndexOf(element);
+        IOperation target = tuple.Parent is IDeclarationExpressionOperation outer ? outer : tuple;
+        if (index < 0 || target.Parent is not IDeconstructionAssignmentOperation assignment || !ReferenceEquals(assignment.Target, target)) return null;
+        var value = assignment.Value;
+        while (value is IConversionOperation conversion) value = conversion.Operand;
+        return value is ITupleOperation values && values.Elements.Length == tuple.Elements.Length ? values.Elements[index] : null;
+    }
+
+    /// <summary>True for a readonly field of type <c>Entity&lt;T&gt;</c> or <c>WeakEntity&lt;T&gt;</c> in T itself that every
+    /// constructor and initializer sets only from its own context (<c>cx.Entity</c>, <c>cx.WeakEntity</c>), so it holds this view's
+    /// own handle. The field and all of T's constructors must be declared in <paramref name="model"/>'s tree; otherwise false.</summary>
+    public static bool IsOwnHandle(IFieldSymbol field, SemanticModel? model, GpxSymbols gpx, CancellationToken cancellation)
+    {
+        var type = field.ContainingType;
+        if (model is null || !field.IsReadOnly || field.IsStatic || field.Type is not INamedTypeSymbol { TypeArguments.Length: 1 } handle ||
+            !(GpxSymbols.Is(handle, gpx.Entity) || GpxSymbols.Is(handle, gpx.WeakEntity)) || !SymbolEqualityComparer.Default.Equals(handle.TypeArguments[0], type))
+            return false;
+        var tree = model.SyntaxTree;
+        if (field.DeclaringSyntaxReferences.Any(r => r.SyntaxTree != tree) ||
+            type.InstanceConstructors.Any(c => c.DeclaringSyntaxReferences.Any(r => r.SyntaxTree != tree)))
+            return false;
+        int sets = 0;
+        foreach (var reference in field.DeclaringSyntaxReferences)
+        {
+            if (reference.GetSyntax(cancellation) is Microsoft.CodeAnalysis.CSharp.Syntax.VariableDeclaratorSyntax { Initializer: { } initializer })
+            {
+                if (model.GetOperation(initializer, cancellation) is not IFieldInitializerOperation value || !FromOwnContext(value.Value, type, gpx)) return false;
+                sets++;
+            }
+        }
+        foreach (var constructor in type.InstanceConstructors)
+            foreach (var reference in constructor.DeclaringSyntaxReferences)
+            {
+                // A primary constructor's syntax is the type declaration; its uses are the initializers checked above.
+                if (reference.GetSyntax(cancellation) is not Microsoft.CodeAnalysis.CSharp.Syntax.ConstructorDeclarationSyntax syntax) continue;
+                if (model.GetOperation(syntax, cancellation) is not { } body) return false;
+                foreach (var operation in body.Descendants())
+                {
+                    if (operation is not IFieldReferenceOperation use || !SymbolEqualityComparer.Default.Equals(use.Field, field) || !IsWrite(use)) continue;
+                    if (use.Parent is not ISimpleAssignmentOperation assignment || !ReferenceEquals(assignment.Target, use) ||
+                        use.Instance is not IInstanceReferenceOperation || !FromOwnContext(assignment.Value, type, gpx))
+                        return false;
+                    sets++;
+                }
+            }
+        return sets > 0;
+    }
+
+    /// <summary>True when <paramref name="value"/> is the handle of the <c>Context&lt;T&gt;</c> parameter of a constructor of
+    /// <paramref name="type"/> (T = <paramref name="type"/>).</summary>
+    static bool FromOwnContext(IOperation value, INamedTypeSymbol type, GpxSymbols gpx) =>
+        EntitySymbol(value, gpx) is IParameterSymbol { ContainingSymbol: IMethodSymbol { MethodKind: MethodKind.Constructor } constructor } parameter &&
+        SymbolEqualityComparer.Default.Equals(constructor.ContainingType, type) &&
+        SymbolEqualityComparer.Default.Equals(gpx.ContextEntityType(parameter.Type), type);
 
     /// <summary>True when <paramref name="symbol"/> is assigned, incremented or passed by ref or out anywhere inside
     /// <paramref name="region"/>.</summary>

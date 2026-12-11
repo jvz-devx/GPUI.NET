@@ -232,6 +232,47 @@ public static class Gpx1001Tests
                     }
                 }
                 """, "EntityAlreadyBorrowedException"));
+
+            // R13 review 5, minor 6: a view that keeps cx.Entity in a readonly field and reads it in Render went unreported.
+            t.Test("Read of the view's own handle kept in a field inside its Render", () => BorrowEvidence.Throws("""
+                using Gpx;
+                using Gpx.Headless;
+
+                sealed class Panel : IRender<Panel>
+                {
+                    readonly Entity<Panel> _self;
+                    public int Count;
+                    public Panel(Context<Panel> cx) => _self = cx.Entity;
+                    public IIntoElement Render(Window window, Context<Panel> cx) => Ui.Text({|GPX1001:_self.Read|}(cx).Count.ToString());
+                }
+
+                public static class Probe
+                {
+                    public static void Run()
+                    {
+                        using var app = TestAppContext.New();
+                        app.OpenWindow((w, a) => a.New<Panel>(c => new Panel(c)));
+                        app.Draw();
+                    }
+                }
+                """, "EntityAlreadyBorrowedException"));
+
+            t.Test("an is-var alias of the leased handle inside Update", () => BorrowEvidence.Throws("""
+                using Gpx;
+                using Gpx.Headless;
+
+                sealed class Counter { public int Count; }
+
+                public static class Probe
+                {
+                    public static void Run()
+                    {
+                        using var app = TestAppContext.New();
+                        var counter = app.New(() => new Counter());
+                        app.Update(cx => counter.Update(cx, (s, c) => { if (counter is var e) {|GPX1001:e.Update|}(c, (s2, _) => s2.Count++); }));
+                    }
+                }
+                """, "EntityAlreadyBorrowedException"));
         });
 
         t.Group("reported", t =>
@@ -254,6 +295,48 @@ public static class Gpx1001Tests
                         _counter.Update(cx, (s, c) => { s.Count = {|GPX1001:_counter.Read|}(c).Count; });
                         Shared.Update(cx, (s, c) => {|GPX1001:Shared.Update|}(c, (s2, c2) => s2.Count++));
                         return Ui.Div();
+                    }
+                }
+                """ + "\n" + Counter));
+
+            t.Test("pattern and deconstruction aliases and the view's own handle in a field, also in a listener", () => Verify.Diagnostics("""
+                using Gpx;
+
+                sealed class Panel : IRender<Panel>
+                {
+                    readonly Entity<Panel> _self;
+                    readonly WeakEntity<Panel> _weak;
+                    public int Count;
+
+                    public Panel(Context<Panel> cx)
+                    {
+                        _self = cx.Entity;
+                        this._weak = cx.Entity.Downgrade();
+                    }
+
+                    public IIntoElement Render(Window window, Context<Panel> cx)
+                    {
+                        _ = {|GPX1001:_self.Read|}(cx);
+                        {|GPX1001:_weak.Read|}(cx, (p, _) => p.Count);
+                        return Ui.Div().Id("p").OnClick(cx.Listener<ClickEvent>((self, e, w, c) => {|GPX1001:_self.Update|}(c, (s, _) => s.Count++)));
+                    }
+                }
+
+                sealed class Primary(Context<Primary> cx) : IRender<Primary>
+                {
+                    readonly WeakEntity<Primary> _self = cx.WeakEntity;
+                    public int Count;
+                    public IIntoElement Render(Window window, Context<Primary> c) => Ui.Text({|GPX1001:_self.Read|}(c, (p, _) => p.Count).ToString());
+                }
+
+                static class Probe
+                {
+                    public static void Run(Entity<Counter> counter, App app)
+                    {
+                        counter.Update(app, (s, c) => { if (counter is var e) _ = {|GPX1001:e.Read|}(c); });
+                        counter.Update(app, (s, c) => { if (c.Entity is Entity<Counter> e) _ = {|GPX1001:e.Read|}(c); });
+                        counter.Update(app, (s, c) => { var (e, n) = (counter, 1); _ = {|GPX1001:e.Read|}(c).Count + n; });
+                        counter.Update(app, (s, c) => { (var e, int n) = (c.Entity, 2); _ = {|GPX1001:e.Read|}(c).Count + n; });
                     }
                 }
                 """ + "\n" + Counter));
@@ -394,6 +477,60 @@ public static class Gpx1001Tests
                         _ = counter.Read(app).Count;
                         counter.Update(app, (s, c) => s.Count++);
                         other.Update(app, (s, c) => _ = counter.Read(c));
+                    }
+                }
+                """ + "\n" + Counter));
+
+            t.Test("not the view's own handle: a field set from elsewhere, a mutable field, another view type; and aliases written again", () => Verify.Diagnostics("""
+                using Gpx;
+
+                sealed class Panel : IRender<Panel>
+                {
+                    readonly Entity<Panel> _parent;
+                    readonly Entity<Panel> _mixed;
+                    Entity<Panel> _mutable;
+                    public int Count;
+
+                    public Panel(Context<Panel> cx, Entity<Panel> parent)
+                    {
+                        _parent = parent;
+                        _mixed = cx.Entity;
+                        _mutable = cx.Entity;
+                    }
+
+                    public Panel(Entity<Panel> other)
+                    {
+                        _parent = other;
+                        _mixed = other;
+                        _mutable = other;
+                    }
+
+                    public IIntoElement Render(Window window, Context<Panel> cx)
+                    {
+                        _ = _parent.Read(cx);
+                        _ = _mixed.Read(cx);
+                        _ = _mutable.Read(cx);
+                        return Ui.Div();
+                    }
+                }
+
+                sealed class Child : IRender<Child>
+                {
+                    readonly Entity<Panel> _panel;
+                    public Child(Context<Panel> cx) => _panel = cx.Entity;
+                    public IIntoElement Render(Window window, Context<Child> cx) => Ui.Text(_panel.Read(cx).Count.ToString());
+                }
+
+                static class Probe
+                {
+                    static (Entity<Counter>, int) Pair(Entity<Counter> e) => (e, 1);
+
+                    public static void Run(Entity<Counter> counter, Entity<Counter> other, App app)
+                    {
+                        counter.Update(app, (s, c) => { if (counter is var e) { e = other; _ = e.Read(c); } });
+                        counter.Update(app, (s, c) => { var (e, n) = Pair(counter); _ = e.Read(c).Count + n; });
+                        counter.Update(app, (s, c) => { var (e, n) = (other, 1); _ = e.Read(c).Count + n; });
+                        counter.Update(app, (s, c) => { var (e, n) = (counter, 1); e = other; _ = e.Read(c).Count + n; });
                     }
                 }
                 """ + "\n" + Counter));

@@ -1050,7 +1050,10 @@ It stops at any other lambda, because that lambda may run later without the leas
 `OnRelease`, `ObserveRelease`, LINQ and your own delegates.
 
 The same entity (`Statements.EntitySymbol`) is the same local, parameter, field or `this` property; `c.Entity`, `c.WeakEntity` and `c.Entity.Downgrade()` of a
-leased context; a local initialized once from one of these and never assigned again; and `handle.RootView` for a window handle.
+leased context; a local initialized once from one of these and never assigned again, also through `x is var e`, `x is T e` or
+`var (e, n) = (x, 1)`; and `handle.RootView` for a window handle. In Render of a view (and in a listener registered on its
+context) a readonly `Entity<T>` or `WeakEntity<T>` field of T itself counts as the view's own handle when every constructor and
+initializer sets it only from its own `cx.Entity` or `cx.WeakEntity`, and they are all in one file.
 A local function counts only when it is never used as a delegate, and only with the leases held at all of its call sites.
 
 ### What GPX1001 does not see
@@ -1058,6 +1061,8 @@ A local function counts only when it is never used as a delegate, and only with 
 - Your own helper methods that take a `Context<T>`, such as `void Bump(Context<Counter> cx) => cx.Entity.Update(cx, ...)`.
 - Cycles through other entities (A updates B, whose observer updates A).
 - Handles stored in collections or in fields of other objects, and lambdas passed to non-Gpx methods (`items.Select(...)`).
+- A view's own handle in a field that is not readonly, is also set from something other than its own context, or whose
+  constructors live in another file of a partial type: an `Entity<Panel>` field can hold another `Panel`.
 
 To suppress a deliberate case, such as a test that checks the runtime exception, use
 `#pragma warning disable GPX1001` with a comment that says why.

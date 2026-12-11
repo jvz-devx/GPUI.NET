@@ -56,8 +56,10 @@ public sealed class EntityBorrowAnalyzer : DiagnosticAnalyzer
     {
         if (Target(call, symbols) is not { } target || Statements.EntitySymbol(target.Entity, symbols) is not { } key) return null;
         if (symbols.IsObsoleteError(call.TargetMethod)) return null;
+        bool? ownHandle = null;
         foreach (var lease in Leases.At(call, symbols, cancellation))
-            if (lease.Keys.Contains(key, SymbolEqualityComparer.Default))
+            if (lease.Keys.Contains(key, SymbolEqualityComparer.Default) ||
+                key is IFieldSymbol field && Leases.LeasesOwnView(lease, symbols) && (ownHandle ??= Statements.IsOwnHandle(field, call.SemanticModel, symbols, cancellation)))
                 // A handle reassigned inside the lease may name another entity by now.
                 return key is IParameterSymbol { Type: var type } && symbols.ContextEntityType(type) is not null || !Statements.IsWrittenIn(key, lease.Region)
                     ? new Borrow(target.Entity, target.Verb, lease) : null;
