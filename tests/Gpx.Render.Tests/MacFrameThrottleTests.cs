@@ -138,9 +138,23 @@ static class MacFrameThrottleTests
             timer.Add(Stopwatch.GetElapsedTime(scheduled, fired).TotalMilliseconds - 20);
             link.Add(Stopwatch.GetElapsedTime(fired, frameAt).TotalMilliseconds);
         }
+        // Where the timer lateness comes from: a raw System.Threading.Timer stamped on its own callback thread, and a 20 ms run-loop
+        // wait on the main thread with nothing pending.
+        var raw = new List<double>(); var wait = new List<double>();
+        for (int i = 0; i < 15; i++)
+        {
+            long t0 = Stopwatch.GetTimestamp(), t1 = 0;
+            using var done = new ManualResetEventSlim();
+            using (new Timer(_ => { t1 = Stopwatch.GetTimestamp(); done.Set(); }, null, 20, Timeout.Infinite)) done.Wait(2000);
+            if (t1 != 0) raw.Add(Stopwatch.GetElapsedTime(t0, t1).TotalMilliseconds - 20);
+            long t2 = Stopwatch.GetTimestamp();
+            P.PumpEvents(0.02);
+            wait.Add(Stopwatch.GetElapsedTime(t2).TotalMilliseconds - 20);
+        }
         static string Stats(List<double> v) => v.Count == 0 ? "none" : FormattableString.Invariant(
             $"p50={v.Order().ElementAt(v.Count / 2):F2} max={v.Max():F2} n={v.Count}");
         return $"[m3-throttle] probe: DispatchAfter(20 ms) late by {Stats(timer)}; RequestFrame -> display-link frame {Stats(link)}; " +
+            $"Threading.Timer(20 ms) late by {Stats(raw)}; PumpEvents(20 ms) over by {Stats(wait)}; " +
             $"occlusion {w.Occlusion}; virtual machine {H.IsVirtualMachine}";
     }
 
@@ -152,7 +166,7 @@ static class MacFrameThrottleTests
         Assert.True(r.MinInterval is { } m && Math.Abs(m.TotalMilliseconds - iMs) < 0.01, $"{r.Name}: Window.MinimumFrameInterval = {iMs} ms ({r})");
         Assert.True(r.Throttled > 0, $"{r.Name}: frames were deferred ({r})");
         Assert.True(r.Frames <= hi && r.Frames >= lo, $"{r.Name}: frames {r.Frames} within [{lo}, {hi}] for {iMs} ms over {r.Seconds:F3} s, display {period:F2} ms ({r}) {s_probe}");
-        Assert.True(r.Pct(50) >= iMs - 1.5 && r.Pct(50) <= iMs + period + 1.5, $"{r.Name}: median gap {r.Pct(50):F2} ms in [{iMs - 1.5:F1}, {iMs + period + 1.5:F1}] ({r})");
+        Assert.True(r.Pct(50) >= iMs - 1.5 && r.Pct(50) <= iMs + period + 1.5, $"{r.Name}: median gap {r.Pct(50):F2} ms in [{iMs - 1.5:F1}, {iMs + period + 1.5:F1}] ({r}) gaps [{string.Join(" ", r.Intervals.Select(g => g.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)))}]");
         Assert.True(r.Pct(0) >= 0.75 * iMs - 2, $"{r.Name}: shortest gap {r.Pct(0):F2} ms ≥ 3/4 of the limit − 2 ms ({r})");
     }
 

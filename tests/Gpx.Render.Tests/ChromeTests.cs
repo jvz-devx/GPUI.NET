@@ -202,19 +202,24 @@ static class ChromeTests
             Assert.True(c["sheet"] == "0" && c["level"] == "normal", "no main window (tests never activate): a free-standing dialog, not a sheet");
             Assert.True(!dlg.IsMinimizable, "Dialog is not minimizable");
 
-            // A new window's occlusion state comes from the window server asynchronously. Wait until it has been steady (no notification,
-            // same state) for 300 ms, so a real change arriving late is not mistaken for a repeated report: on a slow virtual display
-            // (GitHub's macOS runners) it arrived between the two simulated notifications below.
-            string settle = H.SettleOcclusion(w);
+            // A new window's occlusion state comes from the window server asynchronously, and the real notification may come before or
+            // after a simulated one (on GitHub's macOS runners it arrives within ~300 ms and reports Visible; on the MacBook none came).
+            // Subscribe at once, as the core does, wait until the state has been steady for 300 ms, then simulate: whichever notification
+            // came first reported the state, and a later one with the same state must not report again.
             var seen = new List<WindowVisibility>();
+            int changesBefore = w.Occlusion.Changes;
             w.OnVisibilityChange = v => seen.Add(v);
+            string settle = H.SettleOcclusion(w);
             w.SimulateOcclusionChange();
             P.PumpEvents(0.02);
-            Assert.True(seen.Count == 1 && seen[0] == w.Visibility, $"first occlusion notification reports the current state ({string.Join(",", seen)} vs {w.Visibility}; {settle})");
-            var o1 = w.Occlusion;
+            string Seen() => $"seen [{string.Join(",", seen)}], now {w.Visibility}, occlusion {w.Occlusion}, {changesBefore} notification(s) before subscribing; {settle}";
+            Assert.True(seen.Count >= 1 || changesBefore > 0, "the first occlusion notification reported the state: " + Seen());
+            Assert.True(seen.Count == 0 || seen[^1] == w.Visibility, "the last report is the current state: " + Seen());
+            Assert.True(seen.Zip(seen.Skip(1)).All(p => p.First != p.Second), "consecutive reports differ (reported on change only): " + Seen());
+            int count = seen.Count;
             w.SimulateOcclusionChange();
             P.PumpEvents(0.02);
-            Assert.Equal(1, seen.Count, $"same state again: no second call (reported on change only); seen {string.Join(",", seen)}, occlusion {o1} -> {w.Occlusion}; {settle}");
+            Assert.Equal(count, seen.Count, "same state again: no further call (reported on change only): " + Seen());
 
             var before = w.ScreenBounds;
             var state = w.NativeWindowState();
