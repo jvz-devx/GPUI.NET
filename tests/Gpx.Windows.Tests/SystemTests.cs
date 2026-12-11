@@ -154,8 +154,20 @@ static unsafe class SystemTests
             Closing(Open(new WindowOptions { Title = "gpx-max", Show = false, Focus = false, Bounds = restore, StartState = WindowStartState.Maximized }), max =>
             {
                 Assert.False(max.IsMaximized, "hidden: maximized when first shown");
-                max.Activate();
-                Shared.Pump();
+                // The test driver sets GPX_NO_ACTIVATE=1, under which Activate() is a no-op (as on the Mac): the window stays hidden and keeps
+                // its pending maximize. The first real activation then shows it maximized.
+                var noActivate = Environment.GetEnvironmentVariable("GPX_NO_ACTIVATE");
+                try
+                {
+                    Environment.SetEnvironmentVariable("GPX_NO_ACTIVATE", "1");
+                    max.Activate();
+                    Shared.Pump();
+                    Assert.False(max.IsMaximized || User32.IsWindowVisible(max.Hwnd) != 0, "GPX_NO_ACTIVATE=1: Activate() neither shows nor maximizes");
+                    Environment.SetEnvironmentVariable("GPX_NO_ACTIVATE", null);
+                    max.Activate();
+                    Shared.Pump();
+                }
+                finally { Environment.SetEnvironmentVariable("GPX_NO_ACTIVATE", noActivate); }
                 Assert.True(max.IsMaximized, "maximized on first show");
                 var maxRestore = max.RestoreBounds;
                 Console.WriteLine($"   maximized: screen bounds {max.ScreenBounds}, restore bounds {maxRestore}");

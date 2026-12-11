@@ -81,7 +81,9 @@ static unsafe partial class ChildProcess
         return 0;
     }
 
-    /// <summary>Opens a wgpu-preferring window with the forced preflight failure from the environment, draws one frame and quits.</summary>
+    /// <summary>Opens a wgpu-preferring window with the forced preflight failure from the environment, draws one frame and quits.
+    /// The frame is drawn from the next dispatcher turn: inside the launch callback an update is open, and core defers platform frame
+    /// requests until it ends (0bc7a6f7), so a DrawNow there draws nothing yet.</summary>
     static int RenderFallback()
     {
         Renderers.Register(new WgpuRendererFactory());
@@ -92,12 +94,15 @@ static unsafe partial class ChildProcess
             cx.OpenWindow(new WindowOptions { Title = "gpx-fallback-child", Show = false, Focus = false, Bounds = new Bounds(40, 40, 160, 100), Renderer = RendererPreference.Wgpu },
                 (w, c) => c.New(() => new ChildView()));
             var native = platform.LastOpenedPlatformWindow as WindowsWindow ?? throw new InvalidOperationException("no native window");
-            native.DrawNow();
-            var img = native.CaptureFrame();
-            Console.WriteLine($"child: renderer={native.RendererName} draws={native.DrawCount} capture={(img is null ? "none" : img.Width + "x" + img.Height)}");
-            Console.WriteLine("child: reason=" + (native.FallbackReason ?? "-"));
-            code = native.RendererName == "software-gdi" && native.DrawCount > 0 ? 0 : 5;
-            cx.Quit();
+            platform.Dispatcher.DispatchAfter(TimeSpan.Zero, () =>
+            {
+                native.DrawNow();
+                var img = native.CaptureFrame();
+                Console.WriteLine($"child: renderer={native.RendererName} draws={native.DrawCount} capture={(img is null ? "none" : img.Width + "x" + img.Height)}");
+                Console.WriteLine("child: reason=" + (native.FallbackReason ?? "-"));
+                code = native.RendererName == "software-gdi" && native.DrawCount > 0 && img is not null ? 0 : 5;
+                cx.Quit();
+            });
         });
         Console.WriteLine("child: run-returned");
         return code;

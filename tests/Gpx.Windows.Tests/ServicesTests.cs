@@ -186,6 +186,12 @@ static unsafe class ServicesTests
             Assert.Equal(before, after, "this window station's clipboard was not written (GetClipboardSequenceNumber unchanged)");
             if (exit == 10 && stderr.TrimEnd('\r', '\n') == ChildProcess.CreateStationFailure + "5")
                 throw new TestSkippedException("CreateWindowStationW returned ERROR_ACCESS_DENIED (5). A limited token can prevent isolated window station creation. Run in session 0 or with permission to create a station.");
+            // Windows 11 26200 in an interactive session with a UAC-filtered (non-elevated) token: CreateWindowStationW fails with last
+            // error 0. The same child passes in that session with an elevated token, so only a non-elevated run skips on it.
+            bool elevated = new System.Security.Principal.WindowsPrincipal(System.Security.Principal.WindowsIdentity.GetCurrent())
+                .IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+            if (exit == 10 && !elevated && stderr.TrimEnd('\r', '\n') == ChildProcess.CreateStationFailure + "0")
+                throw new TestSkippedException("CreateWindowStationW failed with last error 0 under a non-elevated token (interactive session, UAC-filtered). Run elevated or in session 0 to create an isolated station.");
             Assert.Equal((int?)0, exit, "child exit code (10-15 = isolation failed before any clipboard call, 20 = a round trip failed)");
             Assert.True(stdout.Contains("child: isolated station=GpxClipboardTest-", StringComparison.Ordinal), "child ran on its private window station");
             Assert.False(stdout.Contains("child: FAIL", StringComparison.Ordinal), "every round trip passed");
