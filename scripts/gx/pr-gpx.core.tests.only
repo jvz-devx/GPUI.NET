@@ -121,6 +121,8 @@ regress/list state: ItemRange counts, contains and enumerates its half-open span
 regress/list element: ElementId is the id given with Id, and none without it
 regress/uniform list handle: LogicalScrollTop is the first row the offset reaches, and a strict scroll is deferred as strict
 regress/uniform list: padding and border inset the rows, the measured row sets the row height, and a deferred scroll lands where its strategy puts it
+regress/flex: items in random containers land where line breaking, grow, justify-content, align-content and align-items put them
+regress/flex: an item frozen by its max size counts at that size in the initial free space, so grow factors below one still grow
 regress/spawn completion: a spawned Task that throws OperationCanceledException ends cancelled, at once or after an await, and reports no fault
 regress/spawn scope: a continuation that wakes after its spawn was cancelled is dropped, also on the thread that cancelled it
 regress/background executor: seeded work that throws OperationCanceledException fails a plain Run and cancels an async Run, and neither stays pending
