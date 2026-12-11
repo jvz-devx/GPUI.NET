@@ -255,6 +255,38 @@ static class CssLayoutProperties
                     }
                 }));
 
+        // R14-FLEX: the cross size an item is aligned by is never below its padding + border
+        tests.Test("cross padding floor: an item whose cross size is smaller than its padding + border is that big, and is aligned and stretched as that big", () =>
+            Prop.ForAll(g => (Row: g.Bool(), Align: g.Pick(AlignItems.Start, AlignItems.FlexStart, AlignItems.Center, AlignItems.End, AlignItems.FlexEnd, AlignItems.Stretch),
+                    Set: g.Chance(0.6) ? g.Int(0, 20) : (int?)null, Padding: g.Int(0, 12), Border: g.Int(0, 6), Cross: g.Int(0, 60)),
+                c =>
+                {
+                    var item = new Style { FlexShrink = 0 };
+                    if (c.Row) { item.Width = 10; item.PaddingTop = c.Padding; item.BorderBottom = c.Border; if (c.Set is { } h) item.Height = h; }
+                    else { item.Height = 10; item.PaddingLeft = c.Padding; item.BorderRight = c.Border; if (c.Set is { } w) item.Width = w; }
+                    var laid = Lay(new Style
+                    {
+                        Display = Display.Flex, FlexDirection = c.Row ? FlexDirection.Row : FlexDirection.Column, AlignItems = c.Align,
+                        Width = c.Row ? 100 : c.Cross, Height = c.Row ? c.Cross : 100,
+                    }, [item]);
+                    var b = laid.Engine.LayoutBounds(laid.Kids[0]);
+                    // CSS Box Sizing: the border box is at least its padding + border, and alignment uses that box. Chromium: width 0
+                    // with 10 px of padding centred in a 300 px column is 10 wide at x 145; height 0 with a 5 px bottom border at
+                    // flex-end in 100 px is at y 95; stretched into a 0 px line with 6 px of padding it is 6 tall.
+                    float floor = c.Padding + c.Border;
+                    bool stretched = c.Align == AlignItems.Stretch && c.Set is null;
+                    float size = MathF.Max(c.Set ?? (stretched ? c.Cross : 0), floor);
+                    float position = c.Align switch
+                    {
+                        AlignItems.Center => (c.Cross - size) / 2,
+                        AlignItems.End or AlignItems.FlexEnd => c.Cross - size,
+                        _ => 0,
+                    };
+                    string what = $"{(c.Row ? "row" : "column")} align-items {c.Align}, cross {c.Cross}, item cross {c.Set?.ToString() ?? "auto"}, padding {c.Padding}, border {c.Border}";
+                    Assert.Near(size, c.Row ? b.Height : b.Width, 0.05f, $"{what}: cross size of {b}");
+                    Assert.Near(position, c.Row ? b.Top : b.Left, 0.05f, $"{what}: cross position of {b}");
+                }));
+
         // R14-FLEX: the automatic minimum size of an aspect-ratio item, and a min-height transferred to the width
         tests.Test("aspect-ratio: an item with a definite cross size (set or stretched) is at least that size through the ratio and at least its content; a min-height carries through the ratio", () =>
             Prop.ForAll(g => (Ratio: g.Pick(0.25f, 0.5f, 1f, 4f / 3f, 2f, 3f), Where: g.Int(0, 2), Main: g.Int(10, 400), Cross: g.Int(10, 300),

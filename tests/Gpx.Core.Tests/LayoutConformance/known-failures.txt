@@ -20,7 +20,6 @@ C4a flex/deep-8
 C5 flex/deep-9
 C4b flex/deep-10
 C2 flex/deep-11
-C4a flex/deep-12
 C7 flex/deep-13
 C10 flex/deep-14
 C4a flex/deep-15
@@ -83,7 +82,6 @@ C1 flex/deep-89
 C1 flex/deep-90
 C1 flex/deep-91
 C6 flex/deep-92
-C8 flex/deep-94
 C5 flex/deep-95
 C4b flex/deep-96
 C10 flex/deep-97
@@ -113,7 +111,6 @@ C7 flex/deep-137
 C4b flex/deep-138
 C8 flex/deep-139
 C2 flex/deep-141
-C8 flex/deep-142
 C3 flex/deep-143
 C2 flex/deep-144
 C7 flex/deep-147
@@ -140,7 +137,6 @@ C1 flex/deep-178
 C4a flex/deep-180
 C2 flex/deep-181
 C2 flex/deep-182
-C8 flex/deep-183
 C4a flex/deep-185
 C1 flex/deep-187
 C2 flex/deep-188
@@ -156,7 +152,6 @@ C7 flex/shallow-17
 C1 flex/shallow-19
 C4b flex/shallow-21
 C2 flex/shallow-23
-C8 flex/shallow-27
 C6 flex/shallow-28
 C3 flex/shallow-33
 C3 flex/shallow-40
@@ -190,7 +185,6 @@ C7 flex/shallow-102
 C4b flex/shallow-104
 C3 flex/shallow-105
 C9 flex/shallow-108
-C3 flex/shallow-112
 C3 flex/shallow-116
 C3 flex/shallow-117
 C3 flex/shallow-119
@@ -207,7 +201,6 @@ C3 flex/shallow-153
 C2 flex/shallow-155
 C5 flex/shallow-158
 C4b flex/shallow-161
-C3 flex/shallow-162
 C4b flex/shallow-163
 C4a flex/shallow-170
 C4b flex/shallow-171

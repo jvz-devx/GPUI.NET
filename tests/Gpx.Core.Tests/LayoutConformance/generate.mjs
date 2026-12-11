@@ -265,6 +265,10 @@ function handSet() {
     'space-evenly overflowing a column-reverse': root({ direction: 'column-reverse', justify: 'space-evenly', height: px(50) }, box(10, 40, { shrink: 0 }), box(10, 30, { shrink: 0 })),
     'align-content space-around with overflowing wrap-reverse lines': root({ wrap: 'wrap-reverse', alignContent: 'space-around', width: px(100), height: px(30) }, box(80, 20), box(80, 20)),
     'align-content space-evenly with overflowing lines': root({ wrap: 'wrap', alignContent: 'space-evenly', width: px(100), height: px(30) }, box(80, 20), box(80, 20)),
+    // The cross size an item is aligned by is at least its padding + border (R14-FLEX C8).
+    'width 0 with padding centred in a column': root({ direction: 'column', alignItems: 'center' }, N({ width: px(0), paddingRight: px(10) })),
+    'height 0 with a border at flex-end': root({ alignItems: 'flex-end' }, N({ width: px(10), height: px(0), borderBottom: 5 })),
+    'stretched into a 0 px line with padding': root({ height: px(0) }, N({ width: px(10), paddingTop: px(6) })),
     // Controls: plain flex behaviour that matches today.
     'align-self start under a top border': root({ borderTop: 1, alignItems: 'start' }, box(32, 50, { alignSelf: 'start', marginTop: px(8) })),
     'shrink stops at the min-content of text': root({ width: px(100) }, N({ words: [60, 60] }), box(80, 10, { shrink: 1 })),

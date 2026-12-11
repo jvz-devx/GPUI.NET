@@ -129,6 +129,7 @@ regress/absolute: insets, size, min/max and auto margins solve the way CSS 2.1 1
 regress/absolute: a box without insets in a flex container sits where it would as the container's only flex item
 regress/aspect-ratio: a box with both sizes auto is as wide as its content and as tall as the ratio says, never shorter than its content; a column item's width then follows its height
 regress/space-around: space-around and space-evenly share out free space, and pack at the start edge when the items or lines overflow, also in reverse directions and wrap-reverse
+regress/cross padding floor: an item whose cross size is smaller than its padding + border is that big, and is aligned and stretched as that big
 regress/aspect-ratio: an item with a definite cross size (set or stretched) is at least that size through the ratio and at least its content; a min-height carries through the ratio
 regress/fit-content: wrapping text with an auto width in an aligned column or absolutely positioned is min(max-content, max(min-content, available)) wide, its lines wrapped at that width
 regress/flex: items in random containers land where line breaking, grow, justify-content, align-content and align-items put them

@@ -770,7 +770,9 @@ internal sealed partial class LayoutEngine
             it.Grow = block ? 0 : cs.FlexGrow;
             it.Shrink = block ? 0 : cs.FlexShrink;
             float? pMain = row ? cpw : cph, pCross = row ? cph : cpw;
-            it.MinCross = (row ? cs.MinHeight : cs.MinWidth).Resolve(crem, pCross) ?? 0;
+            // A border box is never smaller than its padding + border, so neither is the cross size it is aligned by (Chromium:
+            // width 0 with 10 px of padding, centred in a 300 px column, is 10 wide at x 145).
+            it.MinCross = MathF.Max((row ? cs.MinHeight : cs.MinWidth).Resolve(crem, pCross) ?? 0, MainPaddingBorder(cs, crem, cpw, !row));
             it.MaxCross = (row ? cs.MaxHeight : cs.MaxWidth).Resolve(crem, pCross) ?? float.PositiveInfinity;
             it.CrossStyle = (row ? cs.Height : cs.Width).Resolve(crem, pCross);
             if (it.CrossStyle is { } csv) it.CrossStyle = Clamp(csv, it.MinCross, it.MaxCross);
