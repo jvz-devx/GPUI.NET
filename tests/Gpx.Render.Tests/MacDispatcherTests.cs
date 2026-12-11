@@ -37,47 +37,28 @@ static class MacDispatcherTests
             {
                 Assert.Equal(0, H.EnterDarwinBackground(), "setpriority(PRIO_DARWIN_PROCESS, PRIO_DARWIN_BG)");
                 _ = P;
-                // R14-FLEX diag: per sample, a bare strict timer armed at the same t0 (stamps only), the longest single pump call,
-                // an untimed warm-up round first (GPX_R14_WARMUP=1), and the System.Threading clock instead (GPX_R14_SYSTEM_CLOCK=1).
-                bool sysClock = Environment.GetEnvironmentVariable("GPX_R14_SYSTEM_CLOCK") == "1";
-                IPlatformDispatcher disp = sysClock ? new MacDispatcher(TimeProvider.System) : P.Dispatcher;
-                if (Environment.GetEnvironmentVariable("GPX_R14_WARMUP") == "1")
-                {
-                    long w = 0;
-                    disp.DispatchAfter(TimeSpan.FromMilliseconds(20), () => w = Stopwatch.GetTimestamp());
-                    PumpUntil(() => w != 0, 5, "warm-up");
-                }
+                // The first DispatchAfter in a process loads and compiles its path: on the GitHub runner its hop to the main thread
+                // took up to 158 ms against 0.1 ms afterwards, so one untimed round goes first.
+                long warm = 0;
+                P.Dispatcher.DispatchAfter(TimeSpan.FromMilliseconds(20), () => warm = Stopwatch.GetTimestamp());
+                PumpUntil(() => warm != 0, 5, "warm-up DispatchAfter(20 ms)");
                 var late = new List<double>();
-                List<double> bareLate = [], longestPump = [];
                 for (int i = 0; i < 15; i++)
                 {
-                    long t0 = Stopwatch.GetTimestamp(), t1 = 0, tb = 0;
-                    using var bare = MacStrictTimeProvider.Instance.CreateTimer(_ => Volatile.Write(ref tb, Stopwatch.GetTimestamp()), null,
-                        TimeSpan.FromMilliseconds(20), Timeout.InfiniteTimeSpan);
-                    disp.DispatchAfter(TimeSpan.FromMilliseconds(20), () => t1 = Stopwatch.GetTimestamp());
-                    double longest = 0;
-                    var sw = Stopwatch.StartNew();
-                    while (t1 == 0)
-                    {
-                        if (sw.Elapsed.TotalSeconds > 5) Assert.Fail("timed out waiting for DispatchAfter(20 ms)");
-                        long a = Stopwatch.GetTimestamp();
-                        P.PumpEvents(0.005);
-                        longest = Math.Max(longest, Stopwatch.GetElapsedTime(a).TotalMilliseconds);
-                    }
-                    while (Volatile.Read(ref tb) == 0 && sw.Elapsed.TotalSeconds < 5) Thread.Sleep(1);
+                    long t0 = Stopwatch.GetTimestamp(), t1 = 0;
+                    P.Dispatcher.DispatchAfter(TimeSpan.FromMilliseconds(20), () => t1 = Stopwatch.GetTimestamp());
+                    PumpUntil(() => t1 != 0, 5, "DispatchAfter(20 ms)");
                     late.Add(Stopwatch.GetElapsedTime(t0, t1).TotalMilliseconds - 20);
-                    bareLate.Add(Stopwatch.GetElapsedTime(t0, Volatile.Read(ref tb)).TotalMilliseconds - 20);
-                    longestPump.Add(longest);
                 }
-                if (disp is MacDispatcher own && sysClock) own.Shutdown();
-                static string F(List<double> v) => string.Join(' ', v.Select(x => x.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)));
-                Console.WriteLine($"[darwin-bg] clock={(sysClock ? "system" : "strict")} bare-strict-late: " + F(bareLate));
-                Console.WriteLine($"[darwin-bg] clock={(sysClock ? "system" : "strict")} longest-pump: " + F(longestPump));
-                Console.WriteLine("[darwin-bg] in order: " + string.Join(' ', late.Select(x => x.ToString("F1", System.Globalization.CultureInfo.InvariantCulture))));
                 late.Sort();
-                string s = FormattableString.Invariant($"late by p50={late[late.Count / 2]:F2} max={late[^1]:F2} ms (n={late.Count})");
+                double p50 = late[7], p75 = late[11];
+                string s = FormattableString.Invariant($"late by p50={p50:F2} p75={p75:F2} max={late[^1]:F2} ms (n={late.Count})");
                 Console.WriteLine("[darwin-bg] DispatchAfter(20 ms) " + s);
-                Assert.True(late[late.Count / 2] <= 5 && late[^1] <= 40, "on time in a darwin background process: " + s);
+                // Coalescing, the failure this guards against, makes most calls late: on the GitHub macOS runner, a dispatcher on
+                // System.Threading.Timer had per-run p50 41-128 ms and p75 81-196 ms (15 runs). The strict timer had p50 at most 2.0
+                // and p75 at most 8.8 ms (60 runs). Single late samples are the runner, not the dispatcher: in the slowest ones a bare
+                // strict timer armed at the same moment was late too (by 31 of 49 ms, 150 of 169 ms), so the process was not running.
+                Assert.True(p50 <= 10 && p75 <= 30, "on time in a darwin background process: " + s);
             });
             return;
         }
