@@ -42,6 +42,8 @@ public sealed class TextEditModel
     public bool CanRedo => _redo.Count > 0;
 
     /// <summary>Replaces the whole text (clears history and marked text, caret at end).</summary>
+    /// <param name="text">The new text. Line breaks are handled as for inserted text (see <see cref="SingleLine"/>); it is
+    /// not clamped to <see cref="MaxLength"/> and <see cref="ReadOnly"/> does not block it.</param>
     public void SetText(string text)
     {
         _text = Sanitize(text);
@@ -69,6 +71,7 @@ public sealed class TextEditModel
     /// while composing, like browser fields; the commit is clamped, and <see cref="UnmarkText"/> trims marked text that does not fit.
     /// <see cref="SetText"/> is not clamped, and lowering the limit does not shorten the text; deletion always works.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">Set to a negative value.</exception>
     public int? MaxLength
     {
         get => _maxLength;
@@ -105,6 +108,9 @@ public sealed class TextEditModel
     }
 
     /// <summary>Offset of the grapheme boundary before offset (0 at start).</summary>
+    /// <param name="offset">A UTF-16 offset; values outside the text are tolerated.</param>
+    /// <returns>The start of the grapheme cluster that ends at or contains <paramref name="offset"/> - 1, or 0 when
+    /// <paramref name="offset"/> is 0 or less.</returns>
     public int PrevBoundary(int offset)
     {
         int i = SafeStart(offset - 1), prev = i;
@@ -118,6 +124,9 @@ public sealed class TextEditModel
     }
 
     /// <summary>Offset of the grapheme boundary after offset (Length at end).</summary>
+    /// <param name="offset">A UTF-16 offset; values past the end are tolerated.</param>
+    /// <returns>The end of the grapheme cluster containing <paramref name="offset"/>; the text length at or past the
+    /// end.</returns>
     public int NextBoundary(int offset)
     {
         // The cluster containing offset starts at or before it and ends after it. At or past the end, start is the length and the
@@ -127,6 +136,8 @@ public sealed class TextEditModel
     }
 
     /// <summary>Largest grapheme boundary &lt;= offset.</summary>
+    /// <param name="offset">A UTF-16 offset.</param>
+    /// <returns>The boundary, clamped to [0, text length].</returns>
     public int SnapToBoundary(int offset)
     {
         offset = Math.Min(offset, _text.Length); // a negative offset walks nothing from SafeStart's 0
@@ -150,6 +161,8 @@ public sealed class TextEditModel
     }
 
     /// <summary>Start of the previous word (macOS alt-left): skips spaces/punctuation, then word characters.</summary>
+    /// <param name="offset">The UTF-16 offset to start from, snapped to a grapheme boundary first.</param>
+    /// <returns>The offset of the word start, or 0 when no word precedes it.</returns>
     public int PrevWordBoundary(int offset)
     {
         int i = SnapToBoundary(offset);
@@ -159,6 +172,9 @@ public sealed class TextEditModel
     }
 
     /// <summary>End of the next word (macOS alt-right).</summary>
+    /// <remarks>Skips spaces and punctuation, then word characters (letters, digits, underscore and combining marks).</remarks>
+    /// <param name="offset">The UTF-16 offset to start from, snapped to a grapheme boundary first.</param>
+    /// <returns>The offset just past the word, or the text length when no word follows.</returns>
     public int NextWordBoundary(int offset)
     {
         int i = SnapToBoundary(offset);
@@ -168,6 +184,9 @@ public sealed class TextEditModel
     }
 
     /// <summary>Range of the word (or run of spaces/punctuation) containing offset, for double-click selection.</summary>
+    /// <param name="offset">A UTF-16 offset; an offset at or past the end uses the last character.</param>
+    /// <returns>The range of the run of the same character class around <paramref name="offset"/>; (0, 0) for empty
+    /// text.</returns>
     public Utf16Range WordRangeAt(int offset)
     {
         int at = SnapToBoundary(Math.Min(offset, _text.Length - 1)); // 0 in empty text, which gives (0, 0)
@@ -179,6 +198,8 @@ public sealed class TextEditModel
     }
 
     /// <summary>Start of the line containing offset: just after the previous LF, or 0.</summary>
+    /// <param name="offset">A UTF-16 offset, clamped to the text.</param>
+    /// <returns>The offset of the line start.</returns>
     public int LineStart(int offset)
     {
         offset = Math.Clamp(offset, 0, _text.Length);
@@ -186,6 +207,9 @@ public sealed class TextEditModel
     }
 
     /// <summary>End of the line containing offset: the next LF, or the text length.</summary>
+    /// <param name="offset">A UTF-16 offset, clamped to the text.</param>
+    /// <returns>The offset of the LF ending the line (or of <paramref name="offset"/> itself when it is on an LF), or the
+    /// text length on the last line.</returns>
     public int LineEnd(int offset)
     {
         offset = Math.Clamp(offset, 0, _text.Length);
@@ -194,6 +218,10 @@ public sealed class TextEditModel
     }
 
     /// <summary>Sets the selection (clamped to grapheme boundaries); head is where the caret goes.</summary>
+    /// <remarks>Both offsets snap down to a grapheme boundary within the text. Marked text is left as it is, and the next
+    /// typed character starts a new undo step.</remarks>
+    /// <param name="anchor">The fixed end of the selection, UTF-16.</param>
+    /// <param name="head">The caret end of the selection, UTF-16.</param>
     public void SetSelection(int anchor, int head)
     {
         _anchor = SnapToBoundary(anchor);
@@ -202,6 +230,9 @@ public sealed class TextEditModel
     }
 
     /// <summary>Moves the caret to offset; extend keeps the anchor (shift).</summary>
+    /// <param name="offset">The UTF-16 offset, snapped down to a grapheme boundary within the text.</param>
+    /// <param name="extend">True to keep the anchor and extend the selection; false collapses the selection at the
+    /// caret.</param>
     public void MoveTo(int offset, bool extend)
     {
         offset = SnapToBoundary(offset);
@@ -210,6 +241,7 @@ public sealed class TextEditModel
     }
 
     /// <summary>Moves one grapheme left, or collapses a selection to its start.</summary>
+    /// <param name="extend">True to move the caret and keep the anchor (shift); false collapses a selection, or moves.</param>
     public void MoveLeft(bool extend)
     {
         if (!extend && _anchor != _head) { MoveTo(Selection.Start, false); return; }
@@ -217,6 +249,7 @@ public sealed class TextEditModel
     }
 
     /// <summary>Moves one grapheme right, or collapses a selection to its end.</summary>
+    /// <param name="extend">True to move the caret and keep the anchor (shift); false collapses a selection, or moves.</param>
     public void MoveRight(bool extend)
     {
         if (!extend && _anchor != _head) { MoveTo(Selection.End, false); return; }
@@ -224,16 +257,22 @@ public sealed class TextEditModel
     }
 
     /// <summary>Moves to the previous word start.</summary>
+    /// <param name="extend">True to keep the anchor and extend the selection (shift); false collapses it at the caret.</param>
     public void MoveWordLeft(bool extend) => MoveTo(PrevWordBoundary(_head), extend);
     /// <summary>Moves to the next word end.</summary>
+    /// <param name="extend">True to keep the anchor and extend the selection (shift); false collapses it at the caret.</param>
     public void MoveWordRight(bool extend) => MoveTo(NextWordBoundary(_head), extend);
     /// <summary>Moves to the start of the text.</summary>
+    /// <param name="extend">True to keep the anchor and extend the selection (shift); false collapses it at the caret.</param>
     public void MoveHome(bool extend) => MoveTo(0, extend);
     /// <summary>Moves to the end of the text.</summary>
+    /// <param name="extend">True to keep the anchor and extend the selection (shift); false collapses it at the caret.</param>
     public void MoveEnd(bool extend) => MoveTo(_text.Length, extend);
     /// <summary>Moves to the start of the caret's line (the start of the text in a single-line field).</summary>
+    /// <param name="extend">True to keep the anchor and extend the selection (shift); false collapses it at the caret.</param>
     public void MoveLineStart(bool extend) => MoveTo(LineStart(_head), extend);
     /// <summary>Moves to the end of the caret's line (the end of the text in a single-line field).</summary>
+    /// <param name="extend">True to keep the anchor and extend the selection (shift); false collapses it at the caret.</param>
     public void MoveLineEnd(bool extend) => MoveTo(LineEnd(_head), extend);
     /// <summary>Selects the whole text.</summary>
     public void SelectAll() { _anchor = 0; _head = _text.Length; _lastEdit = EditKind.None; }
@@ -271,9 +310,17 @@ public sealed class TextEditModel
     }
 
     /// <summary>Inserts text at the caret replacing the selection (or marked text). Returns true if the text changed.</summary>
+    /// <param name="text">The text to insert; line breaks are handled per <see cref="SingleLine"/>, and only whole graphemes
+    /// that fit <see cref="MaxLength"/> are inserted.</param>
+    /// <returns>True when the model changed; false when <see cref="ReadOnly"/> is set, nothing fits under
+    /// <see cref="MaxLength"/>, or an empty text replaced an empty selection.</returns>
     public bool Insert(string text) => ReplaceTextInRange(null, text);
 
     /// <summary>Pastes text over the selection as its own undo step (never coalesced with typing or another paste).</summary>
+    /// <param name="text">The pasted text; it replaces the marked text when there is any, else the selection. Line breaks
+    /// are handled per <see cref="SingleLine"/>, and only whole graphemes that fit <see cref="MaxLength"/> are pasted.</param>
+    /// <returns>True when the model changed; false when <see cref="ReadOnly"/> is set, nothing fits under
+    /// <see cref="MaxLength"/> (the selection is kept), or an empty text was pasted over an empty selection.</returns>
     public bool Paste(string text)
     {
         if (ReadOnly) return false;
@@ -293,6 +340,12 @@ public sealed class TextEditModel
     }
 
     /// <summary>IME/insert: replaces range (null = marked range, else selection), clears marked text, caret after the text.</summary>
+    /// <param name="range">The UTF-16 range to replace, clamped to the text and widened so it does not split a surrogate
+    /// pair; null replaces the marked range, or the selection when nothing is marked.</param>
+    /// <param name="text">The replacement; line breaks are handled per <see cref="SingleLine"/>, and only whole graphemes
+    /// that fit <see cref="MaxLength"/> are inserted.</param>
+    /// <returns>True when the model changed; false when <see cref="ReadOnly"/> is set, nothing fits under
+    /// <see cref="MaxLength"/> and no text is marked, or an empty text replaced an empty range with nothing marked.</returns>
     public bool ReplaceTextInRange(Utf16Range? range, string text) => ReplaceText(range, text, false, false);
 
     /// <summary>Commits IME text as part of the current composition's undo step.</summary>
@@ -301,6 +354,11 @@ public sealed class TextEditModel
     /// unhandled key's text with <paramref name="followsPreeditRemoval"/> set. The two calls are grouped only if the model
     /// did not change in between.
     /// </remarks>
+    /// <param name="replacementRange">The UTF-16 range to replace, as for <see cref="ReplaceTextInRange"/>; null replaces
+    /// the marked range, or the selection when nothing is marked.</param>
+    /// <param name="text">The committed text, clamped to <see cref="MaxLength"/>; empty text removes the marked text.</param>
+    /// <param name="followsPreeditRemoval">True when this commit follows an empty commit that removed the preedit, so both
+    /// share one undo step.</param>
     /// <returns>Whether the edit changed the model.</returns>
     public bool CommitComposition(Utf16Range? replacementRange, string text, bool followsPreeditRemoval = false)
         => ReplaceText(replacementRange, text, true, followsPreeditRemoval);
@@ -332,6 +390,13 @@ public sealed class TextEditModel
 
     /// <summary>IME composition: replaces range (null = marked range, else selection) with text and marks it.
     /// newSelectedRange is relative to the start of the inserted text (null = caret at its end). Empty text unmarks.</summary>
+    /// <remarks>Does nothing while <see cref="ReadOnly"/> is set. The marked text is not clamped to
+    /// <see cref="MaxLength"/>; the commit is.</remarks>
+    /// <param name="range">The UTF-16 range to replace, as for <see cref="ReplaceTextInRange"/>; null replaces the marked
+    /// range, or the selection when nothing is marked.</param>
+    /// <param name="text">The composition (preedit) text; line breaks are handled per <see cref="SingleLine"/>.</param>
+    /// <param name="newSelectedRange">The selection inside the composition, relative to its start and clamped to it; null
+    /// puts the caret at its end.</param>
     public void ReplaceAndMarkTextInRange(Utf16Range? range, string text, Utf16Range? newSelectedRange)
     {
         if (ReadOnly) return;
@@ -364,6 +429,7 @@ public sealed class TextEditModel
     }
 
     /// <summary>Deletes the selection, or the grapheme before the caret.</summary>
+    /// <returns>True when text was deleted; false at the start of the text or while <see cref="ReadOnly"/> is set.</returns>
     public bool Backspace()
     {
         if (_anchor != _head) return DeleteRange(Selection, EditKind.Deleting);
@@ -371,6 +437,7 @@ public sealed class TextEditModel
     }
 
     /// <summary>Deletes the selection, or the grapheme after the caret.</summary>
+    /// <returns>True when text was deleted; false at the end of the text or while <see cref="ReadOnly"/> is set.</returns>
     public bool DeleteForward()
     {
         if (_anchor != _head) return DeleteRange(Selection, EditKind.Deleting);
@@ -378,6 +445,8 @@ public sealed class TextEditModel
     }
 
     /// <summary>alt-backspace: deletes to the previous word start (or the selection).</summary>
+    /// <returns>True when text was deleted; false when there was nothing before the caret or while <see cref="ReadOnly"/>
+    /// is set.</returns>
     public bool BackspaceWord()
     {
         if (_anchor != _head) return DeleteRange(Selection, EditKind.Other);
@@ -385,6 +454,8 @@ public sealed class TextEditModel
     }
 
     /// <summary>ctrl-delete (Windows/Linux), alt-delete (macOS): deletes to the next word end (or the selection).</summary>
+    /// <returns>True when text was deleted; false when there was nothing after the caret or while <see cref="ReadOnly"/>
+    /// is set.</returns>
     public bool DeleteWordForward()
     {
         if (_anchor != _head) return DeleteRange(Selection, EditKind.Other);
@@ -393,6 +464,7 @@ public sealed class TextEditModel
 
     /// <summary>cmd-backspace: deletes to the start of the line (or the selection). In a multi-line field (<see cref="SingleLine"/>
     /// false) that is the caret's line; at a line start it joins the line with the previous one.</summary>
+    /// <returns>True when text was deleted; false at the start of the text or while <see cref="ReadOnly"/> is set.</returns>
     public bool BackspaceToStart()
     {
         if (_anchor != _head) return DeleteRange(Selection, EditKind.Other);
@@ -412,6 +484,8 @@ public sealed class TextEditModel
     }
 
     /// <summary>Returns the selected text and removes it (cut). Null when the selection is empty.</summary>
+    /// <returns>The removed text; null when the selection is empty or <see cref="ReadOnly"/> is set (then nothing is
+    /// removed).</returns>
     public string? Cut()
     {
         if (_anchor == _head || ReadOnly) return null;
@@ -421,6 +495,7 @@ public sealed class TextEditModel
     }
 
     /// <summary>Restores the previous undo step. Returns false when there is none.</summary>
+    /// <returns>True when a step was restored; false when there is none or <see cref="ReadOnly"/> is set.</returns>
     public bool Undo()
     {
         if (_undo.Count == 0 || ReadOnly) return false;
@@ -432,6 +507,7 @@ public sealed class TextEditModel
     }
 
     /// <summary>Re-applies the last undone step. Returns false when there is none.</summary>
+    /// <returns>True when a step was re-applied; false when there is none or <see cref="ReadOnly"/> is set.</returns>
     public bool Redo()
     {
         if (_redo.Count == 0 || ReadOnly) return false;

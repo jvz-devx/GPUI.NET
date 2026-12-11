@@ -310,6 +310,7 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
     /// Maximum length in UTF-16 code units, or null for none (<see cref="TextEditModel.MaxLength"/>): typing, paste and IME commits
     /// insert only the whole graphemes that fit. <see cref="SetText"/> is not clamped.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">Set to a negative value.</exception>
     public int? MaxLength { get => Model.MaxLength; set => Model.MaxLength = value; }
 
     /// <summary>
@@ -346,6 +347,10 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
     Action<string, Window, App>? _onSubmit;
 
     /// <summary>Sets the callback invoked after a text change, in addition to the <see cref="TextInputChanged"/> event.</summary>
+    /// <remarks>It runs for edits made in the field (typing, deletion, paste, cut, undo/redo, IME), after the event is
+    /// emitted. <see cref="SetText"/> emits the event but does not call it.</remarks>
+    /// <param name="callback">Receives the new text, the window and the app, on the UI thread. A later call replaces
+    /// it.</param>
     public void SetOnChange(Action<string, Window, App> callback) => _onChange = callback;
 
     /// <summary>Rejects asynchronous callbacks.</summary>
@@ -354,6 +359,10 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
     public void SetOnChange(Func<string, Window, App, ValueTask> callback) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
 
     /// <summary>Sets the callback invoked on Enter, in addition to the <see cref="TextInputSubmitted"/> event.</summary>
+    /// <remarks>In a <see cref="MultiLine"/> field Enter inserts a line break, and cmd-enter (macOS) or ctrl-enter submits
+    /// instead.</remarks>
+    /// <param name="callback">Receives the current text, the window and the app, on the UI thread, after the event is
+    /// emitted. A later call replaces it.</param>
     public void SetOnSubmit(Action<string, Window, App> callback) => _onSubmit = callback;
 
     /// <summary>Rejects asynchronous callbacks.</summary>
@@ -392,6 +401,13 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
     TextInput(FocusHandle focus) { FocusHandle = focus; }
 
     /// <summary>Creates a text input entity. Binds the default keys (<see cref="TextInputActions.DefaultBindings"/>) the first time per app.</summary>
+    /// <remarks>The keys are not bound when <see cref="TextInputActions.UseBindings"/> ran first. Called on a
+    /// <see cref="Context{T}"/>, the new entity is owned by that entity, as with <see cref="App.New{T}(Func{Context{T}, T})"/>.</remarks>
+    /// <param name="cx">The app (or a context, which then owns the input).</param>
+    /// <param name="text">The initial text. A new input is single-line, so line breaks in it become spaces.</param>
+    /// <param name="placeholder">Text shown while the input is empty.</param>
+    /// <returns>The new input entity; it is a tab stop.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or after the app started quitting.</exception>
     public static Entity<TextInput> New(App cx, string text = "", string placeholder = "")
     {
         TextInputActions.EnsureBindings(cx);
@@ -404,6 +420,10 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
     }
 
     /// <summary>Replaces the whole text (caret to the end, history cleared) and emits <see cref="TextInputChanged"/>.</summary>
+    /// <remarks>The <see cref="SetOnChange(Action{string, Window, App})"/> callback is not called. The text is not clamped to <see cref="MaxLength"/>,
+    /// <see cref="ReadOnly"/> does not block it, and the view is notified.</remarks>
+    /// <param name="text">The new text; in a single-line input line breaks become spaces.</param>
+    /// <param name="cx">The input's context (from <c>input.Update(app, (t, c) =&gt; t.SetText("...", c))</c>).</param>
     public void SetText(string text, Context<TextInput> cx)
     {
         Model.SetText(text);
