@@ -88,3 +88,14 @@ src/Gpx/Keymap/KeyContext.cs|KeyBindingContextPredicate.EvalOn|constant|1|0|2	i 
 src/Gpx/Keymap/KeyContext.cs|KeyBindingContextPredicate.EvalOn|constant|1|0|3	The extra i = end - 1 gives the child an empty suffix, which is false.
 src/Gpx/Keymap/KeyContext.cs|KeyBindingContextPredicate.EvalOn|relational|i < end - 1|i <= end - 1|1	The extra i = end - 1 gives the child an empty suffix, which is false.
 src/Gpx/Keymap/KeyContext.cs|KeyBindingContextPredicate.EvalOnSuffix|arithmetic|end - start|end + start|1	List capacity only.
+src/Gpx/Platform/DispatcherTimers.cs|DispatcherDelay.Validate|relational|delay < TimeSpan.Zero|delay <= TimeSpan.Zero|1	A zero delay maps to TimeSpan.Zero either way.
+src/Gpx/Platform/DispatchTurns.cs|DispatchTurns._pending|constant|16|15|1	Initial capacity only: Add grows a full array, and no result depends on its length.
+src/Gpx/Platform/DispatchTurns.cs|DispatchTurns._pending|constant|16|17|1	Initial capacity only: Add grows a full array, and no result depends on its length.
+src/Gpx/Platform/DispatchTurns.cs|DispatchTurns._turn|constant|16|15|1	Initial capacity only: MoveWaiting grows the turn to fit, and no result depends on its length.
+src/Gpx/Platform/DispatchTurns.cs|DispatchTurns._turn|constant|16|17|1	Initial capacity only: MoveWaiting grows the turn to fit, and no result depends on its length.
+src/Gpx/Platform/DispatchTurns.cs|DispatchTurns.Grow|constant|2|3|1	Growth factor only: any factor above 1 leaves room for the new item.
+src/Gpx/Platform/DispatchTurns.cs|DispatchTurns.Take|constant|0|(-1)|1	MoveWaiting with nothing waiting either swaps two all-null arrays and resets an ended turn to 0..0, or copies nothing; Take still returns false only when the turn has ended.
+src/Gpx/Platform/DispatchTurns.cs|DispatchTurns.MoveWaiting|relational|_turnEnd + _pendingCount > _turn.Length|_turnEnd + _pendingCount >= _turn.Length|1	Capacity only: an exact fit grows the turn one copy early, and the items and their order are the same.
+src/Gpx/Platform/DispatchTurns.cs|DispatchTurns.MoveWaiting|constant|2|1|1	Capacity only: Math.Max with the needed length always leaves room for the copy.
+src/Gpx/Platform/DispatchTurns.cs|DispatchTurns.MoveWaiting|constant|2|3|1	Capacity only: Math.Max with the needed length always leaves room for the copy.
+src/Gpx/Platform/DispatchTurns.cs|DispatchTurns.MoveWaiting|arithmetic|_turn.Length * 2|_turn.Length / 2|1	Capacity only: Math.Max with the needed length always leaves room for the copy.

@@ -112,6 +112,13 @@ regress/geometry: Intersect is the shared area or an empty size, and Intersects 
 regress/geometry: Inset moves the origin and never leaves a negative size; Scale multiplies every edge and corner
 regress/external paths: equal when the same paths are in the same order, never equal to null, and equal ones hash alike
 regress/geometry: the named zeros are all zero
+regress/dispatcher delay: up to the maximum passes, beyond it throws, and a negative delay is zero
+regress/dispatcher timers: schedule, post, alarms early or on time, and close follow a model of the deadline queue and its one alarm
+regress/dispatcher timers: the alarm never carries the scheduling caller's execution context, whether or not its flow is suppressed
+regress/dispatcher timers: closing lets go of the work still waiting for its deadline and of the alarm
+regress/dispatch turns: closing on the UI thread drops the rest of the turn at once, from another thread only before the next item
+regress/dispatch turns: a nested drain that outgrows the turn runs the outer turn, then the new work, each once
+regress/dispatch turns: work that ran, in a turn or a nested drain, is no longer referenced
 color math/Hsla.ToRgba gives the bits of the scalar formula on a dense grid, at every sector edge and outside 0..1
 color math/Rgba.ToHsla gives the bits of the scalar formula for 8-bit colors, ties between channels and special values
 color math/conversions, comparisons and hashes allocate nothing
