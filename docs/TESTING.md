@@ -22,8 +22,20 @@ Your app needs no test code. Elements are found through accessibility data you a
 
 ## Quick start (headless)
 
-Copy [SignUp.cs](../examples/Gpx.Testing.Sample/SignUp.cs) into a console project, add project references to
-`src/Gpx.Components/Gpx.Components.csproj` and `src/Gpx.Testing/Gpx.Testing.csproj`, and use this `Program.cs`:
+From the checkout root, with the SDK from [Getting started](GETTING-STARTED.md#your-first-counter), create a console
+project outside the checkout, copy [SignUp.cs](../examples/Gpx.Testing.Sample/SignUp.cs) (the view under test) into it
+and reference Gpx.Components and Gpx.Testing:
+
+```sh
+GPX_SOURCE=$(pwd -P)
+cd "$(mktemp -d)"
+cp "$GPX_SOURCE/global.json" .
+dotnet new console -n SignUpCheck --no-restore
+cp "$GPX_SOURCE/examples/Gpx.Testing.Sample/SignUp.cs" SignUpCheck/
+dotnet add SignUpCheck reference "$GPX_SOURCE/src/Gpx.Components/Gpx.Components.csproj" "$GPX_SOURCE/src/Gpx.Testing/Gpx.Testing.csproj"
+```
+
+Replace `SignUpCheck/Program.cs` with this, then `dotnet run --project SignUpCheck`:
 
 ```csharp
 using Gpx;
@@ -42,7 +54,12 @@ ui.Expect(create).ToBeEnabled();
 create.Click();
 const string welcome = "Welcome, ada@example.com";
 ui.Expect(ui.GetByRole(AccessibilityRole.StaticText, welcome)).ToHaveText(welcome);
+Console.WriteLine("PASS: sign up");
 ```
+
+It prints `PASS: sign up` and exits 0. A failed action or expectation throws (`ActionabilityTimeoutException`,
+`ExpectationFailedException` or `LocatorException`) with the condition that failed and a tree excerpt, and the process
+exits nonzero.
 
 `OpenHeadless` creates a fresh `TestAppContext` (headless platform, virtual clock, private clipboard), runs the setup
 (key bindings, globals), opens the window and returns a session that owns the app. It writes no artifacts unless you set

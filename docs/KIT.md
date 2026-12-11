@@ -13,19 +13,33 @@ core does not depend on it.
 
 ## Use it
 
+Reference `src/Gpx.Kit/Gpx.Kit.csproj` (it brings Gpx and Gpx.Components) and a platform project, as in
+[Getting started](GETTING-STARTED.md#your-first-counter). A complete view:
+
 ```csharp
 using Gpx;
 using Gpx.ComponentKit;
 
-public IIntoElement Render(Window window, Context<MyView> cx) =>
-    Kit.Root(Ui.Div().P(16).Flex().FlexCol().Gap(8)
-        .Child(Kit.Button("Save").Primary().Small().OnClick((e, w, app) => Save(app)))
-        .Child(Kit.Switch("wifi", _wifi).Label("Wi-Fi").OnChange((v, w, _) => { _wifi = v; w.Refresh(); }))
-        .Child(Kit.Dialog("confirm", _open).Title("Delete file?")
-            .Footer(Kit.Button("Cancel").Outline().OnClick((_, w, _) => { _open = false; w.Refresh(); }),
-                    Kit.Button("Delete").Destructive().OnClick((_, w, app) => Delete(app)))
-            .OnOpenChange((v, w, _) => { _open = v; w.Refresh(); })));
+public sealed class Settings : IRender<Settings>
+{
+    bool _wifi, _confirmOpen;
+    public int Saves { get; private set; }
+
+    public IIntoElement Render(Window window, Context<Settings> cx) =>
+        Kit.Root(Ui.Div().P(16).Flex().FlexCol().Gap(8)
+            .Child(Kit.Button("Save").Primary().Small().OnClick((_, w, _) => { Saves++; w.Refresh(); }))
+            .Child(Kit.Switch("wifi", _wifi).Label("Wi-Fi").OnChange((v, w, _) => { _wifi = v; w.Refresh(); }))
+            .Child(Kit.Button("Delete file").Destructive().OnClick((_, w, _) => { _confirmOpen = true; w.Refresh(); }))
+            .Child(Kit.Dialog("confirm", _confirmOpen).Title("Delete file?")
+                .Footer(Kit.Button("Cancel").Outline().OnClick((_, w, _) => { _confirmOpen = false; w.Refresh(); }),
+                        Kit.Button("Delete").Destructive().OnClick((_, w, _) => { _confirmOpen = false; w.Refresh(); }))
+                .OnOpenChange((v, w, _) => { _confirmOpen = v; w.Refresh(); })));
+}
 ```
+
+Open it with `app.OpenWindow(options, (_, app) => app.New(() => new Settings()))`, or test it headless with
+`UiSession.OpenHeadless<Settings>((_, _) => new Settings(), out var view)` and
+`ui.GetByRole(AccessibilityRole.Switch, "Wi-Fi").Click()` ([Testing](TESTING.md)).
 
 - Everything starts at the static class `Kit`; type `Kit.` and the IDE lists every component.
 - **State is app-owned.** Checked, selected, open and text values live in your view: pass them in and update them in the

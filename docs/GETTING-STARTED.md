@@ -2,7 +2,9 @@
 
 ## Your first counter
 
-Start in the GPUI.NET checkout with .NET SDK 11.0.100 on `PATH`. These commands create two sibling console projects in
+Start in the GPUI.NET checkout with .NET SDK 11.0.100 on `PATH` (`dotnet --version` prints `11.0.100`). With Nix flakes,
+`nix develop` at the checkout root provides it; otherwise install 11.0.100 from the .NET download page (`global.json`
+pins it with roll-forward off, so another SDK refuses to build). These commands create two sibling console projects in
 an empty directory outside the checkout; the test references the app project to reuse its `Counter` view without running
 the launcher. No display, Vulkan or wgpu download is needed.
 
@@ -94,6 +96,10 @@ CS
 dotnet build CounterApp
 dotnet run --project CounterCheck
 ```
+
+The check prints two `PASS:` lines and exits 0; a failure throws and exits nonzero. To see the window, run
+`dotnet run --project CounterApp` in a Linux desktop session (Wayland or X11, with the
+[libraries in the README](../README.md#run-on-linux-x64)). It renders on the CPU, so it needs no Vulkan driver or wgpu.
 
 ## Workbench on Linux x64
 
