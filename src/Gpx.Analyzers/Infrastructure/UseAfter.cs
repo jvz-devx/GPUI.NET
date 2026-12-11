@@ -169,4 +169,131 @@ internal static class UseAfter
         IDeclarationExpressionOperation declaration => Refers(declaration.Expression, symbol),
         _ => false,
     };
+
+    // ---- R10-THREAD: graph from a root, reusable reach with exception handlers ------------------------------------------------
+
+    /// <summary>The graph of the innermost lambda or local function around <paramref name="operation"/> (or <paramref name="root"/>
+    /// itself when there is none), descending from <paramref name="root"/>: typically <c>OperationAnalysisContext.GetControlFlowGraph()</c>,
+    /// which the analyzer driver caches and which also covers field initializers and top-level statements.</summary>
+    public static ControlFlowGraph? Graph(ControlFlowGraph root, IOperation operation, CancellationToken cancellation = default)
+    {
+        var chain = new Stack<IOperation>();
+        for (var current = operation is IAnonymousFunctionOperation or ILocalFunctionOperation ? operation : operation.Parent; current is not null; current = current.Parent)
+            if (current is IAnonymousFunctionOperation or ILocalFunctionOperation) chain.Push(current);
+        ControlFlowGraph? graph = root;
+        while (chain.Count > 0 && graph is not null)
+        {
+            var next = chain.Pop();
+            graph = next switch
+            {
+                ILocalFunctionOperation local => graph.LocalFunctions.Contains(local.Symbol) ? graph.GetLocalFunctionControlFlowGraph(local.Symbol, cancellation) : null,
+                _ => FlowFunction(graph, next.Syntax) is { } flow ? graph.GetAnonymousFunctionControlFlowGraph(flow, cancellation) : null,
+            };
+        }
+        return graph;
+    }
+
+    /// <summary>Everything in <paramref name="graph"/> that can run after one of <paramref name="starts"/>, on some path, before a
+    /// write to <paramref name="symbol"/> (null: nothing resets), computed once for many queries. Unlike
+    /// <see cref="IsReachedAfter"/> it also follows exceptions: any point inside a <c>try</c> can continue in that try's
+    /// <c>catch</c> and <c>finally</c> handlers. Within one operation, an operation that starts after a start ends, or that
+    /// contains it (an argument completes before its call), counts as after it, so <c>Use(await x)</c> has the call after the
+    /// await. Starts outside <paramref name="graph"/> (inside nested lambdas) are ignored.</summary>
+    public static Reach ReachedAfter(ControlFlowGraph graph, IEnumerable<IOperation> starts, ISymbol? symbol = null) => new(graph, starts, symbol);
+
+    /// <summary>The result of <see cref="ReachedAfter"/>.</summary>
+    public sealed class Reach
+    {
+        readonly ControlFlowGraph _graph;
+        readonly HashSet<(int Block, int Index)> _reached = new();
+        readonly List<(int Block, int Index, TextSpan Span)> _starts = new();
+
+        internal Reach(ControlFlowGraph graph, IEnumerable<IOperation> starts, ISymbol? symbol)
+        {
+            _graph = graph;
+            var entered = new HashSet<int>();
+            var pending = new Stack<int>();
+            foreach (var start in starts)
+            {
+                if (Locate(graph, start.Syntax.Span) is not { } at) continue;
+                _starts.Add((at.Block, at.Index, start.Syntax.Span));
+                Scan(at.Block, at.Index + 1);
+            }
+            while (pending.Count > 0)
+            {
+                int ordinal = pending.Pop();
+                if (entered.Add(ordinal)) Scan(ordinal, 0);
+            }
+
+            // Marks the block's operations from `from` until a write to the symbol; leaving the block continues in its successors.
+            void Scan(int ordinal, int from)
+            {
+                var block = graph.Blocks[ordinal];
+                int index = 0;
+                bool written = false;
+                foreach (var operation in Operations(block))
+                {
+                    if (index >= from)
+                    {
+                        _reached.Add((ordinal, index));
+                        if (symbol is not null && operation.DescendantsAndSelf().Any(o => IsWrite(o, symbol))) { written = true; break; }
+                    }
+                    index++;
+                }
+                Handlers(block);
+                if (written) return;
+                foreach (int next in Successors(block)) pending.Push(next);
+            }
+
+            // An exception anywhere in a try continues in its handlers. A lambda's regions can chain into the enclosing graph's, so the
+            // walk stops at this graph's root.
+            void Handlers(BasicBlock block)
+            {
+                for (var region = block.EnclosingRegion; region is not null && region != graph.Root; region = region.EnclosingRegion)
+                {
+                    if (region.Kind != ControlFlowRegionKind.Try || region.EnclosingRegion is not { } statement) continue;
+                    foreach (var handler in statement.NestedRegions)
+                        if (handler != region && handler.FirstBlockOrdinal >= 0 && handler.FirstBlockOrdinal < graph.Blocks.Length)
+                            pending.Push(handler.FirstBlockOrdinal);
+                }
+            }
+        }
+
+        /// <summary>True when <paramref name="operation"/> (an operation of this graph, not of a nested lambda) can run after a start.
+        /// For a lambda or anonymous method of this graph, true when it is created after a start.</summary>
+        public bool Contains(IOperation operation)
+        {
+            var located = operation is IAnonymousFunctionOperation or IDelegateCreationOperation { Target: IAnonymousFunctionOperation } ? LocateFunction(_graph, operation.Syntax.Span) : Locate(_graph, operation.Syntax.Span);
+            if (located is not { } at) return false;
+            if (_reached.Contains(at)) return true;
+            var span = operation.Syntax.Span;
+            foreach (var start in _starts)
+                if (start.Block == at.Block && start.Index == at.Index && (span.Start >= start.Span.End || span.Contains(start.Span) && span != start.Span))
+                    return true;
+            return false;
+        }
+    }
+
+    /// <summary>Like <see cref="Locate"/> for a lambda of the graph itself: the smallest operation covering it, skipping only
+    /// operations whose nested lambda strictly contains it.</summary>
+    static (int Block, int Index)? LocateFunction(ControlFlowGraph graph, TextSpan span)
+    {
+        (int, int)? best = null;
+        int bestLength = int.MaxValue;
+        foreach (var block in graph.Blocks)
+        {
+            int index = 0;
+            foreach (var operation in Operations(block))
+            {
+                if (operation.Syntax.Span.Contains(span) && operation.Syntax.Span.Length < bestLength &&
+                    !operation.DescendantsAndSelf().Any(o => o is IFlowAnonymousFunctionOperation && o.Syntax.Span.Contains(span) && o.Syntax.Span != span))
+                {
+                    best = (block.Ordinal, index);
+                    bestLength = operation.Syntax.Span.Length;
+                }
+                index++;
+            }
+        }
+        return best;
+    }
 }

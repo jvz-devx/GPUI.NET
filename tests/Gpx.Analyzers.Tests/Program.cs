@@ -23,6 +23,8 @@ Action<TestRegistry>[] suites =
     Gpx4002Tests.Register,
     Gpx4003Tests.Register,
     Gpx4004Tests.Register,
+    ThreadBreakItTests.Register,
+    UseAfterReachTests.Register,
 ];
 
 return TestRunner.Run("Gpx.Analyzers.Tests", args, suites);
