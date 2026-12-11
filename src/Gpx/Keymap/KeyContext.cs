@@ -124,7 +124,12 @@ public abstract record KeyBindingContextPredicate
 
     internal static bool IsIdentChar(char c) => char.IsLetterOrDigit(c) || c == '_' || c == '-';
 
-    /// <summary>Parses a predicate. Throws FormatException on invalid input.</summary>
+    // Parsing, evaluating and printing recurse once per level; this keeps any predicate far from the end of a 1 MB thread stack
+    // (a chain of 2,000 to 4,000 terms or 1,000 to 2,000 nested ones overflowed it).
+    internal const int MaxTerms = 256;
+
+    /// <summary>Parses a predicate. Throws FormatException on invalid input, including a predicate of more than 256 terms
+    /// (identifiers, negations and parenthesized groups).</summary>
     public static KeyBindingContextPredicate Parse(string source)
     {
         var p = new Parser(source);
@@ -138,6 +143,7 @@ public abstract record KeyBindingContextPredicate
     sealed class Parser(string s)
     {
         public int Pos;
+        int _terms;
         public bool AtEnd => Pos >= s.Length;
         public void SkipWs() { while (Pos < s.Length && char.IsWhiteSpace(s[Pos])) Pos++; }
         bool StartsWith(string op) => string.CompareOrdinal(s, Pos, op, 0, op.Length) == 0;
@@ -178,6 +184,7 @@ public abstract record KeyBindingContextPredicate
 
         KeyBindingContextPredicate Primary()
         {
+            if (++_terms > MaxTerms) throw new FormatException($"context predicate '{s}' has more than {MaxTerms} terms");
             SkipWs();
             if (AtEnd) throw new FormatException($"unexpected end of context predicate '{s}'");
             char c = s[Pos];
@@ -223,7 +230,11 @@ public abstract record KeyBindingContextPredicate
     }
 
     /// <summary>True when the predicate holds for the context path (root first, focused element last).</summary>
-    public bool Eval(IReadOnlyList<KeyContext> contexts) => EvalOn(contexts, 0, contexts.Count, contexts);
+    public bool Eval(IReadOnlyList<KeyContext> contexts)
+    {
+        Dictionary<Not, bool>? negations = null;
+        return EvalOn(contexts, 0, contexts.Count, contexts, ref negations);
+    }
 
     /// <summary>
     /// The deepest prefix length d (1..n) of the context path for which the predicate holds, or null. Used for binding precedence:
@@ -231,13 +242,15 @@ public abstract record KeyBindingContextPredicate
     /// </summary>
     public int? DepthOf(IReadOnlyList<KeyContext> contexts)
     {
+        Dictionary<Not, bool>? negations = null; // shared: a negation's value depends only on the whole path
         for (int d = contexts.Count; d >= 1; d--)
-            if (EvalOn(contexts, 0, d, contexts)) return d;
+            if (EvalOn(contexts, 0, d, contexts, ref negations)) return d;
         return null;
     }
 
-    // Evaluates against contexts[start..end) (the "current" element is end-1).
-    bool EvalOn(IReadOnlyList<KeyContext> ctx, int start, int end, IReadOnlyList<KeyContext> all)
+    // Evaluates against contexts[start..end) (the "current" element is end-1). negations holds the value of each Not already
+    // evaluated against all (by reference).
+    bool EvalOn(IReadOnlyList<KeyContext> ctx, int start, int end, IReadOnlyList<KeyContext> all, ref Dictionary<Not, bool>? negations)
     {
         if (end <= start) return false;
         var last = ctx[end - 1];
@@ -247,16 +260,22 @@ public abstract record KeyBindingContextPredicate
             case Equal eq: return last.Get(eq.Key) == eq.Value && last.Get(eq.Key) is not null;
             case NotEqual ne: { var v = last.Get(ne.Key); return v is null || v != ne.Value; }
             case Not not:
-                // "!x" holds when x holds at no level of the whole path (an ancestor match also negates).
-                for (int i = 1; i <= all.Count; i++) if (not.Inner.EvalOn(all, 0, i, all)) return false;
-                return true;
+            {
+                // "!x" holds when x holds at no level of the whole path (an ancestor match also negates). That depends only on all,
+                // so each negation is evaluated once per path; nested ones would otherwise cost path length ^ nesting.
+                if (negations is not null && negations.TryGetValue(not, out bool known)) return known;
+                bool holds = true;
+                for (int i = 1; i <= all.Count && holds; i++) holds = !not.Inner.EvalOn(all, 0, i, all, ref negations);
+                (negations ??= new(ReferenceEqualityComparer.Instance))[not] = holds;
+                return holds;
+            }
             case Descendant d:
                 for (int i = start; i < end - 1; i++)
-                    if (d.Parent.EvalOn(ctx, start, i + 1, all) && d.Child.EvalOnSuffix(ctx, i + 1, end))
+                    if (d.Parent.EvalOn(ctx, start, i + 1, all, ref negations) && d.Child.EvalOnSuffix(ctx, i + 1, end))
                         return true;
                 return false;
-            case And a: return a.Left.EvalOn(ctx, start, end, all) && a.Right.EvalOn(ctx, start, end, all);
-            case Or o: return o.Left.EvalOn(ctx, start, end, all) || o.Right.EvalOn(ctx, start, end, all);
+            case And a: return a.Left.EvalOn(ctx, start, end, all, ref negations) && a.Right.EvalOn(ctx, start, end, all, ref negations);
+            case Or o: return o.Left.EvalOn(ctx, start, end, all, ref negations) || o.Right.EvalOn(ctx, start, end, all, ref negations);
             default: return false;
         }
     }
@@ -265,6 +284,7 @@ public abstract record KeyBindingContextPredicate
     {
         var suffix = new List<KeyContext>(end - start);
         for (int i = start; i < end; i++) suffix.Add(ctx[i]);
-        return EvalOn(suffix, 0, suffix.Count, suffix);
+        Dictionary<Not, bool>? negations = null; // a new path: negations are evaluated afresh against it
+        return EvalOn(suffix, 0, suffix.Count, suffix, ref negations);
     }
 }

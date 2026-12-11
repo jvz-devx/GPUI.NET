@@ -21,13 +21,21 @@ public static class KeymapFile
         foreach (var section in doc.RootElement.EnumerateArray())
         {
             sectionIx++;
-            string? context = section.TryGetProperty("context", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString() : null;
+            if (section.ValueKind != JsonValueKind.Object) { errors?.Add($"section {sectionIx}: not an object"); continue; }
+            // System.Text.Json throws InvalidOperationException for a string it cannot turn into UTF-16 (an escaped lone
+            // surrogate, "\ud800"); here and per binding below that is reported like any other bad entry.
+            string? context = null;
+            if (section.TryGetProperty("context", out var c) && c.ValueKind == JsonValueKind.String)
+                try { context = c.GetString(); }
+                catch (InvalidOperationException e) { errors?.Add($"section {sectionIx}: context: {e.Message}"); continue; }
             if (!section.TryGetProperty("bindings", out var bindings) || bindings.ValueKind != JsonValueKind.Object)
             { errors?.Add($"section {sectionIx}: missing \"bindings\" object"); continue; }
             foreach (var prop in bindings.EnumerateObject())
             {
+                string keys = "?";
                 try
                 {
+                    keys = prop.Name;
                     IAction action = prop.Value.ValueKind switch
                     {
                         JsonValueKind.Null => new NoAction(),
@@ -41,11 +49,11 @@ public static class KeymapFile
                             registry.Build(prop.Value[0].GetString()!, prop.Value.GetArrayLength() > 1 ? prop.Value[1].Clone() : null),
                         _ => throw new ActionBuildException("binding value must be an action name, [name, args] or null"),
                     };
-                    result.Add(new KeyBinding(prop.Name, action, context));
+                    result.Add(new KeyBinding(keys, action, context));
                 }
-                catch (Exception e) when (e is ActionBuildException or FormatException)
+                catch (Exception e) when (e is ActionBuildException or FormatException or InvalidOperationException)
                 {
-                    errors?.Add($"section {sectionIx} ({context ?? "global"}): \"{prop.Name}\": {e.Message}");
+                    errors?.Add($"section {sectionIx} ({context ?? "global"}): \"{keys}\": {e.Message}");
                 }
             }
         }

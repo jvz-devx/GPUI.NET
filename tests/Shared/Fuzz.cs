@@ -10,8 +10,9 @@ static class Fuzz
     public readonly record struct Outcome<T>(T? Result, Exception? Error, long Allocated);
 
     /// <summary>Runs <paramref name="call"/> on its own thread and fails when it has not returned after <paramref name="timeout"/> (a hang;
-    /// the thread is left behind as a background thread). Allocation is counted on that thread only, so the bound is about this call.</summary>
-    public static Outcome<T> Run<T>(Func<T> call, TimeSpan timeout)
+    /// the thread is left behind as a background thread). Allocation is counted on that thread only, so the bound is about this call.
+    /// <paramref name="stackSize"/> (bytes, 0 = the runtime's default) runs it on a smaller stack, e.g. Windows' 1 MB main thread.</summary>
+    public static Outcome<T> Run<T>(Func<T> call, TimeSpan timeout, int stackSize = 0)
     {
         Outcome<T> outcome = default;
         var thread = new Thread(() =>
@@ -21,7 +22,7 @@ static class Fuzz
             try { result = call(); }
             catch (Exception e) { error = e; }
             outcome = new(result, error, GC.GetAllocatedBytesForCurrentThread() - before);
-        }) { IsBackground = true, Name = "fuzz case" };
+        }, stackSize) { IsBackground = true, Name = "fuzz case" };
         thread.Start();
         if (!thread.Join(timeout)) throw new AssertionException($"did not return within {timeout.TotalSeconds:0.#} s");
         return outcome;

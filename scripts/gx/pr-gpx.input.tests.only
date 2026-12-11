@@ -178,3 +178,12 @@ regress/input handler faults: every platform IME call that throws is reported on
 regress/mouse: simulated presses count up only for the same button within the interval and 4 px, as on the desktop backends
 differential/keymap: lookups after random Add, AddRange, Clear and same-count reload sequences equal a full scan of a plain binding list
 regress/inspector layout styles/after any mix of hovers and presses on paint-only state styles the inspector's styles match a full refresh
+fuzz/keystroke: Parse takes any text and returns a keystroke that reparses from its text, or throws FormatException
+fuzz/key-context: KeyContext.Parse takes any text and returns a context that reparses from its text, or throws FormatException
+fuzz/predicate: Parse takes any text and returns a predicate that reparses from its text and evaluates alike, or throws FormatException
+fuzz/keymap-file: Parse takes damaged keymap JSON and returns bindings and errors, or throws FormatException or JsonException
+regress/keymap-file-section: a section that is not an object is one error and the other sections still load
+regress/keymap-file-utf16: a lone surrogate in a context, key or action name is one error and the rest still loads
+regress/predicate-size: predicates of up to 256 terms parse and evaluate on a 1 MB stack, larger ones throw FormatException
+regress/predicate-not: nested negations evaluate in time linear in the path, with the reference result
+regress/predicate-eval: Eval and DepthOf match the reference evaluation for any predicate and path
