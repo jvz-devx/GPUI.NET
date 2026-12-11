@@ -362,6 +362,9 @@ inspector/per-node bounds, clip, layout style and root constraints
 inspector/refresh during input is reported as Input with the event type
 inspector/total frame time includes next-frame callbacks
 interactive-text/click inside a range calls the listener with the range index; outside does nothing
+layout conformance/hand-written flexbox, absolute and grid cases match Chromium, except the listed known failures
+layout conformance/random flexbox trees match Chromium, except the listed known failures
+layout conformance/random grids match Chromium, except the listed known failures
 layout id/out-of-range ids report the supplied id and active pass range
 layout incremental/a child laid out again as its own root
 layout incremental/a child listed by two parents

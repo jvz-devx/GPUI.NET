@@ -145,4 +145,5 @@ return TestRunner.Run("Gpx.Core.Tests", args,
     FrameAllocationBudgetTests.Register,
     PngWriterProperties.Register,
     FlexProperties.Register,
-    GridProperties.Register);
+    GridProperties.Register,
+    LayoutConformanceTests.Register);

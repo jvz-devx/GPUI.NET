@@ -1,0 +1,262 @@
+// Layout conformance corpus: generates flexbox and grid trees, lays them out in headless Chromium and writes each set with
+// Chrome's boxes next to it (flex.json, grid.json, hand.json). LayoutConformanceTests lays the same trees out with Gpx's
+// LayoutEngine and compares every box. Regenerating needs Chromium and Node; the test does not:
+//
+//   nix shell nixpkgs#chromium nixpkgs#nodejs --command node tests/Gpx.Core.Tests/LayoutConformance/generate.mjs
+//
+// The trees, this script and the boxes are this repository's own work (Chromium only computes them). Each node is
+// { direction, children, ...CSS properties }; lengths are CSS strings ('12px', '50%', 'auto'). A node with `words` is a leaf of
+// inline boxes 10 px tall with those widths, which wraps like text but needs no font. `grid` holds CSS track lists.
+// The random sets are seeded, so a rerun with the same Chromium reproduces them; a newer Chromium may move boxes, which
+// the test then reports.
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { execFileSync } from 'child_process';
+import { fileURLToPath } from 'url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+
+function rng(seed) {
+  let s = BigInt(seed);
+  const next = () => { s ^= s << 13n; s &= (1n << 64n) - 1n; s ^= s >> 7n; s ^= s << 17n; s &= (1n << 64n) - 1n; return Number(s % 1000000n) / 1000000; };
+  const r = { next };
+  r.pick = a => a[Math.floor(next() * a.length)];
+  r.chance = p => next() < p;
+  r.int = (a, b) => a + Math.floor(next() * (b - a + 1));
+  return r;
+}
+
+const px = v => `${v}px`, pct = v => `${v}%`, auto = 'auto';
+
+// ---- random flexbox trees ----
+function flexNode(r, opts, depth, isRoot) {
+  const n = {};
+  const len = p => r.chance(p) ? pct(r.pick([10, 25, 50, 75, 100])) : px(r.int(0, 120));
+  if (!isRoot) {
+    if (r.chance(0.3)) n.width = len(opts.pct ?? 0.25);
+    if (r.chance(0.3)) n.height = len(opts.pct ?? 0.25);
+    if (r.chance(0.15)) n.minWidth = len(opts.pct ?? 0.2);
+    if (r.chance(0.15)) n.minHeight = len(opts.pct ?? 0.2);
+    if (r.chance(0.15)) n.maxWidth = len(opts.pct ?? 0.2);
+    if (r.chance(0.15)) n.maxHeight = len(opts.pct ?? 0.2);
+    if (r.chance(0.4)) n.grow = r.pick([0, 1, 2, 3]);
+    if (r.chance(0.4)) n.shrink = r.pick([0, 1, 2]);
+    if (r.chance(0.3)) n.basis = r.chance(opts.pct ?? 0.3) ? pct(r.pick([25, 50])) : r.chance(0.2) ? auto : px(r.int(0, 100));
+    if (r.chance(0.2)) n.alignSelf = r.pick(['flex-start', 'flex-end', 'center', 'stretch', 'start', 'end']);
+    for (const m of ['marginTop', 'marginRight', 'marginBottom', 'marginLeft'])
+      if (r.chance(0.15)) n[m] = r.chance(0.3) ? auto : r.chance(opts.pct ?? 0.15) ? pct(10) : px(r.int(0, 15));
+    if (r.chance(opts.abs ?? 0.1)) {
+      n.position = 'absolute';
+      for (const m of ['top', 'right', 'bottom', 'left']) if (r.chance(0.4)) n[m] = r.chance(opts.pct ?? 0.2) ? pct(r.pick([10, 50])) : px(r.int(0, 30));
+    }
+    if (r.chance(opts.aspect ?? 0.05)) n.aspect = r.pick([0.5, 1, 2]);
+  } else {
+    n.width = px(r.int(150, 500));
+    n.height = px(r.int(100, 400));
+  }
+  for (const p of ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft']) if (r.chance(0.15)) n[p] = r.chance(opts.pct ?? 0.15) ? pct(5) : px(r.int(0, 12));
+  for (const b of ['borderTop', 'borderRight', 'borderBottom', 'borderLeft']) if (r.chance(0.1)) n[b] = r.int(1, 5);
+  n.direction = r.pick(['row', 'column', 'row-reverse', 'column-reverse']);
+  if (r.chance(0.4)) n.wrap = r.pick(['wrap', 'wrap-reverse', 'nowrap']);
+  if (r.chance(0.5)) n.justify = r.pick(['flex-start', 'flex-end', 'center', 'space-between', 'space-around', 'space-evenly', 'start', 'end']);
+  if (r.chance(0.5)) n.alignItems = r.pick(['flex-start', 'flex-end', 'center', 'stretch', 'start', 'end']);
+  if (r.chance(0.3)) n.alignContent = r.pick(['flex-start', 'flex-end', 'center', 'stretch', 'space-between', 'space-around', 'space-evenly', 'start', 'end']);
+  if (r.chance(0.25)) n.gapRow = r.int(0, 12);
+  if (r.chance(0.25)) n.gapCol = r.int(0, 12);
+  const kids = depth < (opts.depth ?? 3) ? r.int(isRoot ? 1 : 0, 4) : 0;
+  n.children = [];
+  if (kids === 0 && !isRoot && r.chance(opts.words ?? 0.5)) n.words = Array.from({ length: r.int(1, 6) }, () => r.int(5, 60));
+  for (let i = 0; i < kids; i++) n.children.push(flexNode(r, opts, depth + 1, false));
+  return n;
+}
+
+function flexSet() {
+  const cases = [];
+  // Deeper trees with text, then shallow trees where reverse directions, absolute items and aspect ratios are more common.
+  const a = rng(1), b = rng(2);
+  for (let i = 0; i < 200; i++) cases.push({ name: `deep-${i}`, tree: flexNode(a, {}, 0, true) });
+  for (let i = 0; i < 200; i++) cases.push({ name: `shallow-${i}`, tree: flexNode(b, { depth: 2, abs: 0.2, aspect: 0.1 }, 0, true) });
+  return cases;
+}
+
+// ---- random grids (Gpx's current templates: repeat(n, minmax(0 | min-content | max-content, 1fr))) ----
+function gridSet() {
+  const r = rng(3);
+  const placement = tracks => {
+    const x = r.next();
+    if (x < 0.45) return null;
+    if (x < 0.7) return { span: r.int(1, Math.max(1, tracks)) };
+    if (x < 0.85) return { start: r.int(1, tracks) };
+    const a = r.int(1, tracks), b = r.int(a + 1, tracks + 1);
+    return { start: a, end: b };
+  };
+  const cases = [];
+  for (let i = 0; i < 300; i++) {
+    const cols = r.int(1, 4), rows = r.chance(0.4) ? r.int(1, 3) : 0;
+    const min = () => r.pick(['0', 'min-content', 'max-content']);
+    const root = { direction: 'row', width: px(r.int(150, 450)), grid: { cols: `repeat(${cols}, minmax(${min()}, 1fr))` }, children: [] };
+    const rmin = min();
+    if (rows) root.grid.rows = `repeat(${rows}, minmax(${rmin}, 1fr))`;
+    if (r.chance(0.5)) root.height = px(r.int(100, 350));
+    if (r.chance(0.4)) root.gapRow = r.int(0, 10);
+    if (r.chance(0.4)) root.gapCol = r.int(0, 10);
+    if (r.chance(0.3)) root.alignItems = r.pick(['start', 'end', 'center', 'stretch']);
+    for (const p of ['paddingTop', 'paddingLeft']) if (r.chance(0.2)) root[p] = px(r.int(0, 10));
+    const n = r.int(1, 8);
+    for (let k = 0; k < n; k++) {
+      const c = { direction: 'row', children: [] };
+      if (r.chance(0.5)) c.words = Array.from({ length: r.int(1, 5) }, () => r.int(5, 70));
+      if (r.chance(0.3)) c.width = px(r.int(0, 120));
+      if (r.chance(0.4)) c.height = px(r.int(0, 60));
+      if (r.chance(0.15)) c.marginLeft = px(r.int(0, 10));
+      const gc = placement(cols); if (gc) c.gc = gc;
+      if (r.chance(0.3)) { const gr = placement(Math.max(rows, 2)); if (gr) c.gr = gr; }
+      root.children.push(c);
+    }
+    cases.push({ name: `grid-${i}`, tree: root });
+  }
+  return cases;
+}
+
+// ---- hand-written cases, one per behaviour ----
+function handSet() {
+  const N = (o, ...children) => ({ direction: 'row', ...o, children });
+  const root = (o, ...k) => N({ width: px(300), height: px(100), ...o }, ...k);
+  const G = (grid, o, ...children) => ({ direction: 'row', width: px(200), grid, ...o, children });
+  const I = o => ({ direction: 'row', children: [], ...o });
+  const box = (w, h, o) => N({ width: px(w), height: px(h), ...o });
+  const c = {
+    // Margins stay physical in reverse directions.
+    'row-reverse justify flex-end margin-left': root({ direction: 'row-reverse', justify: 'flex-end' }, box(50, 20, { marginLeft: px(7) })),
+    'row-reverse justify flex-start margin-right': root({ direction: 'row-reverse', justify: 'flex-start' }, box(50, 20, { marginRight: px(7) })),
+    'row-reverse margin-right': root({ direction: 'row-reverse' }, box(50, 20, { marginRight: px(7) })),
+    'row-reverse centred margin-left': root({ direction: 'row-reverse', justify: 'center' }, box(50, 20, { marginLeft: px(10) })),
+    'row-reverse two items with margins': root({ direction: 'row-reverse' }, box(50, 20, { marginLeft: px(5), marginRight: px(11) }), box(40, 20, { marginLeft: px(3) })),
+    'row-reverse margin-left auto': root({ direction: 'row-reverse' }, box(50, 20, { marginLeft: auto }), box(40, 20)),
+    'row-reverse margin-right auto': root({ direction: 'row-reverse' }, box(50, 20, { marginRight: auto }), box(40, 20)),
+    'column-reverse justify flex-end margin-top': root({ direction: 'column-reverse', justify: 'flex-end' }, box(50, 20, { marginTop: px(7) })),
+    'column-reverse margin-bottom': root({ direction: 'column-reverse' }, box(50, 20, { marginBottom: px(9) }), box(50, 20, { marginTop: px(4) })),
+    'column-reverse margin-top auto': root({ direction: 'column-reverse' }, box(50, 20, { marginTop: auto })),
+    'row-reverse wrap margins': root({ direction: 'row-reverse', wrap: 'wrap', width: px(120) }, box(50, 20, { marginLeft: px(6) }), box(50, 20, { marginRight: px(8) }), box(50, 20, { marginLeft: px(2) })),
+    // Absolutely positioned boxes.
+    'absolute min-width beats width': root({}, N({ position: 'absolute', width: px(8), minWidth: px(50), height: px(10) })),
+    'absolute max-height beats height': root({}, N({ position: 'absolute', width: px(10), height: px(40), maxHeight: px(15) })),
+    'absolute min-width beats max-width': root({}, N({ position: 'absolute', width: px(20), minWidth: px(60), maxWidth: px(40), height: px(10) })),
+    'absolute auto margins centre between insets': root({}, N({ position: 'absolute', left: px(0), right: px(0), marginLeft: auto, marginRight: auto, width: px(100), height: px(10) })),
+    'absolute auto margin-left between insets': root({}, N({ position: 'absolute', left: px(0), right: px(0), marginLeft: auto, width: px(100), height: px(10) })),
+    'absolute auto margins centre vertically': root({}, N({ position: 'absolute', top: px(0), bottom: px(0), marginTop: auto, marginBottom: auto, width: px(10), height: px(20) })),
+    'absolute max-width between insets': root({}, N({ position: 'absolute', left: px(10), right: px(10), maxWidth: px(50), height: px(10) })),
+    'absolute max-height between insets': root({}, N({ position: 'absolute', top: px(10), bottom: px(10), maxHeight: px(30), width: px(10) })),
+    'absolute min-height between insets': root({}, N({ position: 'absolute', top: px(40), bottom: px(40), minHeight: px(35), width: px(10) })),
+    'absolute static position centred': root({ justify: 'center', alignItems: 'center' }, N({ position: 'absolute', width: px(100), height: px(10) })),
+    'absolute static position flex-end': root({ justify: 'flex-end', alignItems: 'flex-end' }, N({ position: 'absolute', width: px(100), height: px(10) })),
+    'absolute static position column end': root({ direction: 'column', justify: 'end', alignItems: 'end' }, N({ position: 'absolute', width: px(100), height: px(10) })),
+    'absolute static position row-reverse': root({ direction: 'row-reverse' }, N({ position: 'absolute', width: px(100), height: px(10) })),
+    'absolute static position column-reverse': root({ direction: 'column-reverse' }, N({ position: 'absolute', width: px(100), height: px(10) })),
+    'absolute static position with padding': root({ paddingLeft: px(10), paddingTop: px(6), borderLeft: 3, justify: 'center' }, N({ position: 'absolute', width: px(100), height: px(10) })),
+    'absolute left inset with centred static top': root({ alignItems: 'center' }, N({ position: 'absolute', left: px(10), width: px(100), height: px(10) })),
+    'absolute align-self overrides static position': root({ alignItems: 'center' }, N({ position: 'absolute', alignSelf: 'end', width: px(100), height: px(10) })),
+    'absolute margins with static position': root({ justify: 'flex-end' }, N({ position: 'absolute', marginRight: px(12), marginTop: px(5), width: px(100), height: px(10) })),
+    'absolute shrink-to-fit text': root({}, N({ position: 'absolute', left: px(5), words: [40, 30, 50] })),
+    'absolute right inset and auto width text': root({}, N({ position: 'absolute', right: px(5), top: px(5), words: [40, 30] })),
+    'absolute in grid static position': G({ cols: 'repeat(2, minmax(0, 1fr))' }, { height: px(100), alignItems: 'center' }, I({ height: px(20) }), I({ position: 'absolute', width: px(30), height: px(10) })),
+    // Grid items spanning several tracks.
+    'grid three rows, one item each': G({ cols: 'repeat(1, minmax(0, 1fr))', rows: 'repeat(3, minmax(0, 1fr))' }, {}, I({ height: px(25) }), I({ height: px(25) }), I({ height: px(25) })),
+    'grid one item spanning three rows': G({ cols: 'repeat(1, minmax(0, 1fr))', rows: 'repeat(3, minmax(0, 1fr))' }, {}, I({ height: px(25), gr: { span: 3 } })),
+    'grid min-content rows spanned by one item': G({ cols: 'repeat(1, minmax(0, 1fr))', rows: 'repeat(2, minmax(min-content, 1fr))' }, {}, I({ height: px(40), gr: { span: 2 } })),
+    'grid implicit rows spanned with a gap': G({ cols: 'repeat(1, minmax(min-content, 1fr))' }, { gapRow: 5 }, I({ gr: { span: 1 } }), I({ height: px(54), width: px(39), gr: { span: 2 } })),
+    'grid spanning item and a single-row item': G({ cols: 'repeat(2, minmax(0, 1fr))' }, {}, I({ height: px(60), gr: { span: 2 } }), I({ height: px(20) }), I({ height: px(10) })),
+    'grid text spanning two min-content columns': G({ cols: 'repeat(2, minmax(min-content, 1fr))' }, { width: px(100) }, I({ words: [150, 20], gc: { span: 2 } }), I({ words: [10] })),
+    'grid text spanning two max-content columns, auto width': { ...G({ cols: 'repeat(2, minmax(max-content, 1fr))' }, {}, I({ words: [60, 50], gc: { span: 2 } }), I({ words: [20] }), I({ words: [30] })), width: undefined },
+    'grid wrapping column-reverse item': { direction: 'row', width: px(332), height: px(338), alignItems: 'end', children: [
+      { direction: 'column', wrap: 'wrap-reverse', children: [
+        { direction: 'column', maxHeight: px(18), shrink: 0, marginLeft: auto, paddingTop: px(11), borderLeft: 4, words: [39, 46, 40, 25, 46, 12], children: [] }] }] },
+    // flex-shrink is weighted by the inner (content-box) flex base size.
+    'shrink weighted by inner base size': root({ width: px(100) }, box(80, 10, { paddingLeft: px(40) }), box(80, 10)),
+    'shrink weighted by inner base size with border': root({ width: px(100) }, box(80, 10, { borderLeft: 5, paddingRight: px(15) }), box(80, 10), box(40, 10)),
+    'shrink weighted by inner base size, column': root({ direction: 'column', height: px(100) }, box(10, 80, { paddingTop: px(30) }), box(10, 80)),
+    // The flex base size includes padding and border (flex: 1 siblings, one padded).
+    'flex 1 siblings, one padded': root({ width: px(200) }, N({ grow: 1, shrink: 1, basis: pct(0), height: px(10), paddingLeft: px(20), paddingRight: px(20) }), N({ grow: 1, shrink: 1, basis: pct(0), height: px(10) })),
+    'flex 1 siblings, one bordered, column': root({ direction: 'column', height: px(200) }, N({ grow: 1, shrink: 1, basis: pct(0), width: px(10), borderTop: 5, paddingBottom: px(25) }), N({ grow: 1, shrink: 1, basis: pct(0), width: px(10) })),
+    'zero basis with padding wider than the row': root({ width: px(60) }, N({ grow: 1, basis: px(0), height: px(10), paddingLeft: px(50) }), N({ grow: 1, basis: px(0), height: px(10), paddingLeft: px(30) })),
+    // aspect-ratio with both sizes auto.
+    'aspect-ratio with both sizes auto': root({ direction: 'column', height: px(300) }, N({ alignSelf: 'start', aspect: 0.5, shrink: 0 }, box(80, 34, { shrink: 0 }))),
+    'aspect-ratio with both sizes auto in a row': root({ alignItems: 'start', height: px(300) }, N({ aspect: 2, shrink: 0 }, box(80, 10, { shrink: 0 }))),
+    'aspect-ratio from width': root({ alignItems: 'start' }, N({ width: px(60), aspect: 2 })),
+    'aspect-ratio from height': root({ alignItems: 'start' }, N({ height: px(40), aspect: 2 })),
+    'aspect-ratio stretched in a column': root({ direction: 'column', height: px(300) }, N({ aspect: 3, shrink: 0 })),
+    // Controls: plain flex behaviour that matches today.
+    'align-self start under a top border': root({ borderTop: 1, alignItems: 'start' }, box(32, 50, { alignSelf: 'start', marginTop: px(8) })),
+    'shrink stops at the min-content of text': root({ width: px(100) }, N({ words: [60, 60] }), box(80, 10, { shrink: 1 })),
+    'space-between with one item': root({ justify: 'space-between' }, box(50, 10)),
+    'centre with negative free space': root({ justify: 'center' }, box(400, 10, { shrink: 0 })),
+    'space-around with negative free space': root({ justify: 'space-around' }, box(400, 10, { shrink: 0 })),
+    'align-content centre with overflowing lines': root({ wrap: 'wrap', alignContent: 'center', height: px(30) }, box(200, 20), box(200, 20)),
+  };
+  return Object.entries(c).map(([name, tree]) => {
+    if (tree.width === undefined) delete tree.width;
+    return { name, tree };
+  });
+}
+
+// ---- Chromium ----
+function layOut(cases) {
+  const html = `<!doctype html><html><head><style>*{box-sizing:border-box;margin:0;padding:0;border:0 solid}body{margin:0}
+.n{display:flex;position:relative;flex-shrink:1;flex-grow:0}.w{display:block;font-size:0;line-height:0}.w>span{display:inline-block;height:10px;vertical-align:top}</style></head>
+<body><pre id=out></pre><script>
+const cases = ${JSON.stringify(cases.map(c => c.tree))};
+const res = [];
+for (const c of cases) {
+  const host = document.createElement('div'); host.style.cssText = 'position:absolute;left:0;top:0;width:2000px;height:2000px';
+  document.body.appendChild(host);
+  const els = [];
+  const build = (n, parent) => {
+    const e = document.createElement('div'); e.className = n.words ? 'n w' : 'n'; const st = e.style;
+    for (const k of ['width','height','minWidth','minHeight','maxWidth','maxHeight','marginTop','marginRight','marginBottom','marginLeft','paddingTop','paddingRight','paddingBottom','paddingLeft','top','right','bottom','left']) if (n[k]) st[k] = n[k];
+    for (const k of ['borderTop','borderRight','borderBottom','borderLeft']) if (n[k]) st[k+'Width'] = n[k] + 'px';
+    if (n.basis) st.flexBasis = n.basis;
+    if (n.grow !== undefined) st.flexGrow = n.grow;
+    if (n.shrink !== undefined) st.flexShrink = n.shrink;
+    if (n.alignSelf) st.alignSelf = n.alignSelf;
+    if (n.position) st.position = n.position;
+    if (n.aspect) st.aspectRatio = n.aspect;
+    if (!n.words) {
+      st.flexDirection = n.direction; if (n.wrap) st.flexWrap = n.wrap; if (n.justify) st.justifyContent = n.justify;
+      if (n.alignItems) st.alignItems = n.alignItems; if (n.alignContent) st.alignContent = n.alignContent;
+    }
+    if (n.gapRow !== undefined) st.rowGap = n.gapRow + 'px'; if (n.gapCol !== undefined) st.columnGap = n.gapCol + 'px';
+    if (n.grid) { st.display = 'grid'; st.gridTemplateColumns = n.grid.cols; if (n.grid.rows) st.gridTemplateRows = n.grid.rows; }
+    const P = p => p.span ? 'span ' + p.span : p.end ? p.start + ' / ' + p.end : '' + p.start;
+    if (n.gc) st.gridColumn = P(n.gc);
+    if (n.gr) st.gridRow = P(n.gr);
+    if (n.words) for (const w of n.words) { const sp = document.createElement('span'); sp.style.width = w + 'px'; e.appendChild(sp); }
+    parent.appendChild(e); els.push(e);
+    for (const k of n.children) build(k, e);
+  };
+  build(c, host);
+  const o = els[0].getBoundingClientRect();
+  res.push(els.map(e => { const r = e.getBoundingClientRect(); return [r.left - o.left, r.top - o.top, r.width, r.height].map(v => Math.round(v * 1000) / 1000); }));
+  host.remove();
+}
+document.getElementById('out').textContent = JSON.stringify(res);
+</script></body></html>`;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gpx-layout-'));
+  const page = path.join(dir, 'page.html');
+  fs.writeFileSync(page, html);
+  const out = execFileSync('chromium', ['--headless', '--disable-gpu', '--no-sandbox', '--user-data-dir=' + path.join(dir, 'profile'), '--dump-dom', 'file://' + page],
+    { maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'ignore'] }).toString();
+  fs.rmSync(dir, { recursive: true, force: true });
+  const m = out.match(/<pre id="out">([\s\S]*?)<\/pre>/);
+  if (!m) throw new Error('Chromium printed no result');
+  return JSON.parse(m[1].replace(/&quot;/g, '"'));
+}
+
+const chrome = execFileSync('chromium', ['--version']).toString().trim();
+for (const [set, make] of [['hand', handSet], ['flex', flexSet], ['grid', gridSet]]) {
+  const cases = make();
+  const boxes = layOut(cases);
+  const lines = cases.map((c, i) => '  ' + JSON.stringify({ name: c.name, tree: c.tree, boxes: boxes[i] }));
+  fs.writeFileSync(path.join(here, set + '.json'), `{"chrome": ${JSON.stringify(chrome)}, "cases": [\n${lines.join(',\n')}\n]}\n`);
+  console.log(`${set}: ${cases.length} cases`);
+}
