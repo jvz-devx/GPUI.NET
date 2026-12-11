@@ -124,6 +124,9 @@ internal sealed partial class LayoutEngine
             if ((f & NodeFlags.UsesPh) != 0 && ph is { } q) { bits |= 8; _ph = q; }
             if (ignore == 1 && noAspect && (kw is not null || (f & NodeFlags.WidthAuto) != 0)) ignore = 0;
             if (ignore == 2 && noAspect && (kh is not null || (f & NodeFlags.HeightAuto) != 0)) ignore = 0;
+            // Ignoring min/max changes nothing when they are auto, or when the size is known (the parent's, never clamped).
+            if (ignore == 4 && (kw is not null || n.Style.MinWidth.IsAuto && n.Style.MaxWidth.IsAuto)) ignore = 0;
+            if (ignore == 5 && (kh is not null || n.Style.MinHeight.IsAuto && n.Style.MaxHeight.IsAuto)) ignore = 0;
             _bits = bits | ignore << 8;
         }
 
@@ -616,7 +619,8 @@ internal sealed partial class LayoutEngine
     }
 
     // ignore = 1/2: ignore the node's own specified width/height (content-based minimum size, CSS flexbox §4.5); 3: keep both but
-    // skip the aspect ratio (the content measurement for a box whose sizes are both auto).
+    // skip the aspect ratio (the content measurement for a box whose sizes are both auto); 4/5: ignore the node's own min and max
+    // width/height (a flex base size measured from content is not clamped, CSS flexbox §9.2 step 3E; only the hypothetical size is).
     Size ComputeUncached(Node n, float? kw, float? kh, AvailableSpace aw, AvailableSpace ah, float? pw, float? ph, bool perform, int ignore)
     {
         var s = n.Style; float rem = n.Rem;
@@ -635,11 +639,11 @@ internal sealed partial class LayoutEngine
         }
         float pbw = pl + pr + bl + br, pbh = pt + pb + bt + bb;
 
-        float minW = s.MinWidth.Resolve(rem, pw) ?? 0, maxW = s.MaxWidth.Resolve(rem, pw) ?? float.PositiveInfinity;
-        float minH = s.MinHeight.Resolve(rem, ph) ?? 0, maxH = s.MaxHeight.Resolve(rem, ph) ?? float.PositiveInfinity;
+        float minW = ignore == 4 ? 0 : s.MinWidth.Resolve(rem, pw) ?? 0, maxW = ignore == 4 ? float.PositiveInfinity : s.MaxWidth.Resolve(rem, pw) ?? float.PositiveInfinity;
+        float minH = ignore == 5 ? 0 : s.MinHeight.Resolve(rem, ph) ?? 0, maxH = ignore == 5 ? float.PositiveInfinity : s.MaxHeight.Resolve(rem, ph) ?? float.PositiveInfinity;
         float? sw = kw ?? (ignore == 1 ? null : s.Width.Resolve(rem, pw));
         float? sh = kh ?? (ignore == 2 ? null : s.Height.Resolve(rem, ph));
-        if (s.AspectRatio is { } ar && ar > 0 && ignore == 0)
+        if (s.AspectRatio is { } ar && ar > 0 && ignore is 0 or 4 or 5)
         {
             // A height worked out from the width through the ratio never goes below the content's height while min-height is auto
             // and it does not scroll (CSS Sizing 4: the automatic minimum size in the ratio-dependent axis). Chromium: aspect-ratio
@@ -785,8 +789,8 @@ internal sealed partial class LayoutEngine
             if (basis is null)
             {
                 var sz = row
-                    ? Compute(c, null, knownCross, contentMainAvail, crossAvailForItem, cpw, cph, false)
-                    : Compute(c, knownCross, null, crossAvailForItem, contentMainAvail, cpw, cph, false);
+                    ? Compute(c, null, knownCross, contentMainAvail, crossAvailForItem, cpw, cph, false, ignore: 4)
+                    : Compute(c, knownCross, null, crossAvailForItem, contentMainAvail, cpw, cph, false, ignore: 5);
                 basis = row ? sz.Width : sz.Height;
             }
             // Sizes here are border boxes, and a border box is never smaller than its padding + border: flex-basis: 0 on a

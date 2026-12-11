@@ -243,6 +243,16 @@ function handSet() {
     'aspect-ratio stretched in a column': root({ direction: 'column', height: px(300) }, N({ aspect: 3, shrink: 0 })),
     'aspect-ratio box shorter than its content in a row': root({ alignItems: 'start', height: px(300) }, N({ aspect: 4 / 3, shrink: 0 }, box(88, 93, { shrink: 0 }))),
     'aspect-ratio box shorter than its content in a column': root({ direction: 'column', height: px(300) }, N({ alignSelf: 'start', aspect: 4 / 3, shrink: 0 }, box(88, 93, { shrink: 0 }))),
+    // Fit-content width of wrapping text (R14-FLEX C2).
+    'fit-content text in an items-start column': root({ direction: 'column', alignItems: 'flex-start', width: px(160) }, I({ words: [60, 60, 60] })),
+    'fit-content text with padding in an items-end column': root({ direction: 'column', alignItems: 'flex-end', width: px(160) }, I({ paddingLeft: px(10), words: [60, 60, 60] })),
+    'fit-content text under a max-width': root({ direction: 'column', alignItems: 'flex-start' }, I({ maxWidth: px(100), words: [60, 60, 60] })),
+    'fit-content absolutely positioned text with an inset': root({ width: px(150) }, I({ position: 'absolute', left: px(20), words: [60, 60, 60] })),
+    'fit-content absolutely positioned menu in a narrow box': root({ height: px(200) }, N({ width: px(40) }, I({ position: 'absolute', top: px(10), direction: 'column', children: [I({ words: [40, 50] }), I({ words: [70, 30, 20] })] }))),
+    // A flex base size from content is not clamped by the item's min/max (R14-FLEX C9).
+    'content flex base size ignores min-width': root({}, I({ minWidth: px(100), grow: 1, words: [20] }), I({ grow: 1, words: [20] })),
+    'content flex base size ignores max-width': root({}, I({ maxWidth: px(100), minWidth: px(0), words: [250] }), I({ minWidth: px(0), words: [250] })),
+    'content flex base size ignores min-height, column': root({ direction: 'column', width: px(100), height: px(300) }, I({ minHeight: px(100), grow: 1 }), I({ grow: 1 })),
     // Controls: plain flex behaviour that matches today.
     'align-self start under a top border': root({ borderTop: 1, alignItems: 'start' }, box(32, 50, { alignSelf: 'start', marginTop: px(8) })),
     'shrink stops at the min-content of text': root({ width: px(100) }, N({ words: [60, 60] }), box(80, 10, { shrink: 1 })),

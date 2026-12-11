@@ -68,6 +68,27 @@ static class RegressLayoutPropertyTests
                 c => Check(c.Container, c.Gap, c.Items), cases: 400);
         });
 
+        // R14-FLEX: an item sized by its content had a flex base size clamped by its own min/max width, because the content was
+        // measured through Compute, which clamps. CSS flexbox §9.2 step 3E clamps only the hypothetical main size. Chromium: in a
+        // 300 px row, two grow 1 items around 20 px of content, one with min-width 100, are 150/150 (Gpx was 190/110).
+        g.Test("flex-content-basis: an item sized by its content flexes from its unclamped content size, as CSS flexbox §9.7 says", () =>
+            Prop.ForAll(r => (Container: r.Float(0, 600), Gap: r.Chance(0.3) ? r.Float(0, 20) : 0f, Items: r.List(1, 5, InvariantLayoutProperties.NextItem).ToArray()), c =>
+            {
+                var engine = new LayoutEngine();
+                // Each item has an auto width and one child as wide as the item's Basis: its flex base size is that content width.
+                var ids = c.Items.Select(i => engine.RequestLayout(new Style
+                {
+                    Display = Display.Flex, MinWidth = Length.Px(i.Min), MaxWidth = float.IsFinite(i.Max) ? Length.Px(i.Max) : Length.Auto,
+                    FlexGrow = i.Grow, FlexShrink = i.Shrink, MarginLeft = Length.Px(i.Margin), Height = Length.Px(10),
+                }, 16, [engine.RequestLayout(new Style { Width = Length.Px(i.Basis), Height = Length.Px(10), FlexShrink = 0 }, 16, [])])).ToArray();
+                var root = engine.RequestLayout(new Style { Display = Display.Flex, Width = Length.Px(c.Container), Height = Length.Px(40), GapX = Length.Px(c.Gap) }, 16, ids);
+                engine.ComputeLayout(root, AvailableSize.MaxContent, 64);
+                var want = InvariantLayoutProperties.SpecFlex(c.Container, c.Gap, c.Items);
+                string what = InvariantLayoutProperties.Show(c.Container, c.Gap, c.Items) + $" (basis = content width): spec [{string.Join(", ", want)}]";
+                for (int k = 0; k < ids.Length; k++)
+                    Assert.Near(want[k], engine.LayoutBounds(ids[k]).Width, 0.05f, $"item {k}: " + what);
+            }, cases: 300));
+
         // R13-INV2 counterexample: an item's used min main size was not floored at its padding + border, so a shrinking item got a
         // target below its padding; Compute floors the box at padding + border, and the next item was placed from the smaller target,
         // inside it. 60 px row, A (width 100, padding 20 + 20, min-width 0) and B (width 100, shrink 0): A was 0..40 and B 0..100.

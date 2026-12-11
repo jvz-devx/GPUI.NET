@@ -826,6 +826,7 @@ regress/wrapped hit test: the closest index is a grapheme boundary, also at the 
 regress/grid-span: an auto-placed item spans min(n, columns) columns for every ushort span n
 regress/grid-row-pinned: items pinned to a full row get new columns, never overlap, and layout ends
 regress/flex-resolve: main sizes match CSS flexbox §9.7 for items with definite basis, min and max
+regress/flex-content-basis: an item sized by its content flexes from its unclamped content size, as CSS flexbox §9.7 says
 regress/flex-padding-floor: items keep their padding and border, never overlap, and match CSS flexbox §9.7 with that floor
 regress/flex-huge-factors: factors up to float.MaxValue give finite sizes equal to the same factors scaled down
 regress/grid-min-max: with an indefinite size, fr tracks fill the min size and fit the max size, and auto tracks stretch to the min
