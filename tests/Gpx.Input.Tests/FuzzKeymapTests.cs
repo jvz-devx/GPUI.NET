@@ -16,6 +16,8 @@ static class FuzzKeymapTests
     static readonly string[] StrokePieces = ["ctrl", "CTRL", "control", "alt", "option", "shift", "cmd", "super", "win", "platform", "fn",
         "secondary", "SECONDARY", "a", "Z", "1", "-", "+", "enter", "F12", "f36", "unknown-", "unknown-42", "é", "😀", "漢", " ", "\t", "",
         "\0", "​", "\uD800", "ß", "Ⅻ"];
+    static readonly string[] ModifierPieces = ["ctrl", "control", "alt", "option", "shift", "cmd", "super", "win", "platform", "fn", "function",
+        "secondary", "Secondary", "a"];
     static readonly string[] PredicatePieces = ["a", "b", "mode", "full", "x-y", "é", "_", "==", "!=", "&&", "||", ">", "!", "(", ")", " ",
         "=", "&", "|", "!!", "((", "))", "\t", "1", "\0"];
 
@@ -23,13 +25,23 @@ static class FuzzKeymapTests
     {
         t.Group("fuzz", t =>
         {
+            // Half the inputs are modifier names only, joined with '-', so repeated modifiers and a modifier as the key are common
+            // ("secondary-secondary" parsed to ctrl + "secondary", whose text "ctrl-secondary" did not parse).
             t.Test("keystroke: Parse takes any text and returns a keystroke that reparses from its text, or throws FormatException", () =>
-                Prop.ForAll(g => (Text: g.Chance(0.2) ? g.String(0, 12) : Join(g, StrokePieces, g.Pick("-", "--", "", " "), 1, 5), Platform: g.Bool()), c =>
+                Prop.ForAll(g => (Text: g.Int(0, 9) switch
+                {
+                    < 2 => g.String(0, 12),
+                    < 5 => Join(g, StrokePieces, g.Pick("-", "--", "", " "), 1, 5),
+                    _ => Join(g, ModifierPieces, "-", 1, 4),
+                }, Platform: g.Bool()), c =>
                 {
                     var o = Fuzz.Run(() => Keystroke.Parse(c.Text, c.Platform), Hang);
                     if (o.Error is FormatException) return;
                     var k = Fuzz.NoThrow(o, 1 << 20, "Keystroke.Parse")!;
-                    Assert.Equal(k, Keystroke.Parse(k.ToString(), c.Platform), $"reparse of '{k}'");
+                    Keystroke again;
+                    try { again = Keystroke.Parse(k.ToString(), c.Platform); }
+                    catch (FormatException e) { throw new AssertionException($"'{c.Text}' parsed to '{k}', which does not parse: {e.Message}"); }
+                    Assert.Equal(k, again, $"parse(ToString(parse('{c.Text}')))");
                 }, cases: 600, seed: 0x52313246555a5a20));
 
             t.Test("key-context: KeyContext.Parse takes any text and returns a context that reparses from its text, or throws FormatException", () =>

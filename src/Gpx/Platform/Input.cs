@@ -100,6 +100,12 @@ public sealed record Keystroke(Modifiers Modifiers, string Key, string? KeyChar 
         if ((secondary && name is "ctrl" or "control" or "cmd" or "super" or "win" or "platform") ||
             ((ctrl || cmd) && name == "secondary"))
             throw InvalidSyntax(source, "'secondary' cannot be combined with 'ctrl' or 'cmd'");
+        // "secondary-secondary" names one modifier twice, the second time as the key. Upstream (keystroke.rs parse_internal at
+        // 7c643f45) ORs a repeated modifier and, when every component is a modifier, makes it the key with the modifier cleared, so
+        // the stroke equals "secondary" alone. Gpx keeps a lone "secondary" as the key name, so this is the key with no secondary
+        // modifier. Before, it was ctrl (or cmd) + "secondary", whose text "ctrl-secondary" does not parse.
+        if (secondary && name == "secondary")
+            modifiers = secondaryIsPlatform ? modifiers with { Platform = false } : modifiers with { Control = false };
         if (unknownKey || name is "enter" or "tab" or "escape" or "backspace" or "delete" or "space" or "left" or "right" or
             "up" or "down" or "home" or "end" or "pageup" or "pagedown" or "insert" or "menu" or
             "shift" or "control" or "ctrl" or "alt" or "platform" or "cmd" or "function" or "fn" or "secondary" ||
