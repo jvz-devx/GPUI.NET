@@ -133,6 +133,7 @@ regress/percentage basis: a percentage flex-basis is content while its column's 
 regress/content-sized row: its width sums the items' max-content contributions, which a definite flex-basis caps when the item cannot grow and floors when it cannot shrink
 regress/content-height column: a column without a definite height is as tall as its items, which keep their heights and one line, in a shorter row, absolutely positioned or as the root
 regress/content-height column: max-height shrinks its items into the clamped height and min-height grows them (Chromium 159)
+regress/fit-content box: its children's percentage widths and margins count as zero for its width, then resolve against it, absolutely positioned or in a start-aligned column
 regress/percentage height: a percentage height inside a row item resolves only when the item's height is definite (set or stretched), else it acts as auto; a stretched child of such an item is definite
 regress/percentage height: in a column an item's height is definite when the column's height or the item's flex-basis is; a block's auto-height child never is
 regress/leaf padding floor: a leaf whose max-width or max-height is below its padding + border is that big, in flow or absolutely positioned

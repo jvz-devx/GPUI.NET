@@ -92,6 +92,8 @@ internal sealed partial class LayoutEngine
         HasMeasure = 128, // a measure function in the subtree
         Clean = 256,     // this node and its subtree were requested exactly as in the previous frame's top-level layout
         VertPct = 512,   // a percentage in the subtree resolves against a height: whether a known height is definite reaches the result
+        PctKids = 1024,  // a child's padding, margin, width, min/max width, row flex-basis or left/right inset, or the own column gap, is a
+                         // percentage of this node's content width
     }
 
     /// <summary>
@@ -112,7 +114,7 @@ internal sealed partial class LayoutEngine
         readonly float _kw, _kh, _aw, _ah, _pw, _ph;
         readonly int _bits;
 
-        public CacheKey(Node n, float? kw, float? kh, AvailableSpace aw, AvailableSpace ah, float? pw, float? ph, int ignore, bool hIndef)
+        public CacheKey(Node n, float? kw, float? kh, AvailableSpace aw, AvailableSpace ah, float? pw, float? ph, int ignore, bool hIndef, bool fitWidth = false)
         {
             var f = n.Flags;
             bool plain = (f & NodeFlags.Plain) != 0, noAspect = (f & NodeFlags.NoAspect) != 0;
@@ -130,7 +132,7 @@ internal sealed partial class LayoutEngine
             if (ignore == 5 && (kh is not null || n.Style.MinHeight.IsAuto && n.Style.MaxHeight.IsAuto)) ignore = 0;
             if (ignore == 7 && (kh is not null || (f & NodeFlags.HeightAuto) != 0 && n.Style.MinHeight.IsAuto && n.Style.MaxHeight.IsAuto)) ignore = 0;
             // Compute clears hIndef unless the height is known and some percentage in the subtree can see it.
-            _bits = bits | ignore << 8 | (hIndef ? 1 << 11 : 0);
+            _bits = bits | ignore << 8 | (hIndef ? 1 << 11 : 0) | (fitWidth ? 1 << 12 : 0);
         }
 
         static int Space(AvailableSpace a, NodeFlags f, out float value)
@@ -434,12 +436,18 @@ internal sealed partial class LayoutEngine
         if (s.Width.IsAuto) flags |= NodeFlags.WidthAuto;
         if (s.Height.IsAuto) flags |= NodeFlags.HeightAuto;
         if (!measured && kids.Length == 0) flags |= NodeFlags.Plain;
+        bool rowFlex = s.Display == Display.Flex && s.FlexDirection is FlexDirection.Row or FlexDirection.RowReverse;
+        if (s.GapX.IsFraction) flags |= NodeFlags.PctKids;
         if (measured || (s.Display == Display.Flex && s.FlexWrap != FlexWrap.NoWrap)) flags |= NodeFlags.Sensitive;
         if (measured) flags |= NodeFlags.HasMeasure;
         foreach (var kid in kids)
         {
             var c = _nodes[kid];
             flags |= c.Flags & (NodeFlags.Sensitive | NodeFlags.HasMeasure | NodeFlags.VertPct);
+            var cs = c.Style;
+            if ((c.Flags & NodeFlags.UsesPw) != 0 || cs.MarginLeft.IsFraction || cs.MarginRight.IsFraction || cs.MarginTop.IsFraction
+                || cs.MarginBottom.IsFraction || cs.InsetLeft.IsFraction || cs.InsetRight.IsFraction || rowFlex && cs.FlexBasis.IsFraction)
+                flags |= NodeFlags.PctKids;
             if ((c.Flags & NodeFlags.Clean) == 0 || c.RootFrame == _frame) clean = false;
             if (c.Parent >= 0) Hazard(); // a second parent (or the same child listed twice): placements no longer form a tree
             c.Parent = id;
@@ -600,19 +608,21 @@ internal sealed partial class LayoutEngine
     /// percentage heights act as auto (Chromium: height 100% in an items-center row's item is 0 tall). A height from the
     /// node's own style is definite anyway.
     /// </summary>
-    Size Compute(Node n, float? kw, float? kh, AvailableSpace aw, AvailableSpace ah, float? pw, float? ph, bool perform, int ignore = 0, bool hIndef = false)
+    Size Compute(Node n, float? kw, float? kh, AvailableSpace aw, AvailableSpace ah, float? pw, float? ph, bool perform, int ignore = 0, bool hIndef = false,
+                 bool fitWidth = false)
     {
         hIndef &= kh is not null && (n.Flags & NodeFlags.VertPct) != 0;
+        fitWidth &= kw is null && (n.Flags & NodeFlags.PctKids) != 0;
         if (!perform)
         {
-            var key = new CacheKey(n, kw, kh, aw, ah, pw, ph, ignore, hIndef);
+            var key = new CacheKey(n, kw, kh, aw, ah, pw, ph, ignore, hIndef, fitWidth);
             var cache = n.Cache;
             for (int index = 0, count = n.CacheCount; index < count; index++)
             {
                 ref var entry = ref cache![index];
                 if (entry.Key.Equals(key)) { entry.Frame = _frame; return entry.Size; }
             }
-            var r = ComputeUncached(n, kw, kh, aw, ah, pw, ph, false, ignore, hIndef);
+            var r = ComputeUncached(n, kw, kh, aw, ah, pw, ph, false, ignore, hIndef, fitWidth);
             Store(n, key, r, _frame);
             return r;
         }
@@ -622,7 +632,7 @@ internal sealed partial class LayoutEngine
         if (_incremental && n.PerfEpoch == _perfEpoch && (n.Flags & NodeFlags.HasMeasure) == 0 && n.PerfKey.Equals(placed))
             return n.PerfSize;
         n.PerfEpoch = 0;
-        var size = ComputeUncached(n, kw, kh, aw, ah, pw, ph, true, 0, hIndef);
+        var size = ComputeUncached(n, kw, kh, aw, ah, pw, ph, true, 0, hIndef, false);
         n.PerfKey = placed; n.PerfSize = size; n.PerfEpoch = _perfEpoch;
         return size;
     }
@@ -652,7 +662,8 @@ internal sealed partial class LayoutEngine
     // skip the aspect ratio (the content measurement for a box whose sizes are both auto); 4/5: ignore the node's own min and max
     // width/height (a flex base size measured from content is not clamped, CSS flexbox §9.2 step 3E; only the hypothetical size is);
     // 7: both 2 and 5, keeping the aspect ratio (flex-basis: content in a column, which ignores the height property as well).
-    Size ComputeUncached(Node n, float? kw, float? kh, AvailableSpace aw, AvailableSpace ah, float? pw, float? ph, bool perform, int ignore, bool hIndef)
+    Size ComputeUncached(Node n, float? kw, float? kh, AvailableSpace aw, AvailableSpace ah, float? pw, float? ph, bool perform, int ignore, bool hIndef,
+                         bool fitWidth)
     {
         var s = n.Style; float rem = n.Rem;
         if (s.Display == Display.None) { if (perform) foreach (var c in n.Children) Hide(_nodes[c]); return Size.Zero; }
@@ -721,6 +732,16 @@ internal sealed partial class LayoutEngine
             float w = sw ?? MathF.Max(Clamp(content.Width + pbw, minW, maxW), pbw);
             float h = sh ?? MathF.Max(Clamp(content.Height + pbh, minH, maxH), pbh);
             return new Size(w, h);
+        }
+        // A child's percentage padding, margin or width resolves against this box's content width (CSS2 §10.2, §8.3-8.4). A box
+        // that fits its content into a definite space (absolutely positioned, or an item its column does not stretch) first finds
+        // that width with those percentages cyclic: zero, or auto for a width (CSS Sizing 3 §5.2.1, fitWidth). Then it lays out at
+        // that width, which they resolve against. Chromium: an absolutely positioned row around a margin-left 10% item with 20 px
+        // of text is 20 wide and the item sits at x 2; a width 10% item there is 5 wide inside a 50 px box.
+        if (sw is null && !fitWidth && aw.IsDefinite && (n.Flags & NodeFlags.PctKids) != 0 && s.Display != Display.Grid)
+        {
+            sw = Compute(n, null, kh, aw, ah, pw, ph, false, ignore, hIndef, fitWidth: true).Width;
+            iaw = AvailableSpace.Definite(MathF.Max(0, sw.Value - pbw));
         }
         // Flex and Grid measure passes return (sw, sh) when both are known; their children only matter when placing them.
         if (!perform && sw is { } knownW && sh is { } knownH) return new Size(knownW, knownH);

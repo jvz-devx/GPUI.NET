@@ -58,6 +58,14 @@ Widths are not affected: a percentage width always resolves against the parent's
 item that a centred row does not stretch it now gets a height of 0. Stretch the item (`.SelfStretch()`), give the item a
 height, or give the container query its own `.H(..)`.
 
+## Percentages inside a box that fits its content
+
+A box without a width that fits its content (an absolutely positioned popover, or an item that a centred or start-aligned
+column does not stretch) first works out its width with its children's percentage widths counted as auto and their
+percentage paddings and margins as zero. Those percentages then resolve against that width, as in CSS. So
+`WFull()` on a child there makes it as wide as the box's widest other content, and `W(Length.Fraction(0.5f))` makes it
+half of that; neither widens the box.
+
 ## Columns without a height grow with their content
 
 A `FlexCol()` without a definite height is as tall as its content, as in CSS and Taffy, even where less height is available:

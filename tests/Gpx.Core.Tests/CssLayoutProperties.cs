@@ -431,6 +431,41 @@ static class CssLayoutProperties
             }
         });
 
+        // R14-FLEX C4b: percentages inside a box that fits its content resolve against the width it ends up with
+        tests.Test("fit-content box: its children's percentage widths and margins count as zero for its width, then resolve against it, absolutely positioned or in a start-aligned column", () =>
+            Prop.ForAll(g => (Items: g.List(1, 3, g => (Px: g.Chance(0.6) ? g.Int(0, 60) : (int?)null, Pct: g.Int(0, 100), MarginPct: g.Chance(0.5) ? g.Int(0, 50) : 0)),
+                    Padding: g.Int(0, 10), Absolute: g.Bool()),
+                c =>
+                {
+                    var engine = new LayoutEngine();
+                    var items = c.Items.Select(i => engine.RequestLayout(new Style { Width = i.Px is { } px ? Length.Px(px) : Length.Fraction(i.Pct / 100f),
+                        Height = 10, FlexShrink = 0, MarginLeft = Length.Fraction(i.MarginPct / 100f) }, 16, [])).ToArray();
+                    var box = engine.RequestLayout(new Style { Display = Display.Flex, PaddingLeft = c.Padding, PaddingRight = c.Padding,
+                        Position = c.Absolute ? Position.Absolute : Position.Relative }, 16, items);
+                    var parent = engine.RequestLayout(new Style { Display = Display.Flex, FlexDirection = FlexDirection.Column, AlignItems = AlignItems.FlexStart,
+                        Width = 400, Height = 300 }, 16, [box]);
+                    engine.ComputeLayout(parent, AvailableSize.Definite(new Size(2000, 2000)), 64);
+                    // CSS Sizing 3 §5.2.1: for the box's own width a percentage margin is zero and a percentage width is auto (no
+                    // content: zero). Laid out at that width, both resolve against it (CSS2 §10.2, §8.3). Chromium: an absolutely
+                    // positioned row around a margin-left 10% item with 20 px of text is 20 wide with the item at x 2; a width 10%
+                    // item there is 5 wide inside a 50 px box.
+                    float inner = c.Items.Sum(i => (float)(i.Px ?? 0));
+                    string what = $"{(c.Absolute ? "absolute" : "in a start-aligned column")}, padding {c.Padding}, items [{string.Join(", ", c.Items.Select(i => $"{(i.Px is { } px ? $"{px}px" : $"{i.Pct}%")} margin-left {i.MarginPct}%"))}]";
+                    var bb = engine.LayoutBounds(box);
+                    Assert.Near(inner + 2 * c.Padding, bb.Size.Width, 0.05f, $"{what}: box {bb}");
+                    float x = c.Padding;
+                    for (int k = 0; k < items.Length; k++)
+                    {
+                        var i = c.Items[k];
+                        float w = i.Px ?? i.Pct / 100f * inner, m = i.MarginPct / 100f * inner;
+                        x += m;
+                        var b = engine.LayoutBounds(items[k]);
+                        Assert.Near(w, b.Size.Width, 0.05f, $"{what}: item {k} width {b}");
+                        Assert.Near(bb.Origin.X + x, b.Origin.X, 0.05f, $"{what}: item {k} x {b}");
+                        x += w;
+                    }
+                }));
+
         // R14-FLEX: a leaf's max size never takes its border box below its padding + border
         tests.Test("leaf padding floor: a leaf whose max-width or max-height is below its padding + border is that big, in flow or absolutely positioned", () =>
             Prop.ForAll(g => (Max: g.Int(0, 30), Padding: g.Int(0, 20), Border: g.Int(0, 6), Content: g.Int(0, 40), Vertical: g.Bool(), Absolute: g.Bool(), Measured: g.Bool()),
