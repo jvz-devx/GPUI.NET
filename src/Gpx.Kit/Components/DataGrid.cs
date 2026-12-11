@@ -126,8 +126,9 @@ public sealed class DataGrid<TKey> : IRenderOnce where TKey : notnull
         var rows = _rows;
         if (st.LastRows is not null && !ReferenceEquals(st.LastRows, rows)) sel.Reconcile(rows);
         st.LastRows = rows;
-        if (st.Editing is { } ed0 && rows.IndexOf(ed0.Row) < 0) st.Editing = null;
         var cols = _columns.ToArray();
+        // The edited cell and the cursor come from an earlier render, which may have had more columns (columns are declared per render).
+        if (st.Editing is { } ed0 && (rows.IndexOf(ed0.Row) < 0 || ed0.Column >= cols.Length)) st.Editing = null;
         float rowH = _rowHeight;
         var onActivate = _onActivate;
         var gridFocus = KitState.FocusHandle(window, cx, _id, "data grid");
@@ -141,7 +142,7 @@ public sealed class DataGrid<TKey> : IRenderOnce where TKey : notnull
         }
         void BeginEdit(Window w, App app)
         {
-            if (sel.Cursor is not { } a) return;
+            if (sel.Cursor is not { } a || a.Column >= cols.Length) return;
             if (!cols[a.Column].IsEditable) { onActivate?.Invoke(a, w, app); return; }
             st.Editor ??= TextInput.New(app);
             var editor = st.Editor;

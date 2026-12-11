@@ -165,6 +165,51 @@ static class RegressKitTests
                     Assert.Equal(new GridCell<int>(row, c.Col), state.EditingCell!.Value);
                     Assert.True(cx.Window!.FocusedHandle is not null && !Equals(gridFocus, cx.Window!.FocusedHandle), "the editor has focus, not the grid");
                 }, cases: 40));
+
+            // R13-INV2 counterexample (V5, same cause as R11-INV V4): the cursor keeps the column of an earlier render, and Enter/F2
+            // after the grid lost that column indexed the column array (IndexOutOfRangeException) or passed the stale column to OnActivate.
+            // Same cause: an edit in progress outlived its column (EditingCell named a cell that no longer exists, grid keys stayed off).
+            t.Test("enter and f2 after the grid loses the cursor's column neither throw nor edit or activate a column it no longer has, and an edit of a removed column ends", () =>
+                Prop.ForAll(g => (Before: g.Int(2, 5), After: g.Int(1, 4), Col: g.Int(0, 4), Editable: g.List(5, 5, g => g.Bool()),
+                    Key: g.Pick("enter", "f2"), Moves: g.List(0, 3, g => g.Pick("left", "right", "up", "down")), EditFirst: g.Chance(0.3)), c =>
+                {
+                    int columns = c.Before, after = Math.Min(c.After, c.Before);
+                    var state = new DataGridState<int>();
+                    var activated = new List<int>();
+                    var cx = H.Open((w, app) =>
+                    {
+                        var grid = Kit.DataGrid("g", state, new IndexRows(4)).OnActivate((cell, _, _) => activated.Add(cell.Column));
+                        for (int i = 0; i < columns; i++)
+                        {
+                            int col = i;
+                            grid.Column("C" + col, k => $"{k}:{col}", cc => c.Editable[col] ? cc.Width(60).Editable((_, _, _, _) => { }) : cc.Width(60));
+                        }
+                        return Div().P(10).Child(grid);
+                    });
+                    state.Selection.Click(new IndexRows(4), new GridCell<int>(1, Math.Min(c.Col, c.Before - 1)));
+                    Assert.True(state.Focus(cx.Window!), "grid rendered");
+                    cx.RunUntilParked();
+                    if (c.EditFirst) cx.SimulateKeystrokes(c.Key);
+                    var editing = state.EditingCell;
+                    columns = after;
+                    cx.Update(_ => cx.Window!.Refresh());
+                    cx.RunUntilParked();
+                    if (c.EditFirst)
+                    {
+                        if (editing is { } ed && ed.Column >= after) Assert.Null(state.EditingCell, $"edit of column {ed.Column} after the grid shrank to {after}");
+                        else Assert.Equal(editing, state.EditingCell, "an edit of a live column goes on");
+                        return;
+                    }
+                    if (c.Moves.Count > 0) cx.SimulateKeystrokes(string.Join(" ", c.Moves));
+                    var cursor = state.Selection.Cursor!.Value;
+                    cx.SimulateKeystrokes(c.Key);
+                    cx.RunUntilParked();
+                    string what = $"cursor column {cursor.Column} of {after} (was {c.Before}), {c.Key}";
+                    Assert.True(state.EditingCell is not { } e || e.Column < after, what + $": editing column {state.EditingCell?.Column}");
+                    Assert.True(activated.All(col => col < after), what + $": activated columns [{string.Join(",", activated)}]");
+                    if (cursor.Column < after)   // a live column still edits or activates as before
+                        Assert.True(c.Editable[cursor.Column] ? state.EditingCell == cursor : activated.SequenceEqual([cursor.Column]), what + ": live column handled");
+                }, cases: 80));
         });
 
         t.Group("regress/kit-state", t =>
