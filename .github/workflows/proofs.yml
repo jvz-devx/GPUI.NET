@@ -1,7 +1,8 @@
 name: Proofs
 
-# Verifies the Dafny models under proofs/ (proofs/check.sh). They are not part of pr-check, so this runs when they change
-# and nightly, which catches a Dafny release in nixpkgs that stops accepting them.
+# Verifies the Dafny models under proofs/ (proofs/check.sh) and that check.sh still rejects every escape hatch in
+# proofs/selftest (proofs/selftest.sh). gx pr-check runs both on Linux; this workflow also runs them when proofs/ changes
+# and nightly. Both use the Dafny of the nixpkgs that flake.lock pins, so a lock update that changes Dafny shows up here.
 on:
   push:
     branches: [main]
@@ -27,3 +28,5 @@ jobs:
       - uses: cachix/install-nix-action@bb0495a1086c46893eee56f32fd192dfe4a15bb9 # v32.0.0
       - name: proofs/check.sh
         run: proofs/check.sh
+      - name: proofs/selftest.sh
+        run: proofs/selftest.sh

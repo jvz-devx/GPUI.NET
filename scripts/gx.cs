@@ -133,7 +133,18 @@ internal static class DevLoop
         int compileExit = await CheckNegativeCompile();
         int catalogExit = CheckCatalog();
         int docsExit = (await Execute(["scripts/qa/doc-links.py"], OperatingSystem.IsWindows() ? "python" : "python3")).Code;
-        return new[] { apiExit, testsExit, buildExit, compileExit, catalogExit, docsExit }.FirstOrDefault(code => code != 0);
+        int proofsExit = await CheckProofs();
+        return new[] { apiExit, testsExit, buildExit, compileExit, catalogExit, docsExit, proofsExit }.FirstOrDefault(code => code != 0);
+    }
+
+    /// <summary>On Linux, pr-check verifies the Dafny models (proofs/check.sh) and checks that check.sh still rejects every
+    /// escape hatch in proofs/selftest. The models are platform-independent, so one host is enough; the dev shell has Dafny.</summary>
+    static async Task<int> CheckProofs()
+    {
+        if (!OperatingSystem.IsLinux()) return 0;
+        int models = (await Execute(["proofs/check.sh"], "bash")).Code;
+        int selftest = (await Execute(["proofs/selftest.sh"], "bash")).Code;
+        return models != 0 ? models : selftest;
     }
 
     /// <summary>On Linux, pr-check also compiles the suites it does not run there, so their code cannot rot unnoticed.</summary>

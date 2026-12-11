@@ -38,7 +38,7 @@
       };
     in {
       devShells.x86_64-linux.default = pkgs.mkShell {
-        packages = [ sdk pkgs.clang pkgs.lld pkgs.dbus pkgs.python3 ];
+        packages = [ sdk pkgs.clang pkgs.lld pkgs.dbus pkgs.python3 pkgs.dafny ];
         DOTNET_ROOT = "${sdk}/share/dotnet";
         FONTCONFIG_FILE = "${fontsConf}";
         shellHook = ''
