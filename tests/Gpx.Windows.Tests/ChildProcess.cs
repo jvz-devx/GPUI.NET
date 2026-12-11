@@ -24,6 +24,11 @@ static unsafe partial class ChildProcess
     {
         try
         {
+            if (scenario == "execution-mode") // pure .NET: also on Linux
+            {
+                Console.WriteLine($"child: mode={WindowsEnvironment.ExecutionMode} dynamic-code={System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported}");
+                return 0;
+            }
             if (!OperatingSystem.IsWindows()) { Console.WriteLine("child: Windows only"); return 2; }
             if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("GPX_PASTEBOARD_NAME"))) Environment.SetEnvironmentVariable("GPX_PASTEBOARD_NAME", "gpx-windows-tests-child");
             return scenario switch

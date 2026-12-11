@@ -80,6 +80,7 @@ regress/clipboard: any text survives the CF_UNICODETEXT round trip and keeps its
 regress/clipboard: CF_DIB → BMP puts the pixel offset after header and colour table for any header, depth and compression
 regress/window: the default client size plus frame fits any work area at any scale and is at least 1 px
 regress/power: only a 4-byte GUID_POWER_SAVING_STATUS payload of 0 or 1 changes the power mode
+regress/environment: a JIT process with IsDynamicCodeSupported switched off (PublishAot builds) reports a jit execution mode
 regress/renderer: CPU and Direct3D11 requests in any spelling start no GPU path; CPU reports no fallback, Direct3D11 throws
 regress/dispatcher: DispatchAfter runs every action in deadline order, never before its deadline, whatever the alarm delivery
 regress/evidence: every string round-trips through the JSON writer

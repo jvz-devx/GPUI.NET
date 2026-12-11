@@ -261,7 +261,7 @@ sealed class WorkbenchDiagnostics
             j.WriteNumber("hard_timeout_s", HardTimeout.TotalSeconds); j.WriteString("utc_start", _startUtc.ToString("O"));
             j.WriteString("utc_written", DateTime.UtcNow.ToString("O")); j.WriteNumber("elapsed_ms", Math.Round(Ms, 1));
             j.WriteString("command", Environment.CommandLine); j.WriteNumber("pid", Environment.ProcessId); j.WriteString("log_file", _logPath);
-            j.WriteString("mode", RuntimeFeature.IsDynamicCodeSupported ? "jit" : "aot");
+            j.WriteString("mode", System.Runtime.JitInfo.GetCompiledMethodCount() > 0 ? "jit" : "aot"); // the switch below is off in PublishAot JIT builds too
             j.WriteBoolean("is_dynamic_code_supported", RuntimeFeature.IsDynamicCodeSupported);
             j.WritePropertyName("environment"); j.WriteRawValue(WindowsEnvironment.Json());   // includes execution_mode
             j.WriteStartObject("os_build");

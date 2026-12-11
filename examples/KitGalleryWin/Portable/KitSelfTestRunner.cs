@@ -52,7 +52,7 @@ sealed class KitSelfTestRunner
         OutDir = Path.GetFullPath(outDir ?? Path.Combine("artifacts", "selftest", app));
         Directory.CreateDirectory(OutDir);
         Fact("os", RuntimeInformation.OSDescription + " " + RuntimeInformation.OSArchitecture);
-        Fact("process", $"pid {Environment.ProcessId}, {(RuntimeFeature() ? "Native AOT" : "JIT")}, .NET {Environment.Version}");
+        Fact("process", $"pid {Environment.ProcessId}, {(IsNativeAot() ? "Native AOT" : "JIT")}, .NET {Environment.Version}");
         foreach (var k in new[] { "GPX_RENDERER", "GPX_NO_ACTIVATE", "GPX_LINUX_IME", "GPX_X11_SCALE_FACTOR", "DISPLAY", "WAYLAND_DISPLAY" })
             if (Environment.GetEnvironmentVariable(k) is { } v) Fact("env_" + k, v);
         new Thread(() =>
@@ -63,7 +63,8 @@ sealed class KitSelfTestRunner
         }) { IsBackground = true, Name = "kitgallery-selftest-watchdog" }.Start();
     }
 
-    static bool RuntimeFeature() => !System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported;
+    // Native AOT JIT-compiles nothing; IsDynamicCodeSupported is also false in the JIT build of a PublishAot=true app.
+    static bool IsNativeAot() => System.Runtime.JitInfo.GetCompiledMethodCount() == 0;
 
     public void Driver(IKitDriver d) { _driver = d.Name; _injection = d.Injection; }
     public void Fact(string key, string? value) { lock (_gate) _facts.Add((key, value ?? "")); }

@@ -1,4 +1,4 @@
-using System.Runtime.CompilerServices;
+using System.Runtime;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Gpx.Platform.Windows.Interop;
@@ -8,8 +8,9 @@ namespace Gpx.Platform.Windows;
 /// <summary>Facts about the process environment (execution mode, session kind, window station), written into test evidence.</summary>
 public static unsafe class WindowsEnvironment
 {
-    // "aot", "jit-selfcontained" (System.Private.CoreLib.dll next to the app) or "jit-framework".
-    internal static string ExecutionMode => !RuntimeFeature.IsDynamicCodeSupported ? "aot"
+    // "aot", "jit-selfcontained" (System.Private.CoreLib.dll next to the app) or "jit-framework". A Native AOT process has JIT-compiled
+    // no method; RuntimeFeature.IsDynamicCodeSupported cannot tell, because PublishAot=true turns it off in the JIT build too.
+    internal static string ExecutionMode => JitInfo.GetCompiledMethodCount() == 0 ? "aot"
         : File.Exists(Path.Combine(AppContext.BaseDirectory, "System.Private.CoreLib.dll")) ? "jit-selfcontained" : "jit-framework";
 
     [SupportedOSPlatform("windows")]

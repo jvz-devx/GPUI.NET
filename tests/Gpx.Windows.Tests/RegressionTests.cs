@@ -25,6 +25,38 @@ static unsafe class RegressionTests
 
     public static void Register(TestRegistry suite) => suite.Group("regress", t =>
     {
+        // R12-WINDESK: ExecutionMode keyed on RuntimeFeature.IsDynamicCodeSupported, which PublishAot=true also turns off in the JIT
+        // build, so the examples' Debug builds on the Windows VM reported "aot". Runs this suite's dll again under dotnet exec with that
+        // switch off in a copy of its runtimeconfig.
+        t.Test("environment: a JIT process with IsDynamicCodeSupported switched off (PublishAot builds) reports a jit execution mode", () =>
+        {
+            string dotnet = Path.GetFullPath(Path.Combine(System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory(), "..", "..", "..",
+                OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet"));
+            string dll = Path.Combine(AppContext.BaseDirectory, "Gpx.Windows.Tests.dll"), config = Path.ChangeExtension(dll, ".runtimeconfig.json");
+            if (!File.Exists(dotnet) || !File.Exists(config))
+                throw new TestSkippedException($"needs a framework-dependent JIT run with the dotnet host ({dotnet}) and {Path.GetFileName(config)}");
+            var json = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(config))!.AsObject();
+            var options = json["runtimeOptions"]!.AsObject();
+            if (options["configProperties"] is not System.Text.Json.Nodes.JsonObject properties) options["configProperties"] = properties = new();
+            properties["System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported"] = false;
+            string copy = Path.Combine(Path.GetTempPath(), $"gpx-execution-mode-{Environment.ProcessId}.runtimeconfig.json");
+            File.WriteAllText(copy, json.ToJsonString());
+            try
+            {
+                var psi = new System.Diagnostics.ProcessStartInfo(dotnet) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+                foreach (var arg in new[] { "exec", "--runtimeconfig", copy, dll, ChildProcess.Flag, "execution-mode" }) psi.ArgumentList.Add(arg);
+                using var p = System.Diagnostics.Process.Start(psi)!;
+                var stderr = p.StandardError.ReadToEndAsync();
+                string stdout = p.StandardOutput.ReadToEnd();
+                Assert.True(p.WaitForExit(60_000), "child exited");
+                string show = stdout.Trim() + " | " + stderr.Result.Trim();
+                Assert.Equal(0, p.ExitCode, show);
+                Assert.True(stdout.Contains("dynamic-code=False", StringComparison.Ordinal), "the child runs with the PublishAot switch off: " + show);
+                Assert.True(stdout.Contains("mode=jit-", StringComparison.Ordinal), "a JIT process reports jit-*: " + show);
+            }
+            finally { File.Delete(copy); }
+        });
+
         // 4c140a2: Format threw FormatException on text that is not binding syntax (a hand-written label).
         t.Test("keys: menu shortcut text never throws and shows text it cannot parse as written", () => Prop.ForAll(
             g => string.Join(g.Pick(" ", "  ", "-", "+"), g.List(0, 4, g => g.Pick(Strokes))),
