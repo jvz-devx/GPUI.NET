@@ -17,16 +17,16 @@ public static class ThreadBreakItTests
     static readonly (string Name, string Expected, string Body)[] Cases =
     [
         ("3001-1 delegate stored in a local first (gap)", "", "static class P { static void M(Entity<Model> store, App app) { Func<int> f = () => store.Read(app).Count; Task.Run(f); } }"),
-        ("3001-2 state argument cast back to App", "GPX3001", "static class P { static void M(App app) { ThreadPool.QueueUserWorkItem(static s => ((App)s!).Refresh(), app); } }"),
+        ("3001-2 state argument cast back to App", "GPX3001", "static class P { static void M(App app) { ThreadPool.QueueUserWorkItem(static s => ((App)s!).RefreshWindows(), app); } }"),
         ("3001-3 method group into new Thread", "GPX3001", "static class P { static Window W = null!; static void Worker() => W.Refresh(); static void M() => new Thread(Worker).Start(); }"),
         ("3001-4 StartNew LongRunning", "GPX3001", "static class P { static void M(Entity<Model> store, App app) => Task.Factory.StartNew(() => store.Notify(app), TaskCreationOptions.LongRunning); }"),
-        ("3001-5 helper in another class (gap)", "", "static class H { public static void Go(App app) => app.Refresh(); } static class P { static void M(App app) => app.BackgroundExecutor.Run(() => H.Go(app)); }"),
+        ("3001-5 helper in another class (gap)", "", "static class H { public static void Go(App app) => app.RefreshWindows(); } static class P { static void M(App app) => app.BackgroundExecutor.Run(() => H.Go(app)); }"),
 
-        ("3002-1 plain", "GPX3002", "static class P { static void M(Context<Model> cx) => cx.Spawn(async (weak, app) => { await Task.Yield(); await Task.CompletedTask.ConfigureAwait(false); app.Refresh(); }); }"),
-        ("3002-2 one branch", "GPX3002", "static class P { static void M(App root, bool b) => root.Spawn(async app => { if (b) await Task.CompletedTask.ConfigureAwait(false); else await Task.Yield(); app.Refresh(); }); }"),
-        ("3002-3 named argument", "GPX3002", "static class P { static void M(App root) => root.Spawn(async app => { await Task.CompletedTask.ConfigureAwait(continueOnCapturedContext: false); app.Refresh(); }); }"),
-        ("3002-4 awaitable stored in a local", "GPX3002", "static class P { static void M(App root) => root.Spawn(async app => { var t = Task.CompletedTask.ConfigureAwait(false); await t; app.Refresh(); }); }"),
-        ("3002-5 ForceYielding only", "GPX3002", "static class P { static void M(App root) => root.Spawn(async app => { await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding); app.Refresh(); }); }"),
+        ("3002-1 plain", "GPX3002", "static class P { static void M(Context<Model> cx) => cx.Spawn(async (weak, app) => { await Task.Yield(); await Task.CompletedTask.ConfigureAwait(false); app.RefreshWindows(); }); }"),
+        ("3002-2 one branch", "GPX3002", "static class P { static void M(App root, bool b) => root.Spawn(async app => { if (b) await Task.CompletedTask.ConfigureAwait(false); else await Task.Yield(); app.RefreshWindows(); }); }"),
+        ("3002-3 named argument", "GPX3002", "static class P { static void M(App root) => root.Spawn(async app => { await Task.CompletedTask.ConfigureAwait(continueOnCapturedContext: false); app.RefreshWindows(); }); }"),
+        ("3002-4 awaitable stored in a local", "GPX3002", "static class P { static void M(App root) => root.Spawn(async app => { var t = Task.CompletedTask.ConfigureAwait(false); await t; app.RefreshWindows(); }); }"),
+        ("3002-5 ForceYielding only", "GPX3002", "static class P { static void M(App root) => root.Spawn(async app => { await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding); app.RefreshWindows(); }); }"),
 
         ("3003-1 Wait in Render (the Spawn in Render is also GPX6007)", "GPX3003,GPX6007", "sealed class V : IRender<V> { public IIntoElement Render(Window w, Context<V> cx) { cx.Spawn(async (weak, app) => { await Task.Yield(); }).Wait(); return Ui.Div(); } }"),
         ("3003-2 WaitAll array in OnClick", "GPX3003", "static class P { static Div M(App root) => Ui.Div().Id(\"x\").OnClick((e, w, app) => Task.WaitAll(new[] { app.Spawn(async a => await Task.Yield()) })); }"),

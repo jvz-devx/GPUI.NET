@@ -26,10 +26,10 @@ public static class Gpx3002Tests
             {
                 public static void Load(Context<Store> cx, HttpClient http) => cx.Spawn(async (weak, app) =>
                 {
-                    app.Refresh();
+                    app.RefreshWindows();
                     var text = await http.GetStringAsync("https://example.invalid").ConfigureAwait(false);
                     weak.{|GPX3002:TryUpdate|}(app, (s, c) => { s.Text = text; c.Notify(); });
-                    app.{|GPX3002:Refresh|}();
+                    app.{|GPX3002:RefreshWindows|}();
                 });
             }
             """, Store + """
@@ -37,10 +37,10 @@ public static class Gpx3002Tests
             {
                 public static void Load(Context<Store> cx, HttpClient http) => cx.Spawn(async (weak, app) =>
                 {
-                    app.Refresh();
+                    app.RefreshWindows();
                     var text = await http.GetStringAsync("https://example.invalid");
                     weak.TryUpdate(app, (s, c) => { s.Text = text; c.Notify(); });
-                    app.Refresh();
+                    app.RefreshWindows();
                 });
             }
             """));
@@ -52,7 +52,7 @@ public static class Gpx3002Tests
                 {
                     var pending = Io.Wait().ConfigureAwait(false);
                     await pending;
-                    app.{|GPX3002:Refresh|}();
+                    app.{|GPX3002:RefreshWindows|}();
                 });
             }
             """, Store + """
@@ -62,7 +62,7 @@ public static class Gpx3002Tests
                 {
                     var pending = Io.Wait();
                     await pending;
-                    app.Refresh();
+                    app.RefreshWindows();
                 });
             }
             """));
@@ -74,7 +74,7 @@ public static class Gpx3002Tests
                 {
                     System.Runtime.CompilerServices.ConfiguredTaskAwaitable pending = Io.Wait().ConfigureAwait(false);
                     await pending;
-                    app.{|GPX3002:Refresh|}();
+                    app.{|GPX3002:RefreshWindows|}();
                 });
 
                 public static void Twice(App root) => root.Spawn(async app =>
@@ -82,7 +82,7 @@ public static class Gpx3002Tests
                     var pending = Io.Wait().ConfigureAwait(false);
                     await pending;
                     await pending;
-                    app.Refresh();
+                    app.RefreshWindows();
                 });
 
                 public static void Reassigned(App root) => root.Spawn(async app =>
@@ -90,7 +90,7 @@ public static class Gpx3002Tests
                     var pending = Io.Wait().ConfigureAwait(false);
                     pending = Io.Wait().ConfigureAwait(true);
                     await pending;
-                    app.Refresh();
+                    app.RefreshWindows();
                 });
             }
             """));
@@ -133,7 +133,7 @@ public static class Gpx3002Tests
                     async Task Local()
                     {
                         await Io.Wait().ConfigureAwait(false);
-                        app.{|GPX3002:Refresh|}();
+                        app.{|GPX3002:RefreshWindows|}();
                     }
                 }
             }
@@ -146,7 +146,7 @@ public static class Gpx3002Tests
                 {
                     for (int i = 0; i < 3; i++)
                     {
-                        a.{|GPX3002:Refresh|}();
+                        a.{|GPX3002:RefreshWindows|}();
                         await Io.Wait().ConfigureAwait(false);
                     }
                     try { await Io.Wait().ConfigureAwait(false); }
@@ -185,7 +185,7 @@ public static class Gpx3002Tests
                 public static void Run(App app) => _ = app.BackgroundExecutor.Run(async () =>
                 {
                     await Io.Wait().ConfigureAwait(false);
-                    app.{|GPX3001:Refresh|}();
+                    app.{|GPX3001:RefreshWindows|}();
                 });
             }
             """));

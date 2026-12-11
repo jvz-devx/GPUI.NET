@@ -26,7 +26,7 @@ public static class Gpx3001Tests
                     _ = Task.Run(() => store.{|GPX3001:Update|}(app, (s, c) => s.Count++));
                     _ = app.BackgroundExecutor.Run(() => store.{|GPX3001:Read|}(app).Rows.ToArray());
                     ThreadPool.QueueUserWorkItem(_ => window.{|GPX3001:Refresh|}());
-                    ThreadPool.UnsafeQueueUserWorkItem(_ => app.{|GPX3001:Refresh|}(), null);
+                    ThreadPool.UnsafeQueueUserWorkItem(_ => app.{|GPX3001:RefreshWindows|}(), null);
                     new Thread(() => app.{|GPX3001:Quit|}()).Start();
                     Parallel.Invoke(() => app.{|GPX3001:RefreshWindows|}(), () => { });
                     Parallel.For(0, 3, i => store.{|GPX3001:Notify|}(app));
@@ -312,7 +312,7 @@ public static class Gpx3001Tests
         ("App.New", f => f.App.New(() => new Counter())),
         ("App.Spawn", f => f.App.Spawn(async a => await Task.Yield())),
         ("App.Defer", f => f.App.Defer(a => { })),
-        ("App.Refresh", f => f.App.Refresh()),
+        ("App.RefreshWindows", f => f.App.RefreshWindows()),
         ("WindowHandle.Update", f => f.Handle.Update(f.App, (v, w, c) => { })),
         ("Window.Refresh", f => f.Handle.Window.Refresh()),
         ("App.FocusHandle", f => f.App.FocusHandle()),

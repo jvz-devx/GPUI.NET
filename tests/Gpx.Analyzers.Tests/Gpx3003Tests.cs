@@ -92,7 +92,7 @@ public static class Gpx3003Tests
                     Ui.Div().Id("probe").OnClick((e, w, a) =>
                     {
                         var tick = a.BackgroundExecutor.Timer(TimeSpan.FromSeconds(1));
-                        a.Refresh();
+                        a.RefreshWindows();
                         Task.{|GPX3003:WaitAny|}([tick], 100);
                     });
                 }
