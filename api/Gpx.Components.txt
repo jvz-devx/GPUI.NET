@@ -330,6 +330,7 @@ Gpx.Components.TextInput
   property public bool MultiLine { get; set; }
   property public bool ReadOnly { get; set; }
   property public bool Secure { get; set; }
+  property public bool SoftWrap { get; set; }
   property public int? MaxLength { get; set; }
   property public static System.TimeSpan? DefaultBlinkInterval { get; set; }
   property public string AccessibleDescription { get; set; }

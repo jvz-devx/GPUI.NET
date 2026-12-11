@@ -2,7 +2,8 @@
 // Text is UTF-16; caret movement and deletion are grapheme-aware (TextEditModel). IME composition goes through
 // IEntityInputHandler, so the platform's input method (marked text, candidate window, dead keys, emoji palette) drives it.
 // Secure (password) mode: masked display, no copy/cut, value kept out of the accessibility tree; editing and IME unchanged.
-// MultiLine: LF-separated lines without soft wrap, painted by TextInputMultiLineElement; the single-line path is unchanged.
+// MultiLine: LF-separated lines, painted by TextInputMultiLineElement; with SoftWrap they wrap at the field's width into visual
+// rows (TextWrapLayout). The single-line path is unchanged.
 // ReadOnly and MaxLength live in TextEditModel.
 using System.Globalization;
 using static Gpx.Components.TextInputActions;
@@ -323,6 +324,16 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
     public bool MultiLine { get => !Model.SingleLine; set => Model.SingleLine = !value; }
 
     /// <summary>
+    /// Soft wrap for a <see cref="MultiLine"/> field (default off): lines longer than the field wrap at word boundaries (a
+    /// word longer than the field breaks between characters) and the field grows a line height per visual row instead of
+    /// scrolling sideways. Up/down move by visual row keeping the caret's x, home/end go to the row's start and end (on a
+    /// wrapped row, end stops before the space the row breaks at, or before the last character of a word broken in the
+    /// middle), and clicks, selection and IME bounds follow the rows. Deleting to the line start (cmd-backspace) still
+    /// deletes to the start of the LF-separated line. No effect on a single-line or <see cref="Secure"/> field.
+    /// </summary>
+    public bool SoftWrap { get; set; }
+
+    /// <summary>
     /// Fill of the selection while the field is focused. Null (the default): the active theme's accent at 35 % alpha, or with the
     /// built-in light accent (and without a theme) the field's classic blue, RGBA (0.2, 0.5, 1, 0.35). An unfocused selection is
     /// always neutral gray.
@@ -342,6 +353,8 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
 
     // The multi-line layout and keys apply (a secure field stays on one line).
     internal bool MultiLineLayout => MultiLine && !Secure;
+    // Soft-wrapped rows apply (multi-line layout with SoftWrap).
+    internal bool WrapLayout => MultiLineLayout && SoftWrap;
     const string MultiLineContext = TextInputActions.KeyContext + " multiline";
     Action<string, Window, App>? _onChange;
     Action<string, Window, App>? _onSubmit;
@@ -386,6 +399,8 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
     // Multi-line layout of the last frame: one shaped line per LF-separated line and the UTF-16 offset it starts at.
     internal ShapedLine[]? LastLines;
     internal int[]? LastLineStarts;
+    // Soft-wrapped rows of the last frame (null without SoftWrap, and while the placeholder shows).
+    internal TextWrapLayout? LastWrap;
     // Model text of the last frame; it differs from Text between an edit and the next frame.
     internal string? LastText;
     // Font size and base run of the last frame: up/down shape the lines they cross with them, and IME bounds the unpainted text.
@@ -574,10 +589,10 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
         .OnAction<Down>(cx.Listener<Down>((t, _, w, c) => t.VerticalMove(1, false, w, c)))
         .OnAction<SelectUp>(cx.Listener<SelectUp>((t, _, w, c) => t.VerticalMove(-1, true, w, c)))
         .OnAction<SelectDown>(cx.Listener<SelectDown>((t, _, w, c) => t.VerticalMove(1, true, w, c)))
-        .OnAction<LineStart>(cx.Listener<LineStart>((t, _, w, c) => t.Move(m => m.MoveLineStart(false), c)))
-        .OnAction<LineEnd>(cx.Listener<LineEnd>((t, _, w, c) => t.Move(m => m.MoveLineEnd(false), c)))
-        .OnAction<SelectToLineStart>(cx.Listener<SelectToLineStart>((t, _, w, c) => t.Move(m => m.MoveLineStart(true), c)))
-        .OnAction<SelectToLineEnd>(cx.Listener<SelectToLineEnd>((t, _, w, c) => t.Move(m => m.MoveLineEnd(true), c)))
+        .OnAction<LineStart>(cx.Listener<LineStart>((t, _, w, c) => t.RowMove(false, false, w, c)))
+        .OnAction<LineEnd>(cx.Listener<LineEnd>((t, _, w, c) => t.RowMove(true, false, w, c)))
+        .OnAction<SelectToLineStart>(cx.Listener<SelectToLineStart>((t, _, w, c) => t.RowMove(false, true, w, c)))
+        .OnAction<SelectToLineEnd>(cx.Listener<SelectToLineEnd>((t, _, w, c) => t.RowMove(true, true, w, c)))
         .OnAction<Newline>(cx.Listener<Newline>((t, _, w, c) => t.Edit(m => m.Insert("\n"), w, c)));
 
     /// <summary>Index of the line that contains offset: the last line start at or before it.</summary>
@@ -623,10 +638,50 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
         return window.TextSystem.ShapeLine(text, _lineFontSize, [_lineRun with { Length = text.Length }]);
     }
 
+    // Soft-wrapped rows of the current text: the last frame's, or, between an edit and the next frame, the current text wrapped
+    // at the last frame's width. Null before the first wrapped frame.
+    TextWrapLayout? CurrentWrap(Window window)
+    {
+        if (LastWrap is not { } last) return null;
+        if (last.Text == Model.Text || !(_lineFontSize > 0)) return last;
+        return TextWrapLayout.Build(window.TextSystem, Model.Text, _lineFontSize, _lineRun, Model.MarkedRange, last.WrapWidth, last.LineHeight, last);
+    }
+
+    // Home/end: the visual row's start or end with soft wrap, else the LF-separated line's.
+    void RowMove(bool end, bool extend, Window window, Context<TextInput> cx)
+    {
+        if (WrapLayout && CurrentWrap(window) is { } wrap)
+        {
+            int row = wrap.RowOf(Model.Caret);
+            Move(m => m.MoveTo(end ? wrap.RowEnd(row) : wrap.RowStart(row), extend), cx);
+        }
+        else if (end) Move(m => m.MoveLineEnd(extend), cx);
+        else Move(m => m.MoveLineStart(extend), cx);
+    }
+
+    // Up/down by visual row: the closest index at the kept x on the row above or below; from the first row up goes to the
+    // start, from the last row down to the end.
+    bool WrappedVerticalMove(int dir, bool extend, Window window, Context<TextInput> cx)
+    {
+        if (!WrapLayout || CurrentWrap(window) is not { } wrap) return false;
+        var m = Model;
+        var sel = m.Selection;
+        int from = !extend && !sel.IsEmpty ? (dir < 0 ? sel.Start : sel.End) : m.Caret;
+        int row = wrap.RowOf(from);
+        float x = _goalX ?? wrap.XInRow(row, from);
+        int next = row + dir;
+        int target = next < 0 ? 0 : next >= wrap.Rows.Length ? m.Text.Length : wrap.IndexInRow(next, x);
+        m.MoveTo(target, extend);
+        Moved(cx);
+        _goalX = x;
+        return true;
+    }
+
     // Up/down: from the caret (or, collapsing, the selection's start/end) to the closest offset at the same x on the next line. From
     // the first line up goes to the start, from the last line down to the end. The x carries over consecutive up/down presses.
     void VerticalMove(int dir, bool extend, Window window, Context<TextInput> cx)
     {
+        if (WrappedVerticalMove(dir, extend, window, cx)) return;
         var m = Model;
         var sel = m.Selection;
         int from = !extend && !sel.IsEmpty ? (dir < 0 ? sel.Start : sel.End) : m.Caret;
@@ -649,6 +704,8 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
 
     int IndexForPosition(Point p)
     {
+        if (WrapLayout && LastWrap is { } wrapped && LastBounds is { } wb)
+            return Model.Text.Length == 0 ? 0 : Math.Clamp(wrapped.IndexAt(new Point(p.X - wb.Left, p.Y - wb.Top)), 0, Model.Text.Length);
         if (MultiLineLayout)
         {
             if (LastLines is not { Length: > 0 } lines || LastLineStarts is not { } starts || LastBounds is not { } mb) return Model.Caret;
@@ -763,6 +820,7 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
 
     Bounds? IEntityInputHandler<TextInput>.BoundsForRange(Utf16Range range, Bounds elementBounds, Window window, Context<TextInput> cx)
     {
+        if (WrapLayout && CurrentWrap(window) is { } wrap) return WrappedBoundsForRange(wrap, range, elementBounds);
         if (MultiLineLayout) return MultiLineBoundsForRange(range, elementBounds, window);
         if (LastLine is not { } painted) return null;
         var b = LastBounds ?? elementBounds;
@@ -811,9 +869,23 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
         return new Bounds(b.Left + ScrollX + MathF.Min(x0, x1), b.Top + li * lh, MathF.Abs(x1 - x0), lh);
     }
 
+    // Soft wrap: the range on the row where it starts (to that row's end when it runs past it).
+    Bounds? WrappedBoundsForRange(TextWrapLayout wrap, Utf16Range range, Bounds elementBounds)
+    {
+        var b = LastBounds ?? elementBounds;
+        int len = Model.Text.Length;
+        int s = Math.Clamp(range.Start, 0, len), e = Math.Clamp(range.End, s, len);
+        int row = wrap.RowOf(s);
+        var r = wrap.Rows[row];
+        float x0 = wrap.XInRow(row, s), x1 = wrap.XInRow(row, Math.Min(e, r.End));
+        if (e > r.End && !r.LastOfParagraph) x1 = wrap.XInRow(row, r.End);
+        return new Bounds(b.Left + MathF.Min(x0, x1), b.Top + row * wrap.LineHeight, MathF.Abs(x1 - x0), wrap.LineHeight);
+    }
+
     int? IEntityInputHandler<TextInput>.CharacterIndexForPoint(Point point, Window window, Context<TextInput> cx)
     {
-        if ((MultiLineLayout ? LastLines is null : LastLine is null) || LastBounds is not { } b || !b.Contains(point)) return null;
+        bool laidOut = WrapLayout && LastWrap is not null || (MultiLineLayout ? LastLines is not null : LastLine is not null);
+        if (!laidOut || LastBounds is not { } b || !b.Contains(point)) return null;
         // The point maps through the last frame, which after an edit can put the offset inside a cluster of the current text.
         return Model.SnapToBoundary(IndexForPosition(point));
     }
@@ -893,14 +965,17 @@ internal sealed class TextInputElement(Entity<TextInput> input) : Element<bool, 
 
 /// <summary>
 /// Paints a multi-line <see cref="TextInput"/> (<see cref="TextInput.MultiLine"/>): one shaped line per LF-separated line, one line
-/// height apart, with a selection rectangle per line, the marked range underlined and the caret on its line. Lines do not wrap; the
-/// field scrolls horizontally to keep the caret visible. Registers the IME handler while focused.
+/// height apart, with a selection rectangle per line, the marked range underlined and the caret on its line. Without
+/// <see cref="TextInput.SoftWrap"/> lines do not wrap and the field scrolls horizontally to keep the caret visible; with it, lines
+/// wrap at the field's width (less the caret) into rows (<see cref="TextWrapLayout"/>) and the field is one line height per row
+/// tall. Registers the IME handler while focused.
 /// </summary>
 internal sealed class TextInputMultiLineElement(Entity<TextInput> input) : Element<bool, TextInputMultiLineElement.Frame>
 {
     internal sealed class Frame
     {
         public ShapedLine[] Lines = [];
+        public TextWrapLayout? Wrap;
         public float LineHeight;
         public List<Bounds> Selection = [];
         public Bounds? Caret;
@@ -910,7 +985,25 @@ internal sealed class TextInputMultiLineElement(Entity<TextInput> input) : Eleme
     public override (LayoutId LayoutId, bool State) RequestLayout(GlobalElementId? id, Window window, App cx)
     {
         float lh = window.TextStyle().LineHeightPx(window.RemSize);
-        var text = input.Read(cx).Model.Text;
+        var t = input.Read(cx);
+        var text = t.Model.Text;
+        if (t.WrapLayout && text.Length > 0)
+        {
+            // Height for the width layout gives the field: the rows the text wraps into there.
+            var ts = window.TextStyle();
+            float fontSize = ts.FontSizePx(window.RemSize);
+            var baseRun = ts.ToRun(0);
+            var marked = t.Model.MarkedRange;
+            var system = window.TextSystem;
+            return (window.RequestMeasuredLayout(new Style { Width = Length.Full }, cx, (known, avail, _, _) =>
+            {
+                float? width = known.Width ?? (avail.Width.IsDefinite ? avail.Width.Value : null);
+                if (width is not { } w) return new Size(0, lh * (1 + text.AsSpan().Count('\n')));
+                // Kept for prepaint, which wraps at the same width.
+                var wrap = t.LastWrap = TextWrapLayout.Build(system, text, fontSize, baseRun, marked, w - TextInput.CaretWidth, lh, t.LastWrap);
+                return new Size(w, wrap.Height);
+            }), true);
+        }
         int lines = text.Length == 0 ? 1 : 1 + text.AsSpan().Count('\n');
         var style = new Style { Width = Length.Full, Height = Length.Px(lh * lines) };
         return (window.RequestLayout(style, [], cx), true);
@@ -949,6 +1042,24 @@ internal sealed class TextInputMultiLineElement(Entity<TextInput> input) : Eleme
             }
         }
 
+        if (!placeholder && t.WrapLayout)
+        {
+            var wrap = TextWrapLayout.Build(system, text, fontSize, baseRun, m.MarkedRange, bounds.Width - TextInput.CaretWidth, lh, t.LastWrap);
+            t.ScrollX = 0;
+            t.LastWrap = wrap;
+            t.LastLines = lines; t.LastLineStarts = starts;
+            t.LastBounds = bounds; t.LastLineHeight = lh; t.LastText = text;
+            t.SetLineStyle(fontSize, baseRun);
+            var wf = new Frame { Lines = lines, Wrap = wrap, LineHeight = lh };
+            var wsel = m.Selection;
+            if (!wsel.IsEmpty)
+                foreach (var r in wrap.SelectionRects(wsel.Start, wsel.End, fontSize * 0.25f))
+                    wf.Selection.Add(new Bounds(bounds.Left + r.Left, bounds.Top + r.Top, r.Width, r.Height));
+            var cp = wrap.CaretPosition(m.Caret);
+            wf.Caret = new Bounds(bounds.Left + cp.X, bounds.Top + cp.Y, TextInput.CaretWidth, lh);
+            return wf;
+        }
+        t.LastWrap = null;
         int caretLine = placeholder ? 0 : TextInput.LineOf(starts, m.Caret);
         float caretX = placeholder ? 0 : lines[caretLine].XForIndex(m.Caret - starts[caretLine]);
         float widest = 0;
@@ -1010,7 +1121,8 @@ internal sealed class TextInputMultiLineElement(Entity<TextInput> input) : Eleme
             }
             var mask = window.ContentMask;
             float x = bounds.Left + (f.Placeholder ? 0 : t.ScrollX);
-            for (int i = 0; i < f.Lines.Length; i++)
+            if (f.Wrap is { } wrap) wrap.Paint(new Point(bounds.Left, bounds.Top), mask, window, cx);
+            else for (int i = 0; i < f.Lines.Length; i++)
             {
                 // Rows more than a line height outside the mask paint nothing (the margin covers ink that overhangs its row).
                 float y = bounds.Top + i * f.LineHeight;

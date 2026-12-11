@@ -107,6 +107,7 @@ Set these on the input (`input.Update(cx, (t, c) => t.ReadOnly = true)`) before 
 | `MaxLength` | `null` (no limit) | Limit in UTF-16 code units. Typing, paste and IME commits insert only the whole graphemes that fit (a surrogate pair or combining sequence is never split); if nothing fits, nothing changes. IME preedit may exceed the limit while composing and is trimmed on commit. `SetText` is not clamped, lowering the limit keeps existing text, and deletion always works. Values below 0 throw `ArgumentOutOfRangeException`. |
 | `SelectionColor` | `null` | Selection fill while focused. `null` uses the active theme's accent at 35 % of its alpha; without a theme, or with the built-in light accent, the classic blue `Rgba(0.2, 0.5, 1, 0.35)`. An unfocused selection is always neutral gray. |
 | `MultiLine` | `false` | Keeps line breaks (CRLF and CR become LF). See below. |
+| `SoftWrap` | `false` | With `MultiLine`: long lines wrap at the field's width into rows. See below. |
 
 A multi-line field gets the key context `TextInput multiline`; its extra bindings use the predicate
 `TextInputActions.MultiLineKeyContext` (`"TextInput && multiline"`):
@@ -122,7 +123,15 @@ A multi-line field gets the key context `TextInput multiline`; its extra binding
 | start / end of the text | cmd-up / cmd-down (shift to select) | ctrl-home / ctrl-end (shift to select) |
 
 Up from the first line goes to the start of the text, down from the last line to the end. The field is one line
-height tall per line; lines do not wrap, a long line scrolls horizontally. A `Secure` field keeps the single-line layout
+height tall per line; lines do not wrap, a long line scrolls horizontally.
+
+With `SoftWrap`, a line longer than the field wraps at word boundaries (a word longer than the field breaks between
+characters), and the field is one line height tall per row. Up and down move by row and keep the caret's x; home and end
+go to the row's start and end. On a wrapped row, end stops before the space the row breaks at, or before the last
+character of a word broken in the middle, because the index at the break itself shows at the start of the next row.
+Clicks, drags, selection rectangles (one per row; a soft break gets no line-break mark) and IME bounds follow the rows,
+and IME bounds measure the current text before the next frame. `DeleteToLineStart` (cmd-backspace) still deletes to the
+start of the LF-separated line. Each line is shaped on its own, so an edit reshapes only its line. A `Secure` field keeps the single-line layout
 and keys. Turning `MultiLine` off keeps line breaks already in the text. A single-line field keeps the plain `TextInput`
 context, its bindings and enter-to-submit.
 

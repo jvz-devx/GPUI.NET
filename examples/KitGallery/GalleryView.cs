@@ -21,7 +21,7 @@ public sealed class GalleryView : IRender<GalleryView>
     static readonly string[] s_first = ["Ada", "Grace", "Alan", "Edsger", "Barbara", "Donald", "Margaret", "Ken", "Frances", "John"];
     static readonly string[] s_roles = ["Engineer", "Designer", "Researcher", "Manager", "Writer"];
 
-    readonly Entity<TextInput> _name, _email;
+    readonly Entity<TextInput> _name, _email, _notes;
     public bool Dark, Notifications = true, Terms, DialogOpen, PaletteOpen;
     public string Tab = "account", Plan = "pro";
     public string? Density = "comfortable";
@@ -53,6 +53,10 @@ public sealed class GalleryView : IRender<GalleryView>
         Current = this;
         _name = TextInput.New(cx, "", "Ada Lovelace");
         _email = TextInput.New(cx, "", "ada@example.com");
+        _notes = TextInput.New(cx, "", "Notes wrap at the field's width");
+        _notes.Read(cx).MultiLine = true;
+        _notes.Read(cx).SoftWrap = true;
+        _notes.Read(cx).AccessibleLabel = "Notes";
         for (int i = 0; i < RowCount; i++)
         {
             _names[i] = s_first[i % s_first.Length] + " " + (i + 1);
@@ -148,7 +152,10 @@ public sealed class GalleryView : IRender<GalleryView>
         var sections = Card(t, "Expander", "Click, Enter or Space on a header shows or hides its content.",
             Kit.Expander("general", "General").Description("Name and language").DefaultOpen()
                 .Content(() => Kit.Checkbox("autosave", Autosave).Label("Save automatically").OnChange((v, w, _) => { Autosave = v; w.Refresh(); })),
-            Kit.Expander("advanced", "Advanced").Content(() => Div().TextColor(c.MutedForeground).Child("Built only while the section is open."))
+            Kit.Expander("advanced", "Advanced").Content(() => Div().Flex().FlexCol().Gap(6)
+                    .Child(Div().TextColor(c.MutedForeground).Child("Built only while the section is open. The notes field soft-wraps."))
+                    .Child(Div().Id("notes-box").P(Length.Rems(0.5f)).Border(1).BorderColor(c.Input).Rounded(t.Radius.Md).TextSize(t.Typography.Sm)
+                        .OnMouseDown(MouseButton.Left, (_, w, app) => _notes.Read(app).FocusHandle.Focus(w)).Child(_notes)))
                 .OnOpenChange((v, w, _) => SetStatus(v ? "Advanced opened" : "Advanced closed", w)));
 
         var overlays = Card(t, "Overlays", "Dialog (focus trap + restore), dropdown and context menus, popover, tooltip, toast.",

@@ -32,4 +32,5 @@ return TestRunner.Run("Gpx.Input.Tests", args,
     RegressSuspectsInputTests.Register,
     FuzzKeymapTests.Register,
     CoverageGapInputTests.Register,
-    FuzzRecordingTests.Register);
+    FuzzRecordingTests.Register,
+    SoftWrapTests.Register);
