@@ -68,6 +68,18 @@ jobs:
           mkdir -p .tools
           ln -sfn "$sdk_root" ".tools/dotnet-sdk-$pin"
           scripts/gx/kit-add-check.sh --pack --work "$RUNNER_TEMP/kit-add-pack" --out test-evidence/kit-add-check-pack
+      # The new-user path, timed: packages packed from the checkout, dotnet new install + gpx-app, build -warnaserror, dotnet test,
+      # the window under Xvfb, then Native AOT with a check that only the Linux backend is in the binary.
+      - name: First-hour walkthrough (gpx-app template from the packages)
+        if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
+        run: |
+          sudo apt-get install -y xvfb libx11-6 libxi6 libxrandr2 clang zlib1g-dev
+          set +e
+          xvfb-run -a dotnet run --file packaging/first-hour.cs -- --pack --aot --work "$RUNNER_TEMP/first-hour" 2>&1 | tee test-evidence/first-hour.log
+          rc=${PIPESTATUS[0]}
+          cp "$RUNNER_TEMP"/first-hour/first-hour.* test-evidence/
+          cp -r "$RUNNER_TEMP/first-hour/logs" test-evidence/first-hour-logs
+          exit "$rc"
       - name: Documentation links
         if: ${{ !cancelled() }}
         run: python3 scripts/qa/doc-links.py 2>&1 | tee test-evidence/doc-links.log
