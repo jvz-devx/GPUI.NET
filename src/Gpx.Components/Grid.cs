@@ -13,8 +13,12 @@ public interface IGridRows<TKey> where TKey : notnull
     /// <summary>Number of rows in display order.</summary>
     int Count { get; }
     /// <summary>Key of the row at a display index.</summary>
+    /// <param name="index">A display index from 0 to <see cref="Count"/> - 1.</param>
+    /// <returns>The key of the row shown at <paramref name="index"/>.</returns>
     TKey KeyAt(int index);
     /// <summary>Display index of a key, or -1 when the row no longer exists.</summary>
+    /// <param name="key">The row key to look up.</param>
+    /// <returns>The row's display index, or -1 when no row has this key.</returns>
     int IndexOf(TKey key);
 }
 
@@ -22,6 +26,11 @@ public interface IGridRows<TKey> where TKey : notnull
 public static class GridRows
 {
     /// <summary>Rows from a list of keys (indexed once; build a new one after each data refresh).</summary>
+    /// <typeparam name="TKey">The row key type, compared with the default equality comparer.</typeparam>
+    /// <param name="keys">The row keys in display order. The list is kept, not copied, and the index is built once, so
+    /// changing the list afterwards leaves <see cref="IGridRows{TKey}.IndexOf"/> stale.</param>
+    /// <returns>Rows over <paramref name="keys"/> with dictionary-backed <see cref="IGridRows{TKey}.IndexOf"/>.</returns>
+    /// <exception cref="ArgumentException"><paramref name="keys"/> contains the same key twice.</exception>
     public static IGridRows<TKey> From<TKey>(IReadOnlyList<TKey> keys) where TKey : notnull => new ListRows<TKey>(keys);
 
     sealed class ListRows<TKey> : IGridRows<TKey> where TKey : notnull
@@ -87,14 +96,25 @@ public sealed class GridSelection<TKey> where TKey : notnull
     public bool AllRows => _all;
 
     /// <summary>Number of selected rows given the current rows.</summary>
+    /// <param name="rows">The current rows; used only after <see cref="SelectAll"/>.</param>
+    /// <returns>The row count after <see cref="SelectAll"/>, otherwise the number of selected keys (which can include rows
+    /// gone from <paramref name="rows"/> until <see cref="Reconcile"/> runs).</returns>
     public int SelectedCount(IGridRows<TKey> rows) => _all ? rows.Count : _rows.Count;
 
     /// <summary>True when the row (any column) is selected.</summary>
+    /// <param name="row">The row key.</param>
+    /// <returns>True when the row is selected, or every row is after <see cref="SelectAll"/>.</returns>
     public bool IsRowSelected(TKey row) => _all || _rows.Contains(row);
     /// <summary>True when the cell is inside the selection.</summary>
+    /// <param name="row">The row key.</param>
+    /// <param name="column">The column index.</param>
+    /// <returns>True when the row is selected and <paramref name="column"/> lies in <see cref="Columns"/>.</returns>
     public bool IsSelected(TKey row, int column) => IsRowSelected(row) && column >= Columns.Start && column < Columns.End;
 
     /// <summary>Selected row keys in current display order.</summary>
+    /// <param name="rows">The current rows, which give the order; selected keys not in them are skipped.</param>
+    /// <returns>A lazy sequence: it reads the selection and <paramref name="rows"/> when enumerated, not when this method is
+    /// called.</returns>
     public IEnumerable<TKey> SelectedRows(IGridRows<TKey> rows)
     {
         if (_all) { for (int i = 0; i < rows.Count; i++) yield return rows.KeyAt(i); yield break; }
@@ -113,6 +133,10 @@ public sealed class GridSelection<TKey> where TKey : notnull
     public void Clear() { _rows.Clear(); _all = false; Cursor = Anchor = null; Columns = (0, 0); }
 
     /// <summary>Selects every row and the given column count; the cursor stays where it was (first cell if none).</summary>
+    /// <remarks>The anchor moves to the first cell. With no rows, or a <paramref name="columnCount"/> of 0 or less, it clears
+    /// the selection like <see cref="Clear"/> instead.</remarks>
+    /// <param name="rows">The current rows.</param>
+    /// <param name="columnCount">The number of columns; the selected span becomes [0, columnCount).</param>
     public void SelectAll(IGridRows<TKey> rows, int columnCount)
     {
         if (rows.Count == 0 || columnCount <= 0) { Clear(); return; }
@@ -126,6 +150,15 @@ public sealed class GridSelection<TKey> where TKey : notnull
     /// Mouse selection. Plain click selects the cell and makes it the anchor; extend (shift) selects the rectangle from the anchor;
     /// toggle (cmd on macOS, ctrl elsewhere) adds or removes the row and moves the cursor there without moving the anchor's span.
     /// </summary>
+    /// <remarks>A toggle click makes the clicked cell the new anchor but keeps the selected column span (it becomes the
+    /// clicked column only when no span was selected). After <see cref="SelectAll"/> it first turns the all-rows selection
+    /// into an explicit set, so the clicked row is deselected.</remarks>
+    /// <param name="rows">The current rows.</param>
+    /// <param name="cell">The clicked cell; its row must be in <paramref name="rows"/>.</param>
+    /// <param name="extend">True for a shift-click; with no anchor yet it acts as a plain click (or a toggle click when
+    /// <paramref name="toggle"/> is also true). It wins over <paramref name="toggle"/> when there is an anchor.</param>
+    /// <param name="toggle">True for a cmd/ctrl-click.</param>
+    /// <exception cref="ArgumentException"><paramref name="cell"/>'s row is not in <paramref name="rows"/>.</exception>
     public void Click(IGridRows<TKey> rows, GridCell<TKey> cell, bool extend = false, bool toggle = false)
     {
         if (rows.IndexOf(cell.Row) < 0) throw new ArgumentException($"row '{cell.Row}' is not in the grid rows; pass the current rows");
@@ -146,6 +179,17 @@ public sealed class GridSelection<TKey> where TKey : notnull
     /// becomes the rectangle between the anchor and the new cursor. pageRows is the number of fully visible rows.
     /// Returns false when nothing could move (empty grid).
     /// </summary>
+    /// <remarks>Movement stops at the grid edges (no wrapping). Without a cursor in <paramref name="rows"/>, any move lands on
+    /// the first cell and selects it.</remarks>
+    /// <param name="rows">The current rows.</param>
+    /// <param name="move">The movement.</param>
+    /// <param name="extend">True to extend the selection from the anchor (shift); when the anchor's row is gone the new
+    /// cursor becomes the anchor.</param>
+    /// <param name="columnCount">The number of columns; the cursor column is clamped to it.</param>
+    /// <param name="pageRows">Rows per page for <see cref="GridMove.PageUp"/> and <see cref="GridMove.PageDown"/>; values
+    /// below 1 count as 1.</param>
+    /// <returns>True when the cursor was placed (even at an edge where it stayed put); false when <paramref name="rows"/>
+    /// is empty or <paramref name="columnCount"/> is 0 or less, and nothing changed.</returns>
     public bool Move(IGridRows<TKey> rows, GridMove move, bool extend, int columnCount, int pageRows)
     {
         if (rows.Count == 0 || columnCount <= 0) return false;
@@ -185,6 +229,9 @@ public sealed class GridSelection<TKey> where TKey : notnull
     /// by key; rows that are gone are dropped. When the cursor's row is gone the cursor moves to the row now at its last index
     /// (clamped), keeping its column; a missing anchor becomes the cursor.
     /// </summary>
+    /// <remarks>When the moved cursor leaves no row selected, its new row is selected. With no rows it clears the selection
+    /// like <see cref="Clear"/>.</remarks>
+    /// <param name="rows">The rows after the change.</param>
     public void Reconcile(IGridRows<TKey> rows)
     {
         if (rows.Count == 0) { Clear(); return; }
