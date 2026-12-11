@@ -99,6 +99,10 @@ src/Gpx/Platform/DispatchTurns.cs|DispatchTurns.MoveWaiting|relational|_turnEnd 
 src/Gpx/Platform/DispatchTurns.cs|DispatchTurns.MoveWaiting|constant|2|1|1	Capacity only: Math.Max with the needed length always leaves room for the copy.
 src/Gpx/Platform/DispatchTurns.cs|DispatchTurns.MoveWaiting|constant|2|3|1	Capacity only: Math.Max with the needed length always leaves room for the copy.
 src/Gpx/Platform/DispatchTurns.cs|DispatchTurns.MoveWaiting|arithmetic|_turn.Length * 2|_turn.Length / 2|1	Capacity only: Math.Max with the needed length always leaves room for the copy.
+src/Gpx/Elements/List.cs|ListState.ctor|constant|0|1|1	List capacity only.
+src/Gpx/Elements/List.cs|ListState.ScrollBy|relational|off < 0|off <= 0|1	At off 0 the step back adds the previous height h, and the forward walk subtracts the same h again exactly, landing on the same item at offset 0; zero heights are skipped by the forward walk either way.
+src/Gpx/Elements/List.cs|ListState.ScrollBy|relational|off < 0|off <= 0|2	Sets 0 to 0 (or -0 to +0, which ListOffset equality treats as equal).
+src/Gpx/Elements/List.cs|ListState.ScrollBy|relational|dy < 0|dy <= 0|1	dy == 0 returned at the top of ScrollBy.
 src/Gpx.Components/Grid.cs|GridSelection.SelectedRows|constant|8|7|1	Chooses between two paths that both yield the selected keys that still exist, in display order: a sort of their indexes or a scan of the rows.
 src/Gpx.Components/Grid.cs|GridSelection.SelectedRows|constant|8|9|1	Chooses between two paths that both yield the selected keys that still exist, in display order: a sort of their indexes or a scan of the rows.
 src/Gpx.Components/Grid.cs|GridSelection.SelectedRows|arithmetic|_rows.Count * 8|_rows.Count / 8|1	Chooses between two paths that both yield the selected keys that still exist, in display order: a sort of their indexes or a scan of the rows.

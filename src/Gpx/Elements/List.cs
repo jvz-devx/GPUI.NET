@@ -261,10 +261,10 @@ public sealed class ListElement : Element<ListFrameState, ListFrameState>, IStyl
 
         // 1. Anchor: an item index and the y of its top edge (relative to the content top).
         int anchor; float anchorY;
-        var top = list.Top;
-        top = new ListOffset(Math.Clamp(top.ItemIndex, 0, count - 1), top.OffsetInItem);
-        if (list.TakeReveal() is { } rv)
+        var top = list.Top; // ScrollTo, Splice, ScrollBy and the last layout keep it on an item
+        if (list.TakeReveal() is { } reveal)
         {
+            int rv = Math.Min(reveal, count - 1); // a splice after ScrollToRevealItem can leave fewer items
             list.FollowTail = false;
             if (rv <= top.ItemIndex) { anchor = rv; anchorY = 0; }
             else

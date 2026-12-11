@@ -149,8 +149,6 @@ public sealed class UniformList : Element<UniformListState, UniformListState>, I
         var layoutId = Interactivity.RequestLayout(id, window, cx, (style, w, c) =>
         {
             st.Style = style;
-            float padH = style.PaddingTop.ResolveAbsolute(w.RemSize) + style.PaddingBottom.ResolveAbsolute(w.RemSize) + style.BorderTop.ResolveAbsolute(w.RemSize) + style.BorderBottom.ResolveAbsolute(w.RemSize);
-            float padW = style.PaddingLeft.ResolveAbsolute(w.RemSize) + style.PaddingRight.ResolveAbsolute(w.RemSize) + style.BorderLeft.ResolveAbsolute(w.RemSize) + style.BorderRight.ResolveAbsolute(w.RemSize);
             if (_sizing == ListSizingBehavior.Auto) return w.RequestLayout(style, [], c);
             return w.RequestMeasuredLayout(style, c, (known, avail, w2, c2) =>
             {

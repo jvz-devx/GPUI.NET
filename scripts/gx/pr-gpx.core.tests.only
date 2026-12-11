@@ -112,6 +112,14 @@ regress/geometry: Intersect is the shared area or an empty size, and Intersects 
 regress/geometry: Inset moves the origin and never leaves a negative size; Scale multiplies every edge and corner
 regress/external paths: equal when the same paths are in the same order, never equal to null, and equal ones hash alike
 regress/geometry: the named zeros are all zero
+regress/list state: splice, reset, remeasure, scroll and measured heights follow a model of the documented rules
+regress/list layout: items stack from the scroll position the documented rules give, and the visible range, top and tail follow it
+regress/list layout: a reveal left past the end by a splice reveals the last item
+regress/list wheel: a line wheel scrolls by lines times the line height, a pixel wheel by pixels, and an item that stops the wheel keeps the list still
+regress/list state: ItemRange counts, contains and enumerates its half-open span
+regress/list element: ElementId is the id given with Id, and none without it
+regress/uniform list handle: LogicalScrollTop is the first row the offset reaches, and a strict scroll is deferred as strict
+regress/uniform list: padding and border inset the rows, the measured row sets the row height, and a deferred scroll lands where its strategy puts it
 regress/dispatcher delay: up to the maximum passes, beyond it throws, and a negative delay is zero
 regress/dispatcher timers: schedule, post, alarms early or on time, and close follow a model of the deadline queue and its one alarm
 regress/dispatcher timers: the alarm never carries the scheduling caller's execution context, whether or not its flow is suppressed
