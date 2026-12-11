@@ -917,6 +917,9 @@ internal sealed partial class LayoutEngine
                     AlignItems.End => freeC,
                     AlignItems.Center => freeC / 2,
                     AlignItems.Baseline when row => lineBaseline[li] - it.MCrossS - it.Cross,
+                    // An item that stretch does not fill (a set cross size, or max-size) sits at the line's flex-start,
+                    // which wrap-reverse moves to the far side.
+                    AlignItems.Stretch when wrap == FlexWrap.WrapReverse => freeC,
                     _ => 0,
                 };
                 float linePos = wrap == FlexWrap.WrapReverse ? contentCross - crossPos - lc : crossPos;

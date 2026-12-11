@@ -146,8 +146,6 @@ static class CssLayoutProperties
                 },
                 c =>
                 {
-                    // In-flow items aligned stretch under wrap-reverse still sit at the physical start: a separate bug.
-                    if (c.Wrap == FlexWrap.WrapReverse && (c.Self ?? c.Items ?? AlignItems.Stretch) == AlignItems.Stretch) return;
                     // An overflowing in-flow item falls back to safe centering (the start) under space-around and space-evenly;
                     // the static position centers anyway (Chromium agrees with both; hand.json pins the absolute case).
                     bool row = c.Direction is FlexDirection.Row or FlexDirection.RowReverse;

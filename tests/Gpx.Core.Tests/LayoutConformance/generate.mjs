@@ -171,6 +171,8 @@ function handSet() {
     'absolute aspect-ratio from width': root({}, N({ position: 'absolute', width: px(60), aspect: 2 })),
     'absolute aspect-ratio between insets': root({}, N({ position: 'absolute', left: px(10), right: px(10), top: px(5), aspect: 4 })),
     'absolute percentage size, inset and margin': root({}, N({ position: 'absolute', width: pct(50), height: pct(20), left: pct(10), top: pct(10), marginLeft: pct(5) })),
+    'stretch item with a set cross size under wrap-reverse': root({ wrap: 'wrap-reverse' }, N({ width: px(100), height: px(10) }), N({ width: px(50), maxHeight: px(30) })),
+    'stretch item with a set cross size under column wrap-reverse': root({ direction: 'column', wrap: 'wrap-reverse' }, N({ width: px(40), height: px(10) })),
     'absolute static position under wrap-reverse': root({ wrap: 'wrap-reverse', alignItems: 'flex-start' }, N({ position: 'absolute', width: px(100), height: px(10) })),
     'absolute static position centred, wider than the container': root({ justify: 'center' }, N({ position: 'absolute', width: px(400), height: px(10) })),
     'absolute static position space-between': root({ justify: 'space-between', alignItems: 'stretch' }, N({ position: 'absolute', width: px(100), height: px(10) })),
