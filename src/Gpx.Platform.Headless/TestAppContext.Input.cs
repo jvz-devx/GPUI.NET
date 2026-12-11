@@ -6,6 +6,7 @@ namespace Gpx.Headless;
 public sealed partial class TestAppContext
 {
     Point? _lastClickPos;
+    MouseButton _lastClickButton;
     TimeSpan _lastClickTime;
     int _lastClickCount;
 
@@ -95,12 +96,13 @@ public sealed partial class TestAppContext
         return r;
     }
 
-    /// <summary>Presses a mouse button at position. clickCount null = computed from the previous click (double/triple click). <code>cx.SimulateMouseDown(new Point(40, 12), MouseButton.Right);</code></summary>
+    /// <summary>Presses a mouse button at position. clickCount null = computed from the previous press as the desktop backends do: the
+    /// same button within <see cref="DoubleClickInterval"/> and 4 px counts up (double/triple click). <code>cx.SimulateMouseDown(new Point(40, 12), MouseButton.Right);</code></summary>
     public DispatchEventResult SimulateMouseDown(Point position, MouseButton button = MouseButton.Left, Modifiers modifiers = default, int? clickCount = null, Window? window = null)
     {
         var pw = Pw(window);
-        int count = clickCount ?? NextClickCount(position);
-        _lastClickCount = count; _lastClickPos = position; _lastClickTime = Dispatcher.Now;
+        int count = clickCount ?? NextClickCount(position, button);
+        _lastClickCount = count; _lastClickPos = position; _lastClickButton = button; _lastClickTime = Dispatcher.Now;
         var r = pw.SimulateInput(new MouseDownEvent(button, position, modifiers, count));
         RunUntilParked();
         return r;
@@ -114,9 +116,9 @@ public sealed partial class TestAppContext
         return r;
     }
 
-    int NextClickCount(Point p)
+    int NextClickCount(Point p, MouseButton button)
     {
-        if (_lastClickPos is { } lp && Dispatcher.Now - _lastClickTime <= DoubleClickInterval
+        if (_lastClickPos is { } lp && _lastClickButton == button && Dispatcher.Now - _lastClickTime <= DoubleClickInterval
             && MathF.Abs(lp.X - p.X) <= 4 && MathF.Abs(lp.Y - p.Y) <= 4)
             return _lastClickCount + 1;
         return 1;

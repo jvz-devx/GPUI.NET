@@ -497,5 +497,32 @@ static class RegressionProperties
 
                 static object? Run(Action action) { action(); return null; }
             }, cases: 80));
+
+        // R12-ARCH: headless click counts ignored the button, so a right press after a left one at the same spot counted 2.
+        tests.Test("mouse: simulated presses count up only for the same button within the interval and 4 px, as on the desktop backends", () =>
+            Prop.ForAll(g => g.List(2, 14, g => (Button: g.Pick(MouseButton.Left, MouseButton.Right, MouseButton.Middle),
+                Ms: g.Chance(0.3) ? 500 + g.Int(-1, 1) : g.Int(0, 800), Dx: g.Int(0, 6), Dy: g.Int(0, 6))), presses =>
+            {
+                var downs = new List<int>();
+                var ups = new List<int>();
+                var (cx, _) = Harness.Open((_, _) => Ui.Div().Id("pad").W(300).H(300)
+                    .OnAnyMouseDown((e, _, _) => downs.Add(e.ClickCount)).OnAnyMouseUp((e, _, _) => ups.Add(e.ClickCount)));
+                using var dispose = cx;
+                cx.DoubleClickInterval = TimeSpan.FromMilliseconds(500);
+                var expected = new List<int>();
+                (MouseButton B, int X, int Y)? last = null;
+                foreach (var (button, ms, dx, dy) in presses)
+                {
+                    cx.AdvanceClock(TimeSpan.FromMilliseconds(ms));
+                    bool same = last is { } l && l.B == button && ms <= 500 && Math.Abs(l.X - dx) <= 4 && Math.Abs(l.Y - dy) <= 4;
+                    expected.Add(same ? expected[^1] + 1 : 1);
+                    last = (button, dx, dy);
+                    var at = new Point(100 + dx, 100 + dy);
+                    cx.SimulateMouseDown(at, button);
+                    cx.SimulateMouseUp(at, button);
+                }
+                Assert.SequenceEqual(expected, downs, "press counts");
+                Assert.SequenceEqual(expected, ups, "each release carries its press's count");
+            }, cases: 200));
     });
 }

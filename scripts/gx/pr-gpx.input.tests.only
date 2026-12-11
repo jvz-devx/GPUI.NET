@@ -175,5 +175,6 @@ regress/accessibility actions: an action runs only while collection is on, a fra
 regress/drag previews: built previews are released when a drag ends, caller-owned ones never, and drops work after any release
 regress/tooltips: a tooltip shows only after the delay over a rendered owner, and hides and is released once its owner goes
 regress/input handler faults: every platform IME call that throws is reported once through CallbackDiagnostics and returns its fallback
+regress/mouse: simulated presses count up only for the same button within the interval and 4 px, as on the desktop backends
 differential/keymap: lookups after random Add, AddRange, Clear and same-count reload sequences equal a full scan of a plain binding list
 regress/inspector layout styles/after any mix of hovers and presses on paint-only state styles the inspector's styles match a full refresh
