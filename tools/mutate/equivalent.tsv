@@ -99,3 +99,21 @@ src/Gpx/Platform/DispatchTurns.cs|DispatchTurns.MoveWaiting|relational|_turnEnd 
 src/Gpx/Platform/DispatchTurns.cs|DispatchTurns.MoveWaiting|constant|2|1|1	Capacity only: Math.Max with the needed length always leaves room for the copy.
 src/Gpx/Platform/DispatchTurns.cs|DispatchTurns.MoveWaiting|constant|2|3|1	Capacity only: Math.Max with the needed length always leaves room for the copy.
 src/Gpx/Platform/DispatchTurns.cs|DispatchTurns.MoveWaiting|arithmetic|_turn.Length * 2|_turn.Length / 2|1	Capacity only: Math.Max with the needed length always leaves room for the copy.
+src/Gpx.Components/Grid.cs|GridSelection.SelectedRows|constant|8|7|1	Chooses between two paths that both yield the selected keys that still exist, in display order: a sort of their indexes or a scan of the rows.
+src/Gpx.Components/Grid.cs|GridSelection.SelectedRows|constant|8|9|1	Chooses between two paths that both yield the selected keys that still exist, in display order: a sort of their indexes or a scan of the rows.
+src/Gpx.Components/Grid.cs|GridSelection.SelectedRows|arithmetic|_rows.Count * 8|_rows.Count / 8|1	Chooses between two paths that both yield the selected keys that still exist, in display order: a sort of their indexes or a scan of the rows.
+src/Gpx.Components/Grid.cs|GridSelection.SelectedRows|relational|_rows.Count * 8 < rows.Count|_rows.Count * 8 <= rows.Count|1	Chooses between two paths that both yield the selected keys that still exist, in display order: a sort of their indexes or a scan of the rows.
+src/Gpx.Components/Grid.cs|GridSelection.SelectedRows|negate-cond|_rows.Count * 8 < rows.Count|!(_rows.Count * 8 < rows.Count)|1	Chooses between two paths that both yield the selected keys that still exist, in display order: a sort of their indexes or a scan of the rows.
+src/Gpx.Components/Grid.cs|GridSelection.Move|constant|0|(-1)|3	IndexOf gives -1 for a missing row; with ci >= -1 that row gets Row -1, which takes the same no-cursor branch, and that branch ignores Col.
+src/Gpx.Components/Grid.cs|GridSelection.Move|constant|1|2|2	Row -2 instead of -1 for no cursor: only cur.Row < 0 is tested.
+src/Gpx.Components/Grid.cs|GridSelection.Move|constant|0|(-1)|5	The no-cursor branch places the first cell and never reads cur.Col.
+src/Gpx.Components/Grid.cs|GridSelection.Move|constant|0|1|5	The no-cursor branch places the first cell and never reads cur.Col.
+src/Gpx.Components/Grid.cs|GridSelection.Move|constant|0|(-1)|9	RowStart's column is clamped to 0..columnCount - 1 two lines later.
+src/Gpx.Components/Grid.cs|GridSelection.Move|constant|1|0|8	RowEnd's column is clamped to 0..columnCount - 1 two lines later.
+src/Gpx.Components/Grid.cs|GridSelection.Move|arithmetic|columnCount - 1|columnCount + 1|2	RowEnd's column is clamped to 0..columnCount - 1 two lines later.
+src/Gpx.Components/Grid.cs|GridSelection.Move|constant|0|(-1)|10	First's row is clamped to 0..rows.Count - 1 two lines later.
+src/Gpx.Components/Grid.cs|GridSelection.Move|constant|1|0|9	Last's row is clamped to 0..rows.Count - 1 two lines later.
+src/Gpx.Components/Grid.cs|GridSelection.Move|arithmetic|rows.Count - 1|rows.Count + 1|1	Last's row is clamped to 0..rows.Count - 1 two lines later.
+src/Gpx.Components/Grid.cs|GridSelection.Reconcile|constant|0|(-1)|4	_lastCursorIndex is an IndexOf result of a row that exists (Click rejects unknown rows), so it is never negative.
+src/Gpx.Components/Grid.cs|Tsv.Format|constant|0|(-1)|1	rowStart's first value is never read: it is set in the loop before the only read, which needs at least one row.
+src/Gpx.Components/Grid.cs|Tsv.Format|constant|0|1|1	rowStart's first value is never read: it is set in the loop before the only read, which needs at least one row.

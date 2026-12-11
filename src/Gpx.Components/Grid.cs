@@ -112,7 +112,7 @@ public sealed class GridSelection<TKey> where TKey : notnull
     {
         if (rows.Count == 0 || columnCount <= 0) { Clear(); return; }
         _rows.Clear(); _all = true;
-        Cursor ??= new GridCell<TKey>(rows.KeyAt(0), 0);
+        if (Cursor is null) SetCursor(rows, new GridCell<TKey>(rows.KeyAt(0), 0));
         Anchor = new GridCell<TKey>(rows.KeyAt(0), 0);
         Columns = (0, columnCount);
     }
@@ -279,7 +279,8 @@ public static class Tsv
             }
             cell.Append(ch); i++; any = true;
         }
-        if (any || cell.Length > 0 || row.Count > 0) { row.Add(cell.ToString()); rows.Add([.. row]); }
+        // A quote, a tab or a character since the last line end sets any; text in the cell or the row implies it.
+        if (any) { row.Add(cell.ToString()); rows.Add([.. row]); }
         return rows;
     }
 }
