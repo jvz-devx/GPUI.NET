@@ -343,6 +343,42 @@ static class CssLayoutProperties
                     Assert.Near(expected, engine.LayoutBounds(pct).Height, 0.05f, $"{what}: percentage child {engine.LayoutBounds(pct)}");
                 }));
 
+        // R14-FLEX: a content-sized row's width from its items' contributions
+        tests.Test("content-sized row: its width sums the items' max-content contributions, which a definite flex-basis caps when the item cannot grow and floors when it cannot shrink", () =>
+            Prop.ForAll(g => (Items: g.List(1, 3, g => (Content: g.Int(0, 100), Basis: g.Chance(0.8) ? g.Int(0, 110) : (int?)null, Grow: g.Bool(), Shrink: g.Bool(), Margin: g.Int(0, 10), MinZero: g.Bool())),
+                    Gap: g.Int(0, 8), InRow: g.Bool(), Wrap: g.Bool()),
+                c =>
+                {
+                    var engine = new LayoutEngine();
+                    var items = c.Items.Select(i =>
+                    {
+                        var content = engine.RequestLayout(new Style { Width = i.Content, Height = 10, FlexShrink = 0 }, 16, []);
+                        var style = new Style { Display = Display.Flex, FlexGrow = i.Grow ? 1 : 0, FlexShrink = i.Shrink ? 1 : 0, MarginRight = i.Margin };
+                        if (i.Basis is { } b) style.FlexBasis = b;
+                        if (i.MinZero) style.MinWidth = 0;
+                        return engine.RequestLayout(style, 16, [content]);
+                    }).ToArray();
+                    var row = engine.RequestLayout(new Style { Display = Display.Flex, GapX = c.Gap, FlexWrap = c.Wrap ? FlexWrap.Wrap : FlexWrap.NoWrap }, 16, items);
+                    // In a column the row is fit-content wide (here its max-content width, which fits); in a row its max-content
+                    // width is its flex base size.
+                    var root = engine.RequestLayout(new Style { Display = Display.Flex, FlexDirection = c.InRow ? FlexDirection.Row : FlexDirection.Column,
+                        AlignItems = AlignItems.FlexStart, Width = 400, Height = 300 }, 16, [row]);
+                    engine.ComputeLayout(root, AvailableSize.Definite(new Size(2000, 2000)), 64);
+                    // CSS flexbox §9.9.1: a contribution is the max-content size, capped at the flex base size when the item cannot
+                    // grow and floored at it when it cannot shrink, then floored at the min-width (automatic: the content here). In a
+                    // multi-line row it is never below the min-content contribution (the content). Chromium: flex-basis 70px around
+                    // 20 px of text makes a 20 px row, 70 with flex-shrink 0; flex-basis 0 with width 80 makes a 0 px row, 80 wrapping.
+                    float expected = c.Gap * (c.Items.Count - 1) + c.Items.Sum(i =>
+                    {
+                        float basis = i.Basis ?? i.Content, mc = i.Content;
+                        if (!i.Grow) mc = MathF.Min(mc, basis);
+                        if (!i.Shrink) mc = MathF.Max(mc, basis);
+                        return MathF.Max(mc, i.MinZero && !c.Wrap ? 0 : i.Content) + i.Margin;
+                    });
+                    string what = $"{(c.InRow ? "row" : "column")} parent, {(c.Wrap ? "wrapping, " : "")}gap {c.Gap}, items [{string.Join(", ", c.Items.Select(i => $"content {i.Content} basis {i.Basis?.ToString() ?? "auto"}{(i.Grow ? " grow" : "")}{(i.Shrink ? "" : " no-shrink")}{(i.MinZero ? " min-width 0" : "")} margin {i.Margin}"))}]";
+                    Assert.Near(expected, engine.LayoutBounds(row).Width, 0.05f, $"{what}: row {engine.LayoutBounds(row)}");
+                }));
+
         // R14-FLEX: a leaf's max size never takes its border box below its padding + border
         tests.Test("leaf padding floor: a leaf whose max-width or max-height is below its padding + border is that big, in flow or absolutely positioned", () =>
             Prop.ForAll(g => (Max: g.Int(0, 30), Padding: g.Int(0, 20), Border: g.Int(0, 6), Content: g.Int(0, 40), Vertical: g.Bool(), Absolute: g.Bool(), Measured: g.Bool()),

@@ -552,6 +552,9 @@ internal sealed partial class LayoutEngine
     {
         public Node Node = null!;
         public float Basis, Hypo, MinMain, MaxMain, Target, Cross, MinCross, MaxCross;
+        /// <summary>The max-content contribution to a content-sized row (CSS flexbox §9.9.1); equals <see cref="Hypo"/> unless the
+        /// item has a definite flex-basis.</summary>
+        public float Contrib;
         public float PbMain;   // padding + border along the main axis
         /// <summary>The inner (content-box) flex base size, which weights flex-shrink (CSS flexbox §9.7 step 4c).</summary>
         public float InnerBasis => MathF.Max(0, Basis - PbMain);
@@ -568,6 +571,7 @@ internal sealed partial class LayoutEngine
         public AlignItems Align;
         public float PosMain, PosCross;
         public float OuterHypo => Hypo + MMainS + MMainE;
+        public float OuterContrib => Contrib + MMainS + MMainE;
         public float OuterTarget => Target + MMainS + MMainE;
         public float OuterCross => Cross + MCrossS + MCrossE;
 
@@ -767,6 +771,11 @@ internal sealed partial class LayoutEngine
 
         using var lease = new Lease<FlexScratch>(_flexScratch, ref _flexDepth);
         var scratch = lease.Scratch;
+        // A content-sized row is as wide as its items' max-content (min-content) contributions (CSS flexbox §9.9.1), and those
+        // ignore a definite flex-basis except as a cap on an item that cannot grow and a floor on one that cannot shrink.
+        bool contribRow = row && innerMainDef is null;
+        bool minContent = mainAvail.Kind == AvailableSpaceKind.MinContent;
+        bool anyContrib = false;
         foreach (var ci in n.Children)
         {
             var c = _nodes[ci];
@@ -820,6 +829,7 @@ internal sealed partial class LayoutEngine
 
             // flex-basis applies to flex items only: a block's children are as tall as their height property (Taffy's block layout too).
             float? basis = block ? null : cs.FlexBasis.Resolve(crem, pctMain);
+            bool propBasis = basis is not null;
             // An item's height is definite for its children when a row stretches it (§9.4 step 11, even in a line of
             // indefinite height) or, in a column, when the column's height or the item's flex-basis is definite (§9.8). A
             // block's children are only as definite as their own height property.
@@ -875,12 +885,35 @@ internal sealed partial class LayoutEngine
             it.MaxMain = (row ? cs.MaxWidth : cs.MaxHeight).Resolve(crem, pMain) ?? float.PositiveInfinity;
             if (it.MinMain > it.MaxMain) it.MaxMain = it.MinMain;
             it.Hypo = Clamp(it.Basis, it.MinMain, it.MaxMain);
+            it.Contrib = it.Hypo;
+            if (contribRow && propBasis)
+            {
+                // Chromium: flex-basis 70px around 20 px of text in a content-sized row is 20 wide, as is the row. In a multi-line
+                // row the contribution is never below the min-content contribution: flex-basis 0 with width 80 makes a 0 px
+                // row, but an 80 px row when it wraps.
+                float mc = mainStyle ?? Compute(c, null, knownCross, minContent ? AvailableSpace.MinContent : AvailableSpace.MaxContent, crossAvailForItem, cpw, cph, false, ignore: 4).Width;
+                if (it.Grow <= 0) mc = MathF.Min(mc, it.Basis);
+                if (it.Shrink <= 0) mc = MathF.Max(mc, it.Basis);
+                if (wrap != FlexWrap.NoWrap)
+                    mc = MathF.Max(mc, mainStyle ?? Compute(c, null, knownCross, AvailableSpace.MinContent, crossAvailForItem, cpw, cph, false, ignore: 4).Width);
+                it.Contrib = Clamp(MathF.Max(mc, it.PbMain), it.MinMain, it.MaxMain);
+                anyContrib |= it.Contrib != it.Hypo;
+            }
         }
         var items = scratch.Items;
         int count = scratch.Count;
 
         // Collect lines: consecutive runs of items, each ending at LineEnds[line].
         float? lineLimit = innerMainDef ?? (mainAvail.IsDefinite ? mainAvail.Value : mainAvail.Kind == AvailableSpaceKind.MinContent ? 0 : null);
+        float? contribMain = null;
+        if (anyContrib)
+        {
+            // A multi-line row's min-content size is its largest contribution: every item may start a line.
+            float sumContrib = gapMain * Math.Max(0, count - 1), maxContrib = 0;
+            for (int i = 0; i < count; i++) { sumContrib += items[i].OuterContrib; maxContrib = MathF.Max(maxContrib, items[i].OuterContrib); }
+            contribMain = lineLimit = mainAvail.IsDefinite ? MathF.Min(sumContrib, mainAvail.Value)
+                : minContent && wrap != FlexWrap.NoWrap ? maxContrib : sumContrib;
+        }
         scratch.EnsureLines(Math.Max(1, count));
         var lineEnds = scratch.LineEnds;
         int lineCount = 0;
@@ -906,11 +939,11 @@ internal sealed partial class LayoutEngine
             int to = lineEnds[li];
             float gaps = gapMain * Math.Max(0, to - from - 1);
             float sumHypo = gaps; for (int i = from; i < to; i++) sumHypo += items[i].OuterHypo;
-            float? lineMain = innerMainDef ?? (mainAvail.IsDefinite ? MathF.Min(sumHypo, mainAvail.Value) : null);
+            float? lineMain = innerMainDef ?? contribMain ?? (mainAvail.IsDefinite ? MathF.Min(sumHypo, mainAvail.Value) : null);
             if (lineMain is null) { for (int i = from; i < to; i++) items[i].Target = items[i].Hypo; }
             else ResolveFlexible(items, from, to, lineMain.Value, gaps);
             float sum = gaps; for (int i = from; i < to; i++) sum += items[i].OuterTarget;
-            usedMain = MathF.Max(usedMain, sum);
+            usedMain = MathF.Max(usedMain, MathF.Max(sum, contribMain ?? 0));
         }
         float innerMain = innerMainDef ?? Clamp(usedMain, MathF.Max(0, (row ? minW : minH) - (row ? pbw : pbh)), MathF.Max(0, (row ? maxW : maxH) - (row ? pbw : pbh)));
 

@@ -283,6 +283,17 @@ function handSet() {
     'max-height 0 with padding, absolutely positioned': root({ height: px(300) }, N({ maxHeight: px(0), position: 'absolute', paddingBottom: px(10) })),
     'text with a max-width below its padding': root({ direction: 'column', alignItems: 'flex-start' }, I({ maxWidth: px(4), paddingLeft: px(10), words: [30] })),
     'stretched into a 0 px line with padding': root({ height: px(0) }, N({ width: px(10), paddingTop: px(6) })),
+    // A content-sized row sums its items' max-content contributions, which ignore a definite flex-basis (R14-FLEX C1).
+    'definite basis in a content-sized row': root({ direction: 'column', alignItems: 'flex-start' }, N({}, N({ basis: px(70) }, I({ words: [20] })), N({}, I({ words: [30] })))),
+    'definite basis that cannot shrink in a content-sized row': root({ direction: 'column', alignItems: 'flex-start' }, N({}, N({ basis: px(70), shrink: 0 }, I({ words: [30] })))),
+    'zero basis that grows in a content-sized row': root({ direction: 'column', alignItems: 'flex-start' }, N({}, N({ basis: px(0), grow: 1 }, I({ words: [30, 30] })), box(20, 10))),
+    'definite basis in a fit-content row narrower than its content': root({ direction: 'column', alignItems: 'flex-start', width: px(40) }, N({}, N({ basis: px(70) }, I({ words: [30, 30] })))),
+    'definite basis in a wrapping content-sized row': root({ direction: 'column', alignItems: 'flex-start' }, N({ wrap: 'wrap', gapCol: 5 }, N({ basis: px(70) }, I({ words: [20] })), N({ basis: px(70) }, I({ words: [20] })))),
+    'small basis caps an item that cannot grow in a content-sized row': root({ direction: 'column', alignItems: 'flex-start' }, N({}, N({ basis: px(20) }, I({ words: [30, 30] })))),
+    'small basis in a wrapping content-sized row': root({ direction: 'column', alignItems: 'flex-start' }, N({ wrap: 'wrap' }, N({ basis: px(10) }, I({ words: [20, 20] })), N({ basis: px(10) }, I({ words: [20, 20] })))),
+    'zero basis with a width in a wrapping content-sized row': root({ direction: 'column', alignItems: 'flex-start' }, N({ wrap: 'wrap' }, N({ basis: px(0), width: px(80) }))),
+    'definite basis in a row item measured at its min-content': root({ width: px(30), alignItems: 'flex-start' }, N({}, N({ basis: px(70) }, I({ words: [20] }))), box(40, 0, { shrink: 0 })),
+    'definite basis in a max-content row item': root({ alignItems: 'flex-start' }, N({}, N({ basis: px(70), grow: 1 }, I({ words: [20] })))),
     // Controls: plain flex behaviour that matches today.
     'align-self start under a top border': root({ borderTop: 1, alignItems: 'start' }, box(32, 50, { alignSelf: 'start', marginTop: px(8) })),
     'shrink stops at the min-content of text': root({ width: px(100) }, N({ words: [60, 60] }), box(80, 10, { shrink: 1 })),
