@@ -127,6 +127,7 @@ regress/uniform list: padding and border inset the rows, the measured row sets t
 regress/flex reverse: a row-reverse or column-reverse layout is the mirror of the forward one with each item's main margins swapped
 regress/absolute: insets, size, min/max and auto margins solve the way CSS 2.1 10.3.7 and 10.6.4 say
 regress/absolute: a box without insets in a flex container sits where it would as the container's only flex item
+regress/aspect-ratio: a box with both sizes auto is as wide as its content and as tall as the ratio says, never shorter than its content; a column item's width then follows its height
 regress/flex: items in random containers land where line breaking, grow, justify-content, align-content and align-items put them
 regress/flex resolve: small whole-pixel rows, where min and max violations of one pixel are common, match CSS flexbox 9.7
 regress/flex: an item frozen by its max size counts at that size in the initial free space, so grow factors below one still grow

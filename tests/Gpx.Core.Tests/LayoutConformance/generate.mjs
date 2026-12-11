@@ -209,6 +209,8 @@ function handSet() {
     'aspect-ratio from width': root({ alignItems: 'start' }, N({ width: px(60), aspect: 2 })),
     'aspect-ratio from height': root({ alignItems: 'start' }, N({ height: px(40), aspect: 2 })),
     'aspect-ratio stretched in a column': root({ direction: 'column', height: px(300) }, N({ aspect: 3, shrink: 0 })),
+    'aspect-ratio box shorter than its content in a row': root({ alignItems: 'start', height: px(300) }, N({ aspect: 4 / 3, shrink: 0 }, box(88, 93, { shrink: 0 }))),
+    'aspect-ratio box shorter than its content in a column': root({ direction: 'column', height: px(300) }, N({ alignSelf: 'start', aspect: 4 / 3, shrink: 0 }, box(88, 93, { shrink: 0 }))),
     // Controls: plain flex behaviour that matches today.
     'align-self start under a top border': root({ borderTop: 1, alignItems: 'start' }, box(32, 50, { alignSelf: 'start', marginTop: px(8) })),
     'shrink stops at the min-content of text': root({ width: px(100) }, N({ words: [60, 60] }), box(80, 10, { shrink: 1 })),

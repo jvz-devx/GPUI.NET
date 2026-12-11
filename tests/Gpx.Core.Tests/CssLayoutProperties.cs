@@ -173,5 +173,29 @@ static class CssLayoutProperties
                     Assert.Near(f.Width, a.Width, 0.05f, "width");
                     Assert.Near(f.Height, a.Height, 0.05f, "height");
                 }));
+
+        // R14-CORRECT: aspect-ratio with both sizes auto
+        tests.Test("aspect-ratio: a box with both sizes auto is as wide as its content and as tall as the ratio says, never shorter than its content; a column item's width then follows its height", () =>
+            Prop.ForAll(g => (Ratio: g.Pick(0.25f, 0.5f, 1f, 4f / 3f, 2f, 3f), Where: g.Int(0, 2), ContentW: g.Int(1, 150), ContentH: g.Int(1, 150)),
+                c =>
+                {
+                    var engine = new LayoutEngine();
+                    var content = engine.RequestLayout(new Style { Width = c.ContentW, Height = c.ContentH, FlexShrink = 0 }, 16, []);
+                    var box = new Style { Display = Display.Flex, AspectRatio = c.Ratio, FlexShrink = 0, AlignSelf = AlignItems.Start };
+                    if (c.Where == 2) box.Position = Position.Absolute;
+                    var id = engine.RequestLayout(box, 16, [content]);
+                    // A row, a column, or (absolutely positioned) a row; all 1000 px square, so nothing constrains the box.
+                    var root = engine.RequestLayout(new Style { Display = Display.Flex, FlexDirection = c.Where == 1 ? FlexDirection.Column : FlexDirection.Row,
+                        Width = 1000, Height = 1000 }, 16, [id]);
+                    engine.ComputeLayout(root, AvailableSize.Definite(new Size(1000, 1000)), 64);
+                    var b = engine.LayoutBounds(id);
+                    string where = c.Where switch { 0 => "row", 1 => "column", _ => "absolute" };
+                    // The height is the ratio's, or the content's when that is taller. A column item's cross size (its width) is then
+                    // worked out from its flexed height through the ratio (Chromium: 4/3 around 88x93 content is 124x93 in a column,
+                    // 88x93 in a row or absolutely positioned).
+                    float height = MathF.Max(c.ContentW / c.Ratio, c.ContentH), width = c.Where == 1 ? height * c.Ratio : c.ContentW;
+                    Assert.Near(width, b.Width, 0.05f, $"{where}, ratio {c.Ratio}, content {c.ContentW}x{c.ContentH}: width of {b}");
+                    Assert.Near(height, b.Height, 0.05f, $"{where}, ratio {c.Ratio}, content {c.ContentW}x{c.ContentH}: height of {b}");
+                }));
     });
 }

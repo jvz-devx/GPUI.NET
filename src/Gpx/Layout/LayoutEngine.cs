@@ -584,7 +584,8 @@ internal sealed partial class LayoutEngine
         n.CacheCount = index + 1;
     }
 
-    // ignore = 1/2: ignore the node's own specified width/height (content-based minimum size, CSS flexbox §4.5).
+    // ignore = 1/2: ignore the node's own specified width/height (content-based minimum size, CSS flexbox §4.5); 3: keep both but
+    // skip the aspect ratio (the content measurement for a box whose sizes are both auto).
     Size ComputeUncached(Node n, float? kw, float? kh, AvailableSpace aw, AvailableSpace ah, float? pw, float? ph, bool perform, int ignore)
     {
         var s = n.Style; float rem = n.Rem;
@@ -609,8 +610,27 @@ internal sealed partial class LayoutEngine
         float? sh = kh ?? (ignore == 2 ? null : s.Height.Resolve(rem, ph));
         if (s.AspectRatio is { } ar && ar > 0 && ignore == 0)
         {
+            // A height worked out from the width through the ratio never goes below the content's height while min-height is auto
+            // and it does not scroll (CSS Sizing 4: the automatic minimum size in the ratio-dependent axis). Chromium: aspect-ratio
+            // 4/3 at width 88 around 93 px tall content is 93 tall, not 66. A width worked out from a height is not floored at the
+            // content's min-content width: Chromium lets a column item's content overflow there (corpus flex/shallow-118).
             if (sw is null && sh is { } h0) sw = h0 * ar;
-            else if (sh is null && sw is { } w0) sh = w0 / ar;
+            else if (sh is null && sw is { } w0)
+            {
+                sh = w0 / ar;
+                if (s.MinHeight.IsAuto && s.OverflowY == Overflow.Visible && (n.Children.Length > 0 || n.Measure is not null))
+                    sh = MathF.Max(sh.Value, Compute(n, w0, null, AvailableSpace.Definite(w0), ah, pw, ph, false, ignore: 3).Height);
+            }
+            else if (sw is null && sh is null)
+            {
+                // Both auto (CSS Sizing 4 aspect-ratio): the width is sized as usual, here to the content within the available
+                // width, and the height follows from the ratio, never below the content's height (the automatic minimum size in
+                // the ratio-dependent axis). Chromium: an auto-sized box with aspect-ratio 0.5 around 80x34 content is 80x160.
+                var content = Compute(n, null, null, aw, ah, pw, ph, false, ignore: 3);
+                sw = content.Width;
+                sh = content.Width / ar;
+                if (s.MinHeight.IsAuto && s.OverflowY == Overflow.Visible) sh = MathF.Max(sh.Value, content.Height);
+            }
         }
         if (kw is null && sw is { } swv) sw = Clamp(swv, minW, maxW);
         if (kh is null && sh is { } shv) sh = Clamp(shv, minH, maxH);
