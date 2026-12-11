@@ -76,8 +76,6 @@ static class RegressLayoutPropertyTests
             {
                 var items = r.List(1, 4, InvariantLayoutProperties.NextItem).ToArray();
                 var pad = items.Select(_ => r.Chance(0.6) ? r.Float(0, 30) : 0f).ToArray();
-                // The flex base size stays at or above padding + border: Gpx does not floor a smaller basis (ledger L12, open).
-                for (int k = 0; k < items.Length; k++) items[k] = items[k] with { Basis = MathF.Max(items[k].Basis, 2 * pad[k]) };
                 return (Container: r.Float(0, 400), Gap: r.Chance(0.3) ? r.Float(0, 20) : 0f, Items: items, Pad: pad);
             }, c =>
             {

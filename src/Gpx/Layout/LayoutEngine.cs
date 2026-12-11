@@ -720,7 +720,10 @@ internal sealed partial class LayoutEngine
                     : Compute(c, knownCross, null, crossAvailForItem, contentMainAvail, cpw, cph, false);
                 basis = row ? sz.Width : sz.Height;
             }
-            it.Basis = basis.Value;
+            // Sizes here are border boxes, and a border box is never smaller than its padding + border: flex-basis: 0 on a
+            // padded item gives a flex base size of its padding + border (CSS flexbox §9.2 step 3 with box-sizing: border-box).
+            it.PbMain = MainPaddingBorder(cs, crem, cpw, row);
+            it.Basis = MathF.Max(basis.Value, it.PbMain);
             float? minMainStyle = (row ? cs.MinWidth : cs.MinHeight).Resolve(crem, pMain);
             var ownOverflow = row ? cs.OverflowX : cs.OverflowY;
             if (minMainStyle is null && !block && ownOverflow == Overflow.Visible)
@@ -736,7 +739,6 @@ internal sealed partial class LayoutEngine
             // The used min main size never lets the content box go negative (CSS flexbox §9.7 step 4d "floor its content-box size
             // at zero"; Taffy floors the resolved minimum at padding + border). Compute floors the box itself, so a smaller target
             // placed the next item inside this one.
-            it.PbMain = MainPaddingBorder(cs, crem, cpw, row);
             it.MinMain = MathF.Max(it.MinMain, it.PbMain);
             it.MaxMain = (row ? cs.MaxWidth : cs.MaxHeight).Resolve(crem, pMain) ?? float.PositiveInfinity;
             if (it.MinMain > it.MaxMain) it.MaxMain = it.MinMain;

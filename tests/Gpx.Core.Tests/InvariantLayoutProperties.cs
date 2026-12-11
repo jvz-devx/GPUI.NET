@@ -15,10 +15,11 @@ static class InvariantLayoutProperties
     internal record struct FlexItem(float Basis, float Min, float Max, float Grow, float Shrink, float Margin);
 
     /// <summary>CSS Flexbox 1 §9.7 for one line of items with a definite flex base size and definite min/max. Sizes are border
-    /// boxes; paddingBorder[k] (default 0) is item k's main padding + border, which step 4c takes off the flex base size to weight
-    /// flex-shrink by the inner base size.</summary>
+    /// boxes; paddingBorder[k] (default 0) is item k's main padding + border: the flex base size is at least that (a border box
+    /// holds its padding + border), and step 4c takes it off the flex base size to weight flex-shrink by the inner base size.</summary>
     internal static float[] SpecFlex(float container, float gap, FlexItem[] items, float[]? paddingBorder = null)
     {
+        if (paddingBorder is not null) items = [.. items.Select((it, k) => it with { Basis = MathF.Max(it.Basis, paddingBorder[k]) })];
         float Inner(int k) => MathF.Max(0, items[k].Basis - (paddingBorder?[k] ?? 0));
         int n = items.Length;
         float gaps = gap * Math.Max(0, n - 1);
