@@ -157,6 +157,11 @@ GPX3003/Timer and Spawn tasks kept in a local are reported inside main-thread ca
 GPX3003/off-thread waits, test bodies that pump before reading, Timer outside callbacks and completion checks stay clean
 GPX3003/timed waits, WaitAll/WaitAny and a local read right after Spawn in a plain method are reported
 GPX3003/adversarial rewrites keep every report
+GPX4001/the catalog example: a this-write and a captured context in a view's Spawn body
+GPX4001/captured state and context of an Update callback, compound assignments and nested member writes
+GPX4001/the WeakEntity path, reads, non-entity state and App.Spawn from a non-entity type stay clean
+GPX4001/blind spots stay silent: method calls on state, helper objects and lambdas nested in the body
+GPX4001/adversarial rewrites keep every report
 GPX4002/void Update after an await becomes TryUpdate; the call before the await stays
 GPX4002/a Spawn nested in lambdas inside using and try regions is analyzed without a crash
 GPX4002/Read, Update<R> and an Update whose result is used are reported without a fix
@@ -175,3 +180,8 @@ GPX4003/captured entities (parameters, locals, fields) and Upgrade()! are report
 GPX4003/checks after the await, locals created in the body, members that don't throw and nested lambdas stay clean
 GPX4003/a check before the await does not guard a use after it
 GPX4003/adversarial rewrites keep every report
+GPX4004/Delay(int) gets TimeSpan.FromMilliseconds, Delay(TimeSpan) and Run(f) keep their argument
+GPX4004/FixAll renames a discard App parameter once
+GPX4004/CancellationToken overloads are reported without a fix
+GPX4004/loops, self-rescheduling bodies, unawaited and stored tasks and other lambdas stay clean
+GPX4004/adversarial rewrites keep every report

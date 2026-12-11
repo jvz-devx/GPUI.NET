@@ -24,8 +24,10 @@ the analyzer DLLs ship.
 | [GPX3001](#gpx3001) | Error | Main-thread Gpx API used off the main thread |
 | [GPX3002](#gpx3002) | Warning | Main-thread Gpx API after `ConfigureAwait(false)` |
 | [GPX3003](#gpx3003) | Error | Blocking wait on a `Spawn` or `Timer` task on the main thread |
+| [GPX4001](#gpx4001) | Warning | `Spawn` body uses leased state or a context captured from outside |
 | [GPX4002](#gpx4002) | Warning | Throwing `WeakEntity` access after an await |
 | [GPX4003](#gpx4003) | Warning | Captured entity, window or handle used after an await |
+| [GPX4004](#gpx4004) | Info | `Task.Delay` or `Task.Run` awaited in a `Spawn` body |
 
 ## Suppressing a diagnostic
 
@@ -449,6 +451,39 @@ under an `IsCompleted` or `Status` check. Not covered: waits inside helper metho
 
 Suppress only where another thread is known to pump the dispatcher during the wait.
 
+<a id="gpx4001"></a>
+## GPX4001: `Spawn` body uses leased state or a captured context
+
+**Severity:** Warning. **Category:** `Gpx.Async`. **Code fix:** no.
+
+A `Spawn` body starts on a later dispatcher turn, outside the update or listener that started it. The `Context<T>` and the state
+that callback received are only valid during the callback. A captured context still works at run time, but it skips the borrow
+rules, and its `Notify` does nothing once the entity is released. GPX4001 reports, in the direct statements of a `Spawn` body:
+
+- a `Context<T>` parameter of an enclosing method or callback;
+- a write (assignment, compound assignment, `++`, `--`) through the state parameter of an enclosing callback that also takes a
+  `Context<T>` of that state type (`Update`, `Listener`, observers);
+- a write to a field or property of `this` when `this` is the entity: the `Spawn` is called on a `Context<ThisType>`, or the type
+  implements `IRender<ThisType>`.
+
+```csharp
+void Load(Context<Doc> cx) => cx.Spawn(async (weak, app) =>
+{
+    var text = await app.BackgroundExecutor.Run(ReadFile);
+    this.Text = text;   // GPX4001
+    cx.Notify();        // GPX4001
+});
+```
+
+Fix: go through the `WeakEntity` that `Spawn` passes in: `weak.TryUpdate(app, (self, c) => { self.Text = text; c.Notify(); })`.
+There is no code fix. Moving statements into `TryUpdate` changes when they run and whether they run at all, and statements on
+both sides of an await can't move.
+
+Reads are not reported. Nor are method calls on captured state (`state.Reset()`), state reached through a helper object, or
+statements in lambdas nested in the body, which `weak.TryUpdate` leases again.
+
+Suppress where the write is deliberate and the entity is known to outlive the `Spawn`, for example a root view.
+
 <a id="gpx4002"></a>
 ## GPX4002: throwing `WeakEntity` access after an await
 
@@ -507,6 +542,33 @@ no fix: capture `entity.Downgrade()` instead and use `TryUpdate`. Methods that d
 `Entity<T>.Notify` are not reported. Named async methods called from `Spawn` are not analysed.
 
 Suppress where the entity or window is known to outlive the `Spawn`, or in a test that checks the exception.
+
+<a id="gpx4004"></a>
+## GPX4004: `Task.Delay` or `Task.Run` awaited in a `Spawn` body
+
+**Severity:** Info. **Category:** `Gpx.Async`. **Code fix:** yes.
+
+`BackgroundExecutor.Timer` follows the headless virtual clock, and `Timer` and `BackgroundExecutor.Run` stop with the `Spawn`'s
+scope when the entity is released or the app quits. `Task.Delay` and `Task.Run` do neither, so headless tests can't advance them
+with `AdvanceClock`, and a released entity's `Spawn` keeps waiting.
+
+```csharp
+cx.Spawn(async (weak, app) =>
+{
+    await Task.Delay(500);                                   // GPX4004
+    await app.BackgroundExecutor.Timer(TimeSpan.FromMilliseconds(500));   // fine
+});
+```
+
+The code fix rewrites `Task.Delay(x)` to `app.BackgroundExecutor.Timer(x)` (an `int` becomes `TimeSpan.FromMilliseconds(x)`) and
+`Task.Run(f)` to `app.BackgroundExecutor.Run(f)`, using the body's `App` parameter (a discard is renamed to `app`). Overloads with a
+`CancellationToken` get no fix.
+
+A wait that paces a repeating tick is not reported: an await inside a loop of the body, or a body that calls the method that
+started the `Spawn` again (caret blink, frame pacing). Real time is the point there, and a virtual-clock timer that always
+reschedules would keep a headless run from going idle. Waits inside named async methods called from `Spawn` are not reported.
+
+Suppress, or set `dotnet_diagnostic.GPX4004.severity = none`, where real time is intended.
 
 ## Writing a rule
 

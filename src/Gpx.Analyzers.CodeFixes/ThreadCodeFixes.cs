@@ -126,3 +126,96 @@ public sealed class GuardOpenCodeFix : CodeFixProvider
         }
     }
 }
+
+/// <summary>Fixes GPX4004: <c>Task.Delay(x)</c> becomes <c>app.BackgroundExecutor.Timer(x)</c> (an int <c>x</c> becomes
+/// <c>TimeSpan.FromMilliseconds(x)</c>) and <c>Task.Run(f)</c> becomes <c>app.BackgroundExecutor.Run(f)</c>, where <c>app</c> is the
+/// Spawn body's App parameter (renamed from a discard when needed). Overloads that take a CancellationToken get no fix: Timer and Run
+/// observe the Spawn's own token instead, so the caller's token would be dropped.</summary>
+[ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(UseBackgroundExecutorCodeFix))]
+public sealed class UseBackgroundExecutorCodeFix : CodeFixProvider
+{
+    const string EquivalenceKey = "GPX4004.UseBackgroundExecutor";
+
+    /// <inheritdoc/>
+    public override ImmutableArray<string> FixableDiagnosticIds { get; } = ImmutableArray.Create(GpxRules.WallClockWait.Id);
+
+    /// <inheritdoc/>
+    public override FixAllProvider GetFixAllProvider() => FixAll.Instance;
+
+    /// <inheritdoc/>
+    public override async Task RegisterCodeFixesAsync(CodeFixContext context)
+    {
+        var document = context.Document;
+        var root = await document.GetSyntaxRootAsync(context.CancellationToken).ConfigureAwait(false);
+        var model = await document.GetSemanticModelAsync(context.CancellationToken).ConfigureAwait(false);
+        if (root is null || model is null) return;
+        foreach (var diagnostic in context.Diagnostics)
+            if (Plan(root, model, diagnostic, context.CancellationToken) is { } plan)
+                context.RegisterCodeFix(CodeAction.Create($"Use BackgroundExecutor.{plan.Replacement}",
+                    _ => Task.FromResult(document.WithSyntaxRoot(Apply(root, [plan]))), EquivalenceKey), diagnostic);
+    }
+
+    sealed class Rewrite(InvocationExpressionSyntax call, string replacement, string app, bool milliseconds, SyntaxToken? discard)
+    {
+        public InvocationExpressionSyntax Call { get; } = call;
+        public string Replacement { get; } = replacement;
+        public string App { get; } = app;
+        public bool Milliseconds { get; } = milliseconds;
+        public SyntaxToken? Discard { get; } = discard;
+    }
+
+    static Rewrite? Plan(SyntaxNode root, SemanticModel model, Diagnostic diagnostic, CancellationToken cancellation)
+    {
+        if (!diagnostic.Properties.TryGetValue(WallClockWaitAnalyzer.ReplacementProperty, out var replacement) || replacement is null ||
+            root.FindNode(diagnostic.Location.SourceSpan, getInnermostNodeForTie: true).FirstAncestorOrSelf<InvocationExpressionSyntax>() is not
+                { ArgumentList.Arguments.Count: 1 } call ||
+            call.FirstAncestorOrSelf<LambdaExpressionSyntax>() is not { } lambda ||
+            model.GetOperation(lambda, cancellation) is not IAnonymousFunctionOperation function ||
+            GpxSymbols.TryCreate(model.Compilation) is not { } gpx)
+            return null;
+        var app = function.Symbol.Parameters.LastOrDefault(p => gpx.IsApp(p.Type));
+        if (app is null) return null;
+        bool milliseconds = replacement == "Timer" && model.GetTypeInfo(call.ArgumentList.Arguments[0].Expression, cancellation).Type?.SpecialType == SpecialType.System_Int32;
+        if (app.Name != "_") return new Rewrite(call, replacement, app.Name, milliseconds, null);
+        // A discard: rename it to `app`, unless that name is taken in the body or the enclosing scope, or another `_` would be left alone
+        // (a single `_` is a real parameter, so `_` in the body would change meaning).
+        var declared = lambda switch
+        {
+            ParenthesizedLambdaExpressionSyntax p => p.ParameterList.Parameters[app.Ordinal].Identifier,
+            SimpleLambdaExpressionSyntax s => s.Parameter.Identifier,
+            _ => default,
+        };
+        bool taken = lambda.Body.DescendantTokens().Any(t => t.IsKind(SyntaxKind.IdentifierToken) && t.ValueText is "app" or "_") ||
+                     function.Symbol.Parameters.Any(p => p.Name == "app") || !model.LookupSymbols(lambda.SpanStart, name: "app").IsEmpty;
+        return taken || declared == default ? null : new Rewrite(call, replacement, "app", milliseconds, declared);
+    }
+
+    static SyntaxNode Apply(SyntaxNode root, IReadOnlyList<Rewrite> rewrites)
+    {
+        var calls = rewrites.ToDictionary(r => (SyntaxNode)r.Call);
+        var discards = rewrites.Where(r => r.Discard is not null).Select(r => r.Discard!.Value).Distinct().ToList();
+        return root.ReplaceSyntax(calls.Keys, (original, _) =>
+            {
+                var r = calls[original];
+                string argument = r.Call.ArgumentList.Arguments[0].ToString();
+                if (r.Milliseconds) argument = $"TimeSpan.FromMilliseconds({argument})";
+                return SyntaxFactory.ParseExpression($"{r.App}.BackgroundExecutor.{r.Replacement}({argument})").WithTriviaFrom(original);
+            },
+            discards, (original, _) => SyntaxFactory.Identifier(original.LeadingTrivia, "app", original.TrailingTrivia),
+            [], (original, _) => original);
+    }
+
+    sealed class FixAll : DocumentBasedFixAllProvider
+    {
+        public static readonly FixAll Instance = new();
+
+        protected override async Task<Document?> FixAllAsync(FixAllContext context, Document document, ImmutableArray<Diagnostic> diagnostics)
+        {
+            var root = await document.GetSyntaxRootAsync(context.CancellationToken).ConfigureAwait(false);
+            var model = await document.GetSemanticModelAsync(context.CancellationToken).ConfigureAwait(false);
+            if (root is null || model is null) return document;
+            var plans = diagnostics.Select(d => Plan(root, model, d, context.CancellationToken)).OfType<Rewrite>().ToList();
+            return plans.Count == 0 ? document : document.WithSyntaxRoot(Apply(root, plans));
+        }
+    }
+}

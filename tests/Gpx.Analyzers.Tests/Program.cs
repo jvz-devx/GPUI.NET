@@ -19,8 +19,10 @@ Action<TestRegistry>[] suites =
     Gpx3001Tests.Register,
     Gpx3002Tests.Register,
     Gpx3003Tests.Register,
+    Gpx4001Tests.Register,
     Gpx4002Tests.Register,
     Gpx4003Tests.Register,
+    Gpx4004Tests.Register,
 ];
 
 return TestRunner.Run("Gpx.Analyzers.Tests", args, suites);

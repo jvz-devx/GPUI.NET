@@ -55,6 +55,11 @@ internal static class GpxRules
         "'{0}' blocks the main thread on a {1} task, which needs the main thread to run: the wait never returns, and a timed wait always times out. Fix: don't block; await the task inside cx.Spawn, or move the code that needs its result into the Spawn body.",
         "Spawn starts its body on a later dispatcher turn and BackgroundExecutor.Timer completes from the dispatcher. Blocking the main thread on either deadlocks: the thread that would finish the task is the one waiting.");
 
+    public static readonly DiagnosticDescriptor CapturedLease = Rule("GPX4001", "Gpx.Async", DiagnosticSeverity.Warning,
+        "Spawn body uses leased state or a context captured from outside",
+        "The Spawn body uses {0}, captured from the callback that started it. The body runs later, outside that callback's lease, so it bypasses the borrow rules and its notifications are lost once the entity is released. Fix: reach the entity through the Spawn's WeakEntity: weak.TryUpdate(app, (self, cx) => ...).",
+        "A Context<T> and the state an update callback receives are valid only during that callback. A Spawn body starts on a later dispatcher turn, so it must reach the entity through the WeakEntity Spawn passes it.");
+
     public static readonly DiagnosticDescriptor WeakAfterAwait = Rule("GPX4002", "Gpx.Async", DiagnosticSeverity.Warning,
         "Throwing WeakEntity access after an await",
         "'{0}' runs after an await, when the entity may have been released; it then throws EntityReleasedException. Fix: use TryUpdate, which returns false for a released entity, or check weak.Upgrade() is not null first.",
@@ -64,6 +69,11 @@ internal static class GpxRules
         "Captured entity, window or handle used after an await",
         "'{0}' on captured '{1}' runs after an await and throws if the {2} closed or was released meanwhile. Fix: check {3} first, or capture a WeakEntity and use TryUpdate.",
         "A captured Entity<T>, window handle or Window keeps no entity or window alive. After an await inside Spawn, check that it is still open or alive before a member that throws otherwise.");
+
+    public static readonly DiagnosticDescriptor WallClockWait = Rule("GPX4004", "Gpx.Async", DiagnosticSeverity.Info,
+        "Task.Delay or Task.Run awaited in a Spawn body",
+        "'{0}' in a Spawn body ignores the app's clock and cancellation: headless tests can't advance it, and Gpx doesn't cancel it when the entity is released or the app quits. Fix: await app.BackgroundExecutor.{1}(...) instead.",
+        "BackgroundExecutor.Timer follows the headless virtual clock and BackgroundExecutor.Run and Timer stop with the Spawn's scope. Task.Delay and Task.Run do neither.");
 
     static DiagnosticDescriptor Rule(string id, string category, DiagnosticSeverity severity, string title, string message, string description) =>
         new(id, title, message, category, severity, isEnabledByDefault: true, description, HelpBase + id.ToLowerInvariant());
