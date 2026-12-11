@@ -835,3 +835,4 @@ regress/element-state drop: every dropped state is disposed once even when some 
 regress/platform observer captures: a disposed visibility or tab observer is collectable while its window is open
 regress/image waiters: a pending fetch keeps no closed window alive and wakes every open one
 regress/retain-all images: a null budget or a retain-all cache keeps every image past the default budget until dropped
+hazard/leak: subscribe, dispose and release from inside callbacks leaves no registry growth and nothing fires after dispose

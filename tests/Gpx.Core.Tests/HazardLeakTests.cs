@@ -14,6 +14,10 @@ static class HazardLeakTests
     {
         tests.Test("hazard/leak: registries return to baseline after random subscribe, notify, release and close cycles", () =>
             Prop.ForAll(g => g.List(1, 40, g => (Op: g.Int(0, 13), A: g.Int(0, 99), B: g.Int(0, 99))), RunCycle, cases: 60));
+        // Challenge to "unlinking leaves no registry growth": the callbacks themselves subscribe, dispose (others and themselves),
+        // notify, emit and release while delivery is in progress.
+        tests.Test("hazard/leak: subscribe, dispose and release from inside callbacks leaves no registry growth and nothing fires after dispose", () =>
+            Prop.ForAll(g => g.List(1, 30, g => (Op: g.Int(0, 9), A: g.Int(0, 99), B: g.Int(0, 99))), RunReentrant, cases: 80));
         tests.Test("hazard/leak: released entity state and closed windows become collectable", CollectReleased);
         // fix "R11-HAZ: Bound the standalone text line cache when no frames are drawn"
         tests.Test("regress/leak: shaping unique lines outside any frame keeps the line cache bounded and recent lines cached", () =>
@@ -114,6 +118,75 @@ static class HazardLeakTests
         });
         test.RunUntilParked();
         long after = Footprint(core, out string now);
+        Assert.True(after == baseline, $"registries grew from {baseline} to {after}:\n before: {before}\n after:  {now}");
+    }
+
+    sealed class Reg { public Subscription? Sub; public bool Disposed; }
+
+    static void RunReentrant(List<(int Op, int A, int B)> steps)
+    {
+        using var test = TestAppContext.New();
+        test.RunUntilParked();
+        long baseline = Footprint(test.App.Core, out string before);
+        var entities = new List<Entity<Counter>>();
+        var regs = new List<Reg>();
+        int budget = 400, cursor = 0, late = 0;
+
+        void Fire(Reg self, App app, Entity<Counter>? leased)
+        {
+            if (self.Disposed) late++;
+            // Two actions per callback half the time, so effects queue up behind each other and a dispose can land between a
+            // release and its queued release callbacks.
+            for (int n = steps[cursor % steps.Count].B % 2 + 1; n > 0 && --budget > 0; n--) Act(steps[cursor++ % steps.Count], app, self, leased);
+        }
+        Reg Track(Func<Reg, Subscription> subscribe)
+        {
+            var reg = new Reg();
+            regs.Add(reg);
+            reg.Sub = subscribe(reg);
+            return reg;
+        }
+        void Act((int Op, int A, int B) step, App app, Reg? self, Entity<Counter>? leased)
+        {
+            // A callback's context entity can be released under it (its owner was released by an earlier action); entity
+            // creation through that context then throws by design, so the root app takes over.
+            if (leased is { IsReleased: true }) app = test.App;
+            var live = entities.Where(e => !e.IsReleased && e != leased).ToList();
+            if (live.Count == 0 || step.Op == 0) { entities.Add(app.New(() => new Counter())); return; }
+            var x = live[step.A % live.Count];
+            var y = live[step.B % live.Count];
+            switch (step.Op)
+            {
+                case 1: Track(r => x.Update(app, (_, cx) => cx.Observe(y, (_, _, c) => Fire(r, c, x)))); break;
+                case 2: Track(r => x.Update(app, (_, cx) => cx.Subscribe<Counter, CountChanged>(y, (_, _, _, c) => Fire(r, c, x)))); break;
+                case 3: Track(r => x.Update(app, (_, cx) => cx.ObserveRelease(y, (_, _, a) => Fire(r, a, x)))); break;
+                case 4: Track(r => app.Observe(y, (_, a) => Fire(r, a, null))); break;
+                case 5 when regs.Count > 0:
+                    var victim = self is not null && step.A % 3 == 0 ? self : regs[step.A % regs.Count];
+                    victim.Sub?.Dispose();
+                    victim.Disposed = true;
+                    break;
+                case 6: y.Update(app, (st, cx) => { st.Count++; cx.Notify(); }); break;
+                case 7: y.Update(app, (_, cx) => cx.Emit(new CountChanged(1))); break;
+                case 8: y.Release(app); break;
+                case 9: Track(r => app.ObserveRelease(y, (_, a) => Fire(r, a, null))); break;
+            }
+        }
+
+        for (int round = 0; round < steps.Count; round++)
+        {
+            int at = round;
+            test.Update(app => { Act(steps[at], app, null, null); Act(steps[(at * 7 + 3) % steps.Count], app, null, null); });
+            test.RunUntilParked();
+        }
+        test.Update(app =>
+        {
+            foreach (var reg in regs) { reg.Sub?.Dispose(); reg.Disposed = true; }
+            foreach (var e in entities) if (!e.IsReleased) e.Release(app);
+        });
+        test.RunUntilParked();
+        Assert.Equal(0, late, "callbacks that ran after their subscription was disposed");
+        long after = Footprint(test.App.Core, out string now);
         Assert.True(after == baseline, $"registries grew from {baseline} to {after}:\n before: {before}\n after:  {now}");
     }
 
