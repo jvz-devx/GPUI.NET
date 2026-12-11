@@ -128,7 +128,7 @@ static class ThreadSoak
             if (!core.ShutDown && round % 3 == 0)
             {
                 spawned++;
-                test.App.Spawn(async app => { int n = await app.BackgroundExecutor.Run(() => 1); model.Update(app, (state, _) => state.Count += n - 1); });
+                test.App.Spawn(async app => { int n = await app.BackgroundExecutor.Run(() => 1); if (!model.IsReleased) model.Update(app, (state, _) => state.Count += n - 1); });
             }
             test.RunUntilParked();
             Thread.Yield();
