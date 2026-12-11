@@ -13,6 +13,39 @@ env:
   DOTNET_NOLOGO: '1'
 
 jobs:
+  windows:
+    name: Windows prompt timing
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      GPX_MAXCPU: '2'
+      GPX_MIN_FREE_GIB: '10'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        with:
+          global-json-file: global.json
+      - name: Bootstrap
+        run: dotnet run --file scripts/gx.cs -- bootstrap 2>&1 | tail -5
+      - name: Prompt test, 12 fresh processes
+        env:
+          GPX_RENDERER: software
+        run: |
+          mkdir -p test-evidence
+          for i in $(seq 1 12); do
+            dotnet run --file scripts/gx.cs -- test --suite Gpx.Windows.Tests --filter "system/prompt" --results "test-evidence/prompt-$i" > /dev/null 2>&1 || true
+            grep -hE "\[diag\]|^PASS|^FAIL" "test-evidence/prompt-$i/Gpx.Windows.Tests.log" | cut -c1-160 || true
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: r14flex-windiag
+          path: test-evidence/
   macos:
     name: macOS dispatch timing
     runs-on: macos-15

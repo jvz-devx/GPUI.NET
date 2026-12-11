@@ -28,7 +28,8 @@ static unsafe class SystemTests
 
     static nint WaitDialog(WindowsWindow w)
     {
-        for (int i = 0; i < 500; i++) { Shared.Pump(); if (w.ActivePromptDialog is var d and not 0) return d; Thread.Sleep(10); }
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        for (int i = 0; i < 500; i++) { Shared.Pump(); if (w.ActivePromptDialog is var d and not 0) { Console.WriteLine($"   [diag] task dialog after {sw.Elapsed.TotalMilliseconds:F0} ms"); return d; } Thread.Sleep(10); }
         Assert.Fail("no task dialog appeared within 5 s");
         return 0;
     }
