@@ -509,9 +509,7 @@ static class RegressWindowPropertyTests
                 {
                     switch (onResize)
                     {
-                        // The headless host keeps a shown CPU image when a target is created (wgpu drops it), so the
-                        // re-upload that follows would be rejected there: create targets before the first CPU frame only.
-                        case "target" when surface.PresentedGeneration == 0: surface.TryCreateNativeTarget(out _); break;
+                        case "target": surface.TryCreateNativeTarget(out _); break;
                         case "throw": throw failure;
                         case "close": window.Close(); break;
                         case "dispose": surface.Dispose(); break;
