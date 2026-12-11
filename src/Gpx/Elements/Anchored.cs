@@ -14,7 +14,7 @@ public enum AnchoredPositionMode
 }
 
 /// <summary>How an anchored element is kept inside the window (GPUI: AnchoredFitMode).</summary>
-public enum AnchoredFitMode
+internal enum AnchoredFitMode
 {
     /// <summary>Move to the window edge.</summary>
     SnapToWindow,

@@ -205,11 +205,6 @@ Gpx.Anchored
   method public override bool Prepaint(Gpx.GlobalElementId id, Gpx.Bounds bounds, ref System.Collections.Generic.List<Gpx.LayoutId> ids, Gpx.Window window, Gpx.App cx)
   method public override void Paint(Gpx.GlobalElementId id, Gpx.Bounds bounds, ref System.Collections.Generic.List<Gpx.LayoutId> ids, ref bool prepaint, Gpx.Window window, Gpx.App cx)
   method public void AddChild(Gpx.AnyElement child)
-Gpx.AnchoredFitMode
-  decl public enum : int
-  value SnapToWindow = 0
-  value SnapToWindowWithMargin = 1
-  value SwitchAnchor = 2
 Gpx.AnchoredPositionMode
   decl public enum : int
   value Local = 1
