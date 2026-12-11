@@ -1,4 +1,5 @@
 using Gpx.Testing;
+using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace Gpx.Analyzers.Tests;
 
@@ -94,6 +95,29 @@ public static class Gpx1004Tests
                 public IIntoElement Render(Window window, Context<Panel> cx) => Ui.Div();
             }
             """));
+
+        // R13 review 5 audit of major 2: the captured parameter was claimed in a compilation-wide set at its first reference, so a span
+        // analysis of one method (an IDE light-bulb request) used the claim up and a later analysis of the whole file lost the report.
+        t.Test("a captured primary-constructor context is reported the same after a partial analysis of one method", () =>
+        {
+            const string source = """
+                using Gpx;
+                sealed class Badge(Context<Badge> cx) : IRender<Badge>
+                {
+                    public void Bump() => cx.Notify();
+                    public void Ping() => cx.Notify();
+                    public IIntoElement Render(Window window, Context<Badge> c) => Ui.Div();
+                }
+                """;
+            var compilation = Compiler.Compile(source);
+            var tree = compilation.SyntaxTrees.First(tr => tr.FilePath == "Probe0.cs");
+            var analyzed = compilation.WithAnalyzers(Compiler.Analyzers);
+            var model = analyzed.Compilation.GetSemanticModel(tree);
+            int bump = source.IndexOf("public void Bump", StringComparison.Ordinal);
+            _ = analyzed.GetAnalyzerSemanticDiagnosticsAsync(model, new Microsoft.CodeAnalysis.Text.TextSpan(bump, 34), CancellationToken.None).GetAwaiter().GetResult();
+            var whole = analyzed.GetAnalyzerSemanticDiagnosticsAsync(model, null, CancellationToken.None).GetAwaiter().GetResult();
+            Assert.Equal("GPX1004 'cx'", string.Join("; ", whole.Where(d => d.Id == "GPX1004").Select(d => $"{d.Id} '{tree.GetText().ToString(d.Location.SourceSpan)}'")));
+        });
 
         t.Test("not reported: locals, App parameters, WeakEntity and Entity, initializer-only primary-constructor use, plain App storage and a handler set on another object", () => Verify.Diagnostics("""
             using Gpx;

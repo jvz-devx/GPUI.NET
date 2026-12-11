@@ -477,3 +477,5 @@ GPX5001/tab-model observers: no fix inside a lambda or without the member's own 
 GPX5001/adversarial renames: tab-model reports survive renamed contexts, types and callbacks
 timing matrix: frame-phase calls and a cached view's global read in every frame callback
 analyzer cost: one edited file, compiler against GPX analyzers (only with GPX_ANALYZER_COST)
+GPX3001/a method group used from two files is reported once, in its own file, the same way whatever the analysis order
+GPX1004/a captured primary-constructor context is reported the same after a partial analysis of one method

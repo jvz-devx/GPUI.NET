@@ -32,7 +32,6 @@ public sealed class ContextStoredAnalyzer : DiagnosticAnalyzer
         context.RegisterCompilationStartAction(start =>
         {
             if (GpxSymbols.TryCreate(start.Compilation) is not { Context: not null } gpx) return;
-            var captured = new ConcurrentDictionary<IParameterSymbol, byte>(SymbolEqualityComparer.Default);
             start.RegisterOperationAction(operation =>
             {
                 var assignment = (IAssignmentOperation)operation.Operation;
@@ -52,15 +51,28 @@ public sealed class ContextStoredAnalyzer : DiagnosticAnalyzer
                 if (member is not null)
                     operation.ReportDiagnostic(Diagnostic.Create(GpxRules.ContextStored, initializer.Value.Syntax.GetLocation(), member.Name, Display(type)));
             }, OperationKind.FieldInitializer, OperationKind.PropertyInitializer);
-            start.RegisterOperationAction(operation =>
+            // A captured primary-constructor context is reported once, at the parameter, when its type's pass ends. The set of captured
+            // parameters lives for one type's pass only, so neither the order of the operations nor a partial analysis can change it.
+            start.RegisterSymbolStartAction(type =>
             {
-                var reference = (IParameterReferenceOperation)operation.Operation;
-                var parameter = reference.Parameter;
-                if (gpx.ContextEntityType(parameter.Type) is null || !IsPrimaryConstructor(parameter.ContainingSymbol) || !Captured(reference, parameter.ContainingSymbol))
+                if (type.Symbol is not INamedTypeSymbol named || !named.InstanceConstructors.Any(c => IsPrimaryConstructor(c) && c.Parameters.Any(p => gpx.ContextEntityType(p.Type) is not null)))
                     return;
-                if (captured.TryAdd(parameter, 0) && parameter.Locations.FirstOrDefault() is { } location)
-                    operation.ReportDiagnostic(Diagnostic.Create(GpxRules.ContextStored, location, parameter.Name, Display(parameter.Type)));
-            }, OperationKind.ParameterReference);
+                var captured = new ConcurrentDictionary<IParameterSymbol, byte>(SymbolEqualityComparer.Default);
+                type.RegisterOperationAction(operation =>
+                {
+                    var reference = (IParameterReferenceOperation)operation.Operation;
+                    var parameter = reference.Parameter;
+                    if (gpx.ContextEntityType(parameter.Type) is not null && IsPrimaryConstructor(parameter.ContainingSymbol) &&
+                        SymbolEqualityComparer.Default.Equals(parameter.ContainingSymbol.ContainingType, named) && Captured(reference, parameter.ContainingSymbol))
+                        captured.TryAdd(parameter, 0);
+                }, OperationKind.ParameterReference);
+                type.RegisterSymbolEndAction(end =>
+                {
+                    foreach (var parameter in captured.Keys.OrderBy(p => p.Ordinal))
+                        if (parameter.Locations.FirstOrDefault() is { } location)
+                            end.ReportDiagnostic(Diagnostic.Create(GpxRules.ContextStored, location, parameter.Name, Display(parameter.Type)));
+                });
+            }, SymbolKind.NamedType);
         });
     }
 

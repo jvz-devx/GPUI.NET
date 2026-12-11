@@ -659,7 +659,8 @@ an Error for both.
 What GPX3001 does not see:
 
 - calls inside a helper method, a nested lambda or a local function (a nested lambda may be posted back to the main thread);
-- a method group whose method is declared in another file;
+- a method group whose method is declared in another file. A method used as several off-thread method groups is reported
+  once, for the first of them in its own file, whatever order the files are analysed in;
 - continuations: `ContinueWith`, and code after `ConfigureAwait(false)` (that is GPX3002);
 - threads started behind your own APIs.
 

@@ -158,6 +158,41 @@ public static class Gpx3001Tests
             }
             """));
 
+        // R13 review 5, major 2: the method was claimed before its body was looked up, so a method group from another file analysed
+        // first used the claim up and the same-file report vanished; with two starters the message named whichever came first.
+        t.Test("a method group used from two files is reported once, in its own file, the same way whatever the analysis order", () =>
+        {
+            const string user = "using Gpx;\nstatic class A { public static void Go() { new Thread(B.Work).Start(); _ = Task.Run(B.Work); } }\n";
+            const string owner = "using Gpx;\nstatic partial class B\n{\n    public static App? App;\n    public static void Work() => App!.RefreshWindows();\n" +
+                                 "    public static void Start() { new Thread(Work).Start(); _ = Task.Run(Work); }\n}\n";
+            var expected = new List<string>();
+            var wrong = new List<string>();
+            foreach (var files in new[] { new[] { user, owner }, new[] { owner, user } })
+            {
+                var compilation = Compiler.Compile(files);
+                var trees = compilation.SyntaxTrees.Where(tr => tr.FilePath.StartsWith("Probe", StringComparison.Ordinal)).ToArray();
+                var runs = new List<(string Label, IReadOnlyList<Microsoft.CodeAnalysis.Diagnostic> Found)>();
+                foreach (bool concurrent in new[] { false, true })
+                {
+                    // One file at a time on one session, the user's file first: before the fix this run lost the report every time.
+                    runs.Add(($"per file, A's file first, concurrent={concurrent}", Compiler.DiagnosticsPerTree(compilation, trees.OrderBy(tr => tr.GetText().ToString().Contains("partial class B")), concurrent)));
+                    runs.Add(($"per file, B's file first, concurrent={concurrent}", Compiler.DiagnosticsPerTree(compilation, trees.OrderBy(tr => !tr.GetText().ToString().Contains("partial class B")), concurrent)));
+                    for (int i = 0; i < 10; i++) runs.Add(($"whole compilation #{i}, concurrent={concurrent}", Compiler.Diagnostics(compilation, concurrent, includeSuppressed: false)));
+                }
+                foreach (var (label, run) in runs)
+                {
+                    var described = run.Select(d => $"{d.Id} {d.Location.SourceTree?.GetText().ToString().Contains("partial class B")} " +
+                        $"{d.Location.GetLineSpan().Span} {d.GetMessage()}").ToList();
+                    bool right = described.Count == 1 && described[0].StartsWith(
+                        "GPX3001 True (4,38)-(4,52) 'App.RefreshWindows' may only run on the main thread, but this code runs off it (new Thread)", StringComparison.Ordinal);
+                    if (!right) wrong.Add($"{label} (files {string.Join(",", trees.Select(tr => tr.FilePath))}): {described.Count} diagnostics\n    " + string.Join("\n    ", described));
+                    expected.AddRange(described);
+                }
+            }
+            Assert.True(wrong.Count == 0, "expected exactly one GPX3001 for Work in B's file, naming 'new Thread', in every run:\n  " + string.Join("\n  ", wrong));
+            Assert.Equal(1, expected.Distinct().Count(), "every run, order and file order gives the same diagnostic");
+        });
+
         t.Test("blind spots stay silent: helpers, method groups from another file, ContinueWith", () => Verify.Diagnostics(Store + """
             static partial class Probe
             {

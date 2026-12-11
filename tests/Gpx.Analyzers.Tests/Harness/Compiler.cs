@@ -84,17 +84,43 @@ public static class Compiler
 
     /// <summary>Compiler errors, GPX diagnostics (including suppressed ones when <paramref name="includeSuppressed"/>) and analyzer
     /// crashes (AD0001), ordered by file and position.</summary>
-    public static ImmutableArray<Diagnostic> Diagnostics(Compilation compilation, bool includeSuppressed = false)
+    public static ImmutableArray<Diagnostic> Diagnostics(Compilation compilation, bool includeSuppressed = false) =>
+        Diagnostics(compilation, concurrent: true, includeSuppressed);
+
+    /// <summary><see cref="Diagnostics(Compilation, bool)"/> with the driver's concurrent execution on or off.</summary>
+    public static ImmutableArray<Diagnostic> Diagnostics(Compilation compilation, bool concurrent, bool includeSuppressed)
     {
-        var options = new CompilationWithAnalyzersOptions(new AnalyzerOptions(ImmutableArray<AdditionalText>.Empty), onAnalyzerException: null,
-            concurrentAnalysis: true, logAnalyzerExecutionTime: false, reportSuppressedDiagnostics: includeSuppressed);
-        var analyzed = compilation.WithAnalyzers(Analyzers, options);
+        var analyzed = compilation.WithAnalyzers(Analyzers, AnalyzerOptions(concurrent, includeSuppressed));
         var analyzer = analyzed.GetAnalyzerDiagnosticsAsync().GetAwaiter().GetResult();
         return compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error)
             .Concat(analyzer.Where(IsRelevant))
             .OrderBy(d => d.Location.SourceTree?.FilePath, StringComparer.Ordinal).ThenBy(d => d.Location.SourceSpan.Start).ThenBy(d => d.Id)
             .ToImmutableArray();
     }
+
+    /// <summary>The GPX diagnostics of each tree, analysed one file at a time in the order given, on one analyzer session (as an IDE
+    /// analyses open documents): compilation-start state is shared between the files, so analysis order can show up in the result.</summary>
+    public static ImmutableArray<Diagnostic> DiagnosticsPerTree(Compilation compilation, IEnumerable<SyntaxTree> order, bool concurrent)
+    {
+        var crashes = new System.Collections.Concurrent.ConcurrentBag<string>();
+        var options = new CompilationWithAnalyzersOptions(new AnalyzerOptions(ImmutableArray<AdditionalText>.Empty),
+            onAnalyzerException: (exception, analyzer, diagnostic) => crashes.Add($"{analyzer.GetType().Name}: {exception}"),
+            concurrentAnalysis: concurrent, logAnalyzerExecutionTime: false, reportSuppressedDiagnostics: false);
+        var analyzed = compilation.WithAnalyzers(Analyzers, options);
+        var all = ImmutableArray.CreateBuilder<Diagnostic>();
+        foreach (var tree in order)
+        {
+            var found = analyzed.GetAnalyzerSemanticDiagnosticsAsync(analyzed.Compilation.GetSemanticModel(tree), null, CancellationToken.None).GetAwaiter().GetResult();
+            all.AddRange(found.Where(IsRelevant));
+        }
+        if (!crashes.IsEmpty) throw new Gpx.Testing.AssertionException("analyzer crashed:\n" + string.Join("\n", crashes));
+        return all.OrderBy(d => d.Location.SourceTree?.FilePath, StringComparer.Ordinal).ThenBy(d => d.Location.SourceSpan.Start).ThenBy(d => d.Id)
+            .ToImmutableArray();
+    }
+
+    static CompilationWithAnalyzersOptions AnalyzerOptions(bool concurrent, bool includeSuppressed) =>
+        new(new AnalyzerOptions(ImmutableArray<AdditionalText>.Empty), onAnalyzerException: null,
+            concurrentAnalysis: concurrent, logAnalyzerExecutionTime: false, reportSuppressedDiagnostics: includeSuppressed);
 
     /// <summary>True for diagnostics tests assert on: errors, GPX rules and analyzer crashes.</summary>
     public static bool IsRelevant(Diagnostic d) => d.Severity == DiagnosticSeverity.Error || IsRule(d.Id) || d.Id == "AD0001";
