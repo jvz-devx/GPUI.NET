@@ -32,8 +32,8 @@ public static class HeadlessPng
             else if (type == 0x49454E44) break;   // IEND
             pos += 12 + len;
         }
-        // The Linux decoder's limits (ImageLimits.Fits): a header can't make the buffers below overflow or reach gigabytes.
-        if (width is <= 0 or > 32768 || height is <= 0 or > 32768 || (long)width * height > 32L * 1024 * 1024 || colorType < 0) return null;
+        // The limits every backend's decoder applies: a header can't make the buffers below overflow or reach gigabytes.
+        if (!ImageLimits.Fits(width, height) || colorType < 0) return null;
         int channels = colorType switch { 0 => 1, 2 => 3, 4 => 2, _ => 4 };
         int stride = width * channels;
         var raw = new byte[(stride + 1) * height];

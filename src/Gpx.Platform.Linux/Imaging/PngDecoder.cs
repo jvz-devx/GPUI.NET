@@ -180,13 +180,3 @@ internal static class PngDecoder
         }
     }
 }
-
-/// <summary>Size limits shared by the managed decoders (a damaged header must not allocate gigabytes).</summary>
-internal static class ImageLimits
-{
-    internal static bool Fits(int width, int height) =>
-        width is > 0 and <= 32768 && height is > 0 and <= 32768 && (long)width * height <= 32L * 1024 * 1024;
-
-    internal static bool FitsAnimation(int frameBytes, long frames) =>
-        frames <= 4096 && frames * frameBytes <= 256L * 1024 * 1024;
-}

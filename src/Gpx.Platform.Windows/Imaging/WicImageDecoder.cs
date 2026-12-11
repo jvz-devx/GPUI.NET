@@ -9,8 +9,8 @@ namespace Gpx.Platform.Windows.Imaging;
 [SupportedOSPlatform("windows")]
 internal static unsafe class WicImageDecoder
 {
-    // Null when WIC has no codec for the data, it is corrupt, or a frame or GIF canvas would need more bytes than an array holds.
-    // Any thread (initializes COM for the call when needed).
+    // Null when WIC has no codec for the data, it is corrupt, or it is over ImageLimits (a frame or GIF canvas past 32M pixels, an
+    // animation past 4,096 frames or 256 MB of frames, as on Linux). Any thread (initializes COM for the call when needed).
     public static DecodedImage? Decode(ReadOnlySpan<byte> data)
     {
         if (data.IsEmpty) return null;
@@ -52,7 +52,7 @@ internal static unsafe class WicImageDecoder
         Wic.GetDecoderQueryReader(decoder, &reader);
         int width = Wic.ReadUInt(reader, "/logscrdesc/Width") ?? 0, height = Wic.ReadUInt(reader, "/logscrdesc/Height") ?? 0;
         Com.Release(reader);
-        var frames = new List<ImageFrame>((int)count);
+        var frames = new List<ImageFrame>((int)Math.Min(count, ImageLimits.MaxFrames));
         byte[]? canvas = null;
         for (uint i = 0; i < count; i++)
         {
@@ -61,9 +61,10 @@ internal static unsafe class WicImageDecoder
             if (canvas is null)
             {
                 if (width <= 0 || height <= 0) { width = meta.Left + img.Width; height = meta.Top + img.Height; }
-                if (4L * width * height > Array.MaxLength) return null; // the logical screen is the header's, up to 65535 x 65535
+                if (!ImageLimits.Fits(width, height)) return null; // the logical screen is the header's, up to 65535 x 65535
                 canvas = new byte[width * height * 4];
             }
+            if (!ImageLimits.FitsAnimation(canvas.Length, frames.Count + 1L)) return null; // each frame is a copy of the canvas
             byte[]? restore = meta.Disposal == 3 ? (byte[])canvas.Clone() : null;
             Blit(canvas, width, height, img, meta.Left, meta.Top);
             // GIF delays are in 1/100 s; 0 or 1 means "as fast as possible", which browsers and ImageIO treat as 100 ms
@@ -91,8 +92,7 @@ internal static unsafe class WicImageDecoder
             var rgba = Wic.GUID_WICPixelFormat32bppRGBA;
             if (Wic.InitializeConverter(converter, frame, &rgba) < 0) return null;
             uint w = 0, h = 0;
-            if (Wic.GetSize(converter, &w, &h) < 0 || w == 0 || h == 0 || w > 32768 || h > 32768) return null;
-            if (4L * w * h > Array.MaxLength) return null; // 32768 x 16384 and up: more bytes than an array holds
+            if (Wic.GetSize(converter, &w, &h) < 0 || w > int.MaxValue || h > int.MaxValue || !ImageLimits.Fits((int)w, (int)h)) return null;
             var px = new byte[checked((int)(w * h * 4))];
             fixed (byte* b = px) if (Wic.CopyPixels(converter, w * 4, (uint)px.Length, b) < 0) return null;
             ok = true;

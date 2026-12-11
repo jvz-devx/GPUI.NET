@@ -71,7 +71,7 @@ static class FuzzTests
             {
                 byte[] svg = c.Svg ? "<svg xmlns='http://www.w3.org/2000/svg' width='4' height='4'/>"u8.ToArray() : "<html/>"u8.ToArray();
                 var size = new IntSize(c.W, c.H);
-                bool fits = c.W > 0 && c.H > 0 && (long)c.W * c.H <= Array.MaxLength / 4;
+                bool fits = ImageLimits.Fits(c.W, c.H);
                 var image = Fuzz.NoThrow(Fuzz.Run(() => D2DSvgRasterizer.Rasterize(svg, size, new TransformationMatrix(0, 0, 0, 0, 1, 1)), Hang),
                     (fits ? 4L * c.W * c.H : 0) + (1 << 20), "D2DSvgRasterizer.Rasterize");
                 if (image is null) { Assert.False(c.Svg && fits, "an SVG document at a size that fits"); return; }
@@ -114,6 +114,57 @@ static class FuzzTests
                 return new Case(GifFile(sw, sh, palette, [Frame(), Frame()], trailer: true), false, sw, sh);
             }, c => Assert.Null(Fuzz.NoThrow(Fuzz.Run(() => WicImageDecoder.Decode(c.Bytes), Hang), long.MaxValue, $"{c.W}x{c.H}"), $"{c.W}x{c.H}"),
             cases: 30, seed: 0x52313246555a5a35));
+
+        // R12-FUZZ WicImageDecoder had no ImageLimits: a 67-byte PNG header of 32768 x 1025 allocated 128 MB before WIC found no
+        // pixel data, a GIF logical screen of 8192 x 8192 a 256 MB canvas, and a GIF of small frames on a large screen one canvas copy
+        // per frame with no budget. It now refuses what the Linux decoders refuse (32M pixels a frame, 4,096 frames, 256 MB of
+        // frames), before allocating.
+        t.WindowsOnly("regress/wic-limits: a header over ImageLimits decodes to null without allocating the image, as on Linux", "Windows only (WIC)", () =>
+            Prop.ForAll(LimitCase, c =>
+            {
+                var image = Fuzz.NoThrow(Fuzz.Run(() => WicImageDecoder.Decode(c.Bytes), Hang), c.Allowed, c.ToString());
+                if (c.Frames == 0) { Assert.Null(image, c.ToString()); return; }
+                Assert.NotNull(image, c.ToString());
+                Assert.Equal(c.Frames, image!.Frames.Count, $"{c} frames");
+            }, cases: 24, seed: 0x52313246555a5a36));
+    }
+
+    // A file around a limit, the frames it decodes to (0 = null) and the bytes the decode may allocate: 16 MB when a header alone is
+    // over a limit, up to the 256 MB budget when frames are refused as they reach it. The GIF frames are 1 x 1 on the logical screen.
+    readonly record struct LimitInput(byte[] Bytes, string What, int Frames, long Allowed = 16L << 20)
+    {
+        public override string ToString() => $"{What} ({Bytes.Length} bytes)";
+    }
+
+    static LimitInput LimitCase(Gen g)
+    {
+        byte[] palette = [0, 0, 0, 255, 255, 255];
+        static GifFrame Frame() => new(0, 0, 1, 1, null, false, 2, Lzw(2, [1]), -1);
+        LimitInput Gif(int sw, int sh, int frames, int expect, long allowed = 16L << 20) =>
+            new(GifFile(sw, sh, palette, [.. Enumerable.Range(0, frames).Select(_ => Frame())], trailer: true), $"GIF {sw}x{sh}, {frames} frames", expect, allowed);
+        switch (g.Int(0, 3))
+        {
+            case 0: // one frame over 32M pixels or 32768 a side, under 2 GB
+            {
+                var (w, h) = g.Pick((32768, 1025), (8193, 4097), (5793, 5793), (32769, 1), (1, 32769), (16384, 2049), (g.Int(5793, 32768), 32768));
+                var ihdr = new byte[13];
+                BinaryPrimitives.WriteInt32BigEndian(ihdr, w); BinaryPrimitives.WriteInt32BigEndian(ihdr.AsSpan(4), h);
+                ihdr[8] = 8; ihdr[9] = 6;
+                return new(PngFile(g, [("IHDR", ihdr), ("IDAT", Zlib(new byte[g.Int(1, 64)])), ("IEND", [])], seal: true, edgeLength: false), $"PNG {w}x{h}", 0);
+            }
+            case 1: // a logical screen over 32M pixels
+            {
+                var (w, h) = g.Pick((8192, 8192), (6000, 6000), (32768, 1025), (g.Int(5793, 65535), g.Int(5793, 65535)));
+                return Gif(w, h, 2, 0);
+            }
+            case 2: // 1024 x 1024 (4 MB a frame): 64 frames are the 256 MB budget
+            {
+                int n = g.Int(2, 64);
+                return g.Bool() ? Gif(1024, 1024, n, n, long.MaxValue) : Gif(1024, 1024, g.Int(65, 80), 0, ImageLimits.MaxAnimationBytes + (64L << 20));
+            }
+            default: // 1 x 1: 4,096 frames at most
+                return g.Bool() ? Gif(1, 1, 4096, 4096, long.MaxValue) : Gif(1, 1, g.Int(4097, 4200), 0, 64L << 20);
+        }
     }
 
     // A BMP file around a DIB case. Only the header sizes WIC is known to read (v3, v4, v5) count as valid: 52 and 56 are rare.
