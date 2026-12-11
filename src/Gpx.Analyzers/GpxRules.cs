@@ -45,6 +45,11 @@ internal static class GpxRules
         "'{0}' may only run on the main thread, but this code runs off it ({1}), so it throws InvalidOperationException or races with the main thread. Fix: do only pure work off the main thread; await it inside cx.Spawn and use '{0}' after the await.",
         "Entities, windows, App and Context run on the app's main thread and check it. Work passed to BackgroundExecutor.Run, Task.Run, a thread or a timer runs elsewhere. Snapshot the state you need first, compute off the main thread, then apply the result after the await inside Spawn.");
 
+    public static readonly DiagnosticDescriptor ConfigureAwaitFalse = Rule("GPX3002", "Gpx.Threading", DiagnosticSeverity.Warning,
+        "Main-thread Gpx API after ConfigureAwait(false)",
+        "'{0}' runs after 'await ... ConfigureAwait(false)', which resumes off the main thread unless the awaited task had already finished. Fix: remove ConfigureAwait(false), so the await resumes on the main thread inside Spawn, or move this work out of the method.",
+        "ConfigureAwait(false) drops the main-thread context for the rest of the method. Gpx's thread check then throws for every main-thread API after it.");
+
     public static readonly DiagnosticDescriptor BlockingWait = Rule("GPX3003", "Gpx.Threading", DiagnosticSeverity.Error,
         "Blocking wait on a Spawn or Timer task on the main thread",
         "'{0}' blocks the main thread on a {1} task, which needs the main thread to run: the wait never returns, and a timed wait always times out. Fix: don't block; await the task inside cx.Spawn, or move the code that needs its result into the Spawn body.",

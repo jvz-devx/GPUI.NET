@@ -1,0 +1,156 @@
+using Gpx.Testing;
+
+namespace Gpx.Analyzers.Tests;
+
+/// <summary>GPX3002: main-thread Gpx members reached after <c>await ... ConfigureAwait(false)</c>. The fix (Spawn bodies only) removes the
+/// <c>ConfigureAwait(false)</c> calls that reach the diagnostic.</summary>
+public static class Gpx3002Tests
+{
+    const string Store = """
+        using Gpx;
+
+        sealed class Store { public string Text = ""; }
+
+        static class Io
+        {
+            public static Task Wait() => Task.CompletedTask;
+            public static Task<string> Text() => Task.FromResult("");
+        }
+
+        """;
+
+    public static void Register(TestRegistry t) => t.Group("GPX3002", t =>
+    {
+        t.Test("in a Spawn body, calls after the await are reported and the fix removes ConfigureAwait(false)", () => Verify.CodeFix(Store + """
+            static class Probe
+            {
+                public static void Load(Context<Store> cx, HttpClient http) => cx.Spawn(async (weak, app) =>
+                {
+                    app.Refresh();
+                    var text = await http.GetStringAsync("https://example.invalid").ConfigureAwait(false);
+                    weak.{|GPX3002:TryUpdate|}(app, (s, c) => { s.Text = text; c.Notify(); });
+                    app.{|GPX3002:Refresh|}();
+                });
+            }
+            """, Store + """
+            static class Probe
+            {
+                public static void Load(Context<Store> cx, HttpClient http) => cx.Spawn(async (weak, app) =>
+                {
+                    app.Refresh();
+                    var text = await http.GetStringAsync("https://example.invalid");
+                    weak.TryUpdate(app, (s, c) => { s.Text = text; c.Notify(); });
+                    app.Refresh();
+                });
+            }
+            """));
+
+        t.Test("FixAll removes each ConfigureAwait(false) once, also with ConfigureAwaitOptions.None and a call that contains the await", () => Verify.CodeFix(Store + """
+            static class Probe
+            {
+                public static Task Load(App app, Entity<Store> store) => app.Spawn(async a =>
+                {
+                    await Io.Wait().ConfigureAwait(false);
+                    store.{|GPX3002:Notify|}(a);
+                    await Io.Text().ConfigureAwait(ConfigureAwaitOptions.None);
+                    a.{|GPX3002:Defer|}(b => { });
+                    a.{|GPX3002:LoadKeymap|}(await Io.Text().ConfigureAwait(false));
+                });
+            }
+            """, Store + """
+            static class Probe
+            {
+                public static Task Load(App app, Entity<Store> store) => app.Spawn(async a =>
+                {
+                    await Io.Wait();
+                    store.Notify(a);
+                    await Io.Text();
+                    a.Defer(b => { });
+                    a.LoadKeymap(await Io.Text());
+                });
+            }
+            """));
+
+        t.Test("an async method or local function is reported but has no fix: its await need not start on the main thread", () => Verify.NoCodeFix(Store + """
+            static class Probe
+            {
+                public static async Task Save(Entity<Store> store, App app, Stream stream)
+                {
+                    await stream.FlushAsync().ConfigureAwait(false);
+                    store.{|GPX3002:Notify|}(app);
+                    await Local();
+
+                    async Task Local()
+                    {
+                        await Io.Wait().ConfigureAwait(false);
+                        app.{|GPX3002:Refresh|}();
+                    }
+                }
+            }
+            """));
+
+        t.Test("loops, try/finally and catch make earlier or handler code reachable after the await", () => Verify.Diagnostics(Store + """
+            static class Probe
+            {
+                public static void Run(App app) => app.Spawn(async a =>
+                {
+                    for (int i = 0; i < 3; i++)
+                    {
+                        a.{|GPX3002:Refresh|}();
+                        await Io.Wait().ConfigureAwait(false);
+                    }
+                    try { await Io.Wait().ConfigureAwait(false); }
+                    catch (TaskCanceledException) { a.{|GPX3002:RefreshWindows|}(); }
+                    finally { a.{|GPX3002:Quit|}(); }
+                });
+            }
+            """));
+
+        t.Test("code before the await, in other branches, in nested lambdas and with ConfigureAwait(true) stays clean", () => Verify.Diagnostics(Store + """
+            static class Probe
+            {
+                public static void Run(App app, Entity<Store> store, bool flag) => app.Spawn(async a =>
+                {
+                    store.Notify(a);
+                    if (flag)
+                    {
+                        await Io.Wait().ConfigureAwait(false);
+                        return;
+                    }
+                    store.Notify(a);
+                    await Io.Wait().ConfigureAwait(true);
+                    await Io.Wait().ConfigureAwait(ConfigureAwaitOptions.ContinueOnCapturedContext);
+                    store.Notify(a);
+                    await Io.Wait().ConfigureAwait(false);
+                    var later = () => store.Notify(a);
+                    bool main = a.IsMainThread;
+                    var executor = a.BackgroundExecutor;
+                });
+            }
+            """));
+
+        t.Test("off-thread lambdas are left to GPX3001", () => Verify.Diagnostics(Store + """
+            static class Probe
+            {
+                public static void Run(App app) => _ = app.BackgroundExecutor.Run(async () =>
+                {
+                    await Io.Wait().ConfigureAwait(false);
+                    app.{|GPX3001:Refresh|}();
+                });
+            }
+            """));
+
+        t.Test("adversarial rewrites keep every report", () => ThreadVariants.Check(Store + """
+            static class Probe
+            {
+                public static void Run(App app, Entity<Store> store) => app.Spawn(async a =>
+                {
+                    store.Notify(a);
+                    await Io.Wait().ConfigureAwait(false);
+                    store.{|GPX3002:Notify|}(a);
+                    store?.{|GPX3002:Update|}(a, (s, c) => s.Text = "");
+                });
+            }
+            """, ["store", "app", "a"]));
+    });
+}

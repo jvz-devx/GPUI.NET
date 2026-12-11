@@ -17,6 +17,7 @@ Action<TestRegistry>[] suites =
 [
     CorpusTests.Register,
     Gpx3001Tests.Register,
+    Gpx3002Tests.Register,
     Gpx3003Tests.Register,
 ];
 

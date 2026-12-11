@@ -12,4 +12,5 @@ GPX5003 | Gpx.Lifetime | Error | WindowUsedAfterCloseAnalyzer
 GPX5002 | Gpx.Lifetime | Warning | UndisposedSurfaceSourceAnalyzer
 GPX5001 | Gpx.Lifetime | Warning | OwnerlessRegistrationAnalyzer
 GPX3001 | Gpx.Threading | Error | OffThreadAnalyzer
+GPX3002 | Gpx.Threading | Warning | ConfigureAwaitAnalyzer
 GPX3003 | Gpx.Threading | Error | BlockingWaitAnalyzer

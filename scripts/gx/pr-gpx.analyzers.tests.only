@@ -145,6 +145,13 @@ GPX3001/no Gpx reference: the rule stays off
 GPX3001/runtime/each reported member throws from BackgroundExecutor.Run on a seeded headless app
 GPX3001/runtime/unguarded getters are reported as races: off the main thread they return without a thread check
 GPX3001/runtime/each member on the thread-safe list runs from BackgroundExecutor.Run on a seeded headless app
+GPX3002/in a Spawn body, calls after the await are reported and the fix removes ConfigureAwait(false)
+GPX3002/FixAll removes each ConfigureAwait(false) once, also with ConfigureAwaitOptions.None and a call that contains the await
+GPX3002/an async method or local function is reported but has no fix: its await need not start on the main thread
+GPX3002/loops, try/finally and catch make earlier or handler code reachable after the await
+GPX3002/code before the await, in other branches, in nested lambdas and with ConfigureAwait(true) stays clean
+GPX3002/off-thread lambdas are left to GPX3001
+GPX3002/adversarial rewrites keep every report
 GPX3003/Wait, Result and GetAwaiter().GetResult() directly on Spawn are reported everywhere but off-thread code
 GPX3003/Timer and Spawn tasks kept in a local are reported inside main-thread callbacks and Render
 GPX3003/off-thread waits, test bodies that pump before reading, Timer outside callbacks and completion checks stay clean

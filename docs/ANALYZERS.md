@@ -22,6 +22,7 @@ the analyzer DLLs ship.
 | [GPX5002](#gpx5002) | Warning | `SurfaceSource.Create(App)` is never disposed |
 | [GPX5003](#gpx5003) | Error or Warning | Window used after `Close` |
 | [GPX3001](#gpx3001) | Error | Main-thread Gpx API used off the main thread |
+| [GPX3002](#gpx3002) | Warning | Main-thread Gpx API after `ConfigureAwait(false)` |
 | [GPX3003](#gpx3003) | Error | Blocking wait on a `Spawn` or `Timer` task on the main thread |
 
 ## Suppressing a diagnostic
@@ -387,6 +388,33 @@ What GPX3001 does not see:
 - threads started behind your own APIs.
 
 Suppress (see [Suppressing a diagnostic](#suppressing-a-diagnostic)) only in code that a test runs off the main thread on purpose, to check the runtime guard.
+
+<a id="gpx3002"></a>
+## GPX3002: main-thread API after `ConfigureAwait(false)`
+
+**Severity:** Warning. **Category:** `Gpx.Threading`. **Code fix:** yes, inside a `Spawn` body.
+
+Inside `Spawn`, every await resumes on the main thread. `ConfigureAwait(false)` gives that up for the rest of the method: the
+continuation runs on a thread-pool thread, and the thread check throws for every main-thread API after it. It works only when the
+awaited task had already finished, which is why this is a warning. GPX3002 reports main-thread members (the GPX3001 set) that
+the control-flow graph reaches after an `await ... ConfigureAwait(false)` (or `ConfigureAwait(options)` without
+`ContinueOnCapturedContext`) in the same async method, lambda or local function. Loops, `catch` and `finally` count.
+
+```csharp
+cx.Spawn(async (weak, app) =>
+{
+    var text = await http.GetStringAsync(url).ConfigureAwait(false);
+    weak.TryUpdate(app, (s, c) => s.Text = text);   // GPX3002
+});
+```
+
+Fix: remove `ConfigureAwait(false)`. The code fix does this inside `Spawn` bodies, for every `ConfigureAwait(false)` that reaches
+the reported call. In other async methods it offers no fix, because the method may not have started on the main thread. Lambdas
+passed to an off-thread API are left to GPX3001.
+
+Not covered: `await foreach` and `await using` with `ConfigureAwait(false)`, and library code that switches threads internally.
+
+Suppress only where the awaited task is known to have finished already.
 
 <a id="gpx3003"></a>
 ## GPX3003: blocking wait on a `Spawn` or `Timer` task on the main thread

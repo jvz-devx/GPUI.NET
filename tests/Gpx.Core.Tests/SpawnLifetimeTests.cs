@@ -91,7 +91,9 @@ static class SpawnLifetimeTests
             _ = context.Spawn(async (weak, app) =>
             {
                 await Task.Run(releaseWorker.Wait).ConfigureAwait(false);
+#pragma warning disable GPX3002 // the test resumes off the main thread on purpose to check that the worker fault is reported
                 weak.TryUpdate(app, (_, _) => { });
+#pragma warning restore GPX3002
             });
         });
         try { harness.RunUntilParked(); }
