@@ -4,17 +4,23 @@ using Gpx.Testing;
 namespace Gpx.Core.Tests;
 
 // Property tests for suspects settled by R12-SUSPECTS (surface buffer sizes that do not fit in one array) and R13-SUSPECTS (the
-// thread guard of FocusHandle.DispatchAction, RgbaImage's pixel array length).
+// thread guard of FocusHandle.DispatchAction, RgbaImage's pixel array length, the window-tab model's thread guard, zero-length
+// repeating animations, Anchored's local anchor switch, InteractiveText.OnClick validation, a throwing asset source under Svg).
 static class RegressSuspectsCoreTests
 {
     sealed record SuspectPing : IAction;
 
-    static void RejectWorker(Action call)
+    static void RejectWorker(Action call, string api = "FocusHandle.DispatchAction")
     {
         var error = Task.Run(() => Assert.Throws<InvalidOperationException>(call)).GetAwaiter().GetResult();
         Assert.True(error.Message.Contains("not the main (UI) thread", StringComparison.Ordinal), error.Message);
-        Assert.True(error.Message.Contains("FocusHandle.DispatchAction", StringComparison.Ordinal), error.Message);
+        Assert.True(error.Message.Contains(api, StringComparison.Ordinal), error.Message);
     }
+
+    // Everything SystemWindowTabController exposes: groups with titles, visibility, and the last-active pick of the other group.
+    static string TabModel(SystemWindowTabController tabs, WindowId probe) =>
+        string.Join(" | ", tabs.TabGroups.Select(g => string.Join(",", g.Select(t => $"{t.Handle.Id.Value}:{t.Title}"))))
+        + $" visible={tabs.IsVisible} next={tabs.NextTabGroupWindow(probe)?.Id.Value}";
 
     // A side for an RgbaImage: negative, small, or 2^15..2^20, where Width * Height * 4 overflows int (2^15 squared times 4 wraps to 0).
     static int ImageSide(Gen g) => g.Int(0, 3) switch { 0 => g.Int(-3, -1), 1 => g.Int(0, 8), 2 => g.Int(1, 64), _ => 1 << g.Int(15, 20) };
@@ -104,6 +110,50 @@ static class RegressSuspectsCoreTests
                     if (c.W > 0 && c.H > 0) _ = image.GetPixel(c.W - 1, c.H - 1);
                     Assert.Equal(pixels.Length, image.ToPremultipliedBgra().Length);
                 }, cases: 300));
+        });
+
+        t.Group("regress/window-tabs-thread", t =>
+        {
+            // R13-SUSPECTS items 8 and 9: the tab model's mutators had no thread check. UpdateLastActive changed state from any
+            // thread; the others changed the record and then let Changed() set its queued flag before cx.Defer's thread check
+            // threw, so the record was changed and no later change ever notified observers again.
+            t.Test("a worker call to any tab-model mutator throws the thread guard, changes nothing, and later changes still notify", () =>
+                Prop.ForAll(g => g.Int(0, 9), op =>
+                {
+                    using var cx = TestAppContext.New();
+                    var a = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div())).Window;
+                    var b = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div())).Window;
+                    var c = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div())).Window;
+                    cx.RunUntilParked();
+                    var tabs = cx.App.SystemWindowTabs;
+                    var ta = new SystemWindowTab("a", a.Handle);
+                    var tb = new SystemWindowTab("b", b.Handle);
+                    cx.Update(_ => tabs.SyncTabGroup([ta, tb]));   // a and b share a group; c is alone
+                    cx.RunUntilParked();
+                    int notified = 0;
+                    using var sub = tabs.Observe(_ => notified++);
+                    var before = TabModel(tabs, c.Id);
+                    var (api, call) = op switch
+                    {
+                        0 => ("SetVisible", (Action)(() => tabs.SetVisible(!tabs.IsVisible))),
+                        1 => ("UpdateLastActive", () => tabs.UpdateLastActive(b.Id)),
+                        2 => ("UpdateTabPosition", () => tabs.UpdateTabPosition(b.Id, 0)),
+                        3 => ("UpdateTabTitle", () => tabs.UpdateTabTitle(a.Id, "renamed")),
+                        4 => ("AddTab", () => tabs.AddTab(c.Id, [ta, tb, new SystemWindowTab("c", c.Handle)])),
+                        5 => ("SyncTabGroup", () => tabs.SyncTabGroup([tb, new SystemWindowTab("c", c.Handle)])),
+                        6 => ("RemoveTab", () => tabs.RemoveTab(a.Id)),
+                        7 => ("MoveTabToNewWindow", () => tabs.MoveTabToNewWindow(a.Id)),
+                        8 => ("MergeAllWindows", () => tabs.MergeAllWindows(c.Id)),
+                        _ => ("InitVisible", () => tabs.InitVisible(!tabs.IsVisible)),
+                    };
+                    RejectWorker(call, "SystemWindowTabController." + api);
+                    Assert.Equal(before, TabModel(tabs, c.Id), api + " off the UI thread changed nothing");
+                    cx.RunUntilParked();
+                    Assert.Equal(0, notified, "no notification for the rejected call");
+                    cx.Update(_ => tabs.UpdateTabTitle(a.Id, "on the UI thread"));
+                    cx.RunUntilParked();
+                    Assert.Equal(1, notified, "a change on the UI thread afterwards still notifies");
+                }, cases: 40));
         });
 
         t.Group("regress/surface-size", t =>

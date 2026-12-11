@@ -843,6 +843,7 @@ regress/surface-size/a headless GPU target has a pixel array of its full size, o
 regress/surface-size/TryBeginFrame hands out a frame of the full size, or none when that size does not fit in an array
 regress/focus-dispatch-thread/FocusHandle.DispatchAction from a worker throws the thread guard and runs no listener; on the UI thread it dispatches
 regress/rgba-image/an image needs a non-negative size and at least Width x Height x 4 pixel bytes, counted without int overflow
+regress/window-tabs-thread/a worker call to any tab-model mutator throws the thread guard, changes nothing, and later changes still notify
 regress/glyph rounds/windows that open, draw and close one after another miss their own glyphs only in their first frame
 guards/action-registry: a name keeps its first type, another type throws, the same type re-registers
 guards/action-registry: two action types with the same default name cannot both register

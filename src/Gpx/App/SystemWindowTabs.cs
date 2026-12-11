@@ -46,9 +46,9 @@ public sealed class SystemWindowTabController
     /// <summary>Whether the native tab bar is shown (GPUI: is_visible). False until a window reported it.</summary>
     public bool IsVisible => _visible ?? false;
     /// <summary>Sets the tab bar visibility only if nobody set it yet (GPUI: init_visible).</summary>
-    public void InitVisible(bool visible) { if (_visible is null) { _visible = visible; Changed(); } }
+    public void InitVisible(bool visible) { _core.CheckThread("SystemWindowTabController.InitVisible"); if (_visible is null) { _visible = visible; Changed(); } }
     /// <summary>Records the tab bar visibility (GPUI: set_visible).</summary>
-    public void SetVisible(bool visible) { if (_visible != visible) { _visible = visible; Changed(); } }
+    public void SetVisible(bool visible) { _core.CheckThread("SystemWindowTabController.SetVisible"); if (_visible != visible) { _visible = visible; Changed(); } }
 
     /// <summary>Rejects asynchronous callbacks.</summary>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
@@ -67,6 +67,7 @@ public sealed class SystemWindowTabController
     /// <summary>Marks window id as the most recently active tab (GPUI: update_last_active).</summary>
     public void UpdateLastActive(WindowId id)
     {
+        _core.CheckThread("SystemWindowTabController.UpdateLastActive");
         if (GroupOf(id) is null) return;
         _lastActive[id] = ++_activationSeq;
     }
@@ -74,6 +75,7 @@ public sealed class SystemWindowTabController
     /// <summary>Moves window id's tab to index within its group; an index past the end is ignored (GPUI: update_tab_position).</summary>
     public void UpdateTabPosition(WindowId id, int index)
     {
+        _core.CheckThread("SystemWindowTabController.UpdateTabPosition");
         if (!TryFind(id, out _, out var tabs, out int cur)) return;
         if (index < 0 || index >= tabs.Count || cur == index) return;
         var tab = tabs[cur];
@@ -85,6 +87,7 @@ public sealed class SystemWindowTabController
     /// <summary>Renames window id's tab (GPUI: update_tab_title). Window.SetTitle calls it.</summary>
     public void UpdateTabTitle(WindowId id, string title)
     {
+        _core.CheckThread("SystemWindowTabController.UpdateTabTitle");
         if (!TryFind(id, out _, out var tabs, out int i)) return;
         if (tabs[i].Title == title) return;
         tabs[i] = tabs[i] with { Title = title };
@@ -98,6 +101,7 @@ public sealed class SystemWindowTabController
     /// </summary>
     public void AddTab(WindowId id, IReadOnlyList<SystemWindowTab> tabs)
     {
+        _core.CheckThread("SystemWindowTabController.AddTab");
         SystemWindowTab? tab = null;
         foreach (var t in tabs) if (t.Handle.Id == id) { tab = t; break; }
         if (tab is null) return;
@@ -122,6 +126,7 @@ public sealed class SystemWindowTabController
     /// </summary>
     public void SyncTabGroup(IReadOnlyList<SystemWindowTab> tabs)
     {
+        _core.CheckThread("SystemWindowTabController.SyncTabGroup");
         var ids = new List<WindowId>(tabs.Count);
         foreach (var t in tabs) ids.Add(t.Handle.Id);
         foreach (var group in _groups.Values)
@@ -154,6 +159,7 @@ public sealed class SystemWindowTabController
     /// <summary>Forgets window id (GPUI: remove_tab); an emptied group goes away. Returns the removed tab, or null.</summary>
     public SystemWindowTab? RemoveTab(WindowId id)
     {
+        _core.CheckThread("SystemWindowTabController.RemoveTab");
         if (!TryFind(id, out int g, out var tabs, out int i)) return null;
         var tab = tabs[i];
         tabs.RemoveAt(i);
@@ -166,6 +172,7 @@ public sealed class SystemWindowTabController
     /// <summary>Moves window id's tab into a new group of its own (GPUI: move_tab_to_new_window).</summary>
     public void MoveTabToNewWindow(WindowId id)
     {
+        _core.CheckThread("SystemWindowTabController.MoveTabToNewWindow");
         if (GroupOf(id) is { } g && _groups[g].Count == 1) return;   // already alone: nothing changes
         long last = _lastActive.GetValueOrDefault(id);
         if (RemoveTab(id) is not { } tab) return;
@@ -175,7 +182,11 @@ public sealed class SystemWindowTabController
 
     /// <summary>Merges every recorded group into window id's group, which keeps its tabs first, as group 0 (GPUI: merge_all_windows).
     /// Ignored when id is not recorded.</summary>
-    public void MergeAllWindows(WindowId id) => MergeWhere(id, _ => true);
+    public void MergeAllWindows(WindowId id)
+    {
+        _core.CheckThread("SystemWindowTabController.MergeAllWindows");
+        MergeWhere(id, _ => true);
+    }
 
     /// <summary>The tab after window id's tab in its group, wrapping around, or null when id is not recorded.</summary>
     public SystemWindowTab? NextTab(WindowId id) => Neighbour(id, +1);
@@ -299,6 +310,8 @@ public sealed class SystemWindowTabController
         if (tab is { Handle.IsOpen: true }) tab.Handle.Window.Activate();
     }
 
+    // Every public mutator checks the thread before it changes anything, so the queued flag below is never left set by a Defer
+    // that throws off the UI thread.
     void Changed()
     {
         if (_changeQueued || _core.ShutDown) return;
