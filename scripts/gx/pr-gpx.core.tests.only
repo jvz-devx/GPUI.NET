@@ -406,7 +406,6 @@ overlays/deferred overlay survives paint-only frames
 overlays/deferred priority orders overlays; nested deferred draws on top
 overlays/occluding deferred overlay is on top for hit testing
 oversized images fit the atlas without changing aspect ratio
-paint-only text cache/disjoint scrolls age lines without losing adjacent-row reuse
 paragraph work/min-content visits logical clusters linearly
 paragraph work/paint visits only wrapped glyph ranges
 paragraph work/wrap visits logical clusters linearly
@@ -806,3 +805,8 @@ cover/keys: DispatchKeystroke types, runs bindings and replays an unfinished cho
 cover/text styles: nested text sizes resolve to the deepest setter at any depth, before and after deep subtrees
 cover/uniform list: ScrollToItem and ScrollToItemStrict place the item per strategy and LogicalScrollTop follows
 cover/spawn: a Task body that throws OperationCanceledException synchronously ends cancelled with its token and reports no fault
+regress/frame demand: IsDirty is true exactly while a demanded frame is still to be drawn
+regress/paint-only text: shaped lines stay within two frames of rows and a row step reshapes only new rows
+regress/window observers: every observer of a platform event runs once and the first failure surfaces
+regress/update failure: a throwing update keeps its exception and still delivers what it notified
+regress/element-state drop: every dropped state is disposed once even when some disposals throw
