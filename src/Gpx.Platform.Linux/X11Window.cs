@@ -466,9 +466,14 @@ internal sealed unsafe class X11Window : IPlatformWindow
     // ---- frames ----------------------------------------------------------------------------------------------------------------
     internal bool FrameRequested { get; private set; }
     internal bool ForceFrame { get; private set; }
-    /// <summary>Asks for one frame: the platform calls <see cref="OnRequestFrame"/> at its next frame tick (60 Hz by default, GPX_FRAME_HZ).
+    /// <summary>Asks for one frame: the platform calls <see cref="OnRequestFrame"/> at its next frame tick (the RandR refresh rate,
+    /// GPX_FRAME_HZ overrides).
     /// Idle windows get no frames.</summary>
-    public void RequestFrame() => FrameRequested = true;
+    public void RequestFrame()
+    {
+        if (!FrameRequested) _backend.NoteFrameRequest();
+        FrameRequested = true;
+    }
 
     internal void DeliverFrame(bool force)
     {

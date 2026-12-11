@@ -30,9 +30,15 @@ internal sealed unsafe class X11Backend : ILinuxBackend
         XInput2UnavailableReason = reason;
         ScaleFactor = DetectScale(out var source);
         ScaleSource = source;
-        double hz = double.TryParse(Environment.GetEnvironmentVariable("GPX_FRAME_HZ"), CultureInfo.InvariantCulture, out var configuredHz)
-            && configuredHz > 0 ? configuredHz : 60;
-        FrameIntervalMs = 1000d / hz;
+        // Upstream reads the refresh rate from RandR (client.rs update_refresh_loop) and falls back to 60 Hz; GPX_FRAME_HZ overrides.
+        if (double.TryParse(Environment.GetEnvironmentVariable("GPX_FRAME_HZ"), CultureInfo.InvariantCulture, out var configuredHz) && configuredHz > 0)
+            (FrameIntervalMs, FrameIntervalSource) = (1000d / configuredHz, "GPX_FRAME_HZ");
+        else if (X11Displays.FirstCrtcFrameIntervalMs(Display, Root) is { } randr)
+            (FrameIntervalMs, FrameIntervalSource) = (randr, "randr");
+        else
+            (FrameIntervalMs, FrameIntervalSource) = (1000d / 60, "default 60 Hz");
+        if (Environment.GetEnvironmentVariable("GPX_DIAG") == "1")
+            Console.Error.WriteLine(string.Create(CultureInfo.InvariantCulture, $"GPX_X11_FRAME_CLOCK {{\"interval_ms\":{FrameIntervalMs:F4},\"source\":\"{FrameIntervalSource}\"}}"));
         Clipboard = new X11Clipboard(this);
         Ime = CreateInputMethod();
     }
@@ -63,6 +69,8 @@ internal sealed unsafe class X11Backend : ILinuxBackend
     public float ScaleFactor { get; }
     public string ScaleSource { get; }
     public double FrameIntervalMs { get; }
+    /// <summary>Where <see cref="FrameIntervalMs"/> came from: GPX_FRAME_HZ, randr, or the 60 Hz default.</summary>
+    public string FrameIntervalSource { get; }
     public string PointerBackend => XInput2 is { } input ? $"xinput2 {input.Major}.{input.Minor}" : "core";
     public string KeyboardBackend => Keyboard.Backend;
     public string InputMethod => Ime?.Description ?? "none: input method setup failed";
@@ -232,17 +240,43 @@ internal sealed unsafe class X11Backend : ILinuxBackend
             X.PropModeReplace, (byte*)&value, 1);
     }
 
+    double _frameRequestAtMs = double.NaN;
+
+    /// <summary>Called when a window goes from no frame requested to one requested: keeps the earliest such time since the last tick.</summary>
+    internal void NoteFrameRequest()
+    {
+        if (double.IsNaN(_frameRequestAtMs)) _frameRequestAtMs = _platform.Elapsed.TotalMilliseconds;
+    }
+
     void DeliverFrames()
     {
         double now = _platform.Elapsed.TotalMilliseconds;
+        if (!double.IsNaN(_frameRequestAtMs)) _nextFrameAtMs = TickFor(_nextFrameAtMs, _frameRequestAtMs);
         bool tick = now >= _nextFrameAtMs;
+        if (tick) _frameRequestAtMs = double.NaN;
         bool any = false;
         foreach (var w in Windows.Values.ToArray())
         {
             if (w.ForceFrame) { w.DeliverFrame(force: true); continue; }
             if (w.FrameRequested && tick) { w.DeliverFrame(force: false); any = true; }
         }
-        if (any) _nextFrameAtMs = now + FrameIntervalMs;
+        if (any) _nextFrameAtMs = AfterTick(_nextFrameAtMs, _platform.Elapsed.TotalMilliseconds, FrameIntervalMs);
+    }
+
+    /// <summary>When a frame requested at <paramref name="requestAt"/> runs. A request pending at the due tick waits for it, so
+    /// consecutive frames stay on the timer's grid. A request made after the due tick passed (the windows were idle through it)
+    /// runs at once and the grid restarts there. Upstream's timer keeps ticking while idle and serves such a request on its next
+    /// tick, up to one interval later; measured here that added 8-10 ms to the median idle input-to-frame time.</summary>
+    internal static double TickFor(double due, double requestAt) => Math.Max(due, requestAt);
+
+    /// <summary>The tick after the one due at <paramref name="due"/>, computed when its frames are done at <paramref name="after"/>:
+    /// the first later grid point not before <paramref name="after"/>, skipping ticks a long frame overran, as upstream's
+    /// refresh timer does (x11/client.rs start_refresh_loop: <c>while instant &lt; now { instant += refresh_rate }</c>).
+    /// Catching up on missed ticks sent frames back to back and kept the FIFO swapchain full.</summary>
+    internal static double AfterTick(double due, double after, double intervalMs)
+    {
+        double next = due + intervalMs;
+        return next < after ? next + Math.Ceiling((after - next) / intervalMs) * intervalMs : next;
     }
 
     public IPlatformWindow OpenWindow(WindowOptions options) => LastOpenedPlatformWindow = OpenX11Window(options);

@@ -110,6 +110,49 @@ internal static unsafe class X11Displays
         return new X11DisplayInfo(pd, screen, name, mw, mh, new IntBounds(x, y, w, h), scale, source);
     }
 
+    /// <summary>The frame interval upstream's X11 client uses (client.rs update_refresh_loop): the mode of the first CRTC in the
+    /// screen resources whose mode is listed, through <see cref="ModeFrameIntervalMs"/>. Null when RandR is missing or no CRTC has
+    /// a listed mode (the caller then uses 60 Hz, as upstream does).</summary>
+    public static double? FirstCrtcFrameIntervalMs(nint display, nint window)
+    {
+        byte* res;
+        try { res = XRandR.XRRGetScreenResourcesCurrent(display, window); }
+        catch (DllNotFoundException) { return null; }
+        catch (EntryPointNotFoundException) { return null; }
+        if (res == null) return null;
+        try
+        {
+            int ncrtc = *(int*)(res + XOff.RRRes_ncrtc), nmode = *(int*)(res + XOff.RRRes_nmode);
+            nint* crtcs = *(nint**)(res + XOff.RRRes_crtcs);
+            byte* modes = *(byte**)(res + XOff.RRRes_modes);
+            for (int c = 0; c < ncrtc; c++)
+            {
+                byte* ci = XRandR.XRRGetCrtcInfo(display, res, crtcs[c]);
+                if (ci == null) continue;
+                nint mode = *(nint*)(ci + XOff.RRCrtc_mode);
+                XRandR.XRRFreeCrtcInfo(ci);
+                for (int i = 0; i < nmode; i++)
+                {
+                    byte* mi = modes + i * XOff.XRRModeInfo_size;
+                    if (*(nint*)(mi + XOff.RRMode_id) != mode) continue;
+                    return ModeFrameIntervalMs(*(nuint*)(mi + XOff.RRMode_dotClock), *(uint*)(mi + XOff.RRMode_hTotal), *(uint*)(mi + XOff.RRMode_vTotal));
+                }
+            }
+            return null;
+        }
+        finally { XRandR.XRRFreeScreenResources(res); }
+    }
+
+    /// <summary>Upstream's mode_refresh_rate (client.rs, adapted there from winit): 16 ms when the mode has no timing, else the
+    /// period of dotClock / (hTotal × vTotal) in whole microseconds via whole millihertz.</summary>
+    public static double ModeFrameIntervalMs(ulong dotClock, uint hTotal, uint vTotal)
+    {
+        if (dotClock == 0 || hTotal == 0 || vTotal == 0) return 16;
+        ulong millihertz = dotClock * 1000 / ((ulong)hTotal * vTotal);
+        if (millihertz == 0) return 16;
+        return (1_000_000_000 / millihertz) / 1000.0;
+    }
+
     /// <summary>Refresh rate of the output's current CRTC mode (dotClock / (hTotal × vTotal)); 0 when the server reports none (Xvfb).</summary>
     static float RefreshOf(nint display, byte* res, nint output)
     {

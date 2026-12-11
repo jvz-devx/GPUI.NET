@@ -58,9 +58,17 @@ error handler is an `UnmanagedCallersOnly` function pointer that records errors 
 
 ### 3.1 Event loop and frames
 `Run` polls the X connection fd and the dispatcher's eventfd. Each turn: drain X events → run queued main-thread work → drain X
-events → deliver frames. A window that called `RequestFrame()` gets `OnRequestFrame` on a 60 Hz timer (`GPX_FRAME_HZ` overrides), as
-upstream paces X11 (Xvfb has no vblank). Map/Expose/resize deliver a frame with `ForceRender = true` on the same turn. **Idle windows
-get no frames** (tested: 0 draws in 500 ms idle, exactly one frame per RequestFrame).
+events → deliver frames. A window that called `RequestFrame()` gets `OnRequestFrame` on a timer, as upstream paces X11 (Xvfb has
+no vblank). The interval comes from the mode of the first CRTC in the RandR screen resources, converted as upstream's
+`mode_refresh_rate` (16 ms for a mode without timings, 60 Hz without RandR); `GPX_FRAME_HZ` overrides it, and `GPX_DIAG=1` prints
+it as `GPX_X11_FRAME_CLOCK`. Consecutive frames stay on a fixed grid: a late wake-up does not push the next tick back, and ticks a
+long frame overran are skipped, not caught up (upstream's `while instant < now { instant += refresh_rate }`). Catching up sent
+frames back to back and kept the FIFO swapchain full (median acquire waits of 4-10 ms in most runs). The timer is not locked to vblank,
+so at a high CPU clock frames still wait in acquire now and then (p95 2-10 ms on the test desktop); Mailbox would avoid that,
+upstream uses Fifo. One deviation from upstream: upstream's timer keeps ticking while the window is idle and
+serves a new request on its next tick; here a request made after an idle due tick runs at once and restarts the grid, which keeps
+the first frame after input 8-10 ms sooner (median). Map/Expose/resize deliver a frame with `ForceRender = true` on the same turn.
+**Idle windows get no frames** (tested: 0 draws in 500 ms idle, exactly one frame per RequestFrame).
 
 ### 3.2 Keyboard
 xkbcommon-x11 reads the server's keymap; per event the X state field (modifiers + group) updates an xkb_state, which gives the keysym

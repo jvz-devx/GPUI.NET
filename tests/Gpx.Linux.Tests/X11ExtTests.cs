@@ -374,6 +374,19 @@ static class X11ExtTests
                 Assert.Equal(first.RandRScale, P.ScaleFactor, "GPX_X11_SCALE_FACTOR=randr uses the primary monitor's RandR scale");
             }
         });
+        // The timer was fixed at 60 Hz; upstream reads the mode (XWayland on the test desktop reports 59.96 Hz, 16.677 ms).
+        t.Test("regress/x11-frame-interval: the frame timer uses the first CRTC's RandR mode, as upstream's refresh loop", () =>
+        {
+            if (P.X11 is not { } x11) { Report.Add("displays.frame_interval", "not an X11 platform"); return; }
+            Report.Add("displays.frame_interval", $"{P.FrameIntervalMs:F4} ms ({x11.FrameIntervalSource})");
+            if (Environment.GetEnvironmentVariable("GPX_FRAME_HZ") is { Length: > 0 }) return;
+            double? randr = X11Displays.FirstCrtcFrameIntervalMs(x11.Display, x11.Root);
+            Assert.Equal(randr ?? 1000d / 60, P.FrameIntervalMs);
+            Assert.Equal(randr is null ? "default 60 Hz" : "randr", x11.FrameIntervalSource);
+            var first = P.DisplayInfos[0];
+            if (randr is { } ms && P.DisplayInfos.Count == 1 && first.Display.RefreshHz > 0)
+                Assert.Near(1000f / first.Display.RefreshHz, (float)ms, 0.002f, "the single monitor's refresh rate");
+        });
         t.Test("window screen bounds, move without a window manager, display id", () =>
         {
             // Without a window manager (Xvfb) the window is exactly where it asks to be. With one (a real desktop) the WM places and

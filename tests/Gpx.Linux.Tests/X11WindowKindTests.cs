@@ -41,6 +41,52 @@ static unsafe partial class X11WindowKindTests
                 *(int*)(device + XOff.Any_send_event) = e.Send;
                 Assert.Equal(e.Send == 0 && e.Type == 4 ? e.Time : 0u, X11Activation.DevicePressTime(e.Type, device));
             }));
+        // Arming each tick from the wake-up time held Workbench animate on XWayland to 57.0-57.6 fps (interval p50 17.2-17.4 ms,
+        // about 55 refreshes without a new frame per 1,200 frames); on this grid it runs at 58.6-59.5 fps.
+        t.Test("regress/x11-frame-clock: consecutive frames stay on one grid, skip overrun ticks, and an idle request starts at once", () =>
+            Prop.ForAll(g => (Interval: (double)g.Float(2, 50), Start: (double)g.Float(0, 1e6f),
+                Frames: Enumerable.Range(0, g.Int(1, 40)).Select(_ => (Wake: (double)g.Float(0, 1), Work: g.Chance(0.15) ? (double)g.Float(1, 4) : g.Float(0, 0.99f),
+                    IdleGap: g.Chance(0.2) ? (double)g.Float(0.01f, 50) : -1)).ToArray()), e =>
+            {
+                if (!OperatingSystem.IsLinux()) return;
+                double iv = e.Interval, tick = X11Backend.TickFor(0, e.Start), anchor = tick;
+                Assert.Equal(e.Start, tick, "first request runs at once");
+                foreach (var f in e.Frames)
+                {
+                    // The loop wakes up to a millisecond late (poll's whole-millisecond timeout); the frame then takes Work intervals.
+                    double end = tick + f.Wake + f.Work * iv;
+                    double next = X11Backend.AfterTick(tick, end, iv);
+                    double k = (next - anchor) / iv;
+                    Assert.True(Math.Abs(k - Math.Round(k)) < 1e-6, $"next tick {next} is off the grid from {anchor} every {iv}");
+                    Assert.True(next >= tick + iv - 1e-6 && next >= end - 1e-6, $"next tick {next}: after tick {tick} and frame end {end}");
+                    Assert.True(next - iv < Math.Max(end, tick + iv) - 1e-6 || Math.Abs(next - tick - iv) < 1e-6, $"next tick {next} skips a grid point after {end}");
+                    if (f.IdleGap < 0)
+                    {
+                        // Requested during the frame: waits for the grid tick.
+                        tick = X11Backend.TickFor(next, end - f.Work * iv / 2);
+                        Assert.Equal(next, tick, "a pending request waits for the due tick");
+                    }
+                    else
+                    {
+                        // Idle through the due tick, then a request: runs at once and the grid restarts there.
+                        double request = next + f.IdleGap * iv;
+                        tick = X11Backend.TickFor(next, request);
+                        Assert.Equal(request, tick, "a request after an idle due tick runs at once");
+                        anchor = tick;
+                    }
+                }
+            }));
+        t.Test("x11/frame-interval: RandR mode timings convert as upstream's mode_refresh_rate", () =>
+        {
+            if (!OperatingSystem.IsLinux()) return;
+            Assert.Equal(16.677, X11Displays.ModeFrameIntervalMs(173_000_000, 2576, 1120), "XWayland's 1920x1080 CVT mode (59.96 Hz)");
+            Assert.Equal(16.666, X11Displays.ModeFrameIntervalMs(148_500_000, 2200, 1125), "CEA 1080p60: whole microseconds");
+            Assert.Equal(8.333, X11Displays.ModeFrameIntervalMs(297_000_000, 2200, 1125), "120 Hz");
+            Assert.Equal(16.0, X11Displays.ModeFrameIntervalMs(0, 2200, 1125), "no dot clock (Xvfb): upstream's 16 ms");
+            Assert.Equal(16.0, X11Displays.ModeFrameIntervalMs(148_500_000, 0, 1125));
+            Assert.Equal(16.0, X11Displays.ModeFrameIntervalMs(148_500_000, 2200, 0));
+            Assert.Equal(16.0, X11Displays.ModeFrameIntervalMs(1, 65535, 65535), "under one millihertz");
+        });
         t.Test("window-options/x11/WM_CLASS and _MOTIF_WM_HINTS packing", () =>
         {
             Assert.SequenceEqual("dev.gpx.é\0dev.gpx.é\0"u8.ToArray(), X11WindowHints.WmClass("dev.gpx.é")!);

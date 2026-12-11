@@ -28,7 +28,7 @@ public sealed partial class LinuxPlatform : IPlatformBackend, IDisposable
     internal LinuxDispatcher EventDispatcher => _dispatcher;
     internal TimeSpan Elapsed => _clock.Elapsed;
 
-    /// <summary>Frame interval in milliseconds. X11 uses 60 Hz unless overridden by GPX_FRAME_HZ.
+    /// <summary>Frame interval in milliseconds. X11 uses the first CRTC's RandR refresh rate (60 Hz without one); GPX_FRAME_HZ overrides.
     /// Wayland paces frames with compositor callbacks.</summary>
     internal double FrameIntervalMs => _backend.FrameIntervalMs;
 
