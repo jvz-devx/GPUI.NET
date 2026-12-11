@@ -438,3 +438,12 @@ GPX7003/observed globals, uncached views, listener reads and an observer in a ba
 GPX7003/observing a different global does not count
 GPX7003/an observer in another type that reaches the view's entity silences it; one that only notifies its own view does not
 GPX7003/adversarial: the report survives spellings and placements, and an observer in the view or reaching its entity silences it
+GPX2001/evidence: a click listener that changes rendered state without a notify does not render again; with one it does
+GPX2001/writes in listeners, Update callbacks, observers and Context<T> methods are reported
+GPX2001/notifies, refreshes, handing on the context, Render, constructors, initializers, self-observers and private methods whose callers notify are not reported
+GPX2001/a notify of another entity does not count, and one diagnostic is reported per body
+GPX2001/adversarial renames: the report survives renamed parameters, types and locals
+GPX2001/the fix appends a notify on the context, turning an expression body into a block
+GPX2001/the fix names a discarded context parameter
+GPX2001/no fix when the body returns a value, returns early or throws
+GPX2001/Fix All fixes a listener inside a fixed method and its method

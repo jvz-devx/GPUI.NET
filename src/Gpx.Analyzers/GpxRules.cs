@@ -199,6 +199,11 @@ internal static class GpxRules
         "A cached view renders again only when an entity it read notifies or its bounds, mask, text style or opacity change. Reading a global is not recorded, so a change to it leaves the cached frame on screen.",
         HelpBase + "gpx7003", WellKnownDiagnosticTags.CompilationEnd);
 
+    public static readonly DiagnosticDescriptor RenderedStateWithoutNotify = Rule("GPX2001", "Gpx.Notify", DiagnosticSeverity.Warning,
+        "Rendered state changed without a notify",
+        "{0} changes '{1}', which {2}.Render reads, and nothing in it notifies {2}. The window keeps showing the old value until something else redraws it. Fix: call {3}.Notify() after the change.",
+        "A window redraws a view only after the view's entity notifies, or after an explicit refresh. A listener, update or Context<T> method that changes a field Render reads must call cx.Notify(), or the change does not show.");
+
     static DiagnosticDescriptor Rule(string id, string category, DiagnosticSeverity severity, string title, string message, string description) =>
         new(id, title, message, category, severity, isEnabledByDefault: true, description, HelpBase + id.ToLowerInvariant());
 }

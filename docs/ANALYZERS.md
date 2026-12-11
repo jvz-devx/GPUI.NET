@@ -20,6 +20,7 @@ the analyzer DLLs ship.
 | [GPX0102](#gpx0102) | Error | Invalid constant key context or context predicate |
 | [GPX0103](#gpx0103) | Error | Constant argument that the API always rejects |
 | [GPX0001](#gpx0001) | Error | Async lambda, method group or discarded task passed to a synchronous Gpx callback |
+| [GPX2001](#gpx2001) | Warning | Rendered state changed without a notify |
 | [GPX2002](#gpx2002) | Warning | Render notifies the view it is rendering |
 | [GPX2003](#gpx2003) | Error | Observer re-triggers the source it observes |
 | [GPX5001](#gpx5001) | Warning | App-wide registration from an entity outlives the entity |
@@ -264,6 +265,62 @@ your choice.
 `App.OpenUrl` accepts a rooted path such as `/tmp/x` on Linux and macOS and rejects it on Windows, so the rule reports only text
 that is relative on every OS. A `TimeSpan` less than one tick below zero rounds to zero and is not reported. Values computed at
 run time are not checked.
+
+<a id="gpx2001"></a>
+## GPX2001: rendered state changed without a notify
+
+**Severity:** Warning. **Category:** `Gpx.Notify`. **Code fix:** yes, when the body returns void and has no explicit `return`,
+`throw`, `break` or `goto`.
+
+A window draws a view again only when the view's entity notifies, when something refreshes the window (`Refresh`,
+`RefreshPaint`, `RequestAnimationFrame`, `App.RefreshWindows`), or after a few input changes the window tracks itself, such as
+hover and drag. A click listener that changes a field `Render` reads and returns leaves the old frame on screen. The test
+`GPX2001/evidence` clicks a headless window: without a notify the view does not render again, with one it does.
+
+The rule works per view type `T : IRender<T>`, over the code of `T` itself:
+
+1. It collects the fields and auto-properties of `T` that `Render` reads through `this`, directly or in a method or property
+   getter of `T` that `Render` calls (one level). Reads inside `Render`'s listeners, observers and `Spawn` bodies don't count.
+2. It finds writes to those members through `this` or the callback's state parameter: assignment, compound assignment, `++`,
+   `--`, `??=`, an element store (`list[i] = x`), or a mutating call on a BCL collection (`Add`, `Remove`, `Clear`, ...). Writes
+   count in a `Context<T>.Listener`, `Entity<T>.Update`, `Observe` or `Subscribe` callback, or any other callback the timing table
+   lists as leased, that takes `T` and `Context<T>`. They also count directly in an instance method of `T` that takes
+   `Context<T>`.
+3. It reports the first such write in a body that does none of the following: notify `T` (`cx.Notify()`, `entity.Notify(cx)`,
+   `cx.Notify(cx.EntityId)`), refresh a window, or pass an `App`, `Context` or `Window` to any call. That callee may notify.
+
+```csharp
+public IIntoElement Render(Window window, Context<Counter> cx) =>
+    Ui.Div().Child(Count.ToString())
+        .OnClick(cx.Listener<ClickEvent>((self, e, w, c) => self.Count++)); // GPX2001
+```
+
+Fix: notify after the change. The code fix appends the call on the body's `Context<T>` parameter, turns an expression body into a
+block, and names a discarded (`_`) context parameter:
+
+```csharp
+        .OnClick(cx.Listener<ClickEvent>((self, e, w, c) => { self.Count++; c.Notify(); }));
+```
+
+The code fix is not offered when the callback returns a value (`Update<R>`, where a block would change the overload) or when an
+early `return` or `throw` could skip the appended call.
+
+Not reported:
+
+- writes in `Render` itself, in the helpers it calls, and in constructors;
+- writes in `ObserveSelf` and `Observe(cx.Entity, ...)` callbacks. They run because `T` just notified, so the window is already
+  dirty, and a notify there would loop (GPX2003);
+- writes in a private method of `T` when every call to it sits in a body that notifies `T` or refreshes. Calling it and passing
+  the context on doesn't count. Only one level of callers is checked;
+- writes in object initializers (`new T(c) { Title = x }` in a `New` builder): the entity is being created.
+
+Known gaps:
+
+- writes to `T` from code in another type, such as `view.Update(app, (v, c) => v.Count++)` in `Main`;
+- changes through another object, such as `Model.SetText(...)` where `Model` is a field Render reads. Only stores into `T`'s own
+  members and calls on BCL collections count;
+- writes through a local alias of the state, and state that `Render` reads through another object;
+- passing the context to any call silences the body, even when the callee doesn't notify.
 
 <a id="gpx2002"></a>
 ## GPX2002: Render notifies the view it is rendering
