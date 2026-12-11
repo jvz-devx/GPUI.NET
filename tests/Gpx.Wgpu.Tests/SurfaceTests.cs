@@ -205,6 +205,10 @@ static unsafe class SurfaceTests
         t.Test("cleanup cycles: 60 upload/resize/draw/destroy cycles + 5 renderers disposed with live surfaces leave no wgpu objects", () =>
         {
             var keep = WR;
+            // Atlas leases that earlier tests dropped return their pages when the GC finalizes them and the next frame collects them
+            // (AtlasResidency). Finalize them now, so the warm-up frame below collects them before the baseline, not during the cycles.
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
             { // warm up the surface instance buffer of the shared renderer so it is part of the baseline
                 var warm = NewId();
                 keep.UploadSurface(warm, 1, new IntSize(2, 2), new byte[16]);
