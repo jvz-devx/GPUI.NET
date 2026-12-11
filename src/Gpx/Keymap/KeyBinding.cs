@@ -33,12 +33,23 @@ public sealed class KeyBinding
     /// <summary>Parses keystrokes ("cmd-k left", space-separated) and the optional context predicate.
     /// "secondary-" resolves for this host (cmd on macOS, ctrl elsewhere), as upstream's KeyBinding::load with the platform OS.</summary>
     /// <exception cref="FormatException">The keystrokes or context predicate have an invalid format.</exception>
+    /// <param name="keystrokes">Space-separated keystrokes, each zero or more modifiers and a key joined by '-': "ctrl-s",
+    /// "cmd-shift-z", "g g". Modifiers: ctrl/control, alt/option, shift, cmd/super/win/platform, fn and secondary.</param>
+    /// <param name="action">The action to dispatch on a complete match.</param>
+    /// <param name="context">A key-context predicate such as "Editor" or "Editor &amp;&amp; !ReadOnly"; null, empty or whitespace makes the
+    /// binding global.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="keystrokes"/> or <paramref name="action"/> is null.</exception>
     public KeyBinding(string keystrokes, IAction action, string? context = null)
         : this(keystrokes, action, context, secondaryIsPlatform: OperatingSystem.IsMacOS()) { }
 
     /// <summary>Same, with an explicit meaning for "secondary-": the platform key (macOS keymaps) or control (Windows, Linux),
     /// e.g. to build another OS's keymap in a portable test (upstream: Keystroke::parse_with_os).</summary>
     /// <exception cref="FormatException">The keystrokes or context predicate have an invalid format.</exception>
+    /// <param name="keystrokes">Space-separated keystrokes; see <see cref="KeyBinding(string, IAction, string)"/>.</param>
+    /// <param name="action">The action to dispatch on a complete match.</param>
+    /// <param name="context">A key-context predicate, or null, empty or whitespace for a global binding.</param>
+    /// <param name="secondaryIsPlatform">True to read "secondary-" as cmd (macOS keymaps), false to read it as ctrl.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="keystrokes"/> or <paramref name="action"/> is null.</exception>
     public KeyBinding(string keystrokes, IAction action, string? context, bool secondaryIsPlatform)
     {
         ArgumentNullException.ThrowIfNull(action);
@@ -54,6 +65,11 @@ public sealed class KeyBinding
     }
 
     /// <summary>Classifies the typed sequence without considering the binding's key context.</summary>
+    /// <param name="typed">The keystrokes typed so far, oldest first. A stroke matches when key and modifiers are equal, or when the
+    /// character it produced equals the key of a binding stroke without shift and the other modifiers are equal ("?" matches
+    /// shift-/).</param>
+    /// <returns><see cref="KeySequenceMatch.Complete"/> when all strokes match, <see cref="KeySequenceMatch.Partial"/> when
+    /// <paramref name="typed"/> matches a strict prefix (an empty list included), otherwise <see cref="KeySequenceMatch.None"/>.</returns>
     public KeySequenceMatch Classify(IReadOnlyList<Keystroke> typed)
     {
         var strokes = _keystrokes;
@@ -68,6 +84,7 @@ public sealed class KeyBinding
     internal string FirstKey => _keystrokes[0].Key;
 
     /// <summary>Debug text.</summary>
+    /// <returns>The keystrokes, the action name and the context, e.g. "ctrl-s -> Save in (Editor)".</returns>
     public override string ToString() => $"{string.Join(" ", Keystrokes)} -> {Action.Name}{(Context is null ? "" : $" in ({Context})")}";
 }
 

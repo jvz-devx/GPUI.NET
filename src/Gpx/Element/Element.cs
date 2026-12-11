@@ -183,6 +183,11 @@ public sealed class AnyElement : IIntoElement
 public interface IRender<T> where T : class
 {
     /// <summary>Builds this frame's element tree. Called when the view was notified or its window refreshed.</summary>
+    /// <param name="window">The window being drawn.</param>
+    /// <param name="cx">This view's context; Notify, Listener and Spawn here act on the view's entity.</param>
+    /// <returns>The element tree for this frame.</returns>
+    /// <remarks>Runs on the UI thread during the render phase. Keep it free of side effects other than reading state: a Notify of an
+    /// entity this window displays only invalidates it for the next frame.</remarks>
     IIntoElement Render(Window window, Context<T> cx);
 }
 
@@ -277,19 +282,31 @@ public sealed class AnyView : IIntoElement
 }
 
 /// <summary>Identifies an element among its siblings: a name, a number, or both (GPUI: ElementId).</summary>
+/// <param name="Name">The name part, or null.</param>
+/// <param name="Number">The number part, or null.</param>
 public readonly record struct ElementId(string? Name, long? Number)
 {
     /// <summary>A named id.</summary>
+    /// <param name="name">The name.</param>
     public ElementId(string name) : this(name, null) { }
     /// <summary>A numbered id (list rows).</summary>
+    /// <param name="number">The number, for example a row index.</param>
     public ElementId(long number) : this(null, number) { }
     /// <summary>A named id.</summary>
+    /// <param name="name">The name.</param>
+    /// <returns>An id with only a name.</returns>
     public static implicit operator ElementId(string name) => new(name, null);
     /// <summary>A numbered id.</summary>
+    /// <param name="number">The number.</param>
+    /// <returns>An id with only a number.</returns>
     public static implicit operator ElementId(int number) => new(null, number);
     /// <summary>A numbered id.</summary>
+    /// <param name="number">The number.</param>
+    /// <returns>An id with only a number.</returns>
     public static implicit operator ElementId(long number) => new(null, number);
     /// <summary>A name plus number, e.g. ("row", i).</summary>
+    /// <param name="t">The name and number.</param>
+    /// <returns>An id with both parts; ("row", 3) differs from ("row", 4) and from "row".</returns>
     public static implicit operator ElementId((string Name, int Number) t) => new(t.Name, t.Number);
     /// <inheritdoc/>
     public override string ToString() => Name is null ? Number?.ToString() ?? "?" : Number is null ? Name : $"{Name}-{Number}";
