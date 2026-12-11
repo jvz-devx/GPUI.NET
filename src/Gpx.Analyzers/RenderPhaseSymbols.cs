@@ -18,6 +18,9 @@ internal sealed class RenderPhaseSymbols
         ListElement = compilation.GetTypeByMetadataName("Gpx.ListElement");
         ShapedLine = compilation.GetTypeByMetadataName("Gpx.ShapedLine");
         WrappedLine = compilation.GetTypeByMetadataName("Gpx.WrappedLine");
+        Enumerable = compilation.GetTypeByMetadataName("System.Linq.Enumerable");
+        ListOfT = compilation.GetTypeByMetadataName("System.Collections.Generic.List`1");
+        Array = compilation.GetSpecialType(SpecialType.System_Array);
         var roots = ImmutableArray.CreateBuilder<INamedTypeSymbol>();
         foreach (string name in new[] { "Gpx.Div", "Gpx.Img", "Gpx.Svg", "Gpx.SurfaceElement", "Gpx.ListElement" })
             if (compilation.GetTypeByMetadataName(name) is { } type) roots.Add(type);
@@ -35,6 +38,12 @@ internal sealed class RenderPhaseSymbols
     public INamedTypeSymbol? ListElement { get; }
     public INamedTypeSymbol? ShapedLine { get; }
     public INamedTypeSymbol? WrappedLine { get; }
+
+    /// <summary><c>System.Linq.Enumerable</c>, <c>List&lt;T&gt;</c> and <c>System.Array</c>: their callbacks (<c>Select</c>,
+    /// <c>ForEach</c>) run once per item.</summary>
+    public INamedTypeSymbol? Enumerable { get; }
+    public INamedTypeSymbol? ListOfT { get; }
+    public INamedTypeSymbol Array { get; }
 
     /// <summary>Interactive Gpx elements that start without an id: <c>Div</c>, <c>Img</c>, <c>Svg</c>, <c>SurfaceElement</c> and
     /// <c>ListElement</c>. <c>UniformList</c> is not one: its constructor takes the id.</summary>

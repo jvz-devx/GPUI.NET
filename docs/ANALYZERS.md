@@ -1430,9 +1430,11 @@ not seen.
 
 **Severity:** Warning. **Category:** `Gpx.Cache`. **Code fix:** for `for` loops over an `int` counter.
 
-`Window.UseState` keys its entity by the calling file and line. In a loop, or in a `Ui.List` item builder (called once per item under
-the same list element), every iteration gets the same entity. `UseKeyedState` in the same places needs a key that changes per item.
-GPX7001 reports `UseState` there, and `UseKeyedState` whose key reads no local or parameter declared inside the loop or builder.
+`Window.UseState` keys its entity by the calling file and line. In a loop, in a `Ui.List` item builder (called once per item under
+the same list element), or in a per-item callback (a lambda passed to a `System.Linq.Enumerable` method such as `Select`, to
+`List<T>.ForEach` or to `Array.ForEach`), every iteration gets the same entity. `UseKeyedState` in the same places needs a key that
+changes per item. GPX7001 reports `UseState` there, and `UseKeyedState` whose key reads no local or parameter declared inside the
+loop, builder or callback.
 
 ```csharp
 foreach (var row in rows)
@@ -1450,7 +1452,7 @@ For `UseState` directly inside a `for (int i = ...)` loop with no other loop or 
 `UseKeyedState(new ElementId("RowState:12", i), ...)`, keyed by the state type, the line and the counter. It supports Fix All. Elsewhere
 the right key is your data, so there is no fix.
 
-Not seen: calls in a helper method called from a loop, and recursion. Two files with the same name in different folders also share
+Not seen: calls in a helper method called from a loop, lambdas passed to your own per-item helpers, and recursion. Two files with the same name in different folders also share
 `UseState` keys, which the analyzer can't see. A `UseKeyedState` key that changes through a variable declared outside the loop
 (`counter++`) is reported anyway; suppress it there.
 

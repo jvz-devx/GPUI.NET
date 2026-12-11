@@ -6,8 +6,9 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace Gpx.Analyzers;
 
-/// <summary>GPX7001: <c>Window.UseState</c> in a loop or a <c>Ui.List</c> item builder (its key is the file and line, so every iteration
-/// gets the same entity), or <c>UseKeyedState</c> there with a key that uses nothing declared in the loop or builder.</summary>
+/// <summary>GPX7001: <c>Window.UseState</c> in a loop, a <c>Ui.List</c> item builder or a per-item callback (a LINQ method,
+/// <c>List&lt;T&gt;.ForEach</c>, <c>Array.ForEach</c>) (its key is the file and line, so every iteration gets the same entity), or
+/// <c>UseKeyedState</c> there with a key that uses nothing declared in the loop or callback.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class UseStateInLoopAnalyzer : DiagnosticAnalyzer
 {
@@ -27,7 +28,7 @@ public sealed class UseStateInLoopAnalyzer : DiagnosticAnalyzer
                 var call = (IInvocationOperation)operation.Operation;
                 if (Find(call, symbols) is not { } repeat) return;
                 operation.ReportDiagnostic(Diagnostic.Create(GpxRules.UseStateInLoop, CallName.Location(call), call.TargetMethod.Name,
-                    repeat is ILoopOperation ? "in a loop" : "in a Ui.List item builder"));
+                    repeat is ILoopOperation ? "in a loop" : IsItemBuilder((IAnonymousFunctionOperation)repeat, symbols) ? "in a Ui.List item builder" : "in a per-item callback"));
             }, OperationKind.Invocation);
         });
     }
@@ -44,7 +45,7 @@ public sealed class UseStateInLoopAnalyzer : DiagnosticAnalyzer
                 case ILoopOperation loop:
                     return KeyVaries(call, loop.Syntax.Span) ? null : loop;
                 case IAnonymousFunctionOperation function:
-                    return IsItemBuilder(function, symbols) && !KeyVaries(call, function.Syntax.Span) ? function : null;
+                    return (IsItemBuilder(function, symbols) || IsPerItemCallback(function, symbols)) && !KeyVaries(call, function.Syntax.Span) ? function : null;
                 case ILocalFunctionOperation or IMethodBodyBaseOperation:
                     return null;
             }
@@ -66,6 +67,18 @@ public sealed class UseStateInLoopAnalyzer : DiagnosticAnalyzer
                         if (scope.Contains(reference.Span)) return true;
                 }
         return false;
+    }
+
+    /// <summary>A lambda passed to a <c>System.Linq.Enumerable</c> method (<c>Select</c>, <c>SelectMany</c>, ...), <c>List&lt;T&gt;.ForEach</c>
+    /// or <c>Array.ForEach</c>: it runs once per item, during the Render that builds the sequence.</summary>
+    static bool IsPerItemCallback(IAnonymousFunctionOperation function, RenderPhaseSymbols symbols)
+    {
+        IOperation? current = function.Parent;
+        while (current is IDelegateCreationOperation or IConversionOperation) current = current.Parent;
+        if (current is not IArgumentOperation { Parameter.ContainingSymbol: IMethodSymbol method }) return false;
+        var type = method.ContainingType?.OriginalDefinition;
+        return SymbolEqualityComparer.Default.Equals(type, symbols.Enumerable) ||
+               method.Name == "ForEach" && (SymbolEqualityComparer.Default.Equals(type, symbols.ListOfT) || SymbolEqualityComparer.Default.Equals(type, symbols.Array));
     }
 
     /// <summary>The builder of <c>Ui.List</c> or <c>new ListElement</c>: Gpx calls it once per item, under the list's own element.</summary>

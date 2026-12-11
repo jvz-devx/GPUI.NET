@@ -96,6 +96,20 @@ public static class RenderStateTests
                 }
                 """)));
 
+            // R13 review 5, minor 10: UseState in a LINQ Select ran once per row with one key, and nothing reported it.
+            t.Test("UseState in LINQ, List.ForEach and Array.ForEach callbacks is reported; a key built from the item is not", () => Verify.Diagnostics(View("""
+                public IIntoElement Render(Window w, Context<View> cx)
+                {
+                    var rows = new List<int> { 1, 2 };
+                    rows.ForEach(r => w.{|GPX7001:UseState|}(cx, () => new Row()));
+                    Array.ForEach(_ids, r => w.{|GPX7001:UseState|}(cx, () => new Row()));
+                    var nested = _ids.SelectMany(r => new[] { w.{|GPX7001:UseState|}(cx, () => new Row()) }).ToList();
+                    var keyed = _ids.Select(r => w.UseKeyedState(new ElementId("row", r), cx, () => new Row())).ToList();
+                    var constant = _ids.Select(r => w.{|GPX7001:UseKeyedState|}(new ElementId("row"), cx, () => new Row())).ToList();
+                    return Ui.Div().Children(_ids.Select(r => { _ = w.{|GPX7001:UseState|}(cx, () => new Row()); return (IIntoElement)Ui.Div(); }));
+                }
+                """, "using System.Linq;\nusing Gpx;")));
+
             t.Test("keys built from the item, single calls and helper loops are not reported", () => Verify.Diagnostics(View("""
                 public IIntoElement Render(Window w, Context<View> cx)
                 {

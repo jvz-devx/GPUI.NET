@@ -496,3 +496,4 @@ GPX3003/a Spawn or Timer task inside Task.WhenAll or WaitAsync is reported, dire
 GPX3003/not reported: WhenAny, composites of other tasks and a composite awaited first
 GPX3001/a lambda kept in a local and then started, and a System.Timers.Timer Elapsed handler, are reported
 GPX3001/not reported: a local written again or only invoked, an Elapsed handler with a SynchronizingObject, and a timer from elsewhere
+GPX7001/UseState in LINQ, List.ForEach and Array.ForEach callbacks is reported; a key built from the item is not
