@@ -25,7 +25,9 @@ public sealed class Context<T> : App where T : class
     /// <summary>A weak handle to the entity this context belongs to.</summary>
     public WeakEntity<T> WeakEntity => _entity.Downgrade();
 
-    /// <summary>Marks this entity changed: observers run and windows that rendered it redraw.</summary>
+    /// <summary>Marks this entity changed: observers run and windows that rendered it redraw. Exception (as in GPUI): called while
+    /// a window renders, prepaints or paints, for an entity that window displayed on its last frame and no other window did, it only
+    /// marks the entity for that window's next frame. No frame is scheduled and no observer runs.</summary>
     public void Notify() => Core.Notify(_entity.Slot);
 
     /// <summary>Calls f(this, entity, cx) when entity notifies. Cancelled when either entity is released.</summary>
