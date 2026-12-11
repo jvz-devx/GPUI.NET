@@ -9,6 +9,13 @@ namespace Gpx;
 /// the parent: the content is built after layout, laid out as its own root in exactly that size and placed at the element's origin,
 /// so it cannot make the element larger.
 /// </summary>
+/// <remarks>
+/// The default height is 100% of the parent, which needs a parent of definite height, as in CSS: a flex item that its row
+/// does not stretch (<c>ItemsCenter()</c>, <c>ItemsStart()</c>, <c>ItemsEnd()</c>) or a plain auto-height <c>Ui.Div()</c>
+/// takes its height from its content, and then this element is 0 tall. Give the parent a height, stretch it
+/// (<c>.SelfStretch()</c>), or give this element its own height (<c>.H(..)</c>). See "Percentage heights inside centred rows"
+/// in docs/STYLING.md.
+/// </remarks>
 public sealed class ContainerQuery : Element<bool, AnyElement?>, IStyled
 {
     readonly Func<Size, Window, App, IIntoElement> _render;

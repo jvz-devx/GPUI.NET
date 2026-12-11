@@ -282,6 +282,67 @@ static class CssLayoutProperties
                     Assert.Near(expected, b.Height, 0.05f, $"{what}: item {b}");
                 }));
 
+        // R14-FLEX: percentage heights inside flex items whose height comes from their content
+        tests.Test("percentage height: a percentage height inside a row item resolves only when the item's height is definite (set or stretched), else it acts as auto; a stretched child of such an item is definite", () =>
+            Prop.ForAll(g => (Align: g.Pick(AlignItems.Start, AlignItems.Center, AlignItems.End, AlignItems.Stretch), Set: g.Chance(0.3) ? g.Int(10, 150) : (int?)null,
+                    Percent: g.Pick(0.25f, 0.5f, 1f), Content: g.Int(0, 80), Height: g.Int(50, 300), Nested: g.Bool()),
+                c =>
+                {
+                    var engine = new LayoutEngine();
+                    var fixedKid = engine.RequestLayout(new Style { Width = 10, Height = c.Content, FlexShrink = 0 }, 16, []);
+                    var pct = engine.RequestLayout(new Style { Width = 5, Height = Length.Fraction(c.Percent) }, 16, []);
+                    // Nested: the percentage sits in an auto-height column that the item (a row) stretches.
+                    var wrapper = c.Nested ? engine.RequestLayout(new Style { Display = Display.Flex, FlexDirection = FlexDirection.Column }, 16, [pct]) : pct;
+                    // The item stretches its children: a percentage height that does not resolve is still not auto, so no stretch.
+                    var itemStyle = new Style { Display = Display.Flex, AlignItems = AlignItems.Stretch };
+                    if (c.Set is { } set) itemStyle.Height = set;
+                    var item = engine.RequestLayout(itemStyle, 16, [fixedKid, wrapper]);
+                    var root = engine.RequestLayout(new Style { Display = Display.Flex, AlignItems = c.Align, Width = 300, Height = c.Height }, 16, [item]);
+                    engine.ComputeLayout(root, AvailableSize.Definite(new Size(2000, 2000)), 64);
+                    // CSS flexbox §9.4 step 11 and §9.8, CSS2 §10.5: an item's height is definite when set or stretched; otherwise a
+                    // percentage height in it acts as auto (here 0). A child the item stretches is definite even so. Chromium: in an
+                    // items-center row, height 100% next to a 40 px box is 0 tall, and 50% inside a stretched column is 20.
+                    bool definite = c.Set is not null || c.Align == AlignItems.Stretch;
+                    float itemHeight = c.Set ?? (c.Align == AlignItems.Stretch ? c.Height : c.Content);
+                    float expected = definite || c.Nested ? c.Percent * itemHeight : 0;
+                    var b = engine.LayoutBounds(pct);
+                    string what = $"align-items {c.Align}, item height {c.Set?.ToString() ?? "auto"}, {c.Percent:P0} height{(c.Nested ? " in a stretched column" : "")}, content {c.Content}, row {c.Height}";
+                    Assert.Near(itemHeight, engine.LayoutBounds(item).Height, 0.05f, $"{what}: item {engine.LayoutBounds(item)}");
+                    Assert.Near(expected, b.Height, 0.05f, $"{what}: percentage child {b}");
+                }));
+
+        // R14-FLEX: the same for items of a column, and for a block's children
+        tests.Test("percentage height: in a column an item's height is definite when the column's height or the item's flex-basis is; a block's auto-height child never is", () =>
+            Prop.ForAll(g => (Column: g.Chance(0.5) ? g.Int(150, 250) : (int?)null, Basis: g.Chance(0.5) ? g.Int(40, 140) : (int?)null, Grow: g.Bool(),
+                    Block: g.Chance(0.25), Percent: g.Pick(0.25f, 0.5f, 1f), Content: g.Int(0, 80)),
+                c =>
+                {
+                    var engine = new LayoutEngine();
+                    var fixedKid = engine.RequestLayout(new Style { Width = 10, Height = c.Content, FlexShrink = 0 }, 16, []);
+                    var pct = engine.RequestLayout(new Style { Width = 5, Height = Length.Fraction(c.Percent) }, 16, []);
+                    var itemStyle = new Style { Display = Display.Flex, AlignItems = AlignItems.FlexStart };
+                    if (!c.Block) { if (c.Basis is { } basis) itemStyle.FlexBasis = basis; if (c.Grow) itemStyle.FlexGrow = 1; }
+                    var item = engine.RequestLayout(itemStyle, 16, [fixedKid, pct]);
+                    // A block parent always gets a set height here, so only the child's own auto height is in question.
+                    var columnStyle = c.Block ? new Style { Display = Display.Block, Height = c.Column ?? 200 } : new Style { Display = Display.Flex, FlexDirection = FlexDirection.Column };
+                    if (!c.Block && c.Column is { } h) columnStyle.Height = h;
+                    var column = engine.RequestLayout(columnStyle, 16, [item]);
+                    var root = engine.RequestLayout(new Style { Display = Display.Flex, AlignItems = AlignItems.FlexStart, Width = 300, Height = 300 }, 16, [column]);
+                    engine.ComputeLayout(root, AvailableSize.Definite(new Size(2000, 2000)), 64);
+                    // CSS flexbox §9.8: a column item is definite when the column's height is (flexed or not) or its flex-basis is.
+                    // Chromium: a row item over a 40 px box holds a 50% child of 0 in an auto-height column, 50 with flex-basis
+                    // 100px, 20 in a 120 px column, and 60 when it grows there. CSS2 §10.5: a block's auto-height child is
+                    // indefinite (not probed in Chromium: the conformance harness has no display: block).
+                    float itemHeight = c.Block ? c.Content
+                        : c.Column is { } ch && c.Grow ? ch
+                        : MathF.Max(c.Basis ?? c.Content, c.Content);
+                    bool definite = !c.Block && (c.Column is not null || c.Basis is not null);
+                    float expected = definite ? c.Percent * itemHeight : 0;
+                    string what = $"{(c.Block ? "block" : "column")} height {c.Column?.ToString() ?? "auto"}, item basis {c.Basis?.ToString() ?? "auto"}{(c.Grow ? " grow" : "")}, {c.Percent:P0} child, content {c.Content}";
+                    Assert.Near(itemHeight, engine.LayoutBounds(item).Height, 0.05f, $"{what}: item {engine.LayoutBounds(item)}");
+                    Assert.Near(expected, engine.LayoutBounds(pct).Height, 0.05f, $"{what}: percentage child {engine.LayoutBounds(pct)}");
+                }));
+
         // R14-FLEX: a leaf's max size never takes its border box below its padding + border
         tests.Test("leaf padding floor: a leaf whose max-width or max-height is below its padding + border is that big, in flow or absolutely positioned", () =>
             Prop.ForAll(g => (Max: g.Int(0, 30), Padding: g.Int(0, 20), Border: g.Int(0, 6), Content: g.Int(0, 40), Vertical: g.Bool(), Absolute: g.Bool(), Measured: g.Bool()),

@@ -31,6 +31,33 @@ Only the base scale is generated. Upstream's negative helpers (`m_neg_4`), other
 steps (`p_112`, `border_7`) and inset, min and max `auto` take a `Length` instead: `M(-Length.Rems(1))`,
 `W(Length.Fraction(0.2f))`, `P(Length.Rems(28))`, `Border(7)`, `Left(Length.Auto)`. Unary minus flips a `Length`.
 
+## Percentage heights inside centred rows
+
+A percentage height (`HFull()`, `H1_2()`, `MinHFull()`, `H(Length.Fraction(…))`) resolves only against a parent whose
+height is definite, as in CSS and current Taffy. A flex item's height is definite when it is set, when its row stretches
+it (the default `align-items`), or when it sits in a column of definite height. An item that an `ItemsCenter()`,
+`ItemsStart()` or `ItemsEnd()` row does not stretch takes its height from its content, so a percentage height inside it
+acts as auto. The same goes for a child with an auto height inside a plain `Ui.Div()` (display block, the default): a
+block's child is only as definite as its own height. A percentage height is not auto either, so the item does not
+stretch that child.
+
+```csharp
+// A 1 px divider between two labels in a centred toolbar row.
+Ui.Div().Flex().ItemsCenter().H(Length.Rems(3)).Child(
+    Ui.Div().Flex().Gap2()
+        .Child("Left")
+        .Child(Ui.Div().W(Length.Px(1)).HFull().Bg(theme.Colors.Border))   // before: as tall as the labels; now: 0 tall
+        .Child("Right"));
+```
+
+The fix is one call: drop `HFull()` and let the inner row stretch the divider (`.W(Length.Px(1)).Bg(theme.Colors.Border)`), or give
+the item a height (`.H(Length.Rems(2))`) or `SelfStretch()` so its children have a definite height to resolve against.
+Widths are not affected: a percentage width always resolves against the parent's width.
+
+`Ui.ContainerQuery(..)` is the case to watch for without a percentage in sight: it defaults to `SizeFull()`, so inside an
+item that a centred row does not stretch it now gets a height of 0. Stretch the item (`.SelfStretch()`), give the item a
+height, or give the container query its own `.H(..)`.
+
 ## Parity matrix
 
 **Kind**: *exact* = same name (PascalCase) and values as upstream; *exact+* = plus a typed .NET overload; *.NET* = not

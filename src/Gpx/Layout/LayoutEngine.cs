@@ -91,6 +91,7 @@ internal sealed partial class LayoutEngine
         Sensitive = 64,  // a measure function or wrapping flex container in the subtree: min- and max-content can differ
         HasMeasure = 128, // a measure function in the subtree
         Clean = 256,     // this node and its subtree were requested exactly as in the previous frame's top-level layout
+        VertPct = 512,   // a percentage in the subtree resolves against a height: whether a known height is definite reaches the result
     }
 
     /// <summary>
@@ -111,7 +112,7 @@ internal sealed partial class LayoutEngine
         readonly float _kw, _kh, _aw, _ah, _pw, _ph;
         readonly int _bits;
 
-        public CacheKey(Node n, float? kw, float? kh, AvailableSpace aw, AvailableSpace ah, float? pw, float? ph, int ignore)
+        public CacheKey(Node n, float? kw, float? kh, AvailableSpace aw, AvailableSpace ah, float? pw, float? ph, int ignore, bool hIndef)
         {
             var f = n.Flags;
             bool plain = (f & NodeFlags.Plain) != 0, noAspect = (f & NodeFlags.NoAspect) != 0;
@@ -128,7 +129,8 @@ internal sealed partial class LayoutEngine
             if (ignore == 4 && (kw is not null || n.Style.MinWidth.IsAuto && n.Style.MaxWidth.IsAuto)) ignore = 0;
             if (ignore == 5 && (kh is not null || n.Style.MinHeight.IsAuto && n.Style.MaxHeight.IsAuto)) ignore = 0;
             if (ignore == 7 && (kh is not null || (f & NodeFlags.HeightAuto) != 0 && n.Style.MinHeight.IsAuto && n.Style.MaxHeight.IsAuto)) ignore = 0;
-            _bits = bits | ignore << 8;
+            // Compute clears hIndef unless the height is known and some percentage in the subtree can see it.
+            _bits = bits | ignore << 8 | (hIndef ? 1 << 11 : 0);
         }
 
         static int Space(AvailableSpace a, NodeFlags f, out float value)
@@ -419,7 +421,8 @@ internal sealed partial class LayoutEngine
         var flags = NodeFlags.None;
         if (s.PaddingLeft.IsFraction || s.PaddingRight.IsFraction || s.PaddingTop.IsFraction || s.PaddingBottom.IsFraction
             || s.Width.IsFraction || s.MinWidth.IsFraction || s.MaxWidth.IsFraction) flags |= NodeFlags.UsesPw;
-        if (s.Height.IsFraction || s.MinHeight.IsFraction || s.MaxHeight.IsFraction) flags |= NodeFlags.UsesPh;
+        if (s.Height.IsFraction || s.MinHeight.IsFraction || s.MaxHeight.IsFraction) flags |= NodeFlags.UsesPh | NodeFlags.VertPct;
+        if (s.FlexBasis.IsFraction || s.InsetTop.IsFraction || s.InsetBottom.IsFraction || s.GapY.IsFraction) flags |= NodeFlags.VertPct;
         if (!(s.AspectRatio is { } ar && ar > 0)) flags |= NodeFlags.NoAspect;
         if (s.Width.IsAuto) flags |= NodeFlags.WidthAuto;
         if (s.Height.IsAuto) flags |= NodeFlags.HeightAuto;
@@ -429,7 +432,7 @@ internal sealed partial class LayoutEngine
         foreach (var kid in kids)
         {
             var c = _nodes[kid];
-            flags |= c.Flags & (NodeFlags.Sensitive | NodeFlags.HasMeasure);
+            flags |= c.Flags & (NodeFlags.Sensitive | NodeFlags.HasMeasure | NodeFlags.VertPct);
             if ((c.Flags & NodeFlags.Clean) == 0 || c.RootFrame == _frame) clean = false;
             if (c.Parent >= 0) Hazard(); // a second parent (or the same child listed twice): placements no longer form a tree
             c.Parent = id;
@@ -550,6 +553,12 @@ internal sealed partial class LayoutEngine
         public float InnerBasis => MathF.Max(0, Basis - PbMain);
         public float MMainS, MMainE, MCrossS, MCrossE;
         public bool AutoMainS, AutoMainE, AutoCrossS, AutoCrossE, Frozen;
+        /// <summary>The height this item gets is not definite for its children's percentages (see <see cref="Compute"/>).</summary>
+        public bool HIndef;
+        /// <summary>The cross size property is auto, so align-self: stretch may stretch the item (a percentage that does not
+        /// resolve leaves the size to the content, but it is not auto: Chromium does not stretch height: 100% in a row of
+        /// indefinite height).</summary>
+        public bool CrossAuto;
         public float Grow, Shrink, Violation;
         public float? CrossStyle;
         public AlignItems Align;
@@ -563,7 +572,7 @@ internal sealed partial class LayoutEngine
             Node = node;
             Basis = Hypo = MinMain = MaxMain = Target = Cross = MinCross = MaxCross = PbMain = 0;
             MMainS = MMainE = MCrossS = MCrossE = 0;
-            AutoMainS = AutoMainE = AutoCrossS = AutoCrossE = Frozen = false;
+            AutoMainS = AutoMainE = AutoCrossS = AutoCrossE = Frozen = HIndef = CrossAuto = false;
             Grow = Shrink = Violation = 0;
             CrossStyle = null;
             Align = default;
@@ -571,29 +580,36 @@ internal sealed partial class LayoutEngine
         }
     }
 
-    /// <summary>Computes a node's border-box size. kw/kh: border-box sizes fixed by the parent. pw/ph: percentage bases.</summary>
-    Size Compute(Node n, float? kw, float? kh, AvailableSpace aw, AvailableSpace ah, float? pw, float? ph, bool perform, int ignore = 0)
+    /// <summary>
+    /// Computes a node's border-box size. kw/kh: border-box sizes fixed by the parent. pw/ph: percentage bases. hIndef: kh is
+    /// the size the box gets but not a definite height for its children's percentages (CSS flexbox §9.8: a flex item whose
+    /// height comes from its content, as in a row that does not stretch it or a column of indefinite height), so their
+    /// percentage heights act as auto (Chromium: height 100% in an items-center row's item is 0 tall). A height from the
+    /// node's own style is definite anyway.
+    /// </summary>
+    Size Compute(Node n, float? kw, float? kh, AvailableSpace aw, AvailableSpace ah, float? pw, float? ph, bool perform, int ignore = 0, bool hIndef = false)
     {
+        hIndef &= kh is not null && (n.Flags & NodeFlags.VertPct) != 0;
         if (!perform)
         {
-            var key = new CacheKey(n, kw, kh, aw, ah, pw, ph, ignore);
+            var key = new CacheKey(n, kw, kh, aw, ah, pw, ph, ignore, hIndef);
             var cache = n.Cache;
             for (int index = 0, count = n.CacheCount; index < count; index++)
             {
                 ref var entry = ref cache![index];
                 if (entry.Key.Equals(key)) { entry.Frame = _frame; return entry.Size; }
             }
-            var r = ComputeUncached(n, kw, kh, aw, ah, pw, ph, false, ignore);
+            var r = ComputeUncached(n, kw, kh, aw, ah, pw, ph, false, ignore, hIndef);
             Store(n, key, r, _frame);
             return r;
         }
-        var placed = new CacheKey(n, kw, kh, aw, ah, pw, ph, 0);
+        var placed = new CacheKey(n, kw, kh, aw, ah, pw, ph, 0, hIndef);
         // A clean subtree placed before with the same inputs: its children's Rel still holds that pass's result. Subtrees
         // with measure functions are placed again, because measuring text also shapes it for paint.
         if (_incremental && n.PerfEpoch == _perfEpoch && (n.Flags & NodeFlags.HasMeasure) == 0 && n.PerfKey.Equals(placed))
             return n.PerfSize;
         n.PerfEpoch = 0;
-        var size = ComputeUncached(n, kw, kh, aw, ah, pw, ph, true, 0);
+        var size = ComputeUncached(n, kw, kh, aw, ah, pw, ph, true, 0, hIndef);
         n.PerfKey = placed; n.PerfSize = size; n.PerfEpoch = _perfEpoch;
         return size;
     }
@@ -623,7 +639,7 @@ internal sealed partial class LayoutEngine
     // skip the aspect ratio (the content measurement for a box whose sizes are both auto); 4/5: ignore the node's own min and max
     // width/height (a flex base size measured from content is not clamped, CSS flexbox §9.2 step 3E; only the hypothetical size is);
     // 7: both 2 and 5, keeping the aspect ratio (flex-basis: content in a column, which ignores the height property as well).
-    Size ComputeUncached(Node n, float? kw, float? kh, AvailableSpace aw, AvailableSpace ah, float? pw, float? ph, bool perform, int ignore)
+    Size ComputeUncached(Node n, float? kw, float? kh, AvailableSpace aw, AvailableSpace ah, float? pw, float? ph, bool perform, int ignore, bool hIndef)
     {
         var s = n.Style; float rem = n.Rem;
         if (s.Display == Display.None) { if (perform) foreach (var c in n.Children) Hide(_nodes[c]); return Size.Zero; }
@@ -696,7 +712,11 @@ internal sealed partial class LayoutEngine
         // Flex and Grid measure passes return (sw, sh) when both are known; their children only matter when placing them.
         if (!perform && sw is { } knownW && sh is { } knownH) return new Size(knownW, knownH);
         if (s.Display == Display.Grid) return Grid(n, s, rem, sw, sh, iaw, iah, pl, pt, bl, bt, pbw, pbh, minW, maxW, minH, maxH, perform);
-        return Flex(n, s, rem, sw, sh, iaw, iah, pl, pt, bl, bt, pbw, pbh, minW, maxW, minH, maxH, perform);
+        // The height is definite for the children unless it is only the indefinite one the parent handed down; a height from
+        // the width through an aspect ratio is definite (Chromium: an aspect-ratio 1 item 120 wide under flex-end gives a 75%
+        // child 90 px).
+        bool heightDefinite = !hIndef || s.Height.Resolve(rem, ph) is not null || s.AspectRatio is > 0;
+        return Flex(n, s, rem, sw, sh, heightDefinite, iaw, iah, pl, pt, bl, bt, pbw, pbh, minW, maxW, minH, maxH, perform);
     }
 
     /// <summary>
@@ -716,7 +736,7 @@ internal sealed partial class LayoutEngine
         return width <= available || width >= max.Width ? wrapped : RunMeasure(n, known, new AvailableSize(AvailableSpace.Definite(width), ah));
     }
 
-    Size Flex(Node n, Style s, float rem, float? sw, float? sh, AvailableSpace iaw, AvailableSpace iah,
+    Size Flex(Node n, Style s, float rem, float? sw, float? sh, bool heightDefinite, AvailableSpace iaw, AvailableSpace iah,
               float pl, float pt, float bl, float bt, float pbw, float pbh, float minW, float maxW, float minH, float maxH, bool perform)
     {
         bool block = s.Display == Display.Block;
@@ -731,11 +751,14 @@ internal sealed partial class LayoutEngine
         float? innerCrossDef = row ? innerH : innerW;
         var mainAvail = row ? iaw : iah;
         var crossAvail = row ? iah : iaw;
-        float gapMain = (row ? s.GapX : s.GapY).Resolve(rem, innerMainDef) ?? 0;
-        float gapCross = (row ? s.GapY : s.GapX).Resolve(rem, innerCrossDef) ?? 0;
+        // Percentages of the content box: its width always, its height only when definite (see Compute).
+        float? pctH = heightDefinite ? innerH : null;
+        float? pctMain = row ? innerW : pctH;
+        float gapMain = (row ? s.GapX : s.GapY).Resolve(rem, pctMain) ?? 0;
+        float gapCross = (row ? s.GapY : s.GapX).Resolve(rem, row ? pctH : innerW) ?? 0;
         // Percentages of children resolve against this node's content box when it is definite.
         float? cpw = innerW;
-        float? cph = innerH;
+        float? cph = pctH;
         if (block && cpw is null && iaw.IsDefinite) cpw = iaw.Value; // block children stretch to the available width
 
         using var lease = new Lease<FlexScratch>(_flexScratch, ref _flexDepth);
@@ -779,11 +802,12 @@ internal sealed partial class LayoutEngine
             it.MinCross = MathF.Max((row ? cs.MinHeight : cs.MinWidth).Resolve(crem, pCross) ?? 0, MainPaddingBorder(cs, crem, cpw, !row));
             it.MaxCross = (row ? cs.MaxHeight : cs.MaxWidth).Resolve(crem, pCross) ?? float.PositiveInfinity;
             it.CrossStyle = (row ? cs.Height : cs.Width).Resolve(crem, pCross);
+            it.CrossAuto = (row ? cs.Height : cs.Width).IsAuto;
             if (it.CrossStyle is { } csv) it.CrossStyle = Clamp(csv, it.MinCross, it.MaxCross);
             float? knownCross = it.CrossStyle;
             // Only a single-line (nowrap) container stretches items to its own cross size; in a multi-line container items
             // stretch to their line, which is known only after the lines are built (CSS flexbox §9.4 / Taffy).
-            if (knownCross is null && wrap == FlexWrap.NoWrap && it.Align == AlignItems.Stretch && innerCrossDef is { } icd && !it.AutoCrossS && !it.AutoCrossE)
+            if (knownCross is null && wrap == FlexWrap.NoWrap && it.Align == AlignItems.Stretch && it.CrossAuto && innerCrossDef is { } icd && !it.AutoCrossS && !it.AutoCrossE)
                 knownCross = Clamp(MathF.Max(0, icd - it.MCrossS - it.MCrossE), it.MinCross, it.MaxCross);
 
             var contentMainAvail = innerMainDef is not null ? AvailableSpace.MaxContent
@@ -791,7 +815,13 @@ internal sealed partial class LayoutEngine
             var crossAvailForItem = knownCross is { } kc ? AvailableSpace.Definite(kc) : crossAvail.Shrink(it.MCrossS + it.MCrossE);
 
             // flex-basis applies to flex items only: a block's children are as tall as their height property (Taffy's block layout too).
-            float? basis = block ? null : cs.FlexBasis.Resolve(crem, innerMainDef);
+            float? basis = block ? null : cs.FlexBasis.Resolve(crem, pctMain);
+            // An item's height is definite for its children when a row stretches it (§9.4 step 11, even in a line of
+            // indefinite height) or, in a column, when the column's height or the item's flex-basis is definite (§9.8). A
+            // block's children are only as definite as their own height property.
+            it.HIndef = row
+                ? !(it.Align == AlignItems.Stretch && it.CrossAuto && !it.AutoCrossS && !it.AutoCrossE)
+                : block || !(heightDefinite && innerH is not null || basis is not null);
             float? specifiedMain = (row ? cs.Width : cs.Height).Resolve(crem, pMain), mainStyle = specifiedMain, transferred = null;
             float ratio = cs.AspectRatio is { } ar && ar > 0 ? ar : 0;
             if (mainStyle is null && ratio > 0 && knownCross is { } kc2) mainStyle = transferred = row ? kc2 * ratio : kc2 / ratio;
@@ -897,13 +927,13 @@ internal sealed partial class LayoutEngine
                 {
                     var c = it.Node;
                     var ca = crossAvail.Shrink(it.MCrossS + it.MCrossE);
-                    if (wrap == FlexWrap.NoWrap && it.Align == AlignItems.Stretch && innerCrossDef is { } icd && !it.AutoCrossS && !it.AutoCrossE)
+                    if (wrap == FlexWrap.NoWrap && it.Align == AlignItems.Stretch && it.CrossAuto && innerCrossDef is { } icd && !it.AutoCrossS && !it.AutoCrossE)
                         it.Cross = Clamp(MathF.Max(0, icd - it.MCrossS - it.MCrossE), it.MinCross, it.MaxCross);
                     else
                     {
                         var sz = row
                             ? Compute(c, it.Target, null, AvailableSpace.Definite(it.Target), ca, cpw, cph, false)
-                            : Compute(c, null, it.Target, ca, AvailableSpace.Definite(it.Target), cpw, cph, false);
+                            : Compute(c, null, it.Target, ca, AvailableSpace.Definite(it.Target), cpw, cph, false, hIndef: it.HIndef);
                         it.Cross = Clamp(row ? sz.Height : sz.Width, it.MinCross, it.MaxCross);
                     }
                 }
@@ -960,7 +990,7 @@ internal sealed partial class LayoutEngine
             for (int i = from, to = lineEnds[li]; i < to; i++)
             {
                 var it = items[i];
-                if (it.Align == AlignItems.Stretch && it.CrossStyle is null && !it.AutoCrossS && !it.AutoCrossE)
+                if (it.Align == AlignItems.Stretch && it.CrossAuto && !it.AutoCrossS && !it.AutoCrossE)
                     it.Cross = Clamp(MathF.Max(0, lineCross[li] - it.MCrossS - it.MCrossE), it.MinCross, it.MaxCross);
             }
 
@@ -1044,7 +1074,7 @@ internal sealed partial class LayoutEngine
             var it = items[i];
             float m = reverse ? contentMain - it.PosMain - it.Target : it.PosMain;
             float cw = row ? it.Target : it.Cross, ch = row ? it.Cross : it.Target;
-            var size = Compute(it.Node, cw, ch, AvailableSpace.Definite(cw), AvailableSpace.Definite(ch), cpw, cph, true);
+            var size = Compute(it.Node, cw, ch, AvailableSpace.Definite(cw), AvailableSpace.Definite(ch), cpw, cph, true, hIndef: it.HIndef);
             float x = row ? m : it.PosCross, y = row ? it.PosCross : m;
             // Relative positioning: insets shift the box after layout without moving siblings (left wins over right,
             // top over bottom; Taffy semantics, gpui/src/taffy.rs maps Position::Relative + inset straight through).

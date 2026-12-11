@@ -130,6 +130,8 @@ regress/absolute: a box without insets in a flex container sits where it would a
 regress/aspect-ratio: a box with both sizes auto is as wide as its content and as tall as the ratio says, never shorter than its content; a column item's width then follows its height
 regress/space-around: space-around and space-evenly share out free space, and pack at the start edge when the items or lines overflow, also in reverse directions and wrap-reverse
 regress/percentage basis: a percentage flex-basis is content while its column's height is being found, so the item's height property does not size that column
+regress/percentage height: a percentage height inside a row item resolves only when the item's height is definite (set or stretched), else it acts as auto; a stretched child of such an item is definite
+regress/percentage height: in a column an item's height is definite when the column's height or the item's flex-basis is; a block's auto-height child never is
 regress/leaf padding floor: a leaf whose max-width or max-height is below its padding + border is that big, in flow or absolutely positioned
 regress/cross padding floor: an item whose cross size is smaller than its padding + border is that big, and is aligned and stretched as that big
 regress/aspect-ratio: an item with a definite cross size (set or stretched) is at least that size through the ratio and at least its content; a min-height carries through the ratio
@@ -168,6 +170,7 @@ color math/Rgba.ToHsla gives the bits of the scalar formula for 8-bit colors, ti
 color math/conversions, comparisons and hashes allocate nothing
 color math/equality and hashing are what a record struct of four floats generates, with NaN and signed zero
 container-query/its size comes from its style and parent only: larger content does not grow it
+container-query/inside an item that an items-center row does not stretch its 100% height acts as auto (0 tall, not the item's content height); stretching the item gives it the row's height
 container-query/renders from its laid-out size, fills its parent by default, follows a resize; the content is placed at its origin
 core-boundaries/Defer rejects the worker and preserves owner-thread FIFO order
 core-boundaries/DeferIn rejects the worker before adding an effect

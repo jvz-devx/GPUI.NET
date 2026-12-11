@@ -102,6 +102,19 @@ static class PlatformElementIntegrationTests
             Assert.Equal(new Size(120, 30), given);
             Assert.Equal(30f, below.Top, "the next sibling starts right below the 30 px element");
         });
+        // R14-FLEX: its default height is 100%, which needs a parent of definite height (CSS flexbox §9.8)
+        t.Test("inside an item that an items-center row does not stretch its 100% height acts as auto (0 tall, not the item's content height); stretching the item gives it the row's height", () =>
+        {
+            using var cx = TestAppContext.New(new Size(400, 200), 1);
+            Size given = default; bool stretch = false;
+            var h = cx.OpenWindow(() => new FnView((v, w, c) => Ui.Div().Flex().FlexRow().ItemsCenter().Size(Length.Full)
+                .Child(Ui.Div().Flex().W(200).When(stretch, d => d.SelfStretch())
+                    .Child(Ui.ContainerQuery((s, _, _) => { given = s; return Ui.Div(); }))
+                    .Child(Ui.Div().W(0).H(50)))));
+            Assert.Equal(new Size(200, 0), given, "the item is 50 tall from its content, but that height is not definite, so 100% acts as auto");
+            stretch = true; h.Window.Refresh(); cx.RunUntilParked();
+            Assert.Equal(new Size(200, 200), given, "SelfStretch makes the item's height definite");
+        });
     }
 
     static void RegisterImageCache(TestRegistry t)

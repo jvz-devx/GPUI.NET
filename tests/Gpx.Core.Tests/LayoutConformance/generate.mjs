@@ -269,6 +269,14 @@ function handSet() {
     'percentage basis in a content-sized column ignores the height': root({ direction: 'column', width: px(160), height: px(190) }, N({ direction: 'column' }, N({ height: px(120), basis: '50%' }))),
     'percentage basis in a content-sized column takes the content': root({ direction: 'column', height: px(300) }, N({ direction: 'column', shrink: 0 }, N({ direction: 'column', height: px(100), basis: '25%', shrink: 0 }, box(10, 40, { shrink: 0 })))),
     'percentage basis with aspect-ratio in a content-sized column': root({ alignItems: 'flex-start', height: px(290) }, N({ direction: 'column', width: px(50) }, N({ basis: '25%', aspect: 1 }))),
+    // A percentage height in a flex item whose height is not definite acts as auto (R14-FLEX C4a).
+    'h-full divider in an items-center row item': root({ height: px(200), alignItems: 'center' }, N({}, box(20, 40, { shrink: 0 }), N({ width: px(1), height: '100%' }))),
+    'percentage height in an item with only a min-height': root({ height: px(200), alignItems: 'center' }, N({ direction: 'column', minHeight: px(100) }, box(20, 40, { shrink: 0 }), N({ width: px(10), height: '50%' }))),
+    'percentage min-height in an items-center row item': root({ height: px(200), alignItems: 'center' }, N({ direction: 'column' }, box(20, 40, { shrink: 0 }), N({ width: px(10), minHeight: '50%' }))),
+    'percentage max-height in an items-center row item': root({ height: px(200), alignItems: 'center' }, N({ direction: 'column' }, box(20, 40, { shrink: 0 }), N({ width: px(10), height: px(60), maxHeight: '50%' }))),
+    'percentage height in a column the item stretches': root({ height: px(200), alignItems: 'center' }, N({}, box(20, 40, { shrink: 0 }), N({ direction: 'column' }, N({ width: px(10), height: '50%' })))),
+    'percentage height in an item with a definite basis': root({ height: px(200), alignItems: 'flex-start' }, N({ direction: 'column' }, N({ direction: 'column', basis: px(100) }, box(20, 40, { shrink: 0 }), N({ width: px(10), height: '50%' })))),
+    'percentage height in an aspect-ratio item': root({ height: px(350), alignItems: 'flex-end' }, N({ aspect: 1 }, N({ height: '75%', minWidth: px(120) }))),
     // The cross size an item is aligned by is at least its padding + border (R14-FLEX C8).
     'width 0 with padding centred in a column': root({ direction: 'column', alignItems: 'center' }, N({ width: px(0), paddingRight: px(10) })),
     'height 0 with a border at flex-end': root({ alignItems: 'flex-end' }, N({ width: px(10), height: px(0), borderBottom: 5 })),
