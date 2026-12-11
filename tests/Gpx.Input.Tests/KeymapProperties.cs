@@ -118,6 +118,39 @@ static class KeymapProperties
             Assert.Equal(0, keymap.BindingsForAction(new Alpha()).Count(), "a later NoAction on the same keys, after an unrelated binding");
         });
 
+        // R13-REVIEW5 nit 6: e8695d5c's negation memo allocated a dictionary per evaluation of any "!", which runs per binding per
+        // keystroke and per menu render.
+        t.Test("regress/predicate: a predicate with one negation evaluates without allocating", () =>
+        {
+            var path = Ctx("Workspace", "Pane", "Editor mode=full");
+            foreach (var text in new[] { "!menu", "Editor && !menu", "!(menu || popup)", "Pane && !Editor || mode == full && !x" })
+            {
+                var predicate = P(text);
+                bool eval = predicate.Eval(path);
+                int? depth = predicate.DepthOf(path);
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                for (int i = 0; i < 200; i++) { eval ^= predicate.Eval(path); depth = predicate.DepthOf(path); }
+                long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+                Assert.Equal(0L, allocated, $"bytes allocated by 200 Eval and DepthOf calls of '{text}' ({eval}, {depth})");
+            }
+            Assert.Equal(2, P("Pane && !menu").DepthOf(path), "the inline memo still answers");
+            Assert.Null(P("Pane && !Editor").DepthOf(path), "a negation of a deeper context");
+            Assert.Equal(3, P("!(!Pane) && !(!Workspace)").DepthOf(path), "four negations, all but the first in the dictionary");
+        });
+
+        // R13-REVIEW5 nit 8: 86c1e616 dropped the null check from Equal ("the value is never null"), so new Equal("mode", null!) matched
+        // every context without a mode. Equal is a public record, so the value can be null; it matches nothing, as before.
+        t.Test("regress/predicate: an Equal with a null value matches no context", () =>
+        {
+            var equal = new KeyBindingContextPredicate.Equal("mode", null!);
+            foreach (var path in new[] { Ctx("Editor"), Ctx("Editor mode=full"), Ctx("Workspace", "Editor"), Ctx() })
+            {
+                Assert.False(equal.Eval(path), $"Eval on {string.Join(" > ", path)}");
+                Assert.Null(equal.DepthOf(path), $"DepthOf on {string.Join(" > ", path)}");
+            }
+            Assert.True(new KeyBindingContextPredicate.Equal("mode", "full").Eval(Ctx("Editor mode=full")), "a value still matches");
+        });
+
         t.Test("regress/key context: parsing skips whitespace, rejects stray characters, chains Add and Set, and keeps entries, Primary, Extend, equality and text", () =>
         {
             var c = new KeyContext("  E  mode = full x ");

@@ -181,6 +181,8 @@ regress/keymap: Version grows on every change, and bindings added after a lookup
 regress/keymap: a binding on the typed character matches when no binding uses the typed key
 regress/keymap: an Add whose sequence throws leaves the keymap as it was, and every listed binding dispatches
 regress/keymap: BindingsForAction matches the action's value, skips disablers, and only a later disabler on the same keys hides a binding
+regress/predicate: a predicate with one negation evaluates without allocating
+regress/predicate: an Equal with a null value matches no context
 regress/key context: parsing skips whitespace, rejects stray characters, chains Add and Set, and keeps entries, Primary, Extend, equality and text
 regress/context predicate: whitespace anywhere, precedence and left associativity, Not text, and errors for a lone ! or a missing operand
 regress/context predicate: an empty path matches nothing, == needs the value, and Not and nested descendants look at the right levels

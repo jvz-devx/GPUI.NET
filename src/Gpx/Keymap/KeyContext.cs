@@ -140,7 +140,7 @@ public abstract record KeyBindingContextPredicate
     /// <summary>True when the predicate holds for the context path (root first, focused element last).</summary>
     public bool Eval(IReadOnlyList<KeyContext> contexts)
     {
-        Dictionary<Not, bool>? negations = null;
+        Negations negations = default;
         return EvalOn(contexts, 0, contexts.Count, contexts, ref negations);
     }
 
@@ -150,31 +150,52 @@ public abstract record KeyBindingContextPredicate
     /// </summary>
     public int? DepthOf(IReadOnlyList<KeyContext> contexts)
     {
-        Dictionary<Not, bool>? negations = null; // shared: a negation's value depends only on the whole path
+        Negations negations = default; // shared: a negation's value depends only on the whole path
         for (int d = contexts.Count; d >= 1; d--)
             if (EvalOn(contexts, 0, d, contexts, ref negations)) return d;
         return null;
     }
 
-    // Evaluates against contexts[start..end) (the "current" element is end-1). negations holds the value of each Not already
-    // evaluated against all (by reference).
-    bool EvalOn(IReadOnlyList<KeyContext> ctx, int start, int end, IReadOnlyList<KeyContext> all, ref Dictionary<Not, bool>? negations)
+    // The value of each Not already evaluated against the whole path (by reference). The first is held inline, so a predicate with
+    // one negation ("Editor && !menu", evaluated per binding per keystroke) allocates nothing; nested ones share a dictionary.
+    struct Negations
+    {
+        Not? _first;
+        bool _firstHolds;
+        Dictionary<Not, bool>? _more;
+
+        public readonly bool TryGet(Not not, out bool holds)
+        {
+            if (ReferenceEquals(_first, not)) { holds = _firstHolds; return true; }
+            holds = false;
+            return _more is not null && _more.TryGetValue(not, out holds);
+        }
+
+        public void Set(Not not, bool holds)
+        {
+            if (_first is null) (_first, _firstHolds) = (not, holds);
+            else (_more ??= new(ReferenceEqualityComparer.Instance))[not] = holds;
+        }
+    }
+
+    // Evaluates against contexts[start..end) (the "current" element is end-1).
+    bool EvalOn(IReadOnlyList<KeyContext> ctx, int start, int end, IReadOnlyList<KeyContext> all, ref Negations negations)
     {
         if (end <= start) return false;
         var last = ctx[end - 1];
         switch (this)
         {
             case Identifier id: return last.Contains(id.Name);
-            case Equal eq: return last.Get(eq.Key) == eq.Value; // the value is never null
+            case Equal eq: return last.Get(eq.Key) is { } value && value == eq.Value; // a null Value (public record) matches nothing
             case NotEqual ne: { var v = last.Get(ne.Key); return v is null || v != ne.Value; }
             case Not not:
             {
                 // "!x" holds when x holds at no level of the whole path (an ancestor match also negates). That depends only on all,
                 // so each negation is evaluated once per path; nested ones would otherwise cost path length ^ nesting.
-                if (negations is not null && negations.TryGetValue(not, out bool known)) return known;
+                if (negations.TryGet(not, out bool known)) return known;
                 bool holds = true;
                 for (int i = 1; i <= all.Count && holds; i++) holds = !not.Inner.EvalOn(all, 0, i, all, ref negations);
-                (negations ??= new(ReferenceEqualityComparer.Instance))[not] = holds;
+                negations.Set(not, holds);
                 return holds;
             }
             case Descendant d:
@@ -192,7 +213,7 @@ public abstract record KeyBindingContextPredicate
     {
         var suffix = new List<KeyContext>(end - start);
         for (int i = start; i < end; i++) suffix.Add(ctx[i]);
-        Dictionary<Not, bool>? negations = null; // a new path: negations are evaluated afresh against it
+        Negations negations = default; // a new path: negations are evaluated afresh against it
         return EvalOn(suffix, 0, suffix.Count, suffix, ref negations);
     }
 }
