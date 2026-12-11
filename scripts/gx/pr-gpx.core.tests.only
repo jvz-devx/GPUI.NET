@@ -901,7 +901,8 @@ hazard/leak: subscribe, dispose and release from inside callbacks leaves no regi
 regress/lifetime: releasing a window's current root view closes the window instead of failing every frame
 regress/leak: OnReleaseIn on a long-lived entity drops its callback and the window when the window closes
 regress/action-registry: factories declared as IAction keep a name's first runtime type like concrete ones
-regress/action-registry: an IAction factory that needs arguments is checked on build, and may re-register
+regress/action-registry: an IAction factory that needs arguments is checked on build, and nothing else takes its name
+regress/action-registry: a taken name refuses every registration not known to build its type, and the first one stays
 regress/spawn: a task its body cancels reports the body's cancellation token
 regress/prompt focus: in and out listeners alternate and match the rendered focus path across a prompt's answer, release and cancel
 regress/lifetime: tab-model observers registered from an entity run per flush while it lives and never after its release

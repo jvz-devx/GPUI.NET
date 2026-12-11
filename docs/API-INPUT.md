@@ -61,10 +61,12 @@ Ui.Div().KeyContext("Editor").TrackFocus(focus).OnAction<SaveAction>((action, w,
 window.DispatchAction(new SaveAction(), app);                      // from code or menus
 ```
 
-A registry name belongs to one action type: registering the same type again replaces its factory, and registering another
-type under the name throws `ArgumentException`. The type is the action the factory builds, so `Register<IAction>("x", ...)`
-for two different actions also throws. A factory whose declared type is an interface or an unsealed class is called once with null
-arguments to find that type; if it needs arguments, the first `Build` checks it instead.
+A registry name belongs to one action type: registering the same type again replaces its factory, and any other registration
+under the name throws `ArgumentException` and keeps the first one. The type is the declared action type (sealed or not); for a
+factory declared with an interface or abstract type, such as `Register<IAction>("x", ...)`, it is the action the factory builds,
+so two different actions registered that way also throw. Only such a factory is called during `Register`, once with null
+arguments, to find that type. If it needs arguments, its type is unknown until the first `Build`, which checks it; until then no
+other registration can take the name.
 
 Precedence: the deepest matching context wins, then the later binding. Multi-stroke bindings ("cmd-k cmd-s") wait for
 the next key and replay the prefix after 1 s. `NoAction` disables a lower binding. `window.KeystrokeTextFor(action, cx)`

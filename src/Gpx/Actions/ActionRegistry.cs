@@ -9,17 +9,17 @@ public sealed class ActionBuildException(string message) : Exception(message);
 
 /// <summary>
 /// Maps action names ("editor::Undo") to factories so actions can be built from keymap text and menus. A name belongs to one
-/// action type: registering it again for the same type replaces the factory, for another type throws (GPUI panics on any
-/// duplicate name). The type is the runtime type of the action the factory builds, also when the factory is declared with an
-/// interface or base type (<c>Register&lt;IAction&gt;(...)</c>).
+/// action type: registering it again for the same type replaces the factory; any other registration under the name throws and
+/// leaves the first one in place (GPUI panics on any duplicate name). The type is the declared action type, or for a factory
+/// declared with an interface or abstract type (<c>Register&lt;IAction&gt;(...)</c>) the runtime type of the action it builds.
 /// <code>registry.Register("editor::Undo", () => new Undo());
 /// registry.Register("editor::MoveBy", args => new MoveBy(args?.GetProperty("lines").GetInt32() ?? 1));</code>
 /// </summary>
 public sealed class ActionRegistry
 {
-    // Owner is the runtime type of the actions a name builds, or null while unknown: a factory declared with an interface or an
-    // unsealed type that needs arguments can't be sampled, so its first Build sets Owner. Checked is false when Build must compare
-    // what it builds with Owner.
+    // Owner is the type of the actions a name builds, or null while unknown: a factory declared with an interface or abstract type
+    // that needs arguments can't be sampled, so its first Build sets Owner. Checked is false when Build must compare what it builds
+    // with Owner.
     sealed class Entry(Func<JsonElement?, IAction> build, Type? owner, bool @checked)
     {
         public Func<JsonElement?, IAction> Build { get; } = build;
@@ -40,19 +40,23 @@ public sealed class ActionRegistry
     /// <summary>Registers a parameterless action under an explicit name.</summary>
     public void Register<A>(string name, Func<A> factory) where A : IAction => Register(name, _ => factory());
 
-    /// <summary>Registers an action whose arguments come from JSON (null when the keymap gave none). When <typeparamref name="A"/>
-    /// is an interface or a class that isn't sealed, the factory is called once with null arguments to learn the action type.</summary>
+    /// <summary>Registers an action whose arguments come from JSON (null when the keymap gave none). Only when
+    /// <typeparamref name="A"/> is an interface or abstract type is the factory called during registration, once with null arguments,
+    /// to learn the action type.</summary>
     public void Register<A>(string name, Func<JsonElement?, A> factory) where A : IAction
     {
-        // The declared type of Register<IAction>(...) says nothing about the action it builds, and keying on it let two such
-        // registrations of different actions replace each other silently. Sample the factory for the runtime type instead.
-        Type? type = typeof(A).IsSealed ? typeof(A) : null;
-        if (type is null)
-        {
-            try { type = factory(null)?.GetType(); }
-            catch (Exception) { /* needs arguments: its first Build checks the type */ }
-        }
+        // A concrete A is the action type, as upstream keys a name on the action's TypeId. The declared type of
+        // Register<IAction>(...) says nothing about the action it builds, and keying on it let two such registrations of different
+        // actions replace each other silently, so that factory is sampled for the runtime type instead.
+        Type? type = typeof(A).IsInterface || typeof(A).IsAbstract ? Sample(factory) : typeof(A);
         Add(name, type, args => factory(args));
+    }
+
+    // Null when the factory needs arguments: its first Build sets the name's type.
+    static Type? Sample<A>(Func<JsonElement?, A> factory)
+    {
+        try { return factory(null)?.GetType(); }
+        catch (Exception) { return null; }
     }
 
     /// <summary>Registers a parameterless action instance under its <see cref="IAction.Name"/> (action records are immutable,
@@ -61,20 +65,20 @@ public sealed class ActionRegistry
 
     void Add(string name, Type? type, Func<JsonElement?, IAction> build)
     {
-        Type? owner = type;
-        if (_byName.TryGetValue(name, out var existing) && existing.Owner is { } first)
-        {
-            if (type is not null && type != first) throw Conflict(name, first, type);
-            owner = first;
-        }
-        _byName[name] = new Entry(build, owner, @checked: type is not null);
+        // Only a registration known to build the name's own type may replace its factory. Another type, or a type unknown on either
+        // side (a factory that needs arguments and has not built yet), throws and the first registration stays.
+        if (_byName.TryGetValue(name, out var existing) && (existing.Owner is null || type is null || type != existing.Owner))
+            throw Conflict(name, existing.Owner, type);
+        _byName[name] = new Entry(build, type, @checked: type is not null);
         if (type is not null) _nameByType[type] = name;
     }
 
-    static ArgumentException Conflict(string name, Type first, Type other) =>
-        new($"Action name '{name}' is already registered for {first.FullName}, so {other.FullName} can't use it: " +
+    static ArgumentException Conflict(string name, Type? first, Type? other) =>
+        new($"Action name '{name}' is already registered for {Describe(first)}, so {Describe(other)} can't use it: " +
             "keymaps and menus would build the wrong action. Fix: give one of them its own name (override IAction.Name, e.g. " +
             "public string Name => \"terminal::Copy\";) or register it under a different name.", nameof(name));
+
+    static string Describe(Type? type) => type?.FullName ?? "a factory whose action type is unknown until it builds (it needs arguments)";
 
     /// <summary>True when an action with this name is registered.</summary>
     public bool Contains(string name) => _byName.ContainsKey(name);
