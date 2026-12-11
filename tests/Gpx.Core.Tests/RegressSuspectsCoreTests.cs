@@ -156,6 +156,35 @@ static class RegressSuspectsCoreTests
                 }, cases: 40));
         });
 
+        t.Group("regress/animation-zero-repeat", t =>
+        {
+            // R13-SUSPECTS item 10: a repeating animation of zero duration computed +Infinity % 1 = NaN, passed NaN to the easing
+            // and the animator and requested a frame on every frame. Upstream debug-asserts that the eased value is finite.
+            t.Test("a repeating animation needs a positive duration; a zero one-shot animation ends at once at 1", () =>
+                Prop.ForAll(g => (Synced: g.Bool(), Chain: g.Bool(), Negative: g.Bool()), c =>
+                {
+                    var zero = new Animation(TimeSpan.Zero);
+                    var error = Assert.Throws<InvalidOperationException>(() => _ = c.Synced ? zero.RepeatSynced() : zero.Repeat());
+                    Assert.True(error.Message.Contains("Duration", StringComparison.Ordinal) && error.Message.Contains("Fix:", StringComparison.Ordinal), error.Message);
+                    // A with expression skips the constructor and Repeat, so the element checks again.
+                    var looping = new Animation(TimeSpan.FromSeconds(1)).Repeat();
+                    var bad = c.Negative ? looping with { Oneshot = true, Duration = TimeSpan.FromSeconds(-1) } : looping with { Duration = TimeSpan.Zero };
+                    Action wrap = c.Chain
+                        ? () => Ui.Div().WithAnimations("a", [new Animation(TimeSpan.FromSeconds(1)), bad], (d, _, _) => d)
+                        : () => Ui.Div().WithAnimation("a", bad, (d, _) => d);
+                    var wrong = Assert.Throws<ArgumentException>(wrap);
+                    Assert.True(wrong.Message.Contains("Duration", StringComparison.Ordinal), wrong.Message);
+
+                    var values = new List<float>();
+                    var (cx, h) = H.Window((_, _, _) => Ui.Div().Size(10).WithAnimation("once", zero, (d, v) => { values.Add(v); return d; }));
+                    using (cx)
+                    {
+                        cx.RunUntilParked();
+                        Assert.True(values.Count > 0 && values.TrueForAll(v => v == 1f), "a zero one-shot animation shows its end: " + string.Join(",", values));
+                    }
+                }, cases: 16));
+        });
+
         t.Group("regress/surface-size", t =>
         {
             // R12-SUSPECTS item 4: HeadlessNativeTarget sized its pixel array with an int product that wraps

@@ -28,11 +28,26 @@ public sealed record Animation
     /// <summary>Advance in this many equal steps (CSS steps()); null = continuous.</summary>
     public int? Steps { get; init; }
 
-    /// <summary>Loop when finished (GPUI: repeat).</summary>
-    public Animation Repeat() => this with { Oneshot = false };
+    /// <summary>Loop when finished (GPUI: repeat). Throws InvalidOperationException when <see cref="Duration"/> is zero: a loop of
+    /// zero length has no phase.</summary>
+    public Animation Repeat() => CheckLoop(nameof(Repeat)) with { Oneshot = false };
     /// <summary>Loop, phase-locked to the app-wide animation clock (GPUI: repeat_synced). Two elements mounted at different
-    /// times show the same phase.</summary>
-    public Animation RepeatSynced() => this with { Oneshot = false, Synced = true };
+    /// times show the same phase. Throws InvalidOperationException when <see cref="Duration"/> is zero.</summary>
+    public Animation RepeatSynced() => CheckLoop(nameof(RepeatSynced)) with { Oneshot = false, Synced = true };
+
+    // A loop of zero length divides by zero: its phase is NaN on every frame and it never ends (upstream debug-asserts that the
+    // eased value is finite). A one-shot animation of zero length is fine: it shows its end at once.
+    Animation CheckLoop(string method) => Duration > TimeSpan.Zero ? this : throw new InvalidOperationException(
+        $"Animation.{method}: a repeating animation needs a positive Duration, and this one is {Duration}. Fix: pass a positive TimeSpan to new Animation(...), or leave out {method}() to show the end state at once.");
+
+    /// <summary>Checks an animation built with a <c>with</c> expression, which skips the constructor and Repeat.</summary>
+    internal static void Validate(Animation animation, string paramName)
+    {
+        if (animation.Duration < TimeSpan.Zero)
+            throw new ArgumentException($"Animation Duration must not be negative, and this one is {animation.Duration}. Fix: pass a positive TimeSpan, e.g. TimeSpan.FromMilliseconds(200).", paramName);
+        if (!animation.Oneshot && animation.Duration == TimeSpan.Zero)
+            throw new ArgumentException("A repeating animation needs a positive Duration, and this one is zero. Fix: pass a positive TimeSpan, or make it one-shot to show the end state at once.", paramName);
+    }
     /// <summary>Use easing to map normalized time to the animated value (GPUI: with_easing). See <see cref="Gpx.Easing"/>.</summary>
     public Animation WithEasing(Func<float, float> easing) => this with { Easing = easing ?? throw new ArgumentNullException(nameof(easing)) };
     /// <summary>Re-render at most maxFps times per second instead of every frame (GPUI: with_max_fps). Non-finite or
@@ -86,7 +101,9 @@ public static class AnimationExtensions
     public static AnimationElement<E> WithAnimation<E>(this E element, ElementId id, Animation animation, Func<E, float, E> animator) where E : IIntoElement
     {
         ArgumentNullException.ThrowIfNull(animator);
-        return new AnimationElement<E>(id, element, animation ?? throw new ArgumentNullException(nameof(animation)), animator);
+        ArgumentNullException.ThrowIfNull(animation);
+        Animation.Validate(animation, nameof(animation));
+        return new AnimationElement<E>(id, element, animation, animator);
     }
 
     /// <summary>Runs animations one after another; animator gets the index of the running one (GPUI: with_animations).</summary>
@@ -95,7 +112,13 @@ public static class AnimationExtensions
         ArgumentNullException.ThrowIfNull(animator);
         if (animations is null || animations.Count == 0)
             throw new ArgumentException("WithAnimations needs at least one Animation. Fix: pass e.g. [new Animation(TimeSpan.FromMilliseconds(200))], or use WithAnimation.", nameof(animations));
-        return new AnimationElement<E>(id, element, [.. animations], animator);
+        Animation[] chain = [.. animations];
+        foreach (var animation in chain)
+        {
+            if (animation is null) throw new ArgumentException("WithAnimations got a null Animation.", nameof(animations));
+            Animation.Validate(animation, nameof(animations));
+        }
+        return new AnimationElement<E>(id, element, chain, animator);
     }
 
     /// <summary>
