@@ -21,6 +21,9 @@ public sealed class TreeState<TKey> where TKey : notnull
     public UniformListScrollHandle ScrollHandle => Scroll;
 
     /// <summary>Selects a node.</summary>
+    /// <remarks>Only the state changes: the tree shows it on its next render, no <c>OnSelect</c> handler runs, the view is not
+    /// refreshed and collapsed ancestors are not expanded (a node that isn't visible shows no selection).</remarks>
+    /// <param name="key">The node to select.</param>
     public void Select(TKey key) { Selected = key; HasSelection = true; }
     /// <summary>Clears the selection.</summary>
     public void ClearSelection() { Selected = default; HasSelection = false; }
@@ -46,6 +49,14 @@ public sealed class Tree<TKey> : IRenderOnce where TKey : notnull
     string? _ariaLabel;
 
     /// <summary>Creates the component; same as the <c>Kit</c> factory (public so copied source from <c>./gx add</c> can build it).</summary>
+    /// <param name="id">The tree's element id; it also keys the tree's focus handle, so it must be unique among the Kit controls
+    /// of the rendering view (a duplicate makes the render throw <see cref="InvalidOperationException"/>), and it is the default
+    /// accessible name.</param>
+    /// <param name="state">Expanded nodes, selection and scroll position, kept by the app across renders (one per tree).</param>
+    /// <param name="roots">The top-level nodes.</param>
+    /// <param name="children">A node's children, or an empty list for a leaf. Called for every shown node on each render and
+    /// again for each key press or row click, so keep it cheap.</param>
+    /// <param name="label">A node's text, also its accessible name and the text typeahead matches.</param>
     public Tree(ElementId id, TreeState<TKey> state, IReadOnlyList<TKey> roots, Func<TKey, IReadOnlyList<TKey>> children, Func<TKey, string> label)
     { _id = id; _state = state; _roots = roots; _children = children; _label = label; }
 
@@ -54,20 +65,32 @@ public sealed class Tree<TKey> : IRenderOnce where TKey : notnull
     [Obsolete("This callback must be synchronous. Start async work with cx.Spawn, then apply the result in a separate synchronous Update. If this lambda always throws, cast it to the matching Action<...> delegate.", error: true)]
     public Tree<TKey> OnActivate(Func<TKey, Window, App, ValueTask> handler) => throw new NotSupportedException();
 
-    /// <summary>Enter or double-click on a node.</summary>
+    /// <summary>Enter or double-click on a leaf node (on a node with children, both expand or collapse it instead).</summary>
+    /// <param name="handler">Runs on the UI thread with the activated node, the window and the app. A later call replaces it.</param>
+    /// <returns>This tree, for chaining.</returns>
     public Tree<TKey> OnActivate(Action<TKey, Window, App> handler) { _onActivate = handler; return this; }
     /// <summary>Rejects asynchronous callbacks.</summary>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     [Obsolete("This callback must be synchronous. Start async work with cx.Spawn, then apply the result in a separate synchronous Update. If this lambda always throws, cast it to the matching Action<...> delegate.", error: true)]
     public Tree<TKey> OnSelect(Func<TKey, Window, App, ValueTask> handler) => throw new NotSupportedException();
 
-    /// <summary>Selection changed (click or keyboard).</summary>
+    /// <summary>A node was selected by click or keyboard.</summary>
+    /// <remarks>It runs after <see cref="TreeState{TKey}.Selected"/> was updated, also when the node was already selected (a
+    /// second click on it). <see cref="TreeState{TKey}.Select"/> called by the app does not run it.</remarks>
+    /// <param name="handler">Runs on the UI thread with the selected node, the window and the app. A later call replaces it.</param>
+    /// <returns>This tree, for chaining.</returns>
     public Tree<TKey> OnSelect(Action<TKey, Window, App> handler) { _onSelect = handler; return this; }
     /// <summary>Height of the tree (rows scroll inside).</summary>
+    /// <param name="height">The tree's height (default 16rem).</param>
+    /// <returns>This tree, for chaining.</returns>
     public Tree<TKey> Height(Length height) { _height = height; return this; }
     /// <summary>Name read by screen readers ("Files"); default: the tree id.</summary>
+    /// <param name="label">The tree's accessible name.</param>
+    /// <returns>This tree, for chaining.</returns>
     public Tree<TKey> AriaLabel(string label) { _ariaLabel = label; return this; }
     /// <summary>Row height in px (default 28).</summary>
+    /// <param name="px">Height of every row in pixels; rows are virtualized at this uniform height.</param>
+    /// <returns>This tree, for chaining.</returns>
     public Tree<TKey> RowHeight(float px) { _rowHeight = px; return this; }
 
     internal readonly record struct Row(TKey Key, int Depth, int Parent, bool HasChildren, int Position, int SetSize);

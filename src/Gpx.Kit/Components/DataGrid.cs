@@ -12,6 +12,9 @@ namespace Gpx.ComponentKit;
 public sealed class DataGridColumn<TKey> where TKey : notnull
 {
     /// <summary>Creates the component; same as the <c>Kit</c> factory (public so copied source from <c>./gx add</c> can build it).</summary>
+    /// <param name="header">The header text, also the column header's accessible name.</param>
+    /// <param name="text">The cell text of a row: called for each visible row on every frame, for the editor's initial text and
+    /// for copied cells, so keep it cheap.</param>
     public DataGridColumn(string header, Func<TKey, string> text) { Header = header; Text = text; }
     // Read back by the grid only. InitialWidth: the grid state keeps resized widths.
     internal string Header { get; }
@@ -22,10 +25,17 @@ public sealed class DataGridColumn<TKey> where TKey : notnull
     internal Action<TKey, string, Window, App>? Commit;
 
     /// <summary>Initial width in px.</summary>
+    /// <param name="px">Width in pixels (default 140) until the user resizes the column; the grid state then keeps the
+    /// resized width.</param>
+    /// <returns>This column, for chaining.</returns>
     public DataGridColumn<TKey> Width(float px) { InitialWidth = px; return this; }
     /// <summary>Minimum width in px when the user resizes.</summary>
+    /// <param name="px">Pixels (default 40). It limits drag-resizing only; the initial <see cref="Width"/> is not clamped.</param>
+    /// <returns>This column, for chaining.</returns>
     public DataGridColumn<TKey> MinimumWidth(float px) { MinWidth = px; return this; }
     /// <summary>Right-align cells.</summary>
+    /// <param name="right">True to right-align the header and cells (numbers); false left-aligns.</param>
+    /// <returns>This column, for chaining.</returns>
     public DataGridColumn<TKey> RightAligned(bool right = true) { AlignRight = right; return this; }
     /// <summary>Rejects asynchronous callbacks.</summary>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
@@ -33,6 +43,10 @@ public sealed class DataGridColumn<TKey> where TKey : notnull
     public DataGridColumn<TKey> Editable(Func<TKey, string, Window, App, ValueTask> onCommit) => throw new NotSupportedException();
 
     /// <summary>Makes cells editable: Enter, F2 or double-click edits; Enter commits by calling onCommit(row, newText); Escape cancels.</summary>
+    /// <param name="onCommit">Runs on the UI thread when Enter commits an edit, with the row key, the edited text, the window
+    /// and the app. Store the text in your data; the grid shows whatever <c>text</c> returns next frame. Focus returns to the
+    /// grid after it runs.</param>
+    /// <returns>This column, for chaining.</returns>
     public DataGridColumn<TKey> Editable(Action<TKey, string, Window, App> onCommit) { Commit = onCommit; return this; }
     internal bool IsEditable => Commit is not null;
 }
@@ -60,6 +74,11 @@ public sealed class DataGridState<TKey> where TKey : notnull
     /// <summary>The grid's focus handle (null until the grid rendered once), e.g. to check <c>FocusHandle.IsFocused(window)</c>.</summary>
     public FocusHandle? FocusHandle => GridFocus;
     /// <summary>Moves keyboard focus to the grid (after a filter field's Enter, after a dialog). False before the first render.</summary>
+    /// <param name="window">The window the grid renders in.</param>
+    /// <returns>True when focus was requested; false when the grid has not rendered yet and has no focus handle.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or the grid's focus handle belongs to another
+    /// application than <paramref name="window"/> (<see cref="Window.Focus(FocusHandle)"/>).</exception>
+    /// <exception cref="ObjectDisposedException"><paramref name="window"/> is closed.</exception>
     public bool Focus(Window window) { if (GridFocus is not { } h) return false; window.Focus(h); return true; }
     // A column's width after user resizing, or null while it has its initial width (tests).
     internal float? ColumnWidth(int column) => Widths.TryGetValue(column, out var w) ? w : null;
@@ -90,9 +109,21 @@ public sealed class DataGrid<TKey> : IRenderOnce where TKey : notnull
     string? _ariaLabel;
 
     /// <summary>Creates the component; same as the <c>Kit</c> factory (public so copied source from <c>./gx add</c> can build it).</summary>
+    /// <param name="id">The grid's element id; it also keys the grid's focus handle, so it must be unique among the Kit controls
+    /// of the rendering view (a duplicate makes the render throw <see cref="InvalidOperationException"/>), and it is the default
+    /// accessible name.</param>
+    /// <param name="state">The grid's state, kept by the app across renders (one per grid).</param>
+    /// <param name="rows">The rows to show. The selection is reconciled with them when this is a different instance from the last
+    /// render, so pass a new <see cref="IGridRows{TKey}"/> after sorting, filtering or reloading rather than changing a list in
+    /// place.</param>
     public DataGrid(ElementId id, DataGridState<TKey> state, IGridRows<TKey> rows) { _id = id; _state = state; _rows = rows; }
 
     /// <summary>Adds a column; configure sets width, alignment and editing.</summary>
+    /// <param name="header">The header text.</param>
+    /// <param name="text">The cell text of a row (see <see cref="DataGridColumn{TKey}(string, Func{TKey, string})"/>).</param>
+    /// <param name="configure">Receives the new column and returns the column to add (normally the same one, configured), or
+    /// null to keep the defaults. A null result also keeps the new column.</param>
+    /// <returns>This grid, for chaining.</returns>
     public DataGrid<TKey> Column(string header, Func<TKey, string> text, Func<DataGridColumn<TKey>, DataGridColumn<TKey>>? configure = null)
     {
         var col = new DataGridColumn<TKey>(header, text);
@@ -100,12 +131,20 @@ public sealed class DataGrid<TKey> : IRenderOnce where TKey : notnull
         return this;
     }
     /// <summary>Row height in px (default 32).</summary>
+    /// <param name="px">Height of every row in pixels; rows are virtualized at this uniform height.</param>
+    /// <returns>This grid, for chaining.</returns>
     public DataGrid<TKey> RowHeight(float px) { _rowHeight = px; return this; }
     /// <summary>Fills the remaining height of a flex-column parent (Flex1, MinH 0) instead of a fixed height, e.g. inside <c>Tabs.Fill()</c>.</summary>
+    /// <param name="fill">True to fill (the <see cref="Height"/> is then ignored); false uses the fixed height.</param>
+    /// <returns>This grid, for chaining.</returns>
     public DataGrid<TKey> Fill(bool fill = true) { _fill = fill; return this; }
     /// <summary>Grid height (default 20rem); rows scroll inside it.</summary>
+    /// <param name="height">The grid's height, header included; ignored while <see cref="Fill"/> is on.</param>
+    /// <returns>This grid, for chaining.</returns>
     public DataGrid<TKey> Height(Length height) { _height = height; return this; }
     /// <summary>Name read by screen readers ("People"); default: the grid id.</summary>
+    /// <param name="label">The grid's accessible name.</param>
+    /// <returns>This grid, for chaining.</returns>
     public DataGrid<TKey> AriaLabel(string label) { _ariaLabel = label; return this; }
     /// <summary>Rejects asynchronous callbacks.</summary>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
@@ -113,6 +152,10 @@ public sealed class DataGrid<TKey> : IRenderOnce where TKey : notnull
     public DataGrid<TKey> OnActivate(Func<GridCell<TKey>, Window, App, ValueTask> handler) => throw new NotSupportedException();
 
     /// <summary>Called on Enter or double-click on a cell of a non-editable column.</summary>
+    /// <param name="handler">Runs on the UI thread with the cursor cell when Enter or F2 (no modifiers) is pressed, or a cell is
+    /// double-clicked, and the cell's column is not <see cref="DataGridColumn{TKey}.Editable(Action{TKey, string, Window, App})"/>.
+    /// A later call replaces it.</param>
+    /// <returns>This grid, for chaining.</returns>
     public DataGrid<TKey> OnActivate(Action<GridCell<TKey>, Window, App> handler) { _onActivate = handler; return this; }
 
     /// <inheritdoc/>
