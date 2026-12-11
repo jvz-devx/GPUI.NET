@@ -105,3 +105,5 @@ regress/png/Decode returns null or an image of the header's size for any damage 
 regress/window-state/an invalid state blob changes nothing and a valid one restores bounds and zoom exactly
 regress/locator/WaitFor is strict in every state: two or more matches fail at once without retrying
 regress/locator/a no-match failure lists near misses by the role the locator's own matches must have
+testkit/alloc: Measure counts what the body allocates
+testkit/alloc: under background GCs the raw counter over-counts an allocation-free window and Measure reports 0

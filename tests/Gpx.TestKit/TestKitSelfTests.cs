@@ -221,5 +221,6 @@ public static class TestKitSelfTests
             int input = int.Parse(ex.Message.AsSpan(ex.Message.IndexOf("input <", StringComparison.Ordinal) + 7).ToString().Split('>')[0], System.Globalization.CultureInfo.InvariantCulture);
             Assert.Equal(input, new Gen(caseSeed).Int(0, 1000), "replayed input");
         });
+        AllocSelfTests.Register(t);
     });
 }
