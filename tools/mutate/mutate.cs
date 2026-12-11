@@ -3,7 +3,7 @@
 #:property Nullable=enable
 // Mutation testing for GPUI.NET's console test suites (Stryker.NET only drives vstest/mtp runners, these suites are plain exes).
 // Run it ONLY in a disposable copy (a boat fork): it rewrites the target files in place while it runs and restores them at exit.
-//   dotnet run --file tools/mutate/mutate.cs -- <src file>... --suite <test project>... [--select KEY-PART] [--filter TEST-PART]
+//   dotnet run --file tools/mutate/mutate.cs -- <src file>... --suite <test project>... [--select KEY-REGEX] [--filter TEST-PART]
 // One build holds every mutant (a schema switched by GPX_MUT_ID); a baseline run records which tests reach which mutant
 // (TestKit publishes the current test id as AppContext data "GpxCurrentTest"), and each mutant then runs only those tests
 // (from the suite's pr-*.only contract), fail-fast, with a 3x-baseline timeout. Survivors rerun against every test that
@@ -349,7 +349,7 @@ sealed class Options
                     var name = Next();
                     o.Suites.Add(new(name, Contracts.GetValueOrDefault(name) ?? $"scripts/gx/pr-{name.ToLowerInvariant()}.only"));
                     break;
-                case "--select": o.Select = Next(); break;   // only mutants whose key contains this text
+                case "--select": o.Select = Next(); break;   // only mutants whose key matches this regex
                 case "--filter": o.Filter = Next(); break;   // run these tests (runner --filter) instead of the covering ones
                 case "--jobs": o.Jobs = int.Parse(Next()); break;
                 case "--out": o.Out = Next(); break;
@@ -405,7 +405,7 @@ sealed class Rewriter(string file, List<Mutant> all, HashSet<string> excluded, s
         string baseKey = $"{_rel}|{member}|{op}|{original}|{rep}";
         int ordinal = _ordinals[baseKey] = _ordinals.GetValueOrDefault(baseKey) + 1;
         string key = $"{baseKey}|{ordinal}";
-        if (excluded.Contains(key) || select is not null && !key.Contains(select, StringComparison.Ordinal)) return null;
+        if (excluded.Contains(key) || select is not null && !Regex.IsMatch(key, select)) return null;
         int id = all.Count == 0 ? 1 : all[^1].Id + 1;
         all.Add(new Mutant(id, key, _rel, span.Line + 1, span.Character + 1, member, op, original, rep));
         return id;
