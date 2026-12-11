@@ -37,6 +37,12 @@ public abstract class AnyEntity
     public abstract Type EntityType { get; }
     /// <summary>Releases this entity now: it and the entities it owns are released (reverse creation order) and their
     /// OnRelease callbacks run after the current outermost update completes.</summary>
+    /// <remarks>From this call on, <see cref="IsReleased"/> is true and <see cref="WeakEntity{T}.Upgrade"/> returns null. Observers
+    /// of the released entities and the subscriptions they held are cancelled, and tasks spawned from their contexts are
+    /// cancelled. Releasing an entity that is already released does nothing.</remarks>
+    /// <param name="cx">The context of the application that created the entity.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or <paramref name="cx"/> belongs to another
+    /// application.</exception>
     public void Release(App cx) => cx.Core.ReleaseEntity(Slot);
     /// <inheritdoc/>
     public override string ToString() => $"{EntityType.Name}#{Id.Value}";
@@ -67,6 +73,16 @@ public sealed class Entity<T> : AnyEntity, IIntoElement where T : class
     public override Type EntityType => typeof(T);
 
     /// <summary>Returns the entity's state. Throws if released or currently being updated.</summary>
+    /// <remarks>A read made while a window draws is recorded as a dependency of that frame, so cached views that read the entity
+    /// render again after it notifies. Change the state only inside <see cref="Update(App, Action{T, Context{T}})"/>: a change
+    /// made through the returned object notifies nobody.</remarks>
+    /// <param name="cx">The context of the application that created the entity.</param>
+    /// <returns>The state object itself, not a copy.</returns>
+    /// <exception cref="EntityReleasedException">The entity was released.</exception>
+    /// <exception cref="EntityAlreadyBorrowedException">The entity is being updated or its builder is still running. Inside its
+    /// Update callback, use the state parameter instead.</exception>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or <paramref name="cx"/> belongs to another
+    /// application.</exception>
     public T Read(App cx)
     {
         var core = cx.Core;
@@ -76,12 +92,32 @@ public sealed class Entity<T> : AnyEntity, IIntoElement where T : class
     }
 
     /// <summary>Reads the state through a projection.</summary>
+    /// <typeparam name="R">The projected value's type.</typeparam>
+    /// <param name="cx">The context of the application that created the entity.</param>
+    /// <param name="f">Called once, synchronously, with the state and <paramref name="cx"/>.</param>
+    /// <returns>What <paramref name="f"/> returns.</returns>
+    /// <exception cref="EntityReleasedException">The entity was released.</exception>
+    /// <exception cref="EntityAlreadyBorrowedException">The entity is being updated or its builder is still running.</exception>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or <paramref name="cx"/> belongs to another
+    /// application.</exception>
     public R Read<R>(App cx, Func<T, App, R> f) => f(Read(cx), cx);
 
     /// <summary>Mutates the entity. Notifications and events emitted inside are delivered after the outermost update completes.
     /// Updating an entity that is already being updated throws <see cref="EntityAlreadyBorrowedException"/>.</summary>
     /// <remarks>The callback must be synchronous. The state and context must not escape the callback into an async continuation.
-    /// Await work in <c>Spawn</c>, then call <c>Update</c> again to apply the result.</remarks>
+    /// Await work in <c>Spawn</c>, then call <c>Update</c> again to apply the result.
+    /// <para>When this is the outermost update, the effects it queued (observers, subscribers, deferred callbacks) run before it
+    /// returns. An exception thrown by one of them propagates from this call; several are wrapped in an
+    /// <see cref="AggregateException"/>. An exception thrown by <paramref name="f"/> propagates unchanged and the update is
+    /// still closed.</para></remarks>
+    /// <param name="cx">The context of the application that created the entity.</param>
+    /// <param name="f">Called once, synchronously, with the state and this entity's <see cref="Context{T}"/>; call
+    /// <c>cx.Notify()</c> on that context after changing what views render.</param>
+    /// <exception cref="EntityReleasedException">The entity was released.</exception>
+    /// <exception cref="EntityAlreadyBorrowedException">The entity is already being updated (a re-entrant update) or its
+    /// <see cref="App.New{T}(Func{Context{T}, T})"/> builder is still running.</exception>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or <paramref name="cx"/> belongs to another
+    /// application.</exception>
     public void Update(App cx, Action<T, Context<T>> f)
     {
         var core = BeginUpdate(cx);
@@ -103,7 +139,17 @@ public sealed class Entity<T> : AnyEntity, IIntoElement where T : class
 
     /// <summary>Mutates the entity and returns a value.</summary>
     /// <remarks>Do not pass an async callback. The entity lease ends when the callback returns, not when a returned task finishes.
-    /// Await work in <c>Spawn</c> instead, then use a synchronous <c>Update</c> to apply the result.</remarks>
+    /// Await work in <c>Spawn</c> instead, then use a synchronous <c>Update</c> to apply the result.
+    /// <para>Effects and errors are handled as in <see cref="Update(App, Action{T, Context{T}})"/>.</para></remarks>
+    /// <typeparam name="R">The callback's result type.</typeparam>
+    /// <param name="cx">The context of the application that created the entity.</param>
+    /// <param name="f">Called once, synchronously, with the state and this entity's <see cref="Context{T}"/>.</param>
+    /// <returns>What <paramref name="f"/> returns.</returns>
+    /// <exception cref="EntityReleasedException">The entity was released.</exception>
+    /// <exception cref="EntityAlreadyBorrowedException">The entity is already being updated (a re-entrant update) or its
+    /// <see cref="App.New{T}(Func{Context{T}, T})"/> builder is still running.</exception>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or <paramref name="cx"/> belongs to another
+    /// application.</exception>
     public R Update<R>(App cx, Func<T, Context<T>, R> f)
     {
         var core = BeginUpdate(cx);
@@ -159,9 +205,17 @@ public sealed class Entity<T> : AnyEntity, IIntoElement where T : class
     }
 
     /// <summary>Creates a weak handle (GPUI: downgrade).</summary>
+    /// <returns>A new weak handle on every call; it does not keep the entity alive. Works on a released entity too (its
+    /// <see cref="WeakEntity{T}.Upgrade"/> then returns null).</returns>
     public WeakEntity<T> Downgrade() => new(this);
 
     /// <summary>Marks the entity changed: observers run and windows that rendered it redraw (deferred to end of update).</summary>
+    /// <remarks>When no update or effect delivery is in progress, observers run before this call returns and an observer's
+    /// exception propagates from it. A notify made while a window draws, for an entity only that window displayed on its last frame, only invalidates
+    /// its cached views for the next frame and runs no observers (GPUI parity).</remarks>
+    /// <param name="cx">The context of the application that created the entity.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread; <paramref name="cx"/> belongs to another application;
+    /// or observers kept re-notifying each other past the effect-depth limit (an observer that notifies what it observes).</exception>
     public void Notify(App cx) => cx.Core.Notify(Slot);
 
     /// <summary>Wraps the entity as an element without rendering it.</summary>
@@ -170,9 +224,11 @@ public sealed class Entity<T> : AnyEntity, IIntoElement where T : class
     /// throws <see cref="InvalidOperationException"/>. Pass the model entity to a view that implements <see cref="IRender{T}"/>
     /// for its own type, and use that view as the child element instead.
     /// </remarks>
+    /// <returns>A new element that renders this entity's view when the frame lays it out.</returns>
     public AnyElement IntoElement() => new AnyElement(new ViewElement<T>(this));
 
     /// <summary>Type-erased view handle.</summary>
+    /// <returns>A new <see cref="AnyView"/> over this entity.</returns>
     public AnyView ToAnyView() => new(this, () => new ViewElement<T>(this), style => new CachedViewElement<T>(this, style));
 }
 
@@ -185,10 +241,27 @@ public sealed class WeakEntity<T> where T : class
     /// <summary>Id of the entity.</summary>
     public EntityId Id { get; }
     /// <summary>The strong handle, or null when the entity was released.</summary>
+    /// <returns>The entity's one <see cref="Entity{T}"/> handle while it is alive; null once it was released.</returns>
     public Entity<T>? Upgrade() => _entity.TryGetTarget(out var entity) && !entity.IsReleased ? entity : null;
     /// <summary>Updates the entity; throws <see cref="EntityReleasedException"/> if it was released.</summary>
+    /// <typeparam name="R">The callback's result type.</typeparam>
+    /// <param name="cx">The context of the application that created the entity.</param>
+    /// <param name="f">Called once, synchronously, with the state and the entity's <see cref="Context{T}"/>.</param>
+    /// <returns>What <paramref name="f"/> returns.</returns>
+    /// <exception cref="EntityReleasedException">The entity was released. Use <see cref="TryUpdate(App, Action{T, Context{T}})"/>
+    /// where that is expected.</exception>
+    /// <exception cref="EntityAlreadyBorrowedException">The entity is already being updated or its builder is still running.</exception>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or <paramref name="cx"/> belongs to another
+    /// application.</exception>
     public R Update<R>(App cx, Func<T, Context<T>, R> f) => RequireLive(cx).Update(cx, f);
     /// <summary>Updates the entity if it is still alive; throws EntityReleasedException otherwise.</summary>
+    /// <param name="cx">The context of the application that created the entity.</param>
+    /// <param name="f">Called once, synchronously, with the state and the entity's <see cref="Context{T}"/>.</param>
+    /// <exception cref="EntityReleasedException">The entity was released. Use <see cref="TryUpdate(App, Action{T, Context{T}})"/>
+    /// where that is expected.</exception>
+    /// <exception cref="EntityAlreadyBorrowedException">The entity is already being updated or its builder is still running.</exception>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or <paramref name="cx"/> belongs to another
+    /// application.</exception>
     public void Update(App cx, Action<T, Context<T>> f) => RequireLive(cx).Update(cx, f);
     /// <summary>Rejects async callbacks. Use <c>cx.Spawn</c> inside a synchronous <c>Update</c>.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
@@ -203,6 +276,13 @@ public sealed class WeakEntity<T> where T : class
     [Obsolete(SynchronousCallback.UseSpawn, error: true)]
     public bool TryUpdate(App cx, Func<T, Context<T>, ValueTask> f) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
     /// <summary>Updates the entity if it is still alive. Returns false if it was released.</summary>
+    /// <param name="cx">The context of the application that created the entity.</param>
+    /// <param name="f">Called once, synchronously, with the state and the entity's <see cref="Context{T}"/>; not called when the
+    /// entity was released.</param>
+    /// <returns>True if <paramref name="f"/> ran; false if the entity was released.</returns>
+    /// <exception cref="EntityAlreadyBorrowedException">The entity is already being updated or its builder is still running.</exception>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or <paramref name="cx"/> belongs to another
+    /// application.</exception>
     public bool TryUpdate(App cx, Action<T, Context<T>> f)
     {
         cx.Core.CheckEntityIdentity(_identity);
@@ -210,6 +290,14 @@ public sealed class WeakEntity<T> where T : class
         e.Update(cx, f); return true;
     }
     /// <summary>Reads the entity if it is still alive; throws EntityReleasedException otherwise.</summary>
+    /// <typeparam name="R">The projected value's type.</typeparam>
+    /// <param name="cx">The context of the application that created the entity.</param>
+    /// <param name="f">Called once, synchronously, with the state and <paramref name="cx"/>.</param>
+    /// <returns>What <paramref name="f"/> returns.</returns>
+    /// <exception cref="EntityReleasedException">The entity was released.</exception>
+    /// <exception cref="EntityAlreadyBorrowedException">The entity is being updated or its builder is still running.</exception>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or <paramref name="cx"/> belongs to another
+    /// application.</exception>
     public R Read<R>(App cx, Func<T, App, R> f) => RequireLive(cx).Read(cx, f);
 
     Entity<T> RequireLive(App cx)
