@@ -45,12 +45,7 @@ public sealed unsafe partial class MacPlatform
 
     internal ClipboardItem? ReadFromClipboard() => MacPasteboard.Read(MacPasteboard.Clipboard);
     internal void WriteToClipboard(ClipboardItem item) => MacPasteboard.Write(MacPasteboard.Clipboard, item);
-    // The macOS clipboard is synchronous (as upstream's default).
-    internal Task<ClipboardItem?> ReadFromClipboardAsync()
-    {
-        try { return Task.FromResult(ReadFromClipboard()); }
-        catch (Exception e) { return Task.FromException<ClipboardItem?>(e); }
-    }
+    // ReadFromClipboardAsync: the IPlatformBackend default, a completed task (the macOS clipboard is synchronous, as upstream).
     internal ClipboardItem? ReadFromFindPasteboard() => MacPasteboard.Read(MacPasteboard.Find);
     internal void WriteToFindPasteboard(ClipboardItem item) => MacPasteboard.Write(MacPasteboard.Find, item);
 

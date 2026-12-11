@@ -21,7 +21,6 @@ public sealed partial class MacPlatform
     void IPlatformBackend.WriteClipboardText(string text) => WriteClipboardText(text);
     ClipboardItem? IPlatformBackend.ReadFromClipboard() => ReadFromClipboard();
     void IPlatformBackend.WriteToClipboard(ClipboardItem item) => WriteToClipboard(item);
-    Task<ClipboardItem?> IPlatformBackend.ReadFromClipboardAsync() => ReadFromClipboardAsync();
     ClipboardItem? IPlatformBackend.ReadFromFindPasteboard() => ReadFromFindPasteboard();
     void IPlatformBackend.WriteToFindPasteboard(ClipboardItem item) => WriteToFindPasteboard(item);
     ThermalState IPlatformBackend.ThermalState => ThermalState;
