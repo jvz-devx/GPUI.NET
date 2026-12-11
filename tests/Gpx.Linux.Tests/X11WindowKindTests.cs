@@ -105,11 +105,13 @@ static unsafe partial class X11WindowKindTests
             Assert.SequenceEqual<nuint>([3, 1, 0xff123456, 0x81efcdab, 0x00012003], X11WindowIcon.Encode(image)!);
             Assert.Null(X11WindowIcon.Encode(null));
             Assert.Null(X11WindowIcon.Encode(new(0, 1, [])));
-            Assert.Null(X11WindowIcon.Encode(new(1, -1, [])));
-            Assert.Null(X11WindowIcon.Encode(new(1, 1, null!)));
-            Assert.Null(X11WindowIcon.Encode(new(2, 1, new byte[4])));
+            // The RgbaImage constructor refuses these shapes; a with expression skips that check, so Encode's own guards stay tested.
+            var pixel = new RgbaImage(1, 1, new byte[4]);
+            Assert.Null(X11WindowIcon.Encode(pixel with { Height = -1 }));
+            Assert.Null(X11WindowIcon.Encode(pixel with { Pixels = null! }));
+            Assert.Null(X11WindowIcon.Encode(pixel with { Width = 2 }));
             Assert.Null(X11WindowIcon.Encode(new(1, 1, new byte[5])));
-            Assert.Null(X11WindowIcon.Encode(new(int.MaxValue, int.MaxValue, [])));
+            Assert.Null(X11WindowIcon.Encode(new RgbaImage(0, 0, []) with { Width = int.MaxValue, Height = int.MaxValue }));
         });
         t.DisplayTest("window-options/x11/second client reads icon CARDINALs and absence on hidden windows", () =>
         {
