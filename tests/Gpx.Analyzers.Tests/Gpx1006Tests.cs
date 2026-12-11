@@ -29,6 +29,31 @@ public static class Gpx1006Tests
             }
             """, "EntityReleasedException"));
 
+        // R14 review, analyzer probe "release through an Upgrade()'d local, then read": the local holds the strong handle the
+        // release released; only an Upgrade() that runs after the release gives null.
+        t.Test("regress/runs and throws: a local upgraded before the release, read after it", () => BorrowEvidence.Throws("""
+            using Gpx;
+            using Gpx.Headless;
+
+            sealed class Counter { public int Count; }
+
+            public static class Probe
+            {
+                public static void Run()
+                {
+                    using var app = TestAppContext.New();
+                    var counter = app.New(() => new Counter());
+                    var weak = counter.Downgrade();
+                    app.Update(cx =>
+                    {
+                        var strong = weak.Upgrade()!;
+                        strong.Release(cx);
+                        _ = {|GPX1006:strong.Read|}(cx).Count;
+                    });
+                }
+            }
+            """, "EntityReleasedException"));
+
         t.Test("runs and throws: a weak handle read inside another entity's Update after Release", () => BorrowEvidence.Throws("""
             using Gpx;
             using Gpx.Headless;

@@ -91,8 +91,8 @@ internal sealed class SpawnFlow
         return new SpawnFlow(body, operations, graph, awaits, entityScoped ? ScopedWeak(body, operations, symbols) : null, symbols.Gpx);
     }
 
-    /// <summary>The weak-handle parameter of a <c>Context&lt;T&gt;.Spawn</c> body, when the body never reassigns it and no await in it
-    /// uses ConfigureAwait(false). Releasing the entity cancels the Spawn's scope in the same call, and a cancelled scope drops every
+    /// <summary>The weak-handle parameter of a <c>Context&lt;T&gt;.Spawn</c> body, when the body never reassigns it and no await or await foreach
+    /// in it uses ConfigureAwait(false). Releasing the entity cancels the Spawn's scope in the same call, and a cancelled scope drops every
     /// continuation, so the body never resumes normally once that handle's entity is gone (pinned by the GPX4002/runtime tests). Only a
     /// catch or finally block, which runs as the cancelled await unwinds, still sees the released entity.</summary>
     static IParameterSymbol? ScopedWeak(IAnonymousFunctionOperation body, List<IOperation> operations, ThreadSymbols symbols)
@@ -103,6 +103,7 @@ internal sealed class SpawnFlow
         foreach (var operation in operations)
         {
             if (operation is IAwaitOperation await && symbols.ConfigureAwaitFalse(await) is not null) return null;
+            if (operation is IForEachLoopOperation loop && ThreadSymbols.ConfigureAwaitFalse(loop) is not null) return null;
             if (operation is IParameterReferenceOperation reference && SymbolEqualityComparer.Default.Equals(reference.Parameter, weak) && IsWritten(reference))
                 return null;
         }

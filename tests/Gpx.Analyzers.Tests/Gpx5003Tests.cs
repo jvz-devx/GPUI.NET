@@ -156,8 +156,6 @@ public static class Gpx5003Tests
                 {
                     w.Close();
                     app.Defer(a => w.Focus(focus));
-                    var copy = w;
-                    copy.Focus(focus);
                 }
 
                 public static void ConditionalClose(Window? w, FocusHandle focus)
@@ -278,6 +276,22 @@ public static class Gpx5003Tests
                 $"GPX5003 {Line("// own lambda")} Error", $"GPX5003 {Line("// read-only capture")} Error", $"GPX5003 {Line("// written capture")} Warning"], found);
         });
 
+        // R14 review, analyzer probe "window used after Close via alias": a copy in a local names the same window.
+        t.Test("regress/a copy of the window or handle in a local is the same window; a reassigned copy or a field is not followed", () => Verify.Diagnostics(Prelude + """
+            sealed class Probe
+            {
+                Window? _field;
+
+                public static void Copy(Window window, FocusHandle h) { var w2 = window; window.Close(); {|GPX5003:w2.Focus(h)|}; }
+                public static void Original(Window window, FocusHandle h) { var w2 = window; w2.Close(); {|GPX5003:window.Focus(h)|}; }
+                public static void Chain(Window window, FocusHandle h) { var a = window; var b = a; window.Close(); {|GPX5003:b.Focus(h)|}; }
+                public static void Handle(App app, WindowHandle<Root> handle) { var h2 = handle; handle.Window.Close(); {|GPX5003:h2.Update(app, (r, w, c) => { })|}; }
+                public static void Reassigned(Window window, Window other, FocusHandle h) { var w2 = window; w2 = other; window.Close(); w2.Focus(h); }
+                public static void SourceReassigned(Window window, Window other, FocusHandle h) { var w2 = window; window = other; window.Close(); w2.Focus(h); }
+                public void FromField(FocusHandle h) { var w2 = _field!; _field.Close(); w2.Focus(h); }
+            }
+            """));
+
         t.Test("adversarial renames: the report survives renamed windows, handles and lambdas", () => Rename.ForAll(Prelude + """
             static class Probe
             {
@@ -298,12 +312,13 @@ public static class Gpx5003Tests
             """));
 
         // Break-it: five misuse variants. Marked ones are caught; the others are documented gaps (docs/ANALYZERS.md#gpx5003).
-        t.Test("break-it: uses after Close in a method and a lambda are caught; aliases, callees and deferred uses are gaps", () => Verify.Diagnostics(Prelude + """
+        // R14 review: the copy (Alias) was a gap until copies of a local or parameter were followed.
+        t.Test("break-it: uses after Close in a method, a lambda and through a copy are caught; callees and deferred uses are gaps", () => Verify.Diagnostics(Prelude + """
             sealed class Probe
             {
                 public void Direct(Window w, FocusHandle h) { w.Close(); {|GPX5003:w.Focus(h)|}; }
                 public void Lambda(App app, WindowHandle<Root> handle) => app.Defer(a => { handle.Window.Close(); {|GPX5003:handle.Update(a, (r, w, c) => { })|}; });
-                public void Alias(Window w, FocusHandle h) { var other = w; w.Close(); other.Focus(h); }
+                public void Alias(Window w, FocusHandle h) { var other = w; w.Close(); {|GPX5003:other.Focus(h)|}; }
                 public void Callee(Window w, FocusHandle h) { Shut(w); w.Focus(h); }
                 public void Deferred(App app, Window w, FocusHandle h) { app.Defer(_ => w.Focus(h)); w.Close(); }
                 static void Shut(Window w) => w.Close();

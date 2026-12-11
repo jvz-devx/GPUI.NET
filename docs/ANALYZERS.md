@@ -566,10 +566,12 @@ reported. A source added to a collection counts as handed on.
 The analyzer test suite checks each of these headless (`GPX5003/evidence: ...`).
 
 The rule follows the control flow of one method, lambda or local function from a `Close()` call to those calls. It handles
-two cases:
+three cases:
 
 - the same window local, parameter, field or auto-property: `w.Close(); w.Focus(h);`;
-- the same handle: `h.Window.Close(); h.Update(...)`.
+- the same handle: `h.Window.Close(); h.Update(...)`;
+- a copy in a local (`var w2 = w; w.Close(); w2.Focus(h);`, either way round and through chains of copies) when neither the
+  copy nor the original is a field and neither is written after its declaration.
 
 A computed property (`Window Current => _open[^1];`) is not followed: each read can return another window. A path ends without
 a report when:
@@ -605,7 +607,7 @@ call can change what it does.
 Blind spots:
 
 - a close in a helper method, or by the user or the platform;
-- a use through a copy of the variable (`var copy = w;`) or through a different handle to the same window;
+- a use through a copy that is reassigned or copied from a field, or through a different handle to the same window;
 - `w?.Close()`;
 - a use inside a lambda that runs later, such as `app.Defer(a => w.Focus(h))` after the `Close()`;
 - a field use after an intervening call, even one that cannot reassign it.
@@ -619,7 +621,8 @@ Entities, windows, `App` and `Context<T>` belong to the app's main thread. Their
 `InvalidOperationException` ("... not the main (UI) thread. Fix: ...") when called from anywhere else; a few, such as
 `App.Global<G>`, don't check and race instead. GPX3001 reports these members in code that runs off the main thread: the body of
 a lambda, anonymous method or method group passed to `BackgroundExecutor.Run`, `Task.Run`, `TaskFactory.StartNew`,
-`ThreadPool.QueueUserWorkItem`, `new Thread(...)`, `Parallel.*` or `new System.Threading.Timer(...)`, also when the lambda is
+`Task.ContinueWith(..., TaskScheduler.Default)` (without `ExecuteSynchronously`), `ThreadPool.QueueUserWorkItem`,
+`new Thread(...)`, `Parallel.*` or `new System.Threading.Timer(...)`, also when the lambda is
 kept first in a local that is never written again (`Action work = () => ...; Task.Run(work);`), and the body of a handler added to
 the `Elapsed` event of a `System.Timers.Timer`, which runs on the thread pool unless the timer has a `SynchronizingObject`.
 
@@ -666,7 +669,8 @@ What GPX3001 does not see:
 - calls inside a helper method, a nested lambda or a local function (a nested lambda may be posted back to the main thread);
 - a method group whose method is declared in another file. A method used as several off-thread method groups is reported
   once, for the first of them in its own file, whatever order the files are analysed in;
-- continuations: `ContinueWith`, and code after `ConfigureAwait(false)` (that is GPX3002);
+- continuations: `ContinueWith` on the current or another scheduler, or with `ExecuteSynchronously` (it may run inline on the
+  main thread), and code after `ConfigureAwait(false)` (that is GPX3002);
 - threads started behind your own APIs;
 - an `Elapsed` handler on a timer the code did not create or keep in a field of its own type (a parameter), since a
   `SynchronizingObject` may be set elsewhere; any mention of `SynchronizingObject` in the method (for a local timer) or the type
@@ -701,7 +705,10 @@ A configured awaitable kept in a local and awaited once counts too (`var t = x.C
 the call from the initializer when the local is declared with `var`; an explicitly typed `ConfiguredTaskAwaitable` local gets no
 fix, because it would no longer compile. A local that is reassigned or awaited more than once is not followed.
 
-Not covered: `await foreach` and `await using` with `ConfigureAwait(false)`, and library code that switches threads internally.
+An `await foreach` over `items.ConfigureAwait(false)` (also after `WithCancellation`) counts as well: its body and what follows
+the loop run after a configured `MoveNextAsync`, and the fix drops the call from the loop's collection.
+
+Not covered: `await using` with `ConfigureAwait(false)`, and library code that switches threads internally.
 
 Suppress only where the awaited task is known to have finished already.
 
@@ -808,7 +815,8 @@ app.Spawn(async app =>
 The weak handle that `cx.Spawn(async (weak, app) => ...)` passes in is an exception. Releasing the entity cancels that
 Spawn's scope in the same call, and a cancelled scope drops the continuation, so code after the await never runs once the
 entity is gone. GPX4002 (and the `weak.Upgrade()!` part of GPX4003) skip that handle, except inside a `catch` or `finally`
-block, which runs while the cancelled await unwinds, or when the body reassigns it or awaits with `ConfigureAwait(false)`.
+block, which runs while the cancelled await unwinds, or when the body reassigns it or awaits with `ConfigureAwait(false)`
+(also in an `await foreach`).
 Any other weak handle, such as one captured from outside, is still reported, even in `cx.Spawn`.
 
 Lambdas the body creates after an await are followed too, whether they run inline (`items.ForEach(...)`), later (`app.Defer(...)`,
@@ -1164,7 +1172,8 @@ report:
 
 - a use after the handle is assigned again;
 - a use after an `IsReleased` check of the same handle;
-- `TryUpdate` and `weak.Upgrade()?.Read(...)`, which handle a released entity without throwing;
+- `TryUpdate` and `weak.Upgrade()?.Read(...)`, which handle a released entity without throwing. A local upgraded before the
+  release (`var strong = weak.Upgrade()!; strong.Release(cx); strong.Read(cx)`) holds the released entity and is reported;
 - a use inside a deferred callback (`Defer`, `Spawn`, listeners), which may run before or after;
 - handles in fields, because other code may assign them in between.
 

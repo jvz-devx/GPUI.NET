@@ -132,6 +132,7 @@ GPX5003/Focus, ReplaceRoot, handle Update and Read after Close are reported, in 
 GPX5003/a use on every path after the Close is an error, on some paths a warning
 GPX5003/returns, reassignments, IsOpen and IsClosed checks, other windows and calls before Close are not reported
 GPX5003/adversarial renames: the report survives renamed windows, handles and lambdas
+GPX5003/regress/a copy of the window or handle in a local is the same window; a reassigned copy or a field is not followed
 GPX5003/no fix is offered
 GPX5001/adversarial renames: the report survives renamed contexts, types and callbacks
 GPX3001/entity, window and App members in every off-thread starter are reported at the member name
@@ -143,6 +144,7 @@ GPX3001/a method group passed to new Thread is followed into its method in the s
 GPX3001/blind spots stay silent: helpers, method groups from another file, ContinueWith
 GPX3001/generic wrappers, partial classes, pattern matching and extension calls are reported
 GPX3001/adversarial rewrites keep every report and keep the clean code clean
+GPX3001/regress/ContinueWith on TaskScheduler.Default starts off the main thread; ExecuteSynchronously, another or the current scheduler does not
 GPX3001/no Gpx reference: the rule stays off
 GPX3001/runtime/each reported member throws from BackgroundExecutor.Run on a seeded headless app
 GPX3001/runtime/unguarded getters are reported as races: off the main thread they return without a thread check
@@ -154,6 +156,7 @@ GPX3002/loops, try/finally and catch make earlier or handler code reachable afte
 GPX3002/code before the await, in other branches, in nested lambdas and with ConfigureAwait(true) stays clean
 GPX3002/off-thread lambdas are left to GPX3001
 GPX3002/adversarial rewrites keep every report
+GPX3002/regress/await foreach over ConfigureAwait(false) runs its body and what follows off the main thread; the fix removes it
 GPX3003/Wait, Result and GetAwaiter().GetResult() directly on Spawn are reported everywhere but off-thread code
 GPX3003/Timer and Spawn tasks kept in a local are reported inside main-thread callbacks and Render
 GPX3003/off-thread waits, test bodies that pump before reading, Timer outside callbacks and completion checks stay clean
@@ -171,6 +174,7 @@ GPX4002/FixAll fixes every statement in a loop, including a captured weak handle
 GPX4002/an Upgrade() check after the await, TryUpdate, no await and nested lambdas stay clean
 GPX4002/the entity-scoped Spawn's own weak handle is clean after an await, outside catch and finally
 GPX4002/the own weak handle is reported in catch and finally, when reassigned, and a captured handle in Context.Spawn is reported
+GPX4002/regress/the own weak handle is reported in a body with an await foreach over ConfigureAwait(false)
 GPX4002/blind spot: a named async method called from Spawn is not analysed
 GPX4002/adversarial rewrites keep every report
 GPX4002/runtime/an entity-scoped Spawn body never resumes after its entity is released, during a timer or a plain task
@@ -322,6 +326,7 @@ GPX1005/runs and throws: the callback's window borrows the same id and state aga
 GPX1005/reported: the same window symbol, the optional overload, and through WithElementId and Update
 GPX1005/not reported: other ids, state types, windows, deferred callbacks, int versus int? keys and a possibly null optional id
 GPX1006/runs and throws: Update right after Release
+GPX1006/regress/runs and throws: a local upgraded before the release, read after it
 GPX1006/runs and throws: a weak handle read inside another entity's Update after Release
 GPX1006/severity: Error when every path reaches the use, Warning when only some do
 GPX1006/reported: aliases, headless Read and a nested inline callback
@@ -446,7 +451,7 @@ GPX2001/the fix appends a notify on the context, turning an expression body into
 GPX2001/the fix names a discarded context parameter
 GPX2001/no fix when the body returns a value, returns early or throws
 GPX2001/Fix All fixes a listener inside a fixed method and its method
-GPX5003/break-it: uses after Close in a method and a lambda are caught; aliases, callees and deferred uses are gaps
+GPX5003/break-it: uses after Close in a method, a lambda and through a copy are caught; callees and deferred uses are gaps
 GPX2003/break-it: a notify in try and through cx.Entity are caught; helpers, mutual observers and stored callbacks are gaps
 GPX2002/break-it: notifies after try and inside using are caught; helpers, entity locals and Defer are gaps
 GPX2001/break-it: Spawn then TryUpdate and Subscribe handlers are caught; aliases, other types and object methods are gaps

@@ -158,6 +158,30 @@ public static class Gpx4002Tests
             }
             """));
 
+        t.Test("regress/the own weak handle is reported in a body with an await foreach over ConfigureAwait(false)", () => Verify.Diagnostics(Model + """
+            static class Feed
+            {
+                public static async IAsyncEnumerable<int> Items() { await Task.Yield(); yield return 1; }
+            }
+
+            static class Probe
+            {
+                public static void Configured(Context<Model> cx) => cx.Spawn(async (weak, app) =>
+                {
+                    await Task.Yield();
+                    weak.{|GPX4002:Update|}(app, (s, c) => s.Count++);
+                    await foreach (var i in Feed.Items().ConfigureAwait(false)) { }
+                });
+
+                public static void Plain(Context<Model> cx) => cx.Spawn(async (weak, app) =>
+                {
+                    await Task.Yield();
+                    weak.Update(app, (s, c) => s.Count++);
+                    await foreach (var i in Feed.Items().ConfigureAwait(true)) { }
+                });
+            }
+            """));
+
         t.Test("lambdas made after the await are followed: inline (ForEach), deferred (Defer) and stored ones", () => Verify.Diagnostics(Model + """
             static class Probe
             {

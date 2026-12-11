@@ -57,11 +57,13 @@ public sealed class ReleasedEntityAnalyzer : DiagnosticAnalyzer
     static void Analyze(OperationBlockAnalysisContext context, IInvocationOperation call, IOperation entity, string verb,
         List<(IInvocationOperation Call, ISymbol Handle)> releases, GpxSymbols gpx)
     {
-        if (ThroughUpgrade(entity, gpx) || Statements.EntitySymbol(entity, gpx) is not { } handle) return;
+        if (Statements.EntitySymbol(entity, gpx) is not { } handle) return;
         (IInvocationOperation Release, bool Always)? found = null;
         foreach (var release in releases)
         {
-            if (!SymbolEqualityComparer.Default.Equals(release.Handle, handle) || ReferenceEquals(release.Call, call)) continue;
+            if (!SymbolEqualityComparer.Default.Equals(release.Handle, handle) || ReferenceEquals(release.Call, call) ||
+                ThroughUpgrade(entity, gpx, release.Call, context.CancellationToken))
+                continue;
             if (Hoist(call, release.Call) is not { } then) continue;
             if (UseAfter.IsReachedAfter(release.Call, then, handle, onEveryPath: true, context.CancellationToken))
             {
@@ -125,8 +127,10 @@ public sealed class ReleasedEntityAnalyzer : DiagnosticAnalyzer
         return false;
     }
 
-    /// <summary>True for a use through <c>weak.Upgrade()</c>: after a release it gives null rather than throwing.</summary>
-    static bool ThroughUpgrade(IOperation? operation, GpxSymbols gpx)
+    /// <summary>True for a use through a <c>weak.Upgrade()</c> that can run after <paramref name="release"/>: after a release it gives
+    /// null rather than throwing. A local upgraded before the release (<c>var strong = weak.Upgrade()!; strong.Release(app);</c>)
+    /// holds the released entity, so a use of it throws and is not excused.</summary>
+    static bool ThroughUpgrade(IOperation? operation, GpxSymbols gpx, IOperation release, CancellationToken cancellation)
     {
         for (int i = 0; i < 8 && operation is not null; i++)
         {
@@ -144,11 +148,13 @@ public sealed class ReleasedEntityAnalyzer : DiagnosticAnalyzer
                     operation = downgrade.Instance;
                     break;
                 case ILocalReferenceOperation local:
-                    // var strong = weak.Upgrade(); strong?.Read(cx)
+                    // var strong = weak.Upgrade(); strong?.Read(cx): excused only when the declaration can run after the release.
                     IOperation root = local;
                     while (root.Parent is { } parent) root = parent;
-                    operation = root.Descendants().OfType<IVariableDeclaratorOperation>()
-                        .FirstOrDefault(d => SymbolEqualityComparer.Default.Equals(d.Symbol, local.Local))?.Initializer?.Value;
+                    var declarator = root.Descendants().OfType<IVariableDeclaratorOperation>()
+                        .FirstOrDefault(d => SymbolEqualityComparer.Default.Equals(d.Symbol, local.Local));
+                    if (declarator is null || !UseAfter.IsReachedAfter(release, declarator, null, onEveryPath: false, cancellation)) return false;
+                    operation = declarator.Initializer?.Value;
                     break;
                 default:
                     return false;

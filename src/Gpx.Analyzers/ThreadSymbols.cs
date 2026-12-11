@@ -36,6 +36,8 @@ internal sealed class ThreadSymbols
     ImmutableHashSet<ISymbol> _unguarded = ImmutableHashSet<ISymbol>.Empty;
     ImmutableHashSet<ISymbol> _spawn = ImmutableHashSet<ISymbol>.Empty, _timer = ImmutableHashSet<ISymbol>.Empty;
     ImmutableArray<INamedTypeSymbol> _taskTypes = ImmutableArray<INamedTypeSymbol>.Empty;
+    /// <summary>TaskContinuationOptions.ExecuteSynchronously.</summary>
+    const int ExecuteSynchronously = 0x80000;
     INamedTypeSymbol? _context, _taskFactory, _taskFactoryOfT, _threadPool, _thread, _parallel, _timerType, _timersTimer, _taskScheduler;
     INamedTypeSymbol? _irender, _irenderOnce, _element;
 
@@ -238,7 +240,8 @@ internal sealed class ThreadSymbols
 
     /// <summary>When <paramref name="creation"/> passes a lambda, anonymous method or method group to an API that runs it off the main
     /// thread, the name of that API (for messages: "Task.Run"); else null. Recognised: <c>BackgroundExecutor.Run</c>, <c>Task.Run</c>,
-    /// <c>TaskFactory.StartNew</c> (unless given a TaskScheduler other than <c>TaskScheduler.Default</c>),
+    /// <c>TaskFactory.StartNew</c> (unless given a TaskScheduler other than <c>TaskScheduler.Default</c>), <c>Task.ContinueWith</c>
+    /// given <c>TaskScheduler.Default</c> without <c>ExecuteSynchronously</c>,
     /// <c>ThreadPool.QueueUserWorkItem</c>/<c>UnsafeQueueUserWorkItem</c>, <c>new Thread(...)</c>, every <c>Parallel</c> method
     /// (including <c>Parallel.Invoke</c>'s params array) and <c>new System.Threading.Timer(...)</c>. The delegate may also be kept
     /// first in a local that is never written again and then passed (<c>Action work = ...; Task.Run(work);</c>), or added to the
@@ -313,6 +316,14 @@ internal sealed class ThreadSymbols
         if (Is(type, Task) && method.Name == "Run") return "Task.Run";
         if ((Is(type, _taskFactory) || Is(type, _taskFactoryOfT)) && method.Name == "StartNew")
             return all.Any(a => a.Parameter is { } p && Is(p.Type, _taskScheduler) && !IsDefaultScheduler(a.Value)) ? null : "TaskFactory.StartNew";
+        // A continuation runs on the scheduler it is given, else on TaskScheduler.Current: off the main thread for certain only when
+        // that is TaskScheduler.Default. ExecuteSynchronously (or options not known) may run it inline on the thread that calls
+        // ContinueWith or completes the task, which can be the main thread.
+        if ((Is(type, Task) || Is(type, TaskOfT)) && method.Name == "ContinueWith")
+            return all.Any(a => a.Parameter is { } p && Is(p.Type, _taskScheduler) && IsDefaultScheduler(a.Value)) &&
+                all.All(a => a.Parameter?.Type.Name != "TaskContinuationOptions" ||
+                    a.Value.ConstantValue is { HasValue: true, Value: int options } && (options & ExecuteSynchronously) == 0)
+                ? "Task.ContinueWith" : null;
         if (Is(type, _threadPool) && method.Name is "QueueUserWorkItem" or "UnsafeQueueUserWorkItem") return "ThreadPool." + method.Name;
         if (Is(type, _thread) && method.MethodKind == MethodKind.Constructor) return "new Thread";
         if (Is(type, _parallel)) return "Parallel." + method.Name;
@@ -428,5 +439,20 @@ internal sealed class ThreadSymbols
         if (constant is bool continueOnContext) return continueOnContext ? null : call;
         // ConfigureAwaitOptions.ContinueOnCapturedContext = 1.
         return Is(Unwrap(value).Type ?? value.Type, ConfigureAwaitOptions) && constant is int options && (options & 1) == 0 ? call : null;
+    }
+
+    /// <summary>The <c>ConfigureAwait(false)</c> call that an <c>await foreach</c> loop iterates
+    /// (<c>await foreach (var x in items.ConfigureAwait(false))</c>, also after <c>WithCancellation</c>), else null: every
+    /// MoveNextAsync of the loop then resumes off the main thread.</summary>
+    public static IInvocationOperation? ConfigureAwaitFalse(IForEachLoopOperation loop)
+    {
+        if (!loop.IsAsynchronous || Unwrap(loop.Collection) is not IInvocationOperation { TargetMethod.Name: "ConfigureAwait", Arguments.Length: > 0 } call)
+            return null;
+        var type = call.TargetMethod.ContainingType;
+        if (type is not { Name: "TaskAsyncEnumerableExtensions" or "ConfiguredCancelableAsyncEnumerable", ContainingNamespace: var ns } ||
+            ns.ToDisplayString() is not ("System.Threading.Tasks" or "System.Runtime.CompilerServices"))
+            return null;
+        var value = call.Arguments[call.Arguments.Length - 1].Value;
+        return value.ConstantValue is { HasValue: true, Value: false } ? call : null;
     }
 }

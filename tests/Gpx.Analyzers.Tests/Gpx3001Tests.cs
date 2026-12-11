@@ -259,6 +259,23 @@ public static class Gpx3001Tests
             }
             """));
 
+        t.Test("regress/ContinueWith on TaskScheduler.Default starts off the main thread; ExecuteSynchronously, another or the current scheduler does not", () => Verify.Diagnostics(Store + """
+            static class Probe
+            {
+                public static void Check(Entity<Store> store, App app)
+                {
+                    _ = Task.Delay(10).ContinueWith(_ => store.{|GPX3001:Notify|}(app), TaskScheduler.Default);
+                    _ = Task.FromResult(1).ContinueWith(t => store.{|GPX3001:Update|}(app, (s, c) => s.Count = t.Result),
+                        CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+                    _ = Task.Delay(10).ContinueWith(_ => store.Notify(app), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously,
+                        TaskScheduler.Default);
+                    _ = Task.Delay(10).ContinueWith(_ => store.Notify(app), TaskScheduler.FromCurrentSynchronizationContext());
+                    _ = Task.Delay(10).ContinueWith(_ => store.Notify(app), TaskScheduler.Current);
+                    _ = Task.Delay(10).ContinueWith(_ => store.Notify(app));
+                }
+            }
+            """));
+
         t.Test("generic wrappers, partial classes, pattern matching and extension calls are reported", () => Verify.Diagnostics(Store + """
             static class Extensions
             {

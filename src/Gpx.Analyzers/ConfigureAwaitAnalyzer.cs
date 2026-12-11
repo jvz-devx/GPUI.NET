@@ -48,8 +48,13 @@ public sealed class ConfigureAwaitAnalyzer : DiagnosticAnalyzer
 
     static void Analyze(OperationAnalysisContext context, ThreadSymbols symbols, IOperation function, bool spawn)
     {
+        // Each await of a ConfigureAwait(false) task, and each await foreach over a ConfigureAwait(false) async enumerable (its
+        // body and what follows the loop run after the configured MoveNextAsync).
         var awaits = ThreadSymbols.Direct(function).OfType<IAwaitOperation>()
-            .Select(a => (Await: a, Call: symbols.ConfigureAwaitFalse(a))).Where(a => a.Call is not null).ToList();
+            .Select(a => (Await: (IOperation)a, Call: symbols.ConfigureAwaitFalse(a)))
+            .Concat(ThreadSymbols.Direct(function).OfType<IForEachLoopOperation>()
+                .Select(l => (Await: l.Collection, Call: ThreadSymbols.ConfigureAwaitFalse(l))))
+            .Where(a => a.Call is not null).ToList();
         if (awaits.Count == 0) return;
         if (UseAfter.Graph(context.GetControlFlowGraph(), function, context.CancellationToken) is not { } graph) return;
         var candidates = ThreadSymbols.Direct(function)

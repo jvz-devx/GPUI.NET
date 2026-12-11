@@ -179,6 +179,46 @@ public static class Gpx3002Tests
             }
             """));
 
+        t.Test("regress/await foreach over ConfigureAwait(false) runs its body and what follows off the main thread; the fix removes it", () => Verify.CodeFix(Store + """
+            static class Feed
+            {
+                public static async IAsyncEnumerable<int> Items() { await Task.Yield(); yield return 1; }
+            }
+
+            static class Probe
+            {
+                public static void Load(App root, CancellationToken token) => root.Spawn(async app =>
+                {
+                    await foreach (var i in Feed.Items()) app.RefreshWindows();
+                    await foreach (var i in Feed.Items().ConfigureAwait(true)) app.RefreshWindows();
+                    app.RefreshWindows();
+                    await foreach (var i in Feed.Items().ConfigureAwait(false))
+                        app.{|GPX3002:RefreshWindows|}();
+                    await foreach (var i in Feed.Items().WithCancellation(token).ConfigureAwait(false)) { }
+                    app.{|GPX3002:Quit|}();
+                });
+            }
+            """, Store + """
+            static class Feed
+            {
+                public static async IAsyncEnumerable<int> Items() { await Task.Yield(); yield return 1; }
+            }
+
+            static class Probe
+            {
+                public static void Load(App root, CancellationToken token) => root.Spawn(async app =>
+                {
+                    await foreach (var i in Feed.Items()) app.RefreshWindows();
+                    await foreach (var i in Feed.Items().ConfigureAwait(true)) app.RefreshWindows();
+                    app.RefreshWindows();
+                    await foreach (var i in Feed.Items())
+                        app.RefreshWindows();
+                    await foreach (var i in Feed.Items().WithCancellation(token)) { }
+                    app.Quit();
+                });
+            }
+            """));
+
         t.Test("off-thread lambdas are left to GPX3001", () => Verify.Diagnostics(Store + """
             static class Probe
             {

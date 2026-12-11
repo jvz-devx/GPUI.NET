@@ -8,8 +8,9 @@ namespace Gpx.Analyzers;
 
 /// <summary>GPX5003: a call that throws on a closed window, reached after <c>Window.Close()</c> on the same window in the same method,
 /// lambda or local function. The window is named by a local, parameter or field (<c>w.Close(); w.Focus(h);</c>) or by a handle
-/// (<c>h.Window.Close(); h.Update(...)</c>). Throwing calls: <c>Window.Focus</c>, <c>Window.ReplaceRoot</c>, <c>AnyWindowHandle.Update</c>,
-/// <c>WindowHandle&lt;V&gt;.Update</c> and <c>WindowHandle&lt;V&gt;.Read</c>. The control flow graph decides reachability; a write
+/// (<c>h.Window.Close(); h.Update(...)</c>), or by a local copy of either that nothing writes again (<c>var w2 = w;</c>). Throwing
+/// calls: <c>Window.Focus</c>, <c>Window.ReplaceRoot</c>, <c>AnyWindowHandle.Update</c>, <c>WindowHandle&lt;V&gt;.Update</c> and
+/// <c>WindowHandle&lt;V&gt;.Read</c>. The control flow graph decides reachability; a write
 /// to the variable (assignment, deconstruction, ref or out argument, a pattern that declares it) ends the path.
 /// <para>Error only when every path reaches such a call and nothing else can change the variable: a by-value local or parameter
 /// that no other function writes and no ref local aliases (one captured from an enclosing function must not be written at all).
@@ -81,6 +82,36 @@ public sealed class WindowUsedAfterCloseAnalyzer : DiagnosticAnalyzer
                 }
             return true;
         }
+
+        /// <summary><paramref name="symbol"/> and the locals that hold the same window or handle for the whole member: a by-value
+        /// local declared from another such variable (<c>var w2 = window;</c>), either way round and transitively, where neither is
+        /// ever written after its declaration. Fields and properties are never aliases: a call can change them.</summary>
+        public ImmutableHashSet<ISymbol> SameWindow(ISymbol symbol)
+        {
+            var same = ImmutableHashSet.Create<ISymbol>(SymbolEqualityComparer.Default, symbol);
+            if (!Fixed(symbol)) return same;
+            var declarations = blocks.SelectMany(b => b.DescendantsAndSelf()).OfType<IVariableDeclaratorOperation>()
+                .Select(d => (Local: (ISymbol)d.Symbol, Source: (ISymbol?)NotifyFlow.Key(d.Initializer?.Value ?? (d.Parent as IVariableDeclarationOperation)?.Initializer?.Value)))
+                .Where(d => d.Source is not null && Fixed(d.Local) && Fixed(d.Source)).ToList();
+            for (bool grew = true; grew;)
+            {
+                grew = false;
+                foreach (var (local, source) in declarations)
+                    if (same.Contains(local) != same.Contains(source!))
+                    {
+                        same = same.Add(local).Add(source!);
+                        grew = true;
+                    }
+            }
+            return same;
+        }
+
+        /// <summary>A by-value local or parameter that nothing in the member writes after its declaration.</summary>
+        bool Fixed(ISymbol symbol) =>
+            symbol is ILocalSymbol { RefKind: RefKind.None } or IParameterSymbol { RefKind: RefKind.None } &&
+            !blocks.Any(b => b.DescendantsAndSelf().Any(o => IsWrite(o, symbol) ||
+                o is IVariableDeclaratorOperation { Symbol.RefKind: not RefKind.None, Initializer.Value: var value } &&
+                SymbolEqualityComparer.Default.Equals(NotifyFlow.Key(value), symbol)));
 
         static ISymbol? Function(IOperation operation)
         {
@@ -161,7 +192,7 @@ public sealed class WindowUsedAfterCloseAnalyzer : DiagnosticAnalyzer
                     if (operation is IFlowAnonymousFunctionOperation lambda)
                         Analyze(cfg.GetAnonymousFunctionControlFlowGraph(lambda, cancellation), lambda.Symbol, gpx, body, report, cancellation);
                     else if (operation is IInvocationOperation invocation && CloseTarget(invocation, gpx) is { } target)
-                        ReportUses(block, i, invocation, target, body.IsPrivate(target.Symbol, function), gpx, report);
+                        ReportUses(block, i, invocation, target, body.SameWindow(target.Symbol), body.IsPrivate(target.Symbol, function), gpx, report);
                 }
         }
         foreach (var local in cfg.LocalFunctions)
@@ -175,7 +206,8 @@ public sealed class WindowUsedAfterCloseAnalyzer : DiagnosticAnalyzer
     /// of the closed window (reported), at a write to the variable, at an IsOpen/IsClosed check of it, or at the exit; for a variable
     /// that is not <paramref name="isPrivate"/>, also at any call or object creation. The uses are errors when the variable is private
     /// and no path reaches the exit or a write without passing a use.</summary>
-    static void ReportUses(BasicBlock block, int index, IInvocationOperation close, Target target, bool isPrivate, NotifySymbols gpx, Action<Diagnostic> report)
+    static void ReportUses(BasicBlock block, int index, IInvocationOperation close, Target target, ImmutableHashSet<ISymbol> same, bool isPrivate,
+        NotifySymbols gpx, Action<Diagnostic> report)
     {
         var uses = new List<IInvocationOperation>();
         bool escapes = false;
@@ -186,7 +218,7 @@ public sealed class WindowUsedAfterCloseAnalyzer : DiagnosticAnalyzer
         {
             var (current, start) = pending.Pop();
             if (start == 0 && !visited.Add(current.Ordinal)) continue;
-            switch (Scan(current, start, target, isPrivate, gpx, uses))
+            switch (Scan(current, start, target, same, isPrivate, gpx, uses))
             {
                 case Outcome.Used: continue;
                 case Outcome.Reassigned: escapes = true; continue;
@@ -207,7 +239,8 @@ public sealed class WindowUsedAfterCloseAnalyzer : DiagnosticAnalyzer
 
     enum Outcome { Continue, Used, Reassigned }
 
-    static Outcome Scan(BasicBlock block, int start, Target target, bool isPrivate, NotifySymbols gpx, List<IInvocationOperation> uses)
+    static Outcome Scan(BasicBlock block, int start, Target target, ImmutableHashSet<ISymbol> same, bool isPrivate, NotifySymbols gpx,
+        List<IInvocationOperation> uses)
     {
         var operations = Operations(block);
         for (int i = start; i < operations.Length; i++)
@@ -215,7 +248,9 @@ public sealed class WindowUsedAfterCloseAnalyzer : DiagnosticAnalyzer
             // Operations run in evaluation order: children (arguments, receivers) before the call itself.
             foreach (var operation in PostOrder(operations[i]))
             {
-                if (operation is IInvocationOperation invocation && UseTarget(invocation, gpx) is { } used && used == target)
+                // The closed variable, or a local that holds the same window or handle (SameWindow).
+                if (operation is IInvocationOperation invocation && UseTarget(invocation, gpx) is { } used && used.ViaHandle == target.ViaHandle &&
+                    same.Contains(used.Symbol))
                 {
                     uses.Add(invocation);
                     return Outcome.Used;
