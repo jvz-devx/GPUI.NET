@@ -1076,6 +1076,25 @@ The test helpers in `Harness/` compile against the real built Gpx assemblies:
 - The corpus tests (`CorpusTests`) compile every example and every `src/` library with the rules on. They fail on any GPX
   diagnostic, suppressed or not. A rule that fires there is a false positive or has found a real bug.
 - The convention tests check each descriptor's ID, help link, anchor on this page and message.
+- The adversarial tests rewrite each probe with the transformations in `Harness/Transformations.cs` and check that the verdict
+  holds. Every transformation keeps the program's meaning:
+  - renaming locals and parameters;
+  - hoisting a receiver into a `var` local;
+  - replacing a lambda with a method group;
+  - moving a statement into a local function or a nested lambda;
+  - toggling `var` and explicit types;
+  - adding `!.` or `?.` access;
+  - using aliases;
+  - switching between extension and static call syntax;
+  - splitting a class into partial declarations;
+  - adding an unused type parameter;
+  - toggling expression and block bodies.
+
+  `Adversarial.Run(source, steps, random, ids)` marks the calls the rule reports in the original, applies the steps, and checks
+  that each rewritten file still parses to the tree it was built from. `Adversarial.Rejected` then requires each marked call to be
+  reported exactly once. `Adversarial.Clean` requires no diagnostic. Use them with `Prop.ForAll` over random sequences, plus one
+  test per transformation (see `Gpx0001AdversarialTests`). When a transformation changes the binding on purpose, assert the
+  documented difference, not a skip.
 
 Rules must not replace runtime checks or guard overloads, because consumers can turn analyzers off. A rule that duplicates a
 compiler error on the same code (such as CS0619 from a guard) should skip that code, as GPX0001 does.

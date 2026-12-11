@@ -339,3 +339,18 @@ GPX1001/runs and throws/Read of the view inside a When callback in its Render
 GPX1001/runs and throws/an OpenWindow builder inside an Update of the entity it reads
 GPX1003/runs flat: the fixed shape keeps one entity per render position, in IRenderOnce too
 GPX1003/no code fix: two creations of the same type on one line, which UseState would merge into one entity
+GPX0001/adversarial/random transformation sequences: each site is rejected exactly once and nothing else is reported
+GPX0001/adversarial/random transformation sequences: synchronous callbacks and blind spots stay clean
+GPX0001/adversarial/random transformation sequences: the fix leaves a clean file, unless a method group took the lambda's place
+GPX0001/adversarial/rename locals and parameters: applies, and every probe is still rejected exactly once
+GPX0001/adversarial/alias the receiver: applies, and every probe is still rejected exactly once
+GPX0001/adversarial/method group instead of lambda: applies, and every probe is still rejected exactly once
+GPX0001/adversarial/statement in a local function: applies, and every probe is still rejected exactly once
+GPX0001/adversarial/statement in a nested lambda: applies, and every probe is still rejected exactly once
+GPX0001/adversarial/var vs explicit type: applies, and every probe is still rejected exactly once
+GPX0001/adversarial/conditional or null-forgiving access: applies, and every probe is still rejected exactly once
+GPX0001/adversarial/using alias: applies, and every probe is still rejected exactly once
+GPX0001/adversarial/extension vs static call syntax: applies, and every probe is still rejected exactly once
+GPX0001/adversarial/partial class: applies, and every probe is still rejected exactly once
+GPX0001/adversarial/generic wrapper: applies, and every probe is still rejected exactly once
+GPX0001/adversarial/expression vs block body: applies, and every probe is still rejected exactly once
