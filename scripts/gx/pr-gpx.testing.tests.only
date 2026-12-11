@@ -19,6 +19,7 @@ dispatcher/DispatchAfter/Mac Quit stops each manually driven dispatcher even if 
 dispatcher/DispatchAfter/Mac posts overdue timers in deadline order and rejects over-range delays
 disposed contexts/session rejects UI operations without drawing or retrying
 disposed contexts/test app rejects operations without invoking callbacks
+doc coverage/every fluent style setter documents its type parameters, parameters and return value
 doc examples/every <example> block in the XML docs is compiled here line for line
 doc examples/the application example compiles
 doc examples/counter: UiSession, Locator.Click, Expect.ToHaveText

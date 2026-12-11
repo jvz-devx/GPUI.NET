@@ -27,4 +27,5 @@ return TestRunner.Run("Gpx.Testing.Tests", args,
     MacRegressionTests.Register,
     RegressSuspectsTests.Register,
     RegressLocatorSuspectsTests.Register,
-    Gpx.Testing.Tests.DocSamples.DocExampleTests.Register);
+    Gpx.Testing.Tests.DocSamples.DocExampleTests.Register,
+    DocCoverageTests.Register);
