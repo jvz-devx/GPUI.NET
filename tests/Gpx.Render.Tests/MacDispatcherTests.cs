@@ -37,14 +37,42 @@ static class MacDispatcherTests
             {
                 Assert.Equal(0, H.EnterDarwinBackground(), "setpriority(PRIO_DARWIN_PROCESS, PRIO_DARWIN_BG)");
                 _ = P;
+                // R14-FLEX diag: per sample, a bare strict timer armed at the same t0 (stamps only), the longest single pump call,
+                // an untimed warm-up round first (GPX_R14_WARMUP=1), and the System.Threading clock instead (GPX_R14_SYSTEM_CLOCK=1).
+                bool sysClock = Environment.GetEnvironmentVariable("GPX_R14_SYSTEM_CLOCK") == "1";
+                IPlatformDispatcher disp = sysClock ? new MacDispatcher(TimeProvider.System) : P.Dispatcher;
+                if (Environment.GetEnvironmentVariable("GPX_R14_WARMUP") == "1")
+                {
+                    long w = 0;
+                    disp.DispatchAfter(TimeSpan.FromMilliseconds(20), () => w = Stopwatch.GetTimestamp());
+                    PumpUntil(() => w != 0, 5, "warm-up");
+                }
                 var late = new List<double>();
+                List<double> bareLate = [], longestPump = [];
                 for (int i = 0; i < 15; i++)
                 {
-                    long t0 = Stopwatch.GetTimestamp(), t1 = 0;
-                    P.Dispatcher.DispatchAfter(TimeSpan.FromMilliseconds(20), () => t1 = Stopwatch.GetTimestamp());
-                    PumpUntil(() => t1 != 0, 5, "DispatchAfter(20 ms)");
+                    long t0 = Stopwatch.GetTimestamp(), t1 = 0, tb = 0;
+                    using var bare = MacStrictTimeProvider.Instance.CreateTimer(_ => Volatile.Write(ref tb, Stopwatch.GetTimestamp()), null,
+                        TimeSpan.FromMilliseconds(20), Timeout.InfiniteTimeSpan);
+                    disp.DispatchAfter(TimeSpan.FromMilliseconds(20), () => t1 = Stopwatch.GetTimestamp());
+                    double longest = 0;
+                    var sw = Stopwatch.StartNew();
+                    while (t1 == 0)
+                    {
+                        if (sw.Elapsed.TotalSeconds > 5) Assert.Fail("timed out waiting for DispatchAfter(20 ms)");
+                        long a = Stopwatch.GetTimestamp();
+                        P.PumpEvents(0.005);
+                        longest = Math.Max(longest, Stopwatch.GetElapsedTime(a).TotalMilliseconds);
+                    }
+                    while (Volatile.Read(ref tb) == 0 && sw.Elapsed.TotalSeconds < 5) Thread.Sleep(1);
                     late.Add(Stopwatch.GetElapsedTime(t0, t1).TotalMilliseconds - 20);
+                    bareLate.Add(Stopwatch.GetElapsedTime(t0, Volatile.Read(ref tb)).TotalMilliseconds - 20);
+                    longestPump.Add(longest);
                 }
+                if (disp is MacDispatcher own && sysClock) own.Shutdown();
+                static string F(List<double> v) => string.Join(' ', v.Select(x => x.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)));
+                Console.WriteLine($"[darwin-bg] clock={(sysClock ? "system" : "strict")} bare-strict-late: " + F(bareLate));
+                Console.WriteLine($"[darwin-bg] clock={(sysClock ? "system" : "strict")} longest-pump: " + F(longestPump));
                 Console.WriteLine("[darwin-bg] in order: " + string.Join(' ', late.Select(x => x.ToString("F1", System.Globalization.CultureInfo.InvariantCulture))));
                 late.Sort();
                 string s = FormattableString.Invariant($"late by p50={late[late.Count / 2]:F2} max={late[^1]:F2} ms (n={late.Count})");

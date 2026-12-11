@@ -40,22 +40,28 @@ jobs:
           sysctl hw.ncpu hw.memsize kern.hv_vmm_present || true
       - name: Fetch wgpu-native
         run: native/wgpu/fetch.sh osx-arm64
-      - name: Cold darwin-bg processes, in order
+      - name: Child, strict clock, warm-up, 60 fresh processes
         env:
-          GPX_R14_MACDIAG: '1'
-          GPX_R14_MACDIAG_COLD: '1'
+          GPX_RENDER_DARWIN_BG_CHILD: '1'
+          GPX_R14_WARMUP: '1'
           GPX_NO_ACTIVATE: '1'
           GPX_BACKGROUND: '1'
         run: |
-          for i in $(seq 1 12); do
-            GPX_R14_MACDIAG_OUT="$PWD/test-evidence/cold-$i.txt" dotnet run --file scripts/gx.cs -- test --suite Gpx.Render.Tests --filter "macdiag/cold" > /dev/null 2>&1 || true
-            cat "test-evidence/cold-$i.txt" || true
+          for i in $(seq 1 60); do
+            dotnet run --file scripts/gx.cs -- test --suite Gpx.Render.Tests --filter "dispatcher/darwin-bg child" --results "test-evidence/strict-$i" > /dev/null 2>&1 || true
+            echo "== run $i"; grep -hE "darwin-bg\]|^PASS|^FAIL" "test-evidence/strict-$i/Gpx.Render.Tests.log" | cut -c1-220 || true
           done
-      - name: The real test, 30 times, samples in order
+      - name: Child, System.Threading clock, warm-up, 15 fresh processes
+        env:
+          GPX_RENDER_DARWIN_BG_CHILD: '1'
+          GPX_R14_WARMUP: '1'
+          GPX_R14_SYSTEM_CLOCK: '1'
+          GPX_NO_ACTIVATE: '1'
+          GPX_BACKGROUND: '1'
         run: |
-          for i in $(seq 1 30); do
-            dotnet run --file scripts/gx.cs -- test --suite Gpx.Render.Tests --filter "dispatcher/timers stay on time" --results "test-evidence/real-$i" > /dev/null 2>&1 || true
-            grep -hE "darwin-bg\]|^PASS|^FAIL" "test-evidence/real-$i/Gpx.Render.Tests.log" | cut -c1-200 || true
+          for i in $(seq 1 15); do
+            dotnet run --file scripts/gx.cs -- test --suite Gpx.Render.Tests --filter "dispatcher/darwin-bg child" --results "test-evidence/system-$i" > /dev/null 2>&1 || true
+            echo "== run $i"; grep -hE "darwin-bg\]|^PASS|^FAIL" "test-evidence/system-$i/Gpx.Render.Tests.log" | cut -c1-220 || true
           done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
