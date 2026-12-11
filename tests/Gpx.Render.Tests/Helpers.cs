@@ -1,10 +1,24 @@
+using System.Runtime.InteropServices;
 using Gpx.Platform.Mac;
 using Gpx.Testing;
 
 namespace Gpx.Render.Tests;
 
-static class H
+static partial class H
 {
+    /// <summary>True inside a virtual machine (sysctl kern.hv_vmm_present = 1), such as a GitHub-hosted macOS runner. Its GPU is
+    /// Apple's paravirtual Metal device, not Apple-silicon hardware.</summary>
+    public static bool IsVirtualMachine { get; } = ReadHvVmmPresent() == 1;
+
+    static unsafe int ReadHvVmmPresent()
+    {
+        int value = 0; nint length = sizeof(int);
+        return sysctlbyname("kern.hv_vmm_present", &value, &length, 0, 0) == 0 ? value : 0;
+    }
+
+    [LibraryImport("/usr/lib/libSystem.dylib", StringMarshalling = StringMarshalling.Utf8)]
+    private static unsafe partial int sysctlbyname(string name, int* oldp, nint* oldlenp, nint newp, nint newlen);
+
     static OffscreenRenderer? s_renderer;
     static MacTextSystem? s_text;
     public static OffscreenRenderer Renderer => s_renderer ??= new OffscreenRenderer();
@@ -73,6 +87,21 @@ static class H
             if (m > threshold) over++;
         }
         return (sum / (double)a.Pixels.Length, over / (double)(a.Width * a.Height));
+    }
+
+    /// <summary>Pumps the shared platform until the window's occlusion state and notification count have not changed for 300 ms
+    /// (at most 3 s). Returns what it saw, for assertion messages.</summary>
+    public static string SettleOcclusion(MacWindow w)
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var last = w.Occlusion; var steadySince = sw.Elapsed; int changes = 0;
+        while (sw.Elapsed - steadySince < TimeSpan.FromMilliseconds(300) && sw.Elapsed < TimeSpan.FromSeconds(3))
+        {
+            WindowTests.P.PumpEvents(0.02);
+            var now = w.Occlusion;
+            if (now != last) { last = now; steadySince = sw.Elapsed; changes++; }
+        }
+        return FormattableString.Invariant($"occlusion settled at {last} after {sw.Elapsed.TotalMilliseconds:F0} ms, {changes} change(s) seen");
     }
 
     /// <summary>The native window's DescribeChrome() key=value pairs.</summary>

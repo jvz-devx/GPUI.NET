@@ -110,9 +110,15 @@ static class ChromeTests
             Assert.True(c["tabbing_id"] == "gpx-a2-tabs" && c["tabbing_mode"] == "1", "tabbingIdentifier + NSWindowTabbingModePreferred: " + w.DescribeChrome());
             Assert.True(c["titled"] == "1", "Decorations/AppId are ignored on macOS (window keeps its titlebar)");
 
-            var cb = centered.ScreenBounds; var vb = primary.VisibleBounds;
-            float dx = Math.Abs(cb.Left + cb.Width / 2 - (vb.Left + vb.Width / 2)), dy = Math.Abs(cb.Top + cb.Height / 2 - (vb.Top + vb.Height / 2));
-            Assert.True(dx <= 2 && dy <= 2, $"centered on display {primary.Id}: content {cb} in visible {vb} (off by {dx},{dy})");
+            var cb = centered.ScreenBounds; var vb = primary.VisibleBounds; var fb = centered.FrameBounds;
+            Assert.True(fb.Top >= vb.Top - 1 && fb.Top + fb.Height <= vb.Top + vb.Height + 1 && fb.Left >= vb.Left - 1 && fb.Left + fb.Width <= vb.Left + vb.Width + 1,
+                $"frame {fb} inside the visible area {vb} of display {primary.Id}");
+            // The content rect is centered. When the default 1024x700 window does not fit (the 1024x768 display of a GitHub macOS runner),
+            // AppKit keeps the titlebar inside the visible area, so the content can sit no higher than the titlebar height below its top.
+            float titlebar = cb.Top - fb.Top;
+            float top = Math.Min(Math.Max(vb.Top + (vb.Height - cb.Height) / 2, vb.Top + titlebar), vb.Top + vb.Height - cb.Height);
+            float dx = Math.Abs(cb.Left + cb.Width / 2 - (vb.Left + vb.Width / 2)), dy = Math.Abs(cb.Top - top);
+            Assert.True(dx <= 2 && dy <= 2, $"centered on display {primary.Id}: content {cb} in visible {vb}, frame {fb} (off by {dx},{dy})");
             Assert.True(centered.DisplayId == primary.Id, "window reports that display");
 
             for (int i = 0; i < 50 && !max.IsMaximized; i++) P.PumpEvents(0.01);
@@ -196,14 +202,19 @@ static class ChromeTests
             Assert.True(c["sheet"] == "0" && c["level"] == "normal", "no main window (tests never activate): a free-standing dialog, not a sheet");
             Assert.True(!dlg.IsMinimizable, "Dialog is not minimizable");
 
+            // A new window's occlusion state comes from the window server asynchronously. Wait until it has been steady (no notification,
+            // same state) for 300 ms, so a real change arriving late is not mistaken for a repeated report: on a slow virtual display
+            // (GitHub's macOS runners) it arrived between the two simulated notifications below.
+            string settle = H.SettleOcclusion(w);
             var seen = new List<WindowVisibility>();
             w.OnVisibilityChange = v => seen.Add(v);
             w.SimulateOcclusionChange();
             P.PumpEvents(0.02);
-            Assert.True(seen.Count == 1 && seen[0] == w.Visibility, $"first occlusion notification reports the current state ({string.Join(",", seen)} vs {w.Visibility})");
+            Assert.True(seen.Count == 1 && seen[0] == w.Visibility, $"first occlusion notification reports the current state ({string.Join(",", seen)} vs {w.Visibility}; {settle})");
+            var o1 = w.Occlusion;
             w.SimulateOcclusionChange();
             P.PumpEvents(0.02);
-            Assert.Equal(1, seen.Count, "same state again: no second call (reported on change only)");
+            Assert.Equal(1, seen.Count, $"same state again: no second call (reported on change only); seen {string.Join(",", seen)}, occlusion {o1} -> {w.Occlusion}; {settle}");
 
             var before = w.ScreenBounds;
             var state = w.NativeWindowState();

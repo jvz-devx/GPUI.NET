@@ -403,7 +403,12 @@ static class WindowTests
         t.Test("diagnostics describe renderer and device", () =>
         {
             var d = P.Diagnostics;
-            Assert.True(d.MetalAvailable && d.MetalDevice.Length > 0 && d.GpuFamilyApple >= 7, d.ToString());
+            // Apple-silicon GPUs are family Apple7 or later. A virtual machine's paravirtual Metal device ("Apple Paravirtual device" on
+            // GitHub's macos-15 runners) truthfully reports an older family (Apple5); there the probe must still have found one.
+            int minFamily = H.IsVirtualMachine ? 1 : 7;
+            if (H.IsVirtualMachine)
+                Console.WriteLine($"[diagnostics] virtual machine (kern.hv_vmm_present=1): {d.MetalDevice}, Apple{d.GpuFamilyApple}; Apple7+ is checked on hardware only");
+            Assert.True(d.MetalAvailable && d.MetalDevice.Length > 0 && d.GpuFamilyApple >= minFamily, d.ToString());
             Assert.Equal("offline metallib (embedded)", d.ShaderLibrary);
             Assert.True(d.Displays.Count >= 1 && d.Displays[0].Scale >= 1, "displays");
             Assert.True(d.ToJson().StartsWith("{\"platform\":\"macos-appkit-metal\""), d.ToJson());
