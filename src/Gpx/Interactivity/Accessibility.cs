@@ -521,8 +521,8 @@ public sealed partial class Window
     /// <summary>Raised after a frame whose accessibility tree differs from the previous one (platform layer: post AX
     /// notifications).</summary>
     /// <exception cref="InvalidOperationException">A handler is added or removed off the UI thread.</exception>
-    /// <remarks>Handlers run on the UI thread at the end of the frame, and also when turning <see cref="AccessibilityActive"/> off
-    /// empties a non-empty tree.</remarks>
+    /// <remarks>Handlers run on the UI thread at the end of a drawn frame. The first frame after <see cref="AccessibilityActive"/>
+    /// is turned off raises it once with an empty tree when the previous tree had nodes.</remarks>
     public event Action<Window, AccessibilityTree>? AccessibilityTreeChanged
     {
         add { _core.CheckThread("Window.AccessibilityTreeChanged"); _accessibilityTreeChanged += value; }

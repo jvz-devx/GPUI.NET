@@ -293,8 +293,8 @@ public sealed partial class Window
     /// <see cref="RecordingOptions.AllowRealInput"/>. Stop with <see cref="StopRecording"/> and save <see cref="InputRecording.ToJson"/>.
     /// </summary>
     /// <param name="options">Recording options, or null for the defaults.</param>
-    /// <returns>The new recorder, also available as <see cref="Recorder"/>. A recording already running is replaced and its events
-    /// are lost.</returns>
+    /// <returns>The new recorder, also available as <see cref="Recorder"/>. A recording already running stops collecting
+    /// events, and <see cref="StopRecording"/> no longer returns it.</returns>
     /// <exception cref="InvalidOperationException">Called off the UI thread, or the platform requires consent and
     /// <see cref="RecordingOptions.AllowRealInput"/> is false.</exception>
     public InputRecorder StartRecording(RecordingOptions? options = null)
