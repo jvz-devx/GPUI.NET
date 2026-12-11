@@ -13,6 +13,7 @@ public sealed class TextEditModel
     int _anchor, _head;
     readonly List<Snapshot> _undo = [], _redo = [];
     EditKind _lastEdit = EditKind.None;
+    // Read only while _lastEdit is Other, and every edit that sets Other replaces text, which resets this.
     bool _preeditRemoved;
 
     readonly record struct Snapshot(string Text, int Anchor, int Head);
@@ -40,7 +41,6 @@ public sealed class TextEditModel
     /// <summary>Replaces the whole text (clears history and marked text, caret at end).</summary>
     public void SetText(string text)
     {
-        _preeditRemoved = false;
         _text = Sanitize(text);
         _anchor = _head = _text.Length;
         MarkedRange = null;
@@ -76,12 +76,11 @@ public sealed class TextEditModel
     // The longest prefix of text made of whole graphemes that is at most available code units (callers check text.Length > available).
     static string FitText(string text, int available)
     {
-        if (available <= 0) return "";
         int end = 0;
         while (end < text.Length)
         {
             int len = StringInfo.GetNextTextElementLength(text, end);
-            if (len <= 0 || end + len > available) break;
+            if (end + len > available) break;
             end += len;
         }
         return text[..end];
@@ -105,7 +104,6 @@ public sealed class TextEditModel
     /// <summary>Offset of the grapheme boundary before offset (0 at start).</summary>
     public int PrevBoundary(int offset)
     {
-        if (offset <= 0) return 0;
         int i = SafeStart(offset - 1), prev = i;
         while (i < offset)
         {
@@ -119,23 +117,21 @@ public sealed class TextEditModel
     /// <summary>Offset of the grapheme boundary after offset (Length at end).</summary>
     public int NextBoundary(int offset)
     {
-        if (offset >= _text.Length) return _text.Length;
-        // Snap offset to the start of its cluster, then step one cluster.
+        // The cluster containing offset starts at or before it and ends after it. At or past the end, start is the length and the
+        // next cluster is empty.
         int start = SnapToBoundary(offset);
-        int len = StringInfo.GetNextTextElementLength(_text, start);
-        int next = start + Math.Max(1, len);
-        return next <= offset ? NextBoundary(next) : Math.Min(next, _text.Length);
+        return start + StringInfo.GetNextTextElementLength(_text, start);
     }
 
     /// <summary>Largest grapheme boundary &lt;= offset.</summary>
     public int SnapToBoundary(int offset)
     {
-        offset = Math.Clamp(offset, 0, _text.Length);
+        offset = Math.Min(offset, _text.Length); // a negative offset walks nothing from SafeStart's 0
         int i = SafeStart(offset);
         while (i < offset)
         {
             int len = StringInfo.GetNextTextElementLength(_text, i);
-            if (len <= 0 || i + len > offset) break;
+            if (i + len > offset) break;
             i += len;
         }
         return i;
@@ -171,8 +167,7 @@ public sealed class TextEditModel
     /// <summary>Range of the word (or run of spaces/punctuation) containing offset, for double-click selection.</summary>
     public Utf16Range WordRangeAt(int offset)
     {
-        if (_text.Length == 0) return new(0, 0);
-        int at = SnapToBoundary(Math.Min(offset, _text.Length - 1));
+        int at = SnapToBoundary(Math.Min(offset, _text.Length - 1)); // 0 in empty text, which gives (0, 0)
         var cls = ClassAt(at);
         int s = at, e = NextBoundary(at);
         while (s > 0) { int p = PrevBoundary(s); if (ClassAt(p) != cls) break; s = p; }
@@ -339,6 +334,7 @@ public sealed class TextEditModel
         if (ReadOnly) return;
         text = Sanitize(text);
         var r = NormalizeEditRange(range ?? MarkedRange ?? Selection);
+        // Starting a composition pushes its undo step and sets _lastEdit; later updates leave _lastEdit to the commit.
         if (MarkedRange is null) PushUndo(EditKind.Other);
         Replace(r, text);
         MarkedRange = text.Length > 0 ? new Utf16Range(r.Start, r.Start + text.Length) : null;
@@ -348,22 +344,18 @@ public sealed class TextEditModel
             _head = r.Start + ScalarStart(text, Math.Clamp(sel.End, 0, text.Length));
         }
         else _anchor = _head = r.Start + text.Length;
-        _lastEdit = EditKind.Other;
     }
 
     /// <summary>Commits the marked text as-is (with <see cref="MaxLength"/>, only the whole graphemes of it that fit).</summary>
     public void UnmarkText()
     {
-        if (MarkedRange is { } mr && _maxLength is { } max && _text.Length > max && mr.Length > 0)
+        if (MarkedRange is { } mr && _maxLength is { } max && _text.Length > max)
         {
-            int keep = FitText(_text.Substring(mr.Start, mr.Length), max - (_text.Length - mr.Length)).Length;
-            if (keep < mr.Length)
-            {
-                int end = mr.Start + keep, removed = mr.End - end;
-                Replace(new Utf16Range(end, mr.End), "");
-                _anchor = _anchor >= mr.End ? _anchor - removed : Math.Min(_anchor, end);
-                _head = _head >= mr.End ? _head - removed : Math.Min(_head, end);
-            }
+            // Over the limit, less than all of the (never empty) marked text fits.
+            int end = mr.Start + FitText(_text.Substring(mr.Start, mr.Length), max - (_text.Length - mr.Length)).Length, removed = mr.End - end;
+            Replace(new Utf16Range(end, mr.End), "");
+            _anchor = _anchor >= mr.End ? _anchor - removed : Math.Min(_anchor, end);
+            _head = _head >= mr.End ? _head - removed : Math.Min(_head, end);
         }
         MarkedRange = null;
     }
@@ -372,30 +364,28 @@ public sealed class TextEditModel
     public bool Backspace()
     {
         if (_anchor != _head) return DeleteRange(Selection, EditKind.Deleting);
-        if (_head == 0) return false;
-        return DeleteRange(new Utf16Range(PrevBoundary(_head), _head), EditKind.Deleting);
+        return DeleteRange(new Utf16Range(PrevBoundary(_head), _head), EditKind.Deleting); // empty at the start
     }
 
     /// <summary>Deletes the selection, or the grapheme after the caret.</summary>
     public bool DeleteForward()
     {
         if (_anchor != _head) return DeleteRange(Selection, EditKind.Deleting);
-        if (_head >= _text.Length) return false;
-        return DeleteRange(new Utf16Range(_head, NextBoundary(_head)), EditKind.Deleting);
+        return DeleteRange(new Utf16Range(_head, NextBoundary(_head)), EditKind.Deleting); // empty at the end
     }
 
     /// <summary>alt-backspace: deletes to the previous word start (or the selection).</summary>
     public bool BackspaceWord()
     {
         if (_anchor != _head) return DeleteRange(Selection, EditKind.Other);
-        return _head > 0 && DeleteRange(new Utf16Range(PrevWordBoundary(_head), _head), EditKind.Other);
+        return DeleteRange(new Utf16Range(PrevWordBoundary(_head), _head), EditKind.Other);
     }
 
     /// <summary>ctrl-delete (Windows/Linux), alt-delete (macOS): deletes to the next word end (or the selection).</summary>
     public bool DeleteWordForward()
     {
         if (_anchor != _head) return DeleteRange(Selection, EditKind.Other);
-        return _head < _text.Length && DeleteRange(new Utf16Range(_head, NextWordBoundary(_head)), EditKind.Other);
+        return DeleteRange(new Utf16Range(_head, NextWordBoundary(_head)), EditKind.Other);
     }
 
     /// <summary>cmd-backspace: deletes to the start of the line (or the selection). In a multi-line field (<see cref="SingleLine"/>
@@ -403,9 +393,8 @@ public sealed class TextEditModel
     public bool BackspaceToStart()
     {
         if (_anchor != _head) return DeleteRange(Selection, EditKind.Other);
-        if (_head == 0) return false;
         int start = SingleLine ? 0 : LineStart(_head);
-        if (start == _head) start = PrevBoundary(_head);
+        if (start == _head) start = PrevBoundary(_head); // stays 0 at the start: nothing to delete
         return DeleteRange(new Utf16Range(start, _head), EditKind.Other);
     }
 
@@ -432,7 +421,6 @@ public sealed class TextEditModel
     public bool Undo()
     {
         if (_undo.Count == 0 || ReadOnly) return false;
-        _preeditRemoved = false;
         _redo.Add(new Snapshot(_text, _anchor, _head));
         var s = _undo[^1]; _undo.RemoveAt(_undo.Count - 1);
         (_text, _anchor, _head) = (s.Text, s.Anchor, s.Head);
@@ -444,11 +432,10 @@ public sealed class TextEditModel
     public bool Redo()
     {
         if (_redo.Count == 0 || ReadOnly) return false;
-        _preeditRemoved = false;
+        // Only Undo fills the redo stack and any edit after it empties it, so marked text and _lastEdit are already cleared.
         _undo.Add(new Snapshot(_text, _anchor, _head));
         var s = _redo[^1]; _redo.RemoveAt(_redo.Count - 1);
         (_text, _anchor, _head) = (s.Text, s.Anchor, s.Head);
-        MarkedRange = null; _lastEdit = EditKind.None;
         return true;
     }
 }

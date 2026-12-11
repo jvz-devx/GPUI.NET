@@ -169,6 +169,17 @@ regress/grid copy: after the grid loses columns, copy asks only for cells of the
 regress/ime bounds: the marked range's bounds right after an edit match the bounds after the next frame
 regress/ime point: the offset at any point is a grapheme boundary of the current text, also right after an edit
 regress/text edit ranges: any IME or replace range keeps text, caret and marked range on scalar boundaries in bounds
+regress/text boundaries: PrevBoundary, NextBoundary and SnapToBoundary match a grapheme walk from 0 at every offset
+regress/text words: word moves and double-click ranges stop where the character class changes
+regress/text lines: LineStart and LineEnd find the line around any offset, clamped to the text
+regress/text history: undo and redo walk a model of the snapshot stacks, and typing or deleting runs coalesce until anything else happens
+regress/text history: the default undo limit keeps the last 200 steps
+regress/text history: a caret move or select-all between two typing or deleting runs starts a new undo step
+regress/text max length: replacing a selection with nothing deletes it even above a lowered limit
+regress/text ime: only an empty commit of marked text joins the next following commit; other edits in between start a new step
+regress/text ime: removing preedit then committing joins the composition's step even after a caret move inside it
+regress/text ime: deleting, cutting, pasting, undoing or replacing the text ends the composition
+regress/text ime: unmarking past MaxLength trims the marked text and moves selection ends after it back
 regress/keystroke parse: spellings ignore case, modified letters are lowercase, and unknown or repeated modifiers or keys throw
 regress/keystroke parse: unknown-<code> keys round-trip, and secondary with control or platform throws on every OS
 regress/state styles: a builder call after a shared refinement edits a copy; shared refinements and other elements keep their values
