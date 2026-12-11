@@ -85,7 +85,49 @@ static partial class HazardWindowTests
         });
 
         SecondPlatform(t);
+        FullQueue(t);
     }
+
+    // fix "R11-HAZ: Report a failed dispatcher wake outside the gate and once per run of failures"
+    static void FullQueue(TestRegistry t) =>
+        W(t, "regress/dispatcher: a full Win32 message queue with a dispatching error handler neither recurses nor loses work", () =>
+        {
+            Shared.Pump();
+            var dispatcher = P.WinDispatcher;
+            nint target = dispatcher.MessageWindow;
+            var previous = CallbackDiagnostics.OnCallbackException;
+            int depth = 0, maxDepth = 0, reports = 0, filled = 0, handlerRan = 0;
+            var ran = new int[16];
+            try
+            {
+                // The posted-message quota is 10,000 per thread: fill it so PostMessageW really fails.
+                while (filled < 20_000 && User32.PostMessageW(target, 0 /* WM_NULL */, 0, 0) != 0) filled++;
+                Assert.True(filled < 20_000, "PostMessageW never failed; the queue quota is not in effect");
+                CallbackDiagnostics.OnCallbackException = _ =>
+                {
+                    reports++;
+                    maxDepth = Math.Max(maxDepth, ++depth);
+                    try { if (depth <= 8) dispatcher.DispatchOnMainThread(() => handlerRan++); }
+                    finally { depth--; }
+                };
+                for (int i = 0; i < ran.Length; i++) { int index = i; dispatcher.DispatchOnMainThread(() => ran[index]++); }
+                Assert.True(maxDepth <= 1, $"the wake-failure handler re-entered itself {maxDepth} deep");
+                var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+                while ((ran.Any(count => count == 0) || handlerRan < reports) && DateTime.UtcNow < deadline)
+                {
+                    P.PumpMessages(20_000);
+                    Thread.Sleep(5);
+                }
+                Assert.Equal(string.Join(",", Enumerable.Repeat(1, ran.Length)), string.Join(",", ran), $"every item runs once after the {filled}-message flood drains");
+                Assert.Equal(reports, handlerRan, "the handler's own dispatches ran");
+                Assert.True(reports >= 1, "the full queue was reported");
+            }
+            finally
+            {
+                CallbackDiagnostics.OnCallbackException = previous;
+                Shared.Pump();
+            }
+        });
 
     // fix "R11-HAZ: Route Win32 messages to the platform that owns the window"
     static void SecondPlatform(TestRegistry t) =>
