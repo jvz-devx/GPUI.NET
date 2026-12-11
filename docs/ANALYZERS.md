@@ -1179,8 +1179,9 @@ runs on one site at a time. It is not offered when the `Window` parameter is a d
 with typed parameters.
 
 The rule reports `New` straight in the body of `IRender<T>.Render` or `IRenderOnce.Render`, on a statement that runs on every
-render (not inside an `if`, `?:`, `??`, loop or lambda), when the result is discarded, passed as an argument, returned, or kept
-only in locals. A result stored in a field, a property or through `??=` is a cache and is not reported. Creation in helper methods
+render (not inside an `if`, `?:`, `??`, loop or lambda), when the result is discarded, passed as an argument (also as an element
+of an array, a collection expression or a `params` list such as `.Children(a, b)`), returned, or kept only in locals. An explicit
+`IRender<T>.Render` implementation counts too. A result stored in a field, a property or through `??=` is a cache and is not reported. Creation in helper methods
 called from Render and in list item builders is not seen.
 
 <a id="gpx1004"></a>

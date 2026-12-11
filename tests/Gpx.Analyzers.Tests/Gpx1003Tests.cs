@@ -118,7 +118,7 @@ public static class Gpx1003Tests
             }
             """));
 
-        t.Test("reported: a cast receiver, an explicit type argument and a local passed on; not seen in an array", () => Verify.Diagnostics("""
+        t.Test("reported: a cast receiver, an explicit type argument, a local passed on and an array passed on", () => Verify.Diagnostics("""
             using Gpx;
 
             sealed class Badge : IRender<Badge> { public IIntoElement Render(Window window, Context<Badge> cx) => Ui.Div(); }
@@ -129,9 +129,33 @@ public static class Gpx1003Tests
                 {
                     var badge = {|GPX1003:((App)cx).New|}(() => new Badge());
                     var typed = {|GPX1003:cx.New<Badge>|}(_ => new Badge());
-                    var list = new IIntoElement[] { cx.New(() => new Badge()) };
+                    var list = new IIntoElement[] { {|GPX1003:cx.New|}(() => new Badge()) };
                     return Ui.Div().Child(badge).Child(typed).Children(list);
                 }
+            }
+            """));
+
+        t.Test("reported: params children, a collection expression and an explicit IRender<T>.Render", () => Verify.Diagnostics("""
+            using Gpx;
+
+            sealed class Badge : IRender<Badge> { public IIntoElement Render(Window window, Context<Badge> cx) => Ui.Div(); }
+
+            sealed class Panel : IRender<Panel>
+            {
+                public IIntoElement Render(Window window, Context<Panel> cx)
+                {
+                    IIntoElement[] kept = [{|GPX1003:cx.New|}(() => new Badge())];
+                    return Ui.Div()
+                        .Children({|GPX1003:cx.New|}(() => new Badge()), {|GPX1003:cx.New|}(() => new Badge()))
+                        .Children([{|GPX1003:cx.New|}(() => new Badge())])
+                        .Children(kept);
+                }
+            }
+
+            sealed class Explicit : IRender<Explicit>
+            {
+                IIntoElement IRender<Explicit>.Render(Window window, Context<Explicit> cx)
+                    => Ui.Div().Child({|GPX1003:cx.New|}(() => new Badge()));
             }
             """));
 

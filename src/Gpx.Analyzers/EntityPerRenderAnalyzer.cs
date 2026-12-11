@@ -33,7 +33,7 @@ public sealed class EntityPerRenderAnalyzer : DiagnosticAnalyzer
                 if (call.TargetMethod.Name != "New" || !SymbolEqualityComparer.Default.Equals(call.TargetMethod.ContainingType, gpx.App)) return;
                 if (!Statements.IsUnconditional(call) || !ThrownAway(call)) return;
                 var where = ExecutionContexts.Classify(call, CallbackTimingTable.Default);
-                if (where.Timing != CallbackTiming.FrameLayout || where.Function is not null || where.Method is not { Name: "Render" } render || !IsViewRender(render, gpx))
+                if (where.Timing != CallbackTiming.FrameLayout || where.Function is not null || where.Method is not { } render || !IsRender(render) || !IsViewRender(render, gpx))
                     return;
                 var properties = ImmutableDictionary<string, string?>.Empty;
                 if (render.Parameters.FirstOrDefault(p => SymbolEqualityComparer.Default.Equals(p.Type, gpx.Window)) is { Name: not ("" or "_"), IsDiscard: false } window)
@@ -43,6 +43,9 @@ public sealed class EntityPerRenderAnalyzer : DiagnosticAnalyzer
             }, OperationKind.Invocation);
         });
     }
+
+    /// <summary>A method named Render, or an explicit implementation of one (<c>IRender&lt;T&gt;.Render</c>).</summary>
+    static bool IsRender(IMethodSymbol method) => method.Name == "Render" || method.ExplicitInterfaceImplementations.Any(m => m.Name == "Render");
 
     static bool IsViewRender(IMethodSymbol render, GpxSymbols gpx) =>
         !render.IsStatic && render.ContainingType.AllInterfaces.Any(i => GpxSymbols.Is(i, gpx.IRender) || GpxSymbols.Is(i, gpx.IRenderOnce));
@@ -58,6 +61,11 @@ public sealed class EntityPerRenderAnalyzer : DiagnosticAnalyzer
         {
             case IExpressionStatementOperation or IArgumentOperation or IReturnOperation:
                 return true;
+            // An element of a params list (Children(cx.New(...))), an array or a collection expression: what happens to the list decides.
+            case IArrayInitializerOperation { Parent: IArrayCreationOperation array }:
+                return depth < 4 && ThrownAway(array, depth + 1);
+            case ICollectionExpressionOperation collection:
+                return depth < 4 && ThrownAway(collection, depth + 1);
             case ISimpleAssignmentOperation assignment when ReferenceEquals(assignment.Value, operation):
                 return assignment.Target switch
                 {

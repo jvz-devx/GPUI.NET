@@ -333,7 +333,8 @@ GPX1003/code fix: cx.New to window.UseState, with the type spelled out for a con
 GPX1003/no code fix: a discarded Window parameter, a method group builder and a typed lambda parameter
 GPX1004/reported: field and property assignments, ??=, a conversion to App, initializers and a captured primary-constructor parameter
 GPX1004/not reported: locals, App parameters, WeakEntity and Entity, initializer-only primary-constructor use, plain App storage and a handler set on another object
-GPX1003/reported: a cast receiver, an explicit type argument and a local passed on; not seen in an array
+GPX1003/reported: a cast receiver, an explicit type argument, a local passed on and an array passed on
+GPX1003/reported: params children, a collection expression and an explicit IRender<T>.Render
 GPX1004/reported: a cast, this-qualified and static targets, and a stored lambda that captures the context
 GPX1004/not reported (known gap): a context in a tuple, a collection or a positional record
 GPX1001/runs and throws/Read of the view inside a When callback in its Render
