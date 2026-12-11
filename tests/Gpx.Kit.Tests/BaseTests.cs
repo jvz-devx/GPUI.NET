@@ -115,9 +115,9 @@ static class BaseTests
             t.Test("errors/an overlay without Kit.Root and duplicate ids in one view throw with the fix", () =>
             {
                 var ex = Assert.Throws<InvalidOperationException>(() => H.Open((w, app) => Kit.Dialog("d", true).Title("x"), root: false));
-                Assert.True(ex.Message.Contains("Kit.Root(yourContent)"), ex.Message);
+                Assert.True(ex.Message.Contains("needs a Kit.Root in this window") && ex.Message.Contains("Fix:") && ex.Message.Contains("Kit.Root(yourContent)"), ex.Message);
                 ex = Assert.Throws<InvalidOperationException>(() => H.Open((w, app) => Div().Child(Kit.Button("Save")).Child(Kit.Button("Save"))));
-                Assert.True(ex.Message.Contains(".Id(") && ex.Message.Contains("button:Save"), ex.Message);
+                Assert.True(ex.Message.Contains(".Id(") && ex.Message.Contains("button:Save") && ex.Message.Contains("would share it") && ex.Message.Contains("Fix:"), ex.Message);
             });
         });
 

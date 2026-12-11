@@ -32,7 +32,7 @@ static class ErrorTests
             cx.Update(app => e.Release(app));
             var released = Assert.Throws<EntityReleasedException>(() => cx.Update(app => e.Update(app, (m, c) => m.N++)));
             HasFix(released, "released entity");
-            Assert.True(released.Message.Contains("WeakEntity"), released.Message);
+            Says(released, "was released", "WeakEntity", "TryUpdate", "IsReleased");
 
             var prepaint = Assert.Throws<InvalidOperationException>(() => cx.Update(app => Ui.Div().IntoElement().Prepaint(w, app)));
             HasFix(prepaint, "prepaint before layout");
