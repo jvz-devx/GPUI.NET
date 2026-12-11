@@ -104,6 +104,12 @@ public static class Kit
     /// <returns>A new <see cref="Gpx.ComponentKit.Splitter"/>, the same as <c>new Splitter(id, first, second)</c>.</returns>
     public static Splitter Splitter(ElementId id, IIntoElement first, IIntoElement second) => new(id, first, second);
 
+    /// <summary>A number field with − and + buttons and an app-owned value.</summary>
+    /// <param name="id">The field id, unique within the rendering view.</param>
+    /// <param name="value">The current value.</param>
+    /// <returns>A new <see cref="Gpx.ComponentKit.NumericUpDown"/>, the same as <c>new NumericUpDown(id, value)</c>.</returns>
+    public static NumericUpDown NumericUpDown(ElementId id, double value) => new(id, value);
+
     /// <summary>A labeled text field around your <see cref="TextInput"/> entity.</summary>
     /// <param name="input">The text input entity the field wraps.</param>
     /// <returns>A new <see cref="Gpx.ComponentKit.TextField"/>, the same as <c>new TextField(input)</c>.</returns>

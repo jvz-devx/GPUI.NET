@@ -300,6 +300,7 @@ Gpx.ComponentKit.Kit
   method public static Gpx.ComponentKit.MenuItem MenuItem(string label)
   method public static Gpx.ComponentKit.MenuItem MenuLabel(string text)
   method public static Gpx.ComponentKit.MenuItem MenuSeparator()
+  method public static Gpx.ComponentKit.NumericUpDown NumericUpDown(Gpx.ElementId id, double value)
   method public static Gpx.ComponentKit.Popover Popover(Gpx.ElementId id, string triggerLabel)
   method public static Gpx.ComponentKit.ProgressBar ProgressBar(Gpx.ElementId id, double? value)
   method public static Gpx.ComponentKit.RadioGroup RadioGroup(Gpx.ElementId id, string value)
@@ -462,6 +463,84 @@ Gpx.ComponentKit.MenuItemKind
   value Item = 0
   value Label = 2
   value Separator = 1
+Gpx.ComponentKit.NumericUpDown
+  decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
+  ctor public NumericUpDown(Gpx.ElementId id, double value)
+  method [Obsolete] public Gpx.ComponentKit.NumericUpDown OnChange(System.Func<double, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> handler)
+  method public Gpx.ComponentKit.NumericUpDown AriaLabel(string label)
+  method public Gpx.ComponentKit.NumericUpDown Decimals(int decimals)
+  method public Gpx.ComponentKit.NumericUpDown Disabled(bool disabled = true)
+  method public Gpx.ComponentKit.NumericUpDown OnChange(System.Action<double, Gpx.Window, Gpx.App> handler)
+  method public Gpx.ComponentKit.NumericUpDown PageStep(double step)
+  method public Gpx.ComponentKit.NumericUpDown Range(double min, double max)
+  method public Gpx.ComponentKit.NumericUpDown Step(double step)
+  method public Gpx.ComponentKit.NumericUpDown Width(Gpx.Length width)
+  method public Gpx.IIntoElement Render(Gpx.Window window, Gpx.App cx)
+Gpx.ComponentKit.NumericUpDownActions
+  decl public static class
+  method public static void EnsureBindings(Gpx.App cx)
+  method public static void UseBindings(Gpx.App cx, System.Collections.Generic.IReadOnlyList<Gpx.KeyBinding> bindings)
+  property public static System.Collections.Generic.IReadOnlyList<Gpx.KeyBinding> DefaultBindings { get; }
+Gpx.ComponentKit.NumericUpDownActions.Commit
+  decl public sealed class : Gpx.IAction, System.IEquatable<Gpx.ComponentKit.NumericUpDownActions.Commit>
+  ctor public Commit()
+  method public bool Equals(Gpx.ComponentKit.NumericUpDownActions.Commit other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.ComponentKit.NumericUpDownActions.Commit left, Gpx.ComponentKit.NumericUpDownActions.Commit right)
+  method public static bool op_Inequality(Gpx.ComponentKit.NumericUpDownActions.Commit left, Gpx.ComponentKit.NumericUpDownActions.Commit right)
+  property public string Name { get; }
+Gpx.ComponentKit.NumericUpDownActions.Decrement
+  decl public sealed class : Gpx.IAction, System.IEquatable<Gpx.ComponentKit.NumericUpDownActions.Decrement>
+  ctor public Decrement()
+  method public bool Equals(Gpx.ComponentKit.NumericUpDownActions.Decrement other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.ComponentKit.NumericUpDownActions.Decrement left, Gpx.ComponentKit.NumericUpDownActions.Decrement right)
+  method public static bool op_Inequality(Gpx.ComponentKit.NumericUpDownActions.Decrement left, Gpx.ComponentKit.NumericUpDownActions.Decrement right)
+  property public string Name { get; }
+Gpx.ComponentKit.NumericUpDownActions.DecrementPage
+  decl public sealed class : Gpx.IAction, System.IEquatable<Gpx.ComponentKit.NumericUpDownActions.DecrementPage>
+  ctor public DecrementPage()
+  method public bool Equals(Gpx.ComponentKit.NumericUpDownActions.DecrementPage other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.ComponentKit.NumericUpDownActions.DecrementPage left, Gpx.ComponentKit.NumericUpDownActions.DecrementPage right)
+  method public static bool op_Inequality(Gpx.ComponentKit.NumericUpDownActions.DecrementPage left, Gpx.ComponentKit.NumericUpDownActions.DecrementPage right)
+  property public string Name { get; }
+Gpx.ComponentKit.NumericUpDownActions.Increment
+  decl public sealed class : Gpx.IAction, System.IEquatable<Gpx.ComponentKit.NumericUpDownActions.Increment>
+  ctor public Increment()
+  method public bool Equals(Gpx.ComponentKit.NumericUpDownActions.Increment other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.ComponentKit.NumericUpDownActions.Increment left, Gpx.ComponentKit.NumericUpDownActions.Increment right)
+  method public static bool op_Inequality(Gpx.ComponentKit.NumericUpDownActions.Increment left, Gpx.ComponentKit.NumericUpDownActions.Increment right)
+  property public string Name { get; }
+Gpx.ComponentKit.NumericUpDownActions.IncrementPage
+  decl public sealed class : Gpx.IAction, System.IEquatable<Gpx.ComponentKit.NumericUpDownActions.IncrementPage>
+  ctor public IncrementPage()
+  method public bool Equals(Gpx.ComponentKit.NumericUpDownActions.IncrementPage other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.ComponentKit.NumericUpDownActions.IncrementPage left, Gpx.ComponentKit.NumericUpDownActions.IncrementPage right)
+  method public static bool op_Inequality(Gpx.ComponentKit.NumericUpDownActions.IncrementPage left, Gpx.ComponentKit.NumericUpDownActions.IncrementPage right)
+  property public string Name { get; }
+Gpx.ComponentKit.NumericUpDownActions.Revert
+  decl public sealed class : Gpx.IAction, System.IEquatable<Gpx.ComponentKit.NumericUpDownActions.Revert>
+  ctor public Revert()
+  method public bool Equals(Gpx.ComponentKit.NumericUpDownActions.Revert other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.ComponentKit.NumericUpDownActions.Revert left, Gpx.ComponentKit.NumericUpDownActions.Revert right)
+  method public static bool op_Inequality(Gpx.ComponentKit.NumericUpDownActions.Revert left, Gpx.ComponentKit.NumericUpDownActions.Revert right)
+  property public string Name { get; }
 Gpx.ComponentKit.Popover
   decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
   ctor public Popover(Gpx.ElementId id, string label)

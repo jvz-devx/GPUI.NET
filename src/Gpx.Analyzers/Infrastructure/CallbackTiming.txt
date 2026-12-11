@@ -173,6 +173,7 @@ Gpx.ComponentKit.Dialog | OnOpenChange | * | Deferred
 Gpx.ComponentKit.Popover | OnOpenChange | * | Deferred
 Gpx.ComponentKit.Expander | OnOpenChange | * | Deferred
 Gpx.ComponentKit.Splitter | OnSplitChange | * | Deferred
+Gpx.ComponentKit.NumericUpDown | OnChange | * | Deferred
 Gpx.ComponentKit.CommandPalette | OnOpenChange | * | Deferred
 Gpx.ComponentKit.MenuItem | OnSelect | * | Deferred
 Gpx.ComponentKit.Command | OnRun | * | Deferred

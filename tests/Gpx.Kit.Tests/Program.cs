@@ -25,4 +25,5 @@ return TestRunner.Run("Gpx.Kit.Tests", args,
     ProgressBarTests.Register,
     ListBoxTests.Register,
     ExpanderTests.Register,
-    SplitterTests.Register);
+    SplitterTests.Register,
+    NumericUpDownTests.Register);

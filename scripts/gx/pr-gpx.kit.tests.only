@@ -122,3 +122,10 @@ splitter/drag follows the pointer without jumping, over wide pane content and pa
 splitter/a11y: Slider node with label, percent value and reachable range; Increment and Decrement; disabled is inert
 splitter/after the container shrinks, the first key moves the handle; a controlled split only reports
 splitter/regress/splitter: panes and handle tile the container and keep their minimums over random drags, keys, actions and resizes
+numeric/typing and Enter commit, clamped and rounded; non-numbers and Escape go back; leaving the field commits
+numeric/Up/Down step and Page Up/Down jump, clamped; a step commits typed text first; buttons step and stop at the ends
+numeric/a11y: Group with value, labelled TextInput, Increase/Decrease buttons; disabled is no tab stop and inert
+numeric/an app that keeps its value gets it shown again; a new value from the app replaces the text
+numeric/invalid range, step and decimals throw; NaN and out-of-range values show clamped
+numeric/regress/numeric: every reported value is in range and rounded, and a commit shows the value
+numeric/with nothing typed, Escape closes the enclosing dialog and popover; with typing it only reverts
