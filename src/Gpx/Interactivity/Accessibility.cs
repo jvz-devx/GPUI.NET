@@ -483,6 +483,9 @@ public sealed partial class Window
     /// Turns accessibility tree collection on (the platform layer sets it when an assistive technology asks, tests set it
     /// directly). Off by default: no cost. The tree of each frame is in <see cref="AccessibilityTree"/>.
     /// </summary>
+    /// <value>True while trees are collected. Setting it on a closed window, or to its current value, does nothing; otherwise the
+    /// window redraws, and turning it off drops the action handlers.</value>
+    /// <exception cref="InvalidOperationException">Set off the UI thread.</exception>
     public bool AccessibilityActive
     {
         get => _accessibilityActive;
@@ -517,6 +520,9 @@ public sealed partial class Window
 
     /// <summary>Raised after a frame whose accessibility tree differs from the previous one (platform layer: post AX
     /// notifications).</summary>
+    /// <exception cref="InvalidOperationException">A handler is added or removed off the UI thread.</exception>
+    /// <remarks>Handlers run on the UI thread at the end of the frame, and also when turning <see cref="AccessibilityActive"/> off
+    /// empties a non-empty tree.</remarks>
     public event Action<Window, AccessibilityTree>? AccessibilityTreeChanged
     {
         add { _core.CheckThread("Window.AccessibilityTreeChanged"); _accessibilityTreeChanged += value; }
@@ -703,6 +709,14 @@ public sealed partial class Window
     /// Click calls the element's click listeners (ClickEvent.IsAccessibility), Focus focuses its tracked handle, other actions
     /// call handlers from <c>.OnAccessibilityAction</c>. Returns false when the node or action does not exist.
     /// </summary>
+    /// <param name="id">The node's GlobalElementId path, as in <see cref="AccessibilityTree"/> of the last drawn frame.</param>
+    /// <param name="action">The action to perform.</param>
+    /// <param name="cx">The application that opened this window.</param>
+    /// <returns>True when a handler ran; false when the window is closed, <see cref="AccessibilityActive"/> is off, or the last
+    /// frame has no such node or action.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or <paramref name="cx"/> belongs to another
+    /// application.</exception>
+    /// <remarks>The handler runs synchronously and its exceptions propagate; the window redraws after it returns.</remarks>
     public bool PerformAccessibilityAction(string id, AccessibilityAction action, App cx)
     {
         _core.CheckThread("Window.PerformAccessibilityAction");

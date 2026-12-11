@@ -740,6 +740,12 @@ public sealed partial class Window
     /// Paints a full-color image into bounds (logical px), stretched to them, with corner radii, the current content mask and element
     /// opacity (GPUI: paint_image). imageId must identify the pixels (same id = same pixels).
     /// </summary>
+    /// <param name="bounds">Where to draw, in window coordinates (logical pixels).</param>
+    /// <param name="cornerRadii">Corner radii in logical pixels.</param>
+    /// <param name="image">The pixels; an image with no width or height paints nothing.</param>
+    /// <param name="imageId">The atlas key for these pixels: reuse it only for identical pixels.</param>
+    /// <param name="grayscale">True to draw the image in grayscale.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or outside the paint phase.</exception>
     public void PaintImage(Bounds bounds, Corners cornerRadii, RgbaImage image, ulong imageId, bool grayscale = false)
     {
         ImageTileBuild? build = null;
@@ -807,6 +813,11 @@ public sealed partial class Window
     /// Paints an SVG as an alpha mask tinted with color (GPUI: paint_svg), rasterized by the platform at the device size of bounds.
     /// key identifies the SVG data. Nothing is drawn when the platform cannot rasterize SVG (IPlatformBackend.RasterizeSvg returns null).
     /// </summary>
+    /// <param name="bounds">Where to draw, in window coordinates (logical pixels); rounded to whole device pixels.</param>
+    /// <param name="key">Identifies the SVG data in the atlas, together with the device size.</param>
+    /// <param name="svg">The SVG document bytes.</param>
+    /// <param name="color">The tint for the SVG's alpha mask.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or outside the paint phase.</exception>
     public void PaintSvg(Bounds bounds, string key, byte[] svg, Rgba color) { _core.CheckThread("Window.PaintSvg"); PaintSvg(bounds, key, svg, color, null); }
 
     /// <summary>
@@ -814,6 +825,13 @@ public sealed partial class Window
     /// Gpx rasterizes the transformed SVG into an axis-aligned tile that covers the transformed bounds
     /// (IPlatformBackend.RasterizeSvg with a matrix), so the renderers draw an ordinary MonochromeSprite.
     /// </summary>
+    /// <param name="bounds">Where to draw before the transformation, in window coordinates (logical pixels).</param>
+    /// <param name="key">Identifies the SVG data in the atlas.</param>
+    /// <param name="svg">The SVG document bytes.</param>
+    /// <param name="color">The tint for the SVG's alpha mask.</param>
+    /// <param name="transformation">Scale, rotation, translation and alpha to apply, or null for none. An identity transform
+    /// with alpha below 1 only fades <paramref name="color"/>.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or outside the paint phase.</exception>
     public void PaintSvg(Bounds bounds, string key, byte[] svg, Rgba color, Transformation? transformation)
     {
         _core.CheckThread("Window.PaintSvg");

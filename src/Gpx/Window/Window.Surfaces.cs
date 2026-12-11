@@ -9,6 +9,12 @@ public sealed partial class Window
     /// Paints the surface's current frame into bounds (logical px), clipped to the current content mask and cornerRadii,
     /// with the current element opacity. Call from paint. Hands the newest frame to the renderer first.
     /// </summary>
+    /// <param name="bounds">Where to draw, in window coordinates (logical pixels).</param>
+    /// <param name="cornerRadii">Corner radii in logical pixels.</param>
+    /// <param name="source">The surface; a disposed one, or a closed window, paints nothing.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or outside the paint phase.</exception>
+    /// <remarks>The source's Resized and NativeHostChanged handlers can run during this call, and their exceptions
+    /// propagate.</remarks>
     public void PaintSurface(Bounds bounds, Corners cornerRadii, SurfaceSource source)
     {
         _core.CheckThread("Window.PaintSurface");

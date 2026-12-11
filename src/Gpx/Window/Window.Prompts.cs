@@ -192,6 +192,15 @@ public sealed partial class Window
     /// become Other buttons:
     /// <c>window.Prompt(PromptLevel.Warning, "Discard changes?", null, PromptButton.Ok("Discard"), PromptButton.Cancel("Keep"))</c>.
     /// </summary>
+    /// <param name="level">The prompt's severity; passed to the native dialog or the builder.</param>
+    /// <param name="message">The main text.</param>
+    /// <param name="detail">Smaller text under the message, or null.</param>
+    /// <param name="answers">The buttons, in order.</param>
+    /// <returns>A task that completes with the index into <paramref name="answers"/> of the picked button. It is already
+    /// cancelled when the window is closed. Continuations of an in-window prompt run asynchronously.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="message"/> or <paramref name="answers"/> is null.</exception>
+    /// <remarks>An exception thrown by a custom <see cref="PromptBuilder"/> propagates from this call.</remarks>
     public Task<int> Prompt(PromptLevel level, string message, string? detail, params IReadOnlyList<PromptButton> answers)
     {
         _core.CheckThread("Window.Prompt");

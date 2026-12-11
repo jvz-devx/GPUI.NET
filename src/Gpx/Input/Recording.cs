@@ -292,6 +292,11 @@ public sealed partial class Window
     /// Focus changes made outside window input (code, accessibility Focus action) are recorded as focus/blur events. On a real platform window it requires
     /// <see cref="RecordingOptions.AllowRealInput"/>. Stop with <see cref="StopRecording"/> and save <see cref="InputRecording.ToJson"/>.
     /// </summary>
+    /// <param name="options">Recording options, or null for the defaults.</param>
+    /// <returns>The new recorder, also available as <see cref="Recorder"/>. A recording already running is replaced and its events
+    /// are lost.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or the platform requires consent and
+    /// <see cref="RecordingOptions.AllowRealInput"/> is false.</exception>
     public InputRecorder StartRecording(RecordingOptions? options = null)
     {
         _core.CheckThread("Window.StartRecording");
@@ -303,6 +308,8 @@ public sealed partial class Window
     }
 
     /// <summary>Stops the recording and returns it with the final focus (element id path) and dispatch path filled in.</summary>
+    /// <returns>The finished recording, or null when none was running.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public InputRecording? StopRecording()
     {
         _core.CheckThread("Window.StopRecording");
@@ -315,6 +322,7 @@ public sealed partial class Window
 
     /// <summary>Key contexts from the root to the focused element, e.g. "Workspace > Editor mode=full" (no process-specific ids,
     /// so it is stable across runs and fit for fixtures).</summary>
+    /// <returns>The non-empty contexts of the last drawn frame joined with " > "; an empty string when there are none.</returns>
     public string KeyContextPath() => string.Join(" > ", ContextStack().Select(c => c.ToString()).Where(s => s.Length > 0));
 
     /// <summary>GlobalElementId path ("root/dialog/ok") of the element tracking the focused handle, or null.</summary>
@@ -324,6 +332,9 @@ public sealed partial class Window
     internal void SetFocusOwner(FocusId focus, GlobalElementId id) => _nextInput.FocusOwners[focus] = id;
 
     /// <summary>Bounds of the element with this GlobalElementId path in the last frame (elements that registered a hitbox).</summary>
+    /// <param name="globalId">A GlobalElementId path such as "root/dialog/ok".</param>
+    /// <returns>The first matching hitbox's bounds in window coordinates (logical pixels), or null when no element with that path
+    /// registered a hitbox.</returns>
     public Bounds? BoundsOfElement(string globalId)
     {
         foreach (var h in _renderedInput.Hitboxes)

@@ -123,6 +123,8 @@ public sealed partial class Window
     bool _hotReloading;
 
     /// <summary>Attaches an inspector (null detaches). While none is attached no reasons, timings or nodes are collected.</summary>
+    /// <value>The attached inspector, or null. Setting it replaces any inspector already attached.</value>
+    /// <exception cref="InvalidOperationException">Set off the UI thread.</exception>
     public IWindowInspector? Inspector
     {
         get => _inspector;
@@ -135,7 +137,11 @@ public sealed partial class Window
         }
     }
 
-    /// <summary>Schedules a full redraw with an explicit reason (shows up in the inspector).</summary>
+    /// <summary>Schedules a redraw with an explicit reason (shows up in the inspector).</summary>
+    /// <param name="reason">Recorded in the next <see cref="FrameReport.Reasons"/> while an inspector or diagnostics is on.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
+    /// <remarks>Any kind except EntityNotified, AnimationFrame and NextFrame re-renders every view, like <see cref="Refresh()"/>;
+    /// those three only request a frame. Does nothing on a closed window.</remarks>
     public void Refresh(InvalidationReason reason) { _core.CheckThread("Window.Refresh"); MarkDirty(reason); }
 
     internal void Invalidated(InvalidationKind kind, EntityId? entity = null, string? detail = null)

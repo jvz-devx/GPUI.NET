@@ -39,6 +39,11 @@ public sealed partial class Window
     /// from prepaint. absoluteOffset is the element offset to prepaint with (normally <see cref="ElementOffset"/> at the
     /// call site); contentMask, when given, clips the deferred element (otherwise it is not clipped by its ancestors).
     /// </summary>
+    /// <param name="element">A laid-out element; its layout stays in the normal tree.</param>
+    /// <param name="absoluteOffset">The element offset to prepaint with, in window coordinates (logical pixels).</param>
+    /// <param name="priority">Paint order among deferred draws: higher draws later (on top); equal priorities keep call order.</param>
+    /// <param name="contentMask">A clip in window coordinates (logical pixels), or null for none.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or outside the prepaint phase.</exception>
     public void DeferDraw(AnyElement element, Point absoluteOffset, int priority, Bounds? contentMask = null)
     {
         _core.CheckThread("Window.DeferDraw");

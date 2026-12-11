@@ -19,6 +19,13 @@ public sealed partial class Window
     /// key must be unique among the calls of that element.
     /// Gpx note: the entity is released explicitly when the state is dropped (GPUI drops its last strong handle).
     /// </summary>
+    /// <typeparam name="T">The state type.</typeparam>
+    /// <param name="key">Identifies this state within the calling element; combined with the element id path.</param>
+    /// <param name="cx">The application that opened this window.</param>
+    /// <param name="init">Creates the state on the first call, or after the previous entity was released.</param>
+    /// <returns>The state entity. Do not release it yourself; Gpx releases it when the element stops calling this.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, <paramref name="cx"/> belongs to another application,
+    /// or called outside a frame's layout or prepaint phase.</exception>
     public Entity<T> UseKeyedState<T>(ElementId key, App cx, Func<Window, Context<T>, T> init) where T : class
     {
         _core.CheckThread("Window.UseKeyedState");
@@ -40,6 +47,13 @@ public sealed partial class Window
     }
 
     /// <summary>UseKeyedState with an init that needs no context (lets C# infer T: <c>window.UseKeyedState("n", cx, () => new Counter())</c>).</summary>
+    /// <typeparam name="T">The state type.</typeparam>
+    /// <param name="key">Identifies this state within the calling element; combined with the element id path.</param>
+    /// <param name="cx">The application that opened this window.</param>
+    /// <param name="init">Creates the state on the first call, or after the previous entity was released.</param>
+    /// <returns>The state entity; see <see cref="UseKeyedState{T}(ElementId, App, Func{Window, Context{T}, T})"/>.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, <paramref name="cx"/> belongs to another application,
+    /// or called outside a frame's layout or prepaint phase.</exception>
     public Entity<T> UseKeyedState<T>(ElementId key, App cx, Func<T> init) where T : class
     {
         _core.CheckThread("Window.UseKeyedState");
@@ -47,6 +61,14 @@ public sealed partial class Window
     }
 
     /// <summary>UseState with an init that needs no context (lets C# infer T).</summary>
+    /// <typeparam name="T">The state type.</typeparam>
+    /// <param name="cx">The application that opened this window.</param>
+    /// <param name="init">Creates the state on the first call, or after the previous entity was released.</param>
+    /// <param name="file">Filled in by the compiler with the caller's source file; do not pass it.</param>
+    /// <param name="line">Filled in by the compiler with the caller's line; do not pass it.</param>
+    /// <returns>The state entity; see <see cref="UseKeyedState{T}(ElementId, App, Func{Window, Context{T}, T})"/>.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, <paramref name="cx"/> belongs to another application,
+    /// or called outside a frame's layout or prepaint phase.</exception>
     public Entity<T> UseState<T>(App cx, Func<T> init, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0) where T : class
     {
         _core.CheckThread("Window.UseState");
@@ -57,6 +79,14 @@ public sealed partial class Window
     /// Like UseKeyedState, keyed by the calling source line (GPUI: window.use_state with #[track_caller]). Two calls on the same
     /// line of the same element share one entity; use UseKeyedState in loops.
     /// </summary>
+    /// <typeparam name="T">The state type.</typeparam>
+    /// <param name="cx">The application that opened this window.</param>
+    /// <param name="init">Creates the state on the first call, or after the previous entity was released.</param>
+    /// <param name="file">Filled in by the compiler with the caller's source file; do not pass it.</param>
+    /// <param name="line">Filled in by the compiler with the caller's line; do not pass it.</param>
+    /// <returns>The state entity; see <see cref="UseKeyedState{T}(ElementId, App, Func{Window, Context{T}, T})"/>.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, <paramref name="cx"/> belongs to another application,
+    /// or called outside a frame's layout or prepaint phase.</exception>
     public Entity<T> UseState<T>(App cx, Func<Window, Context<T>, T> init,
         [CallerFilePath] string file = "", [CallerLineNumber] int line = 0) where T : class
     {
