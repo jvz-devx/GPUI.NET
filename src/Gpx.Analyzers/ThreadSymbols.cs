@@ -31,6 +31,9 @@ internal sealed class ThreadSymbols
     ImmutableArray<INamedTypeSymbol> _mainThreadTypes = ImmutableArray<INamedTypeSymbol>.Empty;
     /// <summary>Members of main-thread types that are safe on any thread (docs/ANALYZERS.md#gpx3001 lists why).</summary>
     ImmutableHashSet<ISymbol> _safe = ImmutableHashSet<ISymbol>.Empty;
+    /// <summary>Members of main-thread types with no thread check: off the main thread they return, racing with the main thread's
+    /// writes, instead of throwing (pinned by the GPX3001 runtime test "unguarded getters are reported as races").</summary>
+    ImmutableHashSet<ISymbol> _unguarded = ImmutableHashSet<ISymbol>.Empty;
     ImmutableHashSet<ISymbol> _spawn = ImmutableHashSet<ISymbol>.Empty, _timer = ImmutableHashSet<ISymbol>.Empty;
     ImmutableArray<INamedTypeSymbol> _taskTypes = ImmutableArray<INamedTypeSymbol>.Empty;
     INamedTypeSymbol? _context, _taskFactory, _taskFactoryOfT, _threadPool, _thread, _parallel, _timerType, _taskScheduler;
@@ -81,6 +84,10 @@ internal sealed class ThreadSymbols
         Safe(s.AnyWindowHandle, "Id", "IsOpen", "Window");
         Safe(s.Window, "Id", "IsClosed");
         s._safe = safe.ToImmutable();
+        var unguarded = ImmutableHashSet.CreateBuilder<ISymbol>(SymbolEqualityComparer.Default);
+        foreach (var (type, name) in new[] { (gpx.App, "ActiveWindow"), (s.Window, "Bounds") })
+            if (type is not null) foreach (var member in type.GetMembers(name)) unguarded.Add(member);
+        s._unguarded = unguarded.ToImmutable();
 
         var spawn = ImmutableHashSet.CreateBuilder<ISymbol>(SymbolEqualityComparer.Default);
         foreach (var type in new[] { gpx.App, gpx.Context })
@@ -92,6 +99,11 @@ internal sealed class ThreadSymbols
             ? executor.GetMembers("Timer").ToImmutableHashSet<ISymbol>(SymbolEqualityComparer.Default) : ImmutableHashSet<ISymbol>.Empty;
         return s;
     }
+
+    /// <summary>What a main-thread member does off the main thread, for the GPX3001 message.</summary>
+    public string OffThreadOutcome(ISymbol member) => _unguarded.Contains(member.OriginalDefinition)
+        ? "it races with the main thread: the read has no lock and no thread check, so it can see a half-written value"
+        : "it throws InvalidOperationException or races with the main thread";
 
     static bool Is(ITypeSymbol? type, INamedTypeSymbol? target) =>
         target is not null && SymbolEqualityComparer.Default.Equals(type?.OriginalDefinition, target);

@@ -42,7 +42,7 @@ internal static class GpxRules
         "ObserveGlobal, ObserveTheme, ObserveNew, App.ObserveAppearance, ObserveKeyboardLayout, OnThermalStateChange and OnPowerModeChange have no owner, and App.OnAction and AddGlobalActionListener are permanent. Registered from an entity, they keep calling into it after it is released.");
     public static readonly DiagnosticDescriptor OffThread = Rule("GPX3001", "Gpx.Threading", DiagnosticSeverity.Error,
         "Main-thread Gpx API used off the main thread",
-        "'{0}' may only run on the main thread, but this code runs off it ({1}), so it throws InvalidOperationException or races with the main thread. Fix: do only pure work off the main thread; await it inside cx.Spawn and use '{0}' after the await.",
+        "'{0}' may only run on the main thread, but this code runs off it ({1}), so {2}. Fix: do only pure work off the main thread; await it inside cx.Spawn and use '{0}' after the await.",
         "Entities, windows, App and Context run on the app's main thread and check it. Work passed to BackgroundExecutor.Run, Task.Run, a thread or a timer runs elsewhere. Snapshot the state you need first, compute off the main thread, then apply the result after the await inside Spawn.");
 
     public static readonly DiagnosticDescriptor ConfigureAwaitFalse = Rule("GPX3002", "Gpx.Threading", DiagnosticSeverity.Warning,

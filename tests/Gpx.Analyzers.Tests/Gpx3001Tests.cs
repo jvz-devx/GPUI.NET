@@ -37,6 +37,26 @@ public static class Gpx3001Tests
             }
             """));
 
+        t.Test("the message says the unguarded getters race and the checked members throw", () =>
+        {
+            var diagnostics = Compiler.Diagnostics(Compiler.Compile(Store + """
+                static class Probe
+                {
+                    public static void Check(Entity<Store> store, App app, Window window) => Task.Run(() =>
+                    {
+                        _ = app.ActiveWindow;
+                        _ = window.Bounds;
+                        store.Notify(app);
+                    });
+                }
+                """)).Where(d => d.Id == "GPX3001").Select(d => d.GetMessage()).ToList();
+            Assert.Equal(3, diagnostics.Count, string.Join("\n", diagnostics));
+            foreach (var member in new[] { "App.ActiveWindow", "Window.Bounds" })
+                Assert.True(diagnostics.Any(m => m.StartsWith($"'{member}'", StringComparison.Ordinal) && m.Contains("races with the main thread: the read has no lock", StringComparison.Ordinal) && !m.Contains("throws", StringComparison.Ordinal)),
+                    member + ": " + string.Join("\n", diagnostics));
+            Assert.True(diagnostics.Any(m => m.StartsWith("'Entity<Store>.Notify'", StringComparison.Ordinal) && m.Contains("throws InvalidOperationException", StringComparison.Ordinal)), string.Join("\n", diagnostics));
+        });
+
         t.Test("the catalog's Spawn example: a read inside BackgroundExecutor.Run is reported", () => Verify.Diagnostics(Store + """
             static class Probe
             {

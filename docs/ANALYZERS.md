@@ -382,7 +382,9 @@ These members are safe on any thread and are not reported: `App.IsMainThread`, `
 `SurfaceSource` (`TryBeginFrame`, `SurfaceFrame.Submit`) are not main-thread types. The suite's runtime tests call a sample of the
 reported members from `BackgroundExecutor.Run` on a seeded headless app: entity, weak entity and window handle `Update`, `Read`,
 `Notify`, `App.New`, `Spawn`, `Defer`, `Refresh`, `FocusHandle` and `Window.Refresh` all throw. `App.ActiveWindow` and
-`Window.Bounds` return without a check; they are reported because they read state the main thread writes without a lock.
+`Window.Bounds` return without a check; they are reported because they read state the main thread writes without a lock, and
+their message says the read races rather than throws. Either way the code is wrong every time it runs, which is why the rule is
+an Error for both.
 
 What GPX3001 does not see:
 
