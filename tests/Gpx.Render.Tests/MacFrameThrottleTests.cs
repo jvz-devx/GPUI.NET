@@ -112,7 +112,36 @@ static class MacFrameThrottleTests
         var r = Measure("display-period", Opts("m3 display", 9, noLimits: true));
         s_period = r.Pct(50);
         Console.WriteLine(FormattableString.Invariant($"[m3-throttle] display period p50={s_period:F3} ms ({1000 / s_period:F1} Hz)"));
+        s_probe = ProbeLatency();
+        Console.WriteLine(s_probe);
         return s_period.Value;
+    }
+
+    static string s_probe = "";
+    /// <summary>The two hops of a deferred frame, measured apart on a plain background window: how late DispatchAfter(20 ms) runs
+    /// (the throttle's retry timer), and how long a RequestFrame made from a dispatched callback takes to reach the window's
+    /// display-link frame (the paused CADisplayLink resuming).</summary>
+    static string ProbeLatency()
+    {
+        using var w = (MacWindow)P.OpenWindow(new WindowOptions { Title = "m3 probe", Bounds = new Bounds(372, 312, 120, 80) });
+        long frameAt = 0;
+        ((IPlatformWindow)w).OnRequestFrame = _ => frameAt = Stopwatch.GetTimestamp();
+        for (int i = 0; i < 50 && frameAt == 0; i++) P.PumpEvents(0.01);
+        var timer = new List<double>(); var link = new List<double>();
+        for (int i = 0; i < 15; i++)
+        {
+            long scheduled = Stopwatch.GetTimestamp(), fired = 0;
+            frameAt = 0;
+            P.Dispatcher.DispatchAfter(TimeSpan.FromMilliseconds(20), () => { fired = Stopwatch.GetTimestamp(); ((IPlatformWindow)w).RequestFrame(); });
+            for (int j = 0; j < 500 && (fired == 0 || frameAt == 0); j++) P.PumpEvents(0.002);
+            if (fired == 0 || frameAt == 0) continue;
+            timer.Add(Stopwatch.GetElapsedTime(scheduled, fired).TotalMilliseconds - 20);
+            link.Add(Stopwatch.GetElapsedTime(fired, frameAt).TotalMilliseconds);
+        }
+        static string Stats(List<double> v) => v.Count == 0 ? "none" : FormattableString.Invariant(
+            $"p50={v.Order().ElementAt(v.Count / 2):F2} max={v.Max():F2} n={v.Count}");
+        return $"[m3-throttle] probe: DispatchAfter(20 ms) late by {Stats(timer)}; RequestFrame -> display-link frame {Stats(link)}; " +
+            $"occlusion {w.Occlusion}; virtual machine {H.IsVirtualMachine}";
     }
 
     static void AssertLimited(Run r, double iMs)
@@ -122,7 +151,7 @@ static class MacFrameThrottleTests
         Assert.True(!r.Active && !r.HighRate, $"{r.Name}: window inactive, no high-rate input ({r})");
         Assert.True(r.MinInterval is { } m && Math.Abs(m.TotalMilliseconds - iMs) < 0.01, $"{r.Name}: Window.MinimumFrameInterval = {iMs} ms ({r})");
         Assert.True(r.Throttled > 0, $"{r.Name}: frames were deferred ({r})");
-        Assert.True(r.Frames <= hi && r.Frames >= lo, $"{r.Name}: frames {r.Frames} within [{lo}, {hi}] for {iMs} ms over {r.Seconds:F3} s, display {period:F2} ms ({r})");
+        Assert.True(r.Frames <= hi && r.Frames >= lo, $"{r.Name}: frames {r.Frames} within [{lo}, {hi}] for {iMs} ms over {r.Seconds:F3} s, display {period:F2} ms ({r}) {s_probe}");
         Assert.True(r.Pct(50) >= iMs - 1.5 && r.Pct(50) <= iMs + period + 1.5, $"{r.Name}: median gap {r.Pct(50):F2} ms in [{iMs - 1.5:F1}, {iMs + period + 1.5:F1}] ({r})");
         Assert.True(r.Pct(0) >= 0.75 * iMs - 2, $"{r.Name}: shortest gap {r.Pct(0):F2} ms ≥ 3/4 of the limit − 2 ms ({r})");
     }

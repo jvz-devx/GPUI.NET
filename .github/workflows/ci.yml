@@ -117,8 +117,24 @@ jobs:
         if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
         run: dotnet run --file scripts/gx.cs -- test --group portable --results test-evidence/portable 2>&1 | tee test-evidence/portable.log
       - name: Gpx.Render.Tests
+        id: render
         if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
         run: dotnet run --file scripts/gx.cs -- test --suite Gpx.Render.Tests --results test-evidence/render 2>&1 | tee test-evidence/render.log
+      # Evidence only (never fails): why the runner killed the test process (exit 137 = SIGKILL) or what the VM looks like.
+      - name: Gpx.Render.Tests system evidence (on failure)
+        if: ${{ !cancelled() && steps.render.outcome == 'failure' }}
+        run: |
+          d=test-evidence/render-system; mkdir -p "$d"
+          sysctl hw.memsize hw.ncpu kern.hv_vmm_present > "$d/sysctl.txt" 2>&1 || true
+          vm_stat > "$d/vm_stat.txt" 2>&1 || true
+          system_profiler SPDisplaysDataType > "$d/displays.txt" 2>&1 || true
+          sudo log show --last 30m --style compact --predicate 'process == "kernel" AND (eventMessage CONTAINS[c] "Gpx.Render" OR eventMessage CONTAINS[c] "memorystatus" OR eventMessage CONTAINS[c] "jetsam" OR eventMessage CONTAINS[c] "kill")' > "$d/kernel.log" 2>&1 || true
+          sudo log show --last 30m --style compact --predicate 'eventMessage CONTAINS "Gpx.Render.Tests" OR process == "Gpx.Render.Tests"' 2>&1 | tail -n 3000 > "$d/process.log" || true
+          for dir in "$HOME/Library/Logs/DiagnosticReports" /Library/Logs/DiagnosticReports; do
+            sudo find "$dir" -maxdepth 1 \( -name '*Gpx.Render*' -o -name 'JetsamEvent*' \) -mmin -60 -exec cp {} "$d/" \; 2>/dev/null || true
+          done
+          sudo chmod -R a+rX "$d" || true
+          ls -la "$d"; tail -n 60 "$d/kernel.log" || true
       - name: ./gx add check (project reference)
         if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
         run: scripts/gx/kit-add-check.sh --work "$RUNNER_TEMP/kit-add-src" --out test-evidence/kit-add-check-src
