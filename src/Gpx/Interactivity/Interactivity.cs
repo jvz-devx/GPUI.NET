@@ -242,7 +242,8 @@ public sealed partial class Interactivity
     /// <summary>
     /// True when prepaint and paint register nothing but scene primitives and a bare dispatch node: no hitbox, key context or
     /// keyboard/action listener, focus, tab group, scroll handle or accessibility node. Div skips the prepaint and paint of such
-    /// subtrees when nothing they paint can show inside the content mask (Div.CanCull).
+    /// subtrees when nothing they paint can show inside the content mask (Div.CanCull). Keep it in step with
+    /// ShouldInsertHitbox, Prepaint and Paint.
     /// </summary>
     internal bool IsPaintInert =>
         BaseStyle.Cursor is null && !HasHitboxInput && !Focusable && !TabGroup && KeyContext is null && Aria is null

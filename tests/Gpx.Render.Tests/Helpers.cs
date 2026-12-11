@@ -77,7 +77,7 @@ static class H
 
     /// <summary>The native window's DescribeChrome() key=value pairs.</summary>
     public static Dictionary<string, string> Chrome(MacWindow w) =>
-        w.DescribeChrome().Split(';', StringSplitOptions.RemoveEmptyEntries).Select(kv => kv.Split('=', 2)).ToDictionary(p => p[0], p => p.Length > 1 ? p[1] : "");
+        w.DescribeChrome().Split(';', StringSplitOptions.RemoveEmptyEntries).Select(kv => kv.Split('=', 2)).ToDictionary(p => p[0], p => p[1]);
 
     /// <summary>Disposes <paramref name="items"/> in order when the scope ends, like a try/finally.</summary>
     public static Teardown Disposing(params IDisposable[] items) => new(items, false);
