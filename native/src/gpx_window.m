@@ -851,7 +851,10 @@ static int32_t present_slot(GpxWindowObj* w, int slotIdx, id<MTLBuffer>* capture
         [blit endEncoding];
     }
     dispatch_semaphore_t sem = w->inflight;
-    __unsafe_unretained GpxWindowObj* weakW = w;   // w outlives in-flight frames (destroy waits on the semaphore)
+    // Zeroing weak: the presented handler runs at a later Core Animation commit, which can come after gpx_window_destroy released the
+    // window object (destroy waits only for completion, at most 1 s). On GitHub's macOS VMs it did, and locking timingLock in the freed
+    // object aborted the process ("os_unfair_lock is corrupt", SIGKILL, exit 137).
+    __weak GpxWindowObj* weakW = w;
     double cpuMs = ticks_ms(now_ticks() - t0);
     const int isCapture = capture != NULL;
     uint64_t n = (uint64_t)GPX_COUNT(frames_presented, 0) + 1;   // provisional; final number assigned on completion
@@ -866,12 +869,15 @@ static int32_t present_slot(GpxWindowObj* w, int slotIdx, id<MTLBuffer>* capture
     [cb addCompletedHandler:^(id<MTLCommandBuffer> done) {
         uint64_t frameNo = (uint64_t)GPX_COUNT(frames_presented, 1) + 1;
         double gpuMs = (done.GPUEndTime - done.GPUStartTime) * 1000.0;
-        weakW->stats.gpu_start = done.GPUStartTime;
-        weakW->stats.gpu_end = done.GPUEndTime;
-        weakW->stats.frames_presented++;
-        os_unfair_lock_lock(&weakW->timingLock);
-        slotT->n = frameNo; slotT->gpu_ms = gpuMs; slotT->commit_ns = commitNs;
-        os_unfair_lock_unlock(&weakW->timingLock);
+        GpxWindowObj* sw = weakW;
+        if (sw) {
+            sw->stats.gpu_start = done.GPUStartTime;
+            sw->stats.gpu_end = done.GPUEndTime;
+            sw->stats.frames_presented++;
+            os_unfair_lock_lock(&sw->timingLock);
+            slotT->n = frameNo; slotT->gpu_ms = gpuMs; slotT->commit_ns = commitNs;
+            os_unfair_lock_unlock(&sw->timingLock);
+        }
         if (trace & GPX_TRACE_FRAMES) {
             if (interval) fprintf(stderr, "GPX_FRAME {\"n\":%llu,\"uptime_ns\":%llu,\"cpu_ms\":%.4f,\"gpu_ms\":%.4f,\"interval_ns\":%llu%s}\n",
                                   frameNo, commitNs, cpuMs, gpuMs, interval, isCapture ? ",\"capture\":true" : "");
@@ -886,10 +892,12 @@ static int32_t present_slot(GpxWindowObj* w, int slotIdx, id<MTLBuffer>* capture
     [drawable addPresentedHandler:^(id<MTLDrawable> d) {
         double pt = d.presentedTime;
         uint64_t pns = pt > 0 ? (uint64_t)(pt * 1e9) : 0;
-        os_unfair_lock_lock(&weakW->timingLock);
+        GpxWindowObj* sw = weakW;
+        if (!sw) return;   // the window was destroyed first; slotT lived in it
+        os_unfair_lock_lock(&sw->timingLock);
         slotT->presented_ns = pns;
         uint64_t frameNo = slotT->n;
-        os_unfair_lock_unlock(&weakW->timingLock);
+        os_unfair_lock_unlock(&sw->timingLock);
         if (trace & GPX_TRACE_FRAMES) {
             fprintf(stderr, "GPX_PRESENTED {\"n\":%llu,\"presented_ns\":%s}\n", frameNo, pns ? [[NSString stringWithFormat:@"%llu", pns] UTF8String] : "null");
             fflush(stderr);
