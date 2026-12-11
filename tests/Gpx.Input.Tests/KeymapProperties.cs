@@ -35,8 +35,11 @@ static class KeymapProperties
         {
             Assert.Throws<ArgumentNullException>(() => new KeyBinding("a", null!));
             Assert.Throws<ArgumentNullException>(() => new KeyBinding(null!, new Alpha()));
+            // These constants are invalid on purpose: the test checks the runtime FormatException that GPX0101 front-runs.
+#pragma warning disable GPX0101
             Assert.Throws<FormatException>(() => new KeyBinding("", new Alpha()));
             Assert.Throws<FormatException>(() => new KeyBinding("   ", new Alpha()));
+#pragma warning restore GPX0101
         });
 
         t.Test("regress/keymap: Version grows on every change, and bindings added after a lookup are found", () =>
@@ -88,8 +91,11 @@ static class KeymapProperties
             Assert.Equal(new ContextEntry("E", null), c.Primary);
             Assert.Null(new KeyContext("k=v").Primary);
             Assert.True(new KeyContext().IsEmpty && new KeyContext("   ").IsEmpty);
+            // These constants are invalid on purpose: the test checks the runtime FormatException that GPX0102 front-runs.
+#pragma warning disable GPX0102
             Assert.Throws<FormatException>(() => new KeyContext("Editor !"));
             Assert.Throws<FormatException>(() => new KeyContext("=v"));
+#pragma warning restore GPX0102
             var chained = new KeyContext().Add("a").Set("k", "v").Add("a");
             Assert.Equal("a k=v", chained.ToString());
             chained.Extend(new KeyContext("b k=w a"));
