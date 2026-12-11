@@ -41,6 +41,8 @@ public sealed class UiFrame
     internal IReadOnlyList<int> ChildrenOf(int index) => _children[index];
 
     /// <summary>True when the session treats the node as a secure (password-like) field: its value is never shown.</summary>
+    /// <param name="n">A node of this frame.</param>
+    /// <returns>The session's <see cref="UiSession.IsSecure"/> answer for the node.</returns>
     public bool IsSecure(AccessibilityNode n) => _isSecure(n);
 
     internal bool IsDescendant(int node, int ancestor)
@@ -50,13 +52,20 @@ public sealed class UiFrame
     }
 
     /// <summary>The element view of a node.</summary>
+    /// <param name="index">Index into <see cref="Nodes"/>.</param>
+    /// <returns>A new element snapshot over that node.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is outside <see cref="Nodes"/>.</exception>
     public UiElement Element(int index) => new(this, Tree.Nodes[index]);
 
     /// <summary>The accessible name: the label, or for text fields and combo boxes without a label, the placeholder.</summary>
+    /// <param name="n">Any accessibility node.</param>
+    /// <returns>The name, or null when the node has neither.</returns>
     public static string? AccessibleName(AccessibilityNode n) =>
         n.Label ?? (n.Role is AccessibilityRole.TextInput or AccessibilityRole.ComboBox ? n.Placeholder : null);
 
     /// <summary>Part of the node inside the viewport and its painted clip; null when nothing of it can be seen.</summary>
+    /// <param name="n">A node of this frame.</param>
+    /// <returns>The visible part in window logical px, or null.</returns>
     public Bounds? VisibleBounds(AccessibilityNode n)
     {
         if (n.Bounds.IsEmpty) return null;
@@ -68,9 +77,13 @@ public sealed class UiFrame
 
     /// <summary>True when the node is the keyboard focus owner or the node the accessibility tree reports as focused
     /// (which includes an active descendant such as the highlighted palette row).</summary>
+    /// <param name="n">A node of this frame.</param>
+    /// <returns>True when the node counts as focused in this frame.</returns>
     public bool IsFocused(AccessibilityNode n) => n.Focused || (FocusedElementId is not null && FocusedElementId == n.Id);
 
     /// <summary>Ancestor chain, e.g. <c>Dialog "Command palette" &gt; List "Commands" &gt; ListItem "Show orders"</c>.</summary>
+    /// <param name="n">A node of this frame.</param>
+    /// <returns>The chain from the root to <paramref name="n"/>, joined with " &gt; ".</returns>
     public string PathOf(AccessibilityNode n)
     {
         var parts = new List<string>();
@@ -136,6 +149,7 @@ public sealed class UiElement
     public string Path => Frame.PathOf(Node);
 
     /// <summary>One-line description used in diagnostics (secure values redacted).</summary>
+    /// <returns>Role and name, test id, value, bounds, visible/enabled/focused/selected state, element id and ancestor path.</returns>
     public string Describe() => Describe(withPath: true);
 
     internal string Describe(bool withPath)
