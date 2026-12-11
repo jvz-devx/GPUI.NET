@@ -12,15 +12,31 @@ public static class DesktopApp
 {
     /// <summary>Creates the platform for this OS (<see cref="CreatePlatform"/>), runs the app on it and disposes the platform after the
     /// app quits. Call it from <c>Main</c> on the main thread. On Windows, mark <c>Main</c> with <c>[STAThread]</c> so OLE drag and drop
-    /// works.</summary>
+    /// works.
+    /// <para>When the platform cannot start (no display to connect to, a missing native library, or an OS or CPU without a Gpx desktop
+    /// backend), it writes the reason to standard error and ends the process with exit code 1 instead of letting the exception
+    /// abort it. Call <see cref="CreatePlatform"/> yourself to handle that case in code.</para></summary>
     /// <param name="onFinishLaunching">Called on the main thread once the run loop started: open the first window here.</param>
-    /// <exception cref="PlatformNotSupportedException">This OS or CPU has no Gpx desktop backend.</exception>
     public static void Run(Action<App> onFinishLaunching)
     {
         ArgumentNullException.ThrowIfNull(onFinishLaunching);
-        var platform = CreatePlatform();
+        var platform = CreatePlatformOrReport(CreatePlatform, Console.Error);
+        if (platform is null) { Environment.Exit(1); return; }
         try { Application.New(platform).Run(onFinishLaunching); }
         finally { (platform as IDisposable)?.Dispose(); }
+    }
+
+    /// <summary>Calls <paramref name="create"/>; when it fails the way a platform does that cannot start here (no display, a missing
+    /// native library, an unsupported OS or CPU), writes the exception's message to <paramref name="error"/> and returns null. Other
+    /// exceptions are bugs and propagate with their stack.</summary>
+    internal static IPlatform? CreatePlatformOrReport(Func<IPlatform> create, TextWriter error)
+    {
+        try { return create(); }
+        catch (Exception e) when (e is InvalidOperationException or PlatformNotSupportedException or DllNotFoundException)
+        {
+            error.WriteLine(e.Message);
+            return null;
+        }
     }
 
     /// <summary>Registers the wgpu renderer and creates this OS's platform: <c>WindowsPlatform</c>, <c>MacPlatform</c> or

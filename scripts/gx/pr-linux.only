@@ -115,6 +115,8 @@ cursor-theme/resolve: env beats resources beats Xft.dpi beats screen size
 cursor-theme/search path: XCURSOR_PATH with ~, else XDG data home, ~/.icons, /usr/share/icons, /usr/share/pixmaps
 cursor-theme/theme lookup: earlier directories win, Inherits is followed, cycles end
 cursor-theme/names per style follow upstream; every style has a core fallback shape
+desktop-app/regress/no display: Run reports the platform's own message instead of throwing out of Main
+desktop-app/regress/no display: a bug while creating the platform still propagates with its stack
 ime/mode/GPX_LINUX_IME: xim, ibus, off, auto; unknown values fall back to auto with a warning
 ime/controller/preedit becomes marked text with the caret (code points → UTF-16), commit replaces it once
 ime/controller/cancel: an empty preedit removes the marked text and ends the composition

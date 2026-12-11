@@ -75,6 +75,37 @@ static class DesktopTests
             });
         });
 
+        // R14 finding 9: with no display, DesktopApp.Run let LinuxPlatform's exception escape Main and the template app aborted
+        // with a core dump (exit 134). Run now prints the message and exits 1; this pins the part that decides that.
+        t.Group("desktop-app", t =>
+        {
+            t.Test("regress/no display: Run reports the platform's own message instead of throwing out of Main", () =>
+            {
+                var error = new StringWriter();
+                var platform = Gpx.Desktop.DesktopApp.CreatePlatformOrReport(() =>
+                {
+                    Gpx.Platform.Linux.Wayland.LinuxBackendSelection.Select(_ => null, () => false);
+                    throw new InvalidOperationException("Select returned without a display");
+                }, error);
+                Assert.Null(platform, "no platform without a display");
+                Assert.Equal("No usable display. Check WAYLAND_DISPLAY, WAYLAND_SOCKET and libwayland-client.so.0, or set DISPLAY for X11.",
+                    error.ToString().TrimEnd());
+
+                error = new StringWriter();
+                Assert.Null(Gpx.Desktop.DesktopApp.CreatePlatformOrReport(() => throw new PlatformNotSupportedException("no backend"), error));
+                Assert.Equal("no backend", error.ToString().TrimEnd(), "an unsupported OS or CPU is reported the same way");
+                error = new StringWriter();
+                Assert.Null(Gpx.Desktop.DesktopApp.CreatePlatformOrReport(() => throw new DllNotFoundException("no libX11"), error));
+                Assert.Equal("no libX11", error.ToString().TrimEnd(), "a missing native library is reported the same way");
+            });
+            t.Test("regress/no display: a bug while creating the platform still propagates with its stack", () =>
+            {
+                var error = new StringWriter();
+                Assert.Throws<NullReferenceException>(() => Gpx.Desktop.DesktopApp.CreatePlatformOrReport(() => throw new NullReferenceException(), error));
+                Assert.Equal("", error.ToString(), "nothing is written for an unexpected exception");
+            });
+        });
+
         if (OperatingSystem.IsLinux()) t.Group("desktop", Linux);
         else foreach (var n in LinuxNames) t.Skip("desktop/" + n, "Linux only");
     }

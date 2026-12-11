@@ -11,6 +11,9 @@
     <NoWarn>$(NoWarn.Replace('CS1591', ''))</NoWarn>
     <RootNamespace>Gpx.Desktop</RootNamespace>
   </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Gpx.Linux.Tests" Condition="'$(GpxPack)' != 'true'" />
+  </ItemGroup>
   <!-- PrivateAssets=none: the platform packages' buildTransitive targets (Mac shim and wgpu-native linking for Native AOT) and their
        native runtime assets must reach the app through this package's dependencies. -->
   <ItemGroup>
