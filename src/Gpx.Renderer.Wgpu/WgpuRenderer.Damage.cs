@@ -49,7 +49,6 @@ internal sealed unsafe partial class WgpuRenderer
     IntSize _retainedSize;
     WGPUTextureFormat _retainedFormat;
     nint _fillBuffer, _fillGroup;
-    WGPUTextureFormat _warmFormat;
 
     static byte[][] NewPrevious() { var a = new byte[WgpuContext.KindCount][]; for (int i = 0; i < a.Length; i++) a[i] = []; return a; }
     static int[] NewPreviousBytes() { var a = new int[WgpuContext.KindCount]; Array.Fill(a, -1); return a; }

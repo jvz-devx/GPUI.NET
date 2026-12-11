@@ -33,8 +33,10 @@ static unsafe class RegressionTests
         group.Test("batching: every sprite batch names the one real atlas page its sprites sample", PhotoBatches);
         // 2abc258
         group.Test("readback: a late map callback never decides another request and userdata never points at the stack", LateReadbacks);
-        // d7058e4
-        group.Test("pipelines: a failed set releases every handle it created and a later set is cached whole", PartialPipelines);
+        // d7058e4, R14-WIN
+        group.Test("pipelines: each kind is created once, on first use; a failed kind caches nothing", LazyPipelines);
+        group.Test("pipelines: a pipeline requested while prewarm is creating it is created once and used", PrewarmSharesSlot);
+        group.Test("pipelines: release or device loss during prewarm waits for the running creation and stops the rest", PrewarmStops);
         // f5ac44e
         group.Test("context: holders never get a lost context and each context is torn down once, after its last holder", ContextLifetime);
     });
@@ -357,35 +359,151 @@ static unsafe class RegressionTests
         callback(status, WGPUStringView.Null, registration.Userdata1, registration.Userdata2);
     }
 
-    static void PartialPipelines() => Prop.ForAll(g => g.List(0, 3, g => g.Int(1, WgpuContext.KindCount)), failures =>
+    static readonly string[] s_kinds = ["shadow", "quad", "underline", "mono", "poly", "surface", "path", "inset_shadow"];
+    const WGPUTextureFormat Format = WGPUTextureFormat.RGBA8Unorm;
+    const string PrewarmThread = "gpx-wgpu-prewarm";
+
+    /// <summary>The kind a fake pipeline creation was asked for, from its vertex entry point ("vs_quad"); -1 for the coverage pipeline.</summary>
+    static int KindOf(WGPURenderPipelineDescriptor* descriptor)
+    {
+        string entry = descriptor->Vertex.EntryPoint.ToString();
+        return entry == "vs_path_cov" ? -1 : Array.IndexOf(s_kinds, entry["vs_".Length..]);
+    }
+
+    // R14-WIN: the context created all 8 pipelines of a format on the first frame (387-409 ms of FXC on the R14 VM's D3D12).
+    // Each kind is now created alone, on first use; a failure caches nothing and leaves no handle behind.
+    static void LazyPipelines() => Prop.ForAll(g => g.List(1, 30, g => (Kind: g.Int(0, WgpuContext.KindCount - 1), Fail: g.Chance(0.2))), requests =>
     {
         var context = new WgpuContext(() => { }, () => { });
-        var live = new HashSet<nint>();
+        var set = context.PipelinesFor(Format);
+        var created = new Dictionary<int, nint>();
+        var calls = new int[WgpuContext.KindCount];
         nint next = 0;
-        int attempt = 0, call = 0;
+        bool fail = false;
         nint Create(nint device, WGPURenderPipelineDescriptor* descriptor)
         {
-            if (attempt < failures.Count && ++call == failures[attempt]) return 0;
-            live.Add(++next);
-            return next;
+            int kind = KindOf(descriptor);
+            calls[kind]++;
+            return fail ? 0 : ++next;
         }
-        void Release(nint handle) => Assert.True(live.Remove(handle), $"pipeline {handle} released twice or never created");
-        foreach (int failAt in failures)
+        foreach (var (kind, failNow) in requests)
         {
-            call = 0;
-            var error = Assert.Throws<InvalidOperationException>(() => context.Pipelines(WGPUTextureFormat.RGBA8Unorm, Create, Release));
-            string[] kinds = ["shadow", "quad", "underline", "mono", "poly", "surface", "path", "inset_shadow"];
-            Assert.Equal($"wgpu render pipeline '{kinds[failAt - 1]}' creation failed", error.Message);
-            Assert.Equal(0, live.Count, $"a set failing at pipeline {failAt} kept {live.Count} handles");
-            attempt++;
+            fail = failNow;
+            bool had = created.TryGetValue(kind, out var known);
+            int before = calls[kind];
+            if (failNow && !had)
+            {
+                var error = Assert.Throws<InvalidOperationException>(() => context.Pipeline(set, kind, Create));
+                Assert.Equal($"wgpu render pipeline '{s_kinds[kind]}' creation failed", error.Message);
+                Assert.Equal(0, (long)set.Handles[kind], $"a failed '{s_kinds[kind]}' was cached");
+                continue;
+            }
+            nint handle = context.Pipeline(set, kind, Create);
+            if (had)
+            {
+                Assert.Equal(known, handle, $"'{s_kinds[kind]}' changed after it was cached");
+                Assert.Equal(before, calls[kind], $"a cached '{s_kinds[kind]}' was created again");
+            }
+            else created[kind] = handle;
+            for (int other = 0; other < WgpuContext.KindCount; other++)
+                Assert.Equal(created.TryGetValue(other, out var h) ? h : 0, set.Handles[other], $"slot '{s_kinds[other]}' after requesting '{s_kinds[kind]}'");
         }
-        var set = context.Pipelines(WGPUTextureFormat.RGBA8Unorm, Create, Release);
-        Assert.Equal(WgpuContext.KindCount, live.Count);
-        Assert.True(set.All(live.Contains), "the cached set holds a released or foreign handle");
-        long created = next;
-        Assert.True(ReferenceEquals(set, context.Pipelines(WGPUTextureFormat.RGBA8Unorm, Create, Release)), "a complete set was not cached");
-        Assert.Equal(created, (long)next, "a cache hit created pipelines");
+        Assert.True(ReferenceEquals(set, context.PipelinesFor(Format)), "the format's slots were replaced");
+        Assert.Equal(created.Count, (int)next, "pipelines created besides the requested kinds");
     });
+
+    /// <summary>A fake creation that blocks on the prewarm thread's first pipeline until <paramref name="proceed"/> is set.</summary>
+    sealed class BlockingCreate(ManualResetEventSlim entered, ManualResetEventSlim proceed, Action<string>? log = null)
+    {
+        public readonly int[] Calls = new int[WgpuContext.KindCount + 1];   // last: coverage
+        public int FirstKind = -2;
+        long _next;
+        public nint Create(nint device, WGPURenderPipelineDescriptor* descriptor)
+        {
+            int kind = KindOf(descriptor);
+            Interlocked.Increment(ref Calls[kind < 0 ? WgpuContext.KindCount : kind]);
+            bool prewarm = Thread.CurrentThread.Name == PrewarmThread;
+            if (prewarm && Interlocked.CompareExchange(ref FirstKind, kind, -2) == -2)
+            {
+                log?.Invoke("begin");
+                entered.Set();
+                Assert.True(proceed.Wait(10_000), "test never released the blocked creation");
+                log?.Invoke("end");
+            }
+            else log?.Invoke(prewarm ? "prewarm" : "caller");
+            return (nint)Interlocked.Increment(ref _next);
+        }
+    }
+
+    // R14-WIN: a frame that needs a pipeline the prewarm thread is compiling waits for that one and uses it; it never compiles
+    // a second copy. Deterministic: the requester is released only after it is seen waiting on the slot (or creating its own).
+    static void PrewarmSharesSlot()
+    {
+        using var entered = new ManualResetEventSlim();
+        using var proceed = new ManualResetEventSlim();
+        using var contended = new ManualResetEventSlim();
+        var fake = new BlockingCreate(entered, proceed, what => { if (what == "caller") contended.Set(); });
+        var context = new WgpuContext(() => { }, () => { });
+        context.PipelineWait = _ => contended.Set();
+        try
+        {
+            context.StartPrewarm(Format, fake.Create);
+            Assert.True(entered.Wait(10_000), "prewarm did not start");
+            int kind = fake.FirstKind;
+            Assert.Equal((int)PrimitiveKind.Quad, kind, "prewarm starts with quads");
+            var set = context.PipelinesFor(Format);
+            nint got = 0;
+            var requester = new Thread(() => got = context.Pipeline(set, kind, fake.Create));
+            requester.Start();
+            Assert.True(contended.Wait(10_000), "the requester neither waited for the slot nor created the pipeline");
+            proceed.Set();
+            requester.Join();
+            context.WaitPrewarm();
+            Assert.Equal(1, fake.Calls[kind], "the contended pipeline was created twice");
+            Assert.Equal(1L, (long)got, "the requester did not get the pipeline the prewarm created");
+            Assert.Equal(1L, (long)set.Handles[kind]);
+            for (int k = 0; k <= WgpuContext.KindCount; k++) Assert.Equal(1, fake.Calls[k], $"prewarm created {(k < WgpuContext.KindCount ? s_kinds[k] : "coverage")} {fake.Calls[k]} times");
+            context.StartPrewarm(Format, fake.Create);
+            context.WaitPrewarm();
+            Assert.Equal(WgpuContext.KindCount + 1, fake.Calls.Sum(), "a second prewarm of the same format created pipelines");
+        }
+        finally { proceed.Set(); context.Release(); }
+    }
+
+    // R14-WIN: the last Release while prewarm compiles waits for that one creation, creates nothing after it, and only then tears
+    // the context down. Device loss stops prewarm the same way and a lost context starts none.
+    static void PrewarmStops()
+    {
+        foreach (bool lose in new[] { false, true })
+        {
+            using var entered = new ManualResetEventSlim();
+            using var proceed = new ManualResetEventSlim();
+            var log = new System.Collections.Concurrent.ConcurrentQueue<string>();
+            var fake = new BlockingCreate(entered, proceed, log.Enqueue);
+            var context = new WgpuContext(() => { }, () => log.Enqueue("teardown"));
+            context.StartPrewarm(Format, fake.Create);
+            Assert.True(entered.Wait(10_000), "prewarm did not start");
+            Thread? releaser = null;
+            if (lose) context.SimulateDeviceLost();
+            else
+            {
+                releaser = new Thread(context.Release);
+                releaser.Start();
+                Assert.False(releaser.Join(200), "teardown ran while prewarm was still creating a pipeline");
+            }
+            proceed.Set();
+            releaser?.Join();
+            context.WaitPrewarm();
+            if (lose)
+            {
+                context.StartPrewarm(WGPUTextureFormat.BGRA8Unorm, fake.Create);
+                context.WaitPrewarm();
+                context.Release();
+            }
+            Assert.Equal("begin,end,teardown", string.Join(",", log), lose ? "device lost during prewarm" : "release during prewarm");
+            Assert.Equal(1, fake.Calls.Sum());
+        }
+    }
 
     sealed class Tracked
     {

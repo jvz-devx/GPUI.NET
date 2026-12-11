@@ -47,6 +47,8 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
     public IPlatformAtlas Atlas => _atlas;
     internal WgpuAtlas WgpuAtlas => _atlas;
     internal WgpuContext Context => _ctx;
+    /// <summary>Test hook: every pipeline of this renderer's target format exists once this returns.</summary>
+    internal void CreateAllPipelines() => _ctx.CreateAllPipelines(_offscreen ? WGPUTextureFormat.RGBA8Unorm : _viewFormat, PartialRedraw);
     // Size is in device pixels; ScaleFactor is device pixels per logical pixel.
     internal IntSize Size => _size;
     internal float ScaleFactor => _scale;
@@ -420,6 +422,7 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
         }
         _frames++;
         PresentedFrames++;
+        if (PresentedFrames == 1 && s_prewarm) _ctx.StartPrewarm(_viewFormat, SurfaceRetainable);
         EndTiming(slot, LastCpuMs, submitted, presentTs, presented: true, _lastAcquireMs, presentMs);
         _lastAcquireMs = -1;
         TraceStartup(submitted);
@@ -691,6 +694,16 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
             ClearValue = new WGPUColor { R = fillColor.R * a, G = fillColor.G * a, B = fillColor.B * a, A = a },   // premultiplied
         };
         var rp = new WGPURenderPassDescriptor { Label = WGPUStringView.Null, ColorAttachmentCount = 1, ColorAttachments = &color };
+        // Only the kinds this frame draws get a pipeline now, before any pass is open.
+        var set = _ctx.PipelinesFor(format);
+        var pipelines = stackalloc nint[WgpuContext.KindCount];
+        for (int i = 0; i < WgpuContext.KindCount; i++) pipelines[i] = 0;
+        for (int i = 0; i < _batchCount; i++)
+        {
+            var b = _batches[i];
+            int k = (int)b.Kind;
+            if (b.Count > 0 && WgpuContext.Draws(k) && pipelines[k] == 0) pipelines[k] = _ctx.Pipeline(set, k);
+        }
         WGPUPassTimestampWrites tw = default, pathTw;
         if (timingSlot >= 0)
         {
@@ -706,14 +719,6 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
             EncodePathPass(encoder, ptw);
         }
         var pass = wgpuCommandEncoderBeginRenderPass(encoder, &rp);
-        var pipelines = _ctx.Pipelines(format);
-        // A surface creates the partial-redraw pipelines with the others, in its first frame (context-owned, cached per format).
-        if (!_offscreen && PartialRedraw && _warmFormat != format)
-        {
-            _ctx.ReplaceQuadPipeline(format);
-            _ctx.BlitPipeline(format);
-            _warmFormat = format;
-        }
         int boundKind = -1; nint boundAtlas = 0;
         int batchCount = _batchCount;
         if (scissor is { } sc)
@@ -887,6 +892,8 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
     }
 
     static readonly bool s_traceStartup = Environment.GetEnvironmentVariable("GPX_TRACE_STARTUP") == "1";
+    /// <summary>GPX_WGPU_PREWARM=0 leaves pipelines a frame has not drawn yet to the frame that first needs them.</summary>
+    static readonly bool s_prewarm = Environment.GetEnvironmentVariable("GPX_WGPU_PREWARM") != "0";
     static readonly bool s_traceFrames = Environment.GetEnvironmentVariable("GPX_TRACE_FRAMES") == "1";
     static readonly bool s_diag = Environment.GetEnvironmentVariable("GPX_DIAG") == "1";
 

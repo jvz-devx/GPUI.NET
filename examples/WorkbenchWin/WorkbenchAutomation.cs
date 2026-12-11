@@ -1,5 +1,5 @@
 // Unattended Windows self-test (--self-test / GPX_SELFTEST=1, or --diag-smoke / GPX_DIAG_SMOKE=1). Each step records checks in
-// workbench-diag.json and a failing step does not stop the next: renderer (Dx12 or labelled fallback, frames, capture); window
+// workbench-diag.json and a failing step does not stop the next: renderer (Dx12, Vulkan on a render-only GPU, or labelled fallback, frames, capture); window
 // (Resize, maximize, restore); synthetic keys/text via SendMessage into the HWND (not real keyboard/IME input); the Live surface tab
 // (on small work areas, e.g. a 640x480 VM, the sidebar leaves it no width, so the step hides the sidebar and maximizes if needed,
 // then undoes both); and an in-process UIA client summary. Soft deadline HardTimeout - 15 s (exit 1); the watchdog is the hard one.
@@ -72,7 +72,8 @@ static class WorkbenchAutomation
         {
             for (int i = 0; i < 20 && NativeFacts.DrawCount(w) == 0; i++) await Settle(1);
             var ri = w.RendererInfo;
-            d.Add("renderer", "backend-dx12", ri.Backend == "Dx12", WorkbenchDiagnostics.Describe(ri));
+            // D3D12, or Vulkan when the GPU is render-only behind the basic display adapter (WgpuBackendChoice).
+            d.Add("renderer", "backend-dx12-or-vulkan", ri.Backend is "Dx12" or "Vulkan", WorkbenchDiagnostics.Describe(ri));
             d.Add("renderer", "no-fallback", WindowsWindowSimulation.GetRendererFallbackReason(w) is null, WindowsWindowSimulation.GetRendererFallbackReason(w) ?? "wgpu renderer in use");
             d.Add("renderer", "hardware-adapter", !WorkbenchDiagnostics.SoftwareOrWarp(ri), WorkbenchDiagnostics.Describe(ri) + " (informational: a WARP/CPU adapter is labelled, not failed)", informational: true);
             long draws = NativeFacts.DrawCount(w);

@@ -34,6 +34,9 @@ static class WgpuTests
     static string Describe(RendererInfo i) =>
         $"renderer={i.Renderer} backend={i.Backend} adapter='{i.Adapter}' device_type={i.DeviceType} software={i.IsSoftware} driver='{i.Driver}'";
 
+    // D3D12 unless the render-only rule fired (a GPU without outputs behind Microsoft's basic display adapter, as on the R14 VM).
+    static string ExpectedBackend(WgpuContext context) => context.RenderOnlyVulkan ? "Vulkan" : "Dx12";
+
     public static void Register(TestRegistry t) => t.Group("wgpu", t =>
     {
         bool lib = LibraryAvailable();
@@ -52,11 +55,11 @@ static class WgpuTests
             Console.WriteLine("   wgpu-native " + WgpuContext.LibraryVersion);
         });
 
-        Win("offscreen adapter report: backend Dx12 (adapter, device type and software flag printed)", () =>
+        Win("offscreen adapter report: backend Dx12, or Vulkan on a render-only GPU (adapter, device type and reason printed)", () =>
         {
             using var r = WgpuRenderer.CreateOffscreen(new IntSize(16, 16), 1);
-            Console.WriteLine("   adapter: " + Describe(r.Info));
-            Assert.Equal("Dx12", r.Info.Backend);
+            Console.WriteLine("   adapter: " + Describe(r.Info) + "; backend reason: " + r.Context.BackendReason);
+            Assert.Equal(ExpectedBackend(r.Context), r.Info.Backend, r.Context.BackendReason);
         });
 
         Any("offscreen quad pixels read back exactly", () =>
@@ -140,9 +143,11 @@ static class WgpuTests
             try
             {
                 Assert.Equal("wgpu", window.RendererName, window.FallbackReason);
-                Assert.Equal("Dx12", window.RendererInfo.Backend);
-                // The first draw creates context-owned pipelines for this swapchain format.
+                Assert.Equal(ExpectedBackend(context), window.RendererInfo.Backend, context.BackendReason);
+                // Pipelines are context-owned and outlive the window: create every one for this swapchain format (the background
+                // prewarm may be doing the same) before counting them into the baseline.
                 window.Draw(new Scene { ViewportSize = window.DevicePixelSize, ScaleFactor = window.ScaleFactor, ClearColor = Rgba.White });
+                ((WgpuRenderer)window.Renderer!).CreateAllPipelines();
                 WgpuRegistryCounts.IncludeCachedPipelines(context, baseline);
                 Gpx.Wgpu.Tests.PresentedResize.Check(window, (WgpuRenderer)window.Renderer!, expected =>
                 {

@@ -146,7 +146,21 @@ and asserts no call would have aborted; `window/gate…` and `window/occlusion�
 
 ## 6. Adapter and backend selection
 - Backends: macOS Metal, Windows DX12, Linux Vulkan + GL. Override with `GPX_WGPU_BACKEND=metal|vulkan|dx12|gl|all`.
+- Windows render-only rule (`WgpuBackendChoice`): when no hardware GPU owns a DXGI output and only Microsoft's basic adapters
+  (Basic Render/Display, WARP) do, as on a VM with a GPU virtual function, the context tries Vulkan first. It keeps Vulkan only if
+  wgpu's Vulkan adapter is one of those hardware GPUs (same vendor and device id) and the device and shared objects are created;
+  otherwise it releases everything and uses D3D12. On the R14 VM D3D12 presented through a software path there (67% of a core for
+  an idle animation at 15 fps, 3-4% with Vulkan on the same GPU). Hybrid laptops are untouched: the integrated GPU owns the screen,
+  so D3D12 stays, and HighPerformance still picks the discrete GPU. Outputs DXGI cannot list (session 0) keep D3D12.
+  `GPX_WGPU_BACKEND=dx12` turns the rule off. `GPX_DIAG` reports `backend_reason` and `backend_probe_ms`.
 - Power preference: HighPerformance. `GPX_WGPU_FALLBACK=1` forces the fallback adapter (WARP / lavapipe / llvmpipe).
+- Pipelines: each primitive kind's render pipeline is created when a frame first draws that kind. After a window's first present
+  one below-normal background thread creates the rest (`GPX_WGPU_PREWARM=0` turns it off); a frame that needs a pipeline the
+  thread is creating waits for that one and never creates a second. Partial redraw's unblended quad and blit pipelines are
+  created on use as well and prewarmed with the rest (the quad first, for a small second frame), under their own gate. Device loss
+  stops the thread and teardown joins it.
+- Device limits: `max_non_sampler_bindings` is requested at 65,536 instead of wgpu's 1,000,000. D3D12 sizes its shader-visible
+  descriptor heap from it; the other backends ignore it. `GPX_WGPU_NON_SAMPLER_BINDINGS=<n>|default` overrides it.
 - `RendererInfo`: renderer "wgpu", backend (Metal/Vulkan/Dx12/Dx11/Gl), adapter name, device type, and IsSoftware (adapter type CPU, or
   a name containing llvmpipe/lavapipe/SwiftShader/"Basic Render Driver"/softpipe → DeviceType Cpu, IsSoftware = true; this covers WARP,
   llvmpipe and lavapipe on Windows and Linux), plus the driver string "wgpu-native 29.0.1.1 (…)".

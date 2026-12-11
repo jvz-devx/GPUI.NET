@@ -47,8 +47,45 @@ internal sealed unsafe class WgpuContext
     public nint Device { get; private set; }
     /// <summary>The device's single WGPUQueue. Submissions from any thread are ordered on it.</summary>
     public nint Queue { get; private set; }
-    public RendererInfo Info { get; }
-    internal WGPULimits Limits { get; }
+    public RendererInfo Info { get; private set; } = new("wgpu", "None", "", "Unknown", true, "");
+    internal WGPULimits Limits { get; private set; }
+    /// <summary>The device's max_non_sampler_bindings as wgpu granted it (wgpu.h WGPUNativeLimits).</summary>
+    internal uint MaxNonSamplerBindings { get; private set; }
+
+    // wgpu-hal's D3D12 backend sizes its CBV/SRV/UAV descriptor heap from max_non_sampler_bindings; other backends ignore the
+    // limit. wgpu's default of 1,000,000 showed up as a 61 MB private block, all of it resident, on the R14 VM's Intel GPU.
+    // Gpx keeps a few bind groups per renderer and one per atlas page or surface texture, so 65,536 covers the envelope below
+    // with more than 2x to spare (PipelineTests "non-sampler binding cap").
+    internal const uint NonSamplerBindingCap = 65_536;
+    /// <summary>The live bind groups the cap is sized for: renderers (each may briefly hold its regrown kind groups twice) and
+    /// texture bind groups (atlas pages plus up to two per surface).</summary>
+    internal const int EnvelopeRenderers = 64, EnvelopeTextureGroups = 16_384;
+    /// <summary>Non-sampler bindings in the layouts one renderer binds (per-kind groups, path coverage and path texture) and in one
+    /// texture group (atlas page or surface); counted from the layout entries the context creates.</summary>
+    internal int NonSamplerBindingsPerRenderer { get; private set; }
+    internal int NonSamplerBindingsPerTextureGroup { get; private set; }
+
+    internal static long NonSamplerBindingsNeeded(int perRenderer, int perTextureGroup, int renderers, int textureGroups) =>
+        2L * perRenderer * renderers + (long)perTextureGroup * textureGroups;
+
+    /// <summary>The max_non_sampler_bindings to request: the cap, never above the adapter's own limit. GPX_WGPU_NON_SAMPLER_BINDINGS
+    /// overrides it ("default" keeps wgpu's value).</summary>
+    internal static uint NonSamplerBindingRequest(uint adapterLimit)
+    {
+        string? setting = Environment.GetEnvironmentVariable("GPX_WGPU_NON_SAMPLER_BINDINGS")?.Trim();
+        if (setting == "default") return WGPUNativeLimits.Undefined;
+        uint want = uint.TryParse(setting, out uint n) && n > 0 ? n : NonSamplerBindingCap;
+        return adapterLimit is 0 or WGPUNativeLimits.Undefined ? want : Math.Min(want, adapterLimit);
+    }
+
+    static int NonSamplerEntries(WGPUBindGroupLayoutEntry* entries, int count)
+    {
+        int n = 0;
+        for (int i = 0; i < count; i++)
+            if (entries[i].Buffer.Type != WGPUBufferBindingType.BindingNotUsed || entries[i].Texture.SampleType != WGPUTextureSampleType.BindingNotUsed
+                || entries[i].StorageTexture.Access != WGPUStorageTextureAccess.BindingNotUsed) n++;
+        return n;
+    }
     public uint MaxTextureDimension2D => Limits.MaxTextureDimension2D;
     public double StartupMs { get; }
     /// <summary>Opt-in: only with GPX_WGPU_TIMESTAMPS=1 and an adapter that offers TIMESTAMP_QUERY.</summary>
@@ -72,8 +109,11 @@ internal sealed unsafe class WgpuContext
     internal static bool Draws(int kind) => kind is >= 0 and < KindCount;
     readonly nint[] _kindLayouts = new nint[KindCount];                     // group 0 per PrimitiveKind: uniform + storage(binding kind+1)
     readonly nint[] _pipelineLayouts = new nint[KindCount];
-    readonly Dictionary<WGPUTextureFormat, nint[]> _pipelines = new();
+    readonly Dictionary<WGPUTextureFormat, PipelineSet> _pipelines = new();
+    readonly object _coverageGate = new();
     readonly Dictionary<WGPUTextureFormat, nint> _replacePipelines = new();
+    // Partial redraw's pipelines (replace quad, blit) and blit objects: their own gate, so their compile never holds _pipelines.
+    readonly object _partialGate = new();
 
     /// <summary>Validation/internal errors reported by wgpu since the last <see cref="DrainErrors"/> (uncaptured error callback).</summary>
     public static string[] DrainErrors() { var l = new List<string>(); while (s_errors.TryDequeue(out var e)) l.Add(e); return [.. l]; }
@@ -152,72 +192,58 @@ internal sealed unsafe class WgpuContext
         if (libVersion != PinnedVersion)
             Console.Error.WriteLine($"[gpx] wgpu: loaded wgpu-native {libVersion}, binding was validated against {PinnedVersion}");
 
-        // Backend choice: GPX_WGPU_BACKEND=metal|vulkan|dx12|gl|all, else the platform's primary API.
-        ulong backends = (Environment.GetEnvironmentVariable("GPX_WGPU_BACKEND") ?? "").Trim().ToLowerInvariant() switch
+        // Backend choice: GPX_WGPU_BACKEND=metal|vulkan|dx12|gl|all, else the platform's primary API. On Windows that is D3D12,
+        // except that a render-only GPU whose screen belongs to Microsoft's basic display adapter tries Vulkan first.
+        string setting = (Environment.GetEnvironmentVariable("GPX_WGPU_BACKEND") ?? "").Trim().ToLowerInvariant();
+        ulong? forced = setting switch
         {
             "metal" => Usage.InstanceBackendMetal,
             "vulkan" => Usage.InstanceBackendVulkan,
             "dx12" or "d3d12" => Usage.InstanceBackendDX12,
             "gl" or "gles" or "opengl" => Usage.InstanceBackendGL,
             "all" => Usage.InstanceBackendAll,
-            _ => OperatingSystem.IsMacOS() ? Usage.InstanceBackendMetal
-               : OperatingSystem.IsWindows() ? Usage.InstanceBackendDX12
-               : Usage.InstanceBackendVulkan,
+            _ => null,
         };
-        bool validation = Environment.GetEnvironmentVariable("GPX_WGPU_VALIDATION") == "1";
-        var extras = new WGPUInstanceExtras
-        {
-            Chain = new WGPUChainedStruct { SType = SType.InstanceExtras },
-            Backends = backends,
-            Flags = validation ? Usage.InstanceFlagValidation | Usage.InstanceFlagDebug : Usage.InstanceFlagDefault,
-            DxcPath = WGPUStringView.Null,
-        };
-        var idesc = new WGPUInstanceDescriptor { NextInChain = &extras.Chain };
-        Instance = wgpuCreateInstance(&idesc);
-        if (Instance == 0) throw new InvalidOperationException("wgpuCreateInstance failed");
+        bool forceFallback = Environment.GetEnvironmentVariable("GPX_WGPU_FALLBACK") == "1";
+        ulong backends = forced ?? (OperatingSystem.IsMacOS() ? Usage.InstanceBackendMetal
+            : OperatingSystem.IsWindows() ? Usage.InstanceBackendDX12
+            : Usage.InstanceBackendVulkan);
+        _deviceLossToken = ++s_nextDeviceLossToken;
+        s_deviceLossContexts[_deviceLossToken] = this;
         try
         {
-            Adapter = RequestAdapter(Instance, Environment.GetEnvironmentVariable("GPX_WGPU_FALLBACK") == "1");
-            WGPUAdapterInfo ai = default;
-            if (wgpuAdapterGetInfo(Adapter, &ai) != WGPUStatus.Success) throw new InvalidOperationException("wgpuAdapterGetInfo failed");
-            string device = ai.Device.ToString(), description = ai.Description.ToString(), vendor = ai.Vendor.ToString();
-            var backend = ai.BackendType; var type = ai.AdapterType;
-            wgpuAdapterInfoFreeMembers(ai);
-
-            WGPULimits limits = default;
-            if (wgpuAdapterGetLimits(Adapter, &limits) != WGPUStatus.Success) throw new InvalidOperationException("wgpuAdapterGetLimits failed");
-            limits.NextInChain = null;
-            // GPU frame timing is opt-in: each renderer then keeps a query set, readback buffers and a polling thread, and every
-            // frame writes, resolves and copies timestamps.
-            bool adapterTs = wgpuAdapterHasFeature(Adapter, WGPUFeatureName.TimestampQuery) != 0;
-            string? tsSetting = Environment.GetEnvironmentVariable("GPX_WGPU_TIMESTAMPS");
-            bool tsDisabled = tsSetting != "1";
-            _deviceLossToken = ++s_nextDeviceLossToken;
-            s_deviceLossContexts[_deviceLossToken] = this;
-            Device = RequestDevice(Instance, Adapter, &limits, adapterTs && !tsDisabled, _deviceLossToken);
-            Queue = wgpuDeviceGetQueue(Device);
-            if (tsDisabled) TimestampsUnavailableReason = tsSetting == "0" ? "disabled by GPX_WGPU_TIMESTAMPS=0" : "off by default (set GPX_WGPU_TIMESTAMPS=1)";
-            else if (!adapterTs) TimestampsUnavailableReason = $"adapter '{(device.Length > 0 ? device : vendor)}' ({BackendName(backend)}) does not support TIMESTAMP_QUERY";
-            else if (wgpuDeviceHasFeature(Device, WGPUFeatureName.TimestampQuery) == 0) TimestampsUnavailableReason = "device created without TIMESTAMP_QUERY";
+            if (forced is not null) BackendReason = $"GPX_WGPU_BACKEND={setting}";
+            else if (forceFallback) BackendReason = "GPX_WGPU_FALLBACK=1";
+            else if (!OperatingSystem.IsWindows()) BackendReason = "platform default";
             else
             {
-                TimestampPeriodNs = wgpuQueueGetTimestampPeriod(Queue);
-                if (TimestampPeriodNs > 0) TimestampsSupported = true;
-                else TimestampsUnavailableReason = $"queue timestamp period is {TimestampPeriodNs}";
+                var (adapters, choice, probeMs) = WgpuBackendChoice.ProbeAndDecide();
+                BackendProbeMs = probeMs;
+                BackendReason = choice.Reason;
+                if (choice.TryVulkan && adapters is not null)
+                {
+                    string? failure = null;
+                    try
+                    {
+                        Open(Usage.InstanceBackendVulkan, false, libVersion,
+                            info => info.BackendType != WGPUBackendType.Vulkan || info.AdapterType == WGPUAdapterType.CPU
+                                    || !WgpuBackendChoice.SameHardware(adapters, info.VendorID, info.DeviceID)
+                                ? $"Vulkan picked another adapter ({info.VendorID:X4}:{info.DeviceID:X4})" : null);
+                    }
+                    catch (Exception e) { failure = e.Message; }
+                    if (failure is null && !_deviceLost) { BackendReason += "; Vulkan on the same GPU"; RenderOnlyVulkan = true; }
+                    else
+                    {
+                        // Back to the default, as if the rule had not fired; every object of the attempt is released first.
+                        ReleaseNativeObjects();
+                        _deviceLost = false;
+                        BackendReason += $"; Vulkan failed ({failure ?? "device lost"}), D3D12";
+                        Open(backends, false, libVersion, null);
+                    }
+                }
+                else Open(backends, false, libVersion, null);
             }
-            WGPULimits granted = default;
-            wgpuDeviceGetLimits(Device, &granted);
-            Limits = granted;
-
-            bool software = type == WGPUAdapterType.CPU
-                || device.Contains("llvmpipe", StringComparison.OrdinalIgnoreCase)        // Mesa lavapipe (Vulkan) / llvmpipe (GL)
-                || device.Contains("lavapipe", StringComparison.OrdinalIgnoreCase)
-                || device.Contains("SwiftShader", StringComparison.OrdinalIgnoreCase)
-                || device.Contains("Basic Render Driver", StringComparison.OrdinalIgnoreCase)   // WARP
-                || device.Contains("softpipe", StringComparison.OrdinalIgnoreCase);
-            Info = new RendererInfo("wgpu", BackendName(backend), device.Length > 0 ? device : vendor, DeviceTypeName(type, software), software,
-                $"wgpu-native {libVersion}" + (description.Length > 0 ? $" ({description})" : ""));
-            CreateSharedObjects();
+            if (Device == 0) Open(backends, forceFallback, libVersion, null);
         }
         catch
         {
@@ -229,11 +255,89 @@ internal sealed unsafe class WgpuContext
             Console.Error.WriteLine($"[gpx] renderer: {Info} — context ready in {StartupMs:F1} ms");
         if (Environment.GetEnvironmentVariable("GPX_DIAG") == "1")
             Console.Error.WriteLine("GPX_DIAG {\"renderer\":\"wgpu\",\"backend\":" + JsonText.Quote(Info.Backend.ToLowerInvariant()) + ",\"adapter\":" + JsonText.Quote(Info.Adapter)
+                + ",\"backend_reason\":" + JsonText.Quote(BackendReason)
+                + (BackendProbeMs is { } probe ? ",\"backend_probe_ms\":" + probe.ToString("F2", System.Globalization.CultureInfo.InvariantCulture) : "")
                 + ",\"device_type\":" + JsonText.Quote(SnakeType(Info.DeviceType)) + ",\"software\":" + (Info.IsSoftware ? "true" : "false")
                 + ",\"driver\":" + JsonText.Quote(Info.Driver) + ",\"wgpu_version\":" + JsonText.Quote(libVersion) + ",\"startup_ms\":" + StartupMs.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)
+                + ",\"max_non_sampler_bindings\":" + MaxNonSamplerBindings.ToString(System.Globalization.CultureInfo.InvariantCulture)
                 + ",\"gpu_timestamps\":" + (TimestampsSupported ? "true" : "false")
                 + (TimestampsSupported ? ",\"timestamp_period_ns\":" + TimestampPeriodNs.ToString("R", System.Globalization.CultureInfo.InvariantCulture) : ",\"gpu_timestamps_reason\":" + JsonText.Quote(TimestampsUnavailableReason ?? "unknown"))
                 + ",\"presented_ns\":\"unavailable: wgpu-native has no presentation-time callback\"}");
+    }
+
+    /// <summary>Why this backend: the GPX_WGPU_BACKEND setting, the platform default, or the Windows render-only rule.</summary>
+    public string BackendReason { get; private set; } = "";
+    /// <summary>Time spent on the Windows DXGI probe for the backend choice (null when it did not run).</summary>
+    public double? BackendProbeMs { get; private set; }
+    /// <summary>True when the Windows render-only rule fired and Vulkan was used instead of D3D12.</summary>
+    internal bool RenderOnlyVulkan { get; private set; }
+
+    /// <summary>Creates instance, adapter, device and shared objects for <paramref name="backends"/>. <paramref name="reject"/> may
+    /// refuse the adapter (returns why); on any failure the caller releases what was created.</summary>
+    void Open(ulong backends, bool forceFallback, string libVersion, Func<WGPUAdapterInfo, string?>? reject)
+    {
+        bool validation = Environment.GetEnvironmentVariable("GPX_WGPU_VALIDATION") == "1";
+        var extras = new WGPUInstanceExtras
+        {
+            Chain = new WGPUChainedStruct { SType = SType.InstanceExtras },
+            Backends = backends,
+            Flags = validation ? Usage.InstanceFlagValidation | Usage.InstanceFlagDebug : Usage.InstanceFlagDefault,
+            DxcPath = WGPUStringView.Null,
+        };
+        var idesc = new WGPUInstanceDescriptor { NextInChain = &extras.Chain };
+        Instance = wgpuCreateInstance(&idesc);
+        if (Instance == 0) throw new InvalidOperationException("wgpuCreateInstance failed");
+        Adapter = RequestAdapter(Instance, forceFallback);
+        WGPUAdapterInfo ai = default;
+        if (wgpuAdapterGetInfo(Adapter, &ai) != WGPUStatus.Success) throw new InvalidOperationException("wgpuAdapterGetInfo failed");
+        string? rejected = reject?.Invoke(ai);
+        string device = ai.Device.ToString(), description = ai.Description.ToString(), vendor = ai.Vendor.ToString();
+        var backend = ai.BackendType; var type = ai.AdapterType;
+        wgpuAdapterInfoFreeMembers(ai);
+        if (rejected is not null) throw new InvalidOperationException(rejected);
+
+        WGPULimits limits = default;
+        var adapterNative = WGPUNativeLimits.Unset();
+        limits.NextInChain = &adapterNative.Chain;
+        if (wgpuAdapterGetLimits(Adapter, &limits) != WGPUStatus.Success) throw new InvalidOperationException("wgpuAdapterGetLimits failed");
+        var requiredNative = WGPUNativeLimits.Unset();
+        requiredNative.MaxNonSamplerBindings = NonSamplerBindingRequest(adapterNative.MaxNonSamplerBindings);
+        limits.NextInChain = &requiredNative.Chain;
+        // GPU frame timing is opt-in: each renderer then keeps a query set, readback buffers and a polling thread, and every
+        // frame writes, resolves and copies timestamps.
+        bool adapterTs = wgpuAdapterHasFeature(Adapter, WGPUFeatureName.TimestampQuery) != 0;
+        string? tsSetting = Environment.GetEnvironmentVariable("GPX_WGPU_TIMESTAMPS");
+        bool tsDisabled = tsSetting != "1";
+        Device = RequestDevice(Instance, Adapter, &limits, adapterTs && !tsDisabled, _deviceLossToken);
+        Queue = wgpuDeviceGetQueue(Device);
+        TimestampsSupported = false;
+        TimestampsUnavailableReason = null;
+        if (tsDisabled) TimestampsUnavailableReason = tsSetting == "0" ? "disabled by GPX_WGPU_TIMESTAMPS=0" : "off by default (set GPX_WGPU_TIMESTAMPS=1)";
+        else if (!adapterTs) TimestampsUnavailableReason = $"adapter '{(device.Length > 0 ? device : vendor)}' ({BackendName(backend)}) does not support TIMESTAMP_QUERY";
+        else if (wgpuDeviceHasFeature(Device, WGPUFeatureName.TimestampQuery) == 0) TimestampsUnavailableReason = "device created without TIMESTAMP_QUERY";
+        else
+        {
+            TimestampPeriodNs = wgpuQueueGetTimestampPeriod(Queue);
+            if (TimestampPeriodNs > 0) TimestampsSupported = true;
+            else TimestampsUnavailableReason = $"queue timestamp period is {TimestampPeriodNs}";
+        }
+        WGPULimits granted = default;
+        var grantedNative = WGPUNativeLimits.Unset();
+        granted.NextInChain = &grantedNative.Chain;
+        wgpuDeviceGetLimits(Device, &granted);
+        granted.NextInChain = null;
+        Limits = granted;
+        MaxNonSamplerBindings = grantedNative.MaxNonSamplerBindings;
+
+        bool software = type == WGPUAdapterType.CPU
+            || device.Contains("llvmpipe", StringComparison.OrdinalIgnoreCase)        // Mesa lavapipe (Vulkan) / llvmpipe (GL)
+            || device.Contains("lavapipe", StringComparison.OrdinalIgnoreCase)
+            || device.Contains("SwiftShader", StringComparison.OrdinalIgnoreCase)
+            || device.Contains("Basic Render Driver", StringComparison.OrdinalIgnoreCase)   // WARP
+            || device.Contains("softpipe", StringComparison.OrdinalIgnoreCase);
+        Info = new RendererInfo("wgpu", BackendName(backend), device.Length > 0 ? device : vendor, DeviceTypeName(type, software), software,
+            $"wgpu-native {libVersion}" + (description.Length > 0 ? $" ({description})" : ""));
+        CreateSharedObjects();
     }
 
     static string SnakeType(string t) => t switch { "DiscreteGpu" => "discrete_gpu", "IntegratedGpu" => "integrated_gpu", "VirtualGpu" => "virtual_gpu", "Cpu" => "cpu", _ => "unknown" };
@@ -453,6 +557,7 @@ internal sealed unsafe class WgpuContext
         };
         var ad = new WGPUBindGroupLayoutDescriptor { Label = WGPUStringView.Null, EntryCount = 2, Entries = atlasEntries };
         AtlasLayout = wgpuDeviceCreateBindGroupLayout(Device, &ad);
+        NonSamplerBindingsPerTextureGroup = NonSamplerEntries(atlasEntries, 2);
 
         // Paths: group 1 of the composite pipeline = the multisampled coverage texture (textureLoad per sample, no sampler).
         var pathTex = new WGPUBindGroupLayoutEntry
@@ -462,6 +567,7 @@ internal sealed unsafe class WgpuContext
         };
         var ptd = new WGPUBindGroupLayoutDescriptor { Label = WGPUStringView.Null, EntryCount = 1, Entries = &pathTex };
         PathTextureLayout = wgpuDeviceCreateBindGroupLayout(Device, &ptd);
+        int perRenderer = NonSamplerEntries(&pathTex, 1);
         var cov = stackalloc WGPUBindGroupLayoutEntry[3];
         cov[0] = new WGPUBindGroupLayoutEntry
         {
@@ -472,6 +578,7 @@ internal sealed unsafe class WgpuContext
         cov[2] = new WGPUBindGroupLayoutEntry { Binding = 9, Visibility = Usage.ShaderVertex, Buffer = new WGPUBufferBindingLayout { Type = WGPUBufferBindingType.ReadOnlyStorage } };
         var cld = new WGPUBindGroupLayoutDescriptor { Label = WGPUStringView.Null, EntryCount = 3, Entries = cov };
         CoverageLayout = wgpuDeviceCreateBindGroupLayout(Device, &cld);
+        perRenderer += NonSamplerEntries(cov, 3);
         var covLayout = CoverageLayout;
         var cpl = new WGPUPipelineLayoutDescriptor { Label = WGPUStringView.Null, BindGroupLayoutCount = 1, BindGroupLayouts = &covLayout };
         _coveragePipelineLayout = wgpuDeviceCreatePipelineLayout(Device, &cpl);
@@ -492,6 +599,7 @@ internal sealed unsafe class WgpuContext
             };
             var d = new WGPUBindGroupLayoutDescriptor { Label = WGPUStringView.Null, EntryCount = 2, Entries = entries };
             _kindLayouts[k] = wgpuDeviceCreateBindGroupLayout(Device, &d);
+            perRenderer += NonSamplerEntries(entries, 2);
             bool sprite = k is (int)PrimitiveKind.MonochromeSprite or (int)PrimitiveKind.PolychromeSprite or (int)PrimitiveKind.Surface;
             bool path = k == (int)PrimitiveKind.Path;
             layouts[0] = _kindLayouts[k]; layouts[1] = path ? PathTextureLayout : AtlasLayout;
@@ -499,81 +607,206 @@ internal sealed unsafe class WgpuContext
             _pipelineLayouts[k] = wgpuDeviceCreatePipelineLayout(Device, &pld);
         }
         EnsureBlit();
+        // Partial redraw adds a fill group (the quad layout) and a retained-frame blit group (one texture) per surface renderer.
+        NonSamplerBindingsPerRenderer = perRenderer + PartialRedrawNonSamplerBindings;
     }
 
     internal nint KindLayout(PrimitiveKind kind) => _kindLayouts[(int)kind];
 
-    /// <summary>The render pipelines (indexed by PrimitiveKind) for a color target format, created on first use.</summary>
-    internal nint[] Pipelines(WGPUTextureFormat format) => Pipelines(format, wgpuDeviceCreateRenderPipeline, wgpuRenderPipelineRelease);
-
-    internal delegate nint CreatePipeline(nint device, WGPURenderPipelineDescriptor* descriptor);
-
-    internal nint[] Pipelines(WGPUTextureFormat format, CreatePipeline create, Action<nint> release)
+    /// <summary>One render pipeline slot per PrimitiveKind for a color target format. A slot is filled on first use, by the frame
+    /// that needs it or by the background prewarm, under that slot's own gate, so two threads never create the same pipeline.</summary>
+    internal sealed class PipelineSet
     {
-        lock (_pipelines)
+        internal readonly WGPUTextureFormat Format;
+        internal readonly nint[] Handles = new nint[KindCount];
+        internal readonly object[] Gates = new object[KindCount];
+        internal PipelineSet(WGPUTextureFormat format)
         {
-            if (_pipelines.TryGetValue(format, out var p)) return p;
-            p = new nint[KindCount];
-            try
-            {
-                FillPipelines(p, format, create);
-                _pipelines.Add(format, p);
-                return p;
-            }
-            catch
-            {
-                foreach (var pipeline in p)
-                    if (pipeline != 0) release(pipeline);
-                throw;
-            }
+            Format = format;
+            for (int k = 0; k < KindCount; k++) Gates[k] = new object();
         }
     }
 
-    void FillPipelines(nint[] pipelines, WGPUTextureFormat format, CreatePipeline create)
+    internal delegate nint CreatePipeline(nint device, WGPURenderPipelineDescriptor* descriptor);
+    static readonly CreatePipeline s_createPipeline = static (device, descriptor) => wgpuDeviceCreateRenderPipeline(device, descriptor);
+
+    /// <summary>Test hook: runs when a caller finds a pipeline slot being created by another thread, just before it waits for it.</summary>
+    internal Action<int>? PipelineWait { get; set; }
+
+    /// <summary>The pipeline slots for a color target format (no pipeline is created here).</summary>
+    internal PipelineSet PipelinesFor(WGPUTextureFormat format)
     {
-        ReadOnlySpan<string> names = ["shadow", "quad", "underline", "mono", "poly", "surface", "path", "inset_shadow"];
-        for (int kind = 0; kind < KindCount; kind++)
+        lock (_pipelines)
         {
-            if (!Draws(kind)) continue;
-            var vs = Encoding.UTF8.GetBytes("vs_" + names[kind]);
-            var fs = Encoding.UTF8.GetBytes("fs_" + names[kind]);
-            fixed (byte* vertex = vs) fixed (byte* fragment = fs)
+            if (!_pipelines.TryGetValue(format, out var set)) _pipelines.Add(format, set = new PipelineSet(format));
+            return set;
+        }
+    }
+
+    /// <summary>The render pipeline for one kind, created on first use. D3D12 compiles each pipeline with FXC (20-110 ms per kind
+    /// on the R14 VM), so a frame only pays for the kinds it draws; <see cref="StartPrewarm(WGPUTextureFormat, bool)"/> creates the rest.</summary>
+    internal nint Pipeline(PipelineSet set, int kind) => Pipeline(set, kind, s_createPipeline);
+
+    internal nint Pipeline(PipelineSet set, int kind, CreatePipeline create)
+    {
+        if (!Draws(kind)) throw new ArgumentOutOfRangeException(nameof(kind));
+        nint handle = Volatile.Read(ref set.Handles[kind]);
+        if (handle != 0) return handle;
+        var gate = set.Gates[kind];
+        if (!Monitor.TryEnter(gate))
+        {
+            PipelineWait?.Invoke(kind);
+            Monitor.Enter(gate);
+        }
+        try
+        {
+            handle = set.Handles[kind];
+            if (handle != 0) return handle;
+            handle = CreateKindPipeline(set.Format, kind, create);
+            Volatile.Write(ref set.Handles[kind], handle);
+            return handle;
+        }
+        finally { Monitor.Exit(gate); }
+    }
+
+    static readonly string[] s_kindNames = ["shadow", "quad", "underline", "mono", "poly", "surface", "path", "inset_shadow"];
+
+    nint CreateKindPipeline(WGPUTextureFormat format, int kind, CreatePipeline create)
+    {
+        var vs = Encoding.UTF8.GetBytes("vs_" + s_kindNames[kind]);
+        var fs = Encoding.UTF8.GetBytes("fs_" + s_kindNames[kind]);
+        fixed (byte* vertex = vs) fixed (byte* fragment = fs)
+        {
+            // Premultiplied-alpha "over": src * 1 + dst * (1 - src.a), for color and alpha.
+            var blend = new WGPUBlendState
             {
-                // Premultiplied-alpha "over": src * 1 + dst * (1 - src.a), for color and alpha.
-                var blend = new WGPUBlendState
+                Color = new WGPUBlendComponent { Operation = WGPUBlendOperation.Add, SrcFactor = WGPUBlendFactor.One, DstFactor = WGPUBlendFactor.OneMinusSrcAlpha },
+                Alpha = new WGPUBlendComponent { Operation = WGPUBlendOperation.Add, SrcFactor = WGPUBlendFactor.One, DstFactor = WGPUBlendFactor.OneMinusSrcAlpha },
+            };
+            var target = new WGPUColorTargetState { Format = format, Blend = &blend, WriteMask = Usage.ColorWriteAll };
+            var frag = new WGPUFragmentState
+            {
+                Module = ShaderModule, EntryPoint = WGPUStringView.From(fragment, fs.Length), TargetCount = 1, Targets = &target,
+            };
+            var descriptor = new WGPURenderPipelineDescriptor
+            {
+                Label = WGPUStringView.Null,
+                Layout = _pipelineLayouts[kind],
+                Vertex = new WGPUVertexState { Module = ShaderModule, EntryPoint = WGPUStringView.From(vertex, vs.Length) },
+                Primitive = new WGPUPrimitiveState
                 {
-                    Color = new WGPUBlendComponent { Operation = WGPUBlendOperation.Add, SrcFactor = WGPUBlendFactor.One, DstFactor = WGPUBlendFactor.OneMinusSrcAlpha },
-                    Alpha = new WGPUBlendComponent { Operation = WGPUBlendOperation.Add, SrcFactor = WGPUBlendFactor.One, DstFactor = WGPUBlendFactor.OneMinusSrcAlpha },
-                };
-                var target = new WGPUColorTargetState { Format = format, Blend = &blend, WriteMask = Usage.ColorWriteAll };
-                var frag = new WGPUFragmentState
+                    Topology = WGPUPrimitiveTopology.TriangleStrip, StripIndexFormat = WGPUIndexFormat.Undefined,
+                    FrontFace = WGPUFrontFace.CCW, CullMode = WGPUCullMode.None,
+                },
+                Multisample = new WGPUMultisampleState { Count = 1, Mask = uint.MaxValue },
+                Fragment = &frag,
+            };
+            nint handle = create(Device, &descriptor);
+            if (handle == 0) throw new InvalidOperationException($"wgpu render pipeline '{s_kindNames[kind]}' creation failed");
+            return handle;
+        }
+    }
+
+    // Background prewarm: after a window's first present, the kinds that frame did not need are created on one below-normal
+    // thread, so a later frame that first shows a shadow or a path does not stall on FXC. It never runs before the first present,
+    // stops on device loss, and Teardown stops and joins it before any wgpu object is released.
+    readonly object _prewarmGate = new();
+    readonly Queue<(WGPUTextureFormat Format, bool Partial)> _prewarmQueue = new();
+    readonly HashSet<WGPUTextureFormat> _prewarmRequested = new();
+    Thread? _prewarmThread;
+    volatile bool _closing;
+
+    /// <summary>Kinds in the order prewarm creates them: the ones most screens show first.</summary>
+    static readonly int[] s_prewarmOrder = [
+        (int)PrimitiveKind.Quad, (int)PrimitiveKind.MonochromeSprite, (int)PrimitiveKind.Shadow, (int)PrimitiveKind.Underline,
+        (int)PrimitiveKind.PolychromeSprite, (int)PrimitiveKind.InsetShadow, (int)PrimitiveKind.Path, (int)PrimitiveKind.Surface,
+    ];
+
+    /// <summary>Starts creating the remaining pipelines for a format in the background: once per format, never while closing or
+    /// after device loss. <paramref name="partialRedraw"/> adds partial redraw's replace-quad and blit pipelines.</summary>
+    internal void StartPrewarm(WGPUTextureFormat format, bool partialRedraw) => StartPrewarm(format, s_createPipeline, partialRedraw);
+
+    /// <summary>Test hook: runs on the caller's thread each time a renderer asks for a prewarm.</summary>
+    internal Action<WGPUTextureFormat>? PrewarmRequested { get; set; }
+
+    internal void StartPrewarm(WGPUTextureFormat format, CreatePipeline create, bool partialRedraw = false)
+    {
+        PrewarmRequested?.Invoke(format);
+        lock (_prewarmGate)
+        {
+            if (PrewarmStopped || !_prewarmRequested.Add(format)) return;
+            _prewarmQueue.Enqueue((format, partialRedraw));
+            if (_prewarmThread is not null) return;
+            _prewarmThread = new Thread(() => PrewarmLoop(create)) { IsBackground = true, Name = "gpx-wgpu-prewarm", Priority = ThreadPriority.BelowNormal };
+            _prewarmThread.Start();
+        }
+    }
+
+    bool PrewarmStopped => _closing || _deviceLost;
+
+    void PrewarmLoop(CreatePipeline create)
+    {
+        try
+        {
+            while (true)
+            {
+                WGPUTextureFormat format;
+                bool partial;
+                lock (_prewarmGate)
                 {
-                    Module = ShaderModule, EntryPoint = WGPUStringView.From(fragment, fs.Length), TargetCount = 1, Targets = &target,
-                };
-                var descriptor = new WGPURenderPipelineDescriptor
+                    if (PrewarmStopped || _prewarmQueue.Count == 0) { _prewarmThread = null; return; }
+                    (format, partial) = _prewarmQueue.Dequeue();
+                }
+                var set = PipelinesFor(format);
+                // Partial redraw's fill comes first: a surface's second frame is often a small change (a caret, a hover).
+                if (!PrewarmStopped && partial) ReplaceQuadPipeline(format);
+                foreach (int kind in s_prewarmOrder)
                 {
-                    Label = WGPUStringView.Null,
-                    Layout = _pipelineLayouts[kind],
-                    Vertex = new WGPUVertexState { Module = ShaderModule, EntryPoint = WGPUStringView.From(vertex, vs.Length) },
-                    Primitive = new WGPUPrimitiveState
-                    {
-                        Topology = WGPUPrimitiveTopology.TriangleStrip, StripIndexFormat = WGPUIndexFormat.Undefined,
-                        FrontFace = WGPUFrontFace.CCW, CullMode = WGPUCullMode.None,
-                    },
-                    Multisample = new WGPUMultisampleState { Count = 1, Mask = uint.MaxValue },
-                    Fragment = &frag,
-                };
-                pipelines[kind] = create(Device, &descriptor);
-                if (pipelines[kind] == 0) throw new InvalidOperationException($"wgpu render pipeline '{names[kind]}' creation failed");
+                    if (PrewarmStopped) break;
+                    Pipeline(set, kind, create);
+                }
+                if (!PrewarmStopped) CoveragePipeline(create);
+                if (!PrewarmStopped && partial) BlitPipeline(format);
             }
         }
+        catch (Exception e)
+        {
+            // A failed prewarm only loses the head start: the frame that needs the pipeline creates it and reports the error.
+            lock (_prewarmGate) _prewarmThread = null;
+            try { Console.Error.WriteLine($"[gpx] wgpu pipeline prewarm stopped: {e.Message}"); } catch { }
+        }
+    }
+
+    /// <summary>Test hook: creates every pipeline for a format now (after any running prewarm), so registry counts are stable.</summary>
+    internal void CreateAllPipelines(WGPUTextureFormat format, bool partialRedraw)
+    {
+        WaitPrewarm();
+        var set = PipelinesFor(format);
+        foreach (int kind in s_prewarmOrder) Pipeline(set, kind);
+        CoveragePipeline();
+        if (partialRedraw) { ReplaceQuadPipeline(format); BlitPipeline(format); }
+    }
+
+    /// <summary>Test hook: waits until the background prewarm has finished or stopped.</summary>
+    internal void WaitPrewarm()
+    {
+        Thread? thread;
+        lock (_prewarmGate) thread = _prewarmThread;
+        thread?.Join();
+    }
+
+    void StopPrewarm()
+    {
+        Thread? thread;
+        lock (_prewarmGate) { _closing = true; thread = _prewarmThread; }
+        if (thread is not null && thread != Thread.CurrentThread) thread.Join();
     }
 
     /// <summary>The quad pipeline without blending (it writes the quad's color, alpha included), created on first use per format.
     /// A partial redraw clears its damage rectangle with it (WgpuRenderer.Damage.cs).</summary>
     internal nint ReplaceQuadPipeline(WGPUTextureFormat format)
     {
-        lock (_pipelines)
+        lock (_partialGate)
         {
             if (_replacePipelines.TryGetValue(format, out var cached)) return cached;
             var vs = "vs_quad"u8; var fs = "fs_quad"u8;
@@ -618,7 +851,11 @@ internal sealed unsafe class WgpuContext
     readonly Dictionary<WGPUTextureFormat, nint> _blitPipelines = new();
 
     /// <summary>Group 0 of the blit pipeline: the source texture (unfilterable reads with textureLoad).</summary>
-    internal nint BlitLayout { get { lock (_pipelines) { EnsureBlit(); return _blitLayout; } } }
+    internal nint BlitLayout { get { lock (_partialGate) { EnsureBlit(); return _blitLayout; } } }
+
+    /// <summary>Non-sampler bindings partial redraw adds per surface renderer: the fill group (quad layout: uniform and storage)
+    /// and the retained-frame blit group (one texture).</summary>
+    internal const int PartialRedrawNonSamplerBindings = 3;
 
     void EnsureBlit()
     {
@@ -646,7 +883,7 @@ internal sealed unsafe class WgpuContext
     /// <summary>The blit pipeline for a target format (no blending), created on first use.</summary>
     internal nint BlitPipeline(WGPUTextureFormat format)
     {
-        lock (_pipelines)
+        lock (_partialGate)
         {
             if (_blitPipelines.TryGetValue(format, out var cached)) return cached;
             EnsureBlit();
@@ -678,9 +915,13 @@ internal sealed unsafe class WgpuContext
     }
 
     /// <summary>The path coverage pipeline (4x MSAA R16Float, additive winding), created on first use.</summary>
-    internal nint CoveragePipeline()
+    internal nint CoveragePipeline() => CoveragePipeline(s_createPipeline);
+
+    internal nint CoveragePipeline(CreatePipeline create)
     {
-        lock (_pipelines)
+        nint ready = Volatile.Read(ref _coveragePipeline);
+        if (ready != 0) return ready;
+        lock (_coverageGate)
         {
             if (_coveragePipeline != 0) return _coveragePipeline;
             var vs = "vs_path_cov"u8; var fs = "fs_path_cov"u8;
@@ -706,8 +947,9 @@ internal sealed unsafe class WgpuContext
                     Multisample = new WGPUMultisampleState { Count = PathSamples, Mask = uint.MaxValue },
                     Fragment = &frag,
                 };
-                _coveragePipeline = wgpuDeviceCreateRenderPipeline(Device, &d);
-                if (_coveragePipeline == 0) throw new InvalidOperationException("wgpu path coverage pipeline creation failed");
+                nint created = create(Device, &d);
+                if (created == 0) throw new InvalidOperationException("wgpu path coverage pipeline creation failed");
+                Volatile.Write(ref _coveragePipeline, created);
             }
             return _coveragePipeline;
         }
@@ -739,6 +981,7 @@ internal sealed unsafe class WgpuContext
 
     void Teardown()
     {
+        StopPrewarm();
         if (_releaseOverride is { } release) { release(); return; }
         try { ReleaseNativeObjects(); }
         finally
@@ -750,7 +993,7 @@ internal sealed unsafe class WgpuContext
     void ReleaseNativeObjects()
     {
         PollWait();
-        foreach (var p in _pipelines.Values) foreach (var h in p) if (h != 0) wgpuRenderPipelineRelease(h);
+        foreach (var set in _pipelines.Values) foreach (var h in set.Handles) if (h != 0) wgpuRenderPipelineRelease(h);
         _pipelines.Clear();
         foreach (var h in _replacePipelines.Values) wgpuRenderPipelineRelease(h);
         _replacePipelines.Clear();

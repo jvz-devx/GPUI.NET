@@ -42,7 +42,8 @@ internal static class SType
     public const uint SurfaceSourceWindowsHWND = 0x00000005;
     public const uint SurfaceSourceXlibWindow = 0x00000006;
     public const uint SurfaceSourceWaylandSurface = 0x00000007;
-    public const uint InstanceExtras = 0x00030004;          // wgpu.h WGPUNativeSType
+    public const uint NativeLimits = 0x00030002;            // wgpu.h WGPUNativeSType
+    public const uint InstanceExtras = 0x00030004;
 }
 
 internal enum WGPUBackendType : uint { Undefined = 0, Null = 1, WebGPU = 2, D3D11 = 3, D3D12 = 4, Metal = 5, Vulkan = 6, OpenGL = 7, OpenGLES = 8 }
@@ -202,6 +203,22 @@ internal unsafe struct WGPULimits
     public uint MaxVertexAttributes, MaxVertexBufferArrayStride, MaxInterStageShaderVariables, MaxColorAttachments,
         MaxColorAttachmentBytesPerSample, MaxComputeWorkgroupStorageSize, MaxComputeInvocationsPerWorkgroup,
         MaxComputeWorkgroupSizeX, MaxComputeWorkgroupSizeY, MaxComputeWorkgroupSizeZ, MaxComputeWorkgroupsPerDimension, MaxImmediateSize;
+}
+
+/// <summary>wgpu.h WGPUNativeLimits, chained to WGPULimits. A field left at <see cref="Undefined"/> keeps wgpu's base value.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct WGPUNativeLimits
+{
+    public const uint Undefined = uint.MaxValue;   // WGPU_LIMIT_U32_UNDEFINED
+    public WGPUChainedStruct Chain;
+    public uint MaxNonSamplerBindings, MaxBindingArrayElementsPerShaderStage, MaxBindingArraySamplerElementsPerShaderStage, MaxMultiviewViewCount;
+
+    public static WGPUNativeLimits Unset() => new()
+    {
+        Chain = new WGPUChainedStruct { SType = SType.NativeLimits },
+        MaxNonSamplerBindings = Undefined, MaxBindingArrayElementsPerShaderStage = Undefined,
+        MaxBindingArraySamplerElementsPerShaderStage = Undefined, MaxMultiviewViewCount = Undefined,
+    };
 }
 
 [StructLayout(LayoutKind.Sequential)]

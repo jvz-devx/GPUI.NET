@@ -129,6 +129,13 @@ static unsafe class AbiLayout
           d["WGPULimits.maxComputeWorkgroupsPerDimension"] = (byte*)&v.MaxComputeWorkgroupsPerDimension - b;
           d["WGPULimits.maxImmediateSize"] = (byte*)&v.MaxImmediateSize - b;
         }
+        { WGPUNativeLimits v = default; byte* b = (byte*)&v; d["WGPUNativeLimits size"] = Unsafe.SizeOf<WGPUNativeLimits>();
+          d["WGPUNativeLimits.chain"] = (byte*)&v.Chain - b;
+          d["WGPUNativeLimits.maxNonSamplerBindings"] = (byte*)&v.MaxNonSamplerBindings - b;
+          d["WGPUNativeLimits.maxBindingArrayElementsPerShaderStage"] = (byte*)&v.MaxBindingArrayElementsPerShaderStage - b;
+          d["WGPUNativeLimits.maxBindingArraySamplerElementsPerShaderStage"] = (byte*)&v.MaxBindingArraySamplerElementsPerShaderStage - b;
+          d["WGPUNativeLimits.maxMultiviewViewCount"] = (byte*)&v.MaxMultiviewViewCount - b;
+        }
         { WGPUQueueDescriptor v = default; byte* b = (byte*)&v; d["WGPUQueueDescriptor size"] = Unsafe.SizeOf<WGPUQueueDescriptor>();
           d["WGPUQueueDescriptor.nextInChain"] = (byte*)&v.NextInChain - b;
           d["WGPUQueueDescriptor.label"] = (byte*)&v.Label - b;
