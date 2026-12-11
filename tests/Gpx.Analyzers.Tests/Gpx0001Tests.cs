@@ -6,8 +6,10 @@ namespace Gpx.Analyzers.Tests;
 /// <c>[Obsolete(error: true)]</c> guard overload stay CS0619 only (no duplicate diagnostic); the code fix repairs both.</summary>
 public static class Gpx0001Tests
 {
-    /// <summary>The NegativeCompile probes whose CS0619 is not an async callback the fix can make synchronous.</summary>
-    internal static readonly string[] NotFixable = ["ContextSpawnArguments", "ContextSpawnResultArguments", "TypedWindowUpdateArguments"];
+    /// <summary>The NegativeCompile probes whose CS0619 is not an async callback the fix can make synchronous.
+    /// <c>OnClickValueTaskExpression</c> is a lambda that is not async and returns a ValueTask: it binds to the guard, and the fix
+    /// takes only async lambdas from a CS0619 call, so this guard path stays pinned at compile time with no fix (R12-REVIEW3 finding 7).</summary>
+    internal static readonly string[] NotFixable = ["ContextSpawnArguments", "ContextSpawnResultArguments", "OnClickValueTaskExpression", "TypedWindowUpdateArguments"];
 
     internal static readonly string MethodGroup = """
     using Gpx;

@@ -1,0 +1,8 @@
+using Gpx;
+
+static class Probe
+{
+    static ValueTask SaveAsync() => ValueTask.CompletedTask;
+
+    public static void Check() => Ui.Div().OnClick((_, _, _) => SaveAsync());
+}

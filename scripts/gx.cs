@@ -176,7 +176,7 @@ internal static class DevLoop
         string[] required = ["Listener", "EntityUpdate", "OnClick", "OnAction", "Observe", "Subscribe", "Defer", "WindowHandleUpdate",
             "KitButtonClick", "KitSwitchChange", "TextInputSubmit", "ContextSpawnArguments",
             "ContextSpawnResultArguments", "TypedWindowUpdateArguments", "WindowActionListeners", "WindowInputListeners",
-            "WindowObservers", "PointerCallbacks", "OptionalControls"];
+            "WindowObservers", "PointerCallbacks", "OptionalControls", "OnClickValueTaskExpression"];
         string project = Path.Combine(directory, "NegativeCompile.csproj");
         if (!File.Exists(project))
         {

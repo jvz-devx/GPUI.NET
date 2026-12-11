@@ -54,6 +54,8 @@ GPX0001/NegativeCompile/OnAction: CS0619 only, never GPX0001
 GPX0001/NegativeCompile/OnAction: the fix removes every CS0619 and the result compiles clean
 GPX0001/NegativeCompile/OnClick: CS0619 only, never GPX0001
 GPX0001/NegativeCompile/OnClick: the fix removes every CS0619 and the result compiles clean
+GPX0001/NegativeCompile/OnClickValueTaskExpression: CS0619 only, never GPX0001
+GPX0001/NegativeCompile/OnClickValueTaskExpression: no fix is offered
 GPX0001/NegativeCompile/OptionalControls: CS0619 only, never GPX0001
 GPX0001/NegativeCompile/OptionalControls: the fix removes every CS0619 and the result compiles clean
 GPX0001/NegativeCompile/PointerCallbacks: CS0619 only, never GPX0001

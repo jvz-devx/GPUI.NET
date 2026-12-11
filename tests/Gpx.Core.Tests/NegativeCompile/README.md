@@ -15,5 +15,6 @@ done
 `OnClick`, `Observe`, `Subscribe`, `OnAction` and `Defer` correspond to P5 E,
 F, G, H and N. `Listener` covers the existing guard. `KitButtonClick`,
 `KitSwitchChange` and `TextInputSubmit` exercise component callbacks. `WindowHandleUpdate` checks that an async lambda cannot
-escape the guard by inferring `Update<Task>`. The `.cs.txt` files are not
+escape the guard by inferring `Update<Task>`. `OnClickValueTaskExpression` checks that a
+lambda which is not async but returns a `ValueTask` also hits the guard. The `.cs.txt` files are not
 included in normal builds.

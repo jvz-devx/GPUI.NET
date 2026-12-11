@@ -14,12 +14,14 @@ public static class Gpx0001AdversarialTests
     /// <summary>Each site is rejected exactly once, with one documented exception: the method group transformation turns a lambda that
     /// drops a task, <c>(e, w, app) =&gt; SaveAsync()</c>, into <c>void Local(...) =&gt; SaveAsync();</c> passed as a method group. The
     /// task is then dropped inside a void method, which GPX0001 does not follow (docs/ANALYZERS.md, "What GPX0001 does not see"), so
-    /// that run must report nothing at all.</summary>
+    /// that run must report nothing at all. A ValueTask lambda becomes a ValueTask-returning local function instead, which still binds
+    /// to the guard and gets CS0619, so it stays under the exactly-once check.</summary>
     static void RejectedOrDocumented(AdversarialRun run)
     {
         var root = CSharpSyntaxTree.ParseText(run.Source, Compiler.ParseOptions).GetRoot();
         bool movedIntoVoidMethod = run.Applied.Contains(Transformations.MethodGroup.Name) &&
-            root.DescendantNodes().OfType<LocalFunctionStatementSyntax>().Any(f => f.ExpressionBody?.Expression.ToString() == "SaveAsync()") &&
+            root.DescendantNodes().OfType<LocalFunctionStatementSyntax>().Any(f =>
+                f.ExpressionBody?.Expression.ToString() == "SaveAsync()" && f.ReturnType is PredefinedTypeSyntax { Keyword.RawKind: (int)SyntaxKind.VoidKeyword }) &&
             !root.DescendantNodes().OfType<LambdaExpressionSyntax>().Any(l => l.ExpressionBody?.ToString() == "SaveAsync()");
         if (movedIntoVoidMethod)
         {
