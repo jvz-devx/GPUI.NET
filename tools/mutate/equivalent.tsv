@@ -17,14 +17,18 @@ src/Gpx.Platform.Linux/Imaging/GifDecoder.cs|GifDecoder.Decode.ResetControl|cons
 src/Gpx.Platform.Linux/Imaging/GifDecoder.cs|GifDecoder.Decode.ResetControl|constant|0|1|1	Disposal: only the values 2 and 3 are ever compared, so 0, -1 and 1 all mean keep.
 src/Gpx.Platform.Linux/Imaging/GifDecoder.cs|GifDecoder.Decode.ResetControl|constant|1|2|1	Transparent -1 vs -2: indices are 0..255, so neither matches any pixel.
 src/Gpx.Platform.Linux/Imaging/GifDecoder.cs|GifDecoder.Blit|break-continue|continue;|break;|3	x only grows, so once cx >= sw every later column of the row is off the screen too.
-src/Gpx.Platform.Linux/Imaging/GifDecoder.cs|GifDecoder.Lzw|constant|4096|4097|1	prefix is written only below index 4096 (next < 4096) and read below next; a larger array changes nothing.
-src/Gpx.Platform.Linux/Imaging/GifDecoder.cs|GifDecoder.Lzw|constant|4096|4097|2	suffix is written only below index 4096 (next < 4096) and read below next; a larger array changes nothing.
+src/Gpx.Platform.Linux/Imaging/GifDecoder.cs|GifDecoder.Lzw|constant|4096|4095|1	The first output buffer size only: Put grows the buffer when it fills and the end trims it to outPos, so the result is the same.
+src/Gpx.Platform.Linux/Imaging/GifDecoder.cs|GifDecoder.Lzw|constant|4096|4097|1	The first output buffer size only: Put grows the buffer when it fills and the end trims it to outPos, so the result is the same.
+src/Gpx.Platform.Linux/Imaging/GifDecoder.cs|GifDecoder.Lzw|constant|4096|4097|2	prefix is written only below index 4096 (next < 4096) and read below next; a larger array changes nothing.
+src/Gpx.Platform.Linux/Imaging/GifDecoder.cs|GifDecoder.Lzw|constant|4096|4097|3	suffix is written only below index 4096 (next < 4096) and read below next; a larger array changes nothing.
 src/Gpx.Platform.Linux/Imaging/GifDecoder.cs|GifDecoder.Lzw|constant|4097|4096|1	The stack holds at most 1 + (4096 - clear) + 1 <= 4094 entries (prefix chains strictly decrease, clear >= 4), so 4096 is enough.
 src/Gpx.Platform.Linux/Imaging/GifDecoder.cs|GifDecoder.Lzw|constant|4097|4098|1	A larger stack changes nothing; the depth bound is 4094.
 src/Gpx.Platform.Linux/Imaging/GifDecoder.cs|GifDecoder.Lzw|relational|bits < codeSize|bits <= codeSize|1	Reads one byte ahead into the bit buffer (at most 20 bits) without changing the order of the codes taken from it.
 src/Gpx.Platform.Linux/Imaging/GifDecoder.cs|GifDecoder.Lzw|relational|code >= clear|code > clear|1	code == clear was handled two lines above (continue), so the conditions agree on every reachable code.
 src/Gpx.Platform.Linux/Imaging/GifDecoder.cs|GifDecoder.Lzw|relational|c >= clear|c > clear|1	c is a literal or a dictionary code >= clear + 2 (codes clear and end never enter the dictionary or old), so c is never clear.
-src/Gpx.Platform.Linux/Imaging/GifDecoder.cs|GifDecoder.Lzw|relational|outPos < count|outPos <= count|3	Array.Resize to the same length keeps the same contents.
+src/Gpx.Platform.Linux/Imaging/GifDecoder.cs|GifDecoder.Lzw|delete|sp = 0;|/* deleted */|1	The stack is left non-empty only when outPos reached count, and then the loop condition outPos < count ends the decode before the stack is used again.
+src/Gpx.Platform.Linux/Imaging/GifDecoder.cs|GifDecoder.Lzw|relational|outPos < output.Length|outPos <= output.Length|1	Array.Resize to the same length keeps the same contents.
+src/Gpx.Platform.Linux/Imaging/GifDecoder.cs|GifDecoder.Lzw.Put|constant|2L|3L|1	Growth factor of the output buffer only: the length is capped at count and the end trims it to outPos, so the decoded indices are the same.
 src/Gpx.Platform.Linux/Imaging/PngDecoder.cs|PngDecoder.MakeChecksumTable|constant|256|257|1	The table is indexed by a byte, so entry 256 is never read.
 src/Gpx.Platform.Linux/Imaging/PngDecoder.cs|PngDecoder.Decode|constant|0|(-1)|1	width, height, depth and interlace start values are overwritten by IHDR, which must come first (any other first chunk returns null).
 src/Gpx.Platform.Linux/Imaging/PngDecoder.cs|PngDecoder.Decode|constant|0|1|1	width, height, depth and interlace start values are overwritten by IHDR, which must come first (any other first chunk returns null).
