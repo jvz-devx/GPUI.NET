@@ -28,15 +28,26 @@ public sealed class Dialog : IRenderOnce
     Length _width = Length.Rems(28);
 
     /// <summary>Creates the component; same as the <c>Kit</c> factory (public so copied source from <c>./gx add</c> can build it).</summary>
+    /// <param name="id">Keys the dialog's overlay; the panel, scrim and focus-scope ids are derived from it.</param>
+    /// <param name="open">The app-owned open state. While false the dialog renders nothing and registers no overlay; while true
+    /// its render needs a <see cref="Kit.Root"/> in the window (without one it throws <see cref="InvalidOperationException"/>).</param>
     public Dialog(ElementId id, bool open) { _id = id; _open = open; }
 
     /// <summary>Title text.</summary>
+    /// <param name="title">The heading; also the dialog's accessible name.</param>
+    /// <returns>This dialog, for chaining.</returns>
     public Dialog Title(string title) { _title = title; return this; }
     /// <summary>Muted description under the title.</summary>
+    /// <param name="text">The description; also the dialog's accessible description.</param>
+    /// <returns>This dialog, for chaining.</returns>
     public Dialog Description(string text) { _description = text; return this; }
     /// <summary>Adds body content.</summary>
+    /// <param name="content">An element placed under the title and description; each call appends one.</param>
+    /// <returns>This dialog, for chaining.</returns>
     public Dialog Child(IIntoElement content) { _body.Add(content); return this; }
     /// <summary>Footer actions, right-aligned (put the primary action last).</summary>
+    /// <param name="actions">Elements appended to the footer row in order (each call adds to the earlier ones).</param>
+    /// <returns>This dialog, for chaining.</returns>
     public Dialog Footer(params IIntoElement[] actions) { _footer.AddRange(actions); return this; }
     /// <summary>Rejects asynchronous callbacks.</summary>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
@@ -44,12 +55,23 @@ public sealed class Dialog : IRenderOnce
     public Dialog OnOpenChange(Func<bool, Window, App, ValueTask> handler) => throw new NotSupportedException();
 
     /// <summary>Called with false when the user asks to close (Escape, scrim click).</summary>
+    /// <remarks>The dialog stays open until the app passes <c>open: false</c>; the dialog itself never calls the handler with
+    /// true.</remarks>
+    /// <param name="handler">Runs on the UI thread with false, the window and the app. A later call replaces it.</param>
+    /// <returns>This dialog, for chaining.</returns>
     public Dialog OnOpenChange(Action<bool, Window, App> handler) { _onOpenChange = handler; return this; }
     /// <summary>Alert dialog: a click on the scrim does not close it (explicit confirmation required).</summary>
+    /// <param name="alert">True for an alert dialog (also reported to accessibility as an alert dialog); Escape still asks
+    /// to close.</param>
+    /// <returns>This dialog, for chaining.</returns>
     public Dialog Alert(bool alert = true) { _alert = alert; return this; }
     /// <summary>Element to focus when the dialog opens (default: its first tab stop).</summary>
+    /// <param name="handle">A focus handle inside the dialog, or null for the default.</param>
+    /// <returns>This dialog, for chaining.</returns>
     public Dialog InitialFocus(FocusHandle? handle) { _initial = handle; return this; }
     /// <summary>Panel width (default 28rem).</summary>
+    /// <param name="width">The panel width; it never exceeds the window width minus 32 px.</param>
+    /// <returns>This dialog, for chaining.</returns>
     public Dialog Width(Length width) { _width = width; return this; }
 
     /// <inheritdoc/>
@@ -119,11 +141,21 @@ public sealed class Popover : IRenderOnce
     OverlayAlign _align = OverlayAlign.Start;
 
     /// <summary>Creates the component; same as the <c>Kit</c> factory (public so copied source from <c>./gx add</c> can build it).</summary>
+    /// <param name="id">Keys the retained open state and the overlay; the trigger button's id is derived from it
+    /// (<c>id + ":trigger"</c>), so it must be unique within the rendering view.</param>
+    /// <param name="label">The trigger button's text and the panel's accessible name.</param>
     public Popover(ElementId id, string label) { _id = id; _label = label; }
 
     /// <summary>Content builder (called while open).</summary>
+    /// <param name="content">Called on every frame the popover is open, while the overlay layer lays out. Without content the
+    /// popover never shows a panel.</param>
+    /// <returns>This popover, for chaining.</returns>
     public Popover Content(Func<IIntoElement> content) { _content = content; return this; }
     /// <summary>Controlled open state (pair with <see cref="OnOpenChange(Action{bool, Window, App})"/>).</summary>
+    /// <remarks>Once set, Kit no longer keeps the open state: the trigger, Escape and outside clicks only call the
+    /// <see cref="OnOpenChange(Action{bool, Window, App})"/> handler.</remarks>
+    /// <param name="open">Whether the panel is shown.</param>
+    /// <returns>This popover, for chaining.</returns>
     public Popover Open(bool open) { _controlledOpen = open; return this; }
     /// <summary>Rejects asynchronous callbacks.</summary>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
@@ -131,10 +163,20 @@ public sealed class Popover : IRenderOnce
     public Popover OnOpenChange(Func<bool, Window, App, ValueTask> handler) => throw new NotSupportedException();
 
     /// <summary>Called when the user opens or closes the popover.</summary>
+    /// <param name="handler">Runs on the UI thread with the requested state (true from the trigger when closed; false from the
+    /// trigger, Escape or a click outside), the window and the app. Uncontrolled, Kit has already applied the state. A later call
+    /// replaces it.</param>
+    /// <returns>This popover, for chaining.</returns>
     public Popover OnOpenChange(Action<bool, Window, App> handler) { _onOpenChange = handler; return this; }
     /// <summary>Trigger button variant (default Outline).</summary>
+    /// <param name="variant">The trigger's look.</param>
+    /// <returns>This popover, for chaining.</returns>
     public Popover Variant(ButtonVariant variant) { _variant = variant; return this; }
     /// <summary>Preferred side and alignment.</summary>
+    /// <param name="side">Side of the trigger to open on (default bottom); it flips to the opposite side when the panel doesn't
+    /// fit there and does fit on the other.</param>
+    /// <param name="align">Alignment along the trigger's edge.</param>
+    /// <returns>This popover, for chaining.</returns>
     public Popover Placement(OverlaySide side, OverlayAlign align = OverlayAlign.Start) { _side = side; _align = align; return this; }
 
     /// <inheritdoc/>
@@ -175,7 +217,7 @@ public sealed class Popover : IRenderOnce
 
 /// <summary>
 /// A hover hint: <c>Kit.Tooltip("save-tip", Kit.Button("Save"), "Save (" + KeyDisplay.Format("secondary-s") + ")")</c>. Appears after <see cref="Delay"/> of hover
-/// (or immediately while focus is on the wrapped content via keyboard), disappears when the mouse leaves or presses.
+/// and disappears when the mouse leaves or presses. Keyboard focus does not show it.
 /// </summary>
 public sealed class Tooltip : IRenderOnce
 {
@@ -185,11 +227,16 @@ public sealed class Tooltip : IRenderOnce
     readonly string _text;
 
     /// <summary>Creates the component; same as the <c>Kit</c> factory (public so copied source from <c>./gx add</c> can build it).</summary>
+    /// <param name="id">The wrapper element's id; also keys the retained hover state and the overlay.</param>
+    /// <param name="content">The element the tooltip describes.</param>
+    /// <param name="text">The hint text, also the tooltip's accessible name.</param>
     public Tooltip(ElementId id, IIntoElement content, string text) { _id = id; _content = content; _text = text; }
 
     TimeSpan _delay = TimeSpan.FromMilliseconds(500);
 
     /// <summary>Hover delay before the tooltip shows (default 500 ms).</summary>
+    /// <param name="delay">How long the pointer must stay over the content, measured with the app's background timer.</param>
+    /// <returns>This tooltip, for chaining.</returns>
     public Tooltip Delay(TimeSpan delay) { _delay = delay; return this; }
 
     /// <inheritdoc/>

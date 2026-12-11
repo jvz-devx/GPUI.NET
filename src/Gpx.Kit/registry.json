@@ -153,8 +153,8 @@
     "Components/Tabs.cs": "fa6306fa4c1c192fdaa43c0c6140d226df1839f95fab841fc81d1cfbbdb00c9e",
     "Components/Menu.cs": "9c35e23cc7a337b692c9e99b6bdb7569ebcd37562e612b644b739c2234bb604a",
     "Components/Select.cs": "bc543f13c503e9f2cd0e986bba9e187132eb36273c6a9cb2252d5029f2108468",
-    "Components/Dialog.cs": "d55ac3cca6b2264c45de257c6b524c9b222d44348cd4e8fb4a668b69d908b452",
-    "Components/CommandPalette.cs": "48829149dadb2ff61dba0958e497e152646ed0f65b14822704853cf08602dc2f",
+    "Components/Dialog.cs": "947430ba615c3d0b0bf6ece30c39751ef98ba578b0bef29a7296160b6fe3d73c",
+    "Components/CommandPalette.cs": "f41cf2907cc74f3481a30ba90ad0d46598097dcc4bb976f673232c9c634bdd8b",
     "Components/DataGrid.cs": "635d755b654609d26c6a5a38cbbaa45e1f1e6be40c70b90e650b47e6caea2b00",
     "Components/Tree.cs": "058ae68dce6feec2042587b4e03be6fbe91224de53a5e167a9f2303f6a461a3d",
     "Components/Common.cs": "0fab269da3a435e8cef9deae19136b8406df29271b82d3979c7f5ef5b5c5def8"

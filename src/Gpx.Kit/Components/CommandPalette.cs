@@ -9,6 +9,7 @@ namespace Gpx.ComponentKit;
 public sealed class Command
 {
     /// <summary>Creates the component; same as the <c>Kit</c> factory (public so copied source from <c>./gx add</c> can build it).</summary>
+    /// <param name="title">The text shown in the list and matched against the query.</param>
     public Command(string title) { Title = title; }
     // Read back by the palette only.
     internal string Title { get; }
@@ -19,10 +20,19 @@ public sealed class Command
     internal IAction? BoundAction;
 
     /// <summary>Group heading shown above the command.</summary>
+    /// <remarks>Results are listed by match quality, so a heading is drawn wherever the group differs from the previous
+    /// result's group; keep commands of one group together in <see cref="CommandPalette.Commands"/> for one heading per group.</remarks>
+    /// <param name="group">The heading text; also the command's accessible description.</param>
+    /// <returns>This command, for chaining.</returns>
     public Command Group(string group) { GroupName = group; return this; }
     /// <summary>Extra words that match this command.</summary>
+    /// <param name="words">Text matched like the title; a keyword match ranks below a title match of the same kind.</param>
+    /// <returns>This command, for chaining.</returns>
     public Command Keywords(string words) { KeywordText = words; return this; }
     /// <summary>Shortcut hint ("cmd-o").</summary>
+    /// <param name="keystrokes">Binding syntax, shown through <see cref="KeyDisplay.Format(string)"/> and exported as the accessible
+    /// key shortcut. Display only: it binds nothing.</param>
+    /// <returns>This command, for chaining.</returns>
     public Command Shortcut(string keystrokes) { ShortcutText = keystrokes; return this; }
     /// <summary>Rejects asynchronous callbacks.</summary>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
@@ -30,8 +40,15 @@ public sealed class Command
     public Command OnRun(Func<Window, App, ValueTask> run) => throw new NotSupportedException();
 
     /// <summary>Runs after the palette closed.</summary>
+    /// <param name="run">Runs on the UI thread when the command is clicked or run with Enter, right after the palette's
+    /// <see cref="CommandPalette.OnOpenChange(Action{bool, Window, App})"/> handler got false, and before the
+    /// <see cref="Action(IAction)"/> is dispatched. A later call replaces it.</param>
+    /// <returns>This command, for chaining.</returns>
     public Command OnRun(Action<Window, App> run) { Run = run; return this; }
     /// <summary>Dispatches action after the palette closed (from the element focused before it opened); shows its binding.</summary>
+    /// <param name="action">Dispatched to the element focused before the palette opened, or to the window when nothing was;
+    /// its first key binding is shown unless <see cref="Shortcut"/> is set.</param>
+    /// <returns>This command, for chaining.</returns>
     public Command Action(IAction action) { BoundAction = action; return this; }
 }
 
@@ -97,9 +114,18 @@ public sealed class CommandPalette : IRenderOnce
     string _placeholder = "Type a command or search…";
 
     /// <summary>Creates the component; same as the <c>Kit</c> factory (public so copied source from <c>./gx add</c> can build it).</summary>
+    /// <remarks>Rendering it binds <see cref="CommandPaletteActions.DefaultBindings"/> once per app, unless
+    /// <see cref="CommandPaletteActions.UseBindings"/> ran first.</remarks>
+    /// <param name="id">Keys the retained query and highlight state and the overlay.</param>
+    /// <param name="open">The app-owned open state. While false the palette renders nothing (after it closes, its query is
+    /// cleared); while true its render needs a <see cref="Kit.Root"/> in the window (without one it throws
+    /// <see cref="InvalidOperationException"/>).</param>
     public CommandPalette(ElementId id, bool open) { _id = id; _open = open; }
 
     /// <summary>Commands to offer, inline or as a sequence.</summary>
+    /// <param name="commands">Commands appended in order (each call adds to the earlier ones); the order breaks ties between
+    /// equally good matches.</param>
+    /// <returns>This palette, for chaining.</returns>
     public CommandPalette Commands(params IEnumerable<Command> commands) { _commands.AddRange(commands); return this; }
     /// <summary>Rejects asynchronous callbacks.</summary>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
@@ -107,8 +133,15 @@ public sealed class CommandPalette : IRenderOnce
     public CommandPalette OnOpenChange(Func<bool, Window, App, ValueTask> handler) => throw new NotSupportedException();
 
     /// <summary>Called with false when the palette asks to close (Escape, outside click, command run).</summary>
+    /// <remarks>The palette stays open until the app passes <c>open: false</c>.</remarks>
+    /// <param name="handler">Runs on the UI thread with false, the window and the app. A later call replaces it.</param>
+    /// <returns>This palette, for chaining.</returns>
     public CommandPalette OnOpenChange(Action<bool, Window, App> handler) { _onOpenChange = handler; return this; }
     /// <summary>Query placeholder.</summary>
+    /// <remarks>The value is read once, when the palette first renders and creates its query input; later values are
+    /// ignored.</remarks>
+    /// <param name="text">The placeholder (default "Type a command or search…").</param>
+    /// <returns>This palette, for chaining.</returns>
     public CommandPalette Placeholder(string text) { _placeholder = text; return this; }
 
     /// <summary>
