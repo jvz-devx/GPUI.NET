@@ -65,7 +65,7 @@ public sealed class KeyBinding
     }
 
     /// <summary>The key of the first keystroke, which <see cref="Keymap"/> indexes bindings by.</summary>
-    internal string? FirstKey => _keystrokes[0].Key;
+    internal string FirstKey => _keystrokes[0].Key;
 
     /// <summary>Debug text.</summary>
     public override string ToString() => $"{string.Join(" ", Keystrokes)} -> {Action.Name}{(Context is null ? "" : $" in ({Context})")}";

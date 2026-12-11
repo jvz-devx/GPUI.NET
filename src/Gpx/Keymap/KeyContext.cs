@@ -134,8 +134,7 @@ public abstract record KeyBindingContextPredicate
     {
         var p = new Parser(source);
         p.SkipWs();
-        var result = p.Expr(0);
-        p.SkipWs();
+        var result = p.Expr(0); // Expr stops after skipping whitespace
         if (!p.AtEnd) throw new FormatException($"unexpected character '{source[p.Pos]}' in context predicate '{source}'");
         return result;
     }
@@ -182,17 +181,16 @@ public abstract record KeyBindingContextPredicate
             return new Identifier(s[start..Pos]);
         }
 
+        // Every caller of Expr skips whitespace first, and Expr returns only after skipping it.
         KeyBindingContextPredicate Primary()
         {
             if (++_terms > MaxTerms) throw new FormatException($"context predicate '{s}' has more than {MaxTerms} terms");
-            SkipWs();
             if (AtEnd) throw new FormatException($"unexpected end of context predicate '{s}'");
             char c = s[Pos];
             if (c == '(')
             {
                 Pos++; SkipWs();
                 var inner = Expr(0);
-                SkipWs();
                 if (AtEnd || s[Pos] != ')') throw new FormatException($"expected ')' in context predicate '{s}'");
                 Pos++;
                 return inner;
@@ -257,7 +255,7 @@ public abstract record KeyBindingContextPredicate
         switch (this)
         {
             case Identifier id: return last.Contains(id.Name);
-            case Equal eq: return last.Get(eq.Key) == eq.Value && last.Get(eq.Key) is not null;
+            case Equal eq: return last.Get(eq.Key) == eq.Value; // the value is never null
             case NotEqual ne: { var v = last.Get(ne.Key); return v is null || v != ne.Value; }
             case Not not:
             {

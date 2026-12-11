@@ -1,0 +1,153 @@
+using Gpx;
+using Gpx.Testing;
+
+namespace Gpx.Input.Tests;
+
+// Mutation testing (R11) found these keymap, keystroke and key-context behaviours reachable by no test: the documented errors of
+// the parsers, Modifiers.Any per flag, the keymap's Version and first-key index, BindingsForAction with same-type actions and
+// unrelated later bindings, and the predicate evaluator on an empty path, under Not and in nested descendants.
+static class KeymapProperties
+{
+    static List<KeyContext> Ctx(params string[] s) => s.Select(KeyContext.Parse).ToList();
+    static KeyBindingContextPredicate P(string s) => KeyBindingContextPredicate.Parse(s);
+
+    public static void Register(TestRegistry t)
+    {
+        t.Test("regress/keystroke: Modifiers.Any is set by each flag alone, and Command is the platform key alone", () =>
+        {
+            for (int bits = 0; bits < 32; bits++)
+            {
+                var m = new Modifiers((bits & 1) != 0, (bits & 2) != 0, (bits & 4) != 0, (bits & 8) != 0, (bits & 16) != 0);
+                Assert.Equal(bits != 0, m.Any, $"flags {bits}");
+            }
+            Assert.Equal(new Modifiers(Platform: true), Modifiers.Command);
+        });
+
+        t.Test("regress/keystroke parse: null throws ArgumentNullException; a bare unknown- prefix, non-digit unknown codes and secondary with ctrl or cmd throw FormatException", () =>
+        {
+            Assert.Throws<ArgumentNullException>(() => Keystroke.Parse(null!));
+            foreach (var bad in new[] { "unknown-", "ctrl-unknown-", "unknown-x1", "unknown-a", "ctrl-unknown-1a", "ctrl-secondary", "cmd-secondary", "super-secondary" })
+                Assert.Throws<FormatException>(() => Keystroke.Parse(bad, secondaryIsPlatform: false));
+            Assert.Equal("unknown-42", Keystroke.Parse("ctrl-unknown-42").Key);
+        });
+
+        t.Test("regress/key binding: null arguments throw ArgumentNullException and an empty keystroke sequence throws FormatException", () =>
+        {
+            Assert.Throws<ArgumentNullException>(() => new KeyBinding("a", null!));
+            Assert.Throws<ArgumentNullException>(() => new KeyBinding(null!, new Alpha()));
+            Assert.Throws<FormatException>(() => new KeyBinding("", new Alpha()));
+            Assert.Throws<FormatException>(() => new KeyBinding("   ", new Alpha()));
+        });
+
+        t.Test("regress/keymap: Version grows on every change, and bindings added after a lookup are found", () =>
+        {
+            var keymap = new Keymap();
+            int v = keymap.Version;
+            var typed = new List<Keystroke> { Keystroke.Parse("ctrl-a") };
+            Assert.Equal(0, keymap.BindingsForInput(typed, Ctx("A")).Bindings.Count);
+            keymap.Add(new KeyBinding("ctrl-a", new Alpha()));
+            Assert.True(keymap.Version > v, "Add(binding)"); v = keymap.Version;
+            Assert.Equal(1, keymap.BindingsForInput(typed, Ctx("A")).Bindings.Count);
+            keymap.Add([new KeyBinding("ctrl-a", new Beta())]);
+            Assert.True(keymap.Version > v, "Add(bindings)"); v = keymap.Version;
+            Assert.Equal(2, keymap.BindingsForInput(typed, Ctx("A")).Bindings.Count);
+            keymap.Clear();
+            Assert.True(keymap.Version > v, "Clear");
+            Assert.Equal(0, keymap.BindingsForInput(typed, Ctx("A")).Bindings.Count);
+        });
+
+        // KeystrokeMatching: "?" matches a shift-/ press whose KeyChar is "?", also when no binding is on the "/" key itself.
+        t.Test("regress/keymap: a binding on the typed character matches when no binding uses the typed key", () =>
+        {
+            var keymap = new Keymap();
+            keymap.Add(new KeyBinding("?", new Alpha()));
+            var typed = new List<Keystroke> { new(new Modifiers(Shift: true), "/", "?") };
+            Assert.SequenceEqual(new IAction[] { new Alpha() }, keymap.BindingsForInput(typed, Ctx("A")).Bindings.Select(b => b.Action));
+        });
+
+        t.Test("regress/keymap: BindingsForAction matches the action's value, skips disablers, and only a later disabler on the same keys hides a binding", () =>
+        {
+            var keymap = new Keymap();
+            keymap.Add(new KeyBinding("ctrl-1", new MoveBy(1)));
+            keymap.Add(new KeyBinding("ctrl-2", new MoveBy(2)));
+            keymap.Add(new KeyBinding("ctrl-a", new Alpha()));
+            keymap.Add(new KeyBinding("ctrl-b", new Beta()));            // unrelated binding between
+            keymap.Add(new KeyBinding("ctrl-x", new NoAction()));        // disabler on other keys
+            Assert.SequenceEqual(new[] { "ctrl-2" }, keymap.BindingsForAction(new MoveBy(2)).Select(b => b.Keystrokes[0].ToString()), "same type, other value");
+            Assert.Equal(1, keymap.BindingsForAction(new Alpha()).Count(), "a NoAction on other keys hides nothing");
+            Assert.Equal(0, keymap.BindingsForAction(new NoAction()).Count(), "disablers are never listed");
+            keymap.Add(new KeyBinding("ctrl-a", new NoAction()));
+            Assert.Equal(0, keymap.BindingsForAction(new Alpha()).Count(), "a later NoAction on the same keys, after an unrelated binding");
+        });
+
+        t.Test("regress/key context: parsing skips whitespace, rejects stray characters, chains Add and Set, and keeps entries, Primary, Extend, equality and text", () =>
+        {
+            var c = new KeyContext("  E  mode = full x ");
+            Assert.SequenceEqual(new[] { new ContextEntry("E", null), new ContextEntry("mode", "full"), new ContextEntry("x", null) }, c.Entries);
+            Assert.Equal(("E mode=full x", false), (c.ToString(), c.IsEmpty));
+            Assert.Equal(new ContextEntry("E", null), c.Primary);
+            Assert.Null(new KeyContext("k=v").Primary);
+            Assert.True(new KeyContext().IsEmpty && new KeyContext("   ").IsEmpty);
+            Assert.Throws<FormatException>(() => new KeyContext("Editor !"));
+            Assert.Throws<FormatException>(() => new KeyContext("=v"));
+            var chained = new KeyContext().Add("a").Set("k", "v").Add("a");
+            Assert.Equal("a k=v", chained.ToString());
+            chained.Extend(new KeyContext("b k=w a"));
+            Assert.Equal("a k=v b", chained.ToString(), "Extend adds only new keys");
+            KeyContext converted = "a k=v b";
+            Assert.True(converted.Equals(chained) && converted.GetHashCode() == chained.GetHashCode(), "equal contexts, equal hashes");
+            Assert.False(converted.Equals(new KeyContext("a b k=v")), "order matters");
+        });
+
+        t.Test("regress/context predicate: whitespace anywhere, precedence and left associativity, Not text, and errors for a lone ! or a missing operand", () =>
+        {
+            var a = new KeyBindingContextPredicate.Identifier("a");
+            var b = new KeyBindingContextPredicate.Identifier("b");
+            var c = new KeyBindingContextPredicate.Identifier("c");
+            Assert.Equal(P("a&&b||c"), P("  a && b ||  c "));
+            Assert.Equal(new KeyBindingContextPredicate.Or(new KeyBindingContextPredicate.And(a, b), c), P("a && b || c"));
+            Assert.Equal(new KeyBindingContextPredicate.Or(a, new KeyBindingContextPredicate.And(b, c)), P("a || b && c"));
+            Assert.Equal(new KeyBindingContextPredicate.Or(new KeyBindingContextPredicate.Or(a, b), c), P("a || b || c"));
+            Assert.Equal(new KeyBindingContextPredicate.Descendant(new KeyBindingContextPredicate.Descendant(a, b), c), P("a > b > c"));
+            Assert.Equal(new KeyBindingContextPredicate.Not(new KeyBindingContextPredicate.Or(a, b)), P("! ( a || b )"));
+            Assert.Equal(("!a", "!(a || b)"), (P("!a").ToString(), P("!(a||b)").ToString()));
+            foreach (var bad in new[] { "!", "! ", "a &&", "(a", "a b", "== b", "a ==" })
+                Assert.Throws<FormatException>(() => P(bad));
+            // "!=" where an operand is due is no Not: the error names the '!'.
+            foreach (var bad in new[] { "!=", "a && !=", "!=b" })
+            {
+                var e = Assert.Throws<FormatException>(() => P(bad));
+                Assert.True(e.Message.Contains("unexpected character '!'"), $"{bad}: {e.Message}");
+            }
+        });
+
+        t.Test("regress/context predicate: an empty path matches nothing, == needs the value, and Not and nested descendants look at the right levels", () =>
+        {
+            Assert.False(P("a").Eval([]) || P("!a").Eval([]) || P("a > b").Eval([]), "empty path");
+            Assert.Null(P("a").DepthOf([]));
+            Assert.False(P("mode == full").Eval(Ctx("x mode=split")), "another value");
+            Assert.False(P("mode == full").Eval(Ctx("x")), "missing key");
+            // !(a > b) is false wherever a > b holds on some prefix of the path.
+            Assert.False(P("!(a > b)").Eval(Ctx("a", "b", "c")));
+            Assert.True(P("!(a > b)").Eval(Ctx("b", "a")));
+            // The child of a descendant only sees the levels below the parent's match.
+            Assert.False(P("a > (a > b)").Eval(Ctx("a", "b")));
+            Assert.True(P("a > (a > b)").Eval(Ctx("a", "a", "b")));
+            Assert.True(P("a > !a").Eval(Ctx("a", "b")));
+            Assert.False(P("a > !a").Eval(Ctx("a", "a")));
+            // Or on the superset side, either half covering the other predicate.
+            Assert.True(P("a || b").IsSuperset(P("b")) && P("a || b").IsSuperset(P("a")) && !P("a || b").IsSuperset(P("c")));
+        });
+
+        t.Test("regress/context predicate: a predicate type the keymap does not know holds nowhere, so its negation holds everywhere", () =>
+        {
+            var own = new OwnPredicate();
+            Assert.False(own.Eval(Ctx("a", "b")), "own predicate");
+            Assert.Null(own.DepthOf(Ctx("a", "b")));
+            Assert.True(new KeyBindingContextPredicate.Not(own).Eval(Ctx("a", "b")), "its negation");
+        });
+    }
+
+    // The predicate record is public and abstract, so an app can derive its own.
+    sealed record OwnPredicate : KeyBindingContextPredicate;
+}

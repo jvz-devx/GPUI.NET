@@ -106,28 +106,26 @@ public sealed class Keymap
     }
 
     // Binding indexes by the key of their first keystroke, each bucket ascending. Rebuilt on first use after the keymap changes.
-    sealed class FirstKeyIndex(int version, int count, Dictionary<string, int[]> buckets)
+    sealed class FirstKeyIndex(int version, Dictionary<string, int[]> buckets)
     {
         public readonly int Version = version;
-        public readonly int Count = count;
         public readonly Dictionary<string, int[]> Buckets = buckets;
     }
 
     FirstKeyIndex Index()
     {
         var index = _index;
-        if (index is not null && index.Version == Version && index.Count == _bindings.Count) return index;
+        if (index is not null && index.Version == Version) return index; // every change bumps Version
         var lists = new Dictionary<string, List<int>>(StringComparer.Ordinal);
         for (int i = 0; i < _bindings.Count; i++)
         {
-            // A binding whose first key is null matches only typed input without a key, which takes the full scan.
-            if (_bindings[i].FirstKey is not { } key) continue;
+            string key = _bindings[i].FirstKey;
             if (!lists.TryGetValue(key, out var bucket)) lists.Add(key, bucket = []);
             bucket.Add(i);
         }
         var buckets = new Dictionary<string, int[]>(lists.Count, StringComparer.Ordinal);
         foreach (var (key, bucket) in lists) buckets.Add(key, bucket.ToArray());
-        index = new FirstKeyIndex(Version, _bindings.Count, buckets);
+        index = new FirstKeyIndex(Version, buckets);
         _index = index;
         return index;
     }

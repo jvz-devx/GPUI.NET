@@ -62,3 +62,29 @@ src/Gpx.Components/TextEditModel.cs|TextEditModel.ReplaceText|relational|text.Le
 src/Gpx.Components/TextEditModel.cs|TextEditModel.UnmarkText|relational|_text.Length > max|_text.Length >= max|1	At exactly the limit all marked text fits: the trim removes nothing and the selection stays where it is.
 src/Gpx.Components/TextEditModel.cs|TextEditModel.UnmarkText|relational|_anchor >= mr.End|_anchor > mr.End|1	At _anchor == mr.End both branches give mr.End - removed.
 src/Gpx.Components/TextEditModel.cs|TextEditModel.UnmarkText|relational|_head >= mr.End|_head > mr.End|1	At _head == mr.End both branches give mr.End - removed.
+src/Gpx.Components/TextInput.cs|TextInput.LineOf|constant|1|2|2	mid = (lo + hi + 2) >> 1 still lies in (lo, hi] while lo < hi, and the predicate starts[mid] <= offset is monotone, so the search converges on the same last start at or before offset.
+src/Gpx/Platform/Input.cs|ExternalPaths.GetHashCode|delete|h.Add(p);|/* deleted */|1	Equal path lists still hash alike; GetHashCode promises nothing for unequal values.
+src/Gpx/Platform/Input.cs|ExternalPaths.GetHashCode|return|h.ToHashCode()|default|1	Equal path lists still hash alike; GetHashCode promises nothing for unequal values.
+src/Gpx/Keymap/Keymap.cs|Keymap.BindingsForInputCore|constant|0|1|1	A one-keystroke input then takes the full scan, which visits every binding newest first; bindings outside the typed key's and character's buckets never match the first keystroke, and the result does not depend on the order across buckets (see the merge-order rows).
+src/Gpx/Keymap/Keymap.cs|Keymap.BindingsForInputCore|constant|0|(-1)|3	A missing bucket makes k -2 instead of -1; k is only compared with 0.
+src/Gpx/Keymap/Keymap.cs|Keymap.BindingsForInputCore|constant|0|(-1)|4	A missing bucket makes c -2 instead of -1; c is only compared with 0.
+src/Gpx/Keymap/Keymap.cs|Keymap.BindingsForInputCore|constant|0|1|8	Changes only how the two buckets interleave (each is still read newest first, and c < 0 still drains byKey). matched is sorted by (depth, index), a total order, and pending entries only meet entries with the same keystrokes, which share a first key and so a bucket.
+src/Gpx/Keymap/Keymap.cs|Keymap.BindingsForInputCore|relational|k >= 0|k > 0|2	Changes only how the two buckets interleave (each is still read newest first, and c < 0 still drains byKey). matched is sorted by (depth, index), a total order, and pending entries only meet entries with the same keystrokes, which share a first key and so a bucket.
+src/Gpx/Keymap/Keymap.cs|Keymap.BindingsForInputCore|relational|byKey![k] > byChar![c]|byKey![k] >= byChar![c]|1	A binding has one first key, so it sits in one bucket and the two indexes are never equal.
+src/Gpx/Keymap/Keymap.cs|Keymap.BindingsForInputCore|relational|f > ix|f >= ix|1	f is the index of a complete match, and Collect files a binding as complete or pending, never both, so no pending entry has index f.
+src/Gpx/Keymap/Keymap.cs|Keymap.Index|delete|_index = index;|/* deleted */|1	Cache only: every call then rebuilds the same index from the same bindings.
+src/Gpx/Keymap/Keymap.cs|Keymap.IsDisabledLater|constant|1|0|1	d = ix looks at b itself first; BindingsForAction never passes a disabler, so that step hits continue.
+src/Gpx/Keymap/KeyBinding.cs|KeyBinding.Classify|return|KeySequenceMatch.None|default|1	None is the enum's first member (0), so default(KeySequenceMatch) is None.
+src/Gpx/Keymap/KeyBinding.cs|KeyBinding.Classify|return|KeySequenceMatch.None|default|2	None is the enum's first member (0), so default(KeySequenceMatch) is None.
+src/Gpx/Keymap/KeyContext.cs|KeyContext.GetHashCode|delete|h.Add(e);|/* deleted */|1	Equal contexts still hash alike; GetHashCode promises nothing for unequal values.
+src/Gpx/Keymap/KeyContext.cs|KeyContext.GetHashCode|return|h.ToHashCode()|default|1	Equal contexts still hash alike; GetHashCode promises nothing for unequal values.
+src/Gpx/Keymap/KeyContext.cs|KeyBindingContextPredicate.Parse|constant|0|(-1)|1	The lowest operator precedence is PrecChild = 1, so prec >= minPrec admits the same operators for minPrec -1, 0 and 1.
+src/Gpx/Keymap/KeyContext.cs|KeyBindingContextPredicate.Parse|constant|0|1|1	The lowest operator precedence is PrecChild = 1, so prec >= minPrec admits the same operators for minPrec -1, 0 and 1.
+src/Gpx/Keymap/KeyContext.cs|KeyBindingContextPredicate.Parser.Expr|break-continue|break;|continue;|2	No two of >, &&, ||, ==, != match at the same position, so the remaining candidates never set found again.
+src/Gpx/Keymap/KeyContext.cs|KeyBindingContextPredicate.Parser.Primary|constant|0|(-1)|1	The lowest operator precedence is PrecChild = 1, so prec >= minPrec admits the same operators for minPrec -1, 0 and 1.
+src/Gpx/Keymap/KeyContext.cs|KeyBindingContextPredicate.Parser.Primary|constant|0|1|1	The lowest operator precedence is PrecChild = 1, so prec >= minPrec admits the same operators for minPrec -1, 0 and 1.
+src/Gpx/Keymap/KeyContext.cs|KeyBindingContextPredicate.DepthOf|constant|1|0|1	d = 0 evaluates the empty prefix, and EvalOn is false on an empty range.
+src/Gpx/Keymap/KeyContext.cs|KeyBindingContextPredicate.EvalOn|constant|1|0|2	i = 0 evaluates Not's inner predicate on the empty prefix, which is false.
+src/Gpx/Keymap/KeyContext.cs|KeyBindingContextPredicate.EvalOn|constant|1|0|3	The extra i = end - 1 gives the child an empty suffix, which is false.
+src/Gpx/Keymap/KeyContext.cs|KeyBindingContextPredicate.EvalOn|relational|i < end - 1|i <= end - 1|1	The extra i = end - 1 gives the child an empty suffix, which is false.
+src/Gpx/Keymap/KeyContext.cs|KeyBindingContextPredicate.EvalOnSuffix|arithmetic|end - start|end + start|1	List capacity only.

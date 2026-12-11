@@ -107,6 +107,11 @@ cached/cached view skips Render when its parent re-renders; notify, resize and r
 closing in the first next-frame callback stops the frame
 color math/FromRgb and FromRgba divide every byte by 255, and the Colors helpers agree
 color math/Transparent is default(Rgba), Black and White are opaque black and white
+regress/geometry: Contains is left and top inclusive, right and bottom exclusive; IsEmpty means no positive area
+regress/geometry: Intersect is the shared area or an empty size, and Intersects means it has positive area
+regress/geometry: Inset moves the origin and never leaves a negative size; Scale multiplies every edge and corner
+regress/external paths: equal when the same paths are in the same order, never equal to null, and equal ones hash alike
+regress/geometry: the named zeros are all zero
 color math/Hsla.ToRgba gives the bits of the scalar formula on a dense grid, at every sector edge and outside 0..1
 color math/Rgba.ToHsla gives the bits of the scalar formula for 8-bit colors, ties between channels and special values
 color math/conversions, comparisons and hashes allocate nothing

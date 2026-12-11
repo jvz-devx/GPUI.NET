@@ -4,6 +4,7 @@ using Gpx.Testing;
 return TestRunner.Run("Gpx.Input.Tests", args,
     KeymapTests.Register,
     KeymapIndexTests.Register,
+    KeymapProperties.Register,
     DifferentialTests.Register,
     TextEditModelTests.Register,
     TextEditModelProperties.Register,
