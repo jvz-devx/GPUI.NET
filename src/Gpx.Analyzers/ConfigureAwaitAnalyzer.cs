@@ -66,6 +66,9 @@ public sealed class ConfigureAwaitAnalyzer : DiagnosticAnalyzer
                     list.Add(call!.Syntax.GetLocation());
                 }
         }
+        // Removing ConfigureAwait(false) from `ConfiguredTaskAwaitable t = x.ConfigureAwait(false);` would not compile: fix `var` only.
+        spawn &= awaits.All(a => a.Call!.Syntax.Parent is not Microsoft.CodeAnalysis.CSharp.Syntax.EqualsValueClauseSyntax
+            { Parent.Parent: Microsoft.CodeAnalysis.CSharp.Syntax.VariableDeclarationSyntax { Type.IsVar: false } });
         var properties = spawn ? ImmutableDictionary<string, string?>.Empty.Add(SpawnProperty, "true") : ImmutableDictionary<string, string?>.Empty;
         foreach (var candidate in candidates)
             if (reachedBy.TryGetValue(candidate, out var calls))

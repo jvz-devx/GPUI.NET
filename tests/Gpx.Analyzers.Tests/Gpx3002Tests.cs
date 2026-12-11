@@ -45,6 +45,56 @@ public static class Gpx3002Tests
             }
             """));
 
+        t.Test("a configured awaitable in a var local awaited once is reported, and the fix drops ConfigureAwait(false) from its initializer", () => Verify.CodeFix(Store + """
+            static class Probe
+            {
+                public static void Load(App root) => root.Spawn(async app =>
+                {
+                    var pending = Io.Wait().ConfigureAwait(false);
+                    await pending;
+                    app.{|GPX3002:Refresh|}();
+                });
+            }
+            """, Store + """
+            static class Probe
+            {
+                public static void Load(App root) => root.Spawn(async app =>
+                {
+                    var pending = Io.Wait();
+                    await pending;
+                    app.Refresh();
+                });
+            }
+            """));
+
+        t.Test("an explicitly typed configured awaitable is reported without a fix; one awaited twice or reassigned is not followed", () => Verify.NoCodeFix(Store + """
+            static class Probe
+            {
+                public static void Typed(App root) => root.Spawn(async app =>
+                {
+                    System.Runtime.CompilerServices.ConfiguredTaskAwaitable pending = Io.Wait().ConfigureAwait(false);
+                    await pending;
+                    app.{|GPX3002:Refresh|}();
+                });
+
+                public static void Twice(App root) => root.Spawn(async app =>
+                {
+                    var pending = Io.Wait().ConfigureAwait(false);
+                    await pending;
+                    await pending;
+                    app.Refresh();
+                });
+
+                public static void Reassigned(App root) => root.Spawn(async app =>
+                {
+                    var pending = Io.Wait().ConfigureAwait(false);
+                    pending = Io.Wait().ConfigureAwait(true);
+                    await pending;
+                    app.Refresh();
+                });
+            }
+            """));
+
         t.Test("FixAll removes each ConfigureAwait(false) once, also with ConfigureAwaitOptions.None and a call that contains the await", () => Verify.CodeFix(Store + """
             static class Probe
             {

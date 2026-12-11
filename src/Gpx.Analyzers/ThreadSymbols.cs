@@ -329,11 +329,44 @@ internal sealed class ThreadSymbols
         return false;
     }
 
+    /// <summary>The innermost lambda, anonymous method, local function or method body around <paramref name="operation"/>.</summary>
+    public static IOperation? EnclosingFunction(IOperation operation)
+    {
+        for (var current = operation.Parent; current is not null; current = current.Parent)
+            if (current is IAnonymousFunctionOperation or ILocalFunctionOperation or IMethodBodyOperation) return current;
+        return null;
+    }
+
+    /// <summary>The value <paramref name="local"/> is declared with in <paramref name="function"/> and its declarator, when the local is
+    /// never assigned again there.</summary>
+    public static (IOperation Initializer, IOperation Declarator)? SingleInitializer(IOperation function, ILocalSymbol local)
+    {
+        IOperation? initializer = null, declared = null;
+        foreach (var operation in Direct(function))
+            switch (operation)
+            {
+                case IVariableDeclaratorOperation declarator when SymbolEqualityComparer.Default.Equals(declarator.Symbol, local):
+                    initializer = declarator.Initializer?.Value ?? (declarator.Parent as IVariableDeclarationOperation)?.Initializer?.Value;
+                    declared = declarator;
+                    break;
+                case IAssignmentOperation { Target: ILocalReferenceOperation target } when SymbolEqualityComparer.Default.Equals(target.Local, local):
+                case IArgumentOperation { Parameter.RefKind: RefKind.Ref or RefKind.Out, Value: ILocalReferenceOperation passed } when SymbolEqualityComparer.Default.Equals(passed.Local, local):
+                    return null;
+            }
+        return initializer is null || declared is null ? null : (Unwrap(initializer), declared);
+    }
+
     /// <summary>The <c>ConfigureAwait(false)</c> call <paramref name="await"/> awaits (also <c>ConfigureAwait(options)</c> with a constant
-    /// <see cref="System.Threading.Tasks.ConfigureAwaitOptions"/> that lacks ContinueOnCapturedContext), else null.</summary>
+    /// <see cref="System.Threading.Tasks.ConfigureAwaitOptions"/> that lacks ContinueOnCapturedContext), else null. A local awaited
+    /// once and declared with that call (<c>var t = x.ConfigureAwait(false); await t;</c>) counts too.</summary>
     public IInvocationOperation? ConfigureAwaitFalse(IAwaitOperation await)
     {
-        if (Unwrap(await.Operation) is not IInvocationOperation { TargetMethod.Name: "ConfigureAwait", Arguments.Length: 1 } call ||
+        var awaited = Unwrap(await.Operation);
+        if (awaited is ILocalReferenceOperation { Local: var local } && EnclosingFunction(await) is { } function &&
+            Direct(function).Count(o => o is ILocalReferenceOperation reference && SymbolEqualityComparer.Default.Equals(reference.Local, local)) == 1 &&
+            SingleInitializer(function, local) is var (initializer, _))
+            awaited = initializer;
+        if (awaited is not IInvocationOperation { TargetMethod.Name: "ConfigureAwait", Arguments.Length: 1 } call ||
             !IsTask(call.TargetMethod.ContainingType))
             return null;
         var value = call.Arguments[0].Value;

@@ -37,7 +37,7 @@ public sealed class BlockingWaitAnalyzer : DiagnosticAnalyzer
             {
                 var waits = Waits(operation.Operation, symbols);
                 if (waits.Count == 0) return;
-                var function = EnclosingFunction(operation.Operation);
+                var function = ThreadSymbols.EnclosingFunction(operation.Operation);
                 if (function is IAnonymousFunctionOperation lambda && symbols.IsOffThreadFunction(lambda)) return;
                 if (UnderCompletionCheck(operation.Operation, function, symbols)) return;
                 bool mainThread = function switch
@@ -53,7 +53,7 @@ public sealed class BlockingWaitAnalyzer : DiagnosticAnalyzer
                     if (source is ILocalReferenceOperation local)
                     {
                         if (AdjacentAssignment(local.Local, operation.Operation) is { } assigned) source = assigned;
-                        else if (function is null || SingleInitializer(function, local.Local) is not var (initializer, declarator)) continue;
+                        else if (function is null || ThreadSymbols.SingleInitializer(function, local.Local) is not var (initializer, declarator)) continue;
                         else
                         {
                             source = initializer;
@@ -105,33 +105,6 @@ public sealed class BlockingWaitAnalyzer : DiagnosticAnalyzer
 
     static bool IsTaskType(ITypeSymbol? type, ThreadSymbols symbols) =>
         SymbolEqualityComparer.Default.Equals(type?.OriginalDefinition, symbols.Task) || SymbolEqualityComparer.Default.Equals(type?.OriginalDefinition, symbols.TaskOfT);
-
-    /// <summary>The innermost lambda, anonymous method, local function or method body around <paramref name="operation"/>.</summary>
-    internal static IOperation? EnclosingFunction(IOperation operation)
-    {
-        for (var current = operation.Parent; current is not null; current = current.Parent)
-            if (current is IAnonymousFunctionOperation or ILocalFunctionOperation or IMethodBodyOperation) return current;
-        return null;
-    }
-
-    /// <summary>The value <paramref name="local"/> is declared with in <paramref name="function"/> and its declarator, when the local is
-    /// never assigned again there.</summary>
-    static (IOperation Initializer, IOperation Declarator)? SingleInitializer(IOperation function, ILocalSymbol local)
-    {
-        IOperation? initializer = null, declared = null;
-        foreach (var operation in ThreadSymbols.Direct(function))
-            switch (operation)
-            {
-                case IVariableDeclaratorOperation declarator when SymbolEqualityComparer.Default.Equals(declarator.Symbol, local):
-                    initializer = declarator.Initializer?.Value ?? (declarator.Parent as IVariableDeclarationOperation)?.Initializer?.Value;
-                    declared = declarator;
-                    break;
-                case IAssignmentOperation { Target: ILocalReferenceOperation target } when SymbolEqualityComparer.Default.Equals(target.Local, local):
-                case IArgumentOperation { Parameter.RefKind: RefKind.Ref or RefKind.Out, Value: ILocalReferenceOperation passed } when SymbolEqualityComparer.Default.Equals(passed.Local, local):
-                    return null;
-            }
-        return initializer is null || declared is null ? null : (ThreadSymbols.Unwrap(initializer), declared);
-    }
 
     /// <summary>The value of <c>local = value;</c> when that statement comes earlier in the block of the statement holding
     /// <paramref name="wait"/> and no statement between them makes a call, a <c>new</c> or an await, or mentions the local. This
