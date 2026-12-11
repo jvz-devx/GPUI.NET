@@ -774,7 +774,7 @@ public sealed partial class Window
     /// <exception cref="InvalidOperationException">Called off the UI thread, or <paramref name="cx"/> belongs to another
     /// application.</exception>
     /// <exception cref="ArgumentException">A child id belongs to a different window.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">A child id is from an earlier layout pass.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A child id is beyond the nodes requested in the current layout pass.</exception>
     public LayoutId RequestLayout(Style style, IEnumerable<LayoutId> children, App cx)
     {
         _core.CheckThread("Window.RequestLayout");
@@ -830,7 +830,7 @@ public sealed partial class Window
     /// <exception cref="InvalidOperationException">Called off the UI thread, or <paramref name="cx"/> belongs to another
     /// application.</exception>
     /// <exception cref="ArgumentException"><paramref name="id"/> belongs to a different window.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="id"/> is from an earlier layout pass.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="id"/> is beyond the nodes requested in the current layout pass.</exception>
     public void ComputeLayout(LayoutId id, AvailableSize availableSpace, App cx)
     {
         _core.CheckThread("Window.ComputeLayout");
@@ -845,7 +845,7 @@ public sealed partial class Window
     /// <param name="id">A node laid out by <see cref="ComputeLayout"/>.</param>
     /// <returns>The node's bounds in logical pixels, offset by <see cref="ElementOffset"/>.</returns>
     /// <exception cref="ArgumentException"><paramref name="id"/> belongs to a different window.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="id"/> is from an earlier layout pass and no longer kept.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="id"/> is neither in the current layout pass nor in a kept earlier layout.</exception>
     public Bounds LayoutBounds(LayoutId id) { var b = _layout.LayoutBounds(id); return b.Offset(ElementOffset); }
     internal Size LayoutSize(LayoutId id) => _layout.LayoutBounds(id).Size;
 
