@@ -126,6 +126,59 @@ public static class Gpx2001Tests
             }
             """));
 
+        t.Test("raw element listeners and deferred callbacks that write through this are reported without a fix, also in generic partial views", () => Verify.NoCodeFix("""
+            using Gpx;
+
+            sealed partial class Box<T> : IRender<Box<T>>
+            {
+                public int Count;
+                public bool Open;
+                public IIntoElement Render(Window window, Context<Box<T>> cx) =>
+                    Ui.Div().Child($"{Count} {Open}")
+                        .OnClick((e, w, app) => {|GPX2001:Count++|})
+                        .OnMouseDown(MouseButton.Left, (e, w, app) => { {|GPX2001:Open = true|}; })
+                        .OnMouseUp(MouseButton.Left, (e, w, app) => { Open = false; w.Refresh(); })
+                        .OnMouseMove((e, w, app) => { Count = 0; Toggle(w); });
+            }
+
+            sealed partial class Box<T>
+            {
+                static void Toggle(Window w) => w.Refresh();
+                public void Later(Context<Box<T>> cx, App app) { app.Defer(a => {|GPX2001:Count = 5|}); cx.Notify(); }
+            }
+            """));
+
+        t.Test("a listener write in a generic view is reported", () => Verify.Diagnostics("""
+            using Gpx;
+
+            sealed class Box<T> : IRender<Box<T>>
+            {
+                public bool Open;
+                public IIntoElement Render(Window window, Context<Box<T>> cx) =>
+                    Ui.Div().Child(Open.ToString()).OnClick(cx.Listener<ClickEvent>((self, e, w, c) => {|GPX2001:self.Open = !self.Open|}));
+            }
+            """));
+
+        t.Test("the fix keeps a lone '_' context parameter, which is a real parameter, and notifies through it", () => Verify.CodeFix("""
+            using Gpx;
+
+            sealed class View : IRender<View>
+            {
+                public int Count;
+                public IIntoElement Render(Window window, Context<View> cx) => Ui.Div().Child(Count.ToString());
+                public void Wire(Context<View> cx, Div div) => div.OnClick(cx.Listener<ClickEvent>((self, e, w, _) => {|GPX2001:self.Count++|}));
+            }
+            """, """
+            using Gpx;
+
+            sealed class View : IRender<View>
+            {
+                public int Count;
+                public IIntoElement Render(Window window, Context<View> cx) => Ui.Div().Child(Count.ToString());
+                public void Wire(Context<View> cx, Div div) => div.OnClick(cx.Listener<ClickEvent>((self, e, w, _) => { self.Count++; _.Notify(); }));
+            }
+            """));
+
         t.Test("a notify of another entity does not count, and one diagnostic is reported per body", () => Verify.Diagnostics("""
             using Gpx;
 

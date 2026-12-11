@@ -6,8 +6,9 @@ using Microsoft.CodeAnalysis.Operations;
 namespace Gpx.Analyzers;
 
 /// <summary>GPX2002: an <c>IRender&lt;T&gt;.Render</c> that unconditionally notifies the view it renders (<c>cx.Notify()</c>,
-/// <c>cx.Entity.Notify(cx)</c>, <c>cx.Notify(cx.EntityId)</c>). The notification lands after the frame, marks the window dirty again and
-/// schedules another frame, which notifies again. Calls inside lambdas and local functions run later and are not reported.</summary>
+/// <c>cx.Entity.Notify(cx)</c>, <c>cx.Notify(cx.EntityId)</c>). A notify during the draw only invalidates the view for the next frame:
+/// it requests no frame and runs no observers, so the change shows only when something else redraws. Calls inside lambdas and local
+/// functions run later and are not reported.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class NotifyInRenderAnalyzer : DiagnosticAnalyzer
 {

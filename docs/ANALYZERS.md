@@ -285,7 +285,8 @@ The rule works per view type `T : IRender<T>`, over the code of `T` itself:
    `--`, `??=`, an element store (`list[i] = x`), or a mutating call on a BCL collection (`Add`, `Remove`, `Clear`, ...). Writes
    count in a `Context<T>.Listener`, `Entity<T>.Update`, `Observe` or `Subscribe` callback, or any other callback the timing table
    lists as leased, that takes `T` and `Context<T>`. They also count directly in an instance method of `T` that takes
-   `Context<T>`.
+   `Context<T>`, and through `this` in a raw element listener or other deferred callback inside `T`, such as
+   `.OnClick((e, w, app) => Count++)`.
 3. It reports the first such write in a body that does none of the following: notify `T` (`cx.Notify()`, `entity.Notify(cx)`,
    `cx.Notify(cx.EntityId)`), refresh a window, or pass an `App`, `Context` or `Window` to any call. That callee may notify.
 
@@ -295,15 +296,16 @@ public IIntoElement Render(Window window, Context<Counter> cx) =>
         .OnClick(cx.Listener<ClickEvent>((self, e, w, c) => self.Count++)); // GPX2001
 ```
 
-Fix: notify after the change. The code fix appends the call on the body's `Context<T>` parameter, turns an expression body into a
-block, and names a discarded (`_`) context parameter:
+Fix: notify after the change. In a raw element listener, call `w.Refresh()`, or register it with `cx.Listener` and notify its
+context. The code fix appends the call on the body's `Context<T>` parameter, turns an expression body into a block, and names a
+discarded context parameter (a lone `_` is a real parameter and is used as is):
 
 ```csharp
         .OnClick(cx.Listener<ClickEvent>((self, e, w, c) => { self.Count++; c.Notify(); }));
 ```
 
-The code fix is not offered when the callback returns a value (`Update<R>`, where a block would change the overload) or when an
-early `return` or `throw` could skip the appended call.
+The code fix is not offered for raw listeners, when the callback returns a value (`Update<R>`, where a block would change the
+overload), or when an early `return` or `throw` could skip the appended call.
 
 Not reported:
 
@@ -325,17 +327,16 @@ Known gaps:
 <a id="gpx2002"></a>
 ## GPX2002: Render notifies the view it is rendering
 
-**Severity:** Warning. **Category:** `Gpx.Notify`. **Code fix:** yes, when Render's `Window` parameter has a name.
+**Severity:** Warning. **Category:** `Gpx.Notify`. **Code fix:** yes: delete the call, or (for an animation, when Render's
+`Window` parameter has a name) replace it with `window.RequestAnimationFrame()`.
 
-A notification marks every window that rendered the entity dirty. When `Render` notifies its own view, the notification is
-delivered after the frame, the window schedules another frame, and that frame notifies again. The view renders on every vsync
-for as long as the window is open, and observers of the view run on every frame too. Nothing throws, and nothing hangs: each
-notify costs one extra frame.
-
-This differs from GPUI. GPUI ignores a notify of a view while its window is drawing: it marks the view for its view cache, but it
-neither schedules another frame nor runs the view's observers. Gpx delivers the notify after the frame like any other, so the
-window draws again. Gpx does not document this as a deliberate difference. The rule warns under both behaviors: in GPUI the call
-does nothing, and in Gpx it costs a frame.
+A notify made while a window draws (render, layout, prepaint or paint) of an entity that window showed on its last frame, and
+that no other window shows, does not request a frame and does not run the entity's observers. It only invalidates the entity's views for the next full frame, and
+that frame comes only when something else asks for one. This matches GPUI. So a `cx.Notify()` in `Render` announces nothing: the
+change it was meant to show appears only when something else redraws the window, and observers of the view never hear about it.
+An entity the window has not shown yet (the view's first frame, or a model first read during this frame) and an entity another
+window also shows take the normal path: observers run after the frame and the window draws one extra frame. Nothing loops and
+nothing throws.
 
 The rule reports `cx.Notify()`, `cx.Entity.Notify(cx)` and `cx.Notify(cx.EntityId)` (or `cx.Notify(cx.Entity.Id)`) on Render's own
 `Context<T>` parameter, when the call is a statement that runs every time Render runs: not inside `if`, `switch`, `?:`, `??`, `?.`,
@@ -350,7 +351,8 @@ public IIntoElement Render(Window window, Context<Ticker> cx)
 }
 ```
 
-Fix: notify from the event or update that changed the state. For an animation, request the next frame instead:
+Fix: notify from the event or update that changed the state, and delete the call in Render. For an animation, request the next
+frame instead:
 
 ```csharp
 public IIntoElement Render(Window window, Context<Ticker> cx)
@@ -361,8 +363,10 @@ public IIntoElement Render(Window window, Context<Ticker> cx)
 }
 ```
 
-The code fix makes that replacement. `RequestAnimationFrame` still renders the view on the next frame, without notifying its
-observers. If the view does not animate, delete the call instead.
+The first code fix deletes the call, which keeps what the window shows, since the call only invalidated the view for a frame
+nothing requested. It is offered when the call is a statement of a block with no comment before it. The second replaces the call
+with `RequestAnimationFrame`, which draws the view again on every frame without notifying its observers. Use it only when the
+view animates.
 
 Not reported:
 
@@ -370,8 +374,9 @@ Not reported:
 - conditional notifies, such as `if (changed) cx.Notify();`.
 
 Blind spots: a notify through a helper method that Render calls, through a local copy of the context (`var c = cx; c.Notify();`)
-or of its entity (`var me = cx.Entity; me.Notify(cx);`), a notify Render defers (`cx.Defer(a => cx.Entity.Notify(a))`), or a
-conditional notify whose condition is true on every frame.
+or of its entity (`var me = cx.Entity; me.Notify(cx);`), or a conditional notify whose condition is true on every frame. A
+notify Render defers (`cx.Defer(a => cx.Entity.Notify(a))`) is not reported either, and it is worse: deferred work runs after the
+draw, so it takes the normal path, runs observers and draws the window again on every frame.
 
 <a id="gpx2003"></a>
 ## GPX2003: observer re-triggers the source it observes

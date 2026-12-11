@@ -82,7 +82,7 @@ public sealed class WorkbenchView : IRender<WorkbenchView>
 
         var splitter = Probe.Wrap("splitter", Ui.Div().Id("splitter").W(Length.Px(6)).H(Length.Full).FlexShrink0().CursorEwResize()
             .Bg(_drag is null ? c.Border : c.Ring).Hover(st => st.Bg(c.Ring))
-            .OnMouseDown(MouseButton.Left, (e, _, app) => { _drag = (e.Position.X, s.SidebarWidth); app.StopPropagation(); }));
+            .OnMouseDown(MouseButton.Left, (e, w, app) => { _drag = (e.Position.X, s.SidebarWidth); w.Refresh(); app.StopPropagation(); }));
 
         var grid = Probe.Wrap("grid", Kit.DataGrid("orders", Grid, rows).AriaLabel("Orders")
             .Fill()                                   // take the tab panel's remaining height (Kit.Tabs(..).Fill() below)

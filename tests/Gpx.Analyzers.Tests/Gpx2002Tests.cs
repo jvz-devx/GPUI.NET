@@ -115,16 +115,16 @@ public static class Gpx2002Tests
             }
             """));
 
-        t.Test("the fix replaces the notify with window.RequestAnimationFrame()", () => Verify.CodeFix("""
+        t.Test("the first fix deletes the notify", () => Verify.CodeFix("""
             using Gpx;
 
             sealed class Ticker : IRender<Ticker>
             {
                 public int Ticks;
-                public IIntoElement Render(Window window, Context<Ticker> cx)
+                public IIntoElement Render(Window _, Context<Ticker> cx)
                 {
                     Ticks++;
-                    {|GPX2002:cx.Notify()|}; // keep animating
+                    {|GPX2002:cx.Notify()|};
                     return Ui.Div();
                 }
             }
@@ -134,22 +134,52 @@ public static class Gpx2002Tests
             sealed class Ticker : IRender<Ticker>
             {
                 public int Ticks;
-                public IIntoElement Render(Window window, Context<Ticker> cx)
+                public IIntoElement Render(Window _, Context<Ticker> cx)
                 {
                     Ticks++;
-                    window.RequestAnimationFrame(); // keep animating
                     return Ui.Div();
                 }
             }
             """));
 
-        t.Test("no fix when the Window parameter is a discard", () => Verify.NoCodeFix("""
+        t.Test("the animation fix replaces the notify with window.RequestAnimationFrame()", () =>
+        {
+            var (source, _) = Markup.Parse("""
+                using Gpx;
+
+                sealed class Ticker : IRender<Ticker>
+                {
+                    public int Ticks;
+                    public IIntoElement Render(Window window, Context<Ticker> cx)
+                    {
+                        Ticks++;
+                        cx.Notify(); // keep animating
+                        return Ui.Div();
+                    }
+                }
+                """);
+            var document = Verify.Document(source);
+            var diagnostic = Compiler.Diagnostics(document.Project.GetCompilationAsync().GetAwaiter().GetResult()!).Single(d => d.Id == "GPX2002");
+            var actions = Verify.Actions(document, diagnostic);
+            Assert.Equal("Delete the notify|Call window.RequestAnimationFrame() instead (animation)", string.Join("|", actions.Select(a => a.Title)));
+            var changed = actions[1].GetOperationsAsync(CancellationToken.None).GetAwaiter().GetResult()
+                .OfType<Microsoft.CodeAnalysis.CodeActions.ApplyChangesOperation>().Single().ChangedSolution.GetDocument(document.Id)!;
+            string text = changed.GetTextAsync().GetAwaiter().GetResult().ToString();
+            Assert.True(text.Contains("        window.RequestAnimationFrame(); // keep animating\n", StringComparison.Ordinal) ||
+                text.Contains("        window.RequestAnimationFrame(); // keep animating\r\n", StringComparison.Ordinal), text);
+            var after = Compiler.Diagnostics(changed.Project.GetCompilationAsync().GetAwaiter().GetResult()!);
+            Assert.Equal(0, after.Length, string.Join("\n", after.Select(Compiler.Describe)));
+        });
+
+        t.Test("no fix for a notify that is not a statement of a block, or has a comment before it, with a discarded Window", () => Verify.NoCodeFix("""
             using Gpx;
 
             sealed class Ticker : IRender<Ticker>
             {
                 public IIntoElement Render(Window _, Context<Ticker> cx)
                 {
+                    using (var scope = new System.IO.MemoryStream()) {|GPX2002:cx.Notify()|};
+                    // redraw
                     {|GPX2002:cx.Notify()|};
                     return Ui.Div();
                 }

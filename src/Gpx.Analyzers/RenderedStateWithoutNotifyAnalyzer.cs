@@ -16,7 +16,8 @@ namespace Gpx.Analyzers;
 /// <c>++</c>/<c>--</c>, <c>??=</c>, an element store (<c>list[i] = x</c>), or a mutating call on a BCL collection
 /// (<c>Add</c>, <c>Remove</c>, <c>Clear</c>, ...). Writes count in a lambda the timing table classifies as InlineLeased or
 /// DeferredLeased that takes T and <c>Context&lt;T&gt;</c> (a listener, <c>Update</c>, <c>Observe</c>, ...), and directly in an
-/// instance method of T that takes <c>Context&lt;T&gt;</c>. Render, the helpers of step 1, constructors, local functions and
+/// instance method of T that takes <c>Context&lt;T&gt;</c>. Writes through <c>this</c> also count in a Deferred lambda inside an
+/// instance member of T that has no <c>Context&lt;T&gt;</c> (a raw element listener, <c>app.Defer</c>), without a code fix. Render, the helpers of step 1, constructors, local functions and
 /// self-observers (<c>ObserveSelf</c>, <c>Observe(cx.Entity, ...)</c>, which run because T just notified) are skipped.</item>
 /// <item>The body is silent when it notifies T (<c>Context&lt;T&gt;.Notify</c>, <c>Entity&lt;T&gt;.Notify</c>,
 /// <c>App.Notify(id)</c>), refreshes (<c>Window.Refresh</c>, <c>RefreshPaint</c>, <c>RequestAnimationFrame</c>,
@@ -105,7 +106,7 @@ public sealed class RenderedStateWithoutNotifyAnalyzer : DiagnosticAnalyzer
         if (rendered.Count == 0) return;
 
         // Step 2: writes in leased callbacks and Context<T> methods, grouped by the body they are in.
-        var writes = new Dictionary<IOperation, (IOperation Write, ISymbol Member, IParameterSymbol Context, ISymbol Function)>();
+        var writes = new Dictionary<IOperation, (IOperation Write, ISymbol Member, IParameterSymbol? Context, ISymbol Function)>();
         foreach (var pair in bodies)
         {
             if (pair.Key is IMethodSymbol { MethodKind: MethodKind.Constructor or MethodKind.StaticConstructor }) continue;
@@ -126,12 +127,15 @@ public sealed class RenderedStateWithoutNotifyAnalyzer : DiagnosticAnalyzer
         {
             var (write, member, context, function) = pair.Value;
             if (Silenced(pair.Key, type, gpx, null) || CallersNotify(function, type, bodies, gpx)) continue;
-            var properties = Fixable(pair.Key, function) ? ImmutableDictionary<string, string?>.Empty.Add(ContextProperty, context.Name)
-                .Add(RenameProperty, context.IsDiscard || context.Name == "_" ? "true" : "false") : ImmutableDictionary<string, string?>.Empty;
+            var properties = context is not null && Fixable(pair.Key, function) ? ImmutableDictionary<string, string?>.Empty.Add(ContextProperty, context.Name)
+                .Add(RenameProperty, context.IsDiscard ? "true" : "false") : ImmutableDictionary<string, string?>.Empty;
             string where = function is IMethodSymbol { MethodKind: MethodKind.AnonymousFunction } ? "This callback" : $"'{function.Name}'";
-            string name = context.IsDiscard || context.Name == "_" ? "cx" : context.Name;
+            string fix = context is null
+                ? (WindowParameter(function, gpx) is { } window ? $"call {window}.Refresh() after the change, or register the listener with cx.Listener and call Notify() on its context"
+                    : "register the callback with cx.Listener (or update the entity) and call Notify() on its context after the change")
+                : $"call {(context.IsDiscard ? "cx" : context.Name)}.Notify() after the change";
             end.ReportDiagnostic(Diagnostic.Create(GpxRules.RenderedStateWithoutNotify, write.Syntax.GetLocation(),
-                new[] { FunctionSyntax(pair.Key).GetLocation() }, properties, where, member.Name, type.Name, name));
+                new[] { FunctionSyntax(pair.Key).GetLocation() }, properties, where, member.Name, type.Name, fix));
         }
     }
 
@@ -203,7 +207,7 @@ public sealed class RenderedStateWithoutNotifyAnalyzer : DiagnosticAnalyzer
     /// <summary>The body a write counts in, with the <c>Context&lt;T&gt;</c> parameter in scope and the function that owns it, or null
     /// when the write is not in a leased callback of T or a Context&lt;T&gt; method of T, or not through <c>this</c> or the callback's
     /// state parameter.</summary>
-    static (IOperation Body, IParameterSymbol Context, ISymbol Function)? Owner(IOperation write, ISymbol member, IOperation? instance, INamedTypeSymbol type, NotifySymbols gpx, CallbackTimingTable table)
+    static (IOperation Body, IParameterSymbol? Context, ISymbol Function)? Owner(IOperation write, ISymbol member, IOperation? instance, INamedTypeSymbol type, NotifySymbols gpx, CallbackTimingTable table)
     {
         switch (NotifyFlow.EnclosingFunction(write))
         {
@@ -216,7 +220,12 @@ public sealed class RenderedStateWithoutNotifyAnalyzer : DiagnosticAnalyzer
                 IOperation? body = root is IMethodBodyOperation bodyOperation ? (IOperation?)bodyOperation.BlockBody ?? bodyOperation.ExpressionBody : root;
                 return body is null ? null : (body, methodContext, method);
             case IAnonymousFunctionOperation lambda:
-                if (ExecutionContexts.OfFunction(lambda, table).Timing is not (CallbackTiming.InlineLeased or CallbackTiming.DeferredLeased)) return null;
+                var timing = ExecutionContexts.OfFunction(lambda, table).Timing;
+                // A raw element listener or deferred callback inside T, (e, w, app) => Count++: no Context<T> of its own, so it
+                // can only notify through a captured context or refresh its window. Writes through this count; no code fix.
+                if (timing == CallbackTiming.Deferred && member is IMethodSymbol { IsStatic: false } && IsThis(instance) && OwnContext(lambda.Symbol.Parameters, type, gpx) is null)
+                    return (lambda.Body, null, lambda.Symbol);
+                if (timing is not (CallbackTiming.InlineLeased or CallbackTiming.DeferredLeased)) return null;
                 if (OwnContext(lambda.Symbol.Parameters, type, gpx) is not { } lambdaContext || SelfObserver(lambda, gpx)) return null;
                 bool through = IsThis(instance) ||
                     instance is IParameterReferenceOperation { Parameter: var state } && SymbolEqualityComparer.Default.Equals(state.ContainingSymbol, lambda.Symbol) &&
@@ -226,6 +235,10 @@ public sealed class RenderedStateWithoutNotifyAnalyzer : DiagnosticAnalyzer
                 return null;
         }
     }
+
+    /// <summary>The name of a callback's <c>Window</c> parameter, unless it is a discard.</summary>
+    static string? WindowParameter(ISymbol function, NotifySymbols gpx) =>
+        function is IMethodSymbol method && method.Parameters.FirstOrDefault(p => NotifySymbols.IsType(p.Type, gpx.Window)) is { IsDiscard: false, Name: not "_" } window ? window.Name : null;
 
     static IParameterSymbol? OwnContext(ImmutableArray<IParameterSymbol> parameters, INamedTypeSymbol type, NotifySymbols gpx) =>
         parameters.FirstOrDefault(p => gpx.IsContext(p.Type) && SymbolEqualityComparer.Default.Equals(((INamedTypeSymbol)p.Type).TypeArguments[0], type));

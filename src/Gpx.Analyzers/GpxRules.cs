@@ -18,8 +18,8 @@ internal static class GpxRules
 
     public static readonly DiagnosticDescriptor NotifyInRender = Rule("GPX2002", "Gpx.Notify", DiagnosticSeverity.Warning,
         "Render notifies the view it is rendering",
-        "Render of '{0}' notifies its own view. The notification marks the window dirty after this frame, so the window renders again on every frame and the view never goes idle. Fix: notify from the event or update that changed the state, or call window.RequestAnimationFrame() for an animation.",
-        "Notifying the rendering view from its own Render schedules another frame after every frame. Notify where the state changes, or request an animation frame when the view animates.");
+        "Render of '{0}' notifies its own view. A notify during the draw requests no frame and runs none of the view's observers, so the change it announces shows only when something else redraws the window. Fix: notify from the event or update that changed the state and delete this call, or call window.RequestAnimationFrame() for an animation.",
+        "A notify made while the window draws only invalidates the view for the next frame: it requests no frame and runs no observers. Notify where the state changes, or request an animation frame when the view animates.");
 
     public static readonly DiagnosticDescriptor SelfTriggeringObserver = Rule("GPX2003", "Gpx.Notify", DiagnosticSeverity.Error,
         "Observer re-triggers the source it observes",
@@ -201,7 +201,7 @@ internal static class GpxRules
 
     public static readonly DiagnosticDescriptor RenderedStateWithoutNotify = Rule("GPX2001", "Gpx.Notify", DiagnosticSeverity.Warning,
         "Rendered state changed without a notify",
-        "{0} changes '{1}', which {2}.Render reads, and nothing in it notifies {2}. The window keeps showing the old value until something else redraws it. Fix: call {3}.Notify() after the change.",
+        "{0} changes '{1}', which {2}.Render reads, and nothing in it notifies {2}. The window keeps showing the old value until something else redraws it. Fix: {3}.",
         "A window redraws a view only after the view's entity notifies, or after an explicit refresh. A listener, update or Context<T> method that changes a field Render reads must call cx.Notify(), or the change does not show.");
 
     static DiagnosticDescriptor Rule(string id, string category, DiagnosticSeverity severity, string title, string message, string description) =>
