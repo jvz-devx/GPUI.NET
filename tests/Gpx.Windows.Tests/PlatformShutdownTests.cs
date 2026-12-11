@@ -21,6 +21,11 @@ static class PlatformShutdownTests
                 for (int i = order.Count - 1; i > 0; i--) { int j = g.Int(0, i); (order[i], order[j]) = (order[j], order[i]); }
                 return order.Take(g.Int(1, order.Count)).ToList();
             }, ShutdownKeepsNewestLiveCurrent, cases: 50));
+        // R13-REVIEW5 nit 7: TextSystem read _shutdown, then created the text system without a lock against Shutdown's
+        // IsValueCreated check, so a first use on a background thread while Shutdown ran created a DirectWrite factory that
+        // nothing disposed. A first use now finishes before Shutdown disposes it, or throws after.
+        suite.Test("regress/leak: a first text-system use before, during or after shutdown is disposed by it or throws", () =>
+            Prop.ForAll(g => g.Pick(FirstUse.Before, FirstUse.During, FirstUse.After), TextSystemRace, cases: 9, seed: 0x52313356524c3504));
         suite.Group("portable/platform/shutdown", Portable);
     }
 
@@ -45,6 +50,64 @@ static class PlatformShutdownTests
         }
         finally { foreach (var platform in live) platform.Quit(); }
         Assert.True(ReferenceEquals(prior, WindowsPlatform.Current), "the platform that was current before is current again");
+    }
+
+    enum FirstUse { Before, During, After }
+
+    static void TextSystemRace(FirstUse use)
+    {
+        using var inside = new ManualResetEventSlim();
+        using var shutDown = new ManualResetEventSlim();
+        var created = new List<StubText>();
+        IPlatformTextSystem Create()
+        {
+            var text = new StubText();
+            lock (created) created.Add(text);
+            if (use == FirstUse.During)
+            {
+                inside.Set();
+                // Unfixed, Shutdown finishes while this waits; fixed, Shutdown waits for this to return, so the wait times out.
+                shutDown.Wait(TimeSpan.FromMilliseconds(500));
+            }
+            return text;
+        }
+        var platform = new WindowsPlatform(new FakeNative(1), new ManualDispatcherClock(), Create);
+        IPlatformTextSystem? used = null;
+        Exception? error = null;
+        Thread? user = null;
+        if (use == FirstUse.Before) used = platform.TextSystem;
+        if (use == FirstUse.During)
+        {
+            user = new Thread(() => { try { used = platform.TextSystem; } catch (Exception e) { error = e; } }) { IsBackground = true };
+            user.Start();
+            Assert.True(inside.Wait(TimeSpan.FromSeconds(10)), "the first use reached the factory");
+        }
+        platform.Quit();
+        shutDown.Set();
+        if (user is not null) Assert.True(user.Join(TimeSpan.FromSeconds(10)), "the first use returned");
+        if (use == FirstUse.After) Assert.Throws<ObjectDisposedException>(() => _ = platform.TextSystem);
+        Assert.True(error is null, $"{use}: the first use threw {error}");
+        lock (created)
+        {
+            Assert.Equal(use == FirstUse.After ? 0 : 1, created.Count, $"{use}: text systems created");
+            foreach (var text in created) Assert.True(text.Disposed, $"{use}: a text system created before Shutdown finished is disposed by it");
+            if (used is not null) Assert.True(ReferenceEquals(used, created[0]), $"{use}: the first use got the created text system");
+        }
+    }
+
+    sealed class StubText : IPlatformTextSystem, IDisposable
+    {
+        public bool Disposed { get; private set; }
+        public void Dispose() => Disposed = true;
+        public void AddFonts(IEnumerable<byte[]> fonts) => throw new NotSupportedException();
+        public IReadOnlyList<string> AllFontNames() => throw new NotSupportedException();
+        public FontId ResolveFont(Font font) => throw new NotSupportedException();
+        public FontMetrics GetFontMetrics(FontId font) => throw new NotSupportedException();
+        public float Advance(FontId font, GlyphId glyph, float fontSize) => throw new NotSupportedException();
+        public GlyphId? GlyphForChar(FontId font, int codePoint) => throw new NotSupportedException();
+        public IntBounds GlyphRasterBounds(in RenderGlyphParams p) => throw new NotSupportedException();
+        public byte[]? RasterizeGlyph(in RenderGlyphParams p, IntBounds rasterBounds) => throw new NotSupportedException();
+        public LineLayout LayoutLine(string text, float fontSize, ReadOnlySpan<FontRun> runs) => throw new NotSupportedException();
     }
 
     static void Portable(TestRegistry tests)

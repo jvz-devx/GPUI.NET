@@ -19,7 +19,12 @@ public sealed unsafe partial class WindowsPlatform : IPlatformBackend
     static readonly Lock s_liveGate = new();
     readonly WindowsDispatcher _dispatcher;
     readonly IWindowsPlatformNative _native;
-    readonly Lazy<DirectWriteTextSystem> _textSystem = new(() => new DirectWriteTextSystem());
+    // The text system is created on first use, from any thread (background shapers). _textGate makes creation and Shutdown's
+    // dispose one step each, so a first use racing Shutdown either creates it before the dispose or throws after it.
+    readonly Func<IPlatformTextSystem> _createTextSystem;
+    readonly Lock _textGate = new();
+    IPlatformTextSystem? _textSystem;
+    bool _textClosed;
     readonly List<Action> _onQuit = [];
     internal readonly Dictionary<nint, WindowsWindow> Windows = new();
     internal readonly Dictionary<nint, int> DisabledDialogOwners = new(); // owner HWND -> dialogs open on it (WindowsWindow.Kinds.cs)
@@ -36,9 +41,10 @@ public sealed unsafe partial class WindowsPlatform : IPlatformBackend
     static IWindowsPlatformNative GetNative() => OperatingSystem.IsWindows() ? Win32PlatformNative.Instance
         : throw new PlatformNotSupportedException("Gpx.Platform.Windows runs only on Windows");
 
-    internal WindowsPlatform(IWindowsPlatformNative native, TimeProvider? clock = null)
+    internal WindowsPlatform(IWindowsPlatformNative native, TimeProvider? clock = null, Func<IPlatformTextSystem>? textSystem = null)
     {
         _native = native;
+        _createTextSystem = textSystem ?? (() => new DirectWriteTextSystem());
         _dispatcher = new WindowsDispatcher(clock, native.PostDispatcherWake);
         Instance = native.GetModuleHandle();
         DpiAwareness = native.TrySetDpiAwareness() ? "per-monitor-v2" : "unchanged (already set)";
@@ -84,8 +90,19 @@ public sealed unsafe partial class WindowsPlatform : IPlatformBackend
     internal IPlatformDispatcher Dispatcher => _dispatcher;
     internal WindowsDispatcher WinDispatcher => _dispatcher;
     // A first use after shutdown throws: it would create a DirectWrite factory that nothing disposes.
-    internal IPlatformTextSystem TextSystem => _shutdown && !_textSystem.IsValueCreated
-        ? throw new ObjectDisposedException(nameof(WindowsPlatform), "the platform has shut down") : _textSystem.Value;
+    internal IPlatformTextSystem TextSystem => Volatile.Read(ref _textSystem) ?? CreateTextSystem();
+
+    IPlatformTextSystem CreateTextSystem()
+    {
+        lock (_textGate)
+        {
+            if (_textSystem is { } text) return text;
+            if (_textClosed) throw new ObjectDisposedException(nameof(WindowsPlatform), "the platform has shut down");
+            text = _createTextSystem();
+            Volatile.Write(ref _textSystem, text);
+            return text;
+        }
+    }
     /// <summary>Always "windows-win32".</summary>
     public string Name => "windows-win32";
     internal Action<IAction>? OnMenuAction { get; set; }
@@ -145,7 +162,13 @@ public sealed unsafe partial class WindowsPlatform : IPlatformBackend
         if (notifyQuit) foreach (var callback in _onQuit.ToArray()) Release(callback, "OnQuit");
         foreach (var window in Windows.Values.ToArray()) Release(window.Dispose, "close window");
         // After the windows: a window's last frame may still shape text. Later calls throw ObjectDisposedException.
-        if (_textSystem.IsValueCreated) Release(_textSystem.Value.Dispose, "dispose text system");
+        IPlatformTextSystem? created;
+        lock (_textGate)
+        {
+            _textClosed = true;
+            created = _textSystem;
+        }
+        if (created is IDisposable text) Release(text.Dispose, "dispose text system");
         Release(UnregisterPowerNotification, "unregister power notifications");
         if (Vsync is not null) Release(Vsync.Dispose, "stop vsync");
 
