@@ -197,5 +197,48 @@ static class CssLayoutProperties
                     Assert.Near(width, b.Width, 0.05f, $"{where}, ratio {c.Ratio}, content {c.ContentW}x{c.ContentH}: width of {b}");
                     Assert.Near(height, b.Height, 0.05f, $"{where}, ratio {c.Ratio}, content {c.ContentW}x{c.ContentH}: height of {b}");
                 }));
+
+        // R14-FLEX: fit-content width of measured leaves
+        tests.Test("fit-content: wrapping text with an auto width in an aligned column or absolutely positioned is min(max-content, max(min-content, available)) wide, its lines wrapped at that width", () =>
+            Prop.ForAll(g => (Words: g.List(1, 6, g => g.Int(5, 80)), Width: g.Int(20, 300), Padding: g.Int(0, 12), Max: g.Chance(0.3) ? g.Int(20, 200) : (int?)null,
+                    Where: g.Pick(AlignItems.Start, AlignItems.Center, AlignItems.End, AlignItems.Stretch)),
+                c =>
+                {
+                    // Stretch here stands for an absolutely positioned leaf (a stretched column item has a known width instead).
+                    bool absolute = c.Where == AlignItems.Stretch;
+                    // Greedy lines of 10 px tall inline boxes, as the conformance corpus models text.
+                    static (float Width, int Lines) Wrap(List<int> words, float limit)
+                    {
+                        float line = 0, widest = 0; int lines = 1;
+                        foreach (var w in words)
+                        {
+                            if (line > 0 && line + w > limit + 0.001f) { widest = MathF.Max(widest, line); line = 0; lines++; }
+                            line += w;
+                        }
+                        return (MathF.Max(widest, line), lines);
+                    }
+                    var engine = new LayoutEngine();
+                    engine.Clear();
+                    var text = new Style { Display = Display.Flex, PaddingLeft = c.Padding, MaxWidth = c.Max is { } m ? Length.Px(m) : Length.Auto };
+                    if (absolute) text.Position = Position.Absolute;
+                    var leaf = engine.RequestMeasuredLayout(text, 16, (known, avail) =>
+                    {
+                        float limit = known.Width ?? (avail.Width.IsDefinite ? avail.Width.Value : avail.Width.Kind == AvailableSpaceKind.MinContent ? 0 : float.PositiveInfinity);
+                        var (w, lines) = Wrap(c.Words, limit);
+                        return new Size(w, lines * 10);
+                    });
+                    var root = engine.RequestLayout(new Style { Display = Display.Flex, FlexDirection = FlexDirection.Column, AlignItems = c.Where, Width = c.Width, Height = 500 }, 16, [leaf]);
+                    engine.ComputeLayout(root, AvailableSize.Definite(new Size(2000, 2000)), 64);
+                    var b = engine.LayoutBounds(leaf);
+                    // CSS Sizing 3 §5.1 (Chromium agrees): the content width is min(max-content, max(min-content, available)), then
+                    // max-width clamps the box (never below its padding), and the lines wrap at the resulting content width.
+                    float maxContent = c.Words.Sum(), minContent = c.Words.Max();
+                    float available = MathF.Max(0, MathF.Min(c.Width, c.Max ?? float.PositiveInfinity) - c.Padding);
+                    float box = MathF.Max(c.Padding, MathF.Min(MathF.Min(maxContent, MathF.Max(minContent, available)) + c.Padding, c.Max ?? float.PositiveInfinity));
+                    int lines = Wrap(c.Words, box - c.Padding).Lines;
+                    string where = absolute ? "absolute" : $"column, align-items {c.Where}";
+                    Assert.Near(box, b.Width, 0.05f, $"{where}, words [{string.Join(", ", c.Words)}] in {c.Width} px, padding {c.Padding}, max {c.Max}: width of {b}");
+                    Assert.Near(lines * 10, b.Height, 0.05f, $"{where}, words [{string.Join(", ", c.Words)}] in {c.Width} px, padding {c.Padding}, max {c.Max}: height of {b}");
+                }));
     });
 }

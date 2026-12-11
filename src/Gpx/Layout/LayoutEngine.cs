@@ -644,9 +644,8 @@ internal sealed partial class LayoutEngine
 
         if (n.Children.Length == 0)
         {
-            var content = n.Measure is { } m
-                ? m(new KnownSize(sw is { } x ? x - pbw : null, sh is { } y ? y - pbh : null), new AvailableSize(iaw, iah))
-                : Size.Zero;
+            var known = new KnownSize(sw is { } x ? x - pbw : null, sh is { } y ? y - pbh : null);
+            var content = n.Measure is { } m ? sw is null && iaw.IsDefinite ? FitContent(m, known, iaw.Value, maxW - pbw, iah) : m(known, new AvailableSize(iaw, iah)) : Size.Zero;
             float w = sw ?? Clamp(content.Width + pbw, minW, maxW);
             float h = sh ?? Clamp(content.Height + pbh, minH, maxH);
             return new Size(w, h);
@@ -655,6 +654,23 @@ internal sealed partial class LayoutEngine
         if (!perform && sw is { } knownW && sh is { } knownH) return new Size(knownW, knownH);
         if (s.Display == Display.Grid) return Grid(n, s, rem, sw, sh, iaw, iah, pl, pt, bl, bt, pbw, pbh, minW, maxW, minH, maxH, perform);
         return Flex(n, s, rem, sw, sh, iaw, iah, pl, pt, bl, bt, pbw, pbh, minW, maxW, minH, maxH, perform);
+    }
+
+    /// <summary>
+    /// A measured leaf with an auto width in a definite available width takes the fit-content width (CSS Sizing 3 §5.1:
+    /// min(max-content, max(min-content, available))), not the width of the lines it wraps into. Chromium: text 60 60 60 in a
+    /// 160 px wide items-start column is 160 wide (two lines), not 120. Text that fits is measured once, at max-content; text
+    /// that wraps keeps the available width, and text whose widest unbreakable piece overflows it is laid out again at that
+    /// width (up to the max-width, cap), so its lines pack as they will be painted.
+    /// </summary>
+    static Size FitContent(Func<KnownSize, AvailableSize, Size> measure, KnownSize known, float available, float cap, AvailableSpace ah)
+    {
+        var max = measure(known, new AvailableSize(AvailableSpace.MaxContent, ah));
+        if (max.Width <= available) return max;
+        var wrapped = measure(known, new AvailableSize(AvailableSpace.Definite(available), ah));
+        if (wrapped.Width <= available) return wrapped with { Width = available };
+        float width = MathF.Min(wrapped.Width, cap);
+        return width <= available || width >= max.Width ? wrapped : measure(known, new AvailableSize(AvailableSpace.Definite(width), ah));
     }
 
     Size Flex(Node n, Style s, float rem, float? sw, float? sh, AvailableSpace iaw, AvailableSpace iah,
