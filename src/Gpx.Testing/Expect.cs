@@ -22,11 +22,21 @@ public sealed class LocatorAssertions
     /// <summary>The negated assertions (passes when the condition does not hold).</summary>
     public LocatorAssertions Not => new(_loc, !_negate, _frames);
     /// <summary>Same assertions with another retry budget in frames.</summary>
+    /// <remarks>In headless mode <see cref="UiTestOptions.Timeout"/> still caps the wait in virtual time, whichever budget runs
+    /// out first.</remarks>
+    /// <param name="frames">Most retry frames, replacing <see cref="UiTestOptions.TimeoutFrames"/> for these assertions.</param>
+    /// <returns>New assertions on the same locator, keeping the negation.</returns>
     public LocatorAssertions WithTimeoutFrames(int frames) => new(_loc, _negate, frames);
 
     /// <summary>Exactly one match and part of it visible.</summary>
+    /// <exception cref="ExpectationFailedException">The condition (or, after <see cref="Not"/>, its negation) did not hold within the budget, or more
+    /// than one element matches (strict mode; fails at once, also under <see cref="Not"/>).</exception>
+    /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
     public void ToBeVisible() => One("ToBeVisible()", "visible", e => (e.IsVisible, e.IsVisible ? "visible" : "hidden"));
     /// <summary>No match, or the one match is not visible.</summary>
+    /// <exception cref="ExpectationFailedException">The condition (or, after <see cref="Not"/>, its negation) did not hold within the budget, or more
+    /// than one element matches (strict mode; fails at once, also under <see cref="Not"/>).</exception>
+    /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
     public void ToBeHidden() => Check("ToBeHidden()", "hidden or detached", (f, m) =>
     {
         if (m.Count == 0) return (true, "detached (no match)");
@@ -35,18 +45,40 @@ public sealed class LocatorAssertions
         return (!v, v ? "visible" : "hidden");
     });
     /// <summary>Exactly one match, not disabled (itself or an ancestor).</summary>
+    /// <exception cref="ExpectationFailedException">The condition (or, after <see cref="Not"/>, its negation) did not hold within the budget, or more
+    /// than one element matches (strict mode; fails at once, also under <see cref="Not"/>).</exception>
+    /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
     public void ToBeEnabled() => One("ToBeEnabled()", "enabled", e => (e.IsEnabled, e.IsEnabled ? "enabled" : "disabled"));
     /// <summary>Exactly one match, disabled.</summary>
+    /// <exception cref="ExpectationFailedException">The condition (or, after <see cref="Not"/>, its negation) did not hold within the budget, or more
+    /// than one element matches (strict mode; fails at once, also under <see cref="Not"/>).</exception>
+    /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
     public void ToBeDisabled() => One("ToBeDisabled()", "disabled", e => (!e.IsEnabled, e.IsEnabled ? "enabled" : "disabled"));
     /// <summary>Exactly one match that owns keyboard focus or is the accessibility-focused node (active descendant).</summary>
+    /// <exception cref="ExpectationFailedException">The condition (or, after <see cref="Not"/>, its negation) did not hold within the budget, or more
+    /// than one element matches (strict mode; fails at once, also under <see cref="Not"/>).</exception>
+    /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
     public void ToBeFocused() => One("ToBeFocused()", "focused", e => (e.IsFocused, e.IsFocused ? "focused" : $"not focused (keyboard focus: {e.Frame.FocusedElementId ?? "nothing"})"));
     /// <summary>Exactly one match.</summary>
+    /// <exception cref="ExpectationFailedException">The condition (or, after <see cref="Not"/>, its negation) did not hold within the budget, or more
+    /// than one element matches (strict mode; fails at once, also under <see cref="Not"/>).</exception>
+    /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
     public void ToBeAttached() => Check("ToBeAttached()", "exactly one match", (f, m) => (m.Count == 1, $"{m.Count} matches"));
     /// <summary>Exactly one match with Selected = true.</summary>
+    /// <exception cref="ExpectationFailedException">The condition (or, after <see cref="Not"/>, its negation) did not hold within the budget, or more
+    /// than one element matches (strict mode; fails at once, also under <see cref="Not"/>).</exception>
+    /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
     public void ToBeSelected() => One("ToBeSelected()", "selected", e => (e.Node.Selected == true, "selected=" + (e.Node.Selected?.ToString() ?? "unset")));
     /// <summary>Exactly one match toggled on (checkbox, switch).</summary>
+    /// <exception cref="ExpectationFailedException">The condition (or, after <see cref="Not"/>, its negation) did not hold within the budget, or more
+    /// than one element matches (strict mode; fails at once, also under <see cref="Not"/>).</exception>
+    /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
     public void ToBeChecked() => One("ToBeChecked()", "checked", e => (e.Node.Toggled == AccessibilityToggled.True, "toggled=" + (e.Node.Toggled?.ToString() ?? "unset")));
     /// <summary>Exactly one match whose text (accessible name, else value) matches.</summary>
+    /// <param name="text">Matched against the accessible name, or the value when the element has no name.</param>
+    /// <exception cref="ExpectationFailedException">The condition (or, after <see cref="Not"/>, its negation) did not hold within the budget, or more
+    /// than one element matches (strict mode; fails at once, also under <see cref="Not"/>).</exception>
+    /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
     public void ToHaveText(TextMatch text) => One($"ToHaveText({text})", "text " + text, e =>
     {
         var t = e.Name ?? e.Value;
@@ -56,6 +88,10 @@ public sealed class LocatorAssertions
     /// <summary>Exactly one match whose value (text field content) matches.</summary>
     /// <remarks>When the element is a secure field (see <see cref="UiSession.IsSecure"/>), neither the actual nor the expected value is
     /// printed: messages, failure.txt and metadata read <c>[redacted: N chars]</c> instead.</remarks>
+    /// <param name="value">Matched against the element's value; an element without a value never matches.</param>
+    /// <exception cref="ExpectationFailedException">The condition (or, after <see cref="Not"/>, its negation) did not hold within the budget, or more
+    /// than one element matches (strict mode; fails at once, also under <see cref="Not"/>).</exception>
+    /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
     public void ToHaveValue(TextMatch value) => One($"ToHaveValue({value})", "value " + value, e =>
         (value.IsMatch(e.Value), "value " + (e.Frame.IsSecure(e.Node) ? Redacted(e) : TextMatch.Quote(e.Value))),
         secret: () => $"ToHaveValue({value.Redacted()})", secretExpected: () => "value " + value.Redacted());
@@ -63,16 +99,37 @@ public sealed class LocatorAssertions
     static string Redacted(UiElement e) => e.Value is { } v ? $"[redacted: {v.Length} chars]"
         : e.Node.ValueLength is { } n ? $"[redacted: {n} chars]" : "[redacted: secure field]";
     /// <summary>Exactly one match with this accessible name.</summary>
+    /// <param name="name">Matched against the accessible name (the label, or the placeholder of an unlabeled text field or
+    /// combo box).</param>
+    /// <exception cref="ExpectationFailedException">The condition (or, after <see cref="Not"/>, its negation) did not hold within the budget, or more
+    /// than one element matches (strict mode; fails at once, also under <see cref="Not"/>).</exception>
+    /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
     public void ToHaveAccessibleName(TextMatch name) => One($"ToHaveAccessibleName({name})", "name " + name, e => (name.IsMatch(e.Name), "name " + TextMatch.Quote(e.Name)));
     /// <summary>Exactly one match with this accessible description.</summary>
+    /// <param name="description">Matched against the node's accessible description.</param>
+    /// <exception cref="ExpectationFailedException">The condition (or, after <see cref="Not"/>, its negation) did not hold within the budget, or more
+    /// than one element matches (strict mode; fails at once, also under <see cref="Not"/>).</exception>
+    /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
     public void ToHaveAccessibleDescription(TextMatch description) => One($"ToHaveAccessibleDescription({description})", "description " + description,
         e => (description.IsMatch(e.Node.Description), "description " + TextMatch.Quote(e.Node.Description)));
     /// <summary>Exactly one match with this role.</summary>
+    /// <param name="role">The expected role.</param>
+    /// <exception cref="ExpectationFailedException">The condition (or, after <see cref="Not"/>, its negation) did not hold within the budget, or more
+    /// than one element matches (strict mode; fails at once, also under <see cref="Not"/>).</exception>
+    /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
     public void ToHaveRole(AccessibilityRole role) => One($"ToHaveRole({role})", "role " + role, e => (e.Role == role, "role " + e.Role));
     /// <summary>Exactly one match with this test id.</summary>
+    /// <param name="testId">Compared ordinally with the element's automation id.</param>
+    /// <exception cref="ExpectationFailedException">The condition (or, after <see cref="Not"/>, its negation) did not hold within the budget, or more
+    /// than one element matches (strict mode; fails at once, also under <see cref="Not"/>).</exception>
+    /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
     public void ToHaveTestId(string testId) => One($"ToHaveTestId({TextMatch.Quote(testId)})", "test id " + TextMatch.Quote(testId),
         e => (e.TestId == testId, "test id " + TextMatch.Quote(e.TestId)), testId: testId);
     /// <summary>The locator matches exactly count elements.</summary>
+    /// <remarks>Not strict: it counts the matches instead of requiring exactly one.</remarks>
+    /// <param name="count">The expected number of matches.</param>
+    /// <exception cref="ExpectationFailedException">The match count (or, after <see cref="Not"/>, its negation) did not hold within the budget.</exception>
+    /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
     public void ToHaveCount(int count) => Check($"ToHaveCount({count})", $"{count} matches", (f, m) => (m.Count == count, $"{m.Count} matches"), strict: false);
 
     void One(string name, string expected, Func<UiElement, (bool Ok, string Actual)> test, Func<string>? secret = null,
