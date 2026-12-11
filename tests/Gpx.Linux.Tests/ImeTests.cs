@@ -361,6 +361,25 @@ static class ImeTests
             env["IBUS_ADDRESS"] = "unix:path=/run/ibus";
             Assert.Equal("unix:path=/run/ibus", IBusDiscovery.PrivateAddress(Env, Read, _ => false, out why)); Assert.Equal("IBUS_ADDRESS", why);
         });
+        t.Test("regress/ibus-address: an X11 client of a Wayland session reads the address file ibus-daemon wrote for WAYLAND_DISPLAY", () =>
+        {
+            // GNOME on Wayland: ibus-daemon writes <machine-id>-unix-wayland-0 only; XWayland clients have DISPLAY=:0 and
+            // WAYLAND_DISPLAY=wayland-0 and, like ibus_get_socket_path, must use the Wayland name (found on Mutter 50.5).
+            var env = new Dictionary<string, string?> { ["DISPLAY"] = ":0", ["WAYLAND_DISPLAY"] = "wayland-0", ["HOME"] = "/home/u" };
+            var files = new Dictionary<string, string>
+            {
+                ["/etc/machine-id"] = "abc123\n",
+                ["/home/u/.config/ibus/bus/abc123-unix-wayland-0"] = "IBUS_ADDRESS=unix:path=/run/user/1000/ibus,guid=2\nIBUS_DAEMON_PID=77\n",
+            };
+            string? Env(string k) => env.GetValueOrDefault(k);
+            string? Read(string p) => files.GetValueOrDefault(p);
+            Assert.Equal("/home/u/.config/ibus/bus/abc123-unix-wayland-0", IBusDiscovery.AddressFilePath(Env, Read));
+            Assert.Equal("unix:path=/run/user/1000/ibus,guid=2", IBusDiscovery.PrivateAddress(Env, Read, pid => pid == 77, out var why), why);
+            env["WAYLAND_DISPLAY"] = null;
+            Assert.Equal("/home/u/.config/ibus/bus/abc123-unix-0", IBusDiscovery.AddressFilePath(Env, Read));
+            env["DISPLAY"] = null;
+            Assert.Null(IBusDiscovery.AddressFilePath(Env, Read));
+        });
 
         // ---- Linux only: real servers when present ---------------------------------------------------------------------------
         t.LinuxTest("live/ibus: a real IBus daemon creates an input context and answers ProcessKeyEvent", () =>

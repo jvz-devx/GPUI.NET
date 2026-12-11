@@ -267,6 +267,7 @@ regress/dispatcher: timers run in (deadline, submission) order through one alarm
 regress/dispatcher: after Dispose no submission runs or touches the eventfd, and earlier work ran once in order
 regress/dispatcher-send: Dispose releases every queued and later synchronous Send without running it
 regress/x11-activation: only press events the server sent supply the EWMH user time
+ime/regress/ibus-address: an X11 client of a Wayland session reads the address file ibus-daemon wrote for WAYLAND_DISPLAY
 regress/gif: a zero logical screen dimension grows the canvas to hold the whole first frame
 regress/wayland-ime: any preedit sequence and its commit undo in one step to the text and selection before
 regress/wayland-ime: surrounding text while composing omits the preedit, fits 4000 UTF-8 bytes and splits no scalar

@@ -229,7 +229,7 @@ edits)/CARET/DONE, COMMIT, SYNC, RESET_IC, DESTROY_IC, DISCONNECT. COMPOUND_TEXT
 (REGISTER_TRIGGERKEYS recorded only), status callbacks, string conversion, preedit feedback styles (the core underlines marked text),
 IM switching while running, reconnecting after the XIM server restarts (typing continues without an input method, as upstream).
 
-**IBus engine** (`IBusEngine.cs`): private bus from `IBUS_ADDRESS` or `$XDG_CONFIG_HOME/ibus/bus/<machine-id>-<host>-<display>` (stale
+**IBus engine** (`IBusEngine.cs`): private bus from `IBUS_ADDRESS` or `$XDG_CONFIG_HOME/ibus/bus/<machine-id>-<host>-<display>`, where `<display>` is `WAYLAND_DISPLAY` when set (as ibus_get_socket_path; on GNOME Wayland ibus-daemon writes only that file, so XWayland clients need it), else the `DISPLAY` number (stale
 daemon pid ignored), else `org.freedesktop.portal.IBus` on the session bus. Per window CreateInputContext("gpx") →
 SetCapabilities(PREEDIT_TEXT|FOCUS) + one match rule; FocusIn/FocusOut/Reset/SetCursorLocation fire-and-forget; ProcessKeyEvent(keysym,
 X keycode − 8, state | 1<<30 on release) pipelined, replies delivered in wire order with the signals (`DBusConnection.CallWithCallback`),

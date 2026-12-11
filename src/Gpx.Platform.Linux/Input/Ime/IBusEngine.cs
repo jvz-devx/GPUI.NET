@@ -192,7 +192,10 @@ internal sealed class IBusContext : IImeContext
 }
 
 /// <summary>Finds the private IBus bus: IBUS_ADDRESS, else the address file ibus-daemon writes
-/// ($XDG_CONFIG_HOME/ibus/bus/&lt;machine-id&gt;-&lt;host&gt;-&lt;display number&gt;, IBUS_ADDRESS= and IBUS_DAEMON_PID= lines).</summary>
+/// ($XDG_CONFIG_HOME/ibus/bus/&lt;machine-id&gt;-&lt;host&gt;-&lt;display&gt;, IBUS_ADDRESS= and IBUS_DAEMON_PID= lines). The display part
+/// follows ibus_get_socket_path (ibusshare.c): WAYLAND_DISPLAY first (host "unix", the whole name, e.g. "wayland-0"), else the X
+/// display number from DISPLAY. On a Wayland session ibus-daemon writes only the WAYLAND_DISPLAY file, and X11 clients of that
+/// session (XWayland) find it because they inherit WAYLAND_DISPLAY.</summary>
 internal static class IBusDiscovery
 {
     public static string? AddressFilePath(Func<string, string?> env, Func<string, string?> readFile)
@@ -200,14 +203,19 @@ internal static class IBusDiscovery
         if (env("IBUS_ADDRESS_FILE") is { Length: > 0 } explicitPath) return explicitPath;
         string? machine = (readFile("/etc/machine-id") ?? readFile("/var/lib/dbus/machine-id"))?.Trim();
         if (string.IsNullOrEmpty(machine)) return null;
-        var display = env("DISPLAY");
-        if (string.IsNullOrEmpty(display)) return null;
-        int colon = display.LastIndexOf(':');
-        if (colon < 0) return null;
-        string host = colon == 0 ? "unix" : display[..colon];
-        string number = display[(colon + 1)..];
-        int dot = number.IndexOf('.');
-        if (dot >= 0) number = number[..dot];
+        string host, number;
+        if (env("WAYLAND_DISPLAY") is { Length: > 0 } wayland) (host, number) = ("unix", wayland);
+        else
+        {
+            var display = env("DISPLAY");
+            if (string.IsNullOrEmpty(display)) return null;
+            int colon = display.LastIndexOf(':');
+            if (colon < 0) return null;
+            host = colon == 0 ? "unix" : display[..colon];
+            number = display[(colon + 1)..];
+            int dot = number.IndexOf('.');
+            if (dot >= 0) number = number[..dot];
+        }
         string config = env("XDG_CONFIG_HOME") is { Length: > 0 } x ? x : System.IO.Path.Combine(env("HOME") ?? "/", ".config");
         return System.IO.Path.Combine(config, "ibus", "bus", $"{machine}-{host}-{number}");
     }
@@ -217,7 +225,7 @@ internal static class IBusDiscovery
     {
         if (env("IBUS_ADDRESS") is { Length: > 0 } a) { source = "IBUS_ADDRESS"; return a; }
         var path = AddressFilePath(env, readFile);
-        if (path is null) { source = "no IBUS_ADDRESS and no address file (machine-id or DISPLAY missing)"; return null; }
+        if (path is null) { source = "no IBUS_ADDRESS and no address file (machine-id, or both WAYLAND_DISPLAY and DISPLAY, missing)"; return null; }
         var text = readFile(path);
         if (text is null) { source = "no IBus address file " + path; return null; }
         string? address = null; int pid = -1;
