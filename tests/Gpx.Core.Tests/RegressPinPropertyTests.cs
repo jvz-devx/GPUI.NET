@@ -336,6 +336,68 @@ static class RegressPinPropertyTests
                 Assert.Equal(live.Count, live.Count(e => e.Capture.IsAlive), "captures of live observers collected");
                 GC.KeepAlive(live);
             }, cases: 60));
+
+        // Windows showing one image open and close while its only fetch is still in flight. Once collected, every closed window
+        // is gone though the fetch still holds its waiters; when the fetch completes, every open window draws again and the
+        // image was requested once.
+        // fix 30071ff: in-flight image waiters were a strong set, so a pending fetch kept every closed consumer window alive
+        tests.Test("regress/image waiters: a pending fetch keeps no closed window alive and wakes every open one", () =>
+            Prop.ForAll(g => g.List(1, 10, g => (Op: g.Pick("open", "open", "close", "pump"), Pick: g.Int(0, 99))), ops =>
+            {
+                using var test = TestAppContext.New();
+                var http = new HeldHttp();
+                test.App.HttpClient = http;
+                var source = ImageSource.Uri("https://example.test/regress-waiters.png");
+                var open = new List<Window>();
+                var closed = new List<WeakReference>();
+                foreach (var (op, pick) in ops)
+                {
+                    switch (op)
+                    {
+                        case "open": OpenImageWindow(test, source, open); break;
+                        case "close": if (open.Count > 0) closed.Add(CloseImageWindow(open, pick % open.Count)); break;
+                        default: test.RunUntilParked(); break;
+                    }
+                }
+                test.RunUntilParked();
+                if (open.Count + closed.Count > 0) Assert.Equal(ImageLoadState.Loading, test.App.ImageState(source));
+                GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+                Assert.Equal(0, closed.Count(window => window.IsAlive), "closed windows the pending fetch still reaches");
+                var frames = open.Select(window => window.FrameCount).ToArray();
+                http.Completion.SetResult(HeadlessPng.Encode(new RgbaImage(1, 1, [255, 0, 0, 255])));
+                test.RunUntilParked();
+                for (int i = 0; i < open.Count; i++) Assert.True(open[i].FrameCount > frames[i], $"open window {i} did not draw the loaded image");
+                Assert.Equal(open.Count + closed.Count > 0 ? 1 : 0, http.Requests, "image requests");
+            }, cases: 15));
+    }
+
+    // Open and close are not inlined and return no window: a Debug frame keeps temporaries alive to the end of the method, so a
+    // window returned into the property's frame would stay reachable after it closed.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static void OpenImageWindow(TestAppContext test, ImageSource source, List<Window> open)
+    {
+        open.Add(test.App.OpenWindow(new WindowOptions(), (_, app) => app.New(() => new FnView((_, _, _) => Ui.Img(source)))).Window);
+        test.RunUntilParked();
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static WeakReference CloseImageWindow(List<Window> open, int index)
+    {
+        var window = open[index];
+        open.RemoveAt(index);
+        window.Close();
+        return new WeakReference(window);
+    }
+
+    sealed class HeldHttp : IHttpClient
+    {
+        public readonly TaskCompletionSource<byte[]> Completion = new();
+        public int Requests;
+        public Task<byte[]> GetBytesAsync(Uri uri, CancellationToken cancellationToken = default)
+        {
+            Requests++;
+            return Completion.Task;
+        }
     }
 
     // Registers an observer whose closure holds an object only it references, so a collection shows whether anything still
