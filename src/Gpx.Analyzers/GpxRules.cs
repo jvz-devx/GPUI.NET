@@ -207,6 +207,11 @@ internal static class GpxRules
         "{0} changes '{1}', which {2}.Render reads, and nothing in it notifies {2}. The window keeps showing the old value until something else redraws it. Fix: {3}.",
         "A window redraws a view only after the view's entity notifies, or after an explicit refresh. A listener, update or Context<T> method that changes a field Render reads must call cx.Notify(), or the change does not show.");
 
+    public static readonly DiagnosticDescriptor UseStateSharedLine = Rule("GPX7004", "Gpx.Cache", DiagnosticSeverity.Warning,
+        "Two UseState calls of one type on one line share one entity",
+        "This UseState<{0}> is on line {1}, like an earlier UseState<{0}> in the same function, and UseState keys its entity by file and line, so both calls get the same entity. Fix: put each call on its own line, or call UseKeyedState with a different key for each.",
+        "UseState has no caller column in C#, so it keys its entity by the calling file and line only (GPUI keys by line and column). Two calls for the same state type on one line of one element return the same entity.");
+
     static DiagnosticDescriptor Rule(string id, string category, DiagnosticSeverity severity, string title, string message, string description) =>
         new(id, title, message, category, severity, isEnabledByDefault: true, description, HelpBase + id.ToLowerInvariant());
 }

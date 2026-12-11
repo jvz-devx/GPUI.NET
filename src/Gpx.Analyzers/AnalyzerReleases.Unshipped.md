@@ -43,3 +43,4 @@ GPX6009 | Gpx.RenderPhase | Warning | DuplicateButtonLabelAnalyzer
 GPX6008 | Gpx.RenderPhase | Warning | OverlayWithoutKitRootAnalyzer
 GPX7003 | Gpx.Cache | Warning | CachedViewGlobalAnalyzer
 GPX2001 | Gpx.Notify | Warning | RenderedStateWithoutNotifyAnalyzer
+GPX7004 | Gpx.Cache | Warning | UseStateSameLineAnalyzer

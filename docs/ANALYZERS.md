@@ -53,6 +53,7 @@ the analyzer DLLs ship.
 | [GPX6008](#gpx6008) | Warning | Kit overlay in an app that never calls `Kit.Root` |
 | [GPX6009](#gpx6009) | Warning | Two Kit buttons with the same label and no id in one Render |
 | [GPX7003](#gpx7003) | Warning | Cached view reads a global it doesn't observe |
+| [GPX7004](#gpx7004) | Warning | Two `UseState` calls of one type on one line share one entity |
 
 ## Suppressing a diagnostic
 
@@ -1613,6 +1614,26 @@ Workbench, so these figures are good to a factor of about 1.5.
 
 GPX1006 grows steeply with the number of releases of one handle in a single method (R13-REVIEW5 finding 12); R13-ARESOLVE owns that
 fix.
+<a id="gpx7004"></a>
+## GPX7004: two `UseState` calls of one type on one line share one entity
+
+**Severity:** Warning. **Category:** `Gpx.Cache`. **Code fix:** no.
+
+GPUI's `use_state` keys its entity by the caller's file, line and column. C# has `[CallerFilePath]` and `[CallerLineNumber]` but no
+caller column, so `Window.UseState` keys by file and line only. Two `UseState` calls for the same state type on one line of the same
+element return the same entity: the second call gets the first one's state.
+
+```csharp
+public IIntoElement Render(Window w, Context<Panel> cx) =>
+    Ui.Div().Child(w.UseState(cx, () => new Badge())).Child(w.UseState(cx, () => new Badge()));   // GPX7004 on the second
+```
+
+Fix: put each call on its own line, or use `UseKeyedState` with a different key for each.
+
+The rule compares the line the compiler passes as the caller line, which is the line of the `UseState` name (in a call chain split
+over lines, the line of `.UseState`). It looks at calls in the same function only: a call in a lambda, such as a `Ui.List` item
+builder, runs under another element. Calls that pass `file` or `line` themselves are skipped. Two files with the same name in
+different folders also share keys (the key holds the file name only); the rule does not see that.
 
 ## Writing a rule
 

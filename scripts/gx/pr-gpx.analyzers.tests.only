@@ -497,3 +497,5 @@ GPX3003/not reported: WhenAny, composites of other tasks and a composite awaited
 GPX3001/a lambda kept in a local and then started, and a System.Timers.Timer Elapsed handler, are reported
 GPX3001/not reported: a local written again or only invoked, an Elapsed handler with a SynchronizingObject, and a timer from elsewhere
 GPX7001/UseState in LINQ, List.ForEach and Array.ForEach callbacks is reported; a key built from the item is not
+GPX7004/runs: two same-type UseState calls on one line return one entity, also when a chain puts .UseState on that line
+GPX7004/not reported: other types or lines, a call in a list builder, UseKeyedState and an explicit line

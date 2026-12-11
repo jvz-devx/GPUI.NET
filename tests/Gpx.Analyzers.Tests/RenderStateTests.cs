@@ -122,6 +122,56 @@ public static class RenderStateTests
                 """)));
         });
 
+        // R13 review 5, item 4: UseState keys by file and line (C# has no caller column), so two same-type calls on one line share one
+        // entity. GPUI keys by column too; the runtime cannot, so GPX7004 reports the shape.
+        t.Group("GPX7004", t =>
+        {
+            t.Test("runs: two same-type UseState calls on one line return one entity, also when a chain puts .UseState on that line", () => BorrowEvidence.Throws("""
+                using System;
+                using Gpx;
+                using Gpx.Headless;
+
+                sealed class Badge : IRender<Badge> { public IIntoElement Render(Window window, Context<Badge> cx) => Ui.Div(); }
+                sealed class SharedEntity : Exception { }
+
+                sealed class Panel : IRender<Panel>
+                {
+                    public static EntityId A, B, C, D;
+                    public IIntoElement Render(Window window, Context<Panel> cx)
+                    {
+                        var a = window.UseState(cx, () => new Badge()); var b = window.{|GPX7004:UseState|}(cx, () => new Badge());
+                        var c = window
+                            .UseState(cx, () => new Badge()); var d = window.{|GPX7004:UseState|}(cx, () => new Badge());
+                        (A, B, C, D) = (a.Id, b.Id, c.Id, d.Id);
+                        return Ui.Div();
+                    }
+                }
+
+                public static class Probe
+                {
+                    public static void Run()
+                    {
+                        using var app = TestAppContext.New();
+                        app.OpenWindow(() => new Panel());
+                        app.Draw();
+                        if (Panel.A == Panel.B && Panel.C == Panel.D && Panel.A != Panel.C) throw new SharedEntity();
+                    }
+                }
+                """, "SharedEntity"));
+
+            t.Test("not reported: other types or lines, a call in a list builder, UseKeyedState and an explicit line", () => Verify.Diagnostics(View("""
+                public IIntoElement Render(Window w, Context<View> cx)
+                {
+                    var row = w.UseState(cx, () => new Row()); var store = w.UseState(cx, () => new Store());
+                    var other = w.UseState(cx, () => new Row());
+                    var k1 = w.UseKeyedState("a", cx, () => new Row()); var k2 = w.UseKeyedState("b", cx, () => new Row());
+                    var explicitLine = w.UseState(cx, () => new Row(), line: 1); var after = w.UseState(cx, () => new Row(), line: 2);
+                    _list ??= new ListState(2);
+                    return Ui.Div().Child(w.UseState(cx, () => new Store()).Read(cx).Count.ToString()).Child(Ui.List(_list, (ix, win, app) => Ui.Div().Child(win.{|GPX7001:UseState|}(app, () => new Store()).Read(app).Count.ToString())));
+                }
+                """)));
+        });
+
         t.Group("GPX7002", t =>
         {
             t.Test("handles created unconditionally in Render are reported", () => Verify.Diagnostics(View("""
