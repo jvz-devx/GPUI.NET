@@ -475,3 +475,4 @@ GPX5001/tab-model observers: ObserveSystemWindowTabs on a Context<T>, kept subsc
 GPX5001/tab-model observers: the fix registers through cx.ObserveSystemWindowTabs
 GPX5001/tab-model observers: no fix inside a lambda or without the member's own context
 GPX5001/adversarial renames: tab-model reports survive renamed contexts, types and callbacks
+timing matrix: frame-phase calls and a cached view's global read in every frame callback

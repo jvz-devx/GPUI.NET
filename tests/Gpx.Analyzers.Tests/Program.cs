@@ -43,4 +43,5 @@ return TestRunner.Run("Gpx.Analyzers.Tests", args,
     Gpx6008Tests.Register,
     Gpx6009Tests.Register,
     Gpx7003Tests.Register,
+    TimingMatrixTests.Register,
     CorpusTests.Register);
