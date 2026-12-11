@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Gpx.Renderer.Wgpu;
 using Gpx.Renderer.Wgpu.Native;
 using Gpx.Testing;
@@ -162,6 +163,140 @@ static unsafe class RegressionTests
             GC.KeepAlive(photos);
             GC.KeepAlive(raw);
         });
+
+    /// <summary>R13-DEDUPE: the Mac SceneSubmit merged the kind lists itself while the wgpu renderer split Scene's batch walk;
+    /// both now draw AtlasFrame.CollectBatches, and Scene.Batches walks the same merge (Scene.CollectBatches) in place of its own
+    /// cursor. <see cref="MacMergeOracle"/> is the removed Mac merge, verbatim.</summary>
+    public static void RegisterBatching(TestRegistry tests) => tests.Group("batching", group =>
+        group.Test("Mac, wgpu and Scene.Batches give exactly the batches the former Mac merge built, on scenes of every kind with frame photos",
+            SharedBatches));
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_atlasFrame")]
+    static extern ref AtlasFrame MacFrame(Gpx.Platform.Mac.SceneSubmit submit);
+    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "BuildBatches")]
+    static extern void MacBuild(Gpx.Platform.Mac.SceneSubmit submit, Scene scene);
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_batches")]
+    static extern ref PrimitiveBatch[] MacBatches(Gpx.Platform.Mac.SceneSubmit submit);
+
+    // Every kind, sprites on two pages per kind and photos on pages of their own, in insertion order or coalesced (Finish reorders
+    // the lists by layer, so a kind list's Order values are no longer the insertion sequence).
+    static void SharedBatches() => Prop.ForAll(g => (Coalesce: g.Bool(), Photos: g.Int(1, 4),
+            Items: g.List(0, 60, g => (Kind: g.Int(0, 9), Pick: g.Int(0, 5), Cell: g.Int(0, 15)))),
+        input =>
+        {
+            var pages = new List<IntSize>();
+            using var renderer = FakeRenderer(4096, pages);
+            var atlas = renderer.WgpuAtlas;
+            var mono = atlas.Insert(AtlasTextureKind.Monochrome, new IntSize(4, 4), Pixels(16));
+            var raw = atlas.Insert(AtlasTextureKind.Polychrome, new IntSize(4, 4), Pixels(64));
+            // The second page of each kind is fake; its index stays clear of the photo pages the atlas creates.
+            AtlasTile[] monos = [mono, mono with { TextureId = new(mono.TextureId.Index + 1000, AtlasTextureKind.Monochrome) }];
+            AtlasTile[] raws = [raw, raw with { TextureId = new(raw.TextureId.Index + 1000, AtlasTextureKind.Polychrome) }];
+            var photos = Enumerable.Range(0, input.Photos).Select(i => new FrameAtlasImageLease(new IntSize(8 + i, 8), Pixels(64 * 9 * 4))).ToArray();
+            var view = new Bounds(0, 0, 64, 64);
+            var scene = new Scene { ViewportSize = new IntSize(64, 64), CoalesceMinBatches = input.Coalesce ? 0 : int.MaxValue };
+            foreach (var (kind, pick, cell) in input.Items)
+            {
+                var b = new Bounds(cell % 4 * 16, cell / 4 * 16, 12, 12);
+                var color = new Rgba(1, 0, 0, 0.5f);
+                switch (kind)
+                {
+                    case 0: scene.Insert(new Shadow { Bounds = b, ContentMask = view, Color = color, BlurRadius = 1 }); break;
+                    case 1: case 9: scene.Insert(new Quad { Bounds = b, ContentMask = view, Background = Background.Solid(color) }); break;
+                    case 2: scene.Insert(new Underline { Bounds = b, ContentMask = view, Color = color, Thickness = 1 }); break;
+                    case 3: scene.Insert(new MonochromeSprite { Bounds = b, ContentMask = view, Color = color, Tile = monos[pick % 2] }); break;
+                    case 4: scene.Insert(new PolychromeSprite { Bounds = b, ContentMask = view, Tile = raws[pick % 2] }); break;
+                    case 5: scene.Insert(new PolychromeSprite { Bounds = b, ContentMask = view, Tile = photos[pick % photos.Length].Tile }); break;
+                    case 6: scene.Insert(new SurfaceSprite { Bounds = b, ContentMask = view, SurfaceId = new(1) }); break;
+                    case 7:
+                        scene.Insert(new PathPrimitive { ContentMask = view, Color = Background.Solid(color) },
+                            [new(new(b.Left, b.Top), new(0, 1)), new(new(b.Right, b.Top), new(0, 1)), new(new(b.Left, b.Bottom), new(0, 1))]);
+                        break;
+                    default: scene.Insert(new InsetShadow { Bounds = b, ContentMask = view, Color = color, HoleBounds = b.Inset(Edges.All(2)) }); break;
+                }
+            }
+
+            var submit = new Gpx.Platform.Mac.SceneSubmit();
+            MacFrame(submit).Update(scene, atlas.FrameImages);
+            var expected = MacMergeOracle(scene, MacFrame(submit));
+            MacBuild(submit, scene);
+            // SceneSubmit hands its PrimitiveBatch array to native code as GpxBatch: read it back the same way.
+            Assert.Equal(sizeof(Gpx.Platform.Mac.Native.GpxBatch), sizeof(PrimitiveBatch), "GpxBatch and PrimitiveBatch sizes");
+            var native = MemoryMarshal.Cast<PrimitiveBatch, Gpx.Platform.Mac.Native.GpxBatch>(MacBatches(submit).AsSpan(0, submit.BatchCount));
+            var mac = native.ToArray().Select(b => (b.Kind, b.Start, b.Count, b.TexIndex, b.TexKind));
+            Assert.SequenceEqual(expected, mac, "Mac native batches");
+
+            Frame(renderer).Update(scene, atlas.FrameImages);
+            CollectBatches(renderer, scene);
+            var wgpu = Batches(renderer).AsSpan(0, renderer.LastBatchCount).ToArray()
+                .Select(b => ((int)b.Kind, b.Start, b.Count, b.TextureId.Index, (uint)b.TextureId.Kind));
+            Assert.SequenceEqual(expected, wgpu, "wgpu batches");
+
+            // Scene.Batches (SoftwareRaster's walk) reads the scene's own sprites: photos keep the placeholder page there.
+            var own = new AtlasFrame();
+            own.Update(scene);
+            var walked = scene.Batches().Select(b => ((int)b.Kind, b.Start, b.Count, b.TextureId.Index, (uint)b.TextureId.Kind));
+            Assert.SequenceEqual(MacMergeOracle(scene, own), walked, "Scene.Batches");
+            own.Clear();
+            MacFrame(submit).Clear();
+            GC.KeepAlive(photos);
+        });
+
+    // The Mac SceneSubmit.BuildBatches before R13-DEDUPE, verbatim apart from collecting into a list.
+    static List<(int Kind, int Start, int Count, uint TexIndex, uint TexKind)> MacMergeOracle(Scene scene, AtlasFrame atlasFrame)
+    {
+        var batches = new List<(int, int, int, uint, uint)>();
+        void Add(PrimitiveKind kind, int start, int count, AtlasTextureId tex) => batches.Add(((int)kind, start, count, tex.Index, (uint)tex.Kind));
+        var sh = scene.Shadows.AsSpan(); var qu = scene.Quads.AsSpan(); var un = scene.Underlines.AsSpan();
+        var mo = atlasFrame.Monos; var po = atlasFrame.Polys; var sf = scene.Surfaces.AsSpan();
+        var pa = scene.Paths.AsSpan(); var ins = scene.InsetShadows.AsSpan();
+        int s = 0, q = 0, u = 0, m = 0, p = 0, f = 0, a = 0, n = 0;
+        while (true)
+        {
+            uint best = uint.MaxValue; var kind = PrimitiveKind.Quad;
+            if (s < sh.Length && sh[s].Order < best) { best = sh[s].Order; kind = PrimitiveKind.Shadow; }
+            if (q < qu.Length && qu[q].Order < best) { best = qu[q].Order; kind = PrimitiveKind.Quad; }
+            if (u < un.Length && un[u].Order < best) { best = un[u].Order; kind = PrimitiveKind.Underline; }
+            if (m < mo.Length && mo[m].Order < best) { best = mo[m].Order; kind = PrimitiveKind.MonochromeSprite; }
+            if (p < po.Length && po[p].Order < best) { best = po[p].Order; kind = PrimitiveKind.PolychromeSprite; }
+            if (f < sf.Length && sf[f].Order < best) { best = sf[f].Order; kind = PrimitiveKind.Surface; }
+            if (a < pa.Length && pa[a].Order < best) { best = pa[a].Order; kind = PrimitiveKind.Path; }
+            if (n < ins.Length && ins[n].Order < best) { best = ins[n].Order; kind = PrimitiveKind.InsetShadow; }
+            if (best == uint.MaxValue) return batches;
+            uint limit = uint.MaxValue;
+            if (kind != PrimitiveKind.Shadow && s < sh.Length) limit = Math.Min(limit, sh[s].Order);
+            if (kind != PrimitiveKind.Quad && q < qu.Length) limit = Math.Min(limit, qu[q].Order);
+            if (kind != PrimitiveKind.Underline && u < un.Length) limit = Math.Min(limit, un[u].Order);
+            if (kind != PrimitiveKind.MonochromeSprite && m < mo.Length) limit = Math.Min(limit, mo[m].Order);
+            if (kind != PrimitiveKind.PolychromeSprite && p < po.Length) limit = Math.Min(limit, po[p].Order);
+            if (kind != PrimitiveKind.Surface && f < sf.Length) limit = Math.Min(limit, sf[f].Order);
+            if (kind != PrimitiveKind.Path && a < pa.Length) limit = Math.Min(limit, pa[a].Order);
+            if (kind != PrimitiveKind.InsetShadow && n < ins.Length) limit = Math.Min(limit, ins[n].Order);
+            int st;
+            switch (kind)
+            {
+                case PrimitiveKind.Shadow: st = s; while (s < sh.Length && sh[s].Order < limit) s++; Add(kind, st, s - st, default); break;
+                case PrimitiveKind.Quad: st = q; while (q < qu.Length && qu[q].Order < limit) q++; Add(kind, st, q - st, default); break;
+                case PrimitiveKind.Surface: st = f; while (f < sf.Length && sf[f].Order < limit) f++; Add(kind, st, f - st, default); break;
+                case PrimitiveKind.InsetShadow: st = n; while (n < ins.Length && ins[n].Order < limit) n++; Add(kind, st, n - st, default); break;
+                case PrimitiveKind.Path: st = a; while (a < pa.Length && pa[a].Order < limit) a++; Add(kind, st, a - st, default); break;
+                case PrimitiveKind.Underline: st = u; while (u < un.Length && un[u].Order < limit) u++; Add(kind, st, u - st, default); break;
+                case PrimitiveKind.MonochromeSprite:
+                {
+                    st = m; var tex = mo[m].Tile.TextureId;
+                    while (m < mo.Length && mo[m].Order < limit && mo[m].Tile.TextureId == tex) m++;
+                    Add(kind, st, m - st, tex); break;
+                }
+                case PrimitiveKind.PolychromeSprite:
+                {
+                    st = p; var tex = po[p].Tile.TextureId;
+                    while (p < po.Length && po[p].Order < limit && po[p].Tile.TextureId == tex) p++;
+                    Add(kind, st, p - st, tex); break;
+                }
+                default: return batches;   // unreachable: every kind chosen above has a case
+            }
+        }
+    }
 
     enum Map { Success, Aborted, Error, Timeout }
 

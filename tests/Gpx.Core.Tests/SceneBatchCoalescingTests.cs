@@ -297,6 +297,9 @@ static class SceneBatchCoalescingTests
         });
     });
 
+    // Reused by Frame so the measured frames allocate nothing; only the allocation test calls Frame.
+    static PrimitiveBatch[] s_frameBatches = new PrimitiveBatch[64];
+
     // Paints a frame like the window does (Clear, Insert in paint order), settles it and walks its batches without allocating.
     static int Frame(Scene scene, Scene source, List<(PrimitiveKind Kind, int Index)> sequence)
     {
@@ -318,9 +321,9 @@ static class SceneBatchCoalescingTests
                     break;
             }
         }
-        int batches = 0, walked = 0;
-        var cursor = scene.EnumerateBatches();
-        while (cursor.MoveNext()) batches++;
+        scene.Finish();   // before the spans: coalescing can swap the lists
+        int batches = scene.CollectBatches<MonochromeSprite, MonochromeAccess, PolychromeSprite, PolychromeAccess>(
+            scene.MonochromeSprites.AsSpan(), scene.PolychromeSprites.AsSpan(), ref s_frameBatches), walked = 0;
         foreach (var b in scene.Batches()) walked++;   // the public walk SoftwareRaster uses
         Assert.Equal(batches, walked);
         return batches;

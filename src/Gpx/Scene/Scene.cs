@@ -272,20 +272,29 @@ public sealed class Scene
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
-    // Settles the order (Finish) on the first MoveNext, like the iterator it replaces. Must not be used after Dispose: it may
-    // already be serving another walk.
+    // Settles the order (Finish) and collects the batches on the first MoveNext, like the iterator it replaces. Must not be used
+    // after Dispose: it may already be serving another walk.
     sealed class BatchEnumerator(Scene scene) : IEnumerator<PrimitiveBatch>
     {
-        BatchCursor _cursor;
+        PrimitiveBatch[] _batches = [];
+        int _count, _next;
         bool _open, _started;
-        internal BatchEnumerator Open() { _cursor = default; _open = true; _started = false; return this; }
-        public PrimitiveBatch Current => _cursor.Current;
+        internal BatchEnumerator Open() { _count = _next = 0; _open = true; _started = false; return this; }
+        public PrimitiveBatch Current => _next > 0 ? _batches[_next - 1] : default;
         object System.Collections.IEnumerator.Current => Current;
         public bool MoveNext()
         {
             if (!_open) return false;
-            if (!_started) { _started = true; _cursor = scene.EnumerateBatches(); }
-            return _cursor.MoveNext();
+            if (!_started)
+            {
+                _started = true;
+                scene.Finish();      // first: coalescing can swap the lists the spans below are taken from
+                _count = scene.CollectBatches<MonochromeSprite, MonochromeAccess, PolychromeSprite, PolychromeAccess>(
+                    scene.MonochromeSprites.AsSpan(), scene.PolychromeSprites.AsSpan(), ref _batches);
+            }
+            if (_next >= _count) return false;
+            _next++;
+            return true;
         }
         public void Reset() => throw new NotSupportedException();
         public void Dispose()
@@ -294,13 +303,6 @@ public sealed class Scene
             _open = false;
             Volatile.Write(ref scene._freeBatchEnumerator, this);
         }
-    }
-
-    /// <summary>Settles the draw order (once per change), then walks the batches without allocating.</summary>
-    internal BatchCursor EnumerateBatches()
-    {
-        Finish();
-        return new BatchCursor(this);
     }
 
     /// <summary>
@@ -316,64 +318,64 @@ public sealed class Scene
         (_coalescer ??= new()).Coalesce(this, _runBound);
     }
 
-    /// <summary>Batches of a scene: the per-kind lists merged by Order, a batch ending at a kind or texture change.</summary>
-    internal struct BatchCursor
+    /// <summary>
+    /// Settles the draw order, then writes the batches into <paramref name="batches"/> (grown as needed) and returns their count:
+    /// the per-kind lists merged by Order, a batch ending at a kind or texture change. Sprites are read from <paramref name="mo"/> and
+    /// <paramref name="po"/>: this scene's own lists, or a renderer's copies of them (AtlasFrame, whose photos name their real page).
+    /// Take those spans after <see cref="Finish"/>: coalescing can swap a kind list's storage.
+    /// </summary>
+    internal int CollectBatches<TMono, TMonoKey, TPoly, TPolyKey>(ReadOnlySpan<TMono> mo, ReadOnlySpan<TPoly> po, ref PrimitiveBatch[] batches)
+        where TMono : struct where TMonoKey : ISpriteKey<TMono> where TPoly : struct where TPolyKey : ISpriteKey<TPoly>
     {
-        readonly Scene _scene;
-        int _s, _q, _u, _m, _pc, _sf, _pa, _ins;
-        internal BatchCursor(Scene scene) { _scene = scene; }
-        /// <summary>The batch MoveNext found.</summary>
-        public PrimitiveBatch Current { get; private set; }
-
-        /// <summary>Finds the next batch; false at the end.</summary>
-        public bool MoveNext()
+        Finish();
+        var all = batches;   // a local, not the ref: the loop keeps it in a register
+        int count = 0;
+        var sh = Shadows.AsSpan(); var qu = Quads.AsSpan(); var un = Underlines.AsSpan();
+        var sf = Surfaces.AsSpan(); var pa = Paths.AsSpan(); var ins = InsetShadows.AsSpan();
+        int s = 0, q = 0, u = 0, m = 0, p = 0, f = 0, a = 0, n = 0;
+        while (true)
         {
-            var sc = _scene;
-            var shadows = sc.Shadows; var quads = sc.Quads; var underlines = sc.Underlines; var monos = sc.MonochromeSprites;
-            var polys = sc.PolychromeSprites; var surfaces = sc.Surfaces; var paths = sc.Paths; var insets = sc.InsetShadows;
-            int s = _s, q = _q, u = _u, m = _m, pc = _pc, sf = _sf, pa = _pa, ins = _ins;
-            uint best = uint.MaxValue; PrimitiveKind kind = PrimitiveKind.Quad;
-            if (s < shadows.Count && shadows[s].Order < best) { best = shadows[s].Order; kind = PrimitiveKind.Shadow; }
-            if (q < quads.Count && quads[q].Order < best) { best = quads[q].Order; kind = PrimitiveKind.Quad; }
-            if (u < underlines.Count && underlines[u].Order < best) { best = underlines[u].Order; kind = PrimitiveKind.Underline; }
-            if (m < monos.Count && monos[m].Order < best) { best = monos[m].Order; kind = PrimitiveKind.MonochromeSprite; }
-            if (pc < polys.Count && polys[pc].Order < best) { best = polys[pc].Order; kind = PrimitiveKind.PolychromeSprite; }
-            if (sf < surfaces.Count && surfaces[sf].Order < best) { best = surfaces[sf].Order; kind = PrimitiveKind.Surface; }
-            if (pa < paths.Count && paths[pa].Order < best) { best = paths[pa].Order; kind = PrimitiveKind.Path; }
-            if (ins < insets.Count && insets[ins].Order < best) { best = insets[ins].Order; kind = PrimitiveKind.InsetShadow; }
-            if (best == uint.MaxValue) return false;
+            uint best = uint.MaxValue; var kind = PrimitiveKind.Quad;
+            if (s < sh.Length && sh[s].Order < best) { best = sh[s].Order; kind = PrimitiveKind.Shadow; }
+            if (q < qu.Length && qu[q].Order < best) { best = qu[q].Order; kind = PrimitiveKind.Quad; }
+            if (u < un.Length && un[u].Order < best) { best = un[u].Order; kind = PrimitiveKind.Underline; }
+            if (m < mo.Length && TMonoKey.Order(mo[m]) < best) { best = TMonoKey.Order(mo[m]); kind = PrimitiveKind.MonochromeSprite; }
+            if (p < po.Length && TPolyKey.Order(po[p]) < best) { best = TPolyKey.Order(po[p]); kind = PrimitiveKind.PolychromeSprite; }
+            if (f < sf.Length && sf[f].Order < best) { best = sf[f].Order; kind = PrimitiveKind.Surface; }
+            if (a < pa.Length && pa[a].Order < best) { best = pa[a].Order; kind = PrimitiveKind.Path; }
+            if (n < ins.Length && ins[n].Order < best) { best = ins[n].Order; kind = PrimitiveKind.InsetShadow; }
+            if (best == uint.MaxValue) { batches = all; return count; }
             // Next order owned by another kind bounds this batch.
             uint limit = uint.MaxValue;
-            if (kind != PrimitiveKind.Shadow && s < shadows.Count) limit = Math.Min(limit, shadows[s].Order);
-            if (kind != PrimitiveKind.Quad && q < quads.Count) limit = Math.Min(limit, quads[q].Order);
-            if (kind != PrimitiveKind.Underline && u < underlines.Count) limit = Math.Min(limit, underlines[u].Order);
-            if (kind != PrimitiveKind.MonochromeSprite && m < monos.Count) limit = Math.Min(limit, monos[m].Order);
-            if (kind != PrimitiveKind.PolychromeSprite && pc < polys.Count) limit = Math.Min(limit, polys[pc].Order);
-            if (kind != PrimitiveKind.Surface && sf < surfaces.Count) limit = Math.Min(limit, surfaces[sf].Order);
-            if (kind != PrimitiveKind.Path && pa < paths.Count) limit = Math.Min(limit, paths[pa].Order);
-            if (kind != PrimitiveKind.InsetShadow && ins < insets.Count) limit = Math.Min(limit, insets[ins].Order);
+            if (kind != PrimitiveKind.Shadow && s < sh.Length) limit = Math.Min(limit, sh[s].Order);
+            if (kind != PrimitiveKind.Quad && q < qu.Length) limit = Math.Min(limit, qu[q].Order);
+            if (kind != PrimitiveKind.Underline && u < un.Length) limit = Math.Min(limit, un[u].Order);
+            if (kind != PrimitiveKind.MonochromeSprite && m < mo.Length) limit = Math.Min(limit, TMonoKey.Order(mo[m]));
+            if (kind != PrimitiveKind.PolychromeSprite && p < po.Length) limit = Math.Min(limit, TPolyKey.Order(po[p]));
+            if (kind != PrimitiveKind.Surface && f < sf.Length) limit = Math.Min(limit, sf[f].Order);
+            if (kind != PrimitiveKind.Path && a < pa.Length) limit = Math.Min(limit, pa[a].Order);
+            if (kind != PrimitiveKind.InsetShadow && n < ins.Length) limit = Math.Min(limit, ins[n].Order);
+            int st, len;
+            AtlasTextureId tex = default;
             switch (kind)
             {
-                case PrimitiveKind.Shadow: { int st = s; while (s < shadows.Count && shadows[s].Order < limit) s++; Current = new(kind, st, s - st, default); _s = s; break; }
-                case PrimitiveKind.Quad: { int st = q; while (q < quads.Count && quads[q].Order < limit) q++; Current = new(kind, st, q - st, default); _q = q; break; }
-                case PrimitiveKind.Path: { int st = pa; while (pa < paths.Count && paths[pa].Order < limit) pa++; Current = new(kind, st, pa - st, default); _pa = pa; break; }
-                case PrimitiveKind.InsetShadow: { int st = ins; while (ins < insets.Count && insets[ins].Order < limit) ins++; Current = new(kind, st, ins - st, default); _ins = ins; break; }
-                case PrimitiveKind.Surface: { int st = sf; while (sf < surfaces.Count && surfaces[sf].Order < limit) sf++; Current = new(kind, st, sf - st, default); _sf = sf; break; }
-                case PrimitiveKind.Underline: { int st = u; while (u < underlines.Count && underlines[u].Order < limit) u++; Current = new(kind, st, u - st, default); _u = u; break; }
+                case PrimitiveKind.Shadow: st = s; while (s < sh.Length && sh[s].Order < limit) s++; len = s - st; break;
+                case PrimitiveKind.Quad: st = q; while (q < qu.Length && qu[q].Order < limit) q++; len = q - st; break;
+                case PrimitiveKind.Surface: st = f; while (f < sf.Length && sf[f].Order < limit) f++; len = f - st; break;
+                case PrimitiveKind.InsetShadow: st = n; while (n < ins.Length && ins[n].Order < limit) n++; len = n - st; break;
+                case PrimitiveKind.Path: st = a; while (a < pa.Length && pa[a].Order < limit) a++; len = a - st; break;
+                case PrimitiveKind.Underline: st = u; while (u < un.Length && un[u].Order < limit) u++; len = u - st; break;
                 case PrimitiveKind.MonochromeSprite:
-                {
-                    int st = m; var tex = monos[m].Tile.TextureId;
-                    while (m < monos.Count && monos[m].Order < limit && monos[m].Tile.TextureId == tex) m++;
-                    Current = new(kind, st, m - st, tex); _m = m; break;
-                }
+                    st = m; tex = TMonoKey.Texture(mo[m]);
+                    while (m < mo.Length && TMonoKey.Order(mo[m]) < limit && TMonoKey.Texture(mo[m]) == tex) m++;
+                    len = m - st; break;
                 default:
-                {
-                    int st = pc; var tex = polys[pc].Tile.TextureId;
-                    while (pc < polys.Count && polys[pc].Order < limit && polys[pc].Tile.TextureId == tex) pc++;
-                    Current = new(kind, st, pc - st, tex); _pc = pc; break;
-                }
+                    st = p; tex = TPolyKey.Texture(po[p]);
+                    while (p < po.Length && TPolyKey.Order(po[p]) < limit && TPolyKey.Texture(po[p]) == tex) p++;
+                    len = p - st; break;
             }
-            return true;
+            if (count == all.Length) Array.Resize(ref all, Math.Max(16, all.Length * 2));
+            all[count++] = new(kind, st, len, tex);
         }
     }
 }
@@ -554,7 +556,7 @@ internal sealed class BatchCoalescer
         return _textures.Count - 1;
     }
 
-    // Paint order: the kind lists merged by Order exactly like Scene.BatchCursor; returns its batch count (0 = do not coalesce).
+    // Paint order: the kind lists merged by Order exactly like Scene.CollectBatches; returns its batch count (0 = do not coalesce).
     int Merge(int n)
     {
         Span<int> cur = stackalloc int[Kinds], end = stackalloc int[Kinds];
@@ -577,7 +579,7 @@ internal sealed class BatchCoalescer
             }
             cur[bk] = i;
         }
-        return s == n ? runs : 0;            // an Order of uint.MaxValue is never drawn by BatchCursor either
+        return s == n ? runs : 0;            // an Order of uint.MaxValue is never drawn by CollectBatches either
     }
 
     // Layer of every primitive, in paint order (see the type summary). False when the search exceeded its budget or the scene
@@ -827,12 +829,17 @@ internal readonly record struct PixelRect(int X0, int Y0, int X1, int Y1)
     static int Ceil(float v) { v = MathF.Ceiling(v); return (int)(v < -Limit ? -Limit : v > Limit ? Limit : v); }
 }
 
-/// <summary>Order, texture and pixel footprint of one primitive kind, without boxing (BatchCoalescer).</summary>
-internal interface IPrimitiveAccess<T> where T : struct
+/// <summary>Order and texture of one primitive kind, without boxing (Scene.CollectBatches).</summary>
+internal interface ISpriteKey<T> where T : struct
 {
     static abstract uint Order(in T p);
-    static abstract void SetOrder(ref T p, uint order);
     static abstract AtlasTextureId Texture(in T p);
+}
+
+/// <summary>Order, texture and pixel footprint of one primitive kind, without boxing (BatchCoalescer).</summary>
+internal interface IPrimitiveAccess<T> : ISpriteKey<T> where T : struct
+{
+    static abstract void SetOrder(ref T p, uint order);
     static abstract PixelRect Footprint(in T p);
 }
 

@@ -630,36 +630,7 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
         fixed (T* p = items) wgpuQueueWriteBuffer(_ctx.Queue, kb.Buffer, 0, p, (nuint)bytes);
     }
 
-    void CollectBatches(Scene scene)
-    {
-        _batchCount = 0;
-        var batches = scene.EnumerateBatches();
-        while (batches.MoveNext())
-        {
-            var b = batches.Current;
-            if (b.Kind != PrimitiveKind.PolychromeSprite || b.TextureId.Index != FrameAtlasImageLease.TextureIndex)
-            {
-                Add(b);
-                continue;
-            }
-            var polys = _atlasFrame.Polys;
-            int end = b.Start + b.Count;
-            for (int start = b.Start; start < end;)
-            {
-                var textureId = polys[start].Tile.TextureId;
-                int next = start + 1;
-                while (next < end && polys[next].Tile.TextureId == textureId) next++;
-                Add(new(b.Kind, start, next - start, textureId));
-                start = next;
-            }
-        }
-
-        void Add(PrimitiveBatch batch)
-        {
-            if (_batchCount == _batches.Length) Array.Resize(ref _batches, _batches.Length * 2);
-            _batches[_batchCount++] = batch;
-        }
-    }
+    void CollectBatches(Scene scene) => _batchCount = _atlasFrame.CollectBatches(scene, ref _batches);
 
     void Encode(nint encoder, nint view, WGPUTextureFormat format, int timingSlot = -1)
     {
