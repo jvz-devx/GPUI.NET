@@ -71,7 +71,37 @@ public static class Gpx7003Tests
                 }
                 """));
 
-            t.Test("adversarial: the report survives spellings and placements, and an observer anywhere in the view silences it", () => Prop.ForAll(Case, c =>
+            t.Test("an observer in another type that reaches the view's entity silences it; one that only notifies its own view does not", () => Verify.Diagnostics("""
+                using Gpx;
+
+                sealed class Settings { public bool Compact; }
+
+                sealed class Shell : IRender<Shell>
+                {
+                    readonly Entity<Sidebar> _side = null!;
+                    readonly Entity<Footer> _footer = null!;
+                    readonly Subscription _a, _b;
+                    public Shell(Context<Shell> cx)
+                    {
+                        _a = cx.ObserveGlobal<Settings>(app => _side.Update(app, (s, c) => c.Notify()));
+                        _b = cx.ObserveGlobal<Settings>(app => cx.Notify());
+                    }
+                    public IIntoElement Render(Window w, Context<Shell> cx) =>
+                        Ui.Div().Child(_side.ToAnyView().Cached(new StyleRefinement())).Child(_footer.ToAnyView().Cached(new StyleRefinement()));
+                }
+
+                sealed class Sidebar : IRender<Sidebar>
+                {
+                    public IIntoElement Render(Window w, Context<Sidebar> cx) => Ui.Div().Child(cx.Global<Settings>().Compact ? "S" : "L");
+                }
+
+                sealed class Footer : IRender<Footer>
+                {
+                    public IIntoElement Render(Window w, Context<Footer> cx) => Ui.Div().Child(cx.{|GPX7003:Global|}<Settings>().Compact ? "S" : "L");
+                }
+                """));
+
+            t.Test("adversarial: the report survives spellings and placements, and an observer in the view or reaching its entity silences it", () => Prop.ForAll(Case, c =>
             {
                 var diagnostics = Compiler.Diagnostics(Compiler.Compile(c.Source));
                 var other = diagnostics.Where(d => d.Id != "GPX7003").ToList();
@@ -104,6 +134,11 @@ public static class Gpx7003Tests
             ("(_side.ToAnyView()).Cached(new StyleRefinement())", true),
             ("_side.ToAnyView()", false),
             ("_side", false));
+        // An observer in the shell: one that reaches the sidebar's entity counts, one that only notifies the shell does not.
+        var (shellObserver, shellObserves) = g.Pick(
+            ("", false),
+            ("readonly Subscription _watch; public Shell(Context<Shell> cx) { _watch = cx.ObserveGlobal<Settings>(app => _side.Update(app, (s, c) => c.Notify())); }", true),
+            ("readonly Subscription _watch; public Shell(Context<Shell> cx) { _watch = cx.ObserveGlobal<Settings>(app => cx.Notify()); }", false));
         var (observer, observed) = g.Pick(
             ("", false),
             ("", false),
@@ -119,6 +154,7 @@ public static class Gpx7003Tests
             sealed class Shell : IRender<Shell>
             {
                 readonly Entity<Sidebar> _side = null!;
+                {{shellObserver}}
                 public IIntoElement Render(Window w, Context<Shell> cx) => Ui.Div().Child({{cacheSite}});
             }
 
@@ -133,6 +169,6 @@ public static class Gpx7003Tests
                 }
             }
             """;
-        return new GlobalCase(source, during && cached && !observed);
+        return new GlobalCase(source, during && cached && !observed && !shellObserves);
     }
 }

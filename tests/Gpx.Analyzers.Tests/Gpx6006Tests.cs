@@ -88,6 +88,35 @@ public static class Gpx6006Tests
                 .Child(Ui.UniformList("rows", 3, (range, win, app) => new[] { Ui.Div() }).OnClick((e, win, app) => { }));
             """)));
 
+        t.Test("a chain kept in a local that is only returned or added as a child is reported; the fix names it", () => Verify.CodeFix(
+            View("""
+                var row = Ui.Div().Child("Row").{|GPX6006:OnClick|}((e, win, app) => { });
+                IIntoElement typed = Ui.Div().{|GPX6006:Focusable|}();
+                var list = Ui.Div().{|GPX6006:OverflowScroll|}();
+                return Ui.Div().Child(row).Child(typed).Child(_focus is null ? list : Ui.Div());
+                """),
+            View("""
+                var row = Ui.Div().Id("row").Child("Row").OnClick((e, win, app) => { });
+                IIntoElement typed = Ui.Div().Id("render-13").Focusable();
+                var list = Ui.Div().Id("render-14").OverflowScroll();
+                return Ui.Div().Child(row).Child(typed).Child(_focus is null ? list : Ui.Div());
+                """)));
+
+        t.Test("a local that may still get an id is not reported: later .Id, further calls, helpers, reassignment, unused", () => Verify.Diagnostics(View("""
+                var later = Ui.Div().OnClick((e, win, app) => { });
+                var chained = Ui.Div().OnClick((e, win, app) => { });
+                var passed = Ui.Div().OnClick((e, win, app) => { });
+                var reassigned = Ui.Div().OnClick((e, win, app) => { });
+                reassigned = Ui.Div();
+                var unused = Ui.Div().OnClick((e, win, app) => { });
+                return Ui.Div().Child(later.Id("later")).Child(chained.Child("x")).Child(Keep(passed)).Child(reassigned);
+            }
+
+            static IIntoElement Keep(Div d) => d.Id("kept");
+            static void Unused()
+            {
+            """)));
+
         t.Test("chains that may still get an id are not reported: locals, helpers, user wrappers, When, unknown extensions", () => Verify.Diagnostics("""
             using Gpx;
 
@@ -179,17 +208,20 @@ public static class Gpx6006Tests
         string exemption = exempt ? g.Pick(exemptions) : "";
         bool exemptionFirst = exempt && exemption is ".Id(\"x\")" or ".TrackFocus(_focus)" or ".TrackScroll(_scroll)" && g.Bool();
         string chain = root + Neutral() + (exemptionFirst ? exemption : "") + "." + stateful + Neutral() + (exempt && !exemptionFirst ? exemption : "") + Neutral();
-        // Store-first is a known silent shape (the local may get an id later), so it counts as an exemption too.
-        bool stored = !exempt && g.Chance(0.15);
+        // Stored first: a local only used as a child is still reported; one that gets an id later is silent.
+        bool stored = g.Chance(0.2);
+        bool idLater = stored && g.Bool();
         string local = g.Pick("child", "el", "@var", "x1");
         string body = stored
-            ? $"var {local} = {chain};\nreturn Ui.Div().Child({local});"
+            ? idLater
+                ? $"var {local} = {chain};\n{local} = {local}.Id(\"later\");\nreturn Ui.Div().Child({local});"
+                : $"var {local} = {chain};\nreturn Ui.Div().Child({local});"
             : g.Pick(
                 $"return {chain};",
                 $"return Ui.Div().Child({chain});",
                 $"IIntoElement {local} = {chain};\nreturn {local};",
                 $"return w.IsClosed ? Ui.Div() : {chain};",
                 $"return Ui.Div().Children(Ui.Div(), {chain});");
-        return new AdversarialCase(View(body, usings), !exempt && !stored);
+        return new AdversarialCase(View(body, usings), !exempt && !idLater);
     }
 }

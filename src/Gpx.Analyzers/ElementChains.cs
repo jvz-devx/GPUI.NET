@@ -25,7 +25,8 @@ internal sealed class MissingIdChain(IOperation root, ImmutableArray<IInvocation
 /// <summary>Finds fluent chains such as <c>Ui.Div().OnClick(...)</c> that use a method keeping state between frames and never call
 /// <c>.Id(...)</c>. The runtime throws for them in the first layout (<c>Interactivity.WithState</c>). Only chains whose root is a Gpx
 /// factory or constructor for an element without an id, whose every call is a Gpx core method, and whose value goes straight into a
-/// Gpx element type that can no longer take an id (the <c>IIntoElement</c> of <c>.Child(...)</c> or of a Render return) count.
+/// Gpx element type that can no longer take an id (the <c>IIntoElement</c> of <c>.Child(...)</c> or of a Render return), or into a
+/// local used only that way, count.
 /// Anything else may still get an id later and stays silent.</summary>
 internal sealed class ElementChains(RenderPhaseSymbols symbols)
 {
@@ -103,7 +104,7 @@ internal sealed class ElementChains(RenderPhaseSymbols symbols)
         }
         foreach (var c in calls)
             if (!symbols.IsCore(c.TargetMethod) || !SymbolEqualityComparer.Default.Equals(c.Type, elementType) || TakesElementCallback(c)) return null;
-        if (!converted && !IsSink(top)) return null;
+        if (!converted && !IsSink(top) && !IsTemporaryLocal(top)) return null;
         return Evaluate(root, calls.ToImmutable(), call);
     }
 
@@ -177,6 +178,26 @@ internal sealed class ElementChains(RenderPhaseSymbols symbols)
             parent = parent.Parent;
         }
         return parent is IConversionOperation { Type: { } target } && symbols.IsCore(target) && !IsInteractive(target);
+    }
+
+    /// <summary>True when the chain initializes a local (<c>var row = Ui.Div().OnClick(...);</c>) that is only ever used as a sink
+    /// (<c>return row;</c>, <c>.Child(row)</c>): nothing can give it an id later. A local that is reassigned, passed by ref, or used
+    /// any other way (<c>row.Id("x")</c>, <c>row = row.Child(...)</c>, a helper's argument) may still get one.</summary>
+    bool IsTemporaryLocal(IOperation top)
+    {
+        var operation = top;
+        while (operation.Parent is IConversionOperation { IsImplicit: true } conversion) operation = conversion;
+        if (operation.Parent is not IVariableInitializerOperation { Parent: IVariableDeclaratorOperation { Symbol: { RefKind: RefKind.None } local } }) return false;
+        var body = operation;
+        while (body.Parent is not null) body = body.Parent;
+        int uses = 0;
+        foreach (var descendant in body.Descendants())
+            if (descendant is ILocalReferenceOperation reference && SymbolEqualityComparer.Default.Equals(reference.Local, local))
+            {
+                if (!IsSink(reference)) return false;
+                uses++;
+            }
+        return uses > 0;
     }
 
     MissingIdChain? Evaluate(IOperation root, ImmutableArray<IInvocationOperation> calls, IInvocationOperation candidate)

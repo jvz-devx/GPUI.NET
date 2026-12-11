@@ -395,6 +395,8 @@ GPX6006/one report per chain, at the first stateful call, listing every need lik
 GPX6006/constructors, Img and List roots, ?: and ?? branches, params arrays and IntoElement are sinks
 GPX6006/static, alias and extension-as-static-call syntax are reported
 GPX6006/ids, own handles and later calls that undo the state are not reported
+GPX6006/a chain kept in a local that is only returned or added as a child is reported; the fix names it
+GPX6006/a local that may still get an id is not reported: later .Id, further calls, helpers, reassignment, unused
 GPX6006/chains that may still get an id are not reported: locals, helpers, user wrappers, When, unknown extensions
 GPX6006/the fix falls back to the member name and line, and keeps the name distinct from ids in the type
 GPX6006/no fix inside a loop or lambda, where every element would get the same id
@@ -421,13 +423,18 @@ render-state/adversarial: GPX6007 and GPX7002 survive rewrites, and memoized or 
 GPX6008/an app with overlays and no Kit.Root is reported once, at the first overlay in file order
 GPX6008/each overlay factory counts: Dialog, ContextMenu, DropdownMenu, Select, Popover, Tooltip, CommandPalette
 GPX6008/Kit.Root or new KitRoot anywhere in the app, a library, and an app with only buttons are not reported
-GPX6008/adversarial: the report survives spellings and placements, and any root silences it
+GPX6008/a referenced library that uses Kit may hold the root and silences it; one that uses only Gpx does not
+GPX6008/adversarial: the report survives spellings and placements, and any root or Kit library silences it
 GPX6009/a repeated label is reported at the second button; the fix appends .Id named after the label
 GPX6009/third and later buttons, new Button, Children arrays and Kit.Root are reported; the fix keeps ids distinct
 GPX6009/ids, different labels, conditions, lambdas, overlays, locals, helpers and variable labels are not reported
 GPX6009/a listener body and a loop are not the Render's own statements
+GPX6009/a button kept in a local is counted at each rendered use, and has no fix there
+GPX6009/a local and an inline button with the same label: the inline one is reported and fixed
+GPX6009/a local that gets an id, goes to a helper or is reassigned is not counted
 GPX6009/adversarial: the report survives spellings and wrappers, and every exemption silences it
 GPX7003/Global, TryGlobal, GlobalOrDefault and HasGlobal read while a cached view renders are reported
 GPX7003/observed globals, uncached views, listener reads and an observer in a base class are not reported
 GPX7003/observing a different global does not count
-GPX7003/adversarial: the report survives spellings and placements, and an observer anywhere in the view silences it
+GPX7003/an observer in another type that reaches the view's entity silences it; one that only notifies its own view does not
+GPX7003/adversarial: the report survives spellings and placements, and an observer in the view or reaching its entity silences it

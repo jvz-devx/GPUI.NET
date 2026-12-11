@@ -81,6 +81,42 @@ public static class Gpx6009Tests
                 }
                 """)));
 
+            t.Test("a button kept in a local is counted at each rendered use, and has no fix there", () => Verify.NoCodeFix(View("""
+                public IIntoElement Render(Window w, Context<Editor> cx)
+                {
+                    var save = Kit.Button("Save").OnClick(Save);
+                    return Ui.Div().Child(save).Child({|GPX6009:save|});
+                }
+                """)));
+
+            t.Test("a local and an inline button with the same label: the inline one is reported and fixed", () => Verify.CodeFix(View("""
+                public IIntoElement Render(Window w, Context<Editor> cx)
+                {
+                    var save = Kit.Button("Save");
+                    return Ui.Div().Child(save).Child(Kit.{|GPX6009:Button|}("Save"));
+                }
+                """), View("""
+                public IIntoElement Render(Window w, Context<Editor> cx)
+                {
+                    var save = Kit.Button("Save");
+                    return Ui.Div().Child(save).Child(Kit.Button("Save").Id("save-2"));
+                }
+                """)));
+
+            t.Test("a local that gets an id, goes to a helper or is reassigned is not counted", () => Verify.Diagnostics(View("""
+                public IIntoElement Render(Window w, Context<Editor> cx)
+                {
+                    var named = Kit.Button("Save");
+                    named.Id("named");
+                    var passed = Kit.Button("Save");
+                    var reassigned = Kit.Button("Save");
+                    if (_open) reassigned = Kit.Button("Other");
+                    return Ui.Div().Child(named).Child(Keep(passed)).Child(reassigned).Child(Kit.Button("Save"));
+                }
+
+                static IIntoElement Keep(Button b) => b.Id("kept");
+                """)));
+
             t.Test("adversarial: the report survives spellings and wrappers, and every exemption silences it", () => Prop.ForAll(Case, c =>
             {
                 var diagnostics = Compiler.Diagnostics(Compiler.Compile(c.Source));

@@ -58,9 +58,20 @@ public static class Gpx6008Tests
                 Exe(Usings + "static class Views { public static IIntoElement Build() => Kit.Button(\"Save\"); }" + Main);
             });
 
-            t.Test("adversarial: the report survives spellings and placements, and any root silences it", () => Prop.ForAll(Case, c =>
+            t.Test("a referenced library that uses Kit may hold the root and silences it; one that uses only Gpx does not", () =>
             {
-                var diagnostics = Diagnostics(c.Exe, c.Source);
+                string app = Usings + "static class Views { public static IIntoElement Build() => Kit.Dialog(\"d\", true); }" + Main;
+                var kitLibrary = Library("KitShell", Usings + "public static class Shell { public static IIntoElement Wrap(IIntoElement e) => Kit.Root(e); }");
+                var kitButNoRoot = Library("KitParts", Usings + "public static class Parts { public static IIntoElement Save() => Kit.Button(\"Save\"); }");
+                var gpxLibrary = Library("Plain", Usings + "public static class Layout { public static IIntoElement Row() => Ui.Div(); }");
+                Assert.Equal(0, Diagnostics(true, [kitLibrary], app).Count(d => d.Id == "GPX6008"));
+                Assert.Equal(0, Diagnostics(true, [kitButNoRoot], app).Count(d => d.Id == "GPX6008"));
+                Assert.Equal(1, Diagnostics(true, [gpxLibrary], app).Count(d => d.Id == "GPX6008"));
+            });
+
+            t.Test("adversarial: the report survives spellings and placements, and any root or Kit library silences it", () => Prop.ForAll(Case, c =>
+            {
+                var diagnostics = Diagnostics(c.Exe, c.References, c.Source);
                 var other = diagnostics.Where(d => d.Id != "GPX6008").ToList();
                 Assert.True(other.Count == 0, "unexpected diagnostics:\n  " + string.Join("\n  ", other.Select(Compiler.Describe)) + "\n" + c.Source);
                 Assert.Equal(c.Expected ? 1 : 0, diagnostics.Count(d => d.Id == "GPX6008"), c.Source);
@@ -68,9 +79,9 @@ public static class Gpx6008Tests
         });
     }
 
-    sealed record OverlayCase(string Source, bool Exe, bool Expected)
+    sealed record OverlayCase(string Source, bool Exe, MetadataReference[] References, string Library, bool Expected)
     {
-        public override string ToString() => (Exe ? "exe" : "library") + (Expected ? " expected" : " clean") + "\n" + Source;
+        public override string ToString() => (Exe ? "exe" : "library") + (Expected ? " expected" : " clean") + " referencing " + Library + "\n" + Source;
     }
 
     static OverlayCase Case(Gen g)
@@ -92,8 +103,16 @@ public static class Gpx6008Tests
         var (root, hasRoot) = g.Pick(("", false), ("static class R { public static IIntoElement W(IIntoElement e) => Kit.Root(e); }", true),
             ("static class R { public static IIntoElement W(IIntoElement e) => new Gpx.ComponentKit.Base.KitRoot(e); }", true));
         bool exe = g.Chance(0.75);
+        // A project reference: none, a Gpx-only library (the app still owns the root), or a Kit library (it may hold the root).
+        var (library, kitLibrary) = g.Pick(("nothing", false), ("a Gpx-only library", false), ("a Kit library", true));
+        MetadataReference[] references = library switch
+        {
+            "a Gpx-only library" => [s_plainLibrary.Value],
+            "a Kit library" => [s_kitLibrary.Value],
+            _ => [],
+        };
         string source = Usings + staticUsing + string.Format(placement, call) + "\n" + root + (exe ? Main : "");
-        return new OverlayCase(source, exe, exe && !hasRoot);
+        return new OverlayCase(source, exe, references, library, exe && !hasRoot && !kitLibrary);
     }
 
     /// <summary>Like <see cref="Verify.Diagnostics"/>, for files compiled into a console application.</summary>
@@ -101,17 +120,32 @@ public static class Gpx6008Tests
     {
         var parsed = markup.Select(Markup.Parse).ToArray();
         var expected = parsed.SelectMany((p, i) => p.Expected.Select(e => $"{e.Id} Probe{i}.cs {e.Span} '{p.Source.Substring(e.Span.Start, e.Span.Length)}'")).ToList();
-        var diagnostics = Diagnostics(true, parsed.Select(p => p.Source).ToArray());
+        var diagnostics = Diagnostics(true, [], parsed.Select(p => p.Source).ToArray());
         var actual = diagnostics.Select(d => $"{d.Id} {d.Location.SourceTree?.FilePath} {d.Location.SourceSpan} '{d.Location.SourceTree?.GetText().ToString(d.Location.SourceSpan)}'").ToList();
         if (!expected.SequenceEqual(actual))
             Assert.Fail("diagnostics differ\n  expected:\n    " + string.Join("\n    ", expected) +
                         "\n  actual:\n    " + string.Join("\n    ", diagnostics.Select(Compiler.Describe)));
     }
 
-    static System.Collections.Immutable.ImmutableArray<Diagnostic> Diagnostics(bool exe, params string[] sources)
+    static System.Collections.Immutable.ImmutableArray<Diagnostic> Diagnostics(bool exe, MetadataReference[] references, params string[] sources)
     {
-        var compilation = Compiler.Compile(sources);
+        var compilation = Compiler.Compile(sources).AddReferences(references);
         if (exe) compilation = compilation.WithOptions(compilation.Options.WithOutputKind(OutputKind.ConsoleApplication));
         return Compiler.Diagnostics(compilation);
+    }
+
+    static readonly Lazy<MetadataReference> s_kitLibrary = new(() =>
+        Library("KitShell", Usings + "public static class Shell { public static IIntoElement Wrap(IIntoElement e) => Kit.Root(e); }"));
+    static readonly Lazy<MetadataReference> s_plainLibrary = new(() =>
+        Library("Plain", Usings + "public static class Layout { public static IIntoElement Row() => Ui.Div(); }"));
+
+    /// <summary>A library compiled to a real image, so its assembly references are the ones it uses, as in a project reference.</summary>
+    static MetadataReference Library(string name, string source)
+    {
+        var compilation = Compiler.Compile(source).WithAssemblyName(name);
+        using var stream = new System.IO.MemoryStream();
+        var result = compilation.Emit(stream);
+        Assert.True(result.Success, "library does not compile:\n  " + string.Join("\n  ", result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)));
+        return MetadataReference.CreateFromImage(stream.ToArray());
     }
 }

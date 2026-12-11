@@ -27,6 +27,7 @@ public sealed class AddButtonIdCodeFix : CodeFixProvider
         if (root is null) return;
         foreach (var diagnostic in context.Diagnostics)
         {
+            if (diagnostic.Properties.ContainsKey(DuplicateButtonLabelAnalyzer.LocalProperty)) continue;
             var node = root.FindNode(diagnostic.Location.SourceSpan, getInnermostNodeForTie: true);
             // The diagnostic covers `new Button(...)` itself, or the `Button` name of `Kit.Button(...)`.
             ExpressionSyntax? created = node as ObjectCreationExpressionSyntax ?? (ExpressionSyntax?)node.FirstAncestorOrSelf<InvocationExpressionSyntax>();

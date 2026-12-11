@@ -49,6 +49,13 @@ public sealed class CachedViewGlobalAnalyzer : DiagnosticAnalyzer
                 if (method.Name == "ObserveGlobal")
                 {
                     if (operation.ContainingSymbol.ContainingType is { } type) observed.TryAdd((type.OriginalDefinition, global), 0);
+                    // An observer in another type counts for every view its callback reaches through an Entity<V>, WeakEntity<V> or
+                    // Context<V> (`cx.ObserveGlobal<G>(app => sidebar.Update(app, (s, c) => c.Notify()))`).
+                    foreach (var argument in call.Arguments)
+                        foreach (var inner in argument.Value.DescendantsAndSelf())
+                            if (inner.Type is INamedTypeSymbol { TypeArguments.Length: 1 } handle && handle.TypeArguments[0] is INamedTypeSymbol view &&
+                                (GpxSymbols.Is(handle, entity) || GpxSymbols.Is(handle, gpx.WeakEntity) || gpx.IsContext(handle)))
+                                observed.TryAdd((view.OriginalDefinition, global), 0);
                     return;
                 }
                 if (!s_reads.Contains(method.Name)) return;

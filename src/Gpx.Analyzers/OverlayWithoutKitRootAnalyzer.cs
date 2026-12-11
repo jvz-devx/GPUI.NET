@@ -29,6 +29,7 @@ public sealed class OverlayWithoutKitRootAnalyzer : DiagnosticAnalyzer
             var compilation = start.Compilation;
             if (compilation.Options.OutputKind is not (OutputKind.ConsoleApplication or OutputKind.WindowsApplication)) return;
             if (GpxSymbols.TryCreate(compilation) is not { Kit: { } kit }) return;
+            if (KitMayBeRootedElsewhere(compilation, kit.ContainingAssembly)) return;
             var overlayTypes = ImmutableArray.CreateBuilder<INamedTypeSymbol>();
             foreach (string name in s_overlays)
                 if (compilation.GetTypeByMetadataName("Gpx.ComponentKit." + name) is { } type) overlayTypes.Add(type);
@@ -63,5 +64,20 @@ public sealed class OverlayWithoutKitRootAnalyzer : DiagnosticAnalyzer
                 end.ReportDiagnostic(Diagnostic.Create(GpxRules.OverlayWithoutKitRoot, first.Location, first.What));
             });
         });
+    }
+
+    /// <summary>True when another referenced assembly also builds on Gpx.Kit (a shared UI library next to the app project, as
+    /// KitGallery is for KitGalleryLinux). Its compiled code may call Kit.Root, and the analyzer cannot see into it, so the rule
+    /// stays off rather than guess.</summary>
+    static bool KitMayBeRootedElsewhere(Compilation compilation, IAssemblySymbol kit)
+    {
+        foreach (var assembly in compilation.SourceModule.ReferencedAssemblySymbols)
+        {
+            if (SymbolEqualityComparer.Default.Equals(assembly, kit)) continue;
+            foreach (var module in assembly.Modules)
+                foreach (var reference in module.ReferencedAssemblies)
+                    if (reference.Name == kit.Identity.Name) return true;
+        }
+        return false;
     }
 }

@@ -1227,11 +1227,13 @@ The rule reports a chain only when it is sure the element can't get an id later:
 - Its value goes straight into an `IIntoElement` or another Gpx type that can't take an id: a `.Child(...)` argument, the value
   `Render` returns, an element of `.Children(...)`, a branch of `?:` or `??`, or `.IntoElement()`.
 - Calls that undo the state count: `.OverflowScroll().OverflowHidden()` and `.Active(...).Disabled(true)` don't need an id.
+- A chain kept in a local counts when every use of the local is one of those places (`var row = Ui.Div().OnClick(...);` then
+  `return Ui.Div().Child(row);`).
 
 ### What GPX6006 does not see
 
-- A chain stored in a local, returned from a helper typed `Div`, or passed to your own method first. Any of those could still add
-  an id.
+- A chain stored in a local that is reassigned or used any other way (`row.Id("x")`, `row.Child(...)`, a helper's argument),
+  returned from a helper typed `Div`, or passed to your own method first. Any of those could still add an id.
 - Elements built in a LINQ `Select` whose lambda returns `Div`: the value reaches `.Children(...)` as `IEnumerable<Div>`, so it never
   converts to `IIntoElement` by itself.
 - State set with `.Apply(...)`, by your own extension methods, or inside a callback such as `.When(flag, d => d.OnClick(...))`.
@@ -1354,9 +1356,10 @@ public IIntoElement Render(Window w, Context<Shell> cx) =>
     Kit.Root(Ui.Div().Child(Kit.Dialog("confirm", _open).Title("Delete?")));
 ```
 
-Libraries are skipped, because the app that uses them may provide the root. An app whose `Kit.Root` call lives in a referenced
-library, or that opens one window with a root and another without, is not checked correctly: the first is reported (suppress it),
-the second is not. Toasts are not counted; `Kit.Root` itself requests them.
+Libraries are skipped, because the app that uses them may provide the root. So is an app that references another library built
+on Gpx.Kit (the KitGallery and KitGalleryLinux split): the analyzer cannot see whether that library's compiled code calls
+`Kit.Root`. An app that opens one window with a root and another without is not checked. Toasts are not counted; `Kit.Root` itself
+requests them.
 
 <a id="gpx6009"></a>
 ## GPX6009: two Kit buttons with the same label and no id in one Render
@@ -1384,8 +1387,11 @@ distinct from the other literal ids in the type); rename it to something meaning
     .Child(Kit.Button("Save").Id("save-publish").Primary().OnClick(Publish));
 ```
 
-Buttons inside another Kit control (a dialog's content renders under the overlay's own id scope), kept in a local, built in a
-helper, or labelled from a variable are not counted. Other Kit controls take an explicit id and are not checked.
+A button kept in a local claims its id at each rendered use, so `var save = Kit.Button("Save");` followed by
+`.Child(save).Child(save)` is reported too; that report has no code fix, because an id set on the local applies to every use. A
+local that gets an `.Id` anywhere, is reassigned, or is passed to a helper is not counted. Buttons inside another Kit control (a
+dialog's content renders under the overlay's own id scope), built in a helper, or labelled from a variable are not counted. Other
+Kit controls take an explicit id and are not checked.
 
 <a id="gpx7003"></a>
 ## GPX7003: cached view reads a global it doesn't observe
@@ -1413,9 +1419,12 @@ Fix: observe the global and notify, and keep the subscription (see [GPX5001](#gp
 public Sidebar(Context<Sidebar> cx) => _settings = cx.ObserveGlobal<Settings>(_ => cx.Notify());
 ```
 
-Reads in listeners are not reported: they do not affect what the cached frame shows. Globals read through helpers (such as Kit's
-`cx.KitTheme()`), views cached through a wrapper, and observers registered from another type are not seen; an observer registered
-from another type is reported anyway, so suppress it there. Mutable static fields read in `Render` have the same problem but are
+Reads in listeners are not reported: they do not affect what the cached frame shows. An observer registered in another type counts
+when its callback reaches the view through an `Entity<T>`, `WeakEntity<T>` or `Context<T>`
+(`cx.ObserveGlobal<Settings>(app => _sidebar.Update(app, (s, c) => c.Notify()))`); one that only notifies its own view does not
+re-render the cached child and does not count. Globals read through helpers (such as Kit's `cx.KitTheme()`), views cached through a
+wrapper, and observers whose callback is a method group or reaches the view through a helper are not seen; the last is reported
+anyway, so suppress it there. Mutable static fields read in `Render` have the same problem but are
 not reported: nothing can observe them, and most static fields read in `Render` are caches or constants.
 
 ## Writing a rule
