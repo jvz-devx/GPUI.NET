@@ -222,6 +222,27 @@ public static class Gpx5003Tests
                 public void AutoReopened(App app, FocusHandle h) { Auto.Close(); Open(app); Auto.Focus(h); }
                 public void Computed(FocusHandle h) { Current.Close(); Current.Focus(h); }
                 public void Created(FocusHandle h) { _window!.Close(); _ = new Probe(); _window.Focus(h); }
+                public static void PatternLoop(System.Func<Window?> next, FocusHandle h) { while (next() is { } w) { w.Focus(h); w.Close(); } }
+                public static void PatternForever(System.Func<Window?> next, FocusHandle h)
+                {
+                    while (true) { if (next() is { } w) { w.Focus(h); w.Close(); } }
+                }
+                public static void TypePattern(System.Func<object?> next, FocusHandle h) { while (next() is Window w) { w.Focus(h); w.Close(); } }
+                public static void Foreach(Window[] windows, FocusHandle h) { foreach (var w in windows) { w.Focus(h); w.Close(); } }
+                public static void Awaited(Window first, Window second, FocusHandle h)
+                {
+                    Window w = first;
+                    _ = Run(async () => { w.Close(); await System.Threading.Tasks.Task.Delay(1); w.Focus(h); });
+                    w = second;
+                }
+                public static void Reentered(Window first, System.Func<Window> next, FocusHandle h)
+                {
+                    Window w = first;
+                    System.Func<System.Threading.Tasks.Task> step = async () => { w.Close(); await System.Threading.Tasks.Task.Delay(1); w.Focus(h); w = next(); };
+                    _ = step();
+                    _ = step();
+                }
+                static System.Threading.Tasks.Task Run(System.Func<System.Threading.Tasks.Task> f) => f();
             }
             """));
 
@@ -240,6 +261,12 @@ public static class Gpx5003Tests
                     public static void Aliased(Window w, Window other, FocusHandle h) { ref Window r = ref w; w.Close(); w.Focus(h); r = other; } // aliased
                     public static void Local(Window w, FocusHandle h) { w.Close(); w.Focus(h); } // local
                     public static void OwnLambda(App app, FocusHandle h) => app.Defer(a => { Window w = null!; w = Pick(); w.Close(); w.Focus(h); }); // own lambda
+                    public static void ReadOnlyCapture(App app, Window w, FocusHandle h) => app.Defer(a => { w.Close(); w.Focus(h); }); // read-only capture
+                    public static void WrittenCapture(App app, Window w, Window other, FocusHandle h)
+                    {
+                        app.Defer(a => { w.Close(); w.Focus(h); }); // written capture
+                        w = other;
+                    }
                     static Window Pick() => null!;
                 }
                 """;
@@ -248,7 +275,7 @@ public static class Gpx5003Tests
             var found = Compiler.Diagnostics(Compiler.Compile(source)).Select(d => $"{d.Id} {d.Location.GetLineSpan().StartLinePosition.Line} {d.Severity}").ToArray();
             Assert.SequenceEqual([$"GPX5003 {Line("// field")} Warning", $"GPX5003 {Line("// auto")} Warning", $"GPX5003 {Line("// by ref")} Warning",
                 $"GPX5003 {Line("// captured")} Warning", $"GPX5003 {Line("// aliased")} Warning", $"GPX5003 {Line("// local")} Error",
-                $"GPX5003 {Line("// own lambda")} Error"], found);
+                $"GPX5003 {Line("// own lambda")} Error", $"GPX5003 {Line("// read-only capture")} Error", $"GPX5003 {Line("// written capture")} Warning"], found);
         });
 
         t.Test("adversarial renames: the report survives renamed windows, handles and lambdas", () => Rename.ForAll(Prelude + """

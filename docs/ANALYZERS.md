@@ -373,7 +373,7 @@ animates. It changes more than the frame request, which is why its title names t
 
 - it runs no observers of the entity;
 - it marks only this window's current view, so a second window showing the same entity is not redrawn;
-- it does not bump the entity's notify revision, so cached views that read the entity do not treat it as changed.
+- it does not bump the entity's notify revision (`NotifyRevision`), which a notify does.
 
 Not reported:
 
@@ -493,6 +493,10 @@ only a discard), and inside a lambda or local function, where a parameter named 
 Not reported: subscriptions on a `Context<T>`, a `Subscription` stored in a field, a local or a collection (the owner can dispose
 it), callbacks that use only their own parameters, and registrations in static or app-level code such as `Program.cs`.
 
+False report: the rule sees only the receiver's static type. An `App` parameter or field that holds the entity's own context at
+run time (a caller passed `cx` as an `App`) makes an owned subscription, but it is still reported. Register through the
+`Context<T>` itself to make the ownership visible.
+
 Blind spots: a root-`App` `Subscription` that is stored but never disposed; registrations made through helper methods; callbacks
 that reach the entity through a captured local other than a `Context<T>`, such as `var view = this;`.
 
@@ -564,17 +568,20 @@ A computed property (`Window Current => _open[^1];`) is not followed: each read 
 a report when:
 
 - it returns or throws first;
-- it writes the variable: an assignment, a deconstruction, or a `ref` or `out` argument (`Reopen(app, out w)`);
+- it writes the variable: an assignment, a deconstruction, a `ref` or `out` argument (`Reopen(app, out w)`), or a pattern
+  that declares it (`while (Next() is { } w)`);
 - it checks `h.IsOpen` or `w.IsClosed`;
 - for a variable that other code can write (below), it makes any call or creates an object.
 
-Severity: an Error needs proof that the call throws on every path, so it is limited to variables that only the method itself can
-write: a local or by-value parameter that no lambda or local function assigns and no `ref` local aliases. Everything else can
+Severity: an Error needs proof that the call throws on every path, so it is limited to variables that only the function that
+closes the window can write: a local or by-value parameter that no other method, lambda or local function writes and no `ref`
+local aliases. When the `Close()` is in a lambda that captured the variable, nothing may write it at all, since two runs of an
+async lambda share it across an `await`. Everything else can
 change between the `Close()` and the use without a visible write: a field or auto-property can be reassigned by a method the
 code calls, and even by `Close()` itself: called outside an update (the outermost call on the UI thread), it runs the release
 callbacks of the window's entities before it returns. The `GPX5003/evidence` test shows such a callback reassigning a field, after
 which `Focus` succeeds; inside an update the callbacks wait for the update to end. So for fields, auto-properties,
-`ref` parameters and locals written from a lambda, the report is a Warning, and any call or object creation ends the path. A use
+`ref` parameters and locals written from another function, the report is a Warning, and any call or object creation ends the path. A use
 reached on only some paths is also a Warning.
 
 ```csharp

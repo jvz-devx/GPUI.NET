@@ -9,9 +9,9 @@ namespace Gpx.Analyzers.CodeFixes;
 
 /// <summary>Fixes GPX2002 for an animation: replaces the Notify statement with <c>window.RequestAnimationFrame()</c> on Render's
 /// Window parameter, which draws this window's current view again on every frame. It changes more than the frame request: RAF marks
-/// only this window's view, so another window showing the entity is not redrawn, and it does not bump the entity's notify revision,
-/// so cached views that read the entity and the entity's observers do not see a change. The title names that trade-off, and there
-/// is no Fix All: each site needs that judgement. Offered when the Window parameter has a name.</summary>
+/// only this window's view, so another window showing the entity is not redrawn; it runs no observers of the entity; and it does
+/// not bump the entity's notify revision. The title names that trade-off, and there is no Fix All: each site needs that judgement.
+/// Offered when the Window parameter has a name.</summary>
 [ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(RequestAnimationFrameCodeFix))]
 public sealed class RequestAnimationFrameCodeFix : CodeFixProvider
 {

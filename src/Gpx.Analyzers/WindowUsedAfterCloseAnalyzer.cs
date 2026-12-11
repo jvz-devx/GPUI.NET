@@ -10,10 +10,11 @@ namespace Gpx.Analyzers;
 /// lambda or local function. The window is named by a local, parameter or field (<c>w.Close(); w.Focus(h);</c>) or by a handle
 /// (<c>h.Window.Close(); h.Update(...)</c>). Throwing calls: <c>Window.Focus</c>, <c>Window.ReplaceRoot</c>, <c>AnyWindowHandle.Update</c>,
 /// <c>WindowHandle&lt;V&gt;.Update</c> and <c>WindowHandle&lt;V&gt;.Read</c>. The control flow graph decides reachability; a write
-/// to the variable (assignment, deconstruction, ref or out argument) ends the path.
+/// to the variable (assignment, deconstruction, ref or out argument, a pattern that declares it) ends the path.
 /// <para>Error only when every path reaches such a call and nothing else can change the variable: a by-value local or parameter
-/// that no lambda or local function writes and no ref local aliases. Fields, auto-properties, ref parameters and such shared
-/// locals can be reassigned by code the method calls, including callbacks that Close itself runs (entity release), so for them
+/// that no other function writes and no ref local aliases (one captured from an enclosing function must not be written at all).
+/// Fields, auto-properties, ref parameters and such shared locals can be reassigned by code the method calls, including callbacks
+/// that Close itself runs (entity release, when Close is called outside an update), so for them
 /// any call or object creation between Close and the use ends the path, and a report is at most a Warning. Computed properties
 /// are not followed: each read can return a different window.</para></summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
@@ -50,7 +51,7 @@ public sealed class WindowUsedAfterCloseAnalyzer : DiagnosticAnalyzer
                         while (root.Parent is not null) root = root.Parent;
                         if (root is IMethodBodyOperation or IConstructorBodyOperation or IBlockOperation or IFieldInitializerOperation or IPropertyInitializerOperation &&
                             roots.Add(root))
-                            Analyze(end.GetControlFlowGraph(operationBlock), gpx, body, end.ReportDiagnostic, end.CancellationToken);
+                            Analyze(end.GetControlFlowGraph(operationBlock), null, gpx, body, end.ReportDiagnostic, end.CancellationToken);
                     }
                 });
             });
@@ -59,19 +60,22 @@ public sealed class WindowUsedAfterCloseAnalyzer : DiagnosticAnalyzer
 
     sealed class StrongBox { public volatile bool Seen; }
 
-    /// <summary>The member's operation trees, for the question whether a variable is written outside the function that declares it.</summary>
+    /// <summary>The member's operation trees, for the question whether a variable is written outside the function that closes it.</summary>
     sealed class Body(ImmutableArray<IOperation> blocks)
     {
-        /// <summary>True when only the declaring function can change the variable: a by-value local or parameter that no nested
-        /// lambda or local function writes and no ref local aliases.</summary>
-        public bool IsPrivate(ISymbol symbol)
+        /// <summary>True when only the function that closes the window (<paramref name="function"/>: a lambda or local function, or
+        /// null for the member itself) can change the variable while it runs: a by-value local or parameter that no other function
+        /// writes and no ref local aliases. A variable captured from an enclosing function must not be written at all: two runs of
+        /// the closing function (an async lambda awaiting between Close and the use) share it.</summary>
+        public bool IsPrivate(ISymbol symbol, ISymbol? function)
         {
             if (symbol is not (ILocalSymbol { RefKind: RefKind.None } or IParameterSymbol { RefKind: RefKind.None })) return false;
             var owner = symbol.ContainingSymbol is IMethodSymbol { MethodKind: MethodKind.AnonymousFunction or MethodKind.LocalFunction } nested ? nested : null;
+            bool captured = !SymbolEqualityComparer.Default.Equals(owner, function);
             foreach (var block in blocks)
                 foreach (var operation in block.DescendantsAndSelf())
                 {
-                    if (UseAfter.IsWrite(operation, symbol) && !SymbolEqualityComparer.Default.Equals(Function(operation), owner)) return false;
+                    if (IsWrite(operation, symbol) && (captured || !SymbolEqualityComparer.Default.Equals(Function(operation), function))) return false;
                     if (operation is IVariableDeclaratorOperation { Symbol.RefKind: not RefKind.None, Initializer.Value: var value } &&
                         SymbolEqualityComparer.Default.Equals(NotifyFlow.Key(value), symbol)) return false;
                 }
@@ -136,7 +140,17 @@ public sealed class WindowUsedAfterCloseAnalyzer : DiagnosticAnalyzer
         return null;
     }
 
-    static void Analyze(ControlFlowGraph cfg, NotifySymbols gpx, Body body, Action<Diagnostic> report, CancellationToken cancellation)
+    /// <summary>True when <paramref name="operation"/> writes <paramref name="symbol"/>: <see cref="UseAfter.IsWrite"/>, or a recursive or
+    /// list pattern that declares it (<c>x is { } w</c>).</summary>
+    static bool IsWrite(IOperation operation, ISymbol symbol) =>
+        UseAfter.IsWrite(operation, symbol) || operation switch
+        {
+            IRecursivePatternOperation { DeclaredSymbol: { } declared } => SymbolEqualityComparer.Default.Equals(declared, symbol),
+            IListPatternOperation { DeclaredSymbol: { } declared } => SymbolEqualityComparer.Default.Equals(declared, symbol),
+            _ => false,
+        };
+
+    static void Analyze(ControlFlowGraph cfg, ISymbol? function, NotifySymbols gpx, Body body, Action<Diagnostic> report, CancellationToken cancellation)
     {
         foreach (var block in cfg.Blocks)
         {
@@ -144,14 +158,14 @@ public sealed class WindowUsedAfterCloseAnalyzer : DiagnosticAnalyzer
             for (int i = 0; i < operations.Length; i++)
                 foreach (var operation in operations[i].DescendantsAndSelf())
                 {
-                    if (operation is IFlowAnonymousFunctionOperation function)
-                        Analyze(cfg.GetAnonymousFunctionControlFlowGraph(function, cancellation), gpx, body, report, cancellation);
+                    if (operation is IFlowAnonymousFunctionOperation lambda)
+                        Analyze(cfg.GetAnonymousFunctionControlFlowGraph(lambda, cancellation), lambda.Symbol, gpx, body, report, cancellation);
                     else if (operation is IInvocationOperation invocation && CloseTarget(invocation, gpx) is { } target)
-                        ReportUses(block, i, invocation, target, body.IsPrivate(target.Symbol), gpx, report);
+                        ReportUses(block, i, invocation, target, body.IsPrivate(target.Symbol, function), gpx, report);
                 }
         }
         foreach (var local in cfg.LocalFunctions)
-            Analyze(cfg.GetLocalFunctionControlFlowGraph(local, cancellation), gpx, body, report, cancellation);
+            Analyze(cfg.GetLocalFunctionControlFlowGraph(local, cancellation), local, gpx, body, report, cancellation);
     }
 
     static ImmutableArray<IOperation> Operations(BasicBlock block) =>
@@ -211,7 +225,7 @@ public sealed class WindowUsedAfterCloseAnalyzer : DiagnosticAnalyzer
                     (gpx.IsWindowHandle(check.Property.ContainingType) || gpx.IsWindow(check.Property.ContainingType)) &&
                     WindowTarget(check.Instance, gpx) is { } checkedWindow && Same(checkedWindow, check, target, gpx))
                     return Outcome.Reassigned;
-                if (UseAfter.IsWrite(operation, target.Symbol)) return Outcome.Reassigned;
+                if (IsWrite(operation, target.Symbol)) return Outcome.Reassigned;
                 // A shared variable: a call (user code, or Gpx code that runs callbacks) can reassign it.
                 if (!isPrivate && operation is IInvocationOperation or IObjectCreationOperation) return Outcome.Reassigned;
             }

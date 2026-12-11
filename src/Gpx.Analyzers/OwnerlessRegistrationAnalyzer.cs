@@ -65,8 +65,9 @@ public sealed class OwnerlessRegistrationAnalyzer : DiagnosticAnalyzer
 
         string? fix = subscription && NotifyFlow.EnclosingFunction(invocation) is null && member is IMethodSymbol owner &&
             OwnContext(owner, gpx) is { IsDiscard: false } own && own.Name != "_" ? own.Name : null;
-        string what = subscription ? "it is registered on the root App, which does not end it when the entity is released, and its Subscription is dropped"
-            : "action listeners are permanent: nothing removes them";
+        string what = subscription
+            ? "it is registered on an App rather than the entity's Context<T> and its Subscription is dropped: on the root App nothing ends it, so the callback keeps running after the entity is released"
+            : "action listeners are permanent: nothing removes them, so the callback keeps running after the entity is released";
         string how = subscription ? $"register it through the entity's context (cx.{method.Name}(...)), which ends it when the entity is released"
             : "use the element-level .OnAction(cx.Listener<A>(...)), which lives as long as the element is rendered";
         context.ReportDiagnostic(Diagnostic.Create(GpxRules.OwnerlessRegistration, invocation.Syntax.GetLocation(),

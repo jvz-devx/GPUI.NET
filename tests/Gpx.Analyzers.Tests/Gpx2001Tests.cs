@@ -248,6 +248,26 @@ public static class Gpx2001Tests
             }
             """));
 
+        t.Test("the fix escapes a keyword context name", () => Verify.CodeFix("""
+            using Gpx;
+
+            sealed class View : IRender<View>
+            {
+                public int Count;
+                public IIntoElement Render(Window window, Context<View> cx) => Ui.Div().Child(Count.ToString());
+                public void Twice(Context<View> @event) { {|GPX2001:Count += 2|}; }
+            }
+            """, """
+            using Gpx;
+
+            sealed class View : IRender<View>
+            {
+                public int Count;
+                public IIntoElement Render(Window window, Context<View> cx) => Ui.Div().Child(Count.ToString());
+                public void Twice(Context<View> @event) { Count += 2; @event.Notify(); }
+            }
+            """));
+
         t.Test("the fix names a discarded context parameter", () => Verify.CodeFix("""
             using Gpx;
 

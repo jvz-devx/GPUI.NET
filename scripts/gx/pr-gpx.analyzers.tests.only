@@ -469,3 +469,5 @@ GPX5002/the fix passes the entity's Context<T> parameter instead of an App, esca
 GPX5003/evidence: outside an update, Close runs the release callbacks of the window's entities before it returns, so a field can name another window right after
 GPX5003/only a local or parameter nothing else can write is an error: fields, auto-properties, ref parameters, captured and aliased locals are warnings
 GPX5003/out, ref and deconstruction writes, fields and auto-properties reassigned by a call and computed properties are not reported
+GPX2001/the fix escapes a keyword context name
+GPX2003/evidence/a SubscribeSelf handler or an ObserveGlobal callback that disposes its own subscription before it re-triggers runs once

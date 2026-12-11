@@ -29,7 +29,7 @@ internal static class GpxRules
     public static readonly DiagnosticDescriptor WindowUsedAfterClose = Rule("GPX5003", "Gpx.Lifetime", DiagnosticSeverity.Error,
         "Window used after Close",
         "'{0}' runs on window '{1}' after it was closed ({2}), and throws because the window is closed. Fix: do the work before calling Close(), or check the handle's IsOpen first.",
-        "Window.Close releases the window's views. Focus, ReplaceRoot and window handle Update and Read throw on a closed window. Error when every path from Close reaches the call and the window is in a local or by-value parameter that only the method writes; Warning when some path does, or when the window is in a field, auto-property, ref parameter or a local a lambda writes, which other code (including callbacks Close runs) can reassign.");
+        "Window.Close releases the window's views. Focus, ReplaceRoot and window handle Update and Read throw on a closed window. Error when every path from Close reaches the call and the window is in a local or by-value parameter that only the method writes; Warning when some path does, or when the window is in a field, auto-property, ref parameter or a local another function writes, which other code (including callbacks Close runs) can reassign.");
 
     public static readonly DiagnosticDescriptor UndisposedSurfaceSource = Rule("GPX5002", "Gpx.Lifetime", DiagnosticSeverity.Warning,
         "SurfaceSource.Create(App) is never disposed",
@@ -199,6 +199,7 @@ internal static class GpxRules
         "A cached view renders again only when an entity it read notifies or its bounds, mask, text style or opacity change. Reading a global is not recorded, so a change to it leaves the cached frame on screen.",
         HelpBase + "gpx7003", WellKnownDiagnosticTags.CompilationEnd);
         "'{0}' registers an app-wide callback that uses this entity, and {1}, so the callback keeps running against the entity after it is released. Fix: {2}.",
+        "'{0}' registers an app-wide callback that uses this entity, and {1}. Fix: {2}.",
         "ObserveGlobal, ObserveTheme, ObserveNew, ObserveAppearance, ObserveKeyboardLayout, OnThermalStateChange and OnPowerModeChange called on a Context<T> end when that entity is released; on the root App they have no owner. App.OnAction and AddGlobalActionListener are permanent on any receiver. Registered from an entity without an owner, they keep calling into it after it is released.");
 
     public static readonly DiagnosticDescriptor RenderedStateWithoutNotify = Rule("GPX2001", "Gpx.Notify", DiagnosticSeverity.Warning,

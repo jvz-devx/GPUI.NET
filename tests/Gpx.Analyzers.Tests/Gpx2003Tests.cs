@@ -52,6 +52,29 @@ public static class Gpx2003Tests
                 Assert.Equal(1, test.Read(box).Runs, "one-shot observer runs");
             });
 
+            t.Test("a SubscribeSelf handler or an ObserveGlobal callback that disposes its own subscription before it re-triggers runs once", () =>
+            {
+                using var test = TestAppContext.New();
+                var box = test.New<Box>(_ => new Box());
+                var setting = new Setting();
+                test.Update(app => box.Update(app, (_, cx) =>
+                {
+                    Subscription? once = null;
+                    once = cx.SubscribeSelf<Ping>((self, e, c) => { once!.Dispose(); self.Runs++; c.Emit(e); });
+                }));
+                test.Update(app =>
+                {
+                    app.SetGlobal(setting);
+                    Subscription? once = null;
+                    once = app.ObserveGlobal<Setting>(a => { once!.Dispose(); setting.Runs++; a.UpdateGlobal<Setting>((_, _) => { }); });
+                });
+                test.Update(app => box.Update(app, (_, cx) => cx.Emit(new Ping(0))));
+                test.Update(app => app.UpdateGlobal<Setting>((_, _) => { }));
+                test.Update(app => app.UpdateGlobal<Setting>((_, _) => { }));
+                Assert.Equal(1, test.Read(box).Runs, "one-shot handler runs");
+                Assert.Equal(1, setting.Runs, "one-shot global observer runs");
+            });
+
             t.Test("a SubscribeSelf handler that emits the event it handles runs again in the same flush for as long as it emits", () =>
             {
                 using var test = TestAppContext.New();
