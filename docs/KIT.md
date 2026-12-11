@@ -108,12 +108,20 @@ reads the registry with `plutil` on macOS (`jq` elsewhere), and copies local fil
 
 ```sh
 ./gx add --list                                   # what can be copied
-./gx add dialog select --to examples/MyApp/Ui     # copies Dialog.cs, Menu.cs (Select needs it), Select.cs + LocalKit.cs
+./gx add dialog select --to MyApp/Controls       # copies Dialog.cs, Menu.cs (Select needs it), Select.cs + LocalKit.cs
 ```
+
+On Linux run `scripts/gx/add.sh` from the checkout the same way (`./gx` is the macOS wrapper); it needs `jq`.
 
 - `--dry-run` shows what it would write. Each copy starts with a provenance header: Gpx version, source path, sha256 of
   the source and the date.
-- The namespace becomes yours: the nearest `.csproj` name plus the folders below it, or `--namespace`.
+- The namespace becomes yours: the nearest `.csproj` name plus the folders below it, or `--namespace`. The default folder
+  is `Controls`. A namespace ending in `.Ui` or `.Kit` is refused: inside `MyApp`, `Ui.Div()` and `Kit.Button()` would
+  look in `MyApp.Ui` or `MyApp.Kit` and stop compiling.
+- Adding a component whose dependency an earlier add already copied keeps that copy (`./gx add select` after
+  `./gx add command-palette` keeps your `Menu.cs`). A component you name again is refused unless you pass `--force`.
+- Copies shadow Gpx.Kit's types of the same name, so a file with both `using Gpx.ComponentKit;` and `using MyApp.Controls;`
+  gets CS0104 on `Command` or `Dialog`. Build through `LocalKit` (`LocalKit.Command("Open")`) or qualify the name.
 - Copies call `LocalKit.X(...)`. `LocalKit.cs` is Kit's factory class in your namespace: it builds your copies where they
   exist and Gpx.Kit's components otherwise. Use `LocalKit.Dialog(...)` in your app to get your version.
 - Copies keep using Gpx.Kit's Base layer, theme and `KitStyle`, so keep the Gpx.Kit reference.
