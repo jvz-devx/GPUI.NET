@@ -8,7 +8,9 @@ internal static class Diagnostics
     const int MaxCandidates = 12;
 
     /// <summary>Message for a locator that matched 0 or &gt;1 elements where one was needed.</summary>
-    public static string Strict(Locator loc, UiFrame f, List<int> matches, string action)
+    // waitingForNone: WaitFor(Hidden) or WaitFor(Detached). With several matches, the message also names the non-strict
+    // wait for all of them to go.
+    public static string Strict(Locator loc, UiFrame f, List<int> matches, string action, bool waitingForNone = false)
     {
         var sb = new StringBuilder();
         if (matches.Count == 0)
@@ -26,6 +28,8 @@ internal static class Diagnostics
             Candidates(sb, f, matches);
             sb.Append("Suggestion: narrow it with .First()/.Last()/.Nth(i) when the order is the point, scope it inside a container ")
               .Append("(container.GetByRole(...)), add .Filter(hasText: ...), or give the element a stable test id with .AccessibilityId(\"...\") and use GetByTestId.");
+            if (waitingForNone)
+                sb.Append("\nTo wait until every match is gone, use ui.Expect(locator).ToHaveCount(0): it is not strict and retries.");
         }
         Warnings(sb, f);
         return sb.ToString();

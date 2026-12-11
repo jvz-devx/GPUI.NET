@@ -299,7 +299,8 @@ public sealed partial class UiSession
     {
         var m = loc.Resolve(f);
         if (m.Count > 1)   // strict in every state, like Expect(...).ToBeHidden() and Not.ToBeAttached()
-            throw new LocatorException(Diagnostics.Strict(loc, f, m, "WaitFor(" + state + ")"));
+            throw new LocatorException(Diagnostics.Strict(loc, f, m, "WaitFor(" + state + ")",
+                waitingForNone: state is LocatorState.Hidden or LocatorState.Detached));
         bool ok = state switch
         {
             LocatorState.Attached => m.Count == 1,

@@ -24,6 +24,9 @@ static class RegressLocatorSuspectsTests
                     {
                         var e = Assert.Throws<LocatorException>(() => loc.WaitFor(c.State));
                         Assert.True(e.Message.Contains($"resolved to {c.Count} elements", StringComparison.Ordinal), e.Message);
+                        // Waiting for none of them names the non-strict, retrying alternative; the other states don't.
+                        bool none = c.State is LocatorState.Hidden or LocatorState.Detached;
+                        Assert.Equal(none, e.Message.Contains("use ui.Expect(locator).ToHaveCount(0): it is not strict and retries", StringComparison.Ordinal), e.Message);
                         Assert.Equal(before, r.Ui.RetryFrames, "a duplicate match fails without retrying");
                         return;
                     }

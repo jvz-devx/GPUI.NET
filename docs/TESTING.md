@@ -141,7 +141,9 @@ How `Fill`, `Type` and `Press` focus (nothing happens when the element already h
 `ui.Expect(locator)` retries within the same frame/time budget. `.Not` negates; `.WithTimeoutFrames(n)` changes the
 budget. Assertions: `ToBeVisible`, `ToBeHidden`, `ToBeEnabled`, `ToBeDisabled`, `ToBeFocused`, `ToBeAttached`,
 `ToBeSelected`, `ToBeChecked`, `ToHaveText` (name, else value), `ToHaveValue`, `ToHaveAccessibleName`,
-`ToHaveAccessibleDescription`, `ToHaveRole`, `ToHaveTestId`, `ToHaveCount`. A failure reads:
+`ToHaveAccessibleDescription`, `ToHaveRole`, `ToHaveTestId`, `ToHaveCount`. `locator.WaitFor(state)` is strict in
+every state, like an action: two or more matches fail at once. To wait until every match is gone (say, all toasts
+closed), use `ui.Expect(locator).ToHaveCount(0)`, which is not strict and retries. A failure reads:
 
 ```
 Expect(GetByRole(Grid, "Orders") >> GetByRole(TextInput)).ToBeFocused() failed after 60 retry frames (960 ms virtual; budget 60 frames / 1000 ms).
