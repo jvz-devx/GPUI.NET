@@ -501,7 +501,7 @@ public sealed partial class Window
 
     void DrawFrame(bool paintOnly)
     {
-        if (IsClosed || _root is null) return;
+        if (IsClosed || _root is null || _root.Entity.IsReleased) return; // a released root closes the window (OnEntitiesRetired)
         if (paintOnly && (_notifiedDuringDraw || _lastRoot is null || PlatformWindow.ContentSize != _layoutViewport || PlatformWindow.ScaleFactor != _layoutScale || RemSize != _layoutRem))
             paintOnly = false;
         var previous = TextSystem.SetLineFrame(_textLines);

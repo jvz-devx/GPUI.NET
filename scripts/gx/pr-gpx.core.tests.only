@@ -836,3 +836,4 @@ regress/platform observer captures: a disposed visibility or tab observer is col
 regress/image waiters: a pending fetch keeps no closed window alive and wakes every open one
 regress/retain-all images: a null budget or a retain-all cache keeps every image past the default budget until dropped
 hazard/leak: subscribe, dispose and release from inside callbacks leaves no registry growth and nothing fires after dispose
+regress/lifetime: releasing a window's current root view closes the window instead of failing every frame

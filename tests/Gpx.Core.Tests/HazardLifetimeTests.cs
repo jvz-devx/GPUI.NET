@@ -96,6 +96,35 @@ static class HazardLifetimeTests
                 Assert.Equal(string.Join(",", expected), string.Join(",", order));
             }, cases: 80));
 
+        // fix "R11-HAZ: Close a window whose root view is released"
+        tests.Test("regress/lifetime: releasing a window's current root view closes the window instead of failing every frame", () =>
+            Prop.ForAll(g => (Kind: g.Int(0, 2), DrawFirst: g.Bool(), InEffect: g.Bool(), Others: g.Int(0, 2)), input =>
+            {
+                using var test = TestAppContext.New();
+                var others = Enumerable.Range(0, input.Others).Select(_ => test.OpenWindow(() => new FnView((_, _, _) => Ui.Div().Size(10))).Window).ToList();
+                var handle = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div().Size(20)));
+                var window = handle.Window;
+                if (input.DrawFirst) test.RunUntilParked();
+                AnyEntity? replacement = null;
+                if (input.Kind > 0) test.Update(app => replacement = window.ReplaceRoot<FnView>(app, (_, _) => new FnView((_, _, _) => Ui.Div().Size(30))));
+                if (input.DrawFirst) test.RunUntilParked();
+                int closed = 0;
+                test.Update(app => app.OnWindowClosed((_, id) => { if (id == window.Id) closed++; }));
+                // Kind 0 releases the original root, 1 the replacement (the current root), 2 the original after it was replaced.
+                AnyEntity victim = input.Kind == 1 ? replacement! : handle.RootView;
+                bool current = input.Kind != 2;
+                test.Update(app =>
+                {
+                    if (input.InEffect) app.Defer(a => victim.Release(a));
+                    else victim.Release(app);
+                });
+                test.RunUntilParked();
+                Assert.Equal(current, window.IsClosed, current ? "the window closes with its root view" : "a replaced root's release leaves the window open");
+                Assert.Equal(current ? 1 : 0, closed, "window-closed observers");
+                if (!current) { test.Draw(window); test.RunUntilParked(); }
+                foreach (var other in others) { Assert.False(other.IsClosed, "other windows stay open"); test.Draw(other); }
+            }, cases: 40));
+
         // fix "R11-HAZ: Cancel an in-window prompt whose caller-owned view was released"
         tests.Test("regress/lifetime: releasing a caller-owned prompt view cancels the prompt and frames keep drawing", () =>
             Prop.ForAll(g => (DrawFirst: g.Bool(), Prompts: g.Int(1, 3), Size: g.Float(50, 600), HadFocus: g.List(3, 3, h => h.Bool())), input =>

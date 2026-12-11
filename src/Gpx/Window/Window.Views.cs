@@ -263,8 +263,16 @@ public sealed partial class Window
     {
         EntityId? consumed = null;
         var readers = _trackingFrame ? _nextRenderedEntities : _renderedEntities;
+        var rootId = !IsClosed && _root is { } root ? root.Entity.Id : (EntityId?)null;
         foreach (var slot in retired)
         {
+            // Without its root view the window has nothing to render, and every frame would throw: close it, as opening a window
+            // whose root is already released does. Deferred, so the close never runs inside the release.
+            if (slot.Id == rootId)
+            {
+                rootId = null;
+                _core.Defer(_ => { if (!IsClosed && _root is { } current && current.Entity.IsReleased) CloseInternal(fromPlatform: false); });
+            }
             _animatedViews.Remove(slot.Id);
             _pendingAnimations.Remove(slot.Id);
             if (consumed is null && readers.Contains(slot.Id)) consumed = slot.Id;
