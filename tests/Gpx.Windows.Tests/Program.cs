@@ -59,7 +59,7 @@ static class Program
             DispatcherStopTokenTests.Register,
             ServicesPortableTests.Register, ServicesTests.Register, DispatcherTests.Register, DispatcherDeadlineTests.Register, PlatformShutdownTests.Register, WindowKindTests.Register,
             SoftwareGdiPresenterTests.Register, KeyNameTableTests.Register, DispatcherTurnTests.Register,
-            RegressionTests.Register, HazardDispatcherTests.Register);
+            RegressionTests.Register, HazardDispatcherTests.Register, FuzzTests.Register);
 
         if (evidence is not null) Console.SetOut(original);
         if (code == 2) return code;

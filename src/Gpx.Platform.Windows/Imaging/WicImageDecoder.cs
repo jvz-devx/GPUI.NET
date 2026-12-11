@@ -9,7 +9,8 @@ namespace Gpx.Platform.Windows.Imaging;
 [SupportedOSPlatform("windows")]
 internal static unsafe class WicImageDecoder
 {
-    // Null when WIC has no codec for the data or it is corrupt. Any thread (initializes COM for the call when needed).
+    // Null when WIC has no codec for the data, it is corrupt, or a frame or GIF canvas would need more bytes than an array holds.
+    // Any thread (initializes COM for the call when needed).
     public static DecodedImage? Decode(ReadOnlySpan<byte> data)
     {
         if (data.IsEmpty) return null;
@@ -60,7 +61,8 @@ internal static unsafe class WicImageDecoder
             if (canvas is null)
             {
                 if (width <= 0 || height <= 0) { width = meta.Left + img.Width; height = meta.Top + img.Height; }
-                canvas = new byte[checked(width * height * 4)];
+                if (4L * width * height > Array.MaxLength) return null; // the logical screen is the header's, up to 65535 x 65535
+                canvas = new byte[width * height * 4];
             }
             byte[]? restore = meta.Disposal == 3 ? (byte[])canvas.Clone() : null;
             Blit(canvas, width, height, img, meta.Left, meta.Top);
@@ -90,6 +92,7 @@ internal static unsafe class WicImageDecoder
             if (Wic.InitializeConverter(converter, frame, &rgba) < 0) return null;
             uint w = 0, h = 0;
             if (Wic.GetSize(converter, &w, &h) < 0 || w == 0 || h == 0 || w > 32768 || h > 32768) return null;
+            if (4L * w * h > Array.MaxLength) return null; // 32768 x 16384 and up: more bytes than an array holds
             var px = new byte[checked((int)(w * h * 4))];
             fixed (byte* b = px) if (Wic.CopyPixels(converter, w * 4, (uint)px.Length, b) < 0) return null;
             ok = true;

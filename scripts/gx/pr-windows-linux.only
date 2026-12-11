@@ -86,3 +86,7 @@ regress/evidence: every string round-trips through the JSON writer
 regress/shutdown: any number of quits during dispatch or launch never reaches the next platform
 regress/a11y: a node whose announced properties did not change raises no property change
 regress/dispatcher: a failed wake post never latches the queue and every item runs once
+fuzz/clipboard: DibToBmp takes any block and returns null or the block behind a file header with an unwrapped pixel offset
+fuzz/clipboard: ReadWireText and HashMatches take any clipboard data
+fuzz/svg: Parse takes damaged SVG text and returns null or an svg root sized to the viewport
+regress/svg-singular: a singular transform gives null or a transparent image of the asked size for any size

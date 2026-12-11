@@ -53,7 +53,8 @@ internal static class ClipboardCodec
     public static bool HashMatches(ReadOnlySpan<byte> block, string text) =>
         block.Length >= 8 && BinaryPrimitives.ReadUInt64LittleEndian(block) == ClipboardString.TextHash(text);
 
-    // Prepends the 14-byte BMP file header with the pixel offset; null when the block cannot hold a header.
+    // Prepends the 14-byte BMP file header with the pixel offset; null when the block cannot hold a header or the colour table it
+    // declares puts the pixels past what the header's 32-bit offset field can hold.
     public static byte[]? DibToBmp(ReadOnlySpan<byte> dib)
     {
         if (dib.Length < 40) return null;
@@ -62,15 +63,17 @@ internal static class ClipboardCodec
         ushort bitCount = BinaryPrimitives.ReadUInt16LittleEndian(dib[14..]);
         uint compression = BinaryPrimitives.ReadUInt32LittleEndian(dib[16..]);
         uint colorsUsed = BinaryPrimitives.ReadUInt32LittleEndian(dib[32..]);
-        uint colorTable = bitCount <= 8 ? (colorsUsed == 0 ? 1u << bitCount : colorsUsed) * 4
+        ulong colorTable = bitCount <= 8 ? (colorsUsed == 0 ? 1u << bitCount : colorsUsed) * 4UL
             : headerSize == 40 && compression == 3 ? 12u   // BI_BITFIELDS: three DWORD masks after a v3 header
             : headerSize == 40 && compression == 6 ? 16u   // BI_ALPHABITFIELDS: four masks
             : 0u;
+        ulong pixelOffset = 14 + headerSize + colorTable; // a biClrUsed of 2^30 or more wrapped a uint here
+        if (pixelOffset > uint.MaxValue) return null;
         uint fileSize = 14 + (uint)dib.Length;
         var bmp = new byte[fileSize];
         bmp[0] = (byte)'B'; bmp[1] = (byte)'M';
         BinaryPrimitives.WriteUInt32LittleEndian(bmp.AsSpan(2), fileSize);
-        BinaryPrimitives.WriteUInt32LittleEndian(bmp.AsSpan(10), 14 + headerSize + colorTable);
+        BinaryPrimitives.WriteUInt32LittleEndian(bmp.AsSpan(10), (uint)pixelOffset);
         dib.CopyTo(bmp.AsSpan(14));
         return bmp;
     }

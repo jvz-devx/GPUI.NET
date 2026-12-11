@@ -12,6 +12,8 @@
   <ItemGroup>
     <Compile Include="../Gpx.Wgpu.Tests/PresentedResize.cs" Link="PresentedResize.cs" />
     <Compile Include="../Shared/StubRenderers.cs" Link="Shared/StubRenderers.cs" />
+    <Compile Include="../Shared/Fuzz.cs" Link="Shared/Fuzz.cs" />
+    <Compile Include="../Shared/FuzzImages.cs" Link="Shared/FuzzImages.cs" />
     <ProjectReference Include="../../src/Gpx/Gpx.csproj" />
     <ProjectReference Include="../../src/Gpx.Platform.Headless/Gpx.Platform.Headless.csproj" />
     <ProjectReference Include="../../src/Gpx.Platform.Windows/Gpx.Platform.Windows.csproj" />

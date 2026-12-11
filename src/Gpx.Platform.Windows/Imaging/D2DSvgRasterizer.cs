@@ -14,10 +14,11 @@ namespace Gpx.Platform.Windows.Imaging;
 [SupportedOSPlatform("windows")]
 internal static unsafe class D2DSvgRasterizer
 {
-    // Null when the XML is not an SVG document, Direct2D cannot parse it, or there is no ID2D1DeviceContext5. Any thread.
+    // Null when the XML is not an SVG document, Direct2D cannot parse it, there is no ID2D1DeviceContext5, or the image would need
+    // more bytes than an array holds. Any thread.
     public static RgbaImage? Rasterize(ReadOnlySpan<byte> svg, IntSize size)
     {
-        if (svg.IsEmpty || size.Width <= 0 || size.Height <= 0) return null;
+        if (svg.IsEmpty || !Fits(size)) return null;
         float* identity = stackalloc float[6] { 1, 0, 0, 1, 0, 0 };
         return Render(svg, size, size.Width, size.Height, identity);
     }
@@ -28,14 +29,17 @@ internal static unsafe class D2DSvgRasterizer
     public static RgbaImage? Rasterize(ReadOnlySpan<byte> svg, IntSize size, TransformationMatrix unitToOutput)
     {
         var m = unitToOutput;
-        if (svg.IsEmpty || size.Width <= 0 || size.Height <= 0) return null;
+        if (svg.IsEmpty || !Fits(size)) return null;
         if (MathF.Abs(m.M11 * m.M22 - m.M12 * m.M21) < 1e-12f)
-            return Parse(svg, 1, 1) is null ? null : new RgbaImage(size.Width, size.Height, new byte[checked(size.Width * size.Height * 4)]);
+            return Parse(svg, 1, 1) is null ? null : new RgbaImage(size.Width, size.Height, new byte[size.Width * size.Height * 4]);
         float sx = MathF.Max(1, MathF.Sqrt(m.M11 * m.M11 + m.M21 * m.M21)), sy = MathF.Max(1, MathF.Sqrt(m.M12 * m.M12 + m.M22 * m.M22));
         // Direct2D maps (x, y) to (x*_11 + y*_21 + _31, x*_12 + y*_22 + _32); viewport point (x, y) is unit point (x/sx, y/sy).
         float* d2d = stackalloc float[6] { m.M11 / sx, m.M21 / sx, m.M12 / sy, m.M22 / sy, m.Dx, m.Dy };
         return Render(svg, size, sx, sy, d2d);
     }
+
+    // Positive, and Width * Height * 4 bytes fit in one array (46341 x 46341 overflowed the checked product).
+    static bool Fits(IntSize size) => size.Width > 0 && size.Height > 0 && (long)size.Width * size.Height <= Array.MaxLength / 4;
 
     // Null when not well-formed XML with an svg root. DTDs are ignored and never fetched.
     internal static byte[]? Parse(ReadOnlySpan<byte> svg, float viewportWidth, float viewportHeight)
