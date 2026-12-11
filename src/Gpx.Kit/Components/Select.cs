@@ -63,6 +63,7 @@ public sealed class Select : IRenderOnce
         for (int i = 0; i < options.Length; i++)
             if (options[i].Value == value) { selectedIx = i; break; }
         var label = selectedIx >= 0 ? options[selectedIx].Label : _placeholder;
+        var disabled = _disabled;
         void Open(Window w, bool byKeyboard)
         {
             st.Open = true; st.ByKeyboard = false; st.ReturnFocus = w.FocusedHandle;
@@ -83,7 +84,8 @@ public sealed class Select : IRenderOnce
             .Role(AccessibilityRole.ComboBox).AriaValue(selectedIx >= 0 ? label : "").AriaExpanded(st.Open).AriaDisabled(_disabled)
             .OnKeyDown((e, w, app) =>
             {
-                if (st.Open || e.Keystroke.Modifiers.Any || e.Keystroke.Key is not ("down" or "up")) return;
+                // A disabled trigger keeps its focus handle (a press still focuses it), so Down/Up must check the flag too.
+                if (disabled || st.Open || e.Keystroke.Modifiers.Any || e.Keystroke.Key is not ("down" or "up")) return;
                 app.StopPropagation();
                 Open(w, true);
             });

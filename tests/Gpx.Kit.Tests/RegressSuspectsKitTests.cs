@@ -9,7 +9,7 @@ using static Gpx.Ui;
 namespace Gpx.ComponentKit.Tests;
 
 // Property tests for suspects settled by R12-SUSPECTS (Tree mouse handlers after batched keys, the Tsv round trip) and R13-SUSPECTS
-// (CommandPalette.Placeholder after the first render).
+// (CommandPalette.Placeholder after the first render, arrow keys on a disabled Select).
 static class RegressSuspectsKitTests
 {
     public static void Register(TestRegistry t)
@@ -123,6 +123,51 @@ static class RegressSuspectsKitTests
                         else Assert.Equal(null, shown, "closed: no query field");
                     }
                 }, cases: 40));
+        });
+
+        t.Group("regress/select-disabled", t =>
+        {
+            // R13-SUSPECTS item 3: the trigger's Down/Up handler opened the list even when the Select was disabled
+            t.Test("Down and Up on a focused disabled trigger leave it closed; enabling it again makes them open it", () =>
+                Prop.ForAll(g => (ByClick: g.Bool(), Keys: g.List(1, 4, g => g.Pick("down", "up"))), c =>
+                {
+                    bool disabled = false; var chosen = new List<string>();
+                    using var cx = H.Open((w, app) => Div().P(10).Child(Kit.Select("plan", "pro").AriaLabel("Plan").Disabled(disabled)
+                        .Option("free", "Free").Option("pro", "Pro").Option("team", "Team").OnChange((v, _, _) => chosen.Add(v))));
+                    AccessibilityTree Tree() { cx.Window!.AccessibilityActive = true; cx.RunUntilParked(); return cx.Window!.AccessibilityTree; }
+                    AccessibilityNode Combo() => Tree().Nodes.Single(n => n.Role == AccessibilityRole.ComboBox);
+                    string? Focused() => Tree() is var tree && tree.Focused >= 0 ? tree.Nodes[tree.Focused].Label : null;
+                    if (c.ByClick)
+                    {
+                        // A press on a disabled trigger still focuses it: it keeps its focus handle, only the Tab stop goes.
+                        disabled = true;
+                        cx.Update(_ => cx.Window!.Refresh());
+                        cx.SimulateClick(Combo().Bounds.Center);
+                    }
+                    else
+                    {
+                        // Focused while enabled, then disabled (a form that disables its fields while it submits).
+                        var combo = Combo().Id;
+                        Assert.True(cx.Update(app => cx.Window!.PerformAccessibilityAction(combo, AccessibilityAction.Focus, app)));
+                        disabled = true;
+                        cx.Update(_ => cx.Window!.Refresh());
+                    }
+                    Assert.True(Combo().Disabled, "the trigger is disabled");
+                    Assert.Equal("Plan", Focused(), "the disabled trigger has focus");
+                    foreach (var key in c.Keys)
+                    {
+                        cx.SimulateKeystrokes(key);
+                        Assert.Equal(false, Combo().Expanded, key + " on the disabled trigger");
+                    }
+                    Assert.Equal(0, chosen.Count, "nothing chosen");
+                    Assert.Equal("Plan", Focused(), "the disabled trigger keeps focus after the keys");
+                    disabled = false;
+                    cx.Update(_ => cx.Window!.Refresh());
+                    Assert.Equal("Plan", Focused(), "the enabled trigger has focus");
+                    Assert.False(Combo().Disabled, "enabled again");
+                    cx.SimulateKeystrokes(c.Keys[0]);
+                    Assert.Equal(true, Combo().Expanded, c.Keys[0] + " opens the enabled trigger");
+                }, cases: 30));
         });
     }
 }

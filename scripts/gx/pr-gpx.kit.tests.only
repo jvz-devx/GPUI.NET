@@ -81,6 +81,7 @@ regress/kit-state/a create that throws leaves nothing it captured reachable once
 regress/tree-mouse/a click batched after keys acts on the node painted under it, or on nothing once that row is gone
 regress/tsv/Parse(Format(rows)) returns the rows for any cells and at least one column
 regress/palette-placeholder/the query shows the placeholder of the latest render, whether it changed while open or while closed
+regress/select-disabled/Down and Up on a focused disabled trigger leave it closed; enabling it again makes them open it
 fuzz/tsv: Parse takes any text, in linear time, and Format writes back a rectangular result unchanged
 cover/listnav: HandleKey moves, wraps, jumps and types ahead like a list model
 cover/roving: arrow keys follow the orientation, skip disabled items and wrap only when looping
