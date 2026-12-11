@@ -14,3 +14,4 @@ results/
 milestones/
 TestResults/
 *.trx
+__pycache__/
