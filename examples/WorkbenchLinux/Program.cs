@@ -39,7 +39,11 @@ public static class Program
                 window = handle.Window;
                 if (Environment.GetEnvironmentVariable("GPX_NO_ACTIVATE") != "1") cx.Activate(true);
                 if (ev.Enabled) LinuxEvidence.Start(ev, cx, handle, state);
-                else if (WorkbenchPerf.Requested) WorkbenchPerf.Start(cx, handle, state);
+                else if (WorkbenchPerf.Requested)
+                {
+                    Gpx.Examples.PerfProbe.Injector = input => Gpx.Platform.Linux.Testing.LinuxWindowSimulation.DispatchSyntheticInput(window!, input);
+                    WorkbenchPerf.Start(cx, handle, state);
+                }
             });
         }
         catch (Exception e) { ev.Fatal("Main", e); }

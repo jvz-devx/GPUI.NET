@@ -341,6 +341,12 @@ separate run because the inspector allocates), `--sample-ms N`, `--sha`, `--labe
   moves the sidebar edge, `scroll` moves the grid 8 px a frame, `resize` sweeps the window between 70% and 100% of its
   starting size, `soak` cycles scrolling with cell edits, filter typing, a second window opening and closing, and the
   animation. `idle` requests no frames.
+- `latency` (no animation, `GPX_PERF_SECONDS`, default 20) and `latency-scroll` (the scroll workload) inject ctrl-] / ctrl-[
+  into the window's input path at random 40-140 ms gaps and print `GPX_PERF_INJECT` with the send time. The first `GPX_FRAME`
+  submitted after an injection is the frame that shows it (input and frames share the UI thread), which gives an in-process
+  input-to-frame time. Only launchers that can inject input set `PerfProbe.Injector` (WorkbenchLinux); others print
+  `GPX_PERF_INJECT_UNAVAILABLE`. `GPX_PERF_GCTRACE=1` in a JIT build adds `GPX_PERF_GC`: GC starts by generation, reason and
+  type, and allocation ticks by type (Native AOT has no runtime EventSource).
 - `perf.json` holds CPU and GPU frame times (wgpu timestamp queries are turned on), present-to-present intervals, the
   allocations and GCs of the measured span, the app's memory samples (working set, managed heap, threads) and the driver's
   OS samples: phys_footprint and IOAccelerator/IOSurface bytes on macOS, RSS, file descriptors and the DRM client's GPU

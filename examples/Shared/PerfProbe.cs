@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Diagnostics.Tracing;
 using System.Globalization;
 using System.Text;
 using Gpx;
@@ -36,9 +37,112 @@ public sealed class PerfProbe : IWindowInspector
     /// <summary>Starts the workload in window; step runs once per frame with the frame index (0-based, warm-up included).</summary>
     public static void Start(string workload, Window window, Action<long, Window, App> step)
     {
+        StartGcTrace();
         var probe = new PerfProbe(workload, step);
         if (probe._phases) window.Inspector = probe;
         window.OnNextFrame(probe.Tick);
+    }
+
+    /// <summary>Sends synthetic input to the window's platform input path (set by a launcher that can).
+    /// Latency workloads inject ctrl-] / ctrl-[ at random 40-140 ms gaps and write GPX_PERF_INJECT with the send time; the first
+    /// GPX_FRAME submitted after it is the frame that shows the change (input and frames share the UI thread).</summary>
+    public static Func<PlatformInput, DispatchEventResult>? Injector { get; set; }
+    static GcTrace? s_gcTrace;
+
+    static void StartGcTrace()
+    {
+        if (Environment.GetEnvironmentVariable("GPX_PERF_GCTRACE") == "1") s_gcTrace ??= new GcTrace();
+    }
+
+    /// <summary>Injects ctrl-] / ctrl-[ while <paramref name="running"/> is true.</summary>
+    public static void StartInjection(App app, Func<bool> running)
+    {
+        if (Injector is not { } inject) { Emit("GPX_PERF_INJECT_UNAVAILABLE", "\"reason\":\"no injector on this launcher\""); return; }
+        app.Spawn(async _ =>
+        {
+            var rng = new Random(1234);
+            bool widen = true;
+            while (running())
+            {
+                await Task.Delay(rng.Next(40, 140));
+                if (!running()) break;
+                var key = new Keystroke(new Modifiers(Control: true), widen ? "]" : "[");
+                long t = NowNs();
+                var r = inject(new KeyDownEvent(key));
+                inject(new KeyUpEvent(key));
+                widen = !widen;
+                Emit("GPX_PERF_INJECT", $"\"t_ns\":{t},\"handled\":{(r.Propagate ? "false" : "true")}");
+            }
+        });
+    }
+
+    /// <summary>GPX_PERF=latency: no animation; injects input for GPX_PERF_SECONDS (default 20), then quits.</summary>
+    public static void StartLatencyIdle(Window window, App app)
+    {
+        StartGcTrace();
+        long seconds = Env("GPX_PERF_SECONDS", 20);
+        long start = NowNs();
+        bool running = true;
+        Emit("GPX_PERF_START", $"\"workload\":\"latency\",\"uptime_ns\":{start},\"frame\":{window.FrameCount},\"renderer\":\"{window.RendererName}\"");
+        long frame0 = window.FrameCount;
+        StartInjection(app, () => running);
+        app.Spawn(async app =>
+        {
+            await app.BackgroundExecutor.Timer(TimeSpan.FromSeconds(seconds));
+            running = false;
+            await app.BackgroundExecutor.Timer(TimeSpan.FromMilliseconds(200));
+            Sample(window, app, NowNs());
+            Emit("GPX_PERF_DONE", $"\"workload\":\"latency\",\"uptime_ns\":{NowNs()},\"elapsed_ns\":{NowNs() - start},\"frames_drawn\":{window.FrameCount - frame0}");
+            s_gcTrace?.Report();
+            app.Quit();
+        });
+    }
+
+    /// <summary>GPX_PERF_GCTRACE=1 (JIT builds; Native AOT has no runtime EventSource): GC starts by generation and reason, and
+    /// AllocationTick samples (~100 KB each) by type and kind, written as GPX_PERF_GC at the end.</summary>
+    sealed class GcTrace : EventListener
+    {
+        readonly object _lock = new();
+        readonly Dictionary<string, int> _gcs = new();
+        readonly Dictionary<string, (long Bytes, int Ticks)> _types = new();
+
+        protected override void OnEventSourceCreated(EventSource source)
+        {
+            if (source.Name == "Microsoft-Windows-DotNETRuntime") EnableEvents(source, EventLevel.Verbose, (EventKeywords)0x1);
+        }
+
+        protected override void OnEventWritten(EventWrittenEventArgs e)
+        {
+            if (e.Payload is null || e.PayloadNames is null) return;
+            var names = e.PayloadNames;
+            var payload = e.Payload;
+            object? P(string n) { int i = names.IndexOf(n); return i >= 0 ? payload[i] : null; }
+            if (e.EventName?.StartsWith("GCStart", StringComparison.Ordinal) == true)
+            {
+                string k = $"gen{P("Depth")} reason{P("Reason")} type{P("Type")}";
+                lock (_lock) _gcs[k] = _gcs.GetValueOrDefault(k) + 1;
+            }
+            else if (e.EventName?.StartsWith("GCAllocationTick", StringComparison.Ordinal) == true)
+            {
+                long bytes = Convert.ToInt64(P("AllocationAmount64") ?? P("AllocationAmount") ?? 0L, CultureInfo.InvariantCulture);
+                string k = $"{P("TypeName")} kind{P("AllocationKind")}";
+                lock (_lock) { var v = _types.GetValueOrDefault(k); _types[k] = (v.Bytes + bytes, v.Ticks + 1); }
+            }
+        }
+
+        public void Report()
+        {
+            lock (_lock)
+            {
+                var sb = new StringBuilder("\"gc_starts\":{");
+                sb.Append(string.Join(",", _gcs.OrderBy(k => k.Key).Select(k => $"\"{k.Key}\":{k.Value}")));
+                sb.Append("},\"alloc_ticks\":[");
+                sb.Append(string.Join(",", _types.OrderByDescending(k => k.Value.Bytes).Take(40)
+                    .Select(k => $"{{\"type\":\"{k.Key.Replace("\"", "'")}\",\"bytes\":{k.Value.Bytes},\"ticks\":{k.Value.Ticks}}}")));
+                sb.Append(']');
+                Emit("GPX_PERF_GC", sb.ToString());
+            }
+        }
     }
 
     /// <summary>GPX_PERF=idle: requests no frames; samples memory every GPX_PERF_SAMPLE_MS for GPX_PERF_SECONDS (default 10), then quits.</summary>
@@ -98,6 +202,7 @@ public sealed class PerfProbe : IWindowInspector
         sb.Append(CultureInfo.InvariantCulture, $",\"gc_pause_ms\":{(GC.GetTotalPauseDuration() - _gcPauseStart).TotalMilliseconds:F3}");
         if (_phases) AppendPhases(sb);
         Emit("GPX_PERF_DONE", sb.ToString());
+        s_gcTrace?.Report();
         app.Quit();
     }
 

@@ -4,7 +4,7 @@ using Gpx.Examples;
 namespace WorkbenchExample;
 
 /// <summary>
-/// Workbench workloads for <see cref="PerfProbe"/> (GPX_PERF=animate|scroll|resize|soak|idle), platform-neutral so the macOS,
+/// Workbench workloads for <see cref="PerfProbe"/> (GPX_PERF=animate|scroll|resize|soak|idle|latency|latency-scroll), platform-neutral so the macOS,
 /// Linux and Windows launchers share them. Every step changes what the next frame shows:
 /// animate moves the sidebar edge on a 2 s sine (relayout and repaint of the whole view), scroll moves the 100,000-row grid 8 px a
 /// frame, resize sweeps the content size between 70% and 100% of where it started, and soak cycles grid scrolling with cell
@@ -20,13 +20,15 @@ static class WorkbenchPerf
         var window = handle.Window;
         string workload = PerfProbe.Workload!;
         if (workload == "idle") { PerfProbe.StartIdle(window, app); return; }
+        if (workload == "latency") { PerfProbe.StartLatencyIdle(window, app); return; }
+        if (workload == "latency-scroll") PerfProbe.StartInjection(app, () => true);
         Action<long, Window, App> step = workload switch
         {
             "animate" => (n, _, a) => Animate(state, a, n),
-            "scroll" => (n, _, a) => Scroll(handle, a, n),
+            "scroll" or "latency-scroll" => (n, _, a) => Scroll(handle, a, n),
             "resize" => Resize(window.ViewportSize),
             "soak" => Soak(handle, state),
-            _ => throw new ArgumentException($"GPX_PERF={workload}: expected animate, scroll, resize, soak or idle"),
+            _ => throw new ArgumentException($"GPX_PERF={workload}: expected animate, scroll, resize, soak, idle, latency or latency-scroll"),
         };
         PerfProbe.Start(workload, window, step);
     }

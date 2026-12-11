@@ -11,7 +11,7 @@ namespace Gpx.BenchRunner;
 /// <item>startup: --runs launches; the time from spawn to GPX_FIRST_PRESENT on the shared Stopwatch clock (the app's
 /// renderer stamps it at submit or, on Metal, at the presented time). Run 1 is "first launch" (true cold start needs a
 /// file-cache flush the runner can't do), runs 2..N are warm.</item>
-/// <item>animate | scroll | resize | soak | idle: GPX_PERF in the app (examples/Shared/PerfProbe.cs) runs the workload. The
+/// <item>animate | scroll | resize | soak | idle | latency | latency-scroll: GPX_PERF in the app (examples/Shared/PerfProbe.cs) runs the workload. The
 /// summary pairs the renderer's GPX_FRAME / GPX_PRESENTED lines inside the measured span with the app's GPX_PERF_SAMPLE
 /// memory samples and the runner's own OS-level samples of the process.</item>
 /// </list>

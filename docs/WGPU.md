@@ -153,10 +153,13 @@ and asserts no call would have aborted; `window/gate…` and `window/occlusion�
   buffer, maps it and completes the result. `GPX_WGPU_TS_RESOLVE=inline` restores the in-frame resolve for experiments. The ring has 8
   slots; a frame that finds none free within 100 ms reports `gpu_ms: null`, `gpu_ms_reason: "all timing slots busy (GPU more than 8 frames behind)"`.
 - **GPX_FRAME** (`GPX_TRACE_FRAMES=1`), printed in submission order once the GPU time is known:
-  `{"n","uptime_ns","presented_ns":null,"cpu_ms","gpu_ms"[,"gpu_ms_reason"],"interval_ns","present_call_ns","gpu_done_ns","renderer":"wgpu"}`.
+  `{"n","uptime_ns","presented_ns":null,"cpu_ms","gpu_ms"[,"gpu_ms_reason"],"interval_ns","present_call_ns","gpu_done_ns","acquire_ms","present_ms","renderer":"wgpu"}`.
   `uptime_ns` = after queue submit (Metal: after commit); `cpu_ms` = Draw start → submit (upload, acquire, encode, submit);
   `interval_ns` = display interval from the screen's `maximumFramesPerSecond` (omitted offscreen); `present_call_ns` = when
-  `wgpuSurfacePresent` returned; `gpu_done_ns` = when the timing thread saw the frame complete.
+  `wgpuSurfacePresent` returned; `gpu_done_ns` = when the timing thread saw the frame complete; `acquire_ms` = the part of
+  `cpu_ms` spent in `wgpuSurfaceGetCurrentTexture` (it blocks while a FIFO swapchain is full); `present_ms` = time inside
+  `wgpuSurfacePresent`. The last two are omitted offscreen. `GPX_DIAG=1` also prints `GPX_WGPU_SURFACE` with the chosen and
+  offered present modes at each surface configure.
 - **presented_ns stays null**: wgpu-native has no presentation-time callback (no CAMetalDrawable addPresentedHandler equivalent), so
   wgpu frame intervals come from commit-side `uptime_ns` and Metal intervals from `GPX_PRESENTED`.
 - The timing ring (`DrainFrameTimings`, `WaitForFrameTimings`, `LastGpuMs`, `PendingFrameTimings`, `DisplayIntervalNs`) is internal.

@@ -245,6 +245,7 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
         _alphaMode = SelectAlpha(alphas, _waylandAlpha);
         var modes = caps.PresentModes;
         _presentMode = modes.Contains(WGPUPresentMode.Fifo) || modes.Length == 0 ? WGPUPresentMode.Fifo : modes[0];
+        if (s_diag) Console.Error.WriteLine($"GPX_WGPU_SURFACE {{\"present_mode\":\"{_presentMode}\",\"offered\":\"{string.Join(",", modes)}\"}}");
         _surfaceCopySrc = (caps.Usages & Usage.TextureCopySrc) != 0;
     }
 
@@ -316,7 +317,10 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
             EndTiming(slot, LastCpuMs, submitted, 0, presented: false);
             return;
         }
-        if (!AcquireSurfaceTexture(out var tex))
+        long acquireStart = Stopwatch.GetTimestamp();
+        bool acquired = AcquireSurfaceTexture(out var tex);
+        _lastAcquireMs = Stopwatch.GetElapsedTime(acquireStart).TotalMilliseconds;
+        if (!acquired)
         {
             if (IsDisposed) return;
             RequestFallbackIfBlocked(immediately: false);
@@ -333,6 +337,7 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
     }
 
     IntSize _lastPresentedSize;
+    double _lastAcquireMs = -1;
     /// <summary>Frames presented synchronously because the surface size changed since the previous present (live resize):
     /// Draw waits until the GPU finished the frame before it returns to AppKit's resize handler.</summary>
     internal long SyncResizePresents { get; private set; }
@@ -350,6 +355,7 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
         int slot = BeginTiming();
         nint view = 0;
         long submitted, presentTs;
+        double presentMs;
         try
         {
             view = CreateSurfaceView(tex);
@@ -366,6 +372,7 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
             LastDrawPresented = _backend!.Present() == WGPUStatus.Success;
             if (!LastDrawPresented) PresentErrors++;
             presentTs = Stopwatch.GetTimestamp();
+            presentMs = Stopwatch.GetElapsedTime(submitted, presentTs).TotalMilliseconds;
             if (resized)
             {
                 _ctx.PollWait();
@@ -381,7 +388,8 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
         }
         _frames++;
         PresentedFrames++;
-        EndTiming(slot, LastCpuMs, submitted, presentTs, presented: true);
+        EndTiming(slot, LastCpuMs, submitted, presentTs, presented: true, _lastAcquireMs, presentMs);
+        _lastAcquireMs = -1;
         TraceStartup(submitted);
     }
 
@@ -436,6 +444,7 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
             return;
         }
         _pendingPresent = false;
+        _lastAcquireMs = -1;
         PresentEncoded(tex, Stopwatch.GetTimestamp());
         DeferredPresents++;
         if (s_diag || s_traceStartup) Console.Error.WriteLine($"[gpx] wgpu: deferred present succeeded after {_retryTicks} retries");

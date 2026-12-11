@@ -14,6 +14,11 @@ namespace Gpx.Renderer.Wgpu;
 internal readonly record struct WgpuFrameTiming(long Frame, double CpuMs, double? GpuMs, string? GpuMsUnavailableReason,
     ulong SubmitUptimeNs, ulong? PresentCallUptimeNs, ulong? GpuDoneUptimeNs, bool Presented)
 {
+    /// <summary>Part of CpuMs spent in wgpuSurfaceGetCurrentTexture (the surface acquire); null for offscreen frames.</summary>
+    public double? AcquireMs { get; init; }
+    /// <summary>Time inside wgpuSurfacePresent (not part of CpuMs); null for offscreen frames.</summary>
+    public double? PresentMs { get; init; }
+
     /// <summary>The <c>GPX_FRAME</c> JSON payload; presented_ns is always null (wgpu-native has no presentation feedback).</summary>
     public string ToTraceJson(ulong intervalNs)
     {
@@ -26,6 +31,8 @@ internal readonly record struct WgpuFrameTiming(long Frame, double CpuMs, double
         if (intervalNs > 0) sb.Append(",\"interval_ns\":").Append(intervalNs);
         if (PresentCallUptimeNs is { } pc) sb.Append(",\"present_call_ns\":").Append(pc);
         if (GpuDoneUptimeNs is { } gd) sb.Append(",\"gpu_done_ns\":").Append(gd);
+        if (AcquireMs is { } am) sb.Append(",\"acquire_ms\":").Append(am.ToString("F4", inv));
+        if (PresentMs is { } pm) sb.Append(",\"present_ms\":").Append(pm.ToString("F4", inv));
         sb.Append(",\"renderer\":\"wgpu\"}");
         return sb.ToString();
     }
@@ -50,7 +57,7 @@ internal sealed unsafe partial class WgpuRenderer
         public uint WorkStatus;
         public int PendingCallbacks;
         public long Frame;
-        public double CpuMs;
+        public double CpuMs, AcquireMs, PresentMs;
         public ulong SubmitNs, PresentNs;
     }
 
@@ -206,20 +213,21 @@ internal sealed unsafe partial class WgpuRenderer
 
     /// <summary>After submit (and present): records the frame. Timed frames map their slot and wake the timing thread;
     /// untimed frames are complete right away (gpu_ms null with the reason).</summary>
-    void EndTiming(int slot, double cpuMs, long submitTs, long presentTs, bool presented)
+    void EndTiming(int slot, double cpuMs, long submitTs, long presentTs, bool presented, double acquireMs = -1, double presentMs = -1)
     {
         ulong submitNs = ToNs(submitTs), presentNs = presentTs == 0 ? 0 : ToNs(presentTs);
         if (slot < 0)
         {
             string reason = _querySet == 0 ? GpuTimingUnavailableReason! : "all timing slots busy (GPU more than 8 frames behind)";
             long n = Interlocked.Increment(ref s_frameCounter);
-            var t = new WgpuFrameTiming(n, cpuMs, null, reason, submitNs, presented ? presentNs : null, null, presented);
+            var t = new WgpuFrameTiming(n, cpuMs, null, reason, submitNs, presented ? presentNs : null, null, presented)
+                { AcquireMs = acquireMs < 0 ? null : acquireMs, PresentMs = presentMs < 0 ? null : presentMs };
             Complete(t);
             return;
         }
         var s = &_slots[slot];
         s->State = 1; s->MapDone = 0; s->MapStatus = 0; s->WorkDone = 0; s->WorkStatus = 0;
-        s->CpuMs = cpuMs; s->SubmitNs = submitNs; s->PresentNs = presentNs; s->Presented = presented ? 1 : 0;
+        s->CpuMs = cpuMs; s->AcquireMs = acquireMs; s->PresentMs = presentMs; s->SubmitNs = submitNs; s->PresentNs = presentNs; s->Presented = presented ? 1 : 0;
         if (s_lateResolve)
         {
             var wcb = new WGPUCallbackInfo
@@ -284,7 +292,8 @@ internal sealed unsafe partial class WgpuRenderer
                     }
                     if (Volatile.Read(ref s->MapDone) == 0) break;   // the device is stuck: leave the slot in flight
                     long n = Interlocked.Increment(ref s_frameCounter);
-                    var t = new WgpuFrameTiming(n, s->CpuMs, gpu, reason, s->SubmitNs, s->Presented != 0 ? s->PresentNs : null, doneNs, s->Presented != 0);
+                    var t = new WgpuFrameTiming(n, s->CpuMs, gpu, reason, s->SubmitNs, s->Presented != 0 ? s->PresentNs : null, doneNs, s->Presented != 0)
+                        { AcquireMs = s->AcquireMs < 0 ? null : s->AcquireMs, PresentMs = s->PresentMs < 0 ? null : s->PresentMs };
                     s->State = 0;
                     Complete(t);
                     lock (_timingLock) { _timingTail++; Monitor.PulseAll(_timingLock); }
