@@ -242,7 +242,7 @@ internal static class UseAfter
                 }
                 Handlers(block);
                 if (written) return;
-                foreach (int next in Successors(block)) pending.Push(next);
+                foreach (int next in ReachNext(graph, block)) pending.Push(next);
             }
 
             // An exception anywhere in a try continues in its handlers. A lambda's regions can chain into the enclosing graph's, so the
@@ -256,6 +256,30 @@ internal static class UseAfter
                         if (handler != region && handler.FirstBlockOrdinal >= 0 && handler.FirstBlockOrdinal < graph.Blocks.Length)
                             pending.Push(handler.FirstBlockOrdinal);
                 }
+            }
+        }
+
+        /// <summary>The blocks after <paramref name="block"/> for the reach (some path, so no record of which branch entered a finally).
+        /// The end of a finally region has no destination: it continues where any branch that runs the region goes, either the next
+        /// finally that branch runs or its destination.</summary>
+        static IEnumerable<int> ReachNext(ControlFlowGraph graph, BasicBlock block)
+        {
+            foreach (var branch in new[] { block.FallThroughSuccessor, block.ConditionalSuccessor })
+            {
+                if (branch is null) continue;
+                if (branch.Destination is { } destination)
+                {
+                    yield return branch.FinallyRegions.IsEmpty ? destination.Ordinal : branch.FinallyRegions[0].FirstBlockOrdinal;
+                    continue;
+                }
+                if (branch.Semantics != ControlFlowBranchSemantics.StructuredExceptionHandling) continue;  // throw, rethrow, error
+                var region = block.EnclosingRegion;
+                while (region is not null && region != graph.Root && region.Kind != ControlFlowRegionKind.Finally) region = region.EnclosingRegion;
+                if (region is null || region.Kind != ControlFlowRegionKind.Finally) continue;  // a fault region: only exceptions run it
+                foreach (var source in graph.Blocks)
+                    foreach (var through in new[] { source.FallThroughSuccessor, source.ConditionalSuccessor })
+                        if (through is { Destination: { } target } && through.FinallyRegions.IndexOf(region) is var at and >= 0)
+                            yield return at + 1 < through.FinallyRegions.Length ? through.FinallyRegions[at + 1].FirstBlockOrdinal : target.Ordinal;
             }
         }
 

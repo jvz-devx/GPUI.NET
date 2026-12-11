@@ -204,3 +204,5 @@ use-after reach/use-after reach: a write to the symbol ends the reach on that pa
 use-after reach/use-after reach: catch and finally handlers of an enclosing try are reached; code after the try too
 use-after reach/use-after reach: Graph from a root descends into the lambda that holds the operation
 use-after reach/use-after reach: straight line, and the code before the start is not reached
+use-after reach/use-after reach: the end of a finally continues after the try, not back into the try
+use-after reach/use-after reach: a finally a branch runs before leaving the try is reached, and a write there ends the reach

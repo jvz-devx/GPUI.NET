@@ -37,6 +37,12 @@ public static class UseAfterReachTests
         Case(t, "a pattern that declares the local after the start gives it a new value", """
             static class P { static object? Get() => null; static async Task M(object? e0) { {|A:await Task.Yield()|}; if (Get() is { } e) {|N:e.ToString()|}; } }
             """, symbol: "e");
+        Case(t, "the end of a finally continues after the try, not back into the try", """
+            static class P { static async Task M(IDisposable d) { try { {|N:d.ToString()|}; } finally { {|A:await Task.Yield()|}; } {|Y:d.Dispose()|}; } }
+            """);
+        Case(t, "a finally a branch runs before leaving the try is reached, and a write there ends the reach", """
+            static class P { static async Task M(IDisposable d, IDisposable e) { {|A:await Task.Yield()|}; try { {|Y:d.ToString()|}; } finally { {|Y:d.GetHashCode()|}; d = e; } {|N:d.Dispose()|}; } }
+            """, symbol: "d");
         Case(t, "a lambda created after the start is reached; its body belongs to its own graph", """
             static class P { static async Task M(IDisposable d) { {|A:await Task.Yield()|}; Action a = {|Y:() => d.Dispose()|}; } }
             """, lambdaBodyNotReached: true);
