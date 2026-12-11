@@ -191,6 +191,34 @@ public static class Gpx4002Tests
             }
             """));
 
+        // R13 review 5, minor 11: a local function called after the await runs after it, but its body was not followed.
+        t.Test("a local function called after the await is followed; a check inside it or at every call site guards it", () => Verify.Diagnostics(Model + """
+            static class Probe
+            {
+                public static void Check(App root, WeakEntity<Model> w) => root.Spawn(async a =>
+                {
+                    Before();
+                    await a.BackgroundExecutor.Timer(TimeSpan.FromSeconds(1));
+                    Bump();
+                    Action later = Read;
+                    if (w.Upgrade() is null) return;
+                    GuardedAtCall();
+
+                    void Bump() => w.{|GPX4002:Update|}(a, (s, c) => s.Count++);
+                    void Read() => _ = w.{|GPX4002:Read|}(a, (s, app) => s.Count);
+                    void Before() => w.Update(a, (s, c) => s.Count++);
+                    void GuardedAtCall() => w.Update(a, (s, c) => s.Count++);
+                });
+
+                public static void Inside(App root, WeakEntity<Model> w) => root.Spawn(async a =>
+                {
+                    await Task.Yield();
+                    Bump();
+                    void Bump() { if (w.Upgrade() is not null) w.Update(a, (s, c) => s.Count++); }
+                });
+            }
+            """));
+
         t.Test("blind spot: a named async method called from Spawn is not analysed", () => Verify.Diagnostics(Model + """
             static class Probe
             {

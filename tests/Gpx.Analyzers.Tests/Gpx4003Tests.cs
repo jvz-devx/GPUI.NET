@@ -101,6 +101,27 @@ public static class Gpx4003Tests
             }
             """));
 
+        // R13 review 5, minor 11: a body local copied from a captured entity hid the captured handle.
+        t.Test("a body local copied from a captured entity is reported after the await; a check of it or of the source guards it", () => Verify.Diagnostics(Model + """
+            static class Probe
+            {
+                public static void Check(App app, Entity<Model> counter, Entity<Model> other) => app.Spawn(async a =>
+                {
+                    var e = counter;
+                    var again = e;
+                    var replaced = counter;
+                    replaced = a.New(() => new Model());
+                    await a.BackgroundExecutor.Timer(TimeSpan.FromSeconds(1));
+                    e.{|GPX4003:Update|}(a, (s, c) => s.Count++);
+                    again.{|GPX4003:Update|}(a, (s, c) => s.Count++);
+                    replaced.Update(a, (s, c) => s.Count++);
+                    if (!e.IsReleased) e.Update(a, (s, c) => s.Count++);
+                    if (counter.IsReleased) return;
+                    e.Update(a, (s, c) => s.Count++);
+                });
+            }
+            """));
+
         t.Test("a check before the await does not guard a use after it", () => Verify.Diagnostics(Model + """
             static class Probe
             {

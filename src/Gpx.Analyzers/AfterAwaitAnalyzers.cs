@@ -97,7 +97,9 @@ public sealed class StrongAfterAwaitAnalyzer : DiagnosticAnalyzer
                     if (target is null || SpawnFlow.SymbolOf(target) is not { } symbol) continue;
                     // A body local counts when it holds a weak.Upgrade() result taken before an await (the entity can go meanwhile),
                     // unless it was upgraded from the entity-scoped Spawn's own handle, whose scope ends the body on release.
-                    if (!flow.IsCaptured(symbol) && (symbol is not ILocalSymbol local || flow.UpgradedFrom(local, symbols) is not { } source ||
+                    // So does a body local that is never written again and holds a captured value (`var e = counter;`).
+                    if (!flow.IsCaptured(symbol) && !AliasesCapture(target, flow) &&
+                        (symbol is not ILocalSymbol local || flow.UpgradedFrom(local, symbols) is not { } source ||
                         !flow.HeldAcrossAwait(local, call) || flow.ScopeKeepsAlive(source, call)))
                         continue;
                     if (flow.Guarded(target, call, o => o is IPropertyReferenceOperation { Property: { Name: var name } property } && name == guard && symbols.Gpx.IsGpx(property))) continue;
@@ -108,6 +110,19 @@ public sealed class StrongAfterAwaitAnalyzer : DiagnosticAnalyzer
                 }
             }, OperationKind.AnonymousFunction);
         });
+    }
+
+    /// <summary>True when <paramref name="target"/> is a body local declared from a captured local, parameter, field or property and
+    /// never written again, followed through further such locals.</summary>
+    static bool AliasesCapture(IOperation target, SpawnFlow flow)
+    {
+        var current = ThreadSymbols.Unwrap(target);
+        for (int depth = 0; depth < 4 && current is ILocalReferenceOperation local && Statements.AliasOf(local) is { } source; depth++)
+        {
+            current = ThreadSymbols.Unwrap(source);
+            if (SpawnFlow.SymbolOf(current) is { } symbol && flow.IsCaptured(symbol)) return true;
+        }
+        return false;
     }
 
     /// <summary>The captured value a throwing call depends on, what it is, and the property that says it is still usable.</summary>

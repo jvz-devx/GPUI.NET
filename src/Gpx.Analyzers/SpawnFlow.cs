@@ -23,6 +23,7 @@ internal sealed class SpawnFlow
     readonly ControlFlowGraph _graph;
     readonly List<IAwaitOperation> _awaits;
     readonly Dictionary<IOperation, IAnonymousFunctionOperation> _nestedIn = new();
+    readonly Dictionary<IOperation, List<IOperation>> _calledFrom = new();
     readonly Dictionary<ILocalSymbol, UseAfter.Reach> _localReach = new(SymbolEqualityComparer.Default);
 
     SpawnFlow(IAnonymousFunctionOperation body, List<IOperation> operations, ControlFlowGraph graph, List<IAwaitOperation> awaits,
@@ -42,6 +43,22 @@ internal sealed class SpawnFlow
                 _nestedIn[nested] = lambda;
                 Uses.Add(nested);
             }
+        // A local function of the body runs where it is called (or turned into a delegate): its operations take the places of those
+        // call sites, so one called after an await runs after it.
+        var placedSoFar = new List<IOperation>(Uses);
+        foreach (var local in operations.SelectMany(o => o.ChildOperations).OfType<ILocalFunctionOperation>())
+        {
+            if (local.Body is null) continue;
+            var sites = placedSoFar.Where(o => o is IInvocationOperation call && SymbolEqualityComparer.Default.Equals(call.TargetMethod.OriginalDefinition, local.Symbol) ||
+                o is IMethodReferenceOperation reference && SymbolEqualityComparer.Default.Equals(reference.Method.OriginalDefinition, local.Symbol)).ToList();
+            if (sites.Count == 0) continue;
+            var direct = ThreadSymbols.Direct(local.Body).ToList();
+            foreach (var inner in direct.Concat(NestedLambdas(direct).SelectMany(Inside)))
+            {
+                _calledFrom[inner] = sites;
+                Uses.Add(inner);
+            }
+        }
     }
 
     /// <summary>The lambdas the body creates directly that are not off-thread work (GPX3001's) or Spawn bodies (analyzed on their own).
@@ -136,10 +153,15 @@ internal sealed class SpawnFlow
 
     /// <summary>True when <paramref name="operation"/> can run after an await of the body resumed: directly, or inside a nested lambda
     /// created after one.</summary>
-    public bool AfterAwait(IOperation operation) => _afterAwait.Contains(Placed(operation));
+    public bool AfterAwait(IOperation operation) => Placed(operation).Any(_afterAwait.Contains);
 
-    /// <summary>Where <paramref name="operation"/> sits in the body's own flow: itself, or the nested lambda that holds it.</summary>
-    IOperation Placed(IOperation operation) => _nestedIn.TryGetValue(operation, out var lambda) ? lambda : operation;
+    /// <summary>Where <paramref name="operation"/> sits in the body's own flow: itself, the nested lambda that holds it, or, inside a
+    /// local function of the body, the places of its call sites.</summary>
+    IEnumerable<IOperation> Placed(IOperation operation)
+    {
+        if (_calledFrom.TryGetValue(operation, out var sites)) return sites.SelectMany(Placed);
+        return new[] { _nestedIn.TryGetValue(operation, out var lambda) ? lambda : operation };
+    }
 
     /// <summary>For a local of the body declared from <c>weak.Upgrade()</c> (<c>var e = w.Upgrade();</c> or
     /// <c>w.Upgrade() is { } e</c>) and never assigned again, the weak handle it was upgraded from; else null.</summary>
@@ -172,7 +194,7 @@ internal sealed class SpawnFlow
     public bool HeldAcrossAwait(ILocalSymbol local, IOperation use)
     {
         if (!_localReach.TryGetValue(local, out var reach)) _localReach[local] = reach = UseAfter.ReachedAfter(_graph, _awaits, local);
-        return reach.Contains(Placed(use));
+        return Placed(use).Any(reach.Contains);
     }
 
     /// <summary>True when <paramref name="use"/> only runs once a check (<paramref name="check"/>: IsReleased, IsOpen, IsClosed, Upgrade)
@@ -181,7 +203,12 @@ internal sealed class SpawnFlow
     /// <c>if (check) return;</c> (or break, continue, throw) in an enclosing block. The polarity of the check is not verified. The
     /// check is on <paramref name="target"/> when it reads the same symbol, or when the shared same-entity helper proves it the same
     /// entity (an alias <c>var e = x;</c>, <c>cx.WeakEntity</c>).</summary>
-    public bool Guarded(IOperation target, IOperation use, Func<IOperation, bool> check)
+    public bool Guarded(IOperation target, IOperation use, Func<IOperation, bool> check) =>
+        GuardedAt(target, use, check) ||
+        // In a local function, a check at every call site that runs after an await guards it as well.
+        _calledFrom.TryGetValue(use, out var sites) && sites.Where(AfterAwait).All(site => Guarded(target, site, check));
+
+    bool GuardedAt(IOperation target, IOperation use, Func<IOperation, bool> check)
     {
         var symbol = SymbolOf(target);
         int lastAwait = -1;
@@ -193,6 +220,8 @@ internal sealed class SpawnFlow
             check(o) && Same(o) && (lastAwait >= 0 ? o.Syntax.SpanStart >= lastAwait : AfterAwait(o)));
         for (var current = use; current.Parent is { } parent && current != Body; current = parent)
         {
+            // Where a local function is declared says nothing about when it runs: checks around its call sites count instead.
+            if (parent is ILocalFunctionOperation) break;
             switch (parent)
             {
                 case IConditionalOperation conditional when current != conditional.Condition && Checks(conditional.Condition):

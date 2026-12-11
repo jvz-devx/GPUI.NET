@@ -812,7 +812,9 @@ block, which runs while the cancelled await unwinds, or when the body reassigns 
 Any other weak handle, such as one captured from outside, is still reported, even in `cx.Spawn`.
 
 Lambdas the body creates after an await are followed too, whether they run inline (`items.ForEach(...)`), later (`app.Defer(...)`,
-a listener) or are stored: they can only run after they exist, so after the await. Off-thread work is GPX3001's, and a nested
+a listener) or are stored: they can only run after they exist, so after the await. A local function of the body runs where it is
+called (or turned into a delegate), so one called after an await is followed too; a check inside it, or before every such call,
+guards it. Off-thread work is GPX3001's, and a nested
 `Spawn` body is analysed on its own. Not covered: the `cx.Spawn` handle inside a nested lambda is skipped like the handle itself,
 even in a deferred callback that runs outside the Spawn's scope.
 
@@ -832,7 +834,8 @@ A captured `Entity<T>`, window handle or `Window` keeps nothing alive. After an 
 - window handle `Read` and `Update` throw `InvalidOperationException` if the window closed;
 - `Window.Focus`, `Window.ReplaceRoot` and `FocusHandle.Focus(window)` throw if the window closed.
 
-GPX4003 reports these on a captured local, parameter, field or property, unless the use sits under an `IsReleased`, `IsOpen` or
+GPX4003 reports these on a captured local, parameter, field or property (also through a body local copied from one and never
+assigned again, `var e = counter;`), unless the use sits under an `IsReleased`, `IsOpen` or
 `IsClosed` check of the same value made after the last await (`if (h.IsOpen) ...`, or `if (w.IsClosed) return;` before it). It
 also reports calls on `weak.Upgrade()!` after an await, and a body local taken from `weak.Upgrade()` before an await
 (`var e = w.Upgrade(); if (e is null) return; await ...; e.Update(...)`, or `if (w.Upgrade() is { } e) { await ...; ... }`) and
