@@ -33,7 +33,13 @@ static partial class AtspiTests
         {
             string exe = Tool("dbus-daemon");
             Tool("dbus-send"); Tool("dbus-monitor");
+            // A unix socket path has room for 107 bytes; a long temp directory falls back to /tmp.
             var dir = Directory.CreateTempSubdirectory("gpx-atspi-bus-");
+            if (Encoding.UTF8.GetByteCount(dir.FullName) > 96 && Directory.Exists("/tmp"))
+            {
+                dir.Delete(true);
+                dir = Directory.CreateDirectory(Path.Combine("/tmp", "gpx-atspi-bus-" + Guid.NewGuid().ToString("N")[..12]));
+            }
             var config = Path.Combine(dir.FullName, "bus.conf");
             File.WriteAllText(config, $"""
                 <busconfig>
@@ -46,14 +52,16 @@ static partial class AtspiTests
             var psi = new ProcessStartInfo(exe) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
             foreach (var a in new[] { "--config-file=" + config, "--nofork", "--print-address=1" }) psi.ArgumentList.Add(a);
             var p = Process.Start(psi) ?? throw new AssertionException("dbus-daemon did not start");
-            p.ErrorDataReceived += (_, _) => { };
+            var stderr = new StringBuilder();
+            p.ErrorDataReceived += (_, e) => { if (e.Data is not null) lock (stderr) stderr.AppendLine(e.Data); };
             p.BeginErrorReadLine();
             var line = p.StandardOutput.ReadLineAsync();
             if (!line.Wait(5000) || line.Result is not { Length: > 0 } address)
             {
                 try { p.Kill(); } catch (InvalidOperationException) { }
                 dir.Delete(true);
-                throw new AssertionException("dbus-daemon printed no address within 5 s");
+                string err; lock (stderr) err = stderr.ToString().Trim();
+                throw new AssertionException($"dbus-daemon printed no address within 5 s (stderr: {(err.Length > 0 ? err : "none")})");
             }
             return new DaemonBus(p, dir, address.Trim());
         }
@@ -235,22 +243,37 @@ static partial class AtspiTests
         public readonly DBusConnection Connection;
         readonly IDisposable _root;
         public readonly List<string> Calls = [];
+        readonly List<DBusMessage> _held = [];
 
-        public StandInRegistry(string address)
+        /// <summary>holdEmbed: Embed calls get no reply until <see cref="ReleaseEmbed"/>, pinning the bridge between connecting and
+        /// being embedded.</summary>
+        public StandInRegistry(string address, bool holdEmbed = false)
         {
             Connection = DBusConnection.Connect(address);
             _root = Connection.RegisterObject(Atspi.RootPath, m =>
             {
                 lock (Calls) Calls.Add($"{m.Member}({m.Signature})");
+                if (holdEmbed && m.Member == "Embed") { lock (_held) _held.Add(m); return null; }
                 return m.Member switch
                 {
-                    "Embed" => m.CreateReply("(so)", new object[] { new object[] { Connection.UniqueName!, new ObjectPath(Atspi.RootPath) } }),
+                    "Embed" => EmbedReply(m),
                     "Unembed" => m.CreateReply(),
                     _ => m.CreateError(DBusNames.ErrorUnknownMethod, m.Member ?? ""),
                 };
             });
             var reply = Connection.Call(DBusMessage.MethodCall(DBusNames.Bus, DBusNames.BusPath, DBusNames.Bus, "RequestName", "su", Atspi.Registry, 0u));
             if (reply is not [1u]) throw new AssertionException("could not own " + Atspi.Registry);
+        }
+
+        DBusMessage EmbedReply(DBusMessage m) => m.CreateReply("(so)", new object[] { new object[] { Connection.UniqueName!, new ObjectPath(Atspi.RootPath) } });
+
+        /// <summary>Answers the held Embed calls (the caller may be gone by then).</summary>
+        public void ReleaseEmbed()
+        {
+            DBusMessage[] held;
+            lock (_held) { held = [.. _held]; _held.Clear(); }
+            foreach (var m in held)
+                try { Connection.Send(EmbedReply(m)); } catch (DBusErrorException) { }
         }
 
         public List<string> Taken { get { lock (Calls) return [.. Calls]; } }
@@ -496,6 +519,58 @@ static partial class AtspiTests
             Assert.True(ui.Escaped.IsEmpty, "nothing escaped");
         });
 
+        t.Test(group + DaemonTestNames[8], () =>
+        {
+            // Each case pins the bridge between connecting and the registry's Embed reply, changes its windows or disposes it there,
+            // and only then lets the registry answer.
+            foreach (string c in new[] { "close", "replace", "second", "dispose" })
+            {
+                using var bus = DaemonBus.Start();
+                using var registry = new StandInRegistry(bus.Address, holdEmbed: true);
+                using var ui = new UiLoop();
+                var src = new FakeSource();
+                var src2 = new FakeSource();
+                var bridge = new AtspiBridge(new AtspiBridgeOptions
+                {
+                    Mode = "1", BusAddress = bus.Address, AppName = "gpx-daemon-test", Post = ui.Post,
+                    Connect = a => DBusConnection.Connect(a, ui.Post, TimeSpan.FromSeconds(3)),
+                });
+                var win = ui.Run(() => new AtspiWindow(bridge, new LoopHost(ui), src));
+                AtspiWindow? win2 = null;
+                Until(() => registry.Taken.Contains("Embed((so))"), $"{c}: the bridge to call Embed ({bridge.State})");
+                string app = bridge.BusName;
+                Assert.True(app.Length > 0 && !bridge.Enabled && !src.Active, $"{c}: connected, not on before the registry answers ({bridge.State})");
+                switch (c)
+                {
+                    case "close": ui.Run(win.Dispose); break;
+                    case "replace": ui.Run(() => { win.Dispose(); win2 = new AtspiWindow(bridge, new LoopHost(ui) { Title = "Next" }, src2); }); break;
+                    case "second": win2 = ui.Run(() => new AtspiWindow(bridge, new LoopHost(ui) { Title = "Second" }, src2)); break;
+                    default: ui.Run(bridge.Dispose); break;
+                }
+                ui.Drain();
+                registry.ReleaseEmbed();
+                if (c is "close" or "dispose")
+                {
+                    Until(() => !BusNames(bus.Address).Contains($"string \"{app}\"", StringComparison.Ordinal), $"{c}: the bridge's connection to close ({bridge.State})");
+                    ui.Drain();
+                    Assert.False(bridge.Enabled || src.Active, $"{c}: collection stays off ({bridge.State})");
+                    Assert.False(registry.Taken.Contains("Unembed((so))"), $"{c}: nothing to unembed");
+                }
+                else
+                {
+                    Until(() => bridge.Enabled && src2.Active, $"{c}: embedded with the open windows collecting ({bridge.State})");
+                    Assert.Equal(app, bridge.BusName, $"{c}: the same connection");
+                    string frames = c == "replace" ? RefText(app, win2!.FramePath) : $"{RefText(app, win.FramePath)} {RefText(app, win2!.FramePath)}";
+                    Assert.Equal($"array [ {frames} ]", DbusSend(bus.Address, app, Atspi.RootPath, Atspi.IAccessible + ".GetChildren").Body, c);
+                    ui.Drain();
+                    Assert.Equal(c == "second", src.Active, $"{c}: the first window collects only while open");
+                }
+                ui.Run(() => { win.Dispose(); win2?.Dispose(); bridge.Dispose(); });
+                ui.Drain();
+                Assert.True(ui.Escaped.IsEmpty, $"{c}: nothing escaped: " + string.Join(" | ", ui.Escaped.Select(e => e.Message)));
+            }
+        });
+
         t.Test(group + DaemonTestNames[7], () =>
         {
             using var rig = new DaemonRig();
@@ -532,5 +607,10 @@ static partial class AtspiTests
         "the accessibility bus going away switches collection off; later tree changes, frames, focus changes and closes send and throw nothing",
         "no registry on the accessibility bus: Embed fails, the state says why, the connection is dropped and collection stays off",
         "the application root over the wire: Application properties, the registry setting Id, read-only Name, children, attributes, Introspect",
+        "while Embed is pending: closing the only window, replacing it, opening a second or disposing the bridge ends in the right state",
     ];
+
+    /// <summary>ListNames on the bus, as dbus-send prints it.</summary>
+    static string BusNames(string address) =>
+        DbusSend(address, DBusNames.Bus, DBusNames.BusPath, DBusNames.Bus + ".ListNames").Body ?? "";
 }

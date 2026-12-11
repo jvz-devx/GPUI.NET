@@ -171,6 +171,7 @@ atspi/daemon/a second window opened and closed while a client listens: frames ad
 atspi/daemon/the accessibility bus going away switches collection off; later tree changes, frames, focus changes and closes send and throw nothing
 atspi/daemon/no registry on the accessibility bus: Embed fails, the state says why, the connection is dropped and collection stays off
 atspi/daemon/the application root over the wire: Application properties, the registry setting Id, read-only Name, children, attributes, Introspect
+atspi/daemon/while Embed is pending: closing the only window, replacing it, opening a second or disposing the bridge ends in the right state
 system/open/xdg-open start info: program, the path as the only argument (no shell), DISPLAY of the connection
 system/open/Launch runs the launcher once, off the calling thread, with the exact call; a throwing launcher is logged, not thrown
 system/open/the real launcher on an inert program returns its exit code; a missing program returns null (nothing is opened)
