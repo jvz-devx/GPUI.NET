@@ -4,7 +4,9 @@
 # Dafny comes from the dev shell, or else from the nixpkgs the flake pins; nothing is installed.
 #
 # Three layers, each of which fails the check:
-#   1. grep: assume, {:axiom}, {:extern}, {:only}, {:verify false} (any spacing), {:contradiction}, `requires false`.
+#   1. grep: assume, expect (assumed by the verifier, checked only at run time), {:axiom}, {:extern}, {:only},
+#      {:verify false} (any spacing), {:contradiction}, their @Axiom/@Extern/@Only/@Verify/@Contradiction forms, `requires false`.
+#      Fuel and trigger attributes only limit what the prover unfolds, so they cannot prove something false and are allowed.
 #   2. dafny audit: body-less declarations with a contract, body-less forall or loops, decreases *, and the attributes above.
 #   3. dafny verify with --warn-contradictory-assumptions and without --allow-warnings: any warning fails, including a
 #      body-less lemma, {:only}, and a proof that holds only because its assumptions contradict each other.
@@ -19,8 +21,8 @@ if command -v dafny >/dev/null; then dafny=(dafny)
 else dafny=(nix shell --inputs-from .. nixpkgs#dafny --command dafny)
 fi
 
-if grep -nE '\bassume\b|\{:[[:space:]]*(axiom|extern|only|contradiction|verify[[:space:]]+false)\b|\brequires[[:space:]]+false\b' "${files[@]}"; then
-  echo "proofs/check.sh: escape hatch found (assume, {:axiom}, {:extern}, {:only}, {:verify false}, {:contradiction} or requires false)" >&2
+if grep -nE '\b(assume|expect)\b|\{:[[:space:]]*(axiom|extern|only|contradiction|verify[[:space:]]+false)\b|@(Axiom|Extern|Only|Contradiction|Verify)\b|\brequires[[:space:]]+false\b' "${files[@]}"; then
+  echo "proofs/check.sh: escape hatch found (assume, expect, axiom, extern, only, verify false, contradiction or requires false)" >&2
   exit 1
 fi
 
