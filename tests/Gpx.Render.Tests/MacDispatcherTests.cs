@@ -37,6 +37,11 @@ static class MacDispatcherTests
             {
                 Assert.Equal(0, H.EnterDarwinBackground(), "setpriority(PRIO_DARWIN_PROCESS, PRIO_DARWIN_BG)");
                 _ = P;
+                // The first DispatchAfter in a process loads and compiles its path: on the GitHub runner its hop to the main thread
+                // took up to 158 ms against 0.1 ms afterwards, so one untimed round goes first.
+                long warm = 0;
+                P.Dispatcher.DispatchAfter(TimeSpan.FromMilliseconds(20), () => warm = Stopwatch.GetTimestamp());
+                PumpUntil(() => warm != 0, 5, "warm-up DispatchAfter(20 ms)");
                 var late = new List<double>();
                 for (int i = 0; i < 15; i++)
                 {
@@ -46,9 +51,14 @@ static class MacDispatcherTests
                     late.Add(Stopwatch.GetElapsedTime(t0, t1).TotalMilliseconds - 20);
                 }
                 late.Sort();
-                string s = FormattableString.Invariant($"late by p50={late[late.Count / 2]:F2} max={late[^1]:F2} ms (n={late.Count})");
+                double p50 = late[7], p75 = late[11];
+                string s = FormattableString.Invariant($"late by p50={p50:F2} p75={p75:F2} max={late[^1]:F2} ms (n={late.Count})");
                 Console.WriteLine("[darwin-bg] DispatchAfter(20 ms) " + s);
-                Assert.True(late[late.Count / 2] <= 5 && late[^1] <= 40, "on time in a darwin background process: " + s);
+                // Coalescing, the failure this guards against, makes most calls late: on the GitHub macOS runner, a dispatcher on
+                // System.Threading.Timer had per-run p50 41-128 ms and p75 81-196 ms (15 runs). The strict timer had p50 at most 2.0
+                // and p75 at most 8.8 ms (60 runs). Single late samples are the runner, not the dispatcher: in the slowest ones a bare
+                // strict timer armed at the same moment was late too (by 31 of 49 ms, 150 of 169 ms), so the process was not running.
+                Assert.True(p50 <= 10 && p75 <= 30, "on time in a darwin background process: " + s);
             });
             return;
         }
