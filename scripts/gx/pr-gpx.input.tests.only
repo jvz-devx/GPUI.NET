@@ -179,6 +179,7 @@ regress/key context: parsing skips whitespace, rejects stray characters, chains 
 regress/context predicate: whitespace anywhere, precedence and left associativity, Not text, and errors for a lone ! or a missing operand
 regress/context predicate: an empty path matches nothing, == needs the value, and Not and nested descendants look at the right levels
 regress/context predicate: a predicate type the keymap does not know holds nowhere, so its negation holds everywhere
+regress/input handler: a platform input handler that does not say otherwise is not a secure field
 regress/text boundaries: PrevBoundary, NextBoundary and SnapToBoundary match a grapheme walk from 0 at every offset
 regress/text words: word moves and double-click ranges stop where the character class changes
 regress/text lines: LineStart and LineEnd find the line around any offset, clamped to the text

@@ -146,6 +146,23 @@ static class KeymapProperties
             Assert.Null(own.DepthOf(Ctx("a", "b")));
             Assert.True(new KeyBindingContextPredicate.Not(own).Eval(Ctx("a", "b")), "its negation");
         });
+
+        t.Test("regress/input handler: a platform input handler that does not say otherwise is not a secure field", () =>
+            Assert.False(((IPlatformInputHandler)new PlainHandler()).IsSecure, "the default IsSecure"));
+    }
+
+    // Implements only what the interface requires, so IsSecure is its default.
+    sealed class PlainHandler : IPlatformInputHandler
+    {
+        public Utf16Selection? SelectedTextRange(bool ignoreDisabledInput) => null;
+        public Utf16Range? MarkedTextRange() => null;
+        public string? TextForRange(Utf16Range range, out Utf16Range adjustedRange) { adjustedRange = range; return null; }
+        public void ReplaceTextInRange(Utf16Range? replacementRange, string text) { }
+        public void ReplaceAndMarkTextInRange(Utf16Range? range, string newText, Utf16Range? newSelectedRange) { }
+        public void UnmarkText() { }
+        public Bounds? BoundsForRange(Utf16Range range) => null;
+        public int? CharacterIndexForPoint(Point point) => null;
+        public bool AcceptsTextInput => true;
     }
 
     // The predicate record is public and abstract, so an app can derive its own.
