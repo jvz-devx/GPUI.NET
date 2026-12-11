@@ -38,7 +38,12 @@ internal sealed record DBusAddressEntry(string Transport, IReadOnlyDictionary<st
         var bytes = new List<byte>();
         for (int i = 0; i < s.Length; i++)
         {
-            if (s[i] == '%' && i + 2 < s.Length && byte.TryParse(s.AsSpan(i + 1, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var b)) { bytes.Add(b); i += 2; }
+            // Exactly two hex digits, as libdbus requires: NumberStyles.HexNumber alone also took "% a" and "%a " (white space).
+            if (s[i] == '%' && i + 2 < s.Length && char.IsAsciiHexDigit(s[i + 1]) && char.IsAsciiHexDigit(s[i + 2]))
+            {
+                bytes.Add(byte.Parse(s.AsSpan(i + 1, 2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture));
+                i += 2;
+            }
             else if (s[i] == '%') throw new FormatException($"bad %-escape in D-Bus address value \"{s}\"");
             else bytes.AddRange(Encoding.UTF8.GetBytes(s[i].ToString()));
         }
