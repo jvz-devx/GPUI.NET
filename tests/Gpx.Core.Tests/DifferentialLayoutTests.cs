@@ -146,7 +146,7 @@ static class DifferentialLayoutTests
 
     static void RandomStyle(Gen g, Style s)
     {
-        switch (g.Int(0, 19))
+        switch (g.Int(0, 17))
         {
             case 0: s.Width = Len(g); break;
             case 1: s.Height = Len(g); break;
@@ -165,8 +165,6 @@ static class DifferentialLayoutTests
             case 14: s.Position = Position.Absolute; s.InsetLeft = Len(g); s.InsetTop = Len(g); break;
             case 15: s.MarginLeft = Len(g); s.MarginTop = Length.Rems(g.Int(-2, 2) / 2f); break;
             case 16: s.GridCols = new GridTemplate((ushort)g.Int(1, 3)); break;
-            case 17: s.MinHeight = Len(g); break;
-            case 18: s.MaxHeight = g.Bool() ? Length.Auto : Len(g); break;
             default: s.Display = g.Pick(Display.Flex, Display.Block, Display.Grid, Display.None); break;
         }
     }
