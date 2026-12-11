@@ -453,6 +453,7 @@ GPX5002/break-it: discards and never-disposed fields are caught; partial disposa
 GPX2001/raw element listeners and deferred callbacks that write through this are reported without a fix, also in generic partial views
 GPX2001/a listener write in a generic view is reported
 GPX2001/the fix keeps a lone '_' context parameter, which is a real parameter, and notifies through it
+GPX2002/only the delete fix has Fix All; the animation fix escapes a keyword window name
 GPX2003/evidence/an observer that disposes its own subscription before it notifies runs once
 GPX2003/evidence/an unconditional notify runs until the effect-depth guard, which throws InvalidOperationException with a Fix: line
 GPX2003/one-shot observers that dispose their own subscription are not reported; disposing another subscription is

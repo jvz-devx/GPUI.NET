@@ -327,8 +327,8 @@ Known gaps:
 <a id="gpx2002"></a>
 ## GPX2002: Render notifies the view it is rendering
 
-**Severity:** Warning. **Category:** `Gpx.Notify`. **Code fix:** yes: delete the call, or (for an animation, when Render's
-`Window` parameter has a name) replace it with `window.RequestAnimationFrame()`.
+**Severity:** Warning. **Category:** `Gpx.Notify`. **Code fix:** yes: delete the call (with Fix All), or, for an animation when
+Render's `Window` parameter has a name, replace it with `window.RequestAnimationFrame()` (one site at a time).
 
 A notify made while a window draws (render, layout, prepaint or paint) of an entity that window showed on its last frame, and
 that no other window shows, does not request a frame and does not run the entity's observers. It only invalidates the entity's views for the next full frame, and
@@ -364,9 +364,16 @@ public IIntoElement Render(Window window, Context<Ticker> cx)
 ```
 
 The first code fix deletes the call, which keeps what the window shows, since the call only invalidated the view for a frame
-nothing requested. It is offered when the call is a statement of a block with no comment before it. The second replaces the call
-with `RequestAnimationFrame`, which draws the view again on every frame without notifying its observers. Use it only when the
-view animates.
+nothing requested. It is offered when the call is a statement of a block with no comment before it, and Fix All applies it
+everywhere. One case changes: for an entity on its first frame or also shown in another window, the deleted notify took the
+normal path, so the other window now waits for its own next redraw to show the change.
+
+The second fix replaces the call with `RequestAnimationFrame`, which draws the view again on every frame. Use it only when the view
+animates. It changes more than the frame request, which is why its title names the trade-off and it has no Fix All:
+
+- it runs no observers of the entity;
+- it marks only this window's current view, so a second window showing the same entity is not redrawn;
+- it does not bump the entity's notify revision, so cached views that read the entity do not treat it as changed.
 
 Not reported:
 

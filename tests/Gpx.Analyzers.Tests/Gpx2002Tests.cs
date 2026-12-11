@@ -161,12 +161,41 @@ public static class Gpx2002Tests
             var document = Verify.Document(source);
             var diagnostic = Compiler.Diagnostics(document.Project.GetCompilationAsync().GetAwaiter().GetResult()!).Single(d => d.Id == "GPX2002");
             var actions = Verify.Actions(document, diagnostic);
-            Assert.Equal("Delete the notify|Call window.RequestAnimationFrame() instead (animation)", string.Join("|", actions.Select(a => a.Title)));
+            Assert.Equal("Delete the notify|Call window.RequestAnimationFrame() instead (animation: redraws only this window and runs no observers)",
+                string.Join("|", actions.Select(a => a.Title)));
             var changed = actions[1].GetOperationsAsync(CancellationToken.None).GetAwaiter().GetResult()
                 .OfType<Microsoft.CodeAnalysis.CodeActions.ApplyChangesOperation>().Single().ChangedSolution.GetDocument(document.Id)!;
             string text = changed.GetTextAsync().GetAwaiter().GetResult().ToString();
             Assert.True(text.Contains("        window.RequestAnimationFrame(); // keep animating\n", StringComparison.Ordinal) ||
                 text.Contains("        window.RequestAnimationFrame(); // keep animating\r\n", StringComparison.Ordinal), text);
+            var after = Compiler.Diagnostics(changed.Project.GetCompilationAsync().GetAwaiter().GetResult()!);
+            Assert.Equal(0, after.Length, string.Join("\n", after.Select(Compiler.Describe)));
+        });
+
+        t.Test("only the delete fix has Fix All; the animation fix escapes a keyword window name", () =>
+        {
+            var providers = Compiler.CodeFixes.Where(p => p.FixableDiagnosticIds.Contains("GPX2002")).ToArray();
+            Assert.Equal("DeleteNotifyCodeFix:True|RequestAnimationFrameCodeFix:False",
+                string.Join("|", providers.Select(p => $"{p.GetType().Name}:{p.GetFixAllProvider() is not null}")));
+            var (source, _) = Markup.Parse("""
+                using Gpx;
+
+                sealed class Ticker : IRender<Ticker>
+                {
+                    public IIntoElement Render(Window @event, Context<Ticker> cx)
+                    {
+                        // keep animating
+                        cx.Notify();
+                        return Ui.Div();
+                    }
+                }
+                """);
+            var document = Verify.Document(source);
+            var diagnostic = Compiler.Diagnostics(document.Project.GetCompilationAsync().GetAwaiter().GetResult()!).Single(d => d.Id == "GPX2002");
+            var action = Verify.Actions(document, diagnostic).Single();
+            var changed = action.GetOperationsAsync(CancellationToken.None).GetAwaiter().GetResult()
+                .OfType<Microsoft.CodeAnalysis.CodeActions.ApplyChangesOperation>().Single().ChangedSolution.GetDocument(document.Id)!;
+            Assert.True(changed.GetTextAsync().GetAwaiter().GetResult().ToString().Contains("@event.RequestAnimationFrame();", StringComparison.Ordinal), action.Title);
             var after = Compiler.Diagnostics(changed.Project.GetCompilationAsync().GetAwaiter().GetResult()!);
             Assert.Equal(0, after.Length, string.Join("\n", after.Select(Compiler.Describe)));
         });
