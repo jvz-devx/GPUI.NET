@@ -216,6 +216,30 @@ internal static class AtspiMap
     /// per grapheme), any other input its value; null when the value is unknown (read from the input handler while focused).</summary>
     public static string? ExposedText(AccessibilityNode n) => n.IsSecure ? new string('\u2022', Math.Max(0, n.ValueLength ?? 0)) : n.Value;
 
+    // D-Bus strings cannot hold NUL (U+0000), so one NUL in app text would make every message carrying it fail to encode: lost
+    // events, a failing GetItems. Each NUL goes out as U+FFFD, which keeps UTF-16 and code-point offsets unchanged.
+    /// <summary>The string with every NUL replaced by U+FFFD (the same instance when it has none).</summary>
+    [return: System.Diagnostics.CodeAnalysis.NotNullIfNotNull(nameof(s))]
+    public static string? Clean(string? s) => s is not null && s.Contains('\0') ? s.Replace('\0', '�') : s;
+
+    /// <summary>The tree with NUL replaced in every string the bridge sends (the same instance when there is none). Id and Controls are
+    /// only looked up, never sent, and stay as they are so actions still reach the node.</summary>
+    public static AccessibilityTree Clean(AccessibilityTree tree)
+    {
+        List<AccessibilityNode>? copy = null;
+        for (int i = 0; i < tree.Nodes.Count; i++)
+        {
+            var n = tree.Nodes[i];
+            if (!(HasNul(n.AuthorId) || HasNul(n.Label) || HasNul(n.Description) || HasNul(n.Value) || HasNul(n.Placeholder)
+                || HasNul(n.KeyShortcuts) || HasNul(n.Url))) continue;
+            copy ??= [.. tree.Nodes];
+            copy[i] = n with { AuthorId = Clean(n.AuthorId), Label = Clean(n.Label), Description = Clean(n.Description), Value = Clean(n.Value),
+                Placeholder = Clean(n.Placeholder), KeyShortcuts = Clean(n.KeyShortcuts), Url = Clean(n.Url) };
+        }
+        return copy is null ? tree : new AccessibilityTree(copy, tree.Focused);
+        static bool HasNul(string? s) => s is not null && s.Contains('\0');
+    }
+
     /// <summary>Accessible name: the label; static text and cells fall back to their value.</summary>
     public static string Name(AccessibilityNode n) => OptionalName(n) ?? "";
     internal static string? OptionalName(AccessibilityNode n) => n.Label ?? (n.Role == AccessibilityRole.TextInput || n.IsSecure ? null : n.Value);

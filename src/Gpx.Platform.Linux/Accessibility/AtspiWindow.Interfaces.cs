@@ -40,7 +40,7 @@ internal sealed partial class AtspiWindow
         {
             case Atspi.Properties: return AtspiProps.Handle(m, FrameInterfaces, (iface, name) => (iface, name) switch
             {
-                (Atspi.IAccessible, "Name") => DBusVariant.Of(_host.Title),
+                (Atspi.IAccessible, "Name") => DBusVariant.Of(Title),
                 (Atspi.IAccessible, "Description" or "Locale" or "AccessibleId" or "HelpText") => DBusVariant.Of(""),
                 (Atspi.IAccessible, "Parent") => new DBusVariant("(so)", _bridge.Ref(Atspi.RootPath)),
                 (Atspi.IAccessible, "ChildCount") => DBusVariant.Of(s.Top.Count),

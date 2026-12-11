@@ -15,6 +15,7 @@ internal sealed class AtspiText
 
     public AtspiText(string text)
     {
+        text = AtspiMap.Clean(text); // input-handler text can hold NUL; D-Bus strings cannot
         Text = text;
         var cps = new List<int>(text.Length);
         var starts = new List<int>(text.Length + 1);

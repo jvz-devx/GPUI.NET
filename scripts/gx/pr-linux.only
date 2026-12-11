@@ -304,3 +304,4 @@ regress/dev.sh: test SUITE runs that suite's runner with file arguments resolved
 regress/dev.sh: on Linux every macOS command stops with the Linux pointer before it touches a macOS tool
 regress/bench: the compare script runs bare binary names from the current directory, not from PATH
 cover/bidi: LRM, RLM and ALM resolve like a strong letter, and embedding and isolate controls leave the rest as if absent
+regress/atspi: a NUL in a label, value, title or field text goes out as U+FFFD; events, the cache and leaving the bus keep working

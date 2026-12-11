@@ -46,7 +46,7 @@ internal sealed partial class AtspiWindow : IDisposable
     public AtspiWindow(AtspiBridge bridge, IAtspiWindowHost host, IPlatformAccessibility source)
     {
         _bridge = bridge; _host = host; _source = source;
-        _title = host.Title;
+        _title = Title;
         Id = bridge.NewWindowId();
         FramePath = $"{Atspi.AccessiblePrefix}/w{Id}";
         ApplyTree(source.Tree);
@@ -58,8 +58,8 @@ internal sealed partial class AtspiWindow : IDisposable
     public int Id { get; }
     /// <summary>Object path of the window's frame.</summary>
     public string FramePath { get; }
-    /// <summary>The window title as last seen.</summary>
-    public string Title => _host.Title;
+    /// <summary>The window title (NUL sent as U+FFFD, see AtspiMap.Clean).</summary>
+    public string Title => AtspiMap.Clean(_host.Title);
     /// <summary>The tree currently served.</summary>
     public AccessibilityTree Tree => _s.Tree;
     /// <summary>Object path of a node of the served tree, or null.</summary>
@@ -110,9 +110,9 @@ internal sealed partial class AtspiWindow : IDisposable
         if (_disposed) return;
         try
         {
-            if (!ReferenceEquals(_source.Tree, _s.Tree)) ApplyTree(_source.Tree);
+            if (!ReferenceEquals(_source.Tree, _s.Source)) ApplyTree(_source.Tree);
             if (!_bridge.Enabled) return;
-            var title = _host.Title;
+            var title = Title;
             if (title != _title) { _title = title; _bridge.Emit(FramePath, Atspi.EventObject, "PropertyChange", "accessible-name", 0, 0, DBusVariant.Of(title)); }
             RefreshText();
         }
@@ -124,7 +124,7 @@ internal sealed partial class AtspiWindow : IDisposable
     {
         if (_disposed || !_bridge.Enabled) return;
         _bridge.Emit(FramePath, Atspi.EventObject, "StateChanged", "active", active ? 1 : 0, 0, DBusVariant.Of(0));
-        _bridge.Emit(FramePath, Atspi.EventWindow, active ? "Activate" : "Deactivate", "", 0, 0, DBusVariant.Of(_host.Title));
+        _bridge.Emit(FramePath, Atspi.EventWindow, active ? "Activate" : "Deactivate", "", 0, 0, DBusVariant.Of(Title));
     }
 
     /// <summary>Accessibility must never break a frame: failures are logged once per place, not thrown.</summary>
@@ -139,7 +139,11 @@ internal sealed partial class AtspiWindow : IDisposable
     /// <summary>Immutable view of one tree: node keys, lookup tables, children, and grid structure.</summary>
     internal sealed class Served
     {
-        public static readonly Served Empty = new(new AccessibilityTree([], -1), [], new(), new(), [], [], [], []);
+        public static readonly Served Empty = Create(new AccessibilityTree([], -1));
+        static Served Create(AccessibilityTree empty) => new(empty, empty, [], new(), new(), [], [], [], []);
+        /// <summary>The tree as the window handed it over (identity: has it changed?).</summary>
+        public readonly AccessibilityTree Source;
+        /// <summary>The tree served: Source with NUL cleaned out of its strings (AtspiMap.Clean).</summary>
         public readonly AccessibilityTree Tree;
         public readonly int[] Keys;
         public readonly Dictionary<int, int> ByKey;
@@ -153,8 +157,8 @@ internal sealed partial class AtspiWindow : IDisposable
         /// <summary>Effective 0-based row per node: its own RowIndex or the nearest Row ancestor's (null none).</summary>
         public readonly int?[] RowOf;
 
-        public Served(AccessibilityTree tree, int[] keys, Dictionary<int, int> byKey, Dictionary<string, int> byId, List<int>[] children, List<int> top, int[] gridOf, int?[] rowOf)
-        { Tree = tree; Keys = keys; ByKey = byKey; ById = byId; Children = children; Top = top; GridOf = gridOf; RowOf = rowOf;
+        public Served(AccessibilityTree source, AccessibilityTree tree, int[] keys, Dictionary<int, int> byKey, Dictionary<string, int> byId, List<int>[] children, List<int> top, int[] gridOf, int?[] rowOf)
+        { Source = source; Tree = tree; Keys = keys; ByKey = byKey; ById = byId; Children = children; Top = top; GridOf = gridOf; RowOf = rowOf;
             EffectiveLive = new AccessibilityLive[keys.Length];
             for (int i = 0; i < keys.Length; i++)
             {
@@ -173,8 +177,9 @@ internal sealed partial class AtspiWindow : IDisposable
         public int IndexInParent(int i) => SiblingIndex[i];
     }
 
-    Served Build(AccessibilityTree tree)
+    Served Build(AccessibilityTree source)
     {
+        var tree = AtspiMap.Clean(source);
         int count = tree.Nodes.Count;
         var keys = new int[count];
         var byKey = new Dictionary<int, int>(count);
@@ -198,7 +203,7 @@ internal sealed partial class AtspiWindow : IDisposable
         }
         // Retire keys of nodes that left the tree: a node that comes back gets a new object (new path).
         if (_keys.Count != live.Count) foreach (var id in _keys.Keys.Where(k => !live.Contains(k)).ToArray()) _keys.Remove(id);
-        return new Served(tree, keys, byKey, byId, children, top, gridOf, rowOf);
+        return new Served(source, tree, keys, byKey, byId, children, top, gridOf, rowOf);
     }
 
     void OnTreeChanged(AccessibilityTree tree)
@@ -216,7 +221,7 @@ internal sealed partial class AtspiWindow : IDisposable
         lock (_lock)
         {
             var old = _s;
-            if (ReferenceEquals(old.Tree, tree)) return;
+            if (ReferenceEquals(old.Source, tree)) return;
             var neu = Build(tree);
             _s = neu;
             if (_bridge.Enabled)
