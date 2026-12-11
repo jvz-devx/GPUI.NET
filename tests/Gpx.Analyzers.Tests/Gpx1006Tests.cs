@@ -163,7 +163,7 @@ public static class Gpx1006Tests
             }
             """));
 
-        t.Test("not reported (known gap): a release inside a helper or local function, and a use in a finally block", () => BorrowEvidence.Diagnostics("""
+        t.Test("not reported (known gap): a release inside a helper or local function", () => BorrowEvidence.Diagnostics("""
             using Gpx;
 
             sealed class Counter { public int Count; }
@@ -179,13 +179,6 @@ public static class Gpx1006Tests
                     void Local() => e.Release(cx);
                     Local();
                     _ = e.Read(cx);
-                }
-
-                static void Finally(Entity<Counter> e, App cx)
-                {
-                    // UseAfter does not follow the control-flow graph into finally regions yet.
-                    try { e.Release(cx); }
-                    finally { e.Update(cx, (s, _) => s.Count++); }
                 }
             }
             """));

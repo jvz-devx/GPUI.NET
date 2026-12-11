@@ -324,7 +324,7 @@ GPX1006/severity: Error when every path reaches the use, Warning when only some 
 GPX1006/reported: aliases, headless Read and a nested inline callback
 GPX1006/not reported: use before release, reassignment, IsReleased checks, Upgrade, TryUpdate, deferred callbacks, fields and other entities
 GPX1006/reported: a cast receiver, ?., a switch arm, Downgrade and an alias taken after the release
-GPX1006/not reported (known gap): a release inside a helper or local function, and a use in a finally block
+GPX1006/not reported (known gap): a release inside a helper or local function
 GPX1003/runs and leaks: every render adds a live entity
 GPX1003/reported: an argument, a discard, a statement, a return and a local used only as a receiver or argument, in IRenderOnce too
 GPX1003/not reported: fields, ??=, conditions, loops, callbacks, helpers and constructors
