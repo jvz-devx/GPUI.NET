@@ -187,3 +187,5 @@ regress/keymap-file-utf16: a lone surrogate in a context, key or action name is 
 regress/predicate-size: predicates of up to 256 terms parse and evaluate on a 1 MB stack, larger ones throw FormatException
 regress/predicate-not: nested negations evaluate in time linear in the path, with the reference result
 regress/predicate-eval: Eval and DepthOf match the reference evaluation for any predicate and path
+cover/grid: plain and shift navigation keys move and extend the selection like GridSelection.Move
+cover/text-input: in a multi-line field shift moves select exactly the span the plain moves travel
