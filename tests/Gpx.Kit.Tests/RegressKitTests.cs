@@ -210,6 +210,34 @@ static class RegressKitTests
                     if (cursor.Column < after)   // a live column still edits or activates as before
                         Assert.True(c.Editable[cursor.Column] ? state.EditingCell == cursor : activated.SequenceEqual([cursor.Column]), what + ": live column handled");
                 }, cases: 80));
+
+            // R13-INV2 counterexample (same cause as V5): a header-edge drag keeps the column it started on, and a drag that went on
+            // after a re-render without that column indexed the column array on the next mouse move (IndexOutOfRangeException).
+            t.Test("a column resize drag that outlives its column ends without throwing and resizes nothing", () =>
+                Prop.ForAll(g => (Before: g.Int(1, 4), After: g.Int(0, 3), Col: g.Int(0, 3), Dx: g.Float(-80, 80)), c =>
+                {
+                    int columns = c.Before, after = Math.Min(c.After, c.Before), col = Math.Min(c.Col, c.Before - 1);
+                    var state = new DataGridState<int>();
+                    var a = new KitAnchor();
+                    var cx = H.Open((w, app) =>
+                    {
+                        var grid = Kit.DataGrid("g", state, new IndexRows(3));
+                        for (int i = 0; i < columns; i++) { int k = i; grid.Column("C" + k, r => $"{r}:{k}"); }
+                        return Div().P(10).Child(grid.AnchoredBy(a));
+                    }, new Size(800, 400));
+                    var b = H.B(a);
+                    var edge = new Point(b.Left + 1 + 140 * (col + 1) - 2, b.Top + 1 + 18);   // default 140 px columns, 36 px header
+                    cx.SimulateMouseDown(edge);
+                    columns = after;
+                    cx.Update(_ => cx.Window!.Refresh());
+                    cx.RunUntilParked();
+                    cx.SimulateMouseMove(new Point(edge.X + c.Dx, edge.Y), MouseButton.Left);
+                    cx.SimulateMouseUp(new Point(edge.X + c.Dx, edge.Y));
+                    string what = $"drag on column {col} of {c.Before}, grid shrank to {after}, dx {c.Dx}";
+                    if (col >= after)
+                        for (int k = 0; k < c.Before; k++) Assert.Null(state.ColumnWidth(k), what + $": column {k} resized");
+                    else Assert.Near(MathF.Max(40, 140 + c.Dx), state.ColumnWidth(col) ?? 140, 0.5f, what + ": a live column still resizes");
+                }, cases: 60));
         });
 
         t.Group("regress/kit-state", t =>

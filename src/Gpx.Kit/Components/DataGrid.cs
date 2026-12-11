@@ -255,7 +255,8 @@ public sealed class DataGrid<TKey> : IRenderOnce where TKey : notnull
             .OnAnyMouseMove((e, w, _) =>
             {
                 if (st.Resizing is not { } rz) return;
-                if (e.PressedButton != MouseButton.Left) { st.Resizing = null; return; }
+                // A drag that began on a column this render no longer has ends here (columns are declared per render).
+                if (e.PressedButton != MouseButton.Left || rz.Column >= cols.Length) { st.Resizing = null; return; }
                 st.Widths[rz.Column] = Math.Max(cols[rz.Column].MinWidth, rz.StartWidth + e.Position.X - rz.StartX);
                 w.Refresh();
             })
