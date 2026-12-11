@@ -32,7 +32,9 @@ static class RealWindowChecks
     static void Later(RW r, TimeSpan delay, Action<Probe> change)
     {
         var v = r.View;
+#pragma warning disable GPX4003 // a view released before the timer fires is a test bug, so the throw should surface
         r.Ui.App.Spawn(async app => { await app.BackgroundExecutor.Timer(delay); v.Update(app, (p, c) => { change(p); c.Notify(); return true; }); });
+#pragma warning restore GPX4003
     }
 
     public static void Register(TestRegistry t) => t.Group("real-window", t =>

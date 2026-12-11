@@ -14,3 +14,5 @@ GPX5001 | Gpx.Lifetime | Warning | OwnerlessRegistrationAnalyzer
 GPX3001 | Gpx.Threading | Error | OffThreadAnalyzer
 GPX3002 | Gpx.Threading | Warning | ConfigureAwaitAnalyzer
 GPX3003 | Gpx.Threading | Error | BlockingWaitAnalyzer
+GPX4002 | Gpx.Async | Warning | WeakAfterAwaitAnalyzer
+GPX4003 | Gpx.Async | Warning | StrongAfterAwaitAnalyzer

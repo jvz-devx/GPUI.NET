@@ -40,7 +40,9 @@ static class AsyncTests
             Task? task = null;
             // App-level task holding a weak handle (an entity-scoped Spawn would be cancelled instead; see lifecycle tests).
             var weak = e.Downgrade();
+#pragma warning disable GPX4002 // the test checks that this Update throws once the entity is released
             task = cx.App.Spawn(async acx => { await acx.BackgroundExecutor.Timer(TimeSpan.FromSeconds(1)); weak.Update(acx, (cc, _) => cc.Count++); });
+#pragma warning restore GPX4002
             cx.RunUntilParked();
             cx.Update(app => e.Release(app));
             cx.AdvanceClock(TimeSpan.FromSeconds(1));

@@ -14,7 +14,9 @@ static class ExpectTests
             r.Cx.App.Spawn(async app =>
             {
                 await app.BackgroundExecutor.Timer(TimeSpan.FromMilliseconds(300));
+#pragma warning disable GPX4003 // a released input is a test bug, so the throw should surface
                 input.Update(app, (ti, c) => { ti.SetText("ready", c); return true; });
+#pragma warning restore GPX4003
             });
             r.Ui.Expect(r.Ui.GetByLabel("Status")).ToHaveValue("ready");
             Assert.True(r.Ui.Driver.Now >= TimeSpan.FromMilliseconds(300));

@@ -48,7 +48,9 @@ sealed class Rig : IDisposable
         Cx.App.Spawn(async app =>
         {
             await app.BackgroundExecutor.Timer(delay);
+#pragma warning disable GPX4003 // a host released before the timer fires is a test bug, so the throw should surface
             host.Update(app, (h, c) => { change(h); c.Notify(); return true; });
+#pragma warning restore GPX4003
         });
     }
 }

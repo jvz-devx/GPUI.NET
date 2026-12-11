@@ -604,7 +604,9 @@ static class LifecycleBoundaryTests
         var task = harness.App.Spawn(async app =>
         {
             var result = await app.BackgroundExecutor.Run(() => 42);
+#pragma warning disable GPX4003 // the model outlives the harness; the test checks the guidance path back to the main thread
             model.Update(app, (state, _) => state.Value = result);
+#pragma warning restore GPX4003
         });
         harness.RunUntilParked();
         Assert.True(task.IsCompletedSuccessfully);

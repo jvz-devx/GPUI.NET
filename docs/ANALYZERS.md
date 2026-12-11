@@ -24,6 +24,8 @@ the analyzer DLLs ship.
 | [GPX3001](#gpx3001) | Error | Main-thread Gpx API used off the main thread |
 | [GPX3002](#gpx3002) | Warning | Main-thread Gpx API after `ConfigureAwait(false)` |
 | [GPX3003](#gpx3003) | Error | Blocking wait on a `Spawn` or `Timer` task on the main thread |
+| [GPX4002](#gpx4002) | Warning | Throwing `WeakEntity` access after an await |
+| [GPX4003](#gpx4003) | Warning | Captured entity, window or handle used after an await |
 
 ## Suppressing a diagnostic
 
@@ -446,6 +448,65 @@ Test bodies that pump the dispatcher (`RunUntilParked`) between the `Spawn` and 
 under an `IsCompleted` or `Status` check. Not covered: waits inside helper methods, and tasks kept in fields.
 
 Suppress only where another thread is known to pump the dispatcher during the wait.
+
+<a id="gpx4002"></a>
+## GPX4002: throwing `WeakEntity` access after an await
+
+**Severity:** Warning. **Category:** `Gpx.Async`. **Code fix:** yes, for the void `Update`.
+
+After an await in a `Spawn` body the entity may be gone. `WeakEntity<T>.Update` and `Read` then throw
+`EntityReleasedException`. `TryUpdate` returns false. GPX4002 reports `Update` and `Read` that the control-flow graph reaches after
+an await in the body, unless they sit under a check of `weak.Upgrade()` made after that await.
+
+```csharp
+var weak = entity.Downgrade();
+app.Spawn(async app =>
+{
+    await app.BackgroundExecutor.Timer(TimeSpan.FromSeconds(1));
+    weak.Update(app, (s, c) => s.Ticks++);      // GPX4002
+    weak.TryUpdate(app, (s, c) => s.Ticks++);   // fine
+});
+```
+
+The weak handle that `cx.Spawn(async (weak, app) => ...)` passes in is an exception. Releasing the entity cancels that
+Spawn's scope in the same call, and a cancelled scope drops the continuation, so code after the await never runs once the
+entity is gone. GPX4002 (and the `weak.Upgrade()!` part of GPX4003) skip that handle, except inside a `catch` or `finally`
+block, which runs while the cancelled await unwinds, or when the body reassigns it or awaits with `ConfigureAwait(false)`.
+Any other weak handle, such as one captured from outside, is still reported, even in `cx.Spawn`.
+
+The code fix turns a void `Update(app, f)` statement into `TryUpdate(app, f)`. `Update<R>` and `Read` have no `Try` form, so they
+get no fix: check `weak.Upgrade() is { } entity` first. Named async methods called from `Spawn` are not analysed.
+
+Suppress where the entity is known to outlive the `Spawn`, for example the window's root view, or in a test that checks the exception.
+
+<a id="gpx4003"></a>
+## GPX4003: captured entity, window or handle used after an await
+
+**Severity:** Warning. **Category:** `Gpx.Async`. **Code fix:** yes, for windows and window handles.
+
+A captured `Entity<T>`, window handle or `Window` keeps nothing alive. After an await in a `Spawn` body:
+
+- `Entity<T>.Read` and `Update` throw `EntityReleasedException` if the entity was released;
+- window handle `Read` and `Update` throw `InvalidOperationException` if the window closed;
+- `Window.Focus`, `Window.ReplaceRoot` and `FocusHandle.Focus(window)` throw if the window closed.
+
+GPX4003 reports these on a captured local, parameter, field or property, unless the use sits under an `IsReleased`, `IsOpen` or
+`IsClosed` check of the same value made after the last await (`if (h.IsOpen) ...`, or `if (w.IsClosed) return;` before it). It
+also reports calls on `weak.Upgrade()!` after an await.
+
+```csharp
+app.Spawn(async a =>
+{
+    await a.BackgroundExecutor.Timer(TimeSpan.FromSeconds(1));
+    window.Focus(handle);   // GPX4003
+});
+```
+
+The code fix wraps a window statement in `if (!window.IsClosed) ...` and a handle statement in `if (handle.IsOpen) ...`. Entities get
+no fix: capture `entity.Downgrade()` instead and use `TryUpdate`. Methods that don't throw on a closed window (`Refresh`) and
+`Entity<T>.Notify` are not reported. Named async methods called from `Spawn` are not analysed.
+
+Suppress where the entity or window is known to outlive the `Spawn`, or in a test that checks the exception.
 
 ## Writing a rule
 

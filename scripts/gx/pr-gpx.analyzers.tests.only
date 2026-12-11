@@ -157,3 +157,21 @@ GPX3003/Timer and Spawn tasks kept in a local are reported inside main-thread ca
 GPX3003/off-thread waits, test bodies that pump before reading, Timer outside callbacks and completion checks stay clean
 GPX3003/timed waits, WaitAll/WaitAny and a local read right after Spawn in a plain method are reported
 GPX3003/adversarial rewrites keep every report
+GPX4002/void Update after an await becomes TryUpdate; the call before the await stays
+GPX4002/a Spawn nested in lambdas inside using and try regions is analyzed without a crash
+GPX4002/Read, Update<R> and an Update whose result is used are reported without a fix
+GPX4002/FixAll fixes every statement in a loop, including a captured weak handle in App.Spawn
+GPX4002/an Upgrade() check after the await, TryUpdate, no await and nested lambdas stay clean
+GPX4002/the entity-scoped Spawn's own weak handle is clean after an await, outside catch and finally
+GPX4002/the own weak handle is reported in catch and finally, when reassigned, and a captured handle in Context.Spawn is reported
+GPX4002/blind spot: a named async method called from Spawn is not analysed
+GPX4002/adversarial rewrites keep every report
+GPX4002/runtime/an entity-scoped Spawn body never resumes after its entity is released, during a timer or a plain task
+GPX4002/runtime/an App.Spawn body resumes after the release and a weak Update there throws
+GPX4002/runtime/a finally block of an entity-scoped Spawn body runs after the release, where a weak Update throws
+GPX4003/a captured window, handle and FocusHandle.Focus(window) get a guard fix
+GPX4003/FixAll guards every window statement at once
+GPX4003/captured entities (parameters, locals, fields) and Upgrade()! are reported without a fix
+GPX4003/checks after the await, locals created in the body, members that don't throw and nested lambdas stay clean
+GPX4003/a check before the await does not guard a use after it
+GPX4003/adversarial rewrites keep every report

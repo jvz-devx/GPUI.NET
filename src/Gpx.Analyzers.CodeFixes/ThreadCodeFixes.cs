@@ -61,3 +61,68 @@ public sealed class RemoveConfigureAwaitCodeFix : CodeFixProvider
         }
     }
 }
+
+/// <summary>Fixes GPX4002 for the void <c>weak.Update(app, f)</c> statement: <c>weak.TryUpdate(app, f)</c> does nothing when the entity
+/// is gone instead of throwing. <c>Update&lt;R&gt;</c> and <c>Read</c> have no Try form, so they get no fix.</summary>
+[ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(UseTryUpdateCodeFix))]
+public sealed class UseTryUpdateCodeFix : CodeFixProvider
+{
+    const string EquivalenceKey = "GPX4002.UseTryUpdate";
+
+    /// <inheritdoc/>
+    public override ImmutableArray<string> FixableDiagnosticIds { get; } = ImmutableArray.Create(GpxRules.WeakAfterAwait.Id);
+
+    /// <inheritdoc/>
+    public override FixAllProvider GetFixAllProvider() => WellKnownFixAllProviders.BatchFixer;
+
+    /// <inheritdoc/>
+    public override async Task RegisterCodeFixesAsync(CodeFixContext context)
+    {
+        var root = await context.Document.GetSyntaxRootAsync(context.CancellationToken).ConfigureAwait(false);
+        if (root is null) return;
+        foreach (var diagnostic in context.Diagnostics)
+        {
+            if (!diagnostic.Properties.ContainsKey(WeakAfterAwaitAnalyzer.TryUpdateProperty) ||
+                root.FindNode(diagnostic.Location.SourceSpan, getInnermostNodeForTie: true) is not SimpleNameSyntax name)
+                continue;
+            context.RegisterCodeFix(CodeAction.Create("Use TryUpdate",
+                _ => Task.FromResult(context.Document.WithSyntaxRoot(root.ReplaceNode(name, SyntaxFactory.IdentifierName("TryUpdate").WithTriviaFrom(name)))),
+                EquivalenceKey), diagnostic);
+        }
+    }
+}
+
+/// <summary>Fixes GPX4003 for a window or window handle used as a statement: wraps it in <c>if (!w.IsClosed) ...</c> or
+/// <c>if (h.IsOpen) ...</c>. Only for a statement directly in a block, so no <c>else</c> can attach to the new <c>if</c>. Captured
+/// entities get no fix: an <c>IsReleased</c> check does not cover the other ways Update throws; capture a WeakEntity and use
+/// TryUpdate instead.</summary>
+[ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(GuardOpenCodeFix))]
+public sealed class GuardOpenCodeFix : CodeFixProvider
+{
+    const string EquivalenceKey = "GPX4003.GuardOpen";
+
+    /// <inheritdoc/>
+    public override ImmutableArray<string> FixableDiagnosticIds { get; } = ImmutableArray.Create(GpxRules.StrongAfterAwait.Id);
+
+    /// <inheritdoc/>
+    public override FixAllProvider GetFixAllProvider() => WellKnownFixAllProviders.BatchFixer;
+
+    /// <inheritdoc/>
+    public override async Task RegisterCodeFixesAsync(CodeFixContext context)
+    {
+        var root = await context.Document.GetSyntaxRootAsync(context.CancellationToken).ConfigureAwait(false);
+        if (root is null) return;
+        foreach (var diagnostic in context.Diagnostics)
+        {
+            if (!diagnostic.Properties.TryGetValue(StrongAfterAwaitAnalyzer.GuardProperty, out var guard) || diagnostic.AdditionalLocations.Count != 1 ||
+                root.FindNode(diagnostic.Location.SourceSpan).FirstAncestorOrSelf<ExpressionStatementSyntax>() is not { Parent: BlockSyntax } statement)
+                continue;
+            string target = root.FindNode(diagnostic.AdditionalLocations[0].SourceSpan, getInnermostNodeForTie: true).ToString();
+            string condition = guard == "IsOpen" ? $"{target}.IsOpen" : $"!{target}.IsClosed";
+            var guarded = SyntaxFactory.ParseStatement($"if ({condition}) {statement.WithoutLeadingTrivia().ToFullString()}")
+                .WithLeadingTrivia(statement.GetLeadingTrivia());
+            context.RegisterCodeFix(CodeAction.Create($"Check {condition} first",
+                _ => Task.FromResult(context.Document.WithSyntaxRoot(root.ReplaceNode(statement, guarded))), EquivalenceKey), diagnostic);
+        }
+    }
+}

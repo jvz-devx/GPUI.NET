@@ -181,7 +181,9 @@ static class CoreBoundaryTests
         var task = cx.App.Spawn(async app =>
         {
             int result = await gate.Task;
+#pragma warning disable GPX4003 // the entity outlives the test body, which checks the synchronous result of Update in a Spawn
             Assert.Equal(result, entity.Update(app, (model, _) => model.Count = result));
+#pragma warning restore GPX4003
         });
         cx.RunUntilParked();
         Assert.False(task.IsCompleted);

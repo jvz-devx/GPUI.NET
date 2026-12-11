@@ -55,6 +55,16 @@ internal static class GpxRules
         "'{0}' blocks the main thread on a {1} task, which needs the main thread to run: the wait never returns, and a timed wait always times out. Fix: don't block; await the task inside cx.Spawn, or move the code that needs its result into the Spawn body.",
         "Spawn starts its body on a later dispatcher turn and BackgroundExecutor.Timer completes from the dispatcher. Blocking the main thread on either deadlocks: the thread that would finish the task is the one waiting.");
 
+    public static readonly DiagnosticDescriptor WeakAfterAwait = Rule("GPX4002", "Gpx.Async", DiagnosticSeverity.Warning,
+        "Throwing WeakEntity access after an await",
+        "'{0}' runs after an await, when the entity may have been released; it then throws EntityReleasedException. Fix: use TryUpdate, which returns false for a released entity, or check weak.Upgrade() is not null first.",
+        "A Spawn body can outlive its entity. After every await, reach the entity with WeakEntity.TryUpdate, which does nothing when the entity is gone.");
+
+    public static readonly DiagnosticDescriptor StrongAfterAwait = Rule("GPX4003", "Gpx.Async", DiagnosticSeverity.Warning,
+        "Captured entity, window or handle used after an await",
+        "'{0}' on captured '{1}' runs after an await and throws if the {2} closed or was released meanwhile. Fix: check {3} first, or capture a WeakEntity and use TryUpdate.",
+        "A captured Entity<T>, window handle or Window keeps no entity or window alive. After an await inside Spawn, check that it is still open or alive before a member that throws otherwise.");
+
     static DiagnosticDescriptor Rule(string id, string category, DiagnosticSeverity severity, string title, string message, string description) =>
         new(id, title, message, category, severity, isEnabledByDefault: true, description, HelpBase + id.ToLowerInvariant());
 }

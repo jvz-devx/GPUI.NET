@@ -53,7 +53,9 @@ sealed class Bench : IDisposable
     public void At(TimeSpan delay, Action<Probe> change)
     {
         var v = View;
+#pragma warning disable GPX4003 // a view released before the timer fires is a test bug, so the throw should surface
         Cx.App.Spawn(async app => { await app.BackgroundExecutor.Timer(delay); v.Update(app, (p, c) => { change(p); c.Notify(); return true; }); });
+#pragma warning restore GPX4003
     }
 
     /// <summary>Changes the view every period, n times (n &lt; 0: forever).</summary>
@@ -62,7 +64,9 @@ sealed class Bench : IDisposable
         var v = View;
         Cx.App.Spawn(async app =>
         {
+#pragma warning disable GPX4003 // a view released before the timer fires is a test bug, so the throw should surface
             for (int i = 0; n < 0 || i < n; i++) { await app.BackgroundExecutor.Timer(period); v.Update(app, (p, c) => { change(p); c.Notify(); return true; }); }
+#pragma warning restore GPX4003
         });
     }
 }
