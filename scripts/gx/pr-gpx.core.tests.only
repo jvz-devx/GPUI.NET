@@ -131,6 +131,8 @@ regress/spawn completion: a spawned task carrying several exceptions ends faulte
 regress/background executor: Run from a spawn that is being cancelled returns a task that never runs its work
 regress/main context: Send from a pool thread runs the callback on the main thread and waits for it; on the main thread it runs inline; after quit it does nothing
 regress/spawn: the spawn body, its continuations and seeded background work leave the thread's synchronization context as they found it
+regress/png crc: Crc matches a bitwise CRC-32 on any data, also when continued across a split
+regress/png writer: Encode writes the signature, IHDR, one IDAT of filter-0 rows and IEND, each chunk with its CRC-32
 regress/dispatcher delay: up to the maximum passes, beyond it throws, and a negative delay is zero
 regress/dispatcher timers: schedule, post, alarms early or on time, and close follow a model of the deadline queue and its one alarm
 regress/dispatcher timers: the alarm never carries the scheduling caller's execution context, whether or not its flow is suppressed
