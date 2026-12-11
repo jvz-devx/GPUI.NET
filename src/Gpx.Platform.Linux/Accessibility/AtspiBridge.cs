@@ -116,7 +116,13 @@ internal sealed partial class AtspiBridge : IDisposable
             w.EmitAllDefunct();
             Emit(w.FramePath, Atspi.EventWindow, "Destroy", "", 0, 0, DBusVariant.Of(w.Title));
         }
-        if (last) Shutdown("the last window closed");
+        // Posted, not inline: the window may close inside one of our own D-Bus handlers (an action the app answers by closing it), and
+        // leaving the bus there would drop that handler's reply. A window opened in the meantime keeps the bridge.
+        if (last) _o.Post(() =>
+        {
+            lock (_lock) if (_windows.Count > 0 || _disposed) return;
+            Shutdown("the last window closed");
+        });
     }
 
     void WindowAdded(AtspiWindow w)

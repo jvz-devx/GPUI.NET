@@ -11,7 +11,8 @@ static partial class AtspiTests
     public static void RegisterRegress(TestRegistry t)
     {
         const string nul = "regress/atspi: a NUL in a label, value, title or field text goes out as U+FFFD; events, the cache and leaving the bus keep working";
-        if (!Env.IsLinux) { t.Skip(nul, "Linux only"); return; }
+        const string action = "regress/atspi: an action whose handler closes the last window still answers the client, then the bridge leaves the bus";
+        if (!Env.IsLinux) { t.Skip(nul, "Linux only"); t.Skip(action, "Linux only"); return; }
 
         // fix "R11-HAZ: Send a NUL in accessible text as U+FFFD instead of failing the D-Bus message"
         t.Test(nul, () =>
@@ -41,5 +42,25 @@ static partial class AtspiTests
             rig.AssertNoEscapes();
         });
 
+        // fix "R11-HAZ: Leave the accessibility bus after the handler that closed the last window has answered"
+        t.Test(action, () =>
+        {
+            // Each entry point an assistive technology can use to act on a node; the app closes its only window in response.
+            foreach (var (path, call, args) in new[]
+            {
+                (P(3), Atspi.IAction + ".DoAction", new[] { "int32:0" }),
+                (P(1), Atspi.IComponent + ".GrabFocus", Array.Empty<string>()),
+                (P(5), Atspi.ISelection + ".SelectChild", new[] { "int32:1" }),
+            })
+            {
+                using var rig = new DaemonRig();
+                rig.Source.OnPerform = (_, _) => rig.Window.Dispose();
+                var r = rig.Call(path, call, args);
+                Assert.Equal("boolean true", r.Body ?? r.Error, $"{call}: the client gets the result although the window closed while handling it");
+                Until(() => !rig.Bridge.Enabled, $"{call}: the bridge to leave after the last window ({rig.Bridge.State})");
+                Until(() => rig.Registry.Taken.Contains("Unembed((so))"), $"{call}: Unembed at the registry");
+                rig.AssertNoEscapes();
+            }
+        });
     }
 }
