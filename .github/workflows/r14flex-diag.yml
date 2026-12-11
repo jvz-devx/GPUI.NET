@@ -1,0 +1,62 @@
+name: R14-FLEX diagnostics
+
+# Diagnostic branch only (never merged): timing evidence for the flaky darwin-bg dispatcher test on the GitHub macOS runner.
+on:
+  push:
+    branches: [r14flex-macdiag]
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+
+jobs:
+  macos:
+    name: macOS dispatch timing
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      GPX_MAXCPU: '3'
+      GPX_MIN_FREE_GIB: '10'
+      GPX_AGENT: ci
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        with:
+          global-json-file: global.json
+      - name: Use the pinned SDK from .tools
+        run: |
+          pin="$(python3 -c 'import json; print(json.load(open("global.json"))["sdk"]["version"])')"
+          sdk_root="${DOTNET_ROOT:-$(dirname "$(python3 -c 'import os, shutil; print(os.path.realpath(shutil.which("dotnet")))')")}"
+          mkdir -p .tools test-evidence
+          ln -sfn "$sdk_root" ".tools/dotnet-sdk-$pin"
+          sysctl hw.ncpu hw.memsize kern.hv_vmm_present || true
+      - name: Fetch wgpu-native
+        run: native/wgpu/fetch.sh osx-arm64
+      - name: Diag runs
+        env:
+          GPX_R14_MACDIAG: '1'
+          GPX_NO_ACTIVATE: '1'
+          GPX_BACKGROUND: '1'
+        run: |
+          for i in 1 2 3 4 5 6; do
+            GPX_R14_MACDIAG_OUT="$PWD/test-evidence/macdiag-$i.txt" dotnet run --file scripts/gx.cs -- test --suite Gpx.Render.Tests --filter macdiag/ 2>&1 | grep -E "^== |FAIL" || true
+            cat "test-evidence/macdiag-$i.txt" || true
+          done
+      - name: The real test, 10 times
+        run: |
+          for i in $(seq 1 10); do
+            dotnet run --file scripts/gx.cs -- test --suite Gpx.Render.Tests --filter "dispatcher/timers stay on time" 2>&1 | grep -E "^== |FAIL" || true
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: r14flex-macdiag
+          path: test-evidence/
