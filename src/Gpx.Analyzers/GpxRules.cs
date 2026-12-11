@@ -128,6 +128,11 @@ internal static class GpxRules
         "Element state {0} for id '{1}' is borrowed again inside the callback that already borrows it, so the window throws InvalidOperationException (\"is already borrowed\"). Fix: use the state passed to the outer callback, or use a different id.",
         "Window.WithElementState lends the state for (id, state type) for the whole callback. A nested WithElementState or WithOptionalElementState for the same window, id and state type throws.");
 
+    public static readonly DiagnosticDescriptor EntityUsedAfterRelease = Rule("GPX1006", "Gpx.Ownership", DiagnosticSeverity.Error,
+        "Entity read or updated after it was released",
+        "'{0}' is {1} after {2}.Release(...) released it ({3}), and a released entity throws EntityReleasedException. Fix: read or update it before releasing it, or check {2}.IsReleased first.",
+        "AnyEntity.Release releases the entity at once. A later Read or Update of the same handle throws EntityReleasedException. The rule reports an Error when every path from the release reaches the use, and a Warning when only some paths do.");
+
     static DiagnosticDescriptor Rule(string id, string category, DiagnosticSeverity severity, string title, string message, string description) =>
         new(id, title, message, category, severity, isEnabledByDefault: true, description, HelpBase + id.ToLowerInvariant());
 }

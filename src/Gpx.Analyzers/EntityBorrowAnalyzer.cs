@@ -66,7 +66,7 @@ public sealed class EntityBorrowAnalyzer : DiagnosticAnalyzer
 
     /// <summary>The entity operand of a call that takes the entity's lease or reads it: Entity/WeakEntity/WindowHandle Read, Update
     /// and TryUpdate, and the headless hosts' Read and Update(entity, ...).</summary>
-    static (IOperation Entity, string Verb)? Target(IInvocationOperation call, GpxSymbols symbols)
+    internal static (IOperation Entity, string Verb)? Target(IInvocationOperation call, GpxSymbols symbols)
     {
         var method = call.TargetMethod;
         var type = method.ContainingType.OriginalDefinition;

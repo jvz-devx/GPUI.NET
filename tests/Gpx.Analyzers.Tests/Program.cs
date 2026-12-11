@@ -28,4 +28,5 @@ return TestRunner.Run("Gpx.Analyzers.Tests", args, suites);
     Gpx1001Tests.Register,
     Gpx1002Tests.Register,
     Gpx1005Tests.Register,
+    Gpx1006Tests.Register,
     CorpusTests.Register);

@@ -38,6 +38,7 @@ the analyzer DLLs ship.
 | [GPX1001](#gpx1001) | Error | Entity read or updated while it is already leased |
 | [GPX1002](#gpx1002) | Error | Entity used as an element when its type cannot render |
 | [GPX1005](#gpx1005) | Error | Element state borrowed again inside its own callback |
+| [GPX1006](#gpx1006) | Error/Warning | Entity read or updated after it was released |
 
 ## Suppressing a diagnostic
 
@@ -912,6 +913,39 @@ matches the id when it is the same local, parameter or field. It follows the out
 lists as inline (`WithElementId`, `Update`). `WithOptionalElementState` counts only when the nullable analysis knows its id is not null: with a
 null id it borrows nothing. The rule does not see nesting through your own helper methods, or two different id expressions that
 are equal at run time.
+
+<a id="gpx1006"></a>
+## GPX1006: entity read or updated after it was released
+
+**Severity:** Error when every path from the `Release` reaches the use, Warning when only some paths do. **Category:**
+`Gpx.Ownership`. **Code fix:** no. Moving the use above the release or adding a check changes what the code does.
+
+`entity.Release(cx)` releases the entity at once. Every later `Read` or `Update` of that handle, and `Read` or `Update` of a weak
+handle to it, throws `EntityReleasedException`.
+
+```csharp
+counter.Release(cx);
+counter.Update(cx, (s, _) => s.Count = 0);   // GPX1006 (Error)
+
+counter.Release(cx);
+if (show) Log(counter.Read(cx).Count);       // GPX1006 (Warning): throws whenever show is true
+```
+
+Fix: read or update the entity before you release it, or check `IsReleased` first.
+
+The rule looks at one method, lambda or local function. It pairs a `Release` on a local or parameter with the reads and updates of
+the same entity (the same handle, an alias of it, `c.Entity`, or a `Downgrade()` of it) and follows the control-flow graph from the
+release. A use inside a callback that runs inline, such as another entity's `Update`, counts where that call runs. It does not
+report:
+
+- a use after the handle is assigned again;
+- a use after an `IsReleased` check of the same handle;
+- `TryUpdate` and `weak.Upgrade()?.Read(...)`, which handle a released entity without throwing;
+- a use inside a deferred callback (`Defer`, `Spawn`, listeners), which may run before or after;
+- handles in fields, because other code may assign them in between.
+
+Releases it cannot see: an owner's release that takes this entity with it, a closed window, app quit, and releases in other
+methods or local functions. It also misses a use in a `finally` block after a release in its `try` block.
 
 ## Writing a rule
 

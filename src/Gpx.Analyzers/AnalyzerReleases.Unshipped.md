@@ -28,3 +28,4 @@ GPX8004 | Gpx.Globals | Warning | GlobalNeverSetAnalyzer
 GPX1001 | Gpx.Ownership | Error | EntityBorrowAnalyzer
 GPX1002 | Gpx.Ownership | Error | EntityElementAnalyzer
 GPX1005 | Gpx.Ownership | Error | ElementStateBorrowAnalyzer
+GPX1006 | Gpx.Ownership | Error | ReleasedEntityAnalyzer

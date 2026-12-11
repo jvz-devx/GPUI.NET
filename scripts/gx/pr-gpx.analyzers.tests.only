@@ -318,3 +318,10 @@ GPX1002/not reported: views, abstract and interface types, object, type paramete
 GPX1005/runs and throws: the callback's window borrows the same id and state again
 GPX1005/reported: the same window symbol, the optional overload, and through WithElementId and Update
 GPX1005/not reported: other ids, state types, windows, deferred callbacks, int versus int? keys and a possibly null optional id
+GPX1006/runs and throws: Update right after Release
+GPX1006/runs and throws: a weak handle read inside another entity's Update after Release
+GPX1006/severity: Error when every path reaches the use, Warning when only some do
+GPX1006/reported: aliases, headless Read and a nested inline callback
+GPX1006/not reported: use before release, reassignment, IsReleased checks, Upgrade, TryUpdate, deferred callbacks, fields and other entities
+GPX1006/reported: a cast receiver, ?., a switch arm, Downgrade and an alias taken after the release
+GPX1006/not reported (known gap): a release inside a helper or local function, and a use in a finally block
