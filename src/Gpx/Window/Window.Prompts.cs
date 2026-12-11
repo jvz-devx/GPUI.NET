@@ -29,7 +29,7 @@ public sealed class PromptHandle
     {
         ArgumentNullException.ThrowIfNull(view); ArgumentNullException.ThrowIfNull(focus); ArgumentNullException.ThrowIfNull(window);
         var previous = window.FocusedHandle;
-        var prompt = new RenderablePrompt(view.ToAnyView(), _result) { PreviousFocus = previous };
+        var prompt = new RenderablePrompt(view.ToAnyView(), _result) { PreviousFocus = previous, Focus = focus };
         prompt.Subscription = cx.Subscribe<V, PromptResponse>(view, (_, response, _) =>
         {
             if (!prompt.Finished) window.FinishPrompt(prompt, previous, response.Index);
@@ -48,6 +48,7 @@ public sealed class RenderablePrompt
     internal TaskCompletionSource<int> Result { get; }
     internal Subscription? Subscription;
     internal FocusHandle? PreviousFocus;
+    internal FocusHandle? Focus; // the handle WithView focused
     internal bool OwnsView;
     internal bool Finished;
     internal void Complete(App app, int? answer = null)
@@ -255,12 +256,19 @@ public sealed partial class Window
         p?.Complete(_core.Root);
     }
 
-    // A cancel, not an answer, but focus leaves the prompt the way FinishPrompt does: back to the element that had it
-    // before, else nowhere. Left on the prompt's handle, key dispatch would target a view that is gone. (Window teardown
-    // calls ClosePrompt directly: a closed window has no focus to give back.)
+    // A cancel, not an answer. While focus is still on the prompt's handle or inside the prompt (as of the last drawn
+    // frame), it goes back to the element that had it before, else nowhere: left there, key dispatch would target a view
+    // that is gone. Focus the app moved elsewhere after the prompt took it, even in the update that released the view,
+    // stays where the app put it. (Window teardown calls ClosePrompt directly: a closed window has no focus to give back.)
     void CancelReleasedPrompt(RenderablePrompt prompt)
     {
-        try { if (prompt.PreviousFocus is { } previous) Focus(previous); else Blur(); }
+        try
+        {
+            if (prompt.Focus is { } own && FocusContains(own, _focus))
+            {
+                if (prompt.PreviousFocus is { } previous) Focus(previous); else Blur();
+            }
+        }
         finally { ClosePrompt(); }
     }
 }
