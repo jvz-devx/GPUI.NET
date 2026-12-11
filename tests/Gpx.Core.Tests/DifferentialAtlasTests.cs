@@ -31,10 +31,10 @@ static class DifferentialAtlasTests
                             if (r.Page is int page)
                             {
                                 uint id = nextTile++;
-                                var tracked = atlas.Track(new AtlasTile(new AtlasTextureId((uint)page, AtlasTextureKind.Monochrome), id, 0, new IntBounds(0, 0, 4, 4)));
+                                var tracked = atlas.Track(new AtlasTile(new AtlasTextureId((uint)page, KindOf(r.Key)), id, 0, new IntBounds(0, 0, 4, 4)));
                                 held.Add(tracked);
                                 tile = tracked;
-                                placed = new Placed(id, page);
+                                placed = new Placed(id, KindOf(r.Key) == AtlasTextureKind.Polychrome ? 100 + page : page);
                             }
                             atlas.Remember(KeyOf(r.Key), tile, r.Bytes);
                             model.Remember(r.Key, placed, r.Bytes);
@@ -79,10 +79,13 @@ static class DifferentialAtlasTests
 
     const int Keys = 8;
 
-    // Keys 0 to 5 are glyphs; 6 and 7 are image keys, which never become warm and are never remembered without a tile.
+    // Keys 0 to 3 are glyphs, 4 and 5 emoji glyphs on polychrome pages (warm like any glyph), 6 and 7 image keys, which never
+    // become warm and are never remembered without a tile. A polychrome page and a monochrome page of the same index are two pages.
     static AtlasKey KeyOf(int key) => key < 6
-        ? new AtlasKey(AtlasTextureKind.Monochrome, new RenderGlyphParams(default, new GlyphId((uint)key + 1), 12, 0, 0, 1, false))
+        ? new AtlasKey(KindOf(key), new RenderGlyphParams(default, new GlyphId((uint)key + 1), 12, 0, 0, 1, key >= 4))
         : AtlasKey.ForImage((ulong)key);
+
+    static AtlasTextureKind KindOf(int key) => key >= 4 ? AtlasTextureKind.Polychrome : AtlasTextureKind.Monochrome;
 
     static bool IsImage(int key) => key >= 6;
 

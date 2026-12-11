@@ -164,6 +164,23 @@ static class DifferentialLayoutTests
         }
     }
 
+    // Gives a node one definite side and the other auto, then sets or clears its aspect ratio: only then does the ratio decide
+    // the auto side, so a change of the ratio alone must lay the node out again.
+    sealed record AspectFlip(int At, bool Wide, float? Ratio) : EditOp
+    {
+        public override (N, FrameArgs) Apply(N root, FrameArgs frame)
+        {
+            var (node, _) = Nodes(root)[At % Nodes(root).Count];
+            var style = node.Style.Clone();
+            if (Wide) { style.Width = Length.Px(40); style.Height = Length.Auto; }
+            else { style.Height = Length.Px(30); style.Width = Length.Auto; }
+            style.AspectRatio = Ratio;
+            if (style.Display == Display.None) style.Display = Display.Flex;
+            node.Style = style;
+            return (root, frame);
+        }
+    }
+
     sealed record Remeasure(int At, int Seed, int Words) : EditOp
     {
         public override (N, FrameArgs) Apply(N root, FrameArgs frame)
@@ -215,8 +232,9 @@ static class DifferentialLayoutTests
             (root, new FrameArgs(Rem, Scale, W < 0 ? AvailableSize.MaxContent : AvailableSize.Definite(new Size(W, H)), SecondRoot));
     }
 
-    static EditOp NextEdit(Gen g) => g.Int(0, 13) switch
+    static EditOp NextEdit(Gen g) => g.Int(0, 14) switch
     {
+        14 => new AspectFlip(g.Int(0, 999), g.Bool(), g.Chance(0.3) ? null : g.Pick(0.5f, 1f, 2f)),
         < 5 => new Restyle(g.Int(0, 999), g.NextULong()),
         5 => new Remeasure(g.Int(0, 999), g.Int(0, 99), g.Int(0, 8)),
         6 => new Insert(g.Int(0, 999), g.NextULong()),

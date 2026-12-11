@@ -40,6 +40,8 @@ static class DifferentialCachedViewTests
     {
         public List<Entity<Pane>> Panes = [];
         public int Shift, Tint, Hidden = -1;   // Hidden: the slot whose wrapper is invisible
+        public int Faded = -1;                 // the slot whose wrapper paints at Fade opacity
+        public float Fade = 1;
         public bool Cache;
 
         public IIntoElement Render(Window window, Context<Root> cx)
@@ -50,6 +52,7 @@ static class DifferentialCachedViewTests
                 var view = Panes[(i + Shift) % Panes.Count].ToAnyView();
                 // The uncached pane sits in a div with the style the cached one lays its outer box out with.
                 var slot = Ui.Div().W(60).H(44).Child(Cache ? view.Cached(s => s.W(60).H(44)) : Ui.Div().W(60).H(44).Child(view));
+                if (i == Faded) slot.Opacity(Fade);
                 root.Child(i == Hidden ? slot.Invisible() : slot);
             }
             return root;
@@ -165,6 +168,14 @@ static class DifferentialCachedViewTests
     }
 
     // Hides a slot of the first row (or none) with Visibility.Hidden: its cached pane keeps its state but paints nothing.
+    // Paints a slot's wrapper (and so the cached pane in it) at another opacity: a cached pane recorded at one opacity must not
+    // replay at another.
+    sealed record Fade(int Slot, float Opacity) : Op
+    {
+        public override void Apply(Side s) =>
+            s.Cx.Update(app => s.Root.Update(app, (r, c) => { r.Faded = Slot; r.Fade = Opacity; c.Notify(); }));
+    }
+
     sealed record Hide(int Slot) : Op
     {
         public override void Apply(Side s) => s.Cx.Update(app => s.Root.Update(app, (r, c) => { r.Hidden = Slot; c.Notify(); }));
@@ -192,7 +203,7 @@ static class DifferentialCachedViewTests
         6 => new NotifyOnly(g.Int(0, PaneCount)),
         7 => new RootChange(g.Int(0, PaneCount - 1), g.Int(0, 3)),
         8 => new PaintOnly(g.Int(0, 6)),
-        9 => new Hide(g.Int(-1, 2)),
+        9 => g.Chance(0.5) ? new Hide(g.Int(-1, 2)) : new Fade(g.Int(-1, PaneCount - 1), g.Pick(1f, 0.5f, 0.25f)),
         10 or 11 => g.Int(0, 2) is var slot && g.Bool()
             ? new Blink(slot, slot * 60 + g.Float(0, 14), g.Float(0, 10)) : new Blink(slot, g.Float(0, 200), g.Float(0, 120)),
         // Over the hover boxes of the first row of panes, or anywhere.
