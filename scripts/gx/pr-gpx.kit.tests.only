@@ -117,3 +117,8 @@ expander/header toggles with click, Enter and Space; content is built only while
 expander/controlled: the header only reports; DefaultOpen starts open; disabled is no tab stop and ignores input
 expander/a11y: Button with label, description and expanded; content Group only while open; Expand, Collapse and Click
 expander/regress/expander: content shows exactly when open, and Expand and Collapse never invert the state
+splitter/keyboard: arrows move the handle along the split, Home/End go to the minimums, one tab stop; RTL and stacked
+splitter/drag follows the pointer without jumping, over wide pane content and past the window edge, within the minimums
+splitter/a11y: Slider node with label, percent value and reachable range; Increment and Decrement; disabled is inert
+splitter/after the container shrinks, the first key moves the handle; a controlled split only reports
+splitter/regress/splitter: panes and handle tile the container and keep their minimums over random drags, keys, actions and resizes

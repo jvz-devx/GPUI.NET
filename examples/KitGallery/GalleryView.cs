@@ -185,10 +185,19 @@ public sealed class GalleryView : IRender<GalleryView>
                 .OnSelectionChange((sel, w, _) => SetStatus(sel.Count + " selected", w))
                 .OnActivate((k, w, _) => SetStatus("Opened " + _names[k], w)));
 
+        Div PaneText(string text) => Div().P(Length.Rems(0.75f)).TextColor(c.MutedForeground).TextSize(t.Typography.Sm).Child(text);
+        var splitter = Card(t, "Splitter", "Drag a handle, or Tab to it and use the arrow keys, Home and End. The right pane holds a stacked splitter.",
+            Div().H(Length.Rems(12)).Border(1).BorderColor(c.Border).Rounded(t.Radius.Md).OverflowHidden().Child(
+                Kit.Splitter("split-main", PaneText("Sidebar (at least 96 px)"),
+                        Kit.Splitter("split-side", PaneText("Editor"), PaneText("Terminal")).Vertical().DefaultSplit(0.6).MinSizes(40, 40)
+                            .AriaLabel("Resize terminal"))
+                    .DefaultSplit(0.3).MinSizes(96, 160).AriaLabel("Resize sidebar")
+                    .OnSplitChange((v, w, _) => SetStatus($"Sidebar: {v:P0}", w))));
+
         var body = Div().Id("scroll").Flex1().OverflowYScroll().TrackScroll(BodyScroll).P(Length.Rems(1.5f))
             .Child(Div().Flex().FlexRow().ItemsStart().Gap(Length.Rems(1.5f))
                 .Child(Div().Flex1().Flex().FlexCol().Gap(Length.Rems(1.5f)).Child(buttons).Child(form).Child(tabs).Child(tree).Child(choices).Child(sections))
-                .Child(Div().Flex1().Flex().FlexCol().Gap(Length.Rems(1.5f)).Child(overlays).Child(grid).Child(listBox)));
+                .Child(Div().Flex1().Flex().FlexCol().Gap(Length.Rems(1.5f)).Child(overlays).Child(grid).Child(listBox).Child(splitter)));
 
         var footer = Div().Flex().FlexRow().ItemsCenter().Px(Length.Rems(1.5f)).H(Length.Rems(2)).BorderT(1).BorderColor(c.Border).Bg(c.Background)
             .TextSize(t.Typography.Xs).TextColor(c.MutedForeground).Child(Status);

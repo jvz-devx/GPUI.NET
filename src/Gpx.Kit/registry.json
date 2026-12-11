@@ -10,6 +10,7 @@
     "slider",
     "progress-bar",
     "expander",
+    "splitter",
     "tabs",
     "menu",
     "select",
@@ -81,6 +82,16 @@
       "requires": [],
       "types": [
         "Expander"
+      ]
+    },
+    "splitter": {
+      "title": "Splitter",
+      "files": [
+        "Components/Splitter.cs"
+      ],
+      "requires": [],
+      "types": [
+        "Splitter"
       ]
     },
     "text-field": {
@@ -219,7 +230,8 @@
     "Components/Slider.cs": "e03478e83cb4f462e6fcf4ba7a53eea90d6cd5ea55d870c82d2baf7d2292802a",
     "Components/ProgressBar.cs": "46848567181c868679e7f2ebc81261d278a0d5767d01158ce045b7b6f0e85e81",
     "Components/ListBox.cs": "a049b0889ab397131bf8b0409c37dfea1acaa550039e8ddf1122e5cec3ad98d2",
-    "Components/Expander.cs": "c5713009f71a677715284809bb99683b32e5ccc9a3353a1f40f9a35c154f99d6"
+    "Components/Expander.cs": "c5713009f71a677715284809bb99683b32e5ccc9a3353a1f40f9a35c154f99d6",
+    "Components/Splitter.cs": "d1d886fd43bd9f6fc02a058eff651d12507fd3e28a8a39603f0be36d529545a7"
   },
   "fileHashesAbout": "sha256 of each listed file at the last registry update. Gpx.Kit.Tests registry/* fails when a component file changes without updating its hash here (copies carry their own sha256 header from ./gx add).",
   "aliases": {
@@ -240,6 +252,8 @@
     "progressbar": "progress-bar",
     "disclosure": "expander",
     "collapsible": "expander",
+    "split": "splitter",
+    "resizable": "splitter",
     "range": "slider",
     "listbox": "list-box",
     "list": "list-box"

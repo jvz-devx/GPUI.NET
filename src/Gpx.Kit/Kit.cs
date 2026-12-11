@@ -97,6 +97,13 @@ public static class Kit
     /// <returns>A new <see cref="Gpx.ComponentKit.Expander"/>, the same as <c>new Expander(id, title)</c>.</returns>
     public static Expander Expander(ElementId id, string title) => new(id, title);
 
+    /// <summary>Two resizable panes with a handle between them; nest splitters for more panes.</summary>
+    /// <param name="id">The handle id, unique within the rendering view.</param>
+    /// <param name="first">The left pane (top when vertical, right when right-to-left).</param>
+    /// <param name="second">The other pane.</param>
+    /// <returns>A new <see cref="Gpx.ComponentKit.Splitter"/>, the same as <c>new Splitter(id, first, second)</c>.</returns>
+    public static Splitter Splitter(ElementId id, IIntoElement first, IIntoElement second) => new(id, first, second);
+
     /// <summary>A labeled text field around your <see cref="TextInput"/> entity.</summary>
     /// <param name="input">The text input entity the field wraps.</param>
     /// <returns>A new <see cref="Gpx.ComponentKit.TextField"/>, the same as <c>new TextField(input)</c>.</returns>

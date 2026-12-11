@@ -62,7 +62,7 @@ Open it with `app.OpenWindow(options, (_, app) => app.New(() => new Settings()))
 | Layer | Namespace | What it is |
 |---|---|---|
 | Base | `Gpx.ComponentKit.Base` | Unstyled behaviors: `Pressable`/`Toggle` (click, Enter/Space, disabled, focus), `RovingFocusGroup` (arrow keys, one tab stop), `FocusScope` (trap, auto-focus, restore on unmount), `DismissableLayer` (Escape, outside click, topmost-only), `Collapsible`, `ListNavigator` (up/down/home/end, typeahead with repeated-letter cycling), overlay portal + placement (`Overlays.Request`, flip/shift inside the window), retained state (`KitState`). |
-| Component | `Gpx.ComponentKit` | Styled controls built only from Base + Gpx elements + Gpx.Components text input and grid primitives: Button, Checkbox, Switch, RadioGroup, Slider, ProgressBar, Expander, TextField, Tabs, DropdownMenu, ContextMenu, Select, Dialog, Popover, Tooltip, Toast, CommandPalette, DataGrid, Tree, ListBox. |
+| Component | `Gpx.ComponentKit` | Styled controls built only from Base + Gpx elements + Gpx.Components text input and grid primitives: Button, Checkbox, Switch, RadioGroup, Slider, ProgressBar, Expander, Splitter, TextField, Tabs, DropdownMenu, ContextMenu, Select, Dialog, Popover, Tooltip, Toast, CommandPalette, DataGrid, Tree, ListBox. |
 
 Use Base to build a component with your own look, Component when the default look fits.
 
@@ -158,6 +158,7 @@ self-test (AppKit events, JIT and Native AOT, wgpu and Metal).
 | RadioGroup | radio/* |
 | Slider, ProgressBar | slider/*, progress/* |
 | Expander | expander/* |
+| Splitter | splitter/* |
 | RovingFocusGroup, ListNavigator + typeahead, overlay placement | base/roving, base/listnav/*, base/placement |
 | FocusScope (trap/restore), Dialog | base/focusscope, dialog/*, replay/kit-dialog-focus-restore |
 | DismissableLayer | dialog/*, menu/*, popover+tooltip+toast/* |
@@ -178,6 +179,7 @@ self-test (AppKit events, JIT and Native AOT, wgpu and Metal).
 | RadioGroup | One tab stop, on the checked radio (else the first enabled one); any arrow key moves to the next or previous enabled radio and checks it, wrapping; Space checks the focused radio |
 | Slider | Right/Up step up, Left/Down step down (Left and Right swap with `.RightToLeft()`); Page Up/Down jump by `.PageStep` (default a tenth of the range); Home/End go to the minimum and maximum |
 | Expander | Tab to the header; Enter/Space shows or hides the content |
+| Splitter | Tab to the handle; Left/Right (Up/Down when stacked) move it by `.KeyStep` (default 10 px), Left and Right swap with `.RightToLeft()`; Home/End give the first or the second pane its minimum |
 | Tabs | Left/Right (or Up/Down when vertical), Home/End; one tab stop |
 | Menus, Select | Down/Up/Enter/Space open from the trigger; Up/Down/Home/End move; letters jump (typeahead); Enter/Space choose; Escape closes and focus returns to the trigger; Tab closes |
 | Dialog | Focus moves in (initial focus or first field); Tab/Shift+Tab cycle inside; Escape closes (unless `.Alert()`); focus returns to the opener |
@@ -236,6 +238,7 @@ NSAccessibility. Collection is off until an assistive client asks, so it costs n
 | Slider | Slider (`.AriaLabel`, numeric value, min, max, step, value text from `.ValueText`, disabled) | Increment, Decrement, Focus |
 | ProgressBar | ProgressIndicator (`.AriaLabel`, numeric value, min, max, value text, default the percentage); an indeterminate bar has no value. Not focusable | none |
 | Expander | Button (label = title, description, expanded, disabled); while open, a Group labelled with the title holds the content | Click toggles and focuses; Expand, Collapse |
+| Splitter | Slider on the handle (core has no separator role): `.AriaLabel` (default "Resize"), value = the first pane's share in percent, min and max = the share each pane's minimum allows, disabled | Increment, Decrement, Focus |
 | TextField | TextInput node: label = field label, description = help text or error, disabled, value, placeholder (via `TextInput.AccessibleLabel/AccessibleDescription/AccessibleDisabled`; no wrapper Group). `.Secure()`: the node is `IsSecure` with `ValueLength` only, never the value | Focus on the input |
 | Tabs | TabList (`.AriaLabel`) > Tab (label, selected, position in set, disabled); TabPanel labelled with the selected tab | Click selects |
 | DropdownMenu, ContextMenu | Menu (labelled with the trigger or `ContextMenu.AriaLabel`) > MenuItem (label, key shortcut, position in set, toggled for checkable items, disabled). The highlighted item is the focused node (active descendant). The context-menu area is a Group | Click chooses; ShowMenu on the area opens the menu |
@@ -326,6 +329,27 @@ Kit keeps the open state; `.DefaultOpen()` starts it open. To keep the state you
 `_open` in `.OnOpenChange`. The content builder runs only while the section is open, so a closed section costs one header.
 `.Disabled()` stops the header from toggling but leaves open content visible. `.RightToLeft()` puts the chevron on the
 right.
+
+## Splitter
+
+`Kit.Splitter(id, first, second)` puts two panes side by side (or stacked with `.Vertical()`) with a handle between
+them. Nest a splitter inside a pane for more panes:
+
+```csharp
+Kit.Splitter("main", Sidebar(), Kit.Splitter("work", Editor(), Terminal()).Vertical().DefaultSplit(0.7))
+    .DefaultSplit(0.25).MinSizes(160, 320).AriaLabel("Resize sidebar")
+```
+
+- The split is the first pane's share of the container, 0 to 1. Kit keeps it; `.DefaultSplit` sets where it starts, and
+  `.Split(_split)` with `.OnSplitChange` lets you keep it yourself (to save it between runs, for example).
+- `.MinSizes(first, second)` are pixels. Layout applies them, so the panes and the handle fill the container exactly
+  also while the window shrinks. When the container is smaller than both minimums, the first pane keeps its minimum and
+  the second pane is cut off.
+- The pane contents are clipped to their pane: wide content does not push the handle.
+- A drag moves the handle by the pointer's travel, from wherever it was grabbed. Keys and drags start from the size on
+  screen, so after the window shrank the first key already moves the handle.
+- Stacked splitters need a definite height: `.Height(...)`, or a parent with one.
+- Not done: Enter to collapse a pane and F6 to move between panes (both optional in the WAI-ARIA window splitter pattern).
 
 ## ListBox
 
