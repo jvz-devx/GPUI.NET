@@ -133,6 +133,16 @@ internal static class GpxRules
         "'{0}' is {1} after {2}.Release(...) released it ({3}), and a released entity throws EntityReleasedException. Fix: read or update it before releasing it, or check {2}.IsReleased first.",
         "AnyEntity.Release releases the entity at once. A later Read or Update of the same handle throws EntityReleasedException. The rule reports an Error when every path from the release reaches the use, and a Warning when only some paths do.");
 
+    public static readonly DiagnosticDescriptor EntityPerRender = Rule("GPX1003", "Gpx.Ownership", DiagnosticSeverity.Warning,
+        "Entity created on every render",
+        "Render creates a new Entity<{0}> every time it runs, and each one lives until its owner is released, so entities pile up and the state starts over each frame. Fix: create it once and keep the handle in a field, or use window.UseState(cx, ...) for state that belongs to this render position.",
+        "An entity created with New is owned by the context's entity (or the app) and lives until that owner is released. Creating one unconditionally in Render leaks one entity per frame and loses its state. Window.UseState keeps one entity per render position and releases it when it is no longer rendered.");
+
+    public static readonly DiagnosticDescriptor ContextStored = Rule("GPX1004", "Gpx.Ownership", DiagnosticSeverity.Warning,
+        "Context<T> stored beyond its callback",
+        "'{0}' keeps a {1} after the callback that received it returns, so later code can change the entity without its lease or after it was released, when Notify does nothing. Fix: store the entity handle or cx.WeakEntity and update it later with the App you have then.",
+        "A Context<T> is valid only inside the callback Gpx handed it to, while the entity is leased. Kept in a field, a property or a captured primary-constructor parameter, it lets later code act on the entity outside that lease.");
+
     static DiagnosticDescriptor Rule(string id, string category, DiagnosticSeverity severity, string title, string message, string description) =>
         new(id, title, message, category, severity, isEnabledByDefault: true, description, HelpBase + id.ToLowerInvariant());
 }

@@ -39,6 +39,8 @@ the analyzer DLLs ship.
 | [GPX1002](#gpx1002) | Error | Entity used as an element when its type cannot render |
 | [GPX1005](#gpx1005) | Error | Element state borrowed again inside its own callback |
 | [GPX1006](#gpx1006) | Error/Warning | Entity read or updated after it was released |
+| [GPX1003](#gpx1003) | Warning | Entity created on every render |
+| [GPX1004](#gpx1004) | Warning | Context<T> stored beyond its callback |
 
 ## Suppressing a diagnostic
 
@@ -946,6 +948,67 @@ report:
 
 Releases it cannot see: an owner's release that takes this entity with it, a closed window, app quit, and releases in other
 methods or local functions. It also misses a use in a `finally` block after a release in its `try` block.
+
+<a id="gpx1003"></a>
+## GPX1003: entity created on every render
+
+**Severity:** Warning. **Category:** `Gpx.Ownership`. **Code fix:** yes, one site at a time (no Fix All). It moves the entity
+into `window.UseState`.
+
+An entity made with `cx.New` belongs to the context's entity (or to the app, for a plain `App`) and lives until that owner is
+released. `cx.New` in `Render` runs on every frame, so each frame adds another entity and the state starts over.
+
+```csharp
+public IIntoElement Render(Window window, Context<Panel> cx)
+    => Ui.Div().Child(cx.New(() => new Badge()));             // GPX1003
+
+public IIntoElement Render(Window window, Context<Panel> cx)
+    => Ui.Div().Child(window.UseState(cx, () => new Badge())); // one Badge per render position
+```
+
+Fix: create the entity once (in the constructor or behind a `??=`) and keep the handle in a field, or use
+`window.UseState(cx, ...)` for state that belongs to this place in the tree. The code fix rewrites `cx.New(() => v)` to
+`window.UseState(cx, () => v)`, and `cx.New<T>(c => v)` to `window.UseState<T>(cx, (_, c) => v)`. The entity then lives while it is
+rendered instead of until its owner goes. That is the intended lifetime for most per-render state, but it is your call, so the fix
+runs on one site at a time. It is not offered when the `Window` parameter is a discard or the builder is a method group or a lambda
+with typed parameters.
+
+The rule reports `New` straight in the body of `IRender<T>.Render` or `IRenderOnce.Render`, on a statement that runs on every
+render (not inside an `if`, `?:`, `??`, loop or lambda), when the result is discarded, passed as an argument, returned, or kept
+only in locals. A result stored in a field, a property or through `??=` is a cache and is not reported. Creation in helper methods
+called from Render and in list item builders is not seen.
+
+<a id="gpx1004"></a>
+## GPX1004: Context<T> stored beyond its callback
+
+**Severity:** Warning. **Category:** `Gpx.Ownership`. **Code fix:** no. What to keep instead depends on what the later code does.
+
+Gpx hands a `Context<T>` to a callback while it leases T's entity. A context kept in a field outlives that lease. Later code can
+then update the entity with no lease, or after it was released, when `Notify` silently does nothing.
+
+```csharp
+sealed class Panel : IRender<Panel>
+{
+    readonly Context<Panel> _cx;
+    public Panel(Context<Panel> cx) => _cx = cx;        // GPX1004
+    // ...
+}
+
+sealed class Badge(Context<Badge> cx) : IRender<Badge>
+{
+    public void Bump() => cx.Notify();                   // GPX1004: the parameter becomes a hidden field
+    // ...
+}
+```
+
+Fix: keep `cx.WeakEntity` (or the `Entity<T>` handle) and update it later with the `App` you have at that point, for example
+`_self.TryUpdate(app, (s, c) => ...)`.
+
+The rule reports an assignment (`=` or `??=`) or initializer of a field or property whose value is a `Context<T>`, also after a
+conversion to `App` or `object`, and a stored lambda that captures a `Context<T>` from the method around it. It also reports a
+`Context<T>` primary-constructor parameter used in a method, accessor or lambda, which the compiler keeps in a hidden field.
+Storing a parameter typed `App` is not reported. It does not see a context put in a tuple or a collection, passed to a method
+that stores it, or kept as a positional record property.
 
 ## Writing a rule
 

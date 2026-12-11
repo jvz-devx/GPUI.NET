@@ -1,0 +1,136 @@
+using Gpx.Testing;
+
+namespace Gpx.Analyzers.Tests;
+
+/// <summary>GPX1004: a Context&lt;T&gt; kept in a field, a property or a captured primary-constructor parameter.</summary>
+public static class Gpx1004Tests
+{
+    public static void Register(TestRegistry t) => t.Group("GPX1004", t =>
+    {
+        t.Test("reported: field and property assignments, ??=, a conversion to App, initializers and a captured primary-constructor parameter", () => Verify.Diagnostics("""
+            using System;
+            using Gpx;
+
+            sealed class Holder { public App? App; }
+
+            sealed class Panel : IRender<Panel>
+            {
+                Context<Panel>? _cx;
+                App? _app;
+                static object? s_any;
+                Context<Panel>? Current { get; set; }
+                readonly Holder _holder = new();
+
+                public Panel(Context<Panel> cx)
+                {
+                    {|GPX1004:_cx = cx|};
+                    {|GPX1004:_app = cx|};
+                    {|GPX1004:s_any = cx|};
+                    {|GPX1004:Current ??= cx|};
+                    {|GPX1004:_holder.App = cx|};
+                }
+
+                public IIntoElement Render(Window window, Context<Panel> cx) => Ui.Div();
+            }
+
+            sealed class Initialized(Context<Initialized> cx) : IRender<Initialized>
+            {
+                readonly App _app = {|GPX1004:cx|};
+                public IIntoElement Render(Window window, Context<Initialized> c) => Ui.Div();
+            }
+
+            sealed class Captured(Context<Captured> {|GPX1004:cx|}) : IRender<Captured>
+            {
+                int _n;
+                public void Bump() { _n++; cx.Notify(); }
+                public Action Later => () => cx.Notify();
+                public IIntoElement Render(Window window, Context<Captured> c) => Ui.Div();
+            }
+            """));
+
+        t.Test("reported: a cast, this-qualified and static targets, and a stored lambda that captures the context", () => Verify.Diagnostics("""
+            using System;
+            using Gpx;
+
+            static class Shared { public static App? Last; }
+
+            sealed class Panel : IRender<Panel>
+            {
+                App? _app;
+                Context<Panel>? Cx { get; set; }
+                Action? _later;
+                Action<Context<Panel>>? _withOwn;
+
+                public Panel(Context<Panel> cx)
+                {
+                    {|GPX1004:_app = (App)cx|};
+                    {|GPX1004:this.Cx = cx|};
+                    {|GPX1004:Shared.Last = cx|};
+                    {|GPX1004:_later = () => cx.Notify()|};
+                    _withOwn = c => c.Notify();
+                }
+
+                public IIntoElement Render(Window window, Context<Panel> cx) => Ui.Div();
+            }
+            """));
+
+        t.Test("not reported (known gap): a context in a tuple, a collection or a positional record", () => Verify.Diagnostics("""
+            using System.Collections.Generic;
+            using Gpx;
+
+            sealed record Saved(Context<Saved> Cx);
+
+            sealed class Panel : IRender<Panel>
+            {
+                (Context<Panel>, int) _pair;
+                readonly List<App> _all = new();
+
+                public Panel(Context<Panel> cx)
+                {
+                    _pair = (cx, 1);
+                    _all.Add(cx);
+                }
+
+                public IIntoElement Render(Window window, Context<Panel> cx) => Ui.Div();
+            }
+            """));
+
+        t.Test("not reported: locals, App parameters, WeakEntity and Entity, initializer-only primary-constructor use and plain App storage", () => Verify.Diagnostics("""
+            using Gpx;
+
+            sealed class Model { }
+
+            sealed class Panel : IRender<Panel>
+            {
+                readonly WeakEntity<Panel> _self;
+                readonly Entity<Model> _model;
+                readonly App _root;
+
+                public Panel(Context<Panel> cx, App root)
+                {
+                    var local = cx;
+                    App app = cx;
+                    _self = cx.WeakEntity;
+                    _model = cx.New(() => new Model());
+                    _root = root;
+                    local.Notify();
+                    _ = app;
+                }
+
+                public IIntoElement Render(Window window, Context<Panel> cx) => Ui.Div();
+            }
+
+            sealed class InitializerOnly(Context<InitializerOnly> cx) : IRender<InitializerOnly>
+            {
+                readonly WeakEntity<InitializerOnly> _self = cx.WeakEntity;
+                public IIntoElement Render(Window window, Context<InitializerOnly> c) => Ui.Div();
+            }
+
+            sealed class Runner
+            {
+                App? _app;
+                public void Attach(App app) => _app = app;
+            }
+            """));
+    });
+}
