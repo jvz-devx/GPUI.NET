@@ -240,6 +240,7 @@ internal static class DevLoop
         if (Directory.EnumerateFileSystemEntries(dir).Any())
             throw new IOException($"Choose an empty --results directory: {dir}");
         var summaries = new List<SuiteResult>();
+        var failedTests = new List<string>();
         if (!wrapper)
         {
             Environment.SetEnvironmentVariable("GPX_NO_ACTIVATE", "1");
@@ -277,12 +278,15 @@ internal static class DevLoop
                 if (Policy.RanTests(rc) && runnerResults != null && runnerResults != json && File.Exists(runnerResults)) File.Copy(runnerResults, json);
                 string[] lines = outcome.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries);
                 summary = lines.LastOrDefault(line => line.StartsWith("== ", StringComparison.Ordinal))?.TrimEnd() ?? "";
-                if (required && rc != 0)
+                // Failing IDs go to the console for every run, not only pr-check: the per-suite log does not survive a boat run,
+                // and a one-off failure in a gate log must name its test.
+                if (rc != 0 && !list)
                 {
-                    if (rc == 2) Console.Error.Write(outcome.Stderr);
+                    if (required && rc == 2) Console.Error.Write(outcome.Stderr);
                     var failures = lines.Where(line => line.StartsWith("FAIL ", StringComparison.Ordinal)).Take(21).ToArray();
                     foreach (string failure in failures.Take(20)) Console.Error.WriteLine(failure.TrimEnd());
                     if (failures.Length > 20) Console.Error.WriteLine($"More failures in {log}.");
+                    failedTests.AddRange(failures.Take(20).Select(failure => $"{name}: {failure.TrimEnd()}"));
                 }
                 if (list) Console.Write(outcome.Output);
                 else if (summary.Length > 0) Console.WriteLine(summary);
@@ -299,6 +303,11 @@ internal static class DevLoop
                 Console.WriteLine($"{name}: exit {rc}, {log}");
             }
             summaries.Add(new SuiteResult(name, Policy.SuiteStatus(build.Code, rc, filter), rc, (long)elapsed.Elapsed.TotalSeconds, summary, Path.GetRelativePath(Root, json)));
+        }
+        if (summaries.Count > 1 && failedTests.Count > 0)
+        {
+            Console.Error.WriteLine("Failed tests:");
+            foreach (string failure in failedTests) Console.Error.WriteLine("  " + failure);
         }
         var (overall, ok, exit) = Policy.Outcome(summaries, list, required);
         if (summaries.All(result => result.Status == "no_matches")) Console.Error.WriteLine($"No tests matched --filter '{filter}' in the selected suites.");
