@@ -21,6 +21,8 @@ the analyzer DLLs ship.
 | [GPX5001](#gpx5001) | Warning | App-wide registration from an entity outlives the entity |
 | [GPX5002](#gpx5002) | Warning | `SurfaceSource.Create(App)` is never disposed |
 | [GPX5003](#gpx5003) | Error or Warning | Window used after `Close` |
+| [GPX3001](#gpx3001) | Error | Main-thread Gpx API used off the main thread |
+| [GPX3003](#gpx3003) | Error | Blocking wait on a `Spawn` or `Timer` task on the main thread |
 
 ## Suppressing a diagnostic
 
@@ -330,6 +332,92 @@ Blind spots:
 - a use through a copy of the variable (`var copy = w;`) or through a different handle to the same window;
 - `w?.Close()`;
 - a use inside a lambda that runs later, such as `app.Defer(a => w.Focus(h))` after the `Close()`.
+<a id="gpx3001"></a>
+## GPX3001: main-thread API used off the main thread
+
+**Severity:** Error. **Category:** `Gpx.Threading`. **Code fix:** no.
+
+Entities, windows, `App` and `Context<T>` belong to the app's main thread. Their members check the thread and throw
+`InvalidOperationException` ("... not the main (UI) thread. Fix: ...") when called from anywhere else; a few, such as
+`App.Global<G>`, don't check and race instead. GPX3001 reports these members in code that runs off the main thread: the body of
+a lambda, anonymous method or method group passed to `BackgroundExecutor.Run`, `Task.Run`, `TaskFactory.StartNew`,
+`ThreadPool.QueueUserWorkItem`, `new Thread(...)`, `Parallel.*` or `new System.Threading.Timer(...)`.
+
+```csharp
+cx.Spawn(async (weak, app) =>
+{
+    // GPX3001: Read runs on a background thread and throws.
+    var rows = await app.BackgroundExecutor.Run(() => store.Read(app).Rows.ToArray());
+});
+```
+
+Fix: take a snapshot on the main thread, compute off it, then apply the result after the await:
+
+```csharp
+cx.Spawn(async (weak, app) =>
+{
+    var input = store.Read(app).Rows.ToArray();
+    var sorted = await app.BackgroundExecutor.Run(() => input.Order().ToArray());
+    weak.TryUpdate(app, (s, c) => { s.Sorted = sorted; c.Notify(); });
+});
+```
+
+The rule reports:
+
+- members of `App`, `Context<T>`, `Window`, `Entity<T>`, `WeakEntity<T>`, window handles, `ListState`, `ScrollHandle`,
+  `UniformListScrollHandle` and `TextSystem`;
+- any other Gpx method called with an `App`, `Context<T>` or `Window` argument, such as `FocusHandle.Focus(window)` or
+  `SurfaceSource.Create(app)`;
+- `Subscription.Dispose` and `Detach`, unless the subscription was created in the same off-thread code.
+
+These members are safe on any thread and are not reported: `App.IsMainThread`, `App.Now`, `App.BackgroundExecutor`,
+`Context<T>.EntityId`, `Entity`, `WeakEntity`, entity `Id`, `IsReleased`, `EntityType`, `Entity<T>.Downgrade`,
+`WeakEntity<T>.Id` and `Upgrade`, `AnyWindowHandle.Id`, `IsOpen` and `Window`, `Window.Id` and `IsClosed`, and `ToString`,
+`Equals` and `GetHashCode`. Value types such as `Size` and `Rgba`, element builders such as `Ui.Div()`, and the producer side of
+`SurfaceSource` (`TryBeginFrame`, `SurfaceFrame.Submit`) are not main-thread types. The suite's runtime tests call a sample of the
+reported members from `BackgroundExecutor.Run` on a seeded headless app: entity, weak entity and window handle `Update`, `Read`,
+`Notify`, `App.New`, `Spawn`, `Defer`, `Refresh`, `FocusHandle` and `Window.Refresh` all throw. `App.ActiveWindow` and
+`Window.Bounds` return without a check; they are reported because they read state the main thread writes without a lock.
+
+What GPX3001 does not see:
+
+- calls inside a helper method, a nested lambda or a local function (a nested lambda may be posted back to the main thread);
+- a method group whose method is declared in another file;
+- continuations: `ContinueWith`, and code after `ConfigureAwait(false)` (that is GPX3002);
+- threads started behind your own APIs.
+
+Suppress (see [Suppressing a diagnostic](#suppressing-a-diagnostic)) only in code that a test runs off the main thread on purpose, to check the runtime guard.
+
+<a id="gpx3003"></a>
+## GPX3003: blocking wait on a `Spawn` or `Timer` task on the main thread
+
+**Severity:** Error. **Category:** `Gpx.Threading`. **Code fix:** no.
+
+`Spawn` starts its body on a later turn of the main thread's dispatcher, and `BackgroundExecutor.Timer` completes from that
+dispatcher. Blocking the main thread on either task deadlocks: the thread that would finish the task is the one waiting for it.
+A timed wait such as `Wait(TimeSpan)` always times out, because the body never starts while the thread waits. There is no runtime
+guard (a hook on every main-thread wait can't tell a Spawn task from a lock, and would replace the CLR's STA wait pumping on
+Windows), so this rule is the only check.
+
+```csharp
+Ui.Div().OnClick((e, w, app) => app.Spawn(async a => await SaveAsync(a)).Wait());   // GPX3003: never returns
+```
+
+Fix: don't block. Let the task run, and move the code that needs its result into the `Spawn` body.
+
+Waits: `.Wait(...)` (every overload), `.Result`, `.GetAwaiter().GetResult()` (also after `ConfigureAwait`), `Task.WaitAll` and
+`Task.WaitAny`. Tasks: a `Spawn(...)` or `Timer(...)` call, directly or through a local that the same function declares with it and
+never reassigns. The rule reports:
+
+- a wait on a `Spawn` task, directly or through a local with no call, `new` or await between the declaration and the wait, anywhere
+  except off-thread code (`Spawn` checks the thread, so this code runs on the main thread);
+- a wait on any `Spawn` or `Timer` task inside a known main-thread callback: a lambda passed to a Gpx callback parameter (`Spawn`
+  bodies included), or `Render`, `RequestLayout`, `Prepaint` or `Paint`.
+
+Test bodies that pump the dispatcher (`RunUntilParked`) between the `Spawn` and the read of `.Result` stay clean, and so do waits
+under an `IsCompleted` or `Status` check. Not covered: waits inside helper methods, and tasks kept in fields.
+
+Suppress only where another thread is known to pump the dispatcher during the wait.
 
 ## Writing a rule
 

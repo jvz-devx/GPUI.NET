@@ -40,6 +40,15 @@ internal static class GpxRules
         "App-wide registration from an entity outlives the entity",
         "'{0}' registers an app-wide callback that uses this entity, and {1}. Releasing the entity does not cancel it, so the callback keeps running against a released entity. Fix: keep the Subscription and dispose it in cx.OnRelease(...); for actions, use the element-level .OnAction(cx.Listener<A>(...)).",
         "ObserveGlobal, ObserveTheme, ObserveNew, App.ObserveAppearance, ObserveKeyboardLayout, OnThermalStateChange and OnPowerModeChange have no owner, and App.OnAction and AddGlobalActionListener are permanent. Registered from an entity, they keep calling into it after it is released.");
+    public static readonly DiagnosticDescriptor OffThread = Rule("GPX3001", "Gpx.Threading", DiagnosticSeverity.Error,
+        "Main-thread Gpx API used off the main thread",
+        "'{0}' may only run on the main thread, but this code runs off it ({1}), so it throws InvalidOperationException or races with the main thread. Fix: do only pure work off the main thread; await it inside cx.Spawn and use '{0}' after the await.",
+        "Entities, windows, App and Context run on the app's main thread and check it. Work passed to BackgroundExecutor.Run, Task.Run, a thread or a timer runs elsewhere. Snapshot the state you need first, compute off the main thread, then apply the result after the await inside Spawn.");
+
+    public static readonly DiagnosticDescriptor BlockingWait = Rule("GPX3003", "Gpx.Threading", DiagnosticSeverity.Error,
+        "Blocking wait on a Spawn or Timer task on the main thread",
+        "'{0}' blocks the main thread on a {1} task, which needs the main thread to run: the wait never returns, and a timed wait always times out. Fix: don't block; await the task inside cx.Spawn, or move the code that needs its result into the Spawn body.",
+        "Spawn starts its body on a later dispatcher turn and BackgroundExecutor.Timer completes from the dispatcher. Blocking the main thread on either deadlocks: the thread that would finish the task is the one waiting.");
 
     static DiagnosticDescriptor Rule(string id, string category, DiagnosticSeverity severity, string title, string message, string description) =>
         new(id, title, message, category, severity, isEnabledByDefault: true, description, HelpBase + id.ToLowerInvariant());

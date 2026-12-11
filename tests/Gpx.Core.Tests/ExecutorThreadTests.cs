@@ -49,7 +49,9 @@ static class ExecutorThreadTests
             using var cx = TestAppContext.New();
             var e = cx.New(() => new Counter());
             Exception? offThread = null;
+#pragma warning disable GPX3001 // this test calls Update off the main thread on purpose to check that the thread guard throws
             var update = cx.App.BackgroundExecutor.Run(() => { try { e.Update(cx.App, (c, _) => c.Count++); } catch (Exception x) { offThread = x; } });
+#pragma warning restore GPX3001
             Assert.True(update.Wait(WaitLimit), "off-thread update finished");
             Assert.True(offThread is InvalidOperationException ioe && ioe.Message.Contains("not the main (UI) thread") && ioe.Message.Contains("Fix:"),
                 offThread?.ToString() ?? "nothing thrown");

@@ -132,3 +132,21 @@ GPX5001/adversarial renames: the report survives renamed contexts, types and cal
 GPX5001/the fix keeps the subscription and disposes it on release, under a name free in the member
 GPX5001/Fix All in one document gives every subscription its own name
 GPX5001/no fix for action listeners, detached subscriptions or a missing context
+GPX3001/entity, window and App members in every off-thread starter are reported at the member name
+GPX3001/the catalog's Spawn example: a read inside BackgroundExecutor.Run is reported
+GPX3001/Context, handles, globals, Kit-style helpers taking App and a chain reported once
+GPX3001/the thread-safe members, value types, element builders and a standalone Subscription stay clean
+GPX3001/nested lambdas (posted back to the main thread) and local functions are not followed
+GPX3001/a method group passed to new Thread is followed into its method in the same file, and reported once
+GPX3001/blind spots stay silent: helpers, method groups from another file, ContinueWith
+GPX3001/generic wrappers, partial classes, pattern matching and extension calls are reported
+GPX3001/adversarial rewrites keep every report and keep the clean code clean
+GPX3001/no Gpx reference: the rule stays off
+GPX3001/runtime/each reported member throws from BackgroundExecutor.Run on a seeded headless app
+GPX3001/runtime/unguarded getters are reported as races: off the main thread they return without a thread check
+GPX3001/runtime/each member on the thread-safe list runs from BackgroundExecutor.Run on a seeded headless app
+GPX3003/Wait, Result and GetAwaiter().GetResult() directly on Spawn are reported everywhere but off-thread code
+GPX3003/Timer and Spawn tasks kept in a local are reported inside main-thread callbacks and Render
+GPX3003/off-thread waits, test bodies that pump before reading, Timer outside callbacks and completion checks stay clean
+GPX3003/timed waits, WaitAll/WaitAny and a local read right after Spawn in a plain method are reported
+GPX3003/adversarial rewrites keep every report

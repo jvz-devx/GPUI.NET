@@ -39,7 +39,9 @@ static class SchedulerTests
             using var cx = TestAppContext.New(seed: 3);
             var counter = cx.New<Counter>(c => new Counter());
             bool sawBackground = false;
+#pragma warning disable GPX3001 // this test reads the entity from background work on purpose to check that the thread guard throws
             var touch = cx.App.BackgroundExecutor.Run(() => { sawBackground = !cx.Dispatcher.IsMainThread; counter.Read(cx.App); return 0; });
+#pragma warning restore GPX3001
             cx.RunUntilParked();
             Assert.True(sawBackground, "IsMainThread is false inside background work");
             Assert.True(touch.IsFaulted && touch.Exception!.InnerException!.Message.Contains("not the main (UI) thread"), "entity read from background work throws the DX2 error");

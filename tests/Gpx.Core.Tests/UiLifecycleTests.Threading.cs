@@ -39,7 +39,9 @@ static partial class UiLifecycleTests
                 List<string> failures = [];
                 CheckMutators(typeof(Window), window);
                 CheckMutators(typeof(App), app);
+#pragma warning disable GPX3001 // the test reflects over main-thread mutators off the main thread on purpose to check that each one throws
                 CheckMutators(typeof(TextSystem), app.TextSystem);
+#pragma warning restore GPX3001
                 CheckMutators(typeof(Subscription), subscription);
                 CheckMutators(typeof(Context<Counter>), context);
                 CheckMutators(typeof(ScrollHandle), scroll);
