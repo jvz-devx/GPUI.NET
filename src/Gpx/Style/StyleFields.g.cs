@@ -95,13 +95,13 @@ public sealed partial class Style
     public Rgba? BorderColor { get; set; } = null;
     /// <summary>Solid or dashed border.</summary>
     public BorderStyle BorderStyle { get; set; } = BorderStyle.Solid;
-    /// <summary>Top-left corner radius.</summary>
+    /// <summary>None</summary>
     public Length RadiusTopLeft { get; set; } = Length.Zero;
-    /// <summary>Top-right corner radius.</summary>
+    /// <summary>None</summary>
     public Length RadiusTopRight { get; set; } = Length.Zero;
-    /// <summary>Bottom-right corner radius.</summary>
+    /// <summary>None</summary>
     public Length RadiusBottomRight { get; set; } = Length.Zero;
-    /// <summary>Bottom-left corner radius.</summary>
+    /// <summary>None</summary>
     public Length RadiusBottomLeft { get; set; } = Length.Zero;
     /// <summary>Drop shadows painted below the background.</summary>
     public IReadOnlyList<BoxShadow>? BoxShadows { get; set; } = null;
@@ -187,27 +187,13 @@ public sealed partial class StyleRefinement
     // Bit i is set when field i holds a value; the backing field of an unset value field is ignored.
     ulong _set;
     Display _display;
-    Visibility _visibility;
     Overflow _overflowX;
     Overflow _overflowY;
     Position _position;
-    Length _insetTop;
-    Length _insetRight;
-    Length _insetBottom;
-    Length _insetLeft;
     Length _width;
     Length _height;
     Length _minWidth;
     Length _minHeight;
-    Length _maxWidth;
-    Length _maxHeight;
-    float _aspectRatio;
-    bool _debug;
-    bool _debugBelow;
-    Length _marginTop;
-    Length _marginRight;
-    Length _marginBottom;
-    Length _marginLeft;
     Length _paddingTop;
     Length _paddingRight;
     Length _paddingBottom;
@@ -219,35 +205,56 @@ public sealed partial class StyleRefinement
     AlignItems _alignItems;
     AlignItems _alignSelf;
     JustifyContent _justifyContent;
-    JustifyContent _alignContent;
     Length _gapX;
     Length _gapY;
     FlexDirection _flexDirection;
-    FlexWrap _flexWrap;
-    Length _flexBasis;
     float _flexGrow;
     float _flexShrink;
     Background _background;
     Rgba _borderColor;
-    BorderStyle _borderStyle;
     Length _radiusTopLeft;
     Length _radiusTopRight;
     Length _radiusBottomRight;
     Length _radiusBottomLeft;
     IReadOnlyList<BoxShadow>? _boxShadows;
     CursorStyle _cursor;
-    float _opacity;
-    bool _scrollbarHidden;
-    bool _restrictScrollToAxis;
-    Length _scrollbarWidth;
-    GridTemplate _gridCols;
-    GridTemplate _gridRows;
-    GridLocation _gridLocation;
+    RareFields? _rare;
+
+    // Fields most elements leave unset (flags column "rare"), created on the first write to one of them.
+    sealed class RareFields
+    {
+        internal Visibility _visibility;
+        internal Length _insetTop;
+        internal Length _insetRight;
+        internal Length _insetBottom;
+        internal Length _insetLeft;
+        internal Length _maxWidth;
+        internal Length _maxHeight;
+        internal float _aspectRatio;
+        internal bool _debug;
+        internal bool _debugBelow;
+        internal Length _marginTop;
+        internal Length _marginRight;
+        internal Length _marginBottom;
+        internal Length _marginLeft;
+        internal JustifyContent _alignContent;
+        internal FlexWrap _flexWrap;
+        internal Length _flexBasis;
+        internal BorderStyle _borderStyle;
+        internal float _opacity;
+        internal bool _scrollbarHidden;
+        internal bool _restrictScrollToAxis;
+        internal Length _scrollbarWidth;
+        internal GridTemplate _gridCols;
+        internal GridTemplate _gridRows;
+        internal GridLocation _gridLocation;
+        internal RareFields Clone() => (RareFields)MemberwiseClone();
+    }
 
     /// <summary>Box generation: Block, Flex, Grid or None (not laid out, not painted). Null = not set.</summary>
     public Display? Display { get => (_set & DisplayBit) != 0 ? _display : null; set { if (value is { } v) { _display = v; _set |= DisplayBit; } else _set &= ~DisplayBit; } }
     /// <summary>Hidden keeps the layout space but paints nothing. Null = not set.</summary>
-    public Visibility? Visibility { get => (_set & VisibilityBit) != 0 ? _visibility : null; set { if (value is { } v) { _visibility = v; _set |= VisibilityBit; } else _set &= ~VisibilityBit; } }
+    public Visibility? Visibility { get => (_set & VisibilityBit) != 0 ? _rare!._visibility : null; set { if (value is { } v) { (_rare ??= new())._visibility = v; _set |= VisibilityBit; } else _set &= ~VisibilityBit; } }
     /// <summary>Horizontal overflow: Visible, Hidden (clip) or Scroll (clip + scrollable). Null = not set.</summary>
     public Overflow? OverflowX { get => (_set & OverflowXBit) != 0 ? _overflowX : null; set { if (value is { } v) { _overflowX = v; _set |= OverflowXBit; } else _set &= ~OverflowXBit; } }
     /// <summary>Vertical overflow: Visible, Hidden (clip) or Scroll (clip + scrollable). Null = not set.</summary>
@@ -255,13 +262,13 @@ public sealed partial class StyleRefinement
     /// <summary>Relative (in flow; insets shift it) or Absolute (out of flow; placed by insets in the parent padding box). Null = not set.</summary>
     public Position? Position { get => (_set & PositionBit) != 0 ? _position : null; set { if (value is { } v) { _position = v; _set |= PositionBit; } else _set &= ~PositionBit; } }
     /// <summary>Top inset for positioned elements (CSS top). Null = not set.</summary>
-    public Length? InsetTop { get => (_set & InsetTopBit) != 0 ? _insetTop : null; set { if (value is { } v) { _insetTop = v; _set |= InsetTopBit; } else _set &= ~InsetTopBit; } }
+    public Length? InsetTop { get => (_set & InsetTopBit) != 0 ? _rare!._insetTop : null; set { if (value is { } v) { (_rare ??= new())._insetTop = v; _set |= InsetTopBit; } else _set &= ~InsetTopBit; } }
     /// <summary>Right inset (CSS right). Null = not set.</summary>
-    public Length? InsetRight { get => (_set & InsetRightBit) != 0 ? _insetRight : null; set { if (value is { } v) { _insetRight = v; _set |= InsetRightBit; } else _set &= ~InsetRightBit; } }
+    public Length? InsetRight { get => (_set & InsetRightBit) != 0 ? _rare!._insetRight : null; set { if (value is { } v) { (_rare ??= new())._insetRight = v; _set |= InsetRightBit; } else _set &= ~InsetRightBit; } }
     /// <summary>Bottom inset (CSS bottom). Null = not set.</summary>
-    public Length? InsetBottom { get => (_set & InsetBottomBit) != 0 ? _insetBottom : null; set { if (value is { } v) { _insetBottom = v; _set |= InsetBottomBit; } else _set &= ~InsetBottomBit; } }
+    public Length? InsetBottom { get => (_set & InsetBottomBit) != 0 ? _rare!._insetBottom : null; set { if (value is { } v) { (_rare ??= new())._insetBottom = v; _set |= InsetBottomBit; } else _set &= ~InsetBottomBit; } }
     /// <summary>Left inset (CSS left). Null = not set.</summary>
-    public Length? InsetLeft { get => (_set & InsetLeftBit) != 0 ? _insetLeft : null; set { if (value is { } v) { _insetLeft = v; _set |= InsetLeftBit; } else _set &= ~InsetLeftBit; } }
+    public Length? InsetLeft { get => (_set & InsetLeftBit) != 0 ? _rare!._insetLeft : null; set { if (value is { } v) { (_rare ??= new())._insetLeft = v; _set |= InsetLeftBit; } else _set &= ~InsetLeftBit; } }
     /// <summary>Preferred width (auto = from content / flex). Null = not set.</summary>
     public Length? Width { get => (_set & WidthBit) != 0 ? _width : null; set { if (value is { } v) { _width = v; _set |= WidthBit; } else _set &= ~WidthBit; } }
     /// <summary>Preferred height. Null = not set.</summary>
@@ -271,23 +278,23 @@ public sealed partial class StyleRefinement
     /// <summary>Minimum height. Null = not set.</summary>
     public Length? MinHeight { get => (_set & MinHeightBit) != 0 ? _minHeight : null; set { if (value is { } v) { _minHeight = v; _set |= MinHeightBit; } else _set &= ~MinHeightBit; } }
     /// <summary>Maximum width. Null = not set.</summary>
-    public Length? MaxWidth { get => (_set & MaxWidthBit) != 0 ? _maxWidth : null; set { if (value is { } v) { _maxWidth = v; _set |= MaxWidthBit; } else _set &= ~MaxWidthBit; } }
+    public Length? MaxWidth { get => (_set & MaxWidthBit) != 0 ? _rare!._maxWidth : null; set { if (value is { } v) { (_rare ??= new())._maxWidth = v; _set |= MaxWidthBit; } else _set &= ~MaxWidthBit; } }
     /// <summary>Maximum height. Null = not set.</summary>
-    public Length? MaxHeight { get => (_set & MaxHeightBit) != 0 ? _maxHeight : null; set { if (value is { } v) { _maxHeight = v; _set |= MaxHeightBit; } else _set &= ~MaxHeightBit; } }
+    public Length? MaxHeight { get => (_set & MaxHeightBit) != 0 ? _rare!._maxHeight : null; set { if (value is { } v) { (_rare ??= new())._maxHeight = v; _set |= MaxHeightBit; } else _set &= ~MaxHeightBit; } }
     /// <summary>Width / height ratio used when one of the two is auto. Null = not set.</summary>
-    public float? AspectRatio { get => (_set & AspectRatioBit) != 0 ? _aspectRatio : null; set { if (value is { } v) { _aspectRatio = v; _set |= AspectRatioBit; } else _set &= ~AspectRatioBit; } }
+    public float? AspectRatio { get => (_set & AspectRatioBit) != 0 ? _rare!._aspectRatio : null; set { if (value is { } v) { (_rare ??= new())._aspectRatio = v; _set |= AspectRatioBit; } else _set &= ~AspectRatioBit; } }
     /// <summary>Debug outline on this element. Null = not set.</summary>
-    public bool? Debug { get => (_set & DebugBit) != 0 ? _debug : null; set { if (value is { } v) { _debug = v; _set |= DebugBit; } else _set &= ~DebugBit; } }
+    public bool? Debug { get => (_set & DebugBit) != 0 ? _rare!._debug : null; set { if (value is { } v) { (_rare ??= new())._debug = v; _set |= DebugBit; } else _set &= ~DebugBit; } }
     /// <summary>Debug outline on this element and all below it. Null = not set.</summary>
-    public bool? DebugBelow { get => (_set & DebugBelowBit) != 0 ? _debugBelow : null; set { if (value is { } v) { _debugBelow = v; _set |= DebugBelowBit; } else _set &= ~DebugBelowBit; } }
+    public bool? DebugBelow { get => (_set & DebugBelowBit) != 0 ? _rare!._debugBelow : null; set { if (value is { } v) { (_rare ??= new())._debugBelow = v; _set |= DebugBelowBit; } else _set &= ~DebugBelowBit; } }
     /// <summary>Top margin (auto margins absorb free space). Null = not set.</summary>
-    public Length? MarginTop { get => (_set & MarginTopBit) != 0 ? _marginTop : null; set { if (value is { } v) { _marginTop = v; _set |= MarginTopBit; } else _set &= ~MarginTopBit; } }
+    public Length? MarginTop { get => (_set & MarginTopBit) != 0 ? _rare!._marginTop : null; set { if (value is { } v) { (_rare ??= new())._marginTop = v; _set |= MarginTopBit; } else _set &= ~MarginTopBit; } }
     /// <summary>Right margin. Null = not set.</summary>
-    public Length? MarginRight { get => (_set & MarginRightBit) != 0 ? _marginRight : null; set { if (value is { } v) { _marginRight = v; _set |= MarginRightBit; } else _set &= ~MarginRightBit; } }
+    public Length? MarginRight { get => (_set & MarginRightBit) != 0 ? _rare!._marginRight : null; set { if (value is { } v) { (_rare ??= new())._marginRight = v; _set |= MarginRightBit; } else _set &= ~MarginRightBit; } }
     /// <summary>Bottom margin. Null = not set.</summary>
-    public Length? MarginBottom { get => (_set & MarginBottomBit) != 0 ? _marginBottom : null; set { if (value is { } v) { _marginBottom = v; _set |= MarginBottomBit; } else _set &= ~MarginBottomBit; } }
+    public Length? MarginBottom { get => (_set & MarginBottomBit) != 0 ? _rare!._marginBottom : null; set { if (value is { } v) { (_rare ??= new())._marginBottom = v; _set |= MarginBottomBit; } else _set &= ~MarginBottomBit; } }
     /// <summary>Left margin. Null = not set.</summary>
-    public Length? MarginLeft { get => (_set & MarginLeftBit) != 0 ? _marginLeft : null; set { if (value is { } v) { _marginLeft = v; _set |= MarginLeftBit; } else _set &= ~MarginLeftBit; } }
+    public Length? MarginLeft { get => (_set & MarginLeftBit) != 0 ? _rare!._marginLeft : null; set { if (value is { } v) { (_rare ??= new())._marginLeft = v; _set |= MarginLeftBit; } else _set &= ~MarginLeftBit; } }
     /// <summary>Top padding. Null = not set.</summary>
     public Length? PaddingTop { get => (_set & PaddingTopBit) != 0 ? _paddingTop : null; set { if (value is { } v) { _paddingTop = v; _set |= PaddingTopBit; } else _set &= ~PaddingTopBit; } }
     /// <summary>Right padding. Null = not set.</summary>
@@ -311,7 +318,7 @@ public sealed partial class StyleRefinement
     /// <summary>Main-axis distribution of children (null = FlexStart). Null = not set.</summary>
     public JustifyContent? JustifyContent { get => (_set & JustifyContentBit) != 0 ? _justifyContent : null; set { if (value is { } v) { _justifyContent = v; _set |= JustifyContentBit; } else _set &= ~JustifyContentBit; } }
     /// <summary>Distribution of flex lines / grid tracks on the cross axis (null = Stretch). Null = not set.</summary>
-    public JustifyContent? AlignContent { get => (_set & AlignContentBit) != 0 ? _alignContent : null; set { if (value is { } v) { _alignContent = v; _set |= AlignContentBit; } else _set &= ~AlignContentBit; } }
+    public JustifyContent? AlignContent { get => (_set & AlignContentBit) != 0 ? _rare!._alignContent : null; set { if (value is { } v) { (_rare ??= new())._alignContent = v; _set |= AlignContentBit; } else _set &= ~AlignContentBit; } }
     /// <summary>Gap between columns. Null = not set.</summary>
     public Length? GapX { get => (_set & GapXBit) != 0 ? _gapX : null; set { if (value is { } v) { _gapX = v; _set |= GapXBit; } else _set &= ~GapXBit; } }
     /// <summary>Gap between rows. Null = not set.</summary>
@@ -319,9 +326,9 @@ public sealed partial class StyleRefinement
     /// <summary>Main axis of a flex container. Null = not set.</summary>
     public FlexDirection? FlexDirection { get => (_set & FlexDirectionBit) != 0 ? _flexDirection : null; set { if (value is { } v) { _flexDirection = v; _set |= FlexDirectionBit; } else _set &= ~FlexDirectionBit; } }
     /// <summary>Whether flex items wrap onto new lines. Null = not set.</summary>
-    public FlexWrap? FlexWrap { get => (_set & FlexWrapBit) != 0 ? _flexWrap : null; set { if (value is { } v) { _flexWrap = v; _set |= FlexWrapBit; } else _set &= ~FlexWrapBit; } }
+    public FlexWrap? FlexWrap { get => (_set & FlexWrapBit) != 0 ? _rare!._flexWrap : null; set { if (value is { } v) { (_rare ??= new())._flexWrap = v; _set |= FlexWrapBit; } else _set &= ~FlexWrapBit; } }
     /// <summary>Initial main size of a flex item before growing/shrinking. Null = not set.</summary>
-    public Length? FlexBasis { get => (_set & FlexBasisBit) != 0 ? _flexBasis : null; set { if (value is { } v) { _flexBasis = v; _set |= FlexBasisBit; } else _set &= ~FlexBasisBit; } }
+    public Length? FlexBasis { get => (_set & FlexBasisBit) != 0 ? _rare!._flexBasis : null; set { if (value is { } v) { (_rare ??= new())._flexBasis = v; _set |= FlexBasisBit; } else _set &= ~FlexBasisBit; } }
     /// <summary>Share of positive free space this item takes. Null = not set.</summary>
     public float? FlexGrow { get => (_set & FlexGrowBit) != 0 ? _flexGrow : null; set { if (value is { } v) { _flexGrow = v; _set |= FlexGrowBit; } else _set &= ~FlexGrowBit; } }
     /// <summary>Share of negative free space this item gives up. Null = not set.</summary>
@@ -331,33 +338,33 @@ public sealed partial class StyleRefinement
     /// <summary>Border color (transparent or null = no border painted). Null = not set.</summary>
     public Rgba? BorderColor { get => (_set & BorderColorBit) != 0 ? _borderColor : null; set { if (value is { } v) { _borderColor = v; _set |= BorderColorBit; } else _set &= ~BorderColorBit; } }
     /// <summary>Solid or dashed border. Null = not set.</summary>
-    public BorderStyle? BorderStyle { get => (_set & BorderStyleBit) != 0 ? _borderStyle : null; set { if (value is { } v) { _borderStyle = v; _set |= BorderStyleBit; } else _set &= ~BorderStyleBit; } }
-    /// <summary>Top-left corner radius. Null = not set.</summary>
+    public BorderStyle? BorderStyle { get => (_set & BorderStyleBit) != 0 ? _rare!._borderStyle : null; set { if (value is { } v) { (_rare ??= new())._borderStyle = v; _set |= BorderStyleBit; } else _set &= ~BorderStyleBit; } }
+    /// <summary>Top-left corner radius.</summary>
     public Length? RadiusTopLeft { get => (_set & RadiusTopLeftBit) != 0 ? _radiusTopLeft : null; set { if (value is { } v) { _radiusTopLeft = v; _set |= RadiusTopLeftBit; } else _set &= ~RadiusTopLeftBit; } }
-    /// <summary>Top-right corner radius. Null = not set.</summary>
+    /// <summary>Top-right corner radius.</summary>
     public Length? RadiusTopRight { get => (_set & RadiusTopRightBit) != 0 ? _radiusTopRight : null; set { if (value is { } v) { _radiusTopRight = v; _set |= RadiusTopRightBit; } else _set &= ~RadiusTopRightBit; } }
-    /// <summary>Bottom-right corner radius. Null = not set.</summary>
+    /// <summary>Bottom-right corner radius.</summary>
     public Length? RadiusBottomRight { get => (_set & RadiusBottomRightBit) != 0 ? _radiusBottomRight : null; set { if (value is { } v) { _radiusBottomRight = v; _set |= RadiusBottomRightBit; } else _set &= ~RadiusBottomRightBit; } }
-    /// <summary>Bottom-left corner radius. Null = not set.</summary>
+    /// <summary>Bottom-left corner radius.</summary>
     public Length? RadiusBottomLeft { get => (_set & RadiusBottomLeftBit) != 0 ? _radiusBottomLeft : null; set { if (value is { } v) { _radiusBottomLeft = v; _set |= RadiusBottomLeftBit; } else _set &= ~RadiusBottomLeftBit; } }
     /// <summary>Drop shadows painted below the background. Null = not set.</summary>
     public IReadOnlyList<BoxShadow>? BoxShadows { get => _boxShadows; set { _boxShadows = value; _set = value is null ? _set & ~BoxShadowsBit : _set | BoxShadowsBit; } }
     /// <summary>Mouse cursor while hovering the element. Null = not set.</summary>
     public CursorStyle? Cursor { get => (_set & CursorBit) != 0 ? _cursor : null; set { if (value is { } v) { _cursor = v; _set |= CursorBit; } else _set &= ~CursorBit; } }
     /// <summary>Opacity multiplied into this element and its children (0..1). Null = not set.</summary>
-    public float? Opacity { get => (_set & OpacityBit) != 0 ? _opacity : null; set { if (value is { } v) { _opacity = v; _set |= OpacityBit; } else _set &= ~OpacityBit; } }
+    public float? Opacity { get => (_set & OpacityBit) != 0 ? _rare!._opacity : null; set { if (value is { } v) { (_rare ??= new())._opacity = v; _set |= OpacityBit; } else _set &= ~OpacityBit; } }
     /// <summary>Hides scrollbars of a scroll container. Null = not set.</summary>
-    public bool? ScrollbarHidden { get => (_set & ScrollbarHiddenBit) != 0 ? _scrollbarHidden : null; set { if (value is { } v) { _scrollbarHidden = v; _set |= ScrollbarHiddenBit; } else _set &= ~ScrollbarHiddenBit; } }
+    public bool? ScrollbarHidden { get => (_set & ScrollbarHiddenBit) != 0 ? _rare!._scrollbarHidden : null; set { if (value is { } v) { (_rare ??= new())._scrollbarHidden = v; _set |= ScrollbarHiddenBit; } else _set &= ~ScrollbarHiddenBit; } }
     /// <summary>Scroll only along the axis of the input (GPUI: restrict_scroll_to_axis). Null = not set.</summary>
-    public bool? RestrictScrollToAxis { get => (_set & RestrictScrollToAxisBit) != 0 ? _restrictScrollToAxis : null; set { if (value is { } v) { _restrictScrollToAxis = v; _set |= RestrictScrollToAxisBit; } else _set &= ~RestrictScrollToAxisBit; } }
+    public bool? RestrictScrollToAxis { get => (_set & RestrictScrollToAxisBit) != 0 ? _rare!._restrictScrollToAxis : null; set { if (value is { } v) { (_rare ??= new())._restrictScrollToAxis = v; _set |= RestrictScrollToAxisBit; } else _set &= ~RestrictScrollToAxisBit; } }
     /// <summary>Space reserved for scrollbars on scrolling axes. Null = not set.</summary>
-    public Length? ScrollbarWidth { get => (_set & ScrollbarWidthBit) != 0 ? _scrollbarWidth : null; set { if (value is { } v) { _scrollbarWidth = v; _set |= ScrollbarWidthBit; } else _set &= ~ScrollbarWidthBit; } }
+    public Length? ScrollbarWidth { get => (_set & ScrollbarWidthBit) != 0 ? _rare!._scrollbarWidth : null; set { if (value is { } v) { (_rare ??= new())._scrollbarWidth = v; _set |= ScrollbarWidthBit; } else _set &= ~ScrollbarWidthBit; } }
     /// <summary>Column template of a grid container. Null = not set.</summary>
-    public GridTemplate? GridCols { get => (_set & GridColsBit) != 0 ? _gridCols : null; set { if (value is { } v) { _gridCols = v; _set |= GridColsBit; } else _set &= ~GridColsBit; } }
+    public GridTemplate? GridCols { get => (_set & GridColsBit) != 0 ? _rare!._gridCols : null; set { if (value is { } v) { (_rare ??= new())._gridCols = v; _set |= GridColsBit; } else _set &= ~GridColsBit; } }
     /// <summary>Row template of a grid container. Null = not set.</summary>
-    public GridTemplate? GridRows { get => (_set & GridRowsBit) != 0 ? _gridRows : null; set { if (value is { } v) { _gridRows = v; _set |= GridRowsBit; } else _set &= ~GridRowsBit; } }
+    public GridTemplate? GridRows { get => (_set & GridRowsBit) != 0 ? _rare!._gridRows : null; set { if (value is { } v) { (_rare ??= new())._gridRows = v; _set |= GridRowsBit; } else _set &= ~GridRowsBit; } }
     /// <summary>Placement in the parent grid. Null = not set.</summary>
-    public GridLocation? GridLocation { get => (_set & GridLocationBit) != 0 ? _gridLocation : null; set { if (value is { } v) { _gridLocation = v; _set |= GridLocationBit; } else _set &= ~GridLocationBit; } }
+    public GridLocation? GridLocation { get => (_set & GridLocationBit) != 0 ? _rare!._gridLocation : null; set { if (value is { } v) { (_rare ??= new())._gridLocation = v; _set |= GridLocationBit; } else _set &= ~GridLocationBit; } }
 
     /// <summary>True when a set field (or a set text field) changes layout, not just paint.</summary>
     internal bool AffectsLayout => (_set & LayoutMask) != 0 || _text is { AffectsLayout: true };
@@ -367,27 +374,27 @@ public sealed partial class StyleRefinement
     {
         var m = _set;
         if ((m & DisplayBit) != 0) s.Display = _display;
-        if ((m & VisibilityBit) != 0) s.Visibility = _visibility;
+        if ((m & VisibilityBit) != 0) s.Visibility = _rare!._visibility;
         if ((m & OverflowXBit) != 0) s.OverflowX = _overflowX;
         if ((m & OverflowYBit) != 0) s.OverflowY = _overflowY;
         if ((m & PositionBit) != 0) s.Position = _position;
-        if ((m & InsetTopBit) != 0) s.InsetTop = _insetTop;
-        if ((m & InsetRightBit) != 0) s.InsetRight = _insetRight;
-        if ((m & InsetBottomBit) != 0) s.InsetBottom = _insetBottom;
-        if ((m & InsetLeftBit) != 0) s.InsetLeft = _insetLeft;
+        if ((m & InsetTopBit) != 0) s.InsetTop = _rare!._insetTop;
+        if ((m & InsetRightBit) != 0) s.InsetRight = _rare!._insetRight;
+        if ((m & InsetBottomBit) != 0) s.InsetBottom = _rare!._insetBottom;
+        if ((m & InsetLeftBit) != 0) s.InsetLeft = _rare!._insetLeft;
         if ((m & WidthBit) != 0) s.Width = _width;
         if ((m & HeightBit) != 0) s.Height = _height;
         if ((m & MinWidthBit) != 0) s.MinWidth = _minWidth;
         if ((m & MinHeightBit) != 0) s.MinHeight = _minHeight;
-        if ((m & MaxWidthBit) != 0) s.MaxWidth = _maxWidth;
-        if ((m & MaxHeightBit) != 0) s.MaxHeight = _maxHeight;
-        if ((m & AspectRatioBit) != 0) s.AspectRatio = _aspectRatio;
-        if ((m & DebugBit) != 0) s.Debug = _debug;
-        if ((m & DebugBelowBit) != 0) s.DebugBelow = _debugBelow;
-        if ((m & MarginTopBit) != 0) s.MarginTop = _marginTop;
-        if ((m & MarginRightBit) != 0) s.MarginRight = _marginRight;
-        if ((m & MarginBottomBit) != 0) s.MarginBottom = _marginBottom;
-        if ((m & MarginLeftBit) != 0) s.MarginLeft = _marginLeft;
+        if ((m & MaxWidthBit) != 0) s.MaxWidth = _rare!._maxWidth;
+        if ((m & MaxHeightBit) != 0) s.MaxHeight = _rare!._maxHeight;
+        if ((m & AspectRatioBit) != 0) s.AspectRatio = _rare!._aspectRatio;
+        if ((m & DebugBit) != 0) s.Debug = _rare!._debug;
+        if ((m & DebugBelowBit) != 0) s.DebugBelow = _rare!._debugBelow;
+        if ((m & MarginTopBit) != 0) s.MarginTop = _rare!._marginTop;
+        if ((m & MarginRightBit) != 0) s.MarginRight = _rare!._marginRight;
+        if ((m & MarginBottomBit) != 0) s.MarginBottom = _rare!._marginBottom;
+        if ((m & MarginLeftBit) != 0) s.MarginLeft = _rare!._marginLeft;
         if ((m & PaddingTopBit) != 0) s.PaddingTop = _paddingTop;
         if ((m & PaddingRightBit) != 0) s.PaddingRight = _paddingRight;
         if ((m & PaddingBottomBit) != 0) s.PaddingBottom = _paddingBottom;
@@ -399,30 +406,30 @@ public sealed partial class StyleRefinement
         if ((m & AlignItemsBit) != 0) s.AlignItems = _alignItems;
         if ((m & AlignSelfBit) != 0) s.AlignSelf = _alignSelf;
         if ((m & JustifyContentBit) != 0) s.JustifyContent = _justifyContent;
-        if ((m & AlignContentBit) != 0) s.AlignContent = _alignContent;
+        if ((m & AlignContentBit) != 0) s.AlignContent = _rare!._alignContent;
         if ((m & GapXBit) != 0) s.GapX = _gapX;
         if ((m & GapYBit) != 0) s.GapY = _gapY;
         if ((m & FlexDirectionBit) != 0) s.FlexDirection = _flexDirection;
-        if ((m & FlexWrapBit) != 0) s.FlexWrap = _flexWrap;
-        if ((m & FlexBasisBit) != 0) s.FlexBasis = _flexBasis;
+        if ((m & FlexWrapBit) != 0) s.FlexWrap = _rare!._flexWrap;
+        if ((m & FlexBasisBit) != 0) s.FlexBasis = _rare!._flexBasis;
         if ((m & FlexGrowBit) != 0) s.FlexGrow = _flexGrow;
         if ((m & FlexShrinkBit) != 0) s.FlexShrink = _flexShrink;
         if ((m & BackgroundBit) != 0) s.Background = _background;
         if ((m & BorderColorBit) != 0) s.BorderColor = _borderColor;
-        if ((m & BorderStyleBit) != 0) s.BorderStyle = _borderStyle;
+        if ((m & BorderStyleBit) != 0) s.BorderStyle = _rare!._borderStyle;
         if ((m & RadiusTopLeftBit) != 0) s.RadiusTopLeft = _radiusTopLeft;
         if ((m & RadiusTopRightBit) != 0) s.RadiusTopRight = _radiusTopRight;
         if ((m & RadiusBottomRightBit) != 0) s.RadiusBottomRight = _radiusBottomRight;
         if ((m & RadiusBottomLeftBit) != 0) s.RadiusBottomLeft = _radiusBottomLeft;
         if ((m & BoxShadowsBit) != 0) s.BoxShadows = _boxShadows;
         if ((m & CursorBit) != 0) s.Cursor = _cursor;
-        if ((m & OpacityBit) != 0) s.Opacity = _opacity;
-        if ((m & ScrollbarHiddenBit) != 0) s.ScrollbarHidden = _scrollbarHidden;
-        if ((m & RestrictScrollToAxisBit) != 0) s.RestrictScrollToAxis = _restrictScrollToAxis;
-        if ((m & ScrollbarWidthBit) != 0) s.ScrollbarWidth = _scrollbarWidth;
-        if ((m & GridColsBit) != 0) s.GridCols = _gridCols;
-        if ((m & GridRowsBit) != 0) s.GridRows = _gridRows;
-        if ((m & GridLocationBit) != 0) s.GridLocation = _gridLocation;
+        if ((m & OpacityBit) != 0) s.Opacity = _rare!._opacity;
+        if ((m & ScrollbarHiddenBit) != 0) s.ScrollbarHidden = _rare!._scrollbarHidden;
+        if ((m & RestrictScrollToAxisBit) != 0) s.RestrictScrollToAxis = _rare!._restrictScrollToAxis;
+        if ((m & ScrollbarWidthBit) != 0) s.ScrollbarWidth = _rare!._scrollbarWidth;
+        if ((m & GridColsBit) != 0) s.GridCols = _rare!._gridCols;
+        if ((m & GridRowsBit) != 0) s.GridRows = _rare!._gridRows;
+        if ((m & GridLocationBit) != 0) s.GridLocation = _rare!._gridLocation;
         if (_text is { } text) s.Text.Refine(text);
     }
 
@@ -431,27 +438,27 @@ public sealed partial class StyleRefinement
     {
         var m = r._set;
         if ((m & DisplayBit) != 0) _display = r._display;
-        if ((m & VisibilityBit) != 0) _visibility = r._visibility;
+        if ((m & VisibilityBit) != 0) (_rare ??= new())._visibility = r._rare!._visibility;
         if ((m & OverflowXBit) != 0) _overflowX = r._overflowX;
         if ((m & OverflowYBit) != 0) _overflowY = r._overflowY;
         if ((m & PositionBit) != 0) _position = r._position;
-        if ((m & InsetTopBit) != 0) _insetTop = r._insetTop;
-        if ((m & InsetRightBit) != 0) _insetRight = r._insetRight;
-        if ((m & InsetBottomBit) != 0) _insetBottom = r._insetBottom;
-        if ((m & InsetLeftBit) != 0) _insetLeft = r._insetLeft;
+        if ((m & InsetTopBit) != 0) (_rare ??= new())._insetTop = r._rare!._insetTop;
+        if ((m & InsetRightBit) != 0) (_rare ??= new())._insetRight = r._rare!._insetRight;
+        if ((m & InsetBottomBit) != 0) (_rare ??= new())._insetBottom = r._rare!._insetBottom;
+        if ((m & InsetLeftBit) != 0) (_rare ??= new())._insetLeft = r._rare!._insetLeft;
         if ((m & WidthBit) != 0) _width = r._width;
         if ((m & HeightBit) != 0) _height = r._height;
         if ((m & MinWidthBit) != 0) _minWidth = r._minWidth;
         if ((m & MinHeightBit) != 0) _minHeight = r._minHeight;
-        if ((m & MaxWidthBit) != 0) _maxWidth = r._maxWidth;
-        if ((m & MaxHeightBit) != 0) _maxHeight = r._maxHeight;
-        if ((m & AspectRatioBit) != 0) _aspectRatio = r._aspectRatio;
-        if ((m & DebugBit) != 0) _debug = r._debug;
-        if ((m & DebugBelowBit) != 0) _debugBelow = r._debugBelow;
-        if ((m & MarginTopBit) != 0) _marginTop = r._marginTop;
-        if ((m & MarginRightBit) != 0) _marginRight = r._marginRight;
-        if ((m & MarginBottomBit) != 0) _marginBottom = r._marginBottom;
-        if ((m & MarginLeftBit) != 0) _marginLeft = r._marginLeft;
+        if ((m & MaxWidthBit) != 0) (_rare ??= new())._maxWidth = r._rare!._maxWidth;
+        if ((m & MaxHeightBit) != 0) (_rare ??= new())._maxHeight = r._rare!._maxHeight;
+        if ((m & AspectRatioBit) != 0) (_rare ??= new())._aspectRatio = r._rare!._aspectRatio;
+        if ((m & DebugBit) != 0) (_rare ??= new())._debug = r._rare!._debug;
+        if ((m & DebugBelowBit) != 0) (_rare ??= new())._debugBelow = r._rare!._debugBelow;
+        if ((m & MarginTopBit) != 0) (_rare ??= new())._marginTop = r._rare!._marginTop;
+        if ((m & MarginRightBit) != 0) (_rare ??= new())._marginRight = r._rare!._marginRight;
+        if ((m & MarginBottomBit) != 0) (_rare ??= new())._marginBottom = r._rare!._marginBottom;
+        if ((m & MarginLeftBit) != 0) (_rare ??= new())._marginLeft = r._rare!._marginLeft;
         if ((m & PaddingTopBit) != 0) _paddingTop = r._paddingTop;
         if ((m & PaddingRightBit) != 0) _paddingRight = r._paddingRight;
         if ((m & PaddingBottomBit) != 0) _paddingBottom = r._paddingBottom;
@@ -463,30 +470,30 @@ public sealed partial class StyleRefinement
         if ((m & AlignItemsBit) != 0) _alignItems = r._alignItems;
         if ((m & AlignSelfBit) != 0) _alignSelf = r._alignSelf;
         if ((m & JustifyContentBit) != 0) _justifyContent = r._justifyContent;
-        if ((m & AlignContentBit) != 0) _alignContent = r._alignContent;
+        if ((m & AlignContentBit) != 0) (_rare ??= new())._alignContent = r._rare!._alignContent;
         if ((m & GapXBit) != 0) _gapX = r._gapX;
         if ((m & GapYBit) != 0) _gapY = r._gapY;
         if ((m & FlexDirectionBit) != 0) _flexDirection = r._flexDirection;
-        if ((m & FlexWrapBit) != 0) _flexWrap = r._flexWrap;
-        if ((m & FlexBasisBit) != 0) _flexBasis = r._flexBasis;
+        if ((m & FlexWrapBit) != 0) (_rare ??= new())._flexWrap = r._rare!._flexWrap;
+        if ((m & FlexBasisBit) != 0) (_rare ??= new())._flexBasis = r._rare!._flexBasis;
         if ((m & FlexGrowBit) != 0) _flexGrow = r._flexGrow;
         if ((m & FlexShrinkBit) != 0) _flexShrink = r._flexShrink;
         if ((m & BackgroundBit) != 0) _background = r._background;
         if ((m & BorderColorBit) != 0) _borderColor = r._borderColor;
-        if ((m & BorderStyleBit) != 0) _borderStyle = r._borderStyle;
+        if ((m & BorderStyleBit) != 0) (_rare ??= new())._borderStyle = r._rare!._borderStyle;
         if ((m & RadiusTopLeftBit) != 0) _radiusTopLeft = r._radiusTopLeft;
         if ((m & RadiusTopRightBit) != 0) _radiusTopRight = r._radiusTopRight;
         if ((m & RadiusBottomRightBit) != 0) _radiusBottomRight = r._radiusBottomRight;
         if ((m & RadiusBottomLeftBit) != 0) _radiusBottomLeft = r._radiusBottomLeft;
         if ((m & BoxShadowsBit) != 0) _boxShadows = r._boxShadows;
         if ((m & CursorBit) != 0) _cursor = r._cursor;
-        if ((m & OpacityBit) != 0) _opacity = r._opacity;
-        if ((m & ScrollbarHiddenBit) != 0) _scrollbarHidden = r._scrollbarHidden;
-        if ((m & RestrictScrollToAxisBit) != 0) _restrictScrollToAxis = r._restrictScrollToAxis;
-        if ((m & ScrollbarWidthBit) != 0) _scrollbarWidth = r._scrollbarWidth;
-        if ((m & GridColsBit) != 0) _gridCols = r._gridCols;
-        if ((m & GridRowsBit) != 0) _gridRows = r._gridRows;
-        if ((m & GridLocationBit) != 0) _gridLocation = r._gridLocation;
+        if ((m & OpacityBit) != 0) (_rare ??= new())._opacity = r._rare!._opacity;
+        if ((m & ScrollbarHiddenBit) != 0) (_rare ??= new())._scrollbarHidden = r._rare!._scrollbarHidden;
+        if ((m & RestrictScrollToAxisBit) != 0) (_rare ??= new())._restrictScrollToAxis = r._rare!._restrictScrollToAxis;
+        if ((m & ScrollbarWidthBit) != 0) (_rare ??= new())._scrollbarWidth = r._rare!._scrollbarWidth;
+        if ((m & GridColsBit) != 0) (_rare ??= new())._gridCols = r._rare!._gridCols;
+        if ((m & GridRowsBit) != 0) (_rare ??= new())._gridRows = r._rare!._gridRows;
+        if ((m & GridLocationBit) != 0) (_rare ??= new())._gridLocation = r._rare!._gridLocation;
         _set |= r._set;
     }
 
@@ -499,27 +506,27 @@ public sealed partial class StyleRefinement
         var m = _set;
         return
             s.Display == ((m & DisplayBit) != 0 ? _display : d.Display) &&
-            s.Visibility == ((m & VisibilityBit) != 0 ? _visibility : d.Visibility) &&
+            s.Visibility == ((m & VisibilityBit) != 0 ? _rare!._visibility : d.Visibility) &&
             s.OverflowX == ((m & OverflowXBit) != 0 ? _overflowX : d.OverflowX) &&
             s.OverflowY == ((m & OverflowYBit) != 0 ? _overflowY : d.OverflowY) &&
             s.Position == ((m & PositionBit) != 0 ? _position : d.Position) &&
-            s.InsetTop == ((m & InsetTopBit) != 0 ? _insetTop : d.InsetTop) &&
-            s.InsetRight == ((m & InsetRightBit) != 0 ? _insetRight : d.InsetRight) &&
-            s.InsetBottom == ((m & InsetBottomBit) != 0 ? _insetBottom : d.InsetBottom) &&
-            s.InsetLeft == ((m & InsetLeftBit) != 0 ? _insetLeft : d.InsetLeft) &&
+            s.InsetTop == ((m & InsetTopBit) != 0 ? _rare!._insetTop : d.InsetTop) &&
+            s.InsetRight == ((m & InsetRightBit) != 0 ? _rare!._insetRight : d.InsetRight) &&
+            s.InsetBottom == ((m & InsetBottomBit) != 0 ? _rare!._insetBottom : d.InsetBottom) &&
+            s.InsetLeft == ((m & InsetLeftBit) != 0 ? _rare!._insetLeft : d.InsetLeft) &&
             s.Width == ((m & WidthBit) != 0 ? _width : d.Width) &&
             s.Height == ((m & HeightBit) != 0 ? _height : d.Height) &&
             s.MinWidth == ((m & MinWidthBit) != 0 ? _minWidth : d.MinWidth) &&
             s.MinHeight == ((m & MinHeightBit) != 0 ? _minHeight : d.MinHeight) &&
-            s.MaxWidth == ((m & MaxWidthBit) != 0 ? _maxWidth : d.MaxWidth) &&
-            s.MaxHeight == ((m & MaxHeightBit) != 0 ? _maxHeight : d.MaxHeight) &&
-            s.AspectRatio == ((m & AspectRatioBit) != 0 ? _aspectRatio : d.AspectRatio) &&
-            s.Debug == ((m & DebugBit) != 0 ? _debug : d.Debug) &&
-            s.DebugBelow == ((m & DebugBelowBit) != 0 ? _debugBelow : d.DebugBelow) &&
-            s.MarginTop == ((m & MarginTopBit) != 0 ? _marginTop : d.MarginTop) &&
-            s.MarginRight == ((m & MarginRightBit) != 0 ? _marginRight : d.MarginRight) &&
-            s.MarginBottom == ((m & MarginBottomBit) != 0 ? _marginBottom : d.MarginBottom) &&
-            s.MarginLeft == ((m & MarginLeftBit) != 0 ? _marginLeft : d.MarginLeft) &&
+            s.MaxWidth == ((m & MaxWidthBit) != 0 ? _rare!._maxWidth : d.MaxWidth) &&
+            s.MaxHeight == ((m & MaxHeightBit) != 0 ? _rare!._maxHeight : d.MaxHeight) &&
+            s.AspectRatio == ((m & AspectRatioBit) != 0 ? _rare!._aspectRatio : d.AspectRatio) &&
+            s.Debug == ((m & DebugBit) != 0 ? _rare!._debug : d.Debug) &&
+            s.DebugBelow == ((m & DebugBelowBit) != 0 ? _rare!._debugBelow : d.DebugBelow) &&
+            s.MarginTop == ((m & MarginTopBit) != 0 ? _rare!._marginTop : d.MarginTop) &&
+            s.MarginRight == ((m & MarginRightBit) != 0 ? _rare!._marginRight : d.MarginRight) &&
+            s.MarginBottom == ((m & MarginBottomBit) != 0 ? _rare!._marginBottom : d.MarginBottom) &&
+            s.MarginLeft == ((m & MarginLeftBit) != 0 ? _rare!._marginLeft : d.MarginLeft) &&
             s.PaddingTop == ((m & PaddingTopBit) != 0 ? _paddingTop : d.PaddingTop) &&
             s.PaddingRight == ((m & PaddingRightBit) != 0 ? _paddingRight : d.PaddingRight) &&
             s.PaddingBottom == ((m & PaddingBottomBit) != 0 ? _paddingBottom : d.PaddingBottom) &&
@@ -531,30 +538,30 @@ public sealed partial class StyleRefinement
             s.AlignItems == ((m & AlignItemsBit) != 0 ? _alignItems : d.AlignItems) &&
             s.AlignSelf == ((m & AlignSelfBit) != 0 ? _alignSelf : d.AlignSelf) &&
             s.JustifyContent == ((m & JustifyContentBit) != 0 ? _justifyContent : d.JustifyContent) &&
-            s.AlignContent == ((m & AlignContentBit) != 0 ? _alignContent : d.AlignContent) &&
+            s.AlignContent == ((m & AlignContentBit) != 0 ? _rare!._alignContent : d.AlignContent) &&
             s.GapX == ((m & GapXBit) != 0 ? _gapX : d.GapX) &&
             s.GapY == ((m & GapYBit) != 0 ? _gapY : d.GapY) &&
             s.FlexDirection == ((m & FlexDirectionBit) != 0 ? _flexDirection : d.FlexDirection) &&
-            s.FlexWrap == ((m & FlexWrapBit) != 0 ? _flexWrap : d.FlexWrap) &&
-            s.FlexBasis == ((m & FlexBasisBit) != 0 ? _flexBasis : d.FlexBasis) &&
+            s.FlexWrap == ((m & FlexWrapBit) != 0 ? _rare!._flexWrap : d.FlexWrap) &&
+            s.FlexBasis == ((m & FlexBasisBit) != 0 ? _rare!._flexBasis : d.FlexBasis) &&
             s.FlexGrow == ((m & FlexGrowBit) != 0 ? _flexGrow : d.FlexGrow) &&
             s.FlexShrink == ((m & FlexShrinkBit) != 0 ? _flexShrink : d.FlexShrink) &&
             s.Background == ((m & BackgroundBit) != 0 ? _background : d.Background) &&
             s.BorderColor == ((m & BorderColorBit) != 0 ? _borderColor : d.BorderColor) &&
-            s.BorderStyle == ((m & BorderStyleBit) != 0 ? _borderStyle : d.BorderStyle) &&
+            s.BorderStyle == ((m & BorderStyleBit) != 0 ? _rare!._borderStyle : d.BorderStyle) &&
             s.RadiusTopLeft == ((m & RadiusTopLeftBit) != 0 ? _radiusTopLeft : d.RadiusTopLeft) &&
             s.RadiusTopRight == ((m & RadiusTopRightBit) != 0 ? _radiusTopRight : d.RadiusTopRight) &&
             s.RadiusBottomRight == ((m & RadiusBottomRightBit) != 0 ? _radiusBottomRight : d.RadiusBottomRight) &&
             s.RadiusBottomLeft == ((m & RadiusBottomLeftBit) != 0 ? _radiusBottomLeft : d.RadiusBottomLeft) &&
             ReferenceEquals(s.BoxShadows, _boxShadows) &&
             s.Cursor == ((m & CursorBit) != 0 ? _cursor : d.Cursor) &&
-            s.Opacity == ((m & OpacityBit) != 0 ? _opacity : d.Opacity) &&
-            s.ScrollbarHidden == ((m & ScrollbarHiddenBit) != 0 ? _scrollbarHidden : d.ScrollbarHidden) &&
-            s.RestrictScrollToAxis == ((m & RestrictScrollToAxisBit) != 0 ? _restrictScrollToAxis : d.RestrictScrollToAxis) &&
-            s.ScrollbarWidth == ((m & ScrollbarWidthBit) != 0 ? _scrollbarWidth : d.ScrollbarWidth) &&
-            s.GridCols == ((m & GridColsBit) != 0 ? _gridCols : d.GridCols) &&
-            s.GridRows == ((m & GridRowsBit) != 0 ? _gridRows : d.GridRows) &&
-            s.GridLocation == ((m & GridLocationBit) != 0 ? _gridLocation : d.GridLocation) &&
+            s.Opacity == ((m & OpacityBit) != 0 ? _rare!._opacity : d.Opacity) &&
+            s.ScrollbarHidden == ((m & ScrollbarHiddenBit) != 0 ? _rare!._scrollbarHidden : d.ScrollbarHidden) &&
+            s.RestrictScrollToAxis == ((m & RestrictScrollToAxisBit) != 0 ? _rare!._restrictScrollToAxis : d.RestrictScrollToAxis) &&
+            s.ScrollbarWidth == ((m & ScrollbarWidthBit) != 0 ? _rare!._scrollbarWidth : d.ScrollbarWidth) &&
+            s.GridCols == ((m & GridColsBit) != 0 ? _rare!._gridCols : d.GridCols) &&
+            s.GridRows == ((m & GridRowsBit) != 0 ? _rare!._gridRows : d.GridRows) &&
+            s.GridLocation == ((m & GridLocationBit) != 0 ? _rare!._gridLocation : d.GridLocation) &&
             s.Text.SameFields(_text);
     }
 }

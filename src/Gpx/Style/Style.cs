@@ -206,7 +206,7 @@ public sealed partial class StyleRefinement : IStyled
         h = Mix(h, (m & BorderColorBit) != 0 ? Hash(_borderColor) : 0);
         h = Mix(h, (m & PaddingTopBit) != 0 ? Hash(_paddingTop) : 0);
         h = Mix(h, (m & FlexDirectionBit) != 0 ? (uint)_flexDirection + 1 : 0);
-        h = Mix(h, _boxShadows is { } shadows ? Hash(shadows) : 0);
+        h = Mix(h, BoxShadows is { } shadows ? Hash(shadows) : 0);
         h = Mix(h, _text?.FontSize is { } size ? Hash(size) : 0);
         h = Mix(h, _text?.Color is { } color ? Hash(color) : 0);
         h ^= h >> 15;   // xxHash32's avalanche. A plain xor-rotate-multiply put 3% of 30,000 rows with n/255 colors in shared buckets.
@@ -244,6 +244,7 @@ public sealed partial class StyleRefinement : IStyled
     public StyleRefinement Clone()
     {
         var c = (StyleRefinement)MemberwiseClone();
+        c._rare = _rare?.Clone();
         c._text = _text is { IsEmpty: false } text ? text.Clone() : null;
         return c;
     }

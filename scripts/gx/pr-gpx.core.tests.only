@@ -863,6 +863,7 @@ regress/lifetime: quit runs quit hooks, then release callbacks, then stops the p
 regress/lifetime: releasing a caller-owned prompt view cancels the prompt and frames keep drawing
 regress/lifetime: cancelling a released prompt moves focus back only while focus is still on the prompt
 differential/div style cache: random refinements, in-place edits and previous styles resolve to what a fresh Style.Refine gives
+differential/style refinement storage: random sets, clears, clones and refines read back what a per-property model holds
 differential/text culling: random clips, offsets, scales, sizes and decorations paint what painting every line and glyph paints
 differential/text shaping cache: random shape, wrap, frame and run-list edit sequences equal a cold TextSystem
 differential/incremental layout: frames of random edits, request orders, rem, scale and space changes equal a fresh engine

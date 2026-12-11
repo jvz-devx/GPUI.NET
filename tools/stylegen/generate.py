@@ -63,9 +63,20 @@ class Field:
         self.backing_type = self.base + '?' if self.is_ref else self.base
         self.bit = self.name + 'Bit'
         self.row = row
+        # Rare fields live in a lazily created RareFields object, so a refinement that sets none of them is smaller.
+        self.rare = 'rare' in self.flags
+        self.read = f'_rare!.{self.backing}' if self.rare else self.backing
+        self.write = f'(_rare ??= new()).{self.backing}' if self.rare else self.backing
 
     def property(self, doc):
-        if self.is_ref:
+        if self.rare and self.is_ref:
+            setter_body = (f'{{ if (value is null) {{ _set &= ~{self.bit}; if (_rare is {{ }} rare) rare.{self.backing} = null; }} '
+                           f'else {{ {self.write} = value; _set |= {self.bit}; }} }}')
+            getter = f'(_set & {self.bit}) != 0 ? {self.read} : null'
+        elif self.rare:
+            setter_body = f'{{ if (value is {{ }} v) {{ {self.write} = v; _set |= {self.bit}; }} else _set &= ~{self.bit}; }}'
+            getter = f'(_set & {self.bit}) != 0 ? {self.read} : null'
+        elif self.is_ref:
             setter_body = f'{{ {self.backing} = value; _set = value is null ? _set & ~{self.bit} : _set | {self.bit}; }}'
             getter = self.backing
         else:
@@ -107,8 +118,16 @@ def style_fields(style, text):
     out += [f'    const ulong LayoutMask = {mask(style, "layout", "UL")};', '',
             '    // Bit i is set when field i holds a value; the backing field of an unset value field is ignored.',
             '    ulong _set;']
-    out += [f'    {f.backing_type} {f.backing};' for f in style]
-    out.append('')
+    out += [f'    {f.backing_type} {f.backing};' for f in style if not f.rare]
+    out += ['    RareFields? _rare;',
+            '',
+            '    // Fields most elements leave unset (flags column "rare"), created on the first write to one of them.',
+            '    sealed class RareFields',
+            '    {']
+    out += [f'        internal {f.backing_type} {f.backing};' for f in style if f.rare]
+    out += ['        internal RareFields Clone() => (RareFields)MemberwiseClone();',
+            '    }',
+            '']
     for f in style:
         out += [f.property(f.row['refinement_doc'] or f.row['doc'] + ' Null = not set.')]
     out += ['',
@@ -118,14 +137,14 @@ def style_fields(style, text):
             '    /// <summary>Writes the set fields into <paramref name="s"/> (Style.Refine).</summary>',
             '    internal void ApplyTo(Style s)',
             '    {']
-    out += copy_set(style, '_set', lambda f: f's.{f.name} = {f.backing}')
+    out += copy_set(style, '_set', lambda f: f's.{f.name} = {f.read}')
     out += ['        if (_text is { } text) s.Text.Refine(text);',
             '    }',
             '',
             '    /// <summary>Copies the set fields of <paramref name="r"/> into this refinement.</summary>',
             '    void CopySetFields(StyleRefinement r)',
             '    {']
-    out += copy_set(style, 'r._set', lambda f: f'{f.backing} = r.{f.backing}')
+    out += copy_set(style, 'r._set', lambda f: f'{f.write} = r.{f.read}')
     out += ['        _set |= r._set;',
             '    }',
             '',
@@ -139,10 +158,12 @@ def style_fields(style, text):
             '        return']
     terms = []
     for f in style:
-        if f.is_ref:
+        if f.is_ref and f.rare:
+            terms.append(f'ReferenceEquals(s.{f.name}, (m & {f.bit}) != 0 ? {f.read} : null)')
+        elif f.is_ref:
             terms.append(f'ReferenceEquals(s.{f.name}, {f.backing})')
         else:
-            terms.append(f's.{f.name} == ((m & {f.bit}) != 0 ? {f.backing} : d.{f.name})')
+            terms.append(f's.{f.name} == ((m & {f.bit}) != 0 ? {f.read} : d.{f.name})')
     terms.append('s.Text.SameFields(_text)')
     out += [f'            {t}' + (' &&' if i < len(terms) - 1 else ';') for i, t in enumerate(terms)]
     out += ['    }', '}', '',

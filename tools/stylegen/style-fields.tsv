@@ -1,26 +1,26 @@
 name	type	default	flags	refinement_doc	doc
 Display	Display	Display.Block	layout		Box generation: Block, Flex, Grid or None (not laid out, not painted).
-Visibility	Visibility	Visibility.Visible			Hidden keeps the layout space but paints nothing.
+Visibility	Visibility	Visibility.Visible	rare		Hidden keeps the layout space but paints nothing.
 OverflowX	Overflow	Overflow.Visible	layout		Horizontal overflow: Visible, Hidden (clip) or Scroll (clip + scrollable).
 OverflowY	Overflow	Overflow.Visible	layout		Vertical overflow: Visible, Hidden (clip) or Scroll (clip + scrollable).
 Position	Position	Position.Relative	layout		Relative (in flow; insets shift it) or Absolute (out of flow; placed by insets in the parent padding box).
-InsetTop	Length	Length.Auto	layout		Top inset for positioned elements (CSS top).
-InsetRight	Length	Length.Auto	layout		Right inset (CSS right).
-InsetBottom	Length	Length.Auto	layout		Bottom inset (CSS bottom).
-InsetLeft	Length	Length.Auto	layout		Left inset (CSS left).
+InsetTop	Length	Length.Auto	layout rare		Top inset for positioned elements (CSS top).
+InsetRight	Length	Length.Auto	layout rare		Right inset (CSS right).
+InsetBottom	Length	Length.Auto	layout rare		Bottom inset (CSS bottom).
+InsetLeft	Length	Length.Auto	layout rare		Left inset (CSS left).
 Width	Length	Length.Auto	layout		Preferred width (auto = from content / flex).
 Height	Length	Length.Auto	layout		Preferred height.
 MinWidth	Length	Length.Auto	layout		Minimum width (auto = content-based minimum for flex items).
 MinHeight	Length	Length.Auto	layout		Minimum height.
-MaxWidth	Length	Length.Auto	layout		Maximum width.
-MaxHeight	Length	Length.Auto	layout		Maximum height.
-AspectRatio	float?	null	layout		Width / height ratio used when one of the two is auto.
-Debug	bool		noprovenance	Debug outline on this element. Null = not set.	Debug builds: paint a red outline around this element (GPUI: debug). Ignored in Release builds.
-DebugBelow	bool		noprovenance	Debug outline on this element and all below it. Null = not set.	Debug builds: paint a red outline around this element and every element below it (GPUI: debug_below).
-MarginTop	Length	Length.Zero	layout		Top margin (auto margins absorb free space).
-MarginRight	Length	Length.Zero	layout		Right margin.
-MarginBottom	Length	Length.Zero	layout		Bottom margin.
-MarginLeft	Length	Length.Zero	layout		Left margin.
+MaxWidth	Length	Length.Auto	layout rare		Maximum width.
+MaxHeight	Length	Length.Auto	layout rare		Maximum height.
+AspectRatio	float?	null	layout rare		Width / height ratio used when one of the two is auto.
+Debug	bool		noprovenance rare	Debug outline on this element. Null = not set.	Debug builds: paint a red outline around this element (GPUI: debug). Ignored in Release builds.
+DebugBelow	bool		noprovenance rare	Debug outline on this element and all below it. Null = not set.	Debug builds: paint a red outline around this element and every element below it (GPUI: debug_below).
+MarginTop	Length	Length.Zero	layout rare		Top margin (auto margins absorb free space).
+MarginRight	Length	Length.Zero	layout rare		Right margin.
+MarginBottom	Length	Length.Zero	layout rare		Bottom margin.
+MarginLeft	Length	Length.Zero	layout rare		Left margin.
 PaddingTop	Length	Length.Zero	layout		Top padding.
 PaddingRight	Length	Length.Zero	layout		Right padding.
 PaddingBottom	Length	Length.Zero	layout		Bottom padding.
@@ -32,27 +32,27 @@ BorderLeft	Length	Length.Zero	layout		Left border width.
 AlignItems	AlignItems?	null	layout		Cross-axis alignment of children (null = Stretch).
 AlignSelf	AlignItems?	null	layout		Overrides the parent AlignItems for this element.
 JustifyContent	JustifyContent?	null	layout		Main-axis distribution of children (null = FlexStart).
-AlignContent	JustifyContent?	null	layout		Distribution of flex lines / grid tracks on the cross axis (null = Stretch).
+AlignContent	JustifyContent?	null	layout rare		Distribution of flex lines / grid tracks on the cross axis (null = Stretch).
 GapX	Length	Length.Zero	layout		Gap between columns.
 GapY	Length	Length.Zero	layout		Gap between rows.
 FlexDirection	FlexDirection	FlexDirection.Row	layout		Main axis of a flex container.
-FlexWrap	FlexWrap	FlexWrap.NoWrap	layout		Whether flex items wrap onto new lines.
-FlexBasis	Length	Length.Auto	layout		Initial main size of a flex item before growing/shrinking.
+FlexWrap	FlexWrap	FlexWrap.NoWrap	layout rare		Whether flex items wrap onto new lines.
+FlexBasis	Length	Length.Auto	layout rare		Initial main size of a flex item before growing/shrinking.
 FlexGrow	float	0	layout		Share of positive free space this item takes.
 FlexShrink	float	1	layout		Share of negative free space this item gives up.
 Background	Background?	null			Fill painted inside the border box (solid or gradient).
 BorderColor	Rgba?	null			Border color (transparent or null = no border painted).
-BorderStyle	BorderStyle	BorderStyle.Solid			Solid or dashed border.
-RadiusTopLeft	Length	Length.Zero			Top-left corner radius.
-RadiusTopRight	Length	Length.Zero			Top-right corner radius.
-RadiusBottomRight	Length	Length.Zero			Bottom-right corner radius.
-RadiusBottomLeft	Length	Length.Zero			Bottom-left corner radius.
+BorderStyle	BorderStyle	BorderStyle.Solid	rare		Solid or dashed border.
+RadiusTopLeft	Length	Length.Zero		Top-left corner radius.
+RadiusTopRight	Length	Length.Zero		Top-right corner radius.
+RadiusBottomRight	Length	Length.Zero		Bottom-right corner radius.
+RadiusBottomLeft	Length	Length.Zero		Bottom-left corner radius.
 BoxShadows	IReadOnlyList<BoxShadow>?	null	ref		Drop shadows painted below the background.
 Cursor	CursorStyle?	null			Mouse cursor while hovering the element.
-Opacity	float?	null			Opacity multiplied into this element and its children (0..1).
-ScrollbarHidden	bool	false			Hides scrollbars of a scroll container.
-RestrictScrollToAxis	bool	false		Scroll only along the axis of the input (GPUI: restrict_scroll_to_axis). Null = not set.	Scroll only along the axis of the input (GPUI: restrict_scroll_to_axis): a vertical wheel does not scroll a horizontal-only container, and a trackpad gesture stays on the axis it started on unless it clearly turns. Off by default, as upstream.
-ScrollbarWidth	Length?	null	layout	Space reserved for scrollbars on scrolling axes. Null = not set.	Space reserved for scrollbars on scrolling axes (GPUI: scrollbar_width): the right edge when OverflowY is Scroll, the bottom edge when OverflowX is Scroll. Null = 0.
-GridCols	GridTemplate?	null	layout	Column template of a grid container. Null = not set.	Column template of a grid container (GPUI: grid_cols).
-GridRows	GridTemplate?	null	layout	Row template of a grid container. Null = not set.	Row template of a grid container (GPUI: grid_rows).
-GridLocation	GridLocation?	null	layout	Placement in the parent grid. Null = not set.	Placement of this item in its parent grid (GPUI: grid_location).
+Opacity	float?	null	rare		Opacity multiplied into this element and its children (0..1).
+ScrollbarHidden	bool	false	rare		Hides scrollbars of a scroll container.
+RestrictScrollToAxis	bool	false	rare	Scroll only along the axis of the input (GPUI: restrict_scroll_to_axis). Null = not set.	Scroll only along the axis of the input (GPUI: restrict_scroll_to_axis): a vertical wheel does not scroll a horizontal-only container, and a trackpad gesture stays on the axis it started on unless it clearly turns. Off by default, as upstream.
+ScrollbarWidth	Length?	null	layout rare	Space reserved for scrollbars on scrolling axes. Null = not set.	Space reserved for scrollbars on scrolling axes (GPUI: scrollbar_width): the right edge when OverflowY is Scroll, the bottom edge when OverflowX is Scroll. Null = 0.
+GridCols	GridTemplate?	null	layout rare	Column template of a grid container. Null = not set.	Column template of a grid container (GPUI: grid_cols).
+GridRows	GridTemplate?	null	layout rare	Row template of a grid container. Null = not set.	Row template of a grid container (GPUI: grid_rows).
+GridLocation	GridLocation?	null	layout rare	Placement in the parent grid. Null = not set.	Placement of this item in its parent grid (GPUI: grid_location).

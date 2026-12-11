@@ -50,13 +50,15 @@ static class FrameAllocationBudgetTests
         return (Measure(300) - Measure(100)) / 200.0;
     }
 
-    // Measured on Linux x64 with .NET 11 when the budgets were set, B per element and frame: a grid cell 2,139 (a plain div with the
-    // same box styles 723) and a list row with one cell 3,288. Before text leaves were measured without a per-frame delegate and
-    // closure they were 2,300 and 3,448, and before the lazy rare fields, shared plain text runs and reused list-row layout arrays
-    // 2,980 and 4,952; these budgets reject both. Each window is measured through Alloc.Measure (a no-GC region), like every other
-    // allocation assertion.
-    const double CellBytes = 2_250;
-    const double ListRowBytes = 3_400;
+    // Measured on Linux x64 with .NET 11 when the budgets were set, B per element and frame: a plain div with the cell's box styles
+    // 563, a grid cell 1,980 and a list row with one cell 2,968. Before style refinements kept their rarely set fields (insets,
+    // margins, max sizes, grid, scrollbar and others) in a lazily created object they were 723, 2,139 and 3,288; before text leaves
+    // were measured without a per-frame delegate and closure the cell and row were 2,300 and 3,448; before the lazy rare
+    // interactivity fields, shared plain text runs and reused list-row layout arrays 2,980 and 4,952. These budgets reject all of
+    // them. Each window is measured through Alloc.Measure (a no-GC region), like every other allocation assertion.
+    const double PlainDivBytes = 620;
+    const double CellBytes = 2_060;
+    const double ListRowBytes = 3_100;
 
     public static void Register(TestRegistry tests) => tests.Group("frame allocation budget", group =>
     {
@@ -74,7 +76,8 @@ static class FrameAllocationBudgetTests
                 for (int index = 0; index < count; index++) root.Child(Cell(index));
                 return root;
             });
-            Console.WriteLine($"frame allocation budget, B per element and frame: plain div {plain:F0}, grid cell {cell:F0} (budget {CellBytes:F0})");
+            Console.WriteLine($"frame allocation budget, B per element and frame: plain div {plain:F0} (budget {PlainDivBytes:F0}), grid cell {cell:F0} (budget {CellBytes:F0})");
+            Assert.True(plain <= PlainDivBytes, $"a plain div allocated {plain:F0} B per frame, the budget is {PlainDivBytes:F0} B");
             Assert.True(cell <= CellBytes, $"a grid cell allocated {cell:F0} B per frame, the budget is {CellBytes:F0} B");
         });
 
