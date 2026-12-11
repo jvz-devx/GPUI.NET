@@ -270,8 +270,15 @@ public sealed class Context<T> : App where T : class
         if (window.IsClosed || _entity.IsReleased) return;
         var entry = new SubEntry { Fn = (value, app) => f((T)value!, window, app) };
         window.TrackSubscription(entry);
-        OnRelease((value, app) => entry.Detach()?.Invoke(value, app));
+        // The release callback holds only the entry, and closing the window removes it from the entity: a long-lived entity
+        // keeps neither a growing list nor every window it was ever registered in.
+        var slot = _entity.Slot;
+        var callback = ReleaseInCallback(entry);
+        (slot.ReleaseCallbacks ??= new()).Add(callback);
+        entry.Unlink += _ => slot.ReleaseCallbacks?.Remove(callback);
     }
+
+    static Action<object, App> ReleaseInCallback(SubEntry entry) => (value, app) => entry.Detach()?.Invoke(value, app);
 
     /// <summary>Calls f when other is released while the window is open (GPUI: observe_release_in).</summary>
     public Subscription ObserveReleaseIn<U>(Entity<U> other, Window window, Action<T, U, Window, App> f) where U : class
