@@ -185,3 +185,4 @@ GPX4004/FixAll renames a discard App parameter once
 GPX4004/CancellationToken overloads are reported without a fix
 GPX4004/loops, self-rescheduling bodies, unawaited and stored tasks and other lambdas stay clean
 GPX4004/adversarial rewrites keep every report
+GPX3003/a captured local assigned from Spawn right before the wait is reported; an assignment from another task or a call between is not

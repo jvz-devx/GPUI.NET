@@ -52,9 +52,13 @@ public sealed class BlockingWaitAnalyzer : DiagnosticAnalyzer
                     bool adjacent = true;
                     if (source is ILocalReferenceOperation local)
                     {
-                        if (function is null || SingleInitializer(function, local.Local) is not var (initializer, declarator)) continue;
-                        source = initializer;
-                        adjacent = NothingBetween(declarator, operation.Operation);
+                        if (AdjacentAssignment(local.Local, operation.Operation) is { } assigned) source = assigned;
+                        else if (function is null || SingleInitializer(function, local.Local) is not var (initializer, declarator)) continue;
+                        else
+                        {
+                            source = initializer;
+                            adjacent = NothingBetween(declarator, operation.Operation);
+                        }
                     }
                     if (source is not IInvocationOperation call) continue;
                     string? kind = symbols.IsSpawn(call.TargetMethod) ? "Spawn" : symbols.IsTimer(call.TargetMethod) ? "BackgroundExecutor.Timer" : null;
@@ -127,6 +131,27 @@ public sealed class BlockingWaitAnalyzer : DiagnosticAnalyzer
                     return null;
             }
         return initializer is null || declared is null ? null : (ThreadSymbols.Unwrap(initializer), declared);
+    }
+
+    /// <summary>The value of <c>local = value;</c> when that statement comes earlier in the block of the statement holding
+    /// <paramref name="wait"/> and no statement between them makes a call, a <c>new</c> or an await, or mentions the local. This
+    /// covers a local declared elsewhere (such as one captured by a callback) and assigned from Spawn right before the wait.</summary>
+    static IOperation? AdjacentAssignment(ILocalSymbol local, IOperation wait)
+    {
+        var statement = wait;
+        while (statement.Parent is { } parent and not IBlockOperation) statement = parent;
+        if (statement.Parent is not IBlockOperation block) return null;
+        for (int i = block.Operations.IndexOf(statement) - 1; i >= 0; i--)
+        {
+            var previous = block.Operations[i];
+            if (previous is IExpressionStatementOperation { Operation: ISimpleAssignmentOperation { Target: ILocalReferenceOperation target } assignment } &&
+                SymbolEqualityComparer.Default.Equals(target.Local, local))
+                return ThreadSymbols.Unwrap(assignment.Value);
+            if (previous.DescendantsAndSelf().Any(o => o is IInvocationOperation or IObjectCreationOperation or IAwaitOperation ||
+                o is ILocalReferenceOperation reference && SymbolEqualityComparer.Default.Equals(reference.Local, local)))
+                return null;
+        }
+        return null;
     }
 
     /// <summary>True when the declaration statement of <paramref name="declarator"/> and the statement holding <paramref name="wait"/>

@@ -99,6 +99,31 @@ public static class Gpx3003Tests
             }
             """));
 
+        // The shape of R12-GUARDS' headless reproduction (hazards/GPX3003 in Gpx.Core.Tests): a captured local assigned from Spawn
+        // and waited on in the next statement.
+        t.Test("a captured local assigned from Spawn right before the wait is reported; an assignment from another task or a call between is not", () => Verify.Diagnostics(Store + """
+            static class Probe
+            {
+                static void Pump() { }
+
+                public static void Check(App root, Entity<Store> store)
+                {
+                    Task? task = null;
+                    bool completed = true;
+                    store.Update(root, (s, cx) =>
+                    {
+                        task = cx.Spawn(async (weak, a) => await Task.Yield());
+                        completed = task.{|GPX3003:Wait|}(TimeSpan.FromMilliseconds(200));
+                        task = Task.CompletedTask;
+                        completed = task.Wait(0);
+                    });
+                    task = root.Spawn(async a => await Task.Yield());
+                    Pump();
+                    task.Wait();
+                }
+            }
+            """));
+
         t.Test("adversarial rewrites keep every report", () => ThreadVariants.Check(Store + """
             static class Probe
             {
