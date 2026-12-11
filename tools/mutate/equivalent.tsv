@@ -121,3 +121,7 @@ src/Gpx.Components/Grid.cs|GridSelection.Move|arithmetic|rows.Count - 1|rows.Cou
 src/Gpx.Components/Grid.cs|GridSelection.Reconcile|constant|0|(-1)|4	_lastCursorIndex is an IndexOf result of a row that exists (Click rejects unknown rows), so it is never negative.
 src/Gpx.Components/Grid.cs|Tsv.Format|constant|0|(-1)|1	rowStart's first value is never read: it is set in the loop before the only read, which needs at least one row.
 src/Gpx.Components/Grid.cs|Tsv.Format|constant|0|1|1	rowStart's first value is never read: it is set in the loop before the only read, which needs at least one row.
+src/Gpx/App/Executor.cs|SpawnScope.Cancel|constant|0|(-1)|3	The reset value only has to match no thread: managed thread ids start at 1, so 0 and -1 both mean none.
+src/Gpx/App/Executor.cs|SpawnScope.Continuation.Invoke|return|true|false|1	Core.Batch returns Invoke's value and Execute discards it.
+src/Gpx/App/Executor.cs|BackgroundExecutor.Run|return|true|false|1	Run(Action) returns the Task<bool> typed as Task; no caller reads the bool.
+src/Gpx/App/Executor.cs|BackgroundExecutor.Run|return|true|false|2	Run(Func<Task>) returns the Task<bool> typed as Task; no caller reads the bool.
