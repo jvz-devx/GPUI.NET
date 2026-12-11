@@ -28,7 +28,7 @@ public sealed class WeakAfterAwaitAnalyzer : DiagnosticAnalyzer
             start.RegisterOperationAction(operation =>
             {
                 if (SpawnFlow.Of(operation, symbols) is not { } flow) return;
-                foreach (var candidate in flow.Operations)
+                foreach (var candidate in flow.Uses)
                 {
                     if (candidate is not IInvocationOperation { Instance: { } instance, TargetMethod: { Name: "Update" or "Read" } method } call ||
                         !symbols.IsWeakEntity(method.ContainingType) || symbols.Gpx.IsObsoleteError(method) || !flow.AfterAwait(call))
@@ -81,7 +81,7 @@ public sealed class StrongAfterAwaitAnalyzer : DiagnosticAnalyzer
             start.RegisterOperationAction(operation =>
             {
                 if (SpawnFlow.Of(operation, symbols) is not { } flow) return;
-                foreach (var candidate in flow.Operations)
+                foreach (var candidate in flow.Uses)
                 {
                     if (candidate is not IInvocationOperation call || !flow.AfterAwait(call)) continue;
                     var method = call.TargetMethod;
@@ -94,7 +94,12 @@ public sealed class StrongAfterAwaitAnalyzer : DiagnosticAnalyzer
                         continue;
                     }
                     var (target, kind, guard) = Target(call, symbols);
-                    if (target is null || SpawnFlow.SymbolOf(target) is not { } symbol || !flow.IsCaptured(symbol)) continue;
+                    if (target is null || SpawnFlow.SymbolOf(target) is not { } symbol) continue;
+                    // A body local counts when it holds a weak.Upgrade() result taken before an await (the entity can go meanwhile),
+                    // unless it was upgraded from the entity-scoped Spawn's own handle, whose scope ends the body on release.
+                    if (!flow.IsCaptured(symbol) && (symbol is not ILocalSymbol local || flow.UpgradedFrom(local, symbols) is not { } source ||
+                        !flow.HeldAcrossAwait(local, call) || flow.ScopeKeepsAlive(source, call)))
+                        continue;
                     if (flow.Guarded(target, call, o => o is IPropertyReferenceOperation { Property: { Name: var name } property } && name == guard && symbols.Gpx.IsGpx(property))) continue;
                     string text = target.Syntax.ToString();
                     Report(operation, call, target, text, kind!, $"'{text}.{guard}'", guard);

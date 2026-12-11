@@ -25,7 +25,7 @@ public static class ThreadBreakItTests
         ("3002-1 plain", "GPX3002", "static class P { static void M(Context<Model> cx) => cx.Spawn(async (weak, app) => { await Task.Yield(); await Task.CompletedTask.ConfigureAwait(false); app.Refresh(); }); }"),
         ("3002-2 one branch", "GPX3002", "static class P { static void M(App root, bool b) => root.Spawn(async app => { if (b) await Task.CompletedTask.ConfigureAwait(false); else await Task.Yield(); app.Refresh(); }); }"),
         ("3002-3 named argument", "GPX3002", "static class P { static void M(App root) => root.Spawn(async app => { await Task.CompletedTask.ConfigureAwait(continueOnCapturedContext: false); app.Refresh(); }); }"),
-        ("3002-4 awaitable stored in a local (gap)", "", "static class P { static void M(App root) => root.Spawn(async app => { var t = Task.CompletedTask.ConfigureAwait(false); await t; app.Refresh(); }); }"),
+        ("3002-4 awaitable stored in a local", "GPX3002", "static class P { static void M(App root) => root.Spawn(async app => { var t = Task.CompletedTask.ConfigureAwait(false); await t; app.Refresh(); }); }"),
         ("3002-5 ForceYielding only", "GPX3002", "static class P { static void M(App root) => root.Spawn(async app => { await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding); app.Refresh(); }); }"),
 
         ("3003-1 Wait in Render", "GPX3003", "sealed class V : IRender<V> { public IIntoElement Render(Window w, Context<V> cx) { cx.Spawn(async (weak, app) => { await Task.Yield(); }).Wait(); return Ui.Div(); } }"),
@@ -44,13 +44,13 @@ public static class ThreadBreakItTests
         ("4002-2 other weak in Context.Spawn", "GPX4002", "static class P { static void M(Context<Model> cx, WeakEntity<Model> other) => cx.Spawn(async (weak, app) => { await Task.Yield(); other.Update(app, (s, c) => s.Count++); }); }"),
         ("4002-3 own weak in finally", "GPX4002", "static class P { static void M(Context<Model> cx) => cx.Spawn(async (weak, app) => { try { await Task.Yield(); } finally { weak.Update(app, (s, c) => s.Count++); } }); }"),
         ("4002-4 local alias of a captured weak", "GPX4002", "static class P { static void M(App root, WeakEntity<Model> w) => root.Spawn(async app => { var w2 = w; await Task.Yield(); w2.Update(app, (s, c) => s.Count++); }); }"),
-        ("4002-5 inside a nested lambda after the await (gap)", "", "static class P { static void M(App root, WeakEntity<Model> w, List<int> items) => root.Spawn(async app => { await Task.Yield(); items.ForEach(i => w.Update(app, (s, c) => s.Count += i)); }); }"),
+        ("4002-5 inside a nested lambda after the await", "GPX4002", "static class P { static void M(App root, WeakEntity<Model> w, List<int> items) => root.Spawn(async app => { await Task.Yield(); items.ForEach(i => w.Update(app, (s, c) => s.Count += i)); }); }"),
 
         ("4003-1 captured entity", "GPX4003", "static class P { static void M(App root, Entity<Model> e) => root.Spawn(async app => { await Task.Yield(); e.Update(app, (s, c) => s.Count++); }); }"),
         ("4003-2 window Focus", "GPX4003", "static class P { static void M(App root, Window w) => root.Spawn(async app => { await Task.Yield(); w.Focus(null); }); }"),
         ("4003-3 guard only before the await", "GPX4003", "static class P { static void M(App root, WindowHandle<V> h) => root.Spawn(async app => { if (!h.IsOpen) return; await Task.Yield(); h.Update(app, (v, w, c) => { }); }); } sealed class V : IRender<V> { public IIntoElement Render(Window w, Context<V> cx) => Ui.Div(); }"),
         ("4003-4 field entity", "GPX4003", "sealed class P(Entity<Model> e) { void M(App root) => root.Spawn(async app => { await Task.Yield(); e.Update(app, (s, c) => s.Count++); }); }"),
-        ("4003-5 upgraded into a body local before the await (gap)", "", "static class P { static void M(App root, WeakEntity<Model> w) => root.Spawn(async app => { var e = w.Upgrade(); if (e is null) return; await Task.Yield(); e.Update(app, (s, c) => s.Count++); }); }"),
+        ("4003-5 upgraded into a body local before the await", "GPX4003", "static class P { static void M(App root, WeakEntity<Model> w) => root.Spawn(async app => { var e = w.Upgrade(); if (e is null) return; await Task.Yield(); e.Update(app, (s, c) => s.Count++); }); }"),
 
         ("4004-1 Delay", "GPX4004", "static class P { static void M(Context<Model> cx) => cx.Spawn(async (weak, app) => { await Task.Delay(100); }); }"),
         ("4004-2 Delay with token", "GPX4004", "static class P { static void M(Context<Model> cx, CancellationToken t) => cx.Spawn(async (weak, app) => { await Task.Delay(TimeSpan.FromSeconds(1), t); }); }"),

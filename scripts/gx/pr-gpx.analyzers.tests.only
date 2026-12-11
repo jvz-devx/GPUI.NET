@@ -177,7 +177,6 @@ GPX4002/runtime/a finally block of an entity-scoped Spawn body runs after the re
 GPX4003/a captured window, handle and FocusHandle.Focus(window) get a guard fix
 GPX4003/FixAll guards every window statement at once
 GPX4003/captured entities (parameters, locals, fields) and Upgrade()! are reported without a fix
-GPX4003/checks after the await, locals created in the body, members that don't throw and nested lambdas stay clean
 GPX4003/a check before the await does not guard a use after it
 GPX4003/adversarial rewrites keep every report
 GPX4004/Delay(int) gets TimeSpan.FromMilliseconds, Delay(TimeSpan) and Run(f) keep their argument
@@ -186,3 +185,22 @@ GPX4004/CancellationToken overloads are reported without a fix
 GPX4004/loops, self-rescheduling bodies, unawaited and stored tasks and other lambdas stay clean
 GPX4004/adversarial rewrites keep every report
 GPX3003/a captured local assigned from Spawn right before the wait is reported; an assignment from another task or a call between is not
+GPX3001/the message says the unguarded getters race and the checked members throw
+GPX3002/a configured awaitable in a var local awaited once is reported, and the fix drops ConfigureAwait(false) from its initializer
+GPX3002/an explicitly typed configured awaitable is reported without a fix; one awaited twice or reassigned is not followed
+GPX4002/lambdas made after the await are followed: inline (ForEach), deferred (Defer) and stored ones
+GPX4002/lambdas made before the await, off-thread work, nested Spawn bodies and the own handle in nested lambdas stay clean
+GPX4003/an Upgrade() local taken after the await, re-taken each loop turn, checked, or from the entity-scoped Spawn's own handle stays clean
+GPX4003/a weak.Upgrade() local taken before an await and used after it is reported, also inside a lambda made after the await
+GPX4003/checks after the await, locals created in the body and members that don't throw stay clean
+R10-THREAD break-it: each misuse variant fires its rules, and each known gap stays a listed gap
+use-after reach/use-after reach: a call taking the awaited value is after the await; an argument before it is not
+use-after reach/use-after reach: a declarator in a loop gives the local a new value each turn
+use-after reach/use-after reach: a handler of a try that ended before the start is not reached
+use-after reach/use-after reach: a lambda created after the start is reached; its body belongs to its own graph
+use-after reach/use-after reach: a loop brings the code before the start round
+use-after reach/use-after reach: a pattern that declares the local after the start gives it a new value
+use-after reach/use-after reach: a write to the symbol ends the reach on that path
+use-after reach/use-after reach: catch and finally handlers of an enclosing try are reached; code after the try too
+use-after reach/use-after reach: Graph from a root descends into the lambda that holds the operation
+use-after reach/use-after reach: straight line, and the code before the start is not reached

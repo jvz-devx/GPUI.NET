@@ -158,6 +158,39 @@ public static class Gpx4002Tests
             }
             """));
 
+        t.Test("lambdas made after the await are followed: inline (ForEach), deferred (Defer) and stored ones", () => Verify.Diagnostics(Model + """
+            static class Probe
+            {
+                public static void Check(App root, WeakEntity<Model> w, List<int> items) => root.Spawn(async app =>
+                {
+                    await Task.Yield();
+                    items.ForEach(i => w.{|GPX4002:Update|}(app, (s, c) => s.Count += i));
+                    app.Defer(a => w.{|GPX4002:Update|}(a, (s, c) => s.Count++));
+                    Func<int> read = () => w.{|GPX4002:Read|}(app, (s, a) => s.Count);
+                    items.ForEach(i => { if (w.Upgrade() is not null) w.Update(app, (s, c) => s.Count += i); });
+                });
+            }
+            """));
+
+        t.Test("lambdas made before the await, off-thread work, nested Spawn bodies and the own handle in nested lambdas stay clean", () => Verify.Diagnostics(Model + """
+            static class Probe
+            {
+                public static void Check(App root, WeakEntity<Model> w, List<int> items) => root.Spawn(async app =>
+                {
+                    items.ForEach(i => w.Update(app, (s, c) => s.Count += i));
+                    await Task.Yield();
+                    _ = Task.Run(() => w.{|GPX3001:Update|}(app, (s, c) => s.Count++));
+                    app.Spawn(async a => w.Update(a, (s, c) => s.Count++));
+                });
+
+                public static void Own(Context<Model> cx, List<int> items) => cx.Spawn(async (weak, app) =>
+                {
+                    await Task.Yield();
+                    items.ForEach(i => weak.Update(app, (s, c) => s.Count += i));
+                });
+            }
+            """));
+
         t.Test("blind spot: a named async method called from Spawn is not analysed", () => Verify.Diagnostics(Model + """
             static class Probe
             {

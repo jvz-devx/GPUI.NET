@@ -418,6 +418,10 @@ Fix: remove `ConfigureAwait(false)`. The code fix does this inside `Spawn` bodie
 the reported call. In other async methods it offers no fix, because the method may not have started on the main thread. Lambdas
 passed to an off-thread API are left to GPX3001.
 
+A configured awaitable kept in a local and awaited once counts too (`var t = x.ConfigureAwait(false); await t;`). The fix drops
+the call from the initializer when the local is declared with `var`; an explicitly typed `ConfiguredTaskAwaitable` local gets no
+fix, because it would no longer compile. A local that is reassigned or awaited more than once is not followed.
+
 Not covered: `await foreach` and `await using` with `ConfigureAwait(false)`, and library code that switches threads internally.
 
 Suppress only where the awaited task is known to have finished already.
@@ -512,6 +516,11 @@ entity is gone. GPX4002 (and the `weak.Upgrade()!` part of GPX4003) skip that ha
 block, which runs while the cancelled await unwinds, or when the body reassigns it or awaits with `ConfigureAwait(false)`.
 Any other weak handle, such as one captured from outside, is still reported, even in `cx.Spawn`.
 
+Lambdas the body creates after an await are followed too, whether they run inline (`items.ForEach(...)`), later (`app.Defer(...)`,
+a listener) or are stored: they can only run after they exist, so after the await. Off-thread work is GPX3001's, and a nested
+`Spawn` body is analysed on its own. Not covered: the `cx.Spawn` handle inside a nested lambda is skipped like the handle itself,
+even in a deferred callback that runs outside the Spawn's scope.
+
 The code fix turns a void `Update(app, f)` statement into `TryUpdate(app, f)`. `Update<R>` and `Read` have no `Try` form, so they
 get no fix: check `weak.Upgrade() is { } entity` first. Named async methods called from `Spawn` are not analysed.
 
@@ -530,7 +539,10 @@ A captured `Entity<T>`, window handle or `Window` keeps nothing alive. After an 
 
 GPX4003 reports these on a captured local, parameter, field or property, unless the use sits under an `IsReleased`, `IsOpen` or
 `IsClosed` check of the same value made after the last await (`if (h.IsOpen) ...`, or `if (w.IsClosed) return;` before it). It
-also reports calls on `weak.Upgrade()!` after an await.
+also reports calls on `weak.Upgrade()!` after an await, and a body local taken from `weak.Upgrade()` before an await
+(`var e = w.Upgrade(); if (e is null) return; await ...; e.Update(...)`, or `if (w.Upgrade() is { } e) { await ...; ... }`) and
+used after it with no new `Upgrade()` in between. Upgrading after the await (`if (w.Upgrade() is { } e) e.Update(...)`) is the fix.
+Lambdas created after the await are followed as in GPX4002.
 
 ```csharp
 app.Spawn(async a =>

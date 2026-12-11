@@ -236,7 +236,7 @@ internal static class UseAfter
                     if (index >= from)
                     {
                         _reached.Add((ordinal, index));
-                        if (symbol is not null && operation.DescendantsAndSelf().Any(o => IsWrite(o, symbol))) { written = true; break; }
+                        if (symbol is not null && operation.DescendantsAndSelf().Any(o => IsReachWrite(o, symbol))) { written = true; break; }
                     }
                     index++;
                 }
@@ -258,6 +258,15 @@ internal static class UseAfter
                 }
             }
         }
+
+        /// <summary>A write for the reach: what <see cref="IsWrite"/> counts, plus a declarator and a recursive pattern that declares
+        /// the local (<c>x is { } e</c>), which give it a new value each time they run.</summary>
+        static bool IsReachWrite(IOperation operation, ISymbol symbol) => IsWrite(operation, symbol) || operation switch
+        {
+            IVariableDeclaratorOperation declarator => SymbolEqualityComparer.Default.Equals(declarator.Symbol, symbol),
+            IRecursivePatternOperation { DeclaredSymbol: { } declared } => SymbolEqualityComparer.Default.Equals(declared, symbol),
+            _ => false,
+        };
 
         /// <summary>True when <paramref name="operation"/> (an operation of this graph, not of a nested lambda) can run after a start.
         /// For a lambda or anonymous method of this graph, true when it is created after a start.</summary>

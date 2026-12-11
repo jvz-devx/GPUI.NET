@@ -31,6 +31,12 @@ public static class UseAfterReachTests
         Case(t, "a write to the symbol ends the reach on that path", """
             static class P { static async Task M(IDisposable d, IDisposable e, bool f) { {|A:await Task.Yield()|}; {|Y:d.ToString()|}; if (f) { d = e; {|N:d.Dispose()|}; } {|Y:d.GetHashCode()|}; } }
             """, symbol: "d");
+        Case(t, "a declarator in a loop gives the local a new value each turn", """
+            static class P { static object? Get() => null; static async Task M(int n) { for (int i = 0; i < n; i++) { var e = Get(); {|N:e!.ToString()|}; {|A:await Task.Yield()|}; } } }
+            """, symbol: "e");
+        Case(t, "a pattern that declares the local after the start gives it a new value", """
+            static class P { static object? Get() => null; static async Task M(object? e0) { {|A:await Task.Yield()|}; if (Get() is { } e) {|N:e.ToString()|}; } }
+            """, symbol: "e");
         Case(t, "a lambda created after the start is reached; its body belongs to its own graph", """
             static class P { static async Task M(IDisposable d) { {|A:await Task.Yield()|}; Action a = {|Y:() => d.Dispose()|}; } }
             """, lambdaBodyNotReached: true);
@@ -53,7 +59,9 @@ public static class UseAfterReachTests
         {
             var (model, root, marks) = Parse(markup);
             var graph = UseAfter.Graph(ControlFlowGraph.Create((IMethodBodyOperation)root), marks.First(m => m.Id == "A").Operation)!;
-            ISymbol? s = symbol is null ? null : root.Descendants().OfType<IParameterReferenceOperation>().First(p => p.Parameter.Name == symbol).Parameter;
+            ISymbol? s = symbol is null ? null
+                : (ISymbol?)root.Descendants().OfType<IParameterReferenceOperation>().FirstOrDefault(p => p.Parameter.Name == symbol)?.Parameter
+                  ?? root.Descendants().OfType<ILocalReferenceOperation>().First(l => l.Local.Name == symbol).Local;
             var reach = UseAfter.ReachedAfter(graph, marks.Where(m => m.Id == "A").Select(m => m.Operation), s);
             var wrong = new List<string>();
             foreach (var (id, operation) in marks.Where(m => m.Id != "A"))

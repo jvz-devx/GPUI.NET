@@ -2,27 +2,62 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
+using Microsoft.CodeAnalysis.FlowAnalysis;
 using Microsoft.CodeAnalysis.Operations;
 
 namespace Gpx.Analyzers;
 
-/// <summary>What GPX4002 and GPX4003 need about one Spawn body: its direct operations and what runs after an await, from the shared
+/// <summary>What GPX4002 and GPX4003 need about one Spawn body: its operations and what runs after an await, from the shared
 /// helpers (the callback-timing table says what a Spawn body is; <see cref="UseAfter.ReachedAfter"/> what runs after its awaits).</summary>
 internal sealed class SpawnFlow
 {
     public IAnonymousFunctionOperation Body { get; }
+    /// <summary>The direct operations of the body (nested lambdas excluded).</summary>
     public List<IOperation> Operations { get; }
+    /// <summary>The direct operations plus those of nested lambdas that run on the main thread after the Spawn body made them (see
+    /// <see cref="NestedLambdas"/>): the operations the rules check.</summary>
+    public List<IOperation> Uses { get; }
     readonly UseAfter.Reach _afterAwait;
     readonly IParameterSymbol? _scopedWeak;
     readonly GpxSymbols _gpx;
+    readonly ControlFlowGraph _graph;
+    readonly List<IAwaitOperation> _awaits;
+    readonly Dictionary<IOperation, IAnonymousFunctionOperation> _nestedIn = new();
+    readonly Dictionary<ILocalSymbol, UseAfter.Reach> _localReach = new(SymbolEqualityComparer.Default);
 
-    SpawnFlow(IAnonymousFunctionOperation body, List<IOperation> operations, UseAfter.Reach afterAwait, IParameterSymbol? scopedWeak, GpxSymbols gpx)
+    SpawnFlow(IAnonymousFunctionOperation body, List<IOperation> operations, ControlFlowGraph graph, List<IAwaitOperation> awaits,
+        IParameterSymbol? scopedWeak, GpxSymbols gpx)
     {
         Body = body;
         Operations = operations;
-        _afterAwait = afterAwait;
+        _graph = graph;
+        _awaits = awaits;
+        _afterAwait = UseAfter.ReachedAfter(graph, awaits);
         _scopedWeak = scopedWeak;
         _gpx = gpx;
+        Uses = new List<IOperation>(operations);
+        foreach (var lambda in NestedLambdas(operations))
+            foreach (var nested in Inside(lambda))
+            {
+                _nestedIn[nested] = lambda;
+                Uses.Add(nested);
+            }
+    }
+
+    /// <summary>The lambdas the body creates directly that are not off-thread work (GPX3001's) or Spawn bodies (analyzed on their own).
+    /// Whatever they do runs when they are invoked, which is never before they are created: inline (List.ForEach, Update), later on
+    /// the main thread (listeners, Defer) or not at all. A lambda created after an await therefore runs after it.</summary>
+    static IEnumerable<IAnonymousFunctionOperation> NestedLambdas(IEnumerable<IOperation> operations) =>
+        operations.SelectMany(o => o.ChildOperations).OfType<IAnonymousFunctionOperation>().Where(Followed);
+
+    static bool Followed(IAnonymousFunctionOperation lambda) =>
+        ExecutionContexts.OfFunction(lambda, CallbackTimingTable.Default).Timing is not (CallbackTiming.OffThread or CallbackTiming.SpawnBody);
+
+    /// <summary>The operations of <paramref name="lambda"/>, and of the followed lambdas inside it.</summary>
+    static IEnumerable<IOperation> Inside(IAnonymousFunctionOperation lambda)
+    {
+        var direct = ThreadSymbols.Direct(lambda.Body).ToList();
+        return direct.Concat(NestedLambdas(direct).SelectMany(Inside));
     }
 
     /// <summary>The flow of <paramref name="operation"/>'s lambda when the timing table says it is a Spawn body and it awaits, else null.</summary>
@@ -35,9 +70,8 @@ internal sealed class SpawnFlow
         var awaits = operations.OfType<IAwaitOperation>().ToList();
         if (awaits.Count == 0) return null;
         if (UseAfter.Graph(operation.GetControlFlowGraph(), body, operation.CancellationToken) is not { } graph) return null;
-        var reach = UseAfter.ReachedAfter(graph, awaits);
         bool entityScoped = symbols.IsContext(context.Method.ContainingType);
-        return new SpawnFlow(body, operations, reach, entityScoped ? ScopedWeak(body, operations, symbols) : null, symbols.Gpx);
+        return new SpawnFlow(body, operations, graph, awaits, entityScoped ? ScopedWeak(body, operations, symbols) : null, symbols.Gpx);
     }
 
     /// <summary>The weak-handle parameter of a <c>Context&lt;T&gt;.Spawn</c> body, when the body never reassigns it and no await in it
@@ -79,8 +113,46 @@ internal sealed class SpawnFlow
         return true;
     }
 
-    /// <summary>True when <paramref name="operation"/> can run after an await of the body resumed.</summary>
-    public bool AfterAwait(IOperation operation) => _afterAwait.Contains(operation);
+    /// <summary>True when <paramref name="operation"/> can run after an await of the body resumed: directly, or inside a nested lambda
+    /// created after one.</summary>
+    public bool AfterAwait(IOperation operation) => _afterAwait.Contains(Placed(operation));
+
+    /// <summary>Where <paramref name="operation"/> sits in the body's own flow: itself, or the nested lambda that holds it.</summary>
+    IOperation Placed(IOperation operation) => _nestedIn.TryGetValue(operation, out var lambda) ? lambda : operation;
+
+    /// <summary>For a local of the body declared from <c>weak.Upgrade()</c> (<c>var e = w.Upgrade();</c> or
+    /// <c>w.Upgrade() is { } e</c>) and never assigned again, the weak handle it was upgraded from; else null.</summary>
+    public IOperation? UpgradedFrom(ILocalSymbol local, ThreadSymbols symbols)
+    {
+        IOperation? source = null;
+        foreach (var operation in Operations)
+            switch (operation)
+            {
+                case IVariableDeclaratorOperation declarator when SymbolEqualityComparer.Default.Equals(declarator.Symbol, local):
+                    source = declarator.Initializer?.Value ?? (declarator.Parent as IVariableDeclarationOperation)?.Initializer?.Value;
+                    break;
+                case IDeclarationPatternOperation { DeclaredSymbol: ILocalSymbol declared } pattern when SymbolEqualityComparer.Default.Equals(declared, local):
+                    source = pattern.Parent is IRecursivePatternOperation { Parent: IIsPatternOperation outer } ? outer.Value
+                        : pattern.Parent is IIsPatternOperation direct ? direct.Value : null;
+                    break;
+                case IRecursivePatternOperation { DeclaredSymbol: ILocalSymbol declared } recursive when SymbolEqualityComparer.Default.Equals(declared, local):
+                    source = recursive.Parent is IIsPatternOperation isPattern ? isPattern.Value : null;
+                    break;
+                case IAssignmentOperation { Target: ILocalReferenceOperation target } when SymbolEqualityComparer.Default.Equals(target.Local, local):
+                case IArgumentOperation { Parameter.RefKind: RefKind.Ref or RefKind.Out, Value: ILocalReferenceOperation passed } when SymbolEqualityComparer.Default.Equals(passed.Local, local):
+                    return null;
+            }
+        return source is not null && ThreadSymbols.Unwrap(source) is IInvocationOperation { TargetMethod.Name: "Upgrade", Instance: { } weak } upgrade &&
+            symbols.IsWeakEntity(upgrade.TargetMethod.ContainingType) ? weak : null;
+    }
+
+    /// <summary>True when the value <paramref name="local"/> holds at <paramref name="use"/> can have been read before an await: the
+    /// use is reached from an await of the body with no write to the local in between.</summary>
+    public bool HeldAcrossAwait(ILocalSymbol local, IOperation use)
+    {
+        if (!_localReach.TryGetValue(local, out var reach)) _localReach[local] = reach = UseAfter.ReachedAfter(_graph, _awaits, local);
+        return reach.Contains(Placed(use));
+    }
 
     /// <summary>True when <paramref name="use"/> only runs once a check (<paramref name="check"/>: IsReleased, IsOpen, IsClosed, Upgrade)
     /// of <paramref name="symbol"/>, made after the last await before the use, has been evaluated: the use sits in a branch of an
