@@ -12,6 +12,8 @@ public static class Gpx5003Tests
         public IIntoElement Render(Window window, Context<Root> cx) => Ui.Div();
     }
 
+    sealed class Holder { public Window Window = null!; }
+
     const string Prelude = """
         using Gpx;
 
@@ -165,6 +167,89 @@ public static class Gpx5003Tests
                 }
             }
             """));
+
+        t.Test("evidence: outside an update, Close runs the release callbacks of the window's entities before it returns, so a field can name another window right after", () =>
+        {
+            using var test = TestAppContext.New();
+            var holder = new Holder();
+            var focus = test.Update(app => app.FocusHandle());
+            Window Open(Window next) => test.OpenWindow<Root>((w, app) => app.New<Root>(cx =>
+            {
+                cx.OnRelease((_, _) => holder.Window = next);
+                return new Root();
+            })).Window;
+            // Inside an update the callbacks wait for the update to end.
+            var second = test.OpenWindow(() => new Root()).Window;
+            var first = Open(second);
+            holder.Window = first;
+            test.Update(_ =>
+            {
+                holder.Window.Close();
+                Assert.True(ReferenceEquals(first, holder.Window), "inside an update, the field still names the closed window");
+            });
+            Assert.True(ReferenceEquals(second, holder.Window), "the release callback ran when the update ended");
+            // Outside an update (Close is the outermost call on the UI thread) they run inside Close.
+            var third = Open(second);
+            holder.Window = third;
+            holder.Window.Close();
+            Assert.True(third.IsClosed, "the window is closed");
+            Assert.True(ReferenceEquals(second, holder.Window), "a release callback run by Close reassigned the field");
+            test.Update(_ => holder.Window.Focus(focus)); // the field's window is open: no throw
+        });
+
+        t.Test("out, ref and deconstruction writes, fields and auto-properties reassigned by a call and computed properties are not reported", () => Verify.Diagnostics(Prelude + """
+            sealed class Probe
+            {
+                Window? _window;
+                readonly System.Collections.Generic.List<Window> _open = new();
+                Window Current => _open[^1];
+                Window Auto { get; set; } = null!;
+
+                static void Reopen(App app, out Window w) => w = null!;
+                static void Swap(ref Window w) { }
+                void Open(App app) { _window = null; Auto = null!; }
+
+                public static void OutArgument(App app, Window w, FocusHandle h) { w.Close(); Reopen(app, out w); w.Focus(h); }
+                public static void RefArgument(Window w, FocusHandle h) { w.Close(); Swap(ref w); w.Focus(h); }
+                public static void Deconstruct(Window w, Window other, FocusHandle h) { w.Close(); (w, _) = (other, 1); w.Focus(h); }
+                public static void Handle(App app, WindowHandle<Root> handle, WindowHandle<Root> other)
+                {
+                    handle.Window.Close();
+                    (handle, _) = (other, 0);
+                    handle.Update(app, (v, w, c) => { });
+                }
+                public void FieldReopened(App app, FocusHandle h) { _window!.Close(); Open(app); _window.Focus(h); }
+                public void AutoReopened(App app, FocusHandle h) { Auto.Close(); Open(app); Auto.Focus(h); }
+                public void Computed(FocusHandle h) { Current.Close(); Current.Focus(h); }
+                public void Created(FocusHandle h) { _window!.Close(); _ = new Probe(); _window.Focus(h); }
+            }
+            """));
+
+        t.Test("only a local or parameter nothing else can write is an error: fields, auto-properties, ref parameters, captured and aliased locals are warnings", () =>
+        {
+            string source = Prelude + """
+                sealed class Probe
+                {
+                    Window? _window;
+                    Window Auto { get; set; } = null!;
+
+                    public void Field(FocusHandle h) { _window!.Close(); _window.Focus(h); } // field
+                    public void Property(FocusHandle h) { Auto.Close(); Auto.Focus(h); } // auto
+                    public static void ByRef(ref Window w, FocusHandle h) { w.Close(); w.Focus(h); } // by ref
+                    public static void Captured(App app, Window w, Window other, FocusHandle h) { app.Defer(_ => w = other); w.Close(); w.Focus(h); } // captured
+                    public static void Aliased(Window w, Window other, FocusHandle h) { ref Window r = ref w; w.Close(); w.Focus(h); r = other; } // aliased
+                    public static void Local(Window w, FocusHandle h) { w.Close(); w.Focus(h); } // local
+                    public static void OwnLambda(App app, FocusHandle h) => app.Defer(a => { Window w = null!; w = Pick(); w.Close(); w.Focus(h); }); // own lambda
+                    static Window Pick() => null!;
+                }
+                """;
+            var lines = source.Split('\n');
+            int Line(string needle) => Array.FindIndex(lines, l => l.Contains(needle, StringComparison.Ordinal));
+            var found = Compiler.Diagnostics(Compiler.Compile(source)).Select(d => $"{d.Id} {d.Location.GetLineSpan().StartLinePosition.Line} {d.Severity}").ToArray();
+            Assert.SequenceEqual([$"GPX5003 {Line("// field")} Warning", $"GPX5003 {Line("// auto")} Warning", $"GPX5003 {Line("// by ref")} Warning",
+                $"GPX5003 {Line("// captured")} Warning", $"GPX5003 {Line("// aliased")} Warning", $"GPX5003 {Line("// local")} Error",
+                $"GPX5003 {Line("// own lambda")} Error"], found);
+        });
 
         t.Test("adversarial renames: the report survives renamed windows, handles and lambdas", () => Rename.ForAll(Prelude + """
             static class Probe

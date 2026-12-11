@@ -462,3 +462,6 @@ GPX5001/the fix registers the subscription through the member's own context
 GPX5002/no fix inside a lambda whose own context parameter shadows the member's, or for a different context cast to App
 GPX5002/sources disposed by a base or nested class, through another instance or behind a property with a body are not reported
 GPX5002/the fix passes the entity's Context<T> parameter instead of an App, escaping a keyword name
+GPX5003/evidence: outside an update, Close runs the release callbacks of the window's entities before it returns, so a field can name another window right after
+GPX5003/only a local or parameter nothing else can write is an error: fields, auto-properties, ref parameters, captured and aliased locals are warnings
+GPX5003/out, ref and deconstruction writes, fields and auto-properties reassigned by a call and computed properties are not reported

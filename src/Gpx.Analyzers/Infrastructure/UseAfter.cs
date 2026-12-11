@@ -214,7 +214,9 @@ internal static class UseAfter
         return false;
     }
 
-    static bool IsWrite(IOperation operation, ISymbol symbol) => operation switch
+    /// <summary>True when <paramref name="operation"/> writes <paramref name="symbol"/>: an assignment (tuple targets included),
+    /// a ref or out argument, or a declaration pattern.</summary>
+    internal static bool IsWrite(IOperation operation, ISymbol symbol) => operation switch
     {
         IAssignmentOperation assignment => Refers(assignment.Target, symbol),
         IArgumentOperation { Parameter.RefKind: RefKind.Ref or RefKind.Out } argument => Refers(argument.Value, symbol),

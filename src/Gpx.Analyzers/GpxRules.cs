@@ -29,7 +29,7 @@ internal static class GpxRules
     public static readonly DiagnosticDescriptor WindowUsedAfterClose = Rule("GPX5003", "Gpx.Lifetime", DiagnosticSeverity.Error,
         "Window used after Close",
         "'{0}' runs on window '{1}' after it was closed ({2}), and throws because the window is closed. Fix: do the work before calling Close(), or check the handle's IsOpen first.",
-        "Window.Close releases the window's views. Focus, ReplaceRoot and window handle Update and Read throw on a closed window. Error when every path from Close reaches the call, Warning when some path does.");
+        "Window.Close releases the window's views. Focus, ReplaceRoot and window handle Update and Read throw on a closed window. Error when every path from Close reaches the call and the window is in a local or by-value parameter that only the method writes; Warning when some path does, or when the window is in a field, auto-property, ref parameter or a local a lambda writes, which other code (including callbacks Close runs) can reassign.");
 
     public static readonly DiagnosticDescriptor UndisposedSurfaceSource = Rule("GPX5002", "Gpx.Lifetime", DiagnosticSeverity.Warning,
         "SurfaceSource.Create(App) is never disposed",

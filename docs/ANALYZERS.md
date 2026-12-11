@@ -531,7 +531,8 @@ reported. A source added to a collection counts as handed on.
 <a id="gpx5003"></a>
 ## GPX5003: window used after `Close`
 
-**Severity:** Error, or Warning when only some paths reach the call. **Category:** `Gpx.Lifetime`. **Code fix:** no.
+**Severity:** Error when the window is in a local or by-value parameter and every path reaches the call; Warning otherwise.
+**Category:** `Gpx.Lifetime`. **Code fix:** no.
 
 `Window.Close()` releases the window's views. After it, these calls throw:
 
@@ -544,15 +545,25 @@ The analyzer test suite checks each of these headless (`GPX5003/evidence: ...`).
 The rule follows the control flow of one method, lambda or local function from a `Close()` call to those calls. It handles
 two cases:
 
-- the same window variable, parameter or field: `w.Close(); w.Focus(h);`;
+- the same window local, parameter, field or auto-property: `w.Close(); w.Focus(h);`;
 - the same handle: `h.Window.Close(); h.Update(...)`.
 
-It reports an Error when every path from the `Close()` reaches such a call, and a Warning when only some paths do. A path ends
-without a report when:
+A computed property (`Window Current => _open[^1];`) is not followed: each read can return another window. A path ends without
+a report when:
 
 - it returns or throws first;
-- it reassigns the variable;
-- it checks `h.IsOpen` or `w.IsClosed`.
+- it writes the variable: an assignment, a deconstruction, or a `ref` or `out` argument (`Reopen(app, out w)`);
+- it checks `h.IsOpen` or `w.IsClosed`;
+- for a variable that other code can write (below), it makes any call or creates an object.
+
+Severity: an Error needs proof that the call throws on every path, so it is limited to variables that only the method itself can
+write: a local or by-value parameter that no lambda or local function assigns and no `ref` local aliases. Everything else can
+change between the `Close()` and the use without a visible write: a field or auto-property can be reassigned by a method the
+code calls, and even by `Close()` itself: called outside an update (the outermost call on the UI thread), it runs the release
+callbacks of the window's entities before it returns. The `GPX5003/evidence` test shows such a callback reassigning a field, after
+which `Focus` succeeds; inside an update the callbacks wait for the update to end. So for fields, auto-properties,
+`ref` parameters and locals written from a lambda, the report is a Warning, and any call or object creation ends the path. A use
+reached on only some paths is also a Warning.
 
 ```csharp
 void Finish(Window window, FocusHandle next)
@@ -1503,6 +1514,8 @@ re-render the cached child and does not count. Globals read through helpers (suc
 wrapper, and observers whose callback is a method group or reaches the view through a helper are not seen; the last is reported
 anyway, so suppress it there. Mutable static fields read in `Render` have the same problem but are
 not reported: nothing can observe them, and most static fields read in `Render` are caches or constants.
+- a use inside a lambda that runs later, such as `app.Defer(a => w.Focus(h))` after the `Close()`;
+- a field use after an intervening call, even one that cannot reassign it.
 
 ## Writing a rule
 
