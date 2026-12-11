@@ -49,6 +49,7 @@ internal sealed unsafe partial class WindowsWindow
     sealed class PromptState
     {
         public required bool HasCancel;
+        public required TaskCompletionSource<int> Result;
         public volatile bool Cancelled;
         public nint Dialog; // set on the dialog thread at TDN_CREATED, cleared at TDN_DESTROYED
     }
@@ -69,8 +70,8 @@ internal sealed unsafe partial class WindowsWindow
     {
         if (_closed || answers.Count == 0 || !TaskDialogLoader.Available) return null;
         CancelPrompts(); // a new prompt replaces the open one (its Task is cancelled), as on the Mac and in the in-window prompt
-        var state = new PromptState { HasCancel = answers.Any(a => a.IsCancel) };
         var tcs = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var state = new PromptState { HasCancel = answers.Any(a => a.IsCancel), Result = tcs };
         lock (_prompts) _prompts.Add(state);
         int[] ids = new int[answers.Count];
         for (int i = 0; i < ids.Length; i++)
@@ -114,6 +115,7 @@ internal sealed unsafe partial class WindowsWindow
             foreach (var p in _prompts)
             {
                 p.Cancelled = true;
+                p.Result.TrySetCanceled(); // now: after WM_DESTROY at shutdown the dispatcher can no longer deliver Finish
                 Interlocked.MemoryBarrier(); // pairs with the fence at TDN_CREATED: one side always sees the other (a double click is harmless)
                 if (Volatile.Read(ref p.Dialog) is var d and not 0) User32.PostMessageW(d, TDM_CLICK_BUTTON, IDCANCEL, 0);
             }

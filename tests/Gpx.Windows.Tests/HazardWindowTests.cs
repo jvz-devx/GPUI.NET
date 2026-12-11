@@ -1,0 +1,99 @@
+using System.Runtime.InteropServices;
+using Gpx.Platform.Windows;
+using Gpx.Platform.Windows.Interop;
+using Gpx.Testing;
+
+namespace Gpx.Windows.Tests;
+
+#pragma warning disable CA1416 // every body runs only on Windows
+// R11 leak and lifetime hunt on real Win32 windows (hidden).
+static partial class HazardWindowTests
+{
+    static WindowsPlatform P => Shared.Platform;
+
+    static void W(TestRegistry t, string name, Action body) => t.WindowsOnly(name, "Windows only (real HWNDs)", body);
+
+    [LibraryImport("user32.dll")] private static partial int IsMenu(nint menu);
+
+    static WindowsWindow Open(WindowStartState state = WindowStartState.Windowed) => (WindowsWindow)P.OpenWindow(new WindowOptions
+        { Title = "gpx-hazard-test", Show = false, Focus = false, StartState = state, Bounds = new Bounds(new Point(60, 60), new Size(300, 200)) });
+
+    static PlatformMenu[] Menus(string name) => [new PlatformMenu(name, [new PlatformMenuItem("Quit", OsAction: "quit")])];
+
+    public static void Register(TestRegistry t)
+    {
+        // fix "R11-HAZ: Make Win32 window destruction leak-free and exception-safe"
+        W(t, "regress/lifetime: a window's menu is destroyed with the window whatever its fullscreen history", () =>
+            Prop.ForAll(g => (StartFullscreen: g.Bool(), Toggles: g.Int(0, 3), ReplaceMenus: g.Int(0, 2)), input =>
+            {
+                var menus = new List<nint>();
+                try
+                {
+                    P.SetMenus(Menus("File"));
+                    var w = Open(input.StartFullscreen ? WindowStartState.Fullscreen : WindowStartState.Windowed);
+                    Shared.Pump();
+                    menus.Add(w.MenuHandle);
+                    for (int i = 0; i < input.Toggles; i++) { w.ToggleFullscreen(); Shared.Pump(); }
+                    for (int i = 0; i < input.ReplaceMenus; i++) { P.SetMenus(Menus("File" + i)); Shared.Pump(); menus.Add(w.MenuHandle); }
+                    Assert.True(menus.All(menu => menu != 0), "every SetMenus installed a menu");
+                    bool fullscreen = w.IsFullscreen;
+                    w.Close();
+                    Shared.Pump();
+                    var alive = menus.Where(menu => IsMenu(menu) != 0).ToArray();
+                    Assert.Equal(0, alive.Length, $"menus still alive after close (fullscreen at close: {fullscreen})");
+                }
+                finally { P.SetMenus([]); Shared.Pump(); }
+            }, cases: 12));
+
+        // fix "R11-HAZ: Make Win32 window destruction leak-free and exception-safe"
+        W(t, "regress/lifetime: a throwing accessibility bridge still lets WM_DESTROY unregister the window and run OnClose", () =>
+            Prop.ForAll(g => g.Int(1, 3), windows =>
+            {
+                for (int i = 0; i < windows; i++)
+                {
+                    var w = Open();
+                    Shared.Pump();
+                    int closes = 0;
+                    IPlatformWindow pw = w;
+                    pw.OnClose = () => closes++;
+                    pw.Accessibility = new ThrowingAccessibility();
+                    nint hwnd = w.Hwnd;
+                    w.Close();
+                    Shared.Pump();
+                    Assert.False(P.Windows.ContainsKey(hwnd), "a destroyed window stays registered");
+                    Assert.Equal(1, closes, "OnClose ran once");
+                    Assert.Equal(0, User32.IsWindow(hwnd), "the HWND is gone");
+                }
+            }, cases: 4));
+
+        // fix "R11-HAZ: Make Win32 window destruction leak-free and exception-safe"
+        W(t, "regress/lifetime: a native prompt's Task is cancelled as soon as its window is destroyed", () =>
+        {
+            if (!TaskDialogLoader.Available) throw new TestSkippedException("task dialogs unavailable: " + WindowsWindow.PromptSupport);
+            Prop.ForAll(g => g.Int(1, 2), prompts =>
+            {
+                var w = Open();
+                Shared.Pump();
+                var tasks = new List<Task<int>>();
+                for (int i = 0; i < prompts; i++)
+                    tasks.Add(w.Prompt(PromptLevel.Info, "Continue?", null, [PromptButton.Ok("OK"), PromptButton.Cancel("Cancel")])!);
+                for (int i = 0; i < 500 && w.ActivePromptDialog == 0; i++) { Shared.Pump(); Thread.Sleep(10); }
+                w.Close(); // no pump: the dispatcher may be gone (platform shutdown), so completion must not depend on it
+                Assert.True(tasks.All(task => task.IsCanceled), "prompt tasks cancelled by the close itself");
+                for (int i = 0; i < 200 && w.ActivePromptDialog != 0; i++) { Shared.Pump(); Thread.Sleep(10); }
+            }, cases: 3);
+        });
+    }
+
+    sealed class ThrowingAccessibility : IPlatformAccessibility
+    {
+        public bool Active { get; set; }
+        public AccessibilityTree Tree { get; } = new([], -1);
+        public event Action<AccessibilityTree>? TreeChanged
+        {
+            add { }
+            remove => throw new InvalidOperationException("bridge failed while detaching");
+        }
+        public bool Perform(string nodeId, AccessibilityAction action) => false;
+    }
+}

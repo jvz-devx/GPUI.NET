@@ -333,16 +333,24 @@ internal sealed unsafe partial class WindowsWindow : IPlatformWindow
                 HandleDropFiles((nint)wParam);
                 return true;
             case WM.DESTROY:
-                if (!string.IsNullOrEmpty(_options.AppId)) PropSys.SetAppUserModelId(_hwnd, null); // the shell asks apps to clear it before destroy
-                UiAutomation?.Dispose();
-                RevokeDropTarget();
-                CancelPrompts();
+            {
+                // Every step runs even if an earlier one throws, so a failing bridge cannot leave the window registered or skip OnClose.
+                var errors = new CallbackErrors();
+                if (!string.IsNullOrEmpty(_options.AppId)) errors.Run(() => PropSys.SetAppUserModelId(_hwnd, null)); // the shell asks apps to clear it
+                errors.Run(() => UiAutomation?.Dispose());
+                errors.Run(RevokeDropTarget);
+                errors.Run(CancelPrompts);
                 _closed = true;
                 _platform.Windows.Remove(_hwnd);
-                ReleaseDialogOwner(activate: true); // As in upstream handle_destroy_msg, before the close callback.
-                try { OnClose?.Invoke(); }
-                finally { _rendering.Dispose(); }
+                // DestroyWindow destroys only the attached menu; one detached for fullscreen would leak.
+                if (_menu != 0 && User32.GetMenu(_hwnd) != _menu) User32.DestroyMenu(_menu);
+                _menu = 0;
+                errors.Run(() => ReleaseDialogOwner(activate: true)); // As in upstream handle_destroy_msg, before the close callback.
+                errors.Run(() => OnClose?.Invoke());
+                errors.Run(_rendering.Dispose);
+                errors.ThrowPrimary();
                 return true;
+            }
         }
         return HandleInputMessage(msg, wParam, lParam, out result);
     }
