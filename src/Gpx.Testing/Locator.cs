@@ -68,6 +68,8 @@ public sealed class Locator
         => _apply(frame, _parent is null ? rootScope : _parent.Resolve(frame, rootScope));
 
     /// <summary>All matches in the current frame (no waiting).</summary>
+    /// <returns>The matches in tree order; empty when none match.</returns>
+    /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
     public IReadOnlyList<UiElement> All()
     {
         var f = Session.Frame();
@@ -75,9 +77,14 @@ public sealed class Locator
     }
 
     /// <summary>Number of matches in the current frame (no waiting).</summary>
+    /// <returns>The number of matches in a freshly drawn frame.</returns>
+    /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
     public int Count() => Resolve(Session.Frame()).Count;
 
     /// <summary>The single match in the current frame, without waiting. Throws <see cref="LocatorException"/> on 0 or &gt;1 matches.</summary>
+    /// <returns>A snapshot of the one matching element; it does not update.</returns>
+    /// <exception cref="LocatorException">No element or more than one element matches; the message lists the candidates.</exception>
+    /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
     public UiElement Element()
     {
         var f = Session.Frame();
@@ -87,25 +94,58 @@ public sealed class Locator
     }
 
     /// <summary>True when exactly one element matches and part of it is visible (no waiting).</summary>
+    /// <returns>True when exactly one element matches and part of it is inside the viewport and its clip.</returns>
+    /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
     public bool IsVisible() { var f = Session.Frame(); var m = Resolve(f); return m.Count == 1 && f.Element(m[0]).IsVisible; }
 
     /// <summary>Descendants with this role, optionally with this accessible name (exact by default; see <see cref="TextMatch"/>).</summary>
+    /// <param name="role">The accessibility role every match has.</param>
+    /// <param name="name">Matched against the accessible name (the label, or the placeholder of an unlabeled text field or combo
+    /// box); null matches any name.</param>
+    /// <returns>A new locator scoped to this locator's matches.</returns>
+    /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
     public Locator GetByRole(AccessibilityRole role, TextMatch? name = null) => Query(this, Session, Queries.Role(role, name), role: role);
     /// <summary>Descendants whose label (accessible name) matches.</summary>
+    /// <param name="label">Matched against the node's label only (not the placeholder).</param>
+    /// <returns>A new locator scoped to this locator's matches.</returns>
+    /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
     public Locator GetByLabel(TextMatch label) => Query(this, Session, Queries.Label(label));
     /// <summary>Innermost descendants whose name or value matches (default: case-insensitive substring for strings).</summary>
+    /// <param name="text">The text to look for in each node's label or value.</param>
+    /// <param name="exact">True: the whole label or value must equal <paramref name="text"/> (ordinal, case-sensitive). False
+    /// (default): an ordinal, case-insensitive substring match.</param>
+    /// <returns>A new locator scoped to this locator's matches.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
+    /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
     public Locator GetByText(string text, bool exact = false) => Query(this, Session, Queries.Text(exact ? TextMatch.Exact(text) : TextMatch.Contains(text)));
     /// <summary>Innermost descendants whose name or value matches the pattern.</summary>
+    /// <param name="pattern">Tested with <see cref="Regex.IsMatch(string)"/> against each node's label and value.</param>
+    /// <returns>A new locator scoped to this locator's matches.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="pattern"/> is null.</exception>
+    /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
     public Locator GetByText(Regex pattern) => Query(this, Session, Queries.Text(TextMatch.Pattern(pattern)));
     /// <summary>Descendants with this test id (<c>.AccessibilityId("...")</c>, exact).</summary>
+    /// <param name="testId">Compared ordinally with the node's automation id.</param>
+    /// <returns>A new locator scoped to this locator's matches.</returns>
+    /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
     public Locator GetByTestId(string testId) => Query(this, Session, Queries.TestId(testId), testId);
     /// <summary>Descendants whose placeholder matches.</summary>
+    /// <param name="placeholder">Matched against the node's placeholder text.</param>
+    /// <returns>A new locator scoped to this locator's matches.</returns>
+    /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
     public Locator GetByPlaceholder(TextMatch placeholder) => Query(this, Session, Queries.Placeholder(placeholder));
     /// <summary>Descendants matching a custom predicate; description shows in diagnostics.</summary>
+    /// <param name="predicate">Called for every descendant node of each frame the locator resolves against.</param>
+    /// <param name="description">Shown as the locator step in diagnostics and failure messages.</param>
+    /// <returns>A new locator scoped to this locator's matches.</returns>
+    /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
     public Locator Where(Func<AccessibilityNode, bool> predicate, string description) =>
         Query(this, Session, (description, (f, n) => predicate(n), false));
 
     /// <summary>The n-th match (0-based; negative counts from the end: -1 is the last). Out of range: no match.</summary>
+    /// <param name="index">0-based position in tree order; negative counts from the end.</param>
+    /// <returns>A new locator with at most one match.</returns>
+    /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
     public Locator Nth(int index) => new(Session, this, $"Nth({index})", (f, s) =>
     {
         var l = s ?? [];
@@ -113,8 +153,12 @@ public sealed class Locator
         return i >= 0 && i < l.Count ? [l[i]] : [];
     }, narrows: true);
     /// <summary>The first match in tree order.</summary>
+    /// <returns>A new locator with at most one match.</returns>
+    /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
     public Locator First() => Nth(0);
     /// <summary>The last match in tree order.</summary>
+    /// <returns>A new locator with at most one match.</returns>
+    /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
     public Locator Last() => Nth(-1);
 
     /// <summary>
@@ -122,6 +166,16 @@ public sealed class Locator
     /// the locator, resolved inside each match), hasNot, visible, or a predicate.
     /// <code>ui.GetByRole(AccessibilityRole.Row).Filter(hasText: "Contoso Labs 4").GetByRole(AccessibilityRole.Cell).Nth(1)</code>
     /// </summary>
+    /// <param name="hasText">Keeps matches whose own or a descendant's label or value matches; null skips the condition.</param>
+    /// <param name="has">Keeps matches that contain an element this locator finds, resolved inside each match; null skips it.</param>
+    /// <param name="hasNot">Keeps matches that contain no element this locator finds; null skips it.</param>
+    /// <param name="visible">True keeps visible matches, false hidden ones; null skips the condition.</param>
+    /// <param name="predicate">Keeps matches for which it returns true; null skips it.</param>
+    /// <param name="predicateDescription">Names <paramref name="predicate"/> in diagnostics; null shows "predicate".</param>
+    /// <returns>A new locator with the matches that meet every given condition.</returns>
+    /// <exception cref="ArgumentException"><paramref name="has"/> or <paramref name="hasNot"/> belongs to a different
+    /// <see cref="UiSession"/>.</exception>
+    /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
     public Locator Filter(TextMatch? hasText = null, Locator? has = null, Locator? hasNot = null, bool? visible = null,
         Func<UiElement, bool>? predicate = null, string? predicateDescription = null)
     {
@@ -180,31 +234,133 @@ public sealed class Locator
 
     /// <summary>Waits until the element is attached, visible, stable, enabled and receives pointer events at its center, then
     /// clicks it (mouse move, down, up). Options: modifiers, button, click count, offset, force (skip the checks).</summary>
+    /// <remarks>Auto-waits (Playwright parity): each attempt resolves the locator on a freshly drawn frame; between attempts
+    /// the headless virtual clock advances by <see cref="UiTestOptions.FrameStep"/>. The budget is
+    /// <see cref="UiTestOptions.TimeoutFrames"/> retry frames and, in headless mode, <see cref="UiTestOptions.Timeout"/> of
+    /// virtual time. With <see cref="ClickOptions.Force"/>, nothing is waited for or checked except that exactly one element matches
+    /// now.</remarks>
+    /// <param name="options">Button, modifiers, click count, position and <see cref="ClickOptions.Force"/>; null is a plain
+    /// left click at the center of the visible part.</param>
+    /// <exception cref="LocatorException">The locator matches more than one element (strict mode; fails at once). With Force: no element or more than one matches now.</exception>
+    /// <exception cref="ActionabilityTimeoutException">The checks did not all hold within the budget (including no match); the message names the condition that never
+    /// held.</exception>
+    /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
     public void Click(ClickOptions? options = null) => Session.ClickCore(this, options ?? new ClickOptions(), "Click");
     /// <summary>Double click: two presses with click counts 1 and 2.</summary>
+    /// <remarks>Waits and checks as <see cref="Click"/> does; the options' click count is replaced with 2.</remarks>
+    /// <param name="options">Button, modifiers, click count, position and <see cref="ClickOptions.Force"/>; null is a plain
+    /// left click at the center of the visible part.</param>
+    /// <exception cref="LocatorException">The locator matches more than one element (strict mode; fails at once). With Force: no element or more than one matches now.</exception>
+    /// <exception cref="ActionabilityTimeoutException">The checks did not all hold within the budget.</exception>
+    /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
     public void DoubleClick(ClickOptions? options = null) => Session.ClickCore(this, (options ?? new ClickOptions()) with { ClickCount = 2 }, "DoubleClick");
     /// <summary>Waits until attached, visible, stable and receiving pointer events, then moves the pointer to its center.</summary>
+    /// <remarks>Auto-waits (Playwright parity): each attempt resolves the locator on a freshly drawn frame; between attempts
+    /// the headless virtual clock advances by <see cref="UiTestOptions.FrameStep"/>. The budget is
+    /// <see cref="UiTestOptions.TimeoutFrames"/> retry frames and, in headless mode, <see cref="UiTestOptions.Timeout"/> of
+    /// virtual time. With <see cref="ClickOptions.Force"/>, nothing is waited for or checked except that exactly one element matches
+    /// now.</remarks>
+    /// <param name="options">Position, modifiers and <see cref="ClickOptions.Force"/>; the button and click count are not
+    /// used. Null hovers the center of the visible part.</param>
+    /// <exception cref="LocatorException">The locator matches more than one element (strict mode; fails at once). With Force: no element or more than one matches now.</exception>
+    /// <exception cref="ActionabilityTimeoutException">The checks did not all hold within the budget.</exception>
+    /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
     public void Hover(ClickOptions? options = null) => Session.HoverCore(this, options ?? new ClickOptions());
     /// <summary>Waits until attached, visible and enabled, then focuses it through its accessibility Focus action (its tracked focus handle).</summary>
+    /// <remarks>Auto-waits (Playwright parity): each attempt resolves the locator on a freshly drawn frame; between attempts
+    /// the headless virtual clock advances by <see cref="UiTestOptions.FrameStep"/>. The budget is
+    /// <see cref="UiTestOptions.TimeoutFrames"/> retry frames and, in headless mode, <see cref="UiTestOptions.Timeout"/> of
+    /// virtual time. The action never clicks: an element without a tracked focus handle fails instead.</remarks>
+    /// <exception cref="LocatorException">The locator matches more than one element (strict mode; fails at once). Also thrown when the element has no focus handle (no Focus accessibility
+    /// action), or its Focus action disappeared.</exception>
+    /// <exception cref="ActionabilityTimeoutException">The element did not become attached, visible and enabled, or did not take focus, within the budget.</exception>
+    /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
     public void Focus() => Session.FocusCore(this, "Focus");
     /// <summary>Removes keyboard focus from the element if it has it.</summary>
+    /// <remarks>Resolves the locator once, without waiting. When the element has focus, the window's focus is cleared
+    /// (recorded as a blur event).</remarks>
+    /// <exception cref="LocatorException">No element or more than one element matches now.</exception>
+    /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
     public void Blur() => Session.BlurCore(this);
     /// <summary>Waits until the text field is editable, focuses it and replaces its whole text through the input handler (an IME-style commit).</summary>
+    /// <remarks>Auto-waits (Playwright parity): each attempt resolves the locator on a freshly drawn frame; between attempts
+    /// the headless virtual clock advances by <see cref="UiTestOptions.FrameStep"/>. The budget is
+    /// <see cref="UiTestOptions.TimeoutFrames"/> retry frames and, in headless mode, <see cref="UiTestOptions.Timeout"/> of
+    /// virtual time. The field is focused through its focus handle; a text field without one is clicked once at its
+    /// center when the hit test reaches it.</remarks>
+    /// <param name="text">Replaces the field's whole text in one input-method commit.</param>
+    /// <exception cref="LocatorException">The locator matches more than one element (strict mode; fails at once). Also thrown when the element is not a TextInput, cannot take focus,
+    /// or no input handler accepts text once it is focused.</exception>
+    /// <exception cref="ActionabilityTimeoutException">The field did not become attached, visible, enabled and stable, or did not take focus, within the budget.</exception>
+    /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
     public void Fill(string text) => Session.FillCore(this, text);
     /// <summary>Fill with an empty string.</summary>
+    /// <remarks>Waits, checks and focuses as <see cref="Fill(string)"/> does.</remarks>
+    /// <exception cref="LocatorException">The locator matches more than one element (strict mode; fails at once). Also thrown when the element is not a TextInput, cannot take focus,
+    /// or no input handler accepts text.</exception>
+    /// <exception cref="ActionabilityTimeoutException">The field did not become actionable or take focus within the budget.</exception>
+    /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
     public void Clear() => Session.FillCore(this, "");
     /// <summary>Focuses the text field and types text one character at a time (ASCII as keystrokes through key dispatch; other text as IME commits).</summary>
+    /// <remarks>Auto-waits (Playwright parity): each attempt resolves the locator on a freshly drawn frame; between attempts
+    /// the headless virtual clock advances by <see cref="UiTestOptions.FrameStep"/>. The budget is
+    /// <see cref="UiTestOptions.TimeoutFrames"/> retry frames and, in headless mode, <see cref="UiTestOptions.Timeout"/> of
+    /// virtual time. The field is focused through its focus handle; a text field without one is clicked once at its
+    /// center when the hit test reaches it. Typing starts at the field's caret.</remarks>
+    /// <param name="text">The text to type (the headless driver sends it one grapheme at a time).</param>
+    /// <exception cref="LocatorException">The locator matches more than one element (strict mode; fails at once). Also thrown when the element is not a TextInput or cannot take focus.</exception>
+    /// <exception cref="ActionabilityTimeoutException">The field did not become attached, visible, enabled and stable, or did not take focus, within the budget.</exception>
+    /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
     public void Type(string text) => Session.TypeCore(this, text);
     /// <summary>Focuses the element (if needed) and sends keystrokes in keymap syntax: "enter", "cmd-a", "shift-down shift-down".</summary>
+    /// <remarks>Auto-waits (Playwright parity): each attempt resolves the locator on a freshly drawn frame; between attempts
+    /// the headless virtual clock advances by <see cref="UiTestOptions.FrameStep"/>. The budget is
+    /// <see cref="UiTestOptions.TimeoutFrames"/> retry frames and, in headless mode, <see cref="UiTestOptions.Timeout"/> of
+    /// virtual time. Needs the element attached, visible and enabled (not stable or editable). An element that has no
+    /// focus yet is focused through its focus handle; a text field without one is clicked once.</remarks>
+    /// <param name="keystrokes">One or more keystrokes separated by spaces; each is parsed with
+    /// <see cref="Keystroke.Parse(string)"/>.</param>
+    /// <exception cref="LocatorException">The locator matches more than one element (strict mode; fails at once). Also thrown when the element cannot take focus.</exception>
+    /// <exception cref="ActionabilityTimeoutException">The element did not become attached, visible and enabled, or did not take focus, within the budget.</exception>
+    /// <exception cref="FormatException">A keystroke has an unknown modifier or key (headless driver).</exception>
+    /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
     public void Press(string keystrokes) => Session.PressCore(this, keystrokes);
     /// <summary>Waits until the element receives pointer events, then sends a wheel scroll at its center. Positive deltaY scrolls
     /// down (shows content further down), positive deltaX scrolls right, in logical px.</summary>
+    /// <remarks>Auto-waits (Playwright parity): each attempt resolves the locator on a freshly drawn frame; between attempts
+    /// the headless virtual clock advances by <see cref="UiTestOptions.FrameStep"/>. The budget is
+    /// <see cref="UiTestOptions.TimeoutFrames"/> retry frames and, in headless mode, <see cref="UiTestOptions.Timeout"/> of
+    /// virtual time. Needs the element attached, visible, stable and receiving pointer events at its center.</remarks>
+    /// <param name="deltaX">Horizontal distance in logical px; positive scrolls right.</param>
+    /// <param name="deltaY">Vertical distance in logical px; positive scrolls down.</param>
+    /// <exception cref="LocatorException">The locator matches more than one element (strict mode; fails at once).</exception>
+    /// <exception cref="ActionabilityTimeoutException">The checks did not all hold within the budget.</exception>
+    /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
     public void Wheel(float deltaX, float deltaY) => Session.WheelCore(this, deltaX, deltaY);
     /// <summary>Runs an accessibility action (Click, Focus, Increment, Expand...) the way an assistive technology would. Fails if
     /// the node does not offer it.</summary>
+    /// <remarks>Auto-waits (Playwright parity): each attempt resolves the locator on a freshly drawn frame; between attempts
+    /// the headless virtual clock advances by <see cref="UiTestOptions.FrameStep"/>. The budget is
+    /// <see cref="UiTestOptions.TimeoutFrames"/> retry frames and, in headless mode, <see cref="UiTestOptions.Timeout"/> of
+    /// virtual time. Click waits until the element is attached, visible and enabled; other actions only until exactly
+    /// one element matches. The step is not in the input recording, so a replay does not repeat it (see
+    /// <see cref="UiSession.NotRecordedSteps"/>).</remarks>
+    /// <param name="action">The accessibility action to run on the element.</param>
+    /// <exception cref="LocatorException">The locator matches more than one element (strict mode; fails at once). Also thrown when the element does not offer the action, or the action
+    /// disappeared before it ran.</exception>
+    /// <exception cref="ActionabilityTimeoutException">The element did not become actionable within the budget.</exception>
+    /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
     public void Perform(AccessibilityAction action) => Session.PerformCore(this, action);
     /// <summary>Waits (virtual clock / frames) until the locator reaches state. Strict: two or more matches fail at once with
     /// <see cref="LocatorException"/>, in every state.</summary>
+    /// <remarks>Auto-waits (Playwright parity): each attempt resolves the locator on a freshly drawn frame; between attempts
+    /// the headless virtual clock advances by <see cref="UiTestOptions.FrameStep"/>. The budget is
+    /// <see cref="UiTestOptions.TimeoutFrames"/> retry frames and, in headless mode, <see cref="UiTestOptions.Timeout"/> of
+    /// virtual time.</remarks>
+    /// <param name="state">The state to wait for (default <see cref="LocatorState.Visible"/>).</param>
+    /// <exception cref="LocatorException">The locator matches more than one element (strict mode; fails at once).</exception>
+    /// <exception cref="ActionabilityTimeoutException">The state was not reached within the budget.</exception>
+    /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
     public void WaitFor(LocatorState state = LocatorState.Visible) => Session.WaitForState(this, state);
 }
 
@@ -228,6 +384,11 @@ public static class Keys
 {
     /// <summary>Parses modifier names in keymap syntax ("cmd", "shift-alt", "ctrl-cmd"; also "platform", "fn", and "secondary" = cmd on
     /// macOS, ctrl elsewhere, as in <see cref="Keystroke.Parse(string)"/>).</summary>
+    /// <remarks>Names are case-insensitive and separated by "-"; "control", "option"/"opt", "command"/"super"/"win" and
+    /// "function" are accepted aliases.</remarks>
+    /// <param name="modifiers">Modifier names joined with "-", without a key.</param>
+    /// <returns>The parsed modifier set; an empty string gives no modifiers.</returns>
+    /// <exception cref="ArgumentException">A name is not a known modifier.</exception>
     public static Modifiers Modifiers(string modifiers)
     {
         bool ctrl = false, alt = false, shift = false, cmd = false, fn = false;
