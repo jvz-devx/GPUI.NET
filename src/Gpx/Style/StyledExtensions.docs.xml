@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The XML doc tags every fluent style setter shares (StyledExtensions and GridStyledExtensions, including the setters that
+     tools/stylegen/generate.py writes into Styled.cs). Each setter pulls them in with
+     <include file='StyledExtensions.docs.xml' path='docs/setter/*'/> and documents its own value parameters inline, so
+     the shared text is written once. -->
+<docs>
+  <setter>
+    <typeparam name="T">The element type (any <see cref="IStyled"/>, e.g. a Div or a StyleRefinement).</typeparam>
+    <param name="e">The element whose style refinement is written; fields the setter doesn't name keep their value.</param>
+    <returns><paramref name="e"/> itself, for chaining.</returns>
+  </setter>
+</docs>

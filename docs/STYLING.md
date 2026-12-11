@@ -106,6 +106,11 @@ skip the provenance table, as `Debug` and `DebugBelow` do) and doc; style rows a
 `refinement_doc`. A row adds the `Style` auto-property, its refinement property and presence bit. `Style` has no public
 fields, so code cannot take a `ref` to a style value.
 
+Every setter, generated or hand-written, takes its `<typeparam>`, `e` and `<returns>` docs from
+`src/Gpx/Style/StyledExtensions.docs.xml` through `<include file='StyledExtensions.docs.xml' path='docs/setter/*'/>`
+and documents its own value parameters inline. The test `doc coverage/every fluent style setter documents its type
+parameters, parameters and return value` in Gpx.Testing.Tests fails for a setter that skips either.
+
 `python3 tools/stylegen/test_generate.py` regenerates twice in a temp directory and compares both outputs with the
 checked-in bytes. Separately, `tests/Gpx.Style.Tests/SurfaceTable.g.cs` checks 1009 box, border and corner helpers field
 by field against upstream (`gpui_macros/src/styles.rs` at `7c643f45`); the generator does not touch it.

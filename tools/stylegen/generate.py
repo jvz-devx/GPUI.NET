@@ -14,6 +14,10 @@ def read_table(filename):
         return list(csv.DictReader(source, delimiter='\t'))
 
 
+# The typeparam, e and returns tags every setter shares live in src/Gpx/Style/StyledExtensions.docs.xml, next to Styled.cs.
+SHARED_DOCS = "/// <include file='StyledExtensions.docs.xml' path='docs/setter/*'/>"
+
+
 def setter(family, variant):
     prefix, fields = family['prefix'], family['fields'].split()
     suffix, value = variant['suffix'], variant['value']
@@ -21,7 +25,10 @@ def setter(family, variant):
     summary = 'Sets ' + ', '.join(fields) + (' ' + description if description else '')
     parameter = ', Length v' if value == 'v' else ''
     assignments = ' '.join(f's.{field} = {value};' for field in fields)
-    return (f'    /// <summary>{summary}.</summary>\n'
+    docs = f'    /// <summary>{summary}.</summary>\n    {SHARED_DOCS}\n'
+    if value == 'v':
+        docs += '    /// <param name="v">The length for each of these fields; a number converts to logical pixels.</param>\n'
+    return (docs +
             f'    public static T {prefix}{suffix}<T>(this T e{parameter}) where T : IStyled '
             f'{{ var s = e.Style; {assignments} return e; }}')
 
