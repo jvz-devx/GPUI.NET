@@ -30,35 +30,37 @@ public sealed class ConfigureAwaitAnalyzer : DiagnosticAnalyzer
             {
                 switch (operation.Operation)
                 {
-                    case IAnonymousFunctionOperation { Symbol.IsAsync: true } function when !symbols.IsOffThreadFunction(function):
-                        Analyze(operation, symbols, function, function.Syntax, symbols.SpawnOf(function) is not null);
+                    case IAnonymousFunctionOperation { Symbol.IsAsync: true } function:
+                        // Off-thread functions are GPX3001's; the timing table says which lambdas those are, and which are Spawn bodies.
+                        var timing = ExecutionContexts.OfFunction(function, CallbackTimingTable.Default).Timing;
+                        if (timing != CallbackTiming.OffThread) Analyze(operation, symbols, function, timing == CallbackTiming.SpawnBody);
                         break;
                     case ILocalFunctionOperation { Symbol.IsAsync: true } local:
-                        Analyze(operation, symbols, local, local.Syntax, spawn: false);
+                        Analyze(operation, symbols, local, spawn: false);
                         break;
                     case IMethodBodyOperation body when operation.ContainingSymbol is IMethodSymbol { IsAsync: true }:
-                        Analyze(operation, symbols, body, null, spawn: false);
+                        Analyze(operation, symbols, body, spawn: false);
                         break;
                 }
             }, OperationKind.AnonymousFunction, OperationKind.LocalFunction, OperationKind.MethodBody);
         });
     }
 
-    static void Analyze(OperationAnalysisContext context, ThreadSymbols symbols, IOperation function, SyntaxNode? syntax, bool spawn)
+    static void Analyze(OperationAnalysisContext context, ThreadSymbols symbols, IOperation function, bool spawn)
     {
-        var awaits = AwaitFlow.Direct(function).OfType<IAwaitOperation>()
+        var awaits = ThreadSymbols.Direct(function).OfType<IAwaitOperation>()
             .Select(a => (Await: a, Call: symbols.ConfigureAwaitFalse(a))).Where(a => a.Call is not null).ToList();
         if (awaits.Count == 0) return;
-        if (AwaitFlow.GraphOf(context.GetControlFlowGraph(), syntax, context.CancellationToken) is not { } graph) return;
-        var candidates = AwaitFlow.Direct(function)
+        if (UseAfter.Graph(context.GetControlFlowGraph(), function, context.CancellationToken) is not { } graph) return;
+        var candidates = ThreadSymbols.Direct(function)
             .Where(c => symbols.MainThreadMember(c, null) is not null && !symbols.ReceiverReported(c, null)).ToList();
         if (candidates.Count == 0) return;
         var reachedBy = new Dictionary<IOperation, List<Location>>();
         foreach (var (await, call) in awaits)
         {
-            var after = AwaitFlow.After(graph, a => a.Syntax == await.Syntax);
+            var after = UseAfter.ReachedAfter(graph, [await]);
             foreach (var candidate in candidates)
-                if (after.Contains(candidate.Syntax))
+                if (after.Contains(candidate))
                 {
                     if (!reachedBy.TryGetValue(candidate, out var list)) reachedBy[candidate] = list = [];
                     list.Add(call!.Syntax.GetLocation());

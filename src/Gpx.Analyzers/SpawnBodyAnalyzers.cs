@@ -36,7 +36,7 @@ public sealed class CapturedLeaseAnalyzer : DiagnosticAnalyzer
                 var self = operation.ContainingSymbol.ContainingType;
                 bool thisIsEntity = self is not null && (spawn.Instance?.Type is INamedTypeSymbol { TypeArguments.Length: 1 } receiver &&
                     symbols.IsContext(receiver) && SymbolEqualityComparer.Default.Equals(receiver.TypeArguments[0], self) || symbols.RendersItself(self));
-                foreach (var candidate in AwaitFlow.Direct(body))
+                foreach (var candidate in ThreadSymbols.Direct(body))
                 {
                     if (candidate is IParameterReferenceOperation { Parameter: { } context } reference && symbols.IsContext(context.Type) &&
                         !SymbolEqualityComparer.Default.Equals(context.ContainingSymbol, body.Symbol))
@@ -108,7 +108,7 @@ public sealed class WallClockWaitAnalyzer : DiagnosticAnalyzer
                 bool reschedules = operation.ContainingSymbol is IMethodSymbol starter && body.Descendants().OfType<IInvocationOperation>()
                     .Any(i => SymbolEqualityComparer.Default.Equals(i.TargetMethod.OriginalDefinition, starter.OriginalDefinition));
                 if (reschedules) return;
-                foreach (var await in AwaitFlow.Direct(body).OfType<IAwaitOperation>())
+                foreach (var await in ThreadSymbols.Direct(body).OfType<IAwaitOperation>())
                 {
                     var awaited = ThreadSymbols.Unwrap(await.Operation);
                     if (awaited is IInvocationOperation { TargetMethod.Name: "ConfigureAwait", Instance: { } configured }) awaited = ThreadSymbols.Unwrap(configured);

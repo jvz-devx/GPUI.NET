@@ -6,41 +6,47 @@ using Microsoft.CodeAnalysis.Operations;
 
 namespace Gpx.Analyzers;
 
-/// <summary>What GPX4002 and GPX4003 need about one Spawn body: its direct operations and the syntax that runs after an await.</summary>
+/// <summary>What GPX4002 and GPX4003 need about one Spawn body: its direct operations and what runs after an await, from the shared
+/// helpers (the callback-timing table says what a Spawn body is; <see cref="UseAfter.ReachedAfter"/> what runs after its awaits).</summary>
 internal sealed class SpawnFlow
 {
     public IAnonymousFunctionOperation Body { get; }
     public List<IOperation> Operations { get; }
-    readonly HashSet<SyntaxNode> _afterAwait;
+    readonly UseAfter.Reach _afterAwait;
     readonly IParameterSymbol? _scopedWeak;
+    readonly GpxSymbols _gpx;
 
-    SpawnFlow(IAnonymousFunctionOperation body, List<IOperation> operations, HashSet<SyntaxNode> afterAwait, IParameterSymbol? scopedWeak)
+    SpawnFlow(IAnonymousFunctionOperation body, List<IOperation> operations, UseAfter.Reach afterAwait, IParameterSymbol? scopedWeak, GpxSymbols gpx)
     {
         Body = body;
         Operations = operations;
         _afterAwait = afterAwait;
         _scopedWeak = scopedWeak;
+        _gpx = gpx;
     }
 
-    /// <summary>The flow of the Spawn body passed to <paramref name="operation"/>'s invocation, or null when it is not a Spawn call with
-    /// a lambda, or the lambda has no await.</summary>
+    /// <summary>The flow of <paramref name="operation"/>'s lambda when the timing table says it is a Spawn body and it awaits, else null.</summary>
     public static SpawnFlow? Of(OperationAnalysisContext operation, ThreadSymbols symbols)
     {
-        var spawn = (IInvocationOperation)operation.Operation;
-        if (symbols.SpawnBody(spawn) is not { } body) return null;
-        var operations = AwaitFlow.Direct(body).ToList();
-        if (!operations.OfType<IAwaitOperation>().Any()) return null;
-        if (AwaitFlow.GraphOf(operation.GetControlFlowGraph(), body.Syntax, operation.CancellationToken) is not { } graph) return null;
-        return new SpawnFlow(body, operations, AwaitFlow.After(graph, _ => true), ScopedWeak(spawn, body, operations, symbols));
+        if (operation.Operation is not IAnonymousFunctionOperation body) return null;
+        var context = ExecutionContexts.OfFunction(body, CallbackTimingTable.Default);
+        if (context.Timing != CallbackTiming.SpawnBody || context.Method is null || symbols.Gpx.IsObsoleteError(context.Method)) return null;
+        var operations = ThreadSymbols.Direct(body).ToList();
+        var awaits = operations.OfType<IAwaitOperation>().ToList();
+        if (awaits.Count == 0) return null;
+        if (UseAfter.Graph(operation.GetControlFlowGraph(), body, operation.CancellationToken) is not { } graph) return null;
+        var reach = UseAfter.ReachedAfter(graph, awaits);
+        bool entityScoped = symbols.IsContext(context.Method.ContainingType);
+        return new SpawnFlow(body, operations, reach, entityScoped ? ScopedWeak(body, operations, symbols) : null, symbols.Gpx);
     }
 
     /// <summary>The weak-handle parameter of a <c>Context&lt;T&gt;.Spawn</c> body, when the body never reassigns it and no await in it
     /// uses ConfigureAwait(false). Releasing the entity cancels the Spawn's scope in the same call, and a cancelled scope drops every
     /// continuation, so the body never resumes normally once that handle's entity is gone (pinned by the GPX4002/runtime tests). Only a
     /// catch or finally block, which runs as the cancelled await unwinds, still sees the released entity.</summary>
-    static IParameterSymbol? ScopedWeak(IInvocationOperation spawn, IAnonymousFunctionOperation body, List<IOperation> operations, ThreadSymbols symbols)
+    static IParameterSymbol? ScopedWeak(IAnonymousFunctionOperation body, List<IOperation> operations, ThreadSymbols symbols)
     {
-        if (!symbols.IsContext(spawn.TargetMethod.ContainingType) || body.Symbol.Parameters.Length != 2) return null;
+        if (body.Symbol.Parameters.Length != 2) return null;
         var weak = body.Symbol.Parameters[0];
         if (!symbols.IsWeakEntity(weak.Type)) return null;
         foreach (var operation in operations)
@@ -74,19 +80,24 @@ internal sealed class SpawnFlow
     }
 
     /// <summary>True when <paramref name="operation"/> can run after an await of the body resumed.</summary>
-    public bool AfterAwait(IOperation operation) => _afterAwait.Contains(operation.Syntax);
+    public bool AfterAwait(IOperation operation) => _afterAwait.Contains(operation);
 
     /// <summary>True when <paramref name="use"/> only runs once a check (<paramref name="check"/>: IsReleased, IsOpen, IsClosed, Upgrade)
     /// of <paramref name="symbol"/>, made after the last await before the use, has been evaluated: the use sits in a branch of an
     /// <c>if</c> or <c>?:</c> (or the right of <c>&amp;&amp;</c>/<c>||</c>) whose condition makes the check, or follows
-    /// <c>if (check) return;</c> (or break, continue, throw) in an enclosing block. The polarity of the check is not verified.</summary>
-    public bool Guarded(ISymbol symbol, IOperation use, Func<IOperation, bool> check)
+    /// <c>if (check) return;</c> (or break, continue, throw) in an enclosing block. The polarity of the check is not verified. The
+    /// check is on <paramref name="target"/> when it reads the same symbol, or when the shared same-entity helper proves it the same
+    /// entity (an alias <c>var e = x;</c>, <c>cx.WeakEntity</c>).</summary>
+    public bool Guarded(IOperation target, IOperation use, Func<IOperation, bool> check)
     {
+        var symbol = SymbolOf(target);
         int lastAwait = -1;
         foreach (var operation in Operations)
             if (operation is IAwaitOperation && operation.Syntax.Span.End <= use.Syntax.SpanStart) lastAwait = Math.Max(lastAwait, operation.Syntax.Span.End);
+        bool Same(IOperation o) => ReceiverOperation(o) is { } receiver &&
+            (symbol is not null && SymbolEqualityComparer.Default.Equals(SymbolOf(receiver), symbol) || Statements.IsSameEntity(receiver, target, _gpx, CallbackTimingTable.Default));
         bool Checks(IOperation condition) => condition.DescendantsAndSelf().Any(o =>
-            check(o) && SymbolEqualityComparer.Default.Equals(Receiver(o), symbol) && (lastAwait >= 0 ? o.Syntax.SpanStart >= lastAwait : AfterAwait(o)));
+            check(o) && Same(o) && (lastAwait >= 0 ? o.Syntax.SpanStart >= lastAwait : AfterAwait(o)));
         for (var current = use; current.Parent is { } parent && current != Body; current = parent)
         {
             switch (parent)
@@ -114,11 +125,11 @@ internal sealed class SpawnFlow
         _ => false,
     };
 
-    /// <summary>The local, parameter, field or property an invocation or member access is made on.</summary>
-    public static ISymbol? Receiver(IOperation operation) => operation switch
+    /// <summary>The value an invocation or member access is made on.</summary>
+    static IOperation? ReceiverOperation(IOperation operation) => operation switch
     {
-        IInvocationOperation invocation => invocation.Instance is { } i ? SymbolOf(i) : null,
-        IPropertyReferenceOperation property => property.Instance is { } i ? SymbolOf(i) : null,
+        IInvocationOperation invocation => invocation.Instance,
+        IPropertyReferenceOperation property => property.Instance,
         _ => null,
     };
 

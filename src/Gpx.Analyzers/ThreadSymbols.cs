@@ -269,18 +269,25 @@ internal sealed class ThreadSymbols
     bool IsDefaultScheduler(IOperation value) =>
         Unwrap(value) is IPropertyReferenceOperation { Property.Name: "Default" } property && Is(property.Property.ContainingType, _taskScheduler);
 
+    /// <summary>The direct operations of a function body: every descendant except the bodies of nested lambdas, anonymous methods and
+    /// local functions, which run at another time (or on another thread).</summary>
+    public static IEnumerable<IOperation> Direct(IOperation body)
+    {
+        var stack = new Stack<IOperation>();
+        stack.Push(body);
+        while (stack.Count > 0)
+        {
+            var operation = stack.Pop();
+            yield return operation;
+            foreach (var child in operation.ChildOperations)
+                if (child is not (IAnonymousFunctionOperation or ILocalFunctionOperation)) stack.Push(child);
+        }
+    }
+
     /// <summary>The lambda passed as the body of a non-guard <c>App.Spawn</c> or <c>Context&lt;T&gt;.Spawn</c> call, else null.</summary>
     public IAnonymousFunctionOperation? SpawnBody(IInvocationOperation invocation) =>
         IsSpawn(invocation.TargetMethod) && invocation.Arguments.Length == 1 && Unwrap(invocation.Arguments[0].Value) is IDelegateCreationOperation
         { Target: IAnonymousFunctionOperation body } ? body : null;
-
-    /// <summary>When <paramref name="function"/> is the body of a Spawn call, that call; else null.</summary>
-    public IInvocationOperation? SpawnOf(IAnonymousFunctionOperation function)
-    {
-        IOperation current = function;
-        while (current.Parent is IDelegateCreationOperation or IConversionOperation or IParenthesizedOperation) current = current.Parent;
-        return current.Parent is IArgumentOperation { Parent: IInvocationOperation invocation } && IsSpawn(invocation.TargetMethod) ? invocation : null;
-    }
 
     /// <summary>True when <paramref name="function"/> (a lambda, anonymous method or method group target) runs off the main thread
     /// because it is passed directly to one of the <see cref="OffThreadStarter"/> APIs.</summary>

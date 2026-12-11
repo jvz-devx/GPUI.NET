@@ -38,7 +38,7 @@ public sealed class OffThreadAnalyzer : DiagnosticAnalyzer
                     _ => null,
                 };
                 if (body is null) return;
-                foreach (var candidate in AwaitFlow.Direct(body))
+                foreach (var candidate in ThreadSymbols.Direct(body))
                     if (symbols.MainThreadMember(candidate, body) is { } member && !symbols.ReceiverReported(candidate, body))
                         operation.ReportDiagnostic(Diagnostic.Create(GpxRules.OffThread, Location(candidate),
                             member.ToDisplayString(ThreadSymbols.MemberFormat), starter, symbols.OffThreadOutcome(member)));

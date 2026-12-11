@@ -119,7 +119,7 @@ public sealed class BlockingWaitAnalyzer : DiagnosticAnalyzer
     static (IOperation Initializer, IOperation Declarator)? SingleInitializer(IOperation function, ILocalSymbol local)
     {
         IOperation? initializer = null, declared = null;
-        foreach (var operation in AwaitFlow.Direct(function))
+        foreach (var operation in ThreadSymbols.Direct(function))
             switch (operation)
             {
                 case IVariableDeclaratorOperation declarator when SymbolEqualityComparer.Default.Equals(declarator.Symbol, local):

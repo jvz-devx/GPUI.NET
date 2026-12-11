@@ -34,7 +34,7 @@ public sealed class WeakAfterAwaitAnalyzer : DiagnosticAnalyzer
                         !symbols.IsWeakEntity(method.ContainingType) || symbols.Gpx.IsObsoleteError(method) || !flow.AfterAwait(call))
                         continue;
                     if (flow.ScopeKeepsAlive(instance, call)) continue;
-                    if (SpawnFlow.SymbolOf(instance) is { } weak && flow.Guarded(weak, call, IsUpgrade)) continue;
+                    if (flow.Guarded(instance, call, IsUpgrade)) continue;
                     var properties = method.Name == "Update" && call.Parent is IExpressionStatementOperation && ConvertsToAction(call, method)
                         ? ImmutableDictionary<string, string?>.Empty.Add(TryUpdateProperty, "true") : ImmutableDictionary<string, string?>.Empty;
                     operation.ReportDiagnostic(Diagnostic.Create(GpxRules.WeakAfterAwait, OffThreadAnalyzer.Location(call), properties,
@@ -52,7 +52,7 @@ public sealed class WeakAfterAwaitAnalyzer : DiagnosticAnalyzer
                         Microsoft.CodeAnalysis.CSharp.Syntax.PrefixUnaryExpressionSyntax { RawKind: (int)Microsoft.CodeAnalysis.CSharp.SyntaxKind.PreIncrementExpression or (int)Microsoft.CodeAnalysis.CSharp.SyntaxKind.PreDecrementExpression };
 
                 bool IsUpgrade(IOperation o) => o is IInvocationOperation { TargetMethod: { Name: "Upgrade" } m } && symbols.IsWeakEntity(m.ContainingType);
-            }, OperationKind.Invocation);
+            }, OperationKind.AnonymousFunction);
         });
     }
 }
@@ -95,11 +95,11 @@ public sealed class StrongAfterAwaitAnalyzer : DiagnosticAnalyzer
                     }
                     var (target, kind, guard) = Target(call, symbols);
                     if (target is null || SpawnFlow.SymbolOf(target) is not { } symbol || !flow.IsCaptured(symbol)) continue;
-                    if (flow.Guarded(symbol, call, o => o is IPropertyReferenceOperation { Property: { Name: var name } property } && name == guard && symbols.Gpx.IsGpx(property))) continue;
+                    if (flow.Guarded(target, call, o => o is IPropertyReferenceOperation { Property: { Name: var name } property } && name == guard && symbols.Gpx.IsGpx(property))) continue;
                     string text = target.Syntax.ToString();
                     Report(operation, call, target, text, kind!, $"'{text}.{guard}'", guard);
                 }
-            }, OperationKind.Invocation);
+            }, OperationKind.AnonymousFunction);
         });
     }
 
