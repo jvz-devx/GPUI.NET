@@ -251,6 +251,28 @@ static class LayoutIncrementalTests
             }
         });
 
+        // R14-FLEX: the differential property found this (seed 0xb0ccf4cd877b0cf6, an absolutely positioned grid child).
+        group.Test("the frame after a child was laid out again as its own root lays out again instead of reusing that frame's bounds", () =>
+        {
+            // Nothing changes between frames, so frame 2 asks for exactly the tree of frame 1, whose bounds the engine would
+            // reuse. But after frame 1's layout a leaf was laid out again as a root, which moved it: reusing frame 1 would keep
+            // the leaf there instead of where the tree puts it.
+            var engine = new LayoutEngine();
+            var f = Sample();
+            for (int frame = 0; frame < 4; frame++)
+            {
+                bool again = frame == 1;
+                var kept = Lay(engine, f);
+                if (again) engine.ComputeLayout(f.Root.Kids[1].Kids[0].Kids[0].Id, AvailableSize.Definite(new Size(70, 30)), f.Scale);
+                var keptBounds = Bounds(engine, kept);
+                var fresh = new LayoutEngine();
+                var all = Lay(fresh, f);
+                if (again) fresh.ComputeLayout(f.Root.Kids[1].Kids[0].Kids[0].Id, AvailableSize.Definite(new Size(70, 30)), f.Scale);
+                Assert.SequenceEqual(Bounds(fresh, all), keptBounds, $"frame {frame}");
+            }
+            Assert.True(engine.LastComputeReused, "frame 3 asks for frame 2's tree again and reuses it");
+        });
+
         group.Test("a paint-only frame between full frames", () =>
         {
             var engine = new LayoutEngine();

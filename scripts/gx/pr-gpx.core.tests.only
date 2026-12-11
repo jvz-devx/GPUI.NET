@@ -403,6 +403,7 @@ layout incremental/display none hides a kept subtree and shows it again
 layout incremental/randomized frames match a fresh engine (flex, grid, wrap, absolute, measured leaves)
 layout incremental/unchanged measured leaves still get their placement call every frame
 layout incremental/the frame after an engine's first pass, cleared or not, measures as little as later frames
+layout incremental/the frame after a child was laid out again as its own root lays out again instead of reusing that frame's bounds
 layout node retention/oversized pool sheds backing storage after sustained shrink
 layout node retention/shrinking the full layout releases discarded measurement payloads
 layout node retention/truncating paint-only nodes releases style, measurement and reuse key

@@ -88,7 +88,7 @@ internal sealed partial class LayoutEngine
         isTop = first && root.Value == _count - 1;
         if (!first) return false;
         LastComputeReused = false;
-        if (!isTop || BlockTopReuse || _changed || _count != _lastCount || root.Value != _lastRoot || available != _lastAvail || scale != _lastScale) return false;
+        if (!isTop || BlockTopReuse || _noReuse || _changed || _count != _lastCount || root.Value != _lastRoot || available != _lastAvail || scale != _lastScale) return false;
         for (int i = 0; i < _count; i++)
         {
             var n = _nodes[i];

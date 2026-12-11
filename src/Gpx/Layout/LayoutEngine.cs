@@ -166,6 +166,8 @@ internal sealed partial class LayoutEngine
     int _frame = 1;        // advanced by Clear
     int _perfEpoch = 1;    // advanced to drop every kept placement at once (see Hazard)
     bool _hazard;          // this frame broke the tree shape kept placements rely on; drop them again at the next Clear
+    bool _movedAfterTop;   // a node of the tree was laid out again as a root this frame, so its bounds are not the tree's
+    bool _noReuse;         // the last frame ended with such bounds: this frame's top-level pass may not reuse them (TryReuse)
     bool _incremental;     // the running pass reuses clean subtrees (top-level pass only)
     Dictionary<long, RetainedLayout>? _retainedLayouts;
     RetainedLayout? _readingRetained;
@@ -309,6 +311,7 @@ internal sealed partial class LayoutEngine
     {
         _frame++;
         if (_hazard) { _hazard = false; _perfEpoch++; }
+        _noReuse = _movedAfterTop; _movedAfterTop = false;
         _retainedLayouts?.Clear();
         if (_computes == 0 && _count != 0)
         {
@@ -479,7 +482,9 @@ internal sealed partial class LayoutEngine
     /// </summary>
     void ComputeLayoutCore(Node n, AvailableSize available, float scale, bool isTop)
     {
-        if (n.Parent >= 0) Hazard(); // laying out a child as a root moves it: its ancestors' kept placements are stale
+        // Laying out a child as a root moves it: its ancestors' kept placements are stale, and so are the bounds the next frame
+        // would reuse.
+        if (n.Parent >= 0) { Hazard(); _movedAfterTop = true; }
         n.RootFrame = _frame;
         bool saved = _incremental;
         _incremental = isTop && !BlockTopReuse && !_hazard && scale == _lastScale;
