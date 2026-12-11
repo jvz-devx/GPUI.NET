@@ -438,17 +438,20 @@ is registered; a condition that is always true.
 <a id="gpx5001"></a>
 ## GPX5001: app-wide registration from an entity outlives the entity
 
-**Severity:** Warning. **Category:** `Gpx.Lifetime`. **Code fix:** yes, for a dropped `Subscription` on the root `App` when the
-member has its own `Context<T>` parameter.
+**Severity:** Warning. **Category:** `Gpx.Lifetime`. **Code fix:** yes, for a dropped `Subscription` on the root `App` or from
+`SystemWindowTabs.Observe` when the member has its own `Context<T>` parameter.
 
 Most registrations end when the entity that made them is released: `cx.Observe`, `cx.Subscribe`, element listeners. So do the
 app-level subscriptions `ObserveGlobal`, `ObserveTheme`, `ObserveNew`, `ObserveAppearance`, `ObserveKeyboardLayout`,
-`OnThermalStateChange` and `OnPowerModeChange` when they are called on a `Context<T>`: the context passes its entity as the
-owner, and releasing the entity cancels them, also after `.Detach()` and also through a cast to `App`. The analyzer test suite
-checks this for each of the seven headless (`GPX5001/evidence: ...`). Two kinds of registration have no owner:
+`OnThermalStateChange`, `OnPowerModeChange` and `ObserveSystemWindowTabs` when they are called on a `Context<T>`: the context
+passes its entity as the owner, and releasing the entity cancels them, also after `.Detach()` and also through a cast to `App`.
+The analyzer test suite checks this for each of the eight headless (the two `GPX5001/evidence: ...` tests). Three kinds of
+registration have no owner:
 
-- the same seven subscriptions called on the root `App` (the `App` a callback or `Update` hands you, or one stored in a field):
+- the same eight subscriptions called on the root `App` (the `App` a callback or `Update` hands you, or one stored in a field):
   only `Dispose()` ends them;
+- `SystemWindowTabs.Observe` (`SystemWindowTabController.Observe`), on any receiver, also `cx.SystemWindowTabs.Observe`: the
+  controller cannot see which entity reached it, so only `Dispose()` ends it. Its owned form is `cx.ObserveSystemWindowTabs`;
 - `OnAction` and `AddGlobalActionListener`, on any receiver, are permanent. Nothing removes them.
 
 Registered from an entity with a callback that uses the entity, they keep calling into it after it is released. Code such as
@@ -456,17 +459,18 @@ Registered from an entity with a callback that uses the entity, they keep callin
 
 The rule reports such a call when all three of these hold:
 
-- it is made from an entity: an action listener on a `Context<T>`, or any of these calls in an instance member of a type that
-  implements `IRender<T>` or takes its own `Context<T>`;
+- it is made from an entity: an action listener on a `Context<T>`, `SystemWindowTabs.Observe` on a controller read from a
+  `Context<T>`, or any of these calls in an instance member of a type that implements `IRender<T>` or takes its own `Context<T>`;
 - its callback uses `this` (a field, a method, an instance method group) or a `Context<T>` captured from outside the callback;
-- it is an action listener, or it is a subscription on the root `App` whose result is dropped: a statement of its own, `_ = ...`,
-  or `.Detach()`.
+- it is an action listener, or it is a subscription on the root `App` or from `SystemWindowTabs.Observe` whose result is
+  dropped: a statement of its own, `_ = ...`, or `.Detach()`.
 
 ```csharp
 public Panel(Context<Panel> cx, App app)
 {
     app.ObserveGlobal<Settings>(a => Reload());     // GPX5001: the root App does not end it when Panel is released
     cx.ObserveGlobal<Settings>(a => Reload());      // not reported: ends when Panel is released
+    cx.SystemWindowTabs.Observe(a => Reload());     // GPX5001: the tab controller has no owner on any receiver
     cx.OnAction<Save>((save, a) => Save());         // GPX5001: a permanent global listener
 }
 ```
@@ -478,6 +482,7 @@ long as the element is rendered:
 public Panel(Context<Panel> cx, App app)
 {
     cx.ObserveGlobal<Settings>(a => Reload());
+    cx.ObserveSystemWindowTabs(a => Reload());
 }
 
 // in Render:
@@ -485,9 +490,9 @@ Ui.Div().OnAction(cx.Listener<Save>((self, save, window, c) => self.Save()));
 ```
 
 The code fix makes the first change: it replaces the receiver with the member's own `Context<T>` parameter, escaping a keyword
-name (`@event`). It offers nothing for actions, for a static-call form, for a member without its own context parameter (or with
-only a discard), and inside a lambda or local function, where a parameter named like the context can belong to another entity
-(`other.Update(app, (o, cx) => ...)`).
+name (`@event`); for `SystemWindowTabs.Observe(f)` it writes `cx.ObserveSystemWindowTabs(f)`. It offers nothing for actions,
+for a static-call form, for a member without its own context parameter (or with only a discard), and inside a lambda or local
+function, where a parameter named like the context can belong to another entity (`other.Update(app, (o, cx) => ...)`).
 
 Not reported: subscriptions on a `Context<T>`, a `Subscription` stored in a field, a local or a collection (the owner can dispose
 it), callbacks that use only their own parameters, and registrations in static or app-level code such as `Program.cs`.

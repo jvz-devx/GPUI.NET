@@ -15,6 +15,7 @@ internal sealed class NotifySymbols
         ContextExtensions = compilation.GetTypeByMetadataName("Gpx.ContextExtensions");
         ThemeExtensions = compilation.GetTypeByMetadataName("Gpx.Styling.ThemeExtensions");
         ActiveTheme = compilation.GetTypeByMetadataName("Gpx.Styling.ActiveTheme");
+        SystemWindowTabController = compilation.GetTypeByMetadataName("Gpx.SystemWindowTabController");
     }
 
     public GpxSymbols Gpx { get; }
@@ -34,6 +35,7 @@ internal sealed class NotifySymbols
     public INamedTypeSymbol? ContextExtensions { get; }
     public INamedTypeSymbol? ThemeExtensions { get; }
     public INamedTypeSymbol? ActiveTheme { get; }
+    public INamedTypeSymbol? SystemWindowTabController { get; }
 
     public static NotifySymbols? TryCreate(Compilation compilation) =>
         GpxSymbols.TryCreate(compilation) is { } gpx ? new NotifySymbols(gpx, compilation) : null;

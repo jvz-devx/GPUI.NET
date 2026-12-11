@@ -215,6 +215,151 @@ public static class Gpx5001Tests
             }
             """));
 
+        t.Test("evidence: a tab-model observer made through cx.ObserveSystemWindowTabs ends with the entity; SystemWindowTabs.Observe and the root App keep running", () =>
+        {
+            foreach (var how in new[] { "context", "detached", "root", "controller", "controller from context" })
+            {
+                using var test = TestAppContext.New();
+                int calls = 0;
+                var owner = test.New<Owner>(cx =>
+                {
+                    var sub = how switch
+                    {
+                        "context" or "detached" => cx.ObserveSystemWindowTabs(_ => calls++),
+                        "root" => test.App.ObserveSystemWindowTabs(_ => calls++),
+                        "controller" => test.App.SystemWindowTabs.Observe(_ => calls++),
+                        _ => cx.SystemWindowTabs.Observe(_ => calls++),
+                    };
+                    if (how == "detached") sub.Detach();
+                    return new Owner();
+                });
+                test.RunUntilParked();
+                test.Update(app => app.SystemWindowTabs.SetVisible(true));
+                test.RunUntilParked();
+                Assert.Equal(1, calls, $"{how}: runs while the entity lives");
+                test.Update(app => owner.Release(app));
+                test.Update(app => app.SystemWindowTabs.SetVisible(false));
+                test.RunUntilParked();
+                Assert.Equal(how is "context" or "detached" ? 1 : 2, calls, $"{how}: calls after the entity was released");
+            }
+        });
+
+        t.Test("tab-model observers: SystemWindowTabs.Observe on any receiver and ObserveSystemWindowTabs on the root App are reported from an entity", () => Verify.Diagnostics(Prelude + """
+            sealed class Panel : IRender<Panel>
+            {
+                int _n;
+                public Panel(Context<Panel> cx, App app)
+                {
+                    {|GPX5001:cx.SystemWindowTabs.Observe(a => _n++)|};
+                    {|GPX5001:app.SystemWindowTabs.Observe(a => cx.Notify())|}.Detach();
+                    var tabs = cx.SystemWindowTabs;
+                    _ = {|GPX5001:tabs.Observe(Changed)|};
+                    {|GPX5001:app.ObserveSystemWindowTabs(a => _n++)|};
+                }
+
+                void Changed(App app) { }
+                public IIntoElement Render(Window window, Context<Panel> cx) => Ui.Div();
+            }
+
+            sealed class Other { }
+            sealed class Model
+            {
+                int _n;
+                public void Wire(Entity<Other> other, App app) => other.Update(app, (o, cx) => { {|GPX5001:cx.SystemWindowTabs.Observe(a => _n++)|}; });
+            }
+            """));
+
+        t.Test("tab-model observers: ObserveSystemWindowTabs on a Context<T>, kept subscriptions, callbacks that do not touch the entity and app-level code are not reported", () => Verify.Diagnostics(Prelude + """
+            sealed class Panel : IRender<Panel>
+            {
+                int _n;
+                Subscription? _tabs;
+                public Panel(Context<Panel> cx, App app)
+                {
+                    cx.ObserveSystemWindowTabs(a => _n++);
+                    cx.ObserveSystemWindowTabs(a => cx.Notify()).Detach();
+                    ((App)cx).ObserveSystemWindowTabs(a => _n++);
+                    _tabs = cx.SystemWindowTabs.Observe(a => _n++);
+                    var kept = app.SystemWindowTabs.Observe(a => _n++);
+                    cx.OnRelease((_, _) => kept.Dispose());
+                    cx.SystemWindowTabs.Observe(a => a.RefreshWindows());
+                }
+
+                public IIntoElement Render(Window window, Context<Panel> cx) => Ui.Div();
+            }
+
+            static class Startup
+            {
+                public static void Run(App app)
+                {
+                    app.SystemWindowTabs.Observe(a => a.RefreshWindows());
+                    app.ObserveSystemWindowTabs(a => a.RefreshWindows());
+                }
+            }
+            """));
+
+        t.Test("tab-model observers: the fix registers through cx.ObserveSystemWindowTabs", () => Verify.CodeFix(Prelude + """
+            sealed class Panel : IRender<Panel>
+            {
+                int _count;
+                public Panel(Context<Panel> cx, App app)
+                {
+                    {|GPX5001:cx.SystemWindowTabs.Observe(a => _count++)|};
+                    _ = {|GPX5001:app.SystemWindowTabs.Observe(a => _count++)|}; // tabs
+                    {|GPX5001:app.SystemWindowTabs.Observe(a => _count++)|}.Detach();
+                    {|GPX5001:app.ObserveSystemWindowTabs(a => _count++)|};
+                }
+
+                public void Wire(App app, Context<Panel> @event) => {|GPX5001:app.SystemWindowTabs.Observe(a => _count++)|};
+
+                public IIntoElement Render(Window window, Context<Panel> cx) => Ui.Div();
+            }
+            """, Prelude.Replace("\r\n", "\n") + """
+            sealed class Panel : IRender<Panel>
+            {
+                int _count;
+                public Panel(Context<Panel> cx, App app)
+                {
+                    cx.ObserveSystemWindowTabs(a => _count++);
+                    _ = cx.ObserveSystemWindowTabs(a => _count++); // tabs
+                    cx.ObserveSystemWindowTabs(a => _count++).Detach();
+                    cx.ObserveSystemWindowTabs(a => _count++);
+                }
+
+                public void Wire(App app, Context<Panel> @event) => @event.ObserveSystemWindowTabs(a => _count++);
+
+                public IIntoElement Render(Window window, Context<Panel> cx) => Ui.Div();
+            }
+            """));
+
+        t.Test("tab-model observers: no fix inside a lambda or without the member's own context", () => Verify.NoCodeFix(Prelude + """
+            sealed class Other { }
+            sealed class Panel : IRender<Panel>
+            {
+                int _n;
+                public Panel(Context<Panel> cx, App app, Entity<Other> other)
+                {
+                    other.Update(app, (o, cx) => { {|GPX5001:cx.SystemWindowTabs.Observe(a => _n++)|}; });
+                }
+                public void Wire(App app) { {|GPX5001:app.SystemWindowTabs.Observe(a => _n++)|}; }
+                public IIntoElement Render(Window window, Context<Panel> cx) => Ui.Div();
+            }
+            """));
+
+        t.Test("adversarial renames: tab-model reports survive renamed contexts, types and callbacks", () => Rename.ForAll(Prelude + """
+            sealed class $V$ : IRender<$V$>
+            {
+                int $n$;
+                public $V$(Context<$V$> $cx$, App $app$)
+                {
+                    {|GPX5001:$cx$.SystemWindowTabs.Observe($a$ => $n$++)|};
+                    {|GPX5001:$app$.ObserveSystemWindowTabs($a2$ => $cx$.Notify())|};
+                    $cx$.ObserveSystemWindowTabs($a3$ => $n$++);
+                }
+                public IIntoElement Render(Window $w$, Context<$V$> $c$) => Ui.Div();
+            }
+            """));
+
         // Break-it: five misuse variants. Marked ones are caught; the others are documented gaps (docs/ANALYZERS.md#gpx5001).
         t.Test("break-it: actions, method groups and constructors are caught; static helpers and kept but never disposed subscriptions are gaps", () => Verify.Diagnostics(Prelude + """
             sealed class Panel : IRender<Panel>

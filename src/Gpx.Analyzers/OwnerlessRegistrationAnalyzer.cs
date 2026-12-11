@@ -9,11 +9,15 @@ namespace Gpx.Analyzers;
 /// callback keeps running against the entity after it is released.
 /// <list type="bullet">
 /// <item><c>ObserveGlobal</c>, <c>ObserveTheme</c>, <c>ObserveNew</c>, <c>ObserveAppearance</c>, <c>ObserveKeyboardLayout</c>,
-/// <c>OnThermalStateChange</c> and <c>OnPowerModeChange</c> on the root <c>App</c>. Called on a <c>Context&lt;T&gt;</c> they are owned
-/// by the entity and end when it is released (the runtime passes <c>OwnerSlot</c>, since 581a689), so that receiver is silent.</item>
+/// <c>OnThermalStateChange</c>, <c>OnPowerModeChange</c> and <c>ObserveSystemWindowTabs</c> on the root <c>App</c>. Called on a
+/// <c>Context&lt;T&gt;</c> they are owned by the entity and end when it is released (the runtime passes <c>OwnerSlot</c>, since 581a689),
+/// so that receiver is silent.</item>
+/// <item><c>SystemWindowTabController.Observe</c> (<c>cx.SystemWindowTabs.Observe</c>), on any receiver: the controller does not know
+/// which entity reached it. Its owned form is <c>cx.ObserveSystemWindowTabs</c>.</item>
 /// <item><c>App.OnAction</c> and <c>AddGlobalActionListener</c>, on any receiver: they are permanent.</item>
 /// </list>
-/// <para>Reported when (a) the receiver is a <c>Context&lt;T&gt;</c> (action listeners only), or the call sits in an instance member of a
+/// <para>Reported when (a) the receiver is a <c>Context&lt;T&gt;</c> (action listeners only), or the receiver is the tab controller
+/// read from a <c>Context&lt;T&gt;</c> (<c>cx.SystemWindowTabs</c>), or the call sits in an instance member of a
 /// type T that implements <c>IRender&lt;T&gt;</c> or takes a <c>Context&lt;T&gt;</c> parameter; (b) the callback uses <c>this</c> (fields,
 /// methods, an instance method group) or a captured <c>Context&lt;T&gt;</c>; and (c) for a Subscription, the result is dropped:
 /// discarded, a statement of its own, or <c>.Detach()</c>ed. A Subscription stored in a variable, field or collection stays silent
@@ -25,8 +29,13 @@ public sealed class OwnerlessRegistrationAnalyzer : DiagnosticAnalyzer
     /// receiver. Set only when the call is directly in the member body, where that name cannot be shadowed by a lambda parameter.</summary>
     public const string ContextProperty = "Context";
 
+    /// <summary>Diagnostic property: the context method the code fix calls instead, when the call is not a context method itself
+    /// (<c>SystemWindowTabs.Observe</c> becomes <c>cx.ObserveSystemWindowTabs</c>). Absent when the fix only swaps the receiver.</summary>
+    public const string MethodProperty = "Method";
+
     static readonly ImmutableHashSet<string> SubscriptionNames = ImmutableHashSet.Create(
-        "ObserveGlobal", "ObserveNew", "ObserveAppearance", "ObserveKeyboardLayout", "OnThermalStateChange", "OnPowerModeChange");
+        "ObserveGlobal", "ObserveNew", "ObserveAppearance", "ObserveKeyboardLayout", "OnThermalStateChange", "OnPowerModeChange",
+        "ObserveSystemWindowTabs");
 
     /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = ImmutableArray.Create(GpxRules.OwnerlessRegistration);
@@ -47,31 +56,41 @@ public sealed class OwnerlessRegistrationAnalyzer : DiagnosticAnalyzer
     {
         var invocation = (IInvocationOperation)context.Operation;
         var method = invocation.TargetMethod;
-        bool subscription;
+        bool subscription, tabs = false;
         if (SubscriptionNames.Contains(method.Name) && NotifySymbols.Is(method, gpx.App, method.Name)) subscription = true;
         else if (method.Name == "ObserveTheme" && NotifySymbols.Is(method, gpx.ThemeExtensions, method.Name)) subscription = true;
         else if (method.Name is "OnAction" or "AddGlobalActionListener" && NotifySymbols.Is(method, gpx.App, method.Name)) subscription = false;
+        else if (NotifySymbols.Is(method, gpx.SystemWindowTabController, "Observe")) subscription = tabs = true;
         else return;
         if (gpx.Gpx.IsObsoleteError(method)) return;
 
         var receiver = NotifyFlow.Unwrap(NotifyFlow.Receiver(invocation));
-        // Through a Context<T> (also behind a cast to App: OwnerSlot is virtual) the entity owns the subscription.
-        if (subscription && gpx.IsContext(receiver?.Type)) return;
+        // Through a Context<T> (also behind a cast to App: OwnerSlot is virtual) the entity owns the subscription. The tab controller
+        // has no owner on any receiver; read from a Context<T> it marks the call as made from that entity.
+        if (subscription && !tabs && gpx.IsContext(receiver?.Type)) return;
+        bool fromContext = tabs
+            ? receiver is IPropertyReferenceOperation { Property.Name: "SystemWindowTabs" } read && gpx.IsContext(NotifyFlow.Unwrap(read.Instance)?.Type)
+            : gpx.IsContext(receiver?.Type);
         var member = Member(context.ContainingSymbol);
-        if (!gpx.IsContext(receiver?.Type) && !IsEntityMember(member, gpx)) return;
+        if (!fromContext && !IsEntityMember(member, gpx)) return;
         var callback = invocation.Arguments.LastOrDefault()?.Value is { } last ? NotifyFlow.Unwrap(last) : null;
         if (callback is not IDelegateCreationOperation creation || !ReachesEntity(creation.Target, gpx)) return;
         if (subscription && !Dropped(invocation)) return;
 
         string? fix = subscription && NotifyFlow.EnclosingFunction(invocation) is null && member is IMethodSymbol owner &&
             OwnContext(owner, gpx) is { IsDiscard: false } own && own.Name != "_" ? own.Name : null;
-        string what = subscription
+        string what = tabs
+            ? "the tab controller's observers have no owner and its Subscription is dropped: nothing ends it, so the callback keeps running after the entity is released"
+            : subscription
             ? "it is registered on an App rather than the entity's Context<T> and its Subscription is dropped: on the root App nothing ends it, so the callback keeps running after the entity is released"
             : "action listeners are permanent: nothing removes them, so the callback keeps running after the entity is released";
-        string how = subscription ? $"register it through the entity's context (cx.{method.Name}(...)), which ends it when the entity is released"
+        string name = tabs ? "ObserveSystemWindowTabs" : method.Name;
+        string how = subscription ? $"register it through the entity's context (cx.{name}(...)), which ends it when the entity is released"
             : "use the element-level .OnAction(cx.Listener<A>(...)), which lives as long as the element is rendered";
-        context.ReportDiagnostic(Diagnostic.Create(GpxRules.OwnerlessRegistration, invocation.Syntax.GetLocation(),
-            fix is null ? null : ImmutableDictionary<string, string?>.Empty.Add(ContextProperty, fix), method.Name, what, how));
+        var properties = fix is null ? null : ImmutableDictionary<string, string?>.Empty.Add(ContextProperty, fix);
+        if (properties is not null && tabs) properties = properties.Add(MethodProperty, name);
+        context.ReportDiagnostic(Diagnostic.Create(GpxRules.OwnerlessRegistration, invocation.Syntax.GetLocation(), properties,
+            tabs ? "SystemWindowTabs.Observe" : method.Name, what, how));
     }
 
     /// <summary>The member (method, constructor, accessor) that contains the code, outside lambdas and local functions.</summary>

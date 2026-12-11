@@ -9,7 +9,8 @@ namespace Gpx.Analyzers.CodeFixes;
 
 /// <summary>Fixes GPX5001 for a dropped Subscription made on the root App by registering it through the entity's context instead:
 /// <c>app.ObserveGlobal&lt;G&gt;(...)</c> becomes <c>cx.ObserveGlobal&lt;G&gt;(...)</c>. A registration made through a <c>Context&lt;T&gt;</c> is
-/// owned by the entity and ends when it is released. The context is the member's own <c>Context&lt;T&gt;</c> parameter; the analyzer
+/// owned by the entity and ends when it is released. <c>x.SystemWindowTabs.Observe(...)</c>, which has no owner on any receiver,
+/// becomes <c>cx.ObserveSystemWindowTabs(...)</c>. The context is the member's own <c>Context&lt;T&gt;</c> parameter; the analyzer
 /// offers it only when the call is directly in the member body, so no lambda parameter can shadow the name. No fix for the
 /// permanent action registrations, or for a call written as a static method call.</summary>
 [ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(RegisterOnContextCodeFix))]
@@ -35,8 +36,15 @@ public sealed class RegisterOnContextCodeFix : CodeFixProvider
             // ThemeExtensions.ObserveTheme(app, ...): the expression before the dot is a type, not the receiver.
             if (model.GetSymbolInfo(access.Expression, context.CancellationToken).Symbol is ITypeSymbol) continue;
             var receiver = Identifiers.Name(cx).WithTriviaFrom(access.Expression);
+            SyntaxNode target = access.Expression, replacement = receiver;
+            if (diagnostic.Properties.TryGetValue(OwnerlessRegistrationAnalyzer.MethodProperty, out var method) && method is not null)
+            {
+                // cx.SystemWindowTabs.Observe(f) -> cx.ObserveSystemWindowTabs(f): replace the whole member access.
+                target = access;
+                replacement = access.WithExpression(receiver).WithName(SyntaxFactory.IdentifierName(method).WithTriviaFrom(access.Name));
+            }
             context.RegisterCodeFix(CodeAction.Create($"Register it through {Identifiers.Escape(cx)}, so it ends when the entity is released",
-                _ => Task.FromResult(context.Document.WithSyntaxRoot(root.ReplaceNode(access.Expression, receiver))), "GPX5001.RegisterOnContext"), diagnostic);
+                _ => Task.FromResult(context.Document.WithSyntaxRoot(root.ReplaceNode(target, replacement))), "GPX5001.RegisterOnContext"), diagnostic);
         }
     }
 }

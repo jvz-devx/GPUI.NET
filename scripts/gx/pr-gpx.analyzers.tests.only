@@ -469,3 +469,9 @@ GPX5003/only a local or parameter nothing else can write is an error: fields, au
 GPX5003/out, ref and deconstruction writes, fields and auto-properties reassigned by a call and computed properties are not reported
 GPX2001/the fix escapes a keyword context name
 GPX2003/evidence/a SubscribeSelf handler or an ObserveGlobal callback that disposes its own subscription before it re-triggers runs once
+GPX5001/evidence: a tab-model observer made through cx.ObserveSystemWindowTabs ends with the entity; SystemWindowTabs.Observe and the root App keep running
+GPX5001/tab-model observers: SystemWindowTabs.Observe on any receiver and ObserveSystemWindowTabs on the root App are reported from an entity
+GPX5001/tab-model observers: ObserveSystemWindowTabs on a Context<T>, kept subscriptions, callbacks that do not touch the entity and app-level code are not reported
+GPX5001/tab-model observers: the fix registers through cx.ObserveSystemWindowTabs
+GPX5001/tab-model observers: no fix inside a lambda or without the member's own context
+GPX5001/adversarial renames: tab-model reports survive renamed contexts, types and callbacks

@@ -39,7 +39,7 @@ internal static class GpxRules
     public static readonly DiagnosticDescriptor OwnerlessRegistration = Rule("GPX5001", "Gpx.Lifetime", DiagnosticSeverity.Warning,
         "App-wide registration from an entity outlives the entity",
         "'{0}' registers an app-wide callback that uses this entity, and {1}. Fix: {2}.",
-        "ObserveGlobal, ObserveTheme, ObserveNew, ObserveAppearance, ObserveKeyboardLayout, OnThermalStateChange and OnPowerModeChange called on a Context<T> end when that entity is released; on the root App they have no owner. App.OnAction and AddGlobalActionListener are permanent on any receiver. Registered from an entity without an owner, they keep calling into it after it is released.");
+        "ObserveGlobal, ObserveTheme, ObserveNew, ObserveAppearance, ObserveKeyboardLayout, OnThermalStateChange, OnPowerModeChange and ObserveSystemWindowTabs called on a Context<T> end when that entity is released; on the root App they have no owner. SystemWindowTabs.Observe has no owner on any receiver. App.OnAction and AddGlobalActionListener are permanent on any receiver. Registered from an entity without an owner, they keep calling into it after it is released.");
 
     public static readonly DiagnosticDescriptor OffThread = Rule("GPX3001", "Gpx.Threading", DiagnosticSeverity.Error,
         "Main-thread Gpx API used off the main thread",
