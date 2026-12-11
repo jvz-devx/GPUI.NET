@@ -20,9 +20,9 @@ static unsafe class WindowKindTests
 
     static WindowsPlatform P => Shared.Platform;
 
-    sealed class FailingFactory(Action checkWindow) : IRendererFactoryBackend
+    sealed class FailingFactory(string name, Action checkWindow) : IRendererFactoryBackend
     {
-        public string Name => "wgpu";
+        public string Name => name;
         public bool Supports(SurfaceKind kind) { checkWindow(); throw new InvalidOperationException("injected renderer lookup failure"); }
         public IRenderer CreateForSurface(PlatformSurface surface, IntSize devicePixels, float scaleFactor) => throw new NotSupportedException();
         public IRenderer CreateOffscreen(IntSize devicePixels, float scaleFactor) => throw new NotSupportedException();
@@ -179,11 +179,15 @@ static unsafe class WindowKindTests
             W(t, "dialog/initialization failure destroys the HWND and enables its owner", () =>
             {
                 using var owner = Open(WindowKind.Normal, "w5-owner-rollback");
-                using var rendererOverride = Shared.WithoutRendererOverride();
-                var previous = Renderers.FindBackend("wgpu") ?? throw new InvalidOperationException("missing test renderer");
+                // Auto and Wgpu turn a factory that throws into a software-gdi fallback (docs/RENDERING.md), so a throwing "wgpu"
+                // factory no longer fails the open. A factory named in GPX_RENDERER is strict and never falls back: its startup
+                // error still aborts window initialization after the HWND exists, which is the rollback this test checks.
+                const string strict = "gpx-test-failing-renderer";
+                var previousOverride = Environment.GetEnvironmentVariable("GPX_RENDERER");
+                Environment.SetEnvironmentVariable("GPX_RENDERER", strict);
                 var before = P.Windows.Keys.ToHashSet();
                 nint hwnd = 0;
-                Renderers.Register(new FailingFactory(() =>
+                Renderers.Register(new FailingFactory(strict, () =>
                 {
                     hwnd = P.Windows.Keys.Single(h => !before.Contains(h));
                     Assert.Equal(owner.Hwnd, Owner(hwnd));
@@ -197,7 +201,7 @@ static unsafe class WindowKindTests
                     Assert.True(before.SetEquals(P.Windows.Keys), "platform registry restored");
                     Assert.True(Enabled(owner.Hwnd), "owner enabled after failure");
                 }
-                finally { Renderers.Register(previous); }
+                finally { Environment.SetEnvironmentVariable("GPX_RENDERER", previousOverride); }
             });
 
             W(t, "dialog/owner closed first: Win32 destroys the owned dialog with it and OnClose runs", () =>
