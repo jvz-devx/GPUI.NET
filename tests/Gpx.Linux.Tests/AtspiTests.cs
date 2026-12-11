@@ -783,7 +783,10 @@ static partial class AtspiTests
             var win = new AtspiWindow(bridge, new FakeHost(), src);
             try
             {
-                Until(() => bridge.Enabled, "embedding into the registry (" + bridge.State + ")", 10000);
+                // Stop early on a final "off: ..." state and report the state at the end of the wait, not at its start.
+                try { Until(() => bridge.Enabled || bridge.State.StartsWith("off:", StringComparison.Ordinal), "embedding into the registry", 10000); }
+                catch (AssertionException) { }
+                Assert.True(bridge.Enabled, "embedding into the registry: " + bridge.State);
                 Until(() => src.Active, "collection on");
                 src.Set(Tree());
                 Report.Add("atspi.real.state", bridge.State);

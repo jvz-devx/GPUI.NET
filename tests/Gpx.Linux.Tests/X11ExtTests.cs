@@ -310,7 +310,10 @@ static class X11ExtTests
             using var src = new X11DragSource(srcWin.W, s_paths);
             var o = b.W.ScreenBounds.Origin;
             float s = b.W.ScaleFactor;
-            src.MoveToRoot((int)((o.X + 30) * s), (int)((o.Y + 20) * s));
+            // Under a window manager (Mutter on XWayland) b's MapNotify can come before the point hit-tests to b, so the first
+            // XdndEnter would go nowhere. Retry until b is the XdndAware window there; on Xvfb the first try finds it.
+            Assert.True(Pump(() => { src.MoveToRoot((int)((o.X + 30) * s), (int)((o.Y + 20) * s)); return src.Target == b.W.XWindow; }, also: other),
+                $"no XdndAware window of ours under {o.X + 30},{o.Y + 20} (target {src.Target})");
             var entered = WaitFor<FileDropEvent>(b, e => e.Phase == FileDropPhase.Entered, also: other);
             Assert.SequenceEqual(s_paths, entered.Paths!.Paths);
             Assert.Near(30, entered.Position.X, 1.01f); Assert.Near(20, entered.Position.Y, 1.01f);
