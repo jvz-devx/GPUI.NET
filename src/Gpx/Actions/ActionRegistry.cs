@@ -31,6 +31,9 @@ public sealed class ActionRegistry
     readonly Dictionary<Type, string> _nameByType = [];
 
     /// <summary>Registers a parameterless action under its own Name.</summary>
+    /// <typeparam name="A">The action type.</typeparam>
+    /// <param name="factory">Called once now to learn the action's name and runtime type, then on every build.</param>
+    /// <exception cref="ArgumentException">The name is already registered for a different action type.</exception>
     public void Register<A>(Func<A> factory) where A : IAction
     {
         var sample = factory();
@@ -38,11 +41,23 @@ public sealed class ActionRegistry
     }
 
     /// <summary>Registers a parameterless action under an explicit name.</summary>
+    /// <typeparam name="A">The action type.</typeparam>
+    /// <param name="name">The name keymaps and menus use ("editor::Undo").</param>
+    /// <param name="factory">Called on every build, and once now when <typeparamref name="A"/> is an interface or abstract type (to
+    /// learn the action type).</param>
+    /// <exception cref="ArgumentException">The name is already registered, unless both registrations are known to build the same
+    /// action type; the first registration stays.</exception>
     public void Register<A>(string name, Func<A> factory) where A : IAction => Register(name, _ => factory());
 
     /// <summary>Registers an action whose arguments come from JSON (null when the keymap gave none). Only when
     /// <typeparamref name="A"/> is an interface or abstract type is the factory called during registration, once with null arguments,
     /// to learn the action type.</summary>
+    /// <typeparam name="A">The declared action type.</typeparam>
+    /// <param name="name">The name keymaps and menus use ("editor::MoveBy").</param>
+    /// <param name="factory">Called on every build with the JSON arguments, or null when none were given. An exception from the
+    /// sampling call with null is ignored; the action type then stays unknown until the first build.</param>
+    /// <exception cref="ArgumentException">The name is already registered, unless both registrations are known to build the same
+    /// action type; the first registration stays.</exception>
     public void Register<A>(string name, Func<JsonElement?, A> factory) where A : IAction
     {
         // A concrete A is the action type, as upstream keys a name on the action's TypeId. The declared type of
@@ -120,6 +135,11 @@ public sealed class ActionRegistry
     }
 
     /// <summary>Builds an action by name. Throws ActionBuildException for unknown names or factory errors.</summary>
+    /// <param name="name">The registered action name.</param>
+    /// <param name="args">JSON arguments for the factory, or null when none were given.</param>
+    /// <returns>The built action.</returns>
+    /// <exception cref="ActionBuildException">The name is unknown (the message suggests close names), the factory threw, or a factory
+    /// registered without a known type built a different action type than the name's earlier builds.</exception>
     public IAction Build(string name, JsonElement? args = null)
     {
         if (!_byName.TryGetValue(name, out var f)) throw new ActionBuildException(UnknownMessage(name));
