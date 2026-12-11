@@ -632,6 +632,8 @@ public sealed partial class TextStyleRefinement
     internal bool AffectsLayout => (_set & LayoutMask) != 0;
 
     /// <summary>Applies the set fields of another refinement on top of this one (mutates and returns this).</summary>
+    /// <param name="r">The refinement whose set fields overwrite this one's; its unset fields leave this one's values alone.</param>
+    /// <returns>This refinement, now holding the union of both sets of fields, for chaining.</returns>
     public TextStyleRefinement Refine(TextStyleRefinement r)
     {
         var m = r._set;
