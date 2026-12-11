@@ -76,12 +76,16 @@ public partial class App
     /// Draws every Window.Prompt with builder inside the window instead of a native dialog or the built-in prompt
     /// (GPUI: set_prompt_builder). Use <see cref="FallbackPrompt.Builder"/> to always get the built-in one.
     /// </summary>
+    /// <param name="builder">Builds the in-window prompt for each Window.Prompt call.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="builder"/> is null; use <see cref="ResetPromptBuilder"/> instead.</exception>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public void SetPromptBuilder(PromptBuilder builder)
     {
         Core.CheckThread(nameof(SetPromptBuilder));
         Core.PromptBuilder = builder ?? throw new ArgumentNullException(nameof(builder));
     }
     /// <summary>Back to native dialogs with the built-in in-window prompt as fallback (GPUI: reset_prompt_builder).</summary>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public void ResetPromptBuilder() { Core.CheckThread(nameof(ResetPromptBuilder)); Core.PromptBuilder = null; }
 }
 

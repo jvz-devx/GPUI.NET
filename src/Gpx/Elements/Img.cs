@@ -290,12 +290,21 @@ internal sealed class ImageCache
 public partial class App
 {
     /// <summary>Cache state of an image source (Loading while its background load runs).</summary>
+    /// <param name="source">The image source.</param>
+    /// <returns>The cached entry's state, or <see cref="ImageLoadState.None"/> when the source is not in the cache.</returns>
     public ImageLoadState ImageState(ImageSource source) => Core.Images.Peek(source.Key)?.State ?? ImageLoadState.None;
     /// <summary>Why the image failed to load, or null.</summary>
+    /// <param name="source">The image source.</param>
+    /// <returns>The failure message of the cached entry, or null when it did not fail or is not cached.</returns>
     public string? ImageError(ImageSource source) => Core.Images.Peek(source.Key)?.Error;
     /// <summary>Starts loading source without showing it (GPUI: preloading through the image cache).</summary>
+    /// <param name="source">The image to load into the cache; a source already cached or loading is left as it is.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public void PreloadImage(ImageSource source) { Core.CheckThread(nameof(PreloadImage)); Core.Images.Get(source, null, Core); }
     /// <summary>Drops an image from the cache; the next Img showing it loads it again (GPUI: drop_image).</summary>
+    /// <param name="source">The image to drop.</param>
+    /// <returns>True when the cache or a window held the image.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public bool DropImage(ImageSource source)
     {
         Core.CheckThread(nameof(DropImage));
@@ -307,6 +316,8 @@ public partial class App
     internal int CachedImageCount => Core.Images.Count;
     /// <summary>Maximum decoded bytes kept for reuse by the default cache (8 MiB, up to 4,096 completed entries).
     /// Live image consumers can hold decoded results outside this budget. Set to null to retain all cached entries until dropped.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">Set to a negative value.</exception>
+    /// <exception cref="InvalidOperationException">Set off the UI thread.</exception>
     public long? DecodedImageCacheBudget { get => Core.Images.ByteBudget; set { Core.CheckThread(nameof(DecodedImageCacheBudget)); Core.Images.ByteBudget = value; } }
 }
 

@@ -86,11 +86,16 @@ public partial class App
     /// Client used for http(s) image sources (GPUI: App::http_client / set_http_client). Null by default (like GPUI's null client):
     /// URL images then fail with a message saying to set it, e.g. <c>app.HttpClient = new SystemHttpClient();</c>.
     /// </summary>
+    /// <exception cref="InvalidOperationException">Set off the UI thread.</exception>
     public IHttpClient? HttpClient { get => Core.Http; set { Core.CheckThread(nameof(HttpClient)); Core.Http = value; } }
 
     /// <summary>Where ImageSource.Path and Svg.Path look first (GPUI: asset_source). Null: paths are files on disk.</summary>
+    /// <exception cref="InvalidOperationException">Set off the UI thread.</exception>
     public IAssetSource? AssetSource { get => Core.Assets; set { Core.CheckThread(nameof(AssetSource)); Core.Assets = value; } }
 
     /// <summary>Loads path from <see cref="AssetSource"/>, falling back to the file system. Null when neither has it.</summary>
+    /// <param name="path">An asset path, or a file-system path when no asset source has it.</param>
+    /// <returns>The bytes, or null when neither the asset source nor the file system has the file (an I/O or access error also gives
+    /// null).</returns>
     public byte[]? LoadAsset(string path) => Core.LoadAsset(path);
 }

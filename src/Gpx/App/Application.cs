@@ -12,6 +12,10 @@ public sealed class Application
     /// <summary>Creates an application on the given platform (e.g. <c>new MacPlatform()</c>, or <c>new HeadlessPlatform()</c> in tests).
     /// Call it on the main thread, then <c>Run(cx => cx.OpenWindow(...))</c>. All entity and window calls must stay on that thread.</summary>
     /// <exception cref="ArgumentException">The platform does not come from a Gpx platform package.</exception>
+    /// <param name="platform">A platform from a Gpx platform package. The application takes it over; create one per application.</param>
+    /// <returns>A new application that has not started its run loop; its <see cref="App"/> context is usable at once.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="platform"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">Called off the platform's main (UI) thread.</exception>
     public static Application New(IPlatform platform)
     {
         ArgumentNullException.ThrowIfNull(platform);
@@ -29,6 +33,9 @@ public sealed class Application
     public Application OnReopen(Func<App, ValueTask> f) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
 
     /// <summary>Called when the app is re-activated with no windows open (macOS Dock click).</summary>
+    /// <param name="f">Called on the UI thread on each reopen request until the application shuts down. Windows has no such
+    /// event, so there it never runs.</param>
+    /// <returns>This application, for chaining before <see cref="Run(Action{App})"/>.</returns>
     public Application OnReopen(Action<App> f)
     {
         _core.Platform.OnReopen(() => { if (!_core.ShutDown) _core.Batch(() => f(_core.Root)); });
@@ -42,6 +49,10 @@ public sealed class Application
 
     /// <summary>Starts the platform run loop and calls onFinishLaunching on the main thread. Returns after quit.
     /// Installs the main-thread SynchronizationContext so awaits in UI code resume on the main thread.</summary>
+    /// <param name="onFinishLaunching">Called once on the UI thread after the run loop started; open the first window here.</param>
+    /// <remarks>Blocks until the application quits, then shuts it down (OnQuit callbacks, windows closed, entities released) if
+    /// <see cref="App.Quit"/> didn't already. An exception that escapes the platform run loop shuts the application down too and
+    /// propagates from this call. The caller's SynchronizationContext is restored on return.</remarks>
     public void Run(Action<App> onFinishLaunching)
     {
         var callerContext = SynchronizationContext.Current;
