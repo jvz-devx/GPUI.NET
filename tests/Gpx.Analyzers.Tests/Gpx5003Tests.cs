@@ -184,5 +184,18 @@ public static class Gpx5003Tests
                 public static void Check(Window w, FocusHandle focus) { w.Close(); {|GPX5003:w.Focus(focus)|}; }
             }
             """));
+
+        // Break-it: five misuse variants. Marked ones are caught; the others are documented gaps (docs/ANALYZERS.md#gpx5003).
+        t.Test("break-it: uses after Close in a method and a lambda are caught; aliases, callees and deferred uses are gaps", () => Verify.Diagnostics(Prelude + """
+            sealed class Probe
+            {
+                public void Direct(Window w, FocusHandle h) { w.Close(); {|GPX5003:w.Focus(h)|}; }
+                public void Lambda(App app, WindowHandle<Root> handle) => app.Defer(a => { handle.Window.Close(); {|GPX5003:handle.Update(a, (r, w, c) => { })|}; });
+                public void Alias(Window w, FocusHandle h) { var other = w; w.Close(); other.Focus(h); }
+                public void Callee(Window w, FocusHandle h) { Shut(w); w.Focus(h); }
+                public void Deferred(App app, Window w, FocusHandle h) { app.Defer(_ => w.Focus(h)); w.Close(); }
+                static void Shut(Window w) => w.Close();
+            }
+            """));
     });
 }

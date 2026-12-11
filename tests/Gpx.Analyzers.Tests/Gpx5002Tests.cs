@@ -139,5 +139,26 @@ public static class Gpx5002Tests
                 public static void Check(App app, Context<Other> other) { {|GPX5002:SurfaceSource.Create(app)|}; }
             }
             """));
+
+        // Break-it: five misuse variants. Marked ones are caught; the others are documented gaps (docs/ANALYZERS.md#gpx5002).
+        t.Test("break-it: discards and never-disposed fields are caught; partial disposal and collections are gaps", () => Verify.Diagnostics("""
+            using System.Collections.Generic;
+            using Gpx;
+
+            sealed class Panel
+            {
+                SurfaceSource? _field;
+                readonly List<SurfaceSource> _all = new();
+                public Panel(App app, bool keep)
+                {
+                    {|GPX5002:SurfaceSource.Create(app)|};
+                    _field = {|GPX5002:SurfaceSource.Create(app)|};
+                    var maybe = SurfaceSource.Create(app);
+                    if (keep) maybe.Dispose();
+                    _all.Add(SurfaceSource.Create(app));
+                }
+                public static SurfaceSource Make(App app) => SurfaceSource.Create(app);
+            }
+            """));
     });
 }

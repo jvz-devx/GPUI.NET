@@ -447,3 +447,9 @@ GPX2001/the fix appends a notify on the context, turning an expression body into
 GPX2001/the fix names a discarded context parameter
 GPX2001/no fix when the body returns a value, returns early or throws
 GPX2001/Fix All fixes a listener inside a fixed method and its method
+GPX5001/break-it: static helpers, method groups and constructors are caught; kept but never disposed subscriptions are gaps
+GPX5003/break-it: uses after Close in a method and a lambda are caught; aliases, callees and deferred uses are gaps
+GPX2003/break-it: a notify in try and through cx.Entity are caught; helpers, mutual observers and stored callbacks are gaps
+GPX2002/break-it: notifies after try and inside using are caught; helpers, entity locals and Defer are gaps
+GPX2001/break-it: Spawn then TryUpdate and Subscribe handlers are caught; aliases, other types and object methods are gaps
+GPX5002/break-it: discards and never-disposed fields are caught; partial disposal and collections are gaps

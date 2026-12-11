@@ -6,7 +6,8 @@ using Microsoft.CodeAnalysis.Operations;
 namespace Gpx.Analyzers;
 
 /// <summary>GPX2003: an observer or subscriber that unconditionally re-triggers what it observes. Each delivery queues the next one,
-/// and the effect loop (<c>AppCore.FlushEffects</c>) runs until its queue is empty, so it never returns: the UI thread hangs.
+/// and the effect loop (<c>AppCore.FlushEffects</c>) runs until its queue is empty, so it never returns on its own: the UI thread
+/// spins until the effect-depth guard throws (10,000 chained effects).
 /// <list type="bullet">
 /// <item><c>cx.ObserveSelf((s, c) =&gt; c.Notify())</c>: notifies the entity it observes.</item>
 /// <item><c>cx.Observe(e, (self, e2, c) =&gt; e2.Notify(c))</c>, <c>ObserveIn</c>, <c>app.Observe(e, (e2, a) =&gt; e2.Notify(a))</c>: notifies the

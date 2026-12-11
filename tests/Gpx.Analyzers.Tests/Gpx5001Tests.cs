@@ -185,6 +185,26 @@ public static class Gpx5001Tests
                 public IIntoElement Render(Window window, Context<Panel> cx) => Ui.Div();
             }
             """));
+
+        // Break-it: five misuse variants. Marked ones are caught; the others are documented gaps (docs/ANALYZERS.md#gpx5001).
+        t.Test("break-it: static helpers, method groups and constructors are caught; kept but never disposed subscriptions are gaps", () => Verify.Diagnostics(Prelude + """
+            sealed class Panel : IRender<Panel>
+            {
+                int _n;
+                Subscription? _kept;
+                public Panel(Context<Panel> cx)
+                {
+                    {|GPX5001:cx.OnAction<Save>((a, app) => _n++)|};
+                    {|GPX5001:cx.ObserveGlobal<Settings>(OnSettings)|};
+                    Wire(cx);
+                    var local = cx.ObserveGlobal<Settings>(a => _n++);
+                    _kept = cx.ObserveGlobal<Settings>(a => _n++);
+                }
+                static void Wire(Context<Panel> cx) { {|GPX5001:cx.ObserveGlobal<Settings>(a => cx.Notify())|}; }
+                void OnSettings(App app) => _n++;
+                public IIntoElement Render(Window window, Context<Panel> cx) => Ui.Div();
+            }
+            """));
     });
 
     sealed class FixedDiagnostics(System.Collections.Immutable.ImmutableArray<Microsoft.CodeAnalysis.Diagnostic> diagnostics)

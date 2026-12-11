@@ -173,5 +173,28 @@ public static class Gpx2003Tests
                 public static void Check(Entity<Me> me, App app) => me.Update(app, (s, cx) => cx.ObserveSelf((self, c) => {|GPX2003:c.Notify()|}));
             }
             """));
+
+        // Break-it: five misuse variants. Marked ones are caught; the others are documented gaps (docs/ANALYZERS.md#gpx2003).
+        t.Test("break-it: a notify in try and through cx.Entity are caught; helpers, mutual observers and stored callbacks are gaps", () => Verify.Diagnostics("""
+            using System;
+            using Gpx;
+
+            sealed class A { }
+            sealed class B { }
+            sealed class View
+            {
+                public View(Context<View> cx, Entity<A> a, Entity<B> b, App app)
+                {
+                    cx.ObserveSelf((self, c) => { try { {|GPX2003:c.Notify()|}; } finally { } });
+                    cx.ObserveSelf((self, c) => {|GPX2003:c.Entity.Notify(c)|});
+                    cx.ObserveSelf((self, c) => self.Bump(c));
+                    a.Update(app, (_, ca) => ca.Observe(b, (s, e, c) => c.Notify()));
+                    b.Update(app, (_, cb) => cb.Observe(a, (s, e, c) => c.Notify()));
+                    Action<View, Context<View>> stored = (self, c) => c.Notify();
+                    cx.ObserveSelf(stored);
+                }
+                void Bump(Context<View> c) => c.Notify();
+            }
+            """));
     });
 }

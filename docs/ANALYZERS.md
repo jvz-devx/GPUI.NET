@@ -369,8 +369,9 @@ Not reported:
 - calls inside lambdas and local functions in Render, such as a `cx.Listener(...)` body. They run later, after an event;
 - conditional notifies, such as `if (changed) cx.Notify();`.
 
-Blind spots: a notify through a helper method that Render calls, through a local copy of the context (`var c = cx; c.Notify();`),
-or a conditional notify whose condition is true on every frame.
+Blind spots: a notify through a helper method that Render calls, through a local copy of the context (`var c = cx; c.Notify();`)
+or of its entity (`var me = cx.Entity; me.Notify(cx);`), a notify Render defers (`cx.Defer(a => cx.Entity.Notify(a))`), or a
+conditional notify whose condition is true on every frame.
 
 <a id="gpx2003"></a>
 ## GPX2003: observer re-triggers the source it observes
@@ -379,9 +380,10 @@ or a conditional notify whose condition is true on every frame.
 
 Gpx delivers notifications, events and global changes from one loop that runs until nothing is queued. Delivery takes the
 entry off the queue before it calls the observers. An observer that notifies the entity it observes queues the same delivery
-again, so the loop never empties and the UI thread hangs inside it the first time the observer runs. Nothing throws. The
-analyzer test suite reproduces the loop headless with a callback that stops after 1000 runs (`GPX2003/evidence/...`): every
-run happens inside the one update that started it.
+again, so the loop never empties. The UI thread spins inside it the first time the observer runs, until a runtime guard throws
+`InvalidOperationException` after 10,000 chained effects ("Effects kept triggering more effects past 10000 steps"). The analyzer
+test suite reproduces the loop headless with a callback that stops after 1000 runs, below the guard (`GPX2003/evidence/...`):
+every run happens inside the one update that started it.
 
 The rule reports these calls when they run every time the callback runs (not inside `if`, `?:`, `??`, `&&`/`||`, a loop or a
 `catch`, and not after an earlier `return`):
@@ -413,8 +415,9 @@ There is no code fix, because the right condition depends on the code.
 Not reported, because they stop on their own: `SetTheme(theme)` in a theme observer (setting the active theme again does
 nothing) and `RemoveGlobal<G>()` in an observer of `G` (it notifies only when it removed something).
 
-Blind spots: two observers that notify each other (A notifies B, B notifies A); a re-trigger through a helper method, a local
-copy of the context or entity, or a nested callback; a condition that is always true.
+Blind spots: two observers that notify each other (A notifies B, B notifies A; the runtime guard catches it); a re-trigger
+through a helper method, a local copy of the context or entity, or a nested callback; a callback stored in a variable before it
+is registered; a condition that is always true.
 
 <a id="gpx5001"></a>
 ## GPX5001: app-wide registration from an entity outlives the entity
@@ -506,7 +509,8 @@ public Panel(Context<Panel> cx, App app) => _source = SurfaceSource.Create(cx);
 The code fix makes that change. It removes a cast such as `SurfaceSource.Create((App)cx)`, or passes the member's
 `Context<T>` parameter for its own type. It offers nothing when neither exists.
 
-Blind spots: a source disposed through another variable or object, or a field disposed from a nested type.
+Blind spots: a source disposed through another variable or object, or a field disposed from a nested type. A `Dispose()` on
+any path counts, so a source disposed only under an `if` is not reported. A source added to a collection counts as handed on.
 
 <a id="gpx5003"></a>
 ## GPX5003: window used after `Close`

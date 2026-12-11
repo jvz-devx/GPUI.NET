@@ -261,6 +261,36 @@ public static class Gpx2001Tests
             var after = Compiler.Diagnostics(changed.Project.GetCompilationAsync().GetAwaiter().GetResult()!);
             Assert.Equal(0, after.Length, string.Join("\n", after.Select(Compiler.Describe)) + "\n" + text);
         });
+
+        // Break-it: five misuse variants. Marked ones are caught; the others are documented gaps (docs/ANALYZERS.md#gpx2001).
+        t.Test("break-it: Spawn then TryUpdate and Subscribe handlers are caught; aliases, other types and object methods are gaps", () => Verify.Diagnostics("""
+            using System.Threading.Tasks;
+            using Gpx;
+
+            sealed record Ping;
+            sealed class Source : IEventEmitter<Ping> { }
+            sealed class Model { public int Value; public void Set(int v) => Value = v; }
+            sealed class View : IRender<View>
+            {
+                public int Count;
+                public readonly Model Model = new();
+                public IIntoElement Render(Window window, Context<View> cx) => Ui.Div().Child($"{Count} {Model.Value}");
+
+                public void Later(Context<View> cx) => cx.Spawn(async (weak, app) =>
+                {
+                    await Task.Delay(1);
+                    weak.TryUpdate(app, (v, c) => {|GPX2001:v.Count++|});
+                });
+                public void Wire(Context<View> cx, Entity<Source> source) => cx.Subscribe<Source, Ping>(source, (self, s, e, c) => {|GPX2001:self.Count = 0|});
+                public void Alias(Context<View> cx) { var me = this; me.Count++; }
+                public void Through(Context<View> cx) { Model.Set(1); }
+            }
+
+            static class Elsewhere
+            {
+                public static void Bump(Entity<View> view, App app) => view.Update(app, (v, c) => v.Count++);
+            }
+            """));
     });
 
     sealed class FixedDiagnostics(System.Collections.Immutable.ImmutableArray<Microsoft.CodeAnalysis.Diagnostic> diagnostics)

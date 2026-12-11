@@ -155,5 +155,26 @@ public static class Gpx2002Tests
                 }
             }
             """));
+
+        // Break-it: five misuse variants. Marked ones are caught; the others are documented gaps (docs/ANALYZERS.md#gpx2002).
+        t.Test("break-it: notifies after try and inside using are caught; helpers, entity locals and Defer are gaps", () => Verify.Diagnostics("""
+            using Gpx;
+
+            sealed class View : IRender<View>
+            {
+                public IIntoElement Render(Window window, Context<View> cx)
+                {
+                    try { } finally { }
+                    {|GPX2002:cx.Notify()|};
+                    using (var scope = new System.IO.MemoryStream()) { {|GPX2002:cx.Notify()|}; }
+                    Poke(cx);
+                    var me = cx.Entity;
+                    me.Notify(cx);
+                    cx.Defer(app => cx.Entity.Notify(app));
+                    return Ui.Div();
+                }
+                static void Poke(Context<View> c) => c.Notify();
+            }
+            """));
     });
 }
