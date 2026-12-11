@@ -201,13 +201,31 @@ public static class AccessibilityExtensions
 {
     static AriaProperties A(IInteractiveElement e) => e.Interactivity.Aria ??= new AriaProperties();
     /// <summary>Sets the role. Elements without a role (or without an id) are not in the accessibility tree.</summary>
+    /// <typeparam name="T">The element type, kept so the call chains.</typeparam>
+    /// <param name="e">The element.</param>
+    /// <param name="role">The role assistive technology reports (button, list item, text field...).</param>
+    /// <returns><paramref name="e"/>, for chaining.</returns>
+    /// <remarks>The accessibility tree is built only while the window's accessibility is active (an assistive technology or a
+    /// test asked for it). A node with a role but no element id is dropped with a warning.</remarks>
     public static T Role<T>(this T e, AccessibilityRole role) where T : IInteractiveElement { A(e).Role = role; return e; }
     /// <summary>The name read by screen readers ("Save").</summary>
+    /// <typeparam name="T">The element type, kept so the call chains.</typeparam>
+    /// <param name="e">The element.</param>
+    /// <param name="label">The accessible name; replaces one set earlier.</param>
+    /// <returns><paramref name="e"/>, for chaining.</returns>
     public static T AriaLabel<T>(this T e, string label) where T : IInteractiveElement { A(e).Label = label; return e; }
     /// <summary>Extra information read after the name, role and value.</summary>
+    /// <typeparam name="T">The element type, kept so the call chains.</typeparam>
+    /// <param name="e">The element.</param>
+    /// <param name="description">The description; replaces one set earlier.</param>
+    /// <returns><paramref name="e"/>, for chaining.</returns>
     public static T AriaDescription<T>(this T e, string description) where T : IInteractiveElement { A(e).Description = description; return e; }
     /// <summary>String value (a text field's content). On a node marked <see cref="AriaSecure{T}(T, bool)"/> the value is never exported:
     /// only its length is.</summary>
+    /// <typeparam name="T">The element type, kept so the call chains.</typeparam>
+    /// <param name="e">The element.</param>
+    /// <param name="value">The value as text.</param>
+    /// <returns><paramref name="e"/>, for chaining.</returns>
     public static T AriaValue<T>(this T e, string value) where T : IInteractiveElement { A(e).Value = value; return e; }
     /// <summary>
     /// Marks the node as a secure (password) field. Its value never leaves the element: the exported <see cref="AccessibilityNode"/> has
@@ -215,43 +233,121 @@ public static class AccessibilityExtensions
     /// grapheme count. Kit/Components' <c>TextInput.Secure</c> sets it. (Upstream GPUI at the pinned revision has no accessibility
     /// tree; the name follows the other Aria* builders.)
     /// </summary>
+    /// <typeparam name="T">The element type, kept so the call chains.</typeparam>
+    /// <param name="e">The element.</param>
+    /// <param name="secure">True to mark the field secure; false clears it.</param>
+    /// <returns><paramref name="e"/>, for chaining.</returns>
     public static T AriaSecure<T>(this T e, bool secure = true) where T : IInteractiveElement { A(e).Secure = secure; return e; }
     /// <summary>Placeholder text announced for an empty field.</summary>
+    /// <typeparam name="T">The element type, kept so the call chains.</typeparam>
+    /// <param name="e">The element.</param>
+    /// <param name="placeholder">The placeholder text.</param>
+    /// <returns><paramref name="e"/>, for chaining.</returns>
     public static T AriaPlaceholder<T>(this T e, string placeholder) where T : IInteractiveElement { A(e).Placeholder = placeholder; return e; }
     /// <summary>Announced shortcut text ("cmd-s"); does not bind keys.</summary>
+    /// <typeparam name="T">The element type, kept so the call chains.</typeparam>
+    /// <param name="e">The element.</param>
+    /// <param name="keys">The shortcut as announced text, for example "cmd-s".</param>
+    /// <returns><paramref name="e"/>, for chaining.</returns>
     public static T AriaKeyShortcuts<T>(this T e, string keys) where T : IInteractiveElement { A(e).KeyShortcuts = keys; return e; }
     /// <summary>Stable identifier visible to automation (AXIdentifier).</summary>
+    /// <typeparam name="T">The element type, kept so the call chains.</typeparam>
+    /// <param name="e">The element.</param>
+    /// <param name="id">The identifier; also what <see cref="AriaControls{T}(T, string[])"/> targets match first.</param>
+    /// <returns><paramref name="e"/>, for chaining.</returns>
     public static T AccessibilityId<T>(this T e, string id) where T : IInteractiveElement { A(e).AuthorId = id; return e; }
     /// <summary>Sets the destination URI exposed to assistive technology.</summary>
+    /// <typeparam name="T">The element type, kept so the call chains.</typeparam>
+    /// <param name="e">The element.</param>
+    /// <param name="url">The destination URI as text.</param>
+    /// <returns><paramref name="e"/>, for chaining.</returns>
     public static T AriaUrl<T>(this T e, string url) where T : IInteractiveElement { A(e).Url = url; return e; }
     /// <summary>Sets the ordered targets controlled by this element. Each identifier matches a node's
     /// <see cref="AccessibilityNode.AuthorId"/> first, then its <see cref="AccessibilityNode.Id"/>.</summary>
+    /// <typeparam name="T">The element type, kept so the call chains.</typeparam>
+    /// <param name="e">The element.</param>
+    /// <param name="targetIds">The controlled nodes' identifiers, in order; the array is copied.</param>
+    /// <returns><paramref name="e"/>, for chaining.</returns>
     public static T AriaControls<T>(this T e, params string[] targetIds) where T : IInteractiveElement
     { A(e).Controls = ControlIds.Freeze(targetIds); return e; }
     /// <summary>Sets live announcement priority for this element and descendants that inherit it.</summary>
+    /// <typeparam name="T">The element type, kept so the call chains.</typeparam>
+    /// <param name="e">The element.</param>
+    /// <param name="live">The announcement priority for changes inside this element.</param>
+    /// <returns><paramref name="e"/>, for chaining.</returns>
     public static T AriaLive<T>(this T e, AccessibilityLive live) where T : IInteractiveElement { A(e).Live = live; return e; }
     /// <summary>Toggle state (False/True/Mixed).</summary>
+    /// <typeparam name="T">The element type, kept so the call chains.</typeparam>
+    /// <param name="e">The element.</param>
+    /// <param name="toggled">The toggle state.</param>
+    /// <returns><paramref name="e"/>, for chaining.</returns>
     public static T AriaToggled<T>(this T e, AccessibilityToggled toggled) where T : IInteractiveElement { A(e).Toggled = toggled; return e; }
     /// <summary>Toggle state on/off.</summary>
+    /// <typeparam name="T">The element type, kept so the call chains.</typeparam>
+    /// <param name="e">The element.</param>
+    /// <param name="on">True reports <see cref="AccessibilityToggled.True"/>, false <see cref="AccessibilityToggled.False"/>.</param>
+    /// <returns><paramref name="e"/>, for chaining.</returns>
     public static T AriaToggled<T>(this T e, bool on) where T : IInteractiveElement { A(e).Toggled = on ? AccessibilityToggled.True : AccessibilityToggled.False; return e; }
     /// <summary>Selected state (list item, cell, tab).</summary>
+    /// <typeparam name="T">The element type, kept so the call chains.</typeparam>
+    /// <param name="e">The element.</param>
+    /// <param name="selected">Whether the element is selected.</param>
+    /// <returns><paramref name="e"/>, for chaining.</returns>
     public static T AriaSelected<T>(this T e, bool selected) where T : IInteractiveElement { A(e).Selected = selected; return e; }
     /// <summary>Expanded state (disclosure, menu button, tree item).</summary>
+    /// <typeparam name="T">The element type, kept so the call chains.</typeparam>
+    /// <param name="e">The element.</param>
+    /// <param name="expanded">Whether the element is expanded.</param>
+    /// <returns><paramref name="e"/>, for chaining.</returns>
     public static T AriaExpanded<T>(this T e, bool expanded) where T : IInteractiveElement { A(e).Expanded = expanded; return e; }
     /// <summary>Marks the element as disabled (AXEnabled = false); also removes the Click action.</summary>
+    /// <typeparam name="T">The element type, kept so the call chains.</typeparam>
+    /// <param name="e">The element.</param>
+    /// <param name="disabled">True to report the element disabled and drop its Click action; false clears it.</param>
+    /// <returns><paramref name="e"/>, for chaining.</returns>
     public static T AriaDisabled<T>(this T e, bool disabled = true) where T : IInteractiveElement { A(e).Disabled = disabled; return e; }
     /// <summary>Numeric value with optional range and step (sliders, steppers).</summary>
+    /// <typeparam name="T">The element type, kept so the call chains.</typeparam>
+    /// <param name="e">The element.</param>
+    /// <param name="value">The current value.</param>
+    /// <param name="min">The minimum, or null for none.</param>
+    /// <param name="max">The maximum, or null for none.</param>
+    /// <param name="step">The increment step, or null for none.</param>
+    /// <returns><paramref name="e"/>, for chaining.</returns>
     public static T AriaNumericValue<T>(this T e, double value, double? min = null, double? max = null, double? step = null) where T : IInteractiveElement
     { var a = A(e); a.NumericValue = value; a.MinValue = min; a.MaxValue = max; a.Step = step; return e; }
     /// <summary>Heading or tree level (1-based).</summary>
+    /// <typeparam name="T">The element type, kept so the call chains.</typeparam>
+    /// <param name="e">The element.</param>
+    /// <param name="level">The 1-based level.</param>
+    /// <returns><paramref name="e"/>, for chaining.</returns>
     public static T AriaLevel<T>(this T e, int level) where T : IInteractiveElement { A(e).Level = level; return e; }
     /// <summary>1-based position and set size (list items, tabs, menu items).</summary>
+    /// <typeparam name="T">The element type, kept so the call chains.</typeparam>
+    /// <param name="e">The element.</param>
+    /// <param name="position">The 1-based position in the set.</param>
+    /// <param name="size">The number of items in the set.</param>
+    /// <returns><paramref name="e"/>, for chaining.</returns>
     public static T AriaPositionInSet<T>(this T e, int position, int size) where T : IInteractiveElement { var a = A(e); a.PositionInSet = position; a.SizeOfSet = size; return e; }
     /// <summary>0-based row/column of a row or cell in a grid or table.</summary>
+    /// <typeparam name="T">The element type, kept so the call chains.</typeparam>
+    /// <param name="e">The element.</param>
+    /// <param name="row">The 0-based row index, or null when not a row or cell.</param>
+    /// <param name="column">The 0-based column index, or null when not a cell.</param>
+    /// <returns><paramref name="e"/>, for chaining.</returns>
     public static T AriaGridPosition<T>(this T e, int? row = null, int? column = null) where T : IInteractiveElement { var a = A(e); a.RowIndex = row; a.ColumnIndex = column; return e; }
     /// <summary>Total rows and columns of a grid or table (including virtualized rows).</summary>
+    /// <typeparam name="T">The element type, kept so the call chains.</typeparam>
+    /// <param name="e">The element.</param>
+    /// <param name="rows">The total row count.</param>
+    /// <param name="columns">The total column count.</param>
+    /// <returns><paramref name="e"/>, for chaining.</returns>
     public static T AriaGridSize<T>(this T e, int rows, int columns) where T : IInteractiveElement { var a = A(e); a.RowCount = rows; a.ColumnCount = columns; return e; }
     /// <summary>Report this element as focused while an ancestor holds keyboard focus (aria-activedescendant on the child).</summary>
+    /// <typeparam name="T">The element type, kept so the call chains.</typeparam>
+    /// <param name="e">The element.</param>
+    /// <param name="active">True to report this element focused while an ancestor has focus; false clears it.</param>
+    /// <returns><paramref name="e"/>, for chaining.</returns>
     public static T AriaActiveDescendant<T>(this T e, bool active = true) where T : IInteractiveElement { A(e).ActiveDescendant = active; return e; }
     /// <summary>
     /// Report this element as focused while <paramref name="owner"/> has keyboard focus, even when the owner's element is not an
@@ -259,6 +355,11 @@ public static class AccessibilityExtensions
     /// <paramref name="active"/> false the call clears it. When several elements claim the same frame, the last one painted wins.
     /// <code>row.Role(AccessibilityRole.ListItem).AriaSelected(i == highlight).AriaActiveDescendantFor(query.FocusHandle, i == highlight)</code>
     /// </summary>
+    /// <typeparam name="T">The element type, kept so the call chains.</typeparam>
+    /// <param name="e">The element.</param>
+    /// <param name="owner">The focus handle whose focus this element reports as its own.</param>
+    /// <param name="active">True to claim it; false clears the claim.</param>
+    /// <returns><paramref name="e"/>, for chaining.</returns>
     public static T AriaActiveDescendantFor<T>(this T e, FocusHandle owner, bool active = true) where T : IInteractiveElement
     { A(e).ActiveDescendantFor = active ? owner : null; return e; }
     /// <summary>Rejects asynchronous callbacks.</summary>
@@ -267,6 +368,11 @@ public static class AccessibilityExtensions
 
     /// <summary>Handles an assistive-technology action (Increment on a slider, Expand on a disclosure...). Click and Focus work
     /// without this when the element has click listeners or a tracked focus handle.</summary>
+    /// <typeparam name="T">The element type, kept so the call chains.</typeparam>
+    /// <param name="e">The element.</param>
+    /// <param name="action">The action to handle; the node then advertises it.</param>
+    /// <param name="handler">Called on the UI thread when assistive technology performs the action on this element's node.</param>
+    /// <returns><paramref name="e"/>, for chaining.</returns>
     public static T OnAccessibilityAction<T>(this T e, AccessibilityAction action, Action<Window, App> handler) where T : IInteractiveElement
     { e.Interactivity.AccessibilityActionListeners.Add((action, handler)); return e; }
 }
