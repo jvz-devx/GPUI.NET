@@ -122,7 +122,10 @@ regress/list element: ElementId is the id given with Id, and none without it
 regress/uniform list handle: LogicalScrollTop is the first row the offset reaches, and a strict scroll is deferred as strict
 regress/uniform list: padding and border inset the rows, the measured row sets the row height, and a deferred scroll lands where its strategy puts it
 regress/flex: items in random containers land where line breaking, grow, justify-content, align-content and align-items put them
+regress/flex resolve: small whole-pixel rows, where min and max violations of one pixel are common, match CSS flexbox 9.7
 regress/flex: an item frozen by its max size counts at that size in the initial free space, so grow factors below one still grow
+regress/flex: only items clamped by their min freeze, so an item already at its min keeps its shrink factor
+regress/layout: padding wider than the available space hands a measured child zero space, never negative
 regress/spawn completion: a spawned Task that throws OperationCanceledException ends cancelled, at once or after an await, and reports no fault
 regress/spawn scope: a continuation that wakes after its spawn was cancelled is dropped, also on the thread that cancelled it
 regress/background executor: seeded work that throws OperationCanceledException fails a plain Run and cancels an async Run, and neither stays pending
@@ -367,6 +370,7 @@ layout incremental/children inserted, removed and reordered
 layout incremental/display none hides a kept subtree and shows it again
 layout incremental/randomized frames match a fresh engine (flex, grid, wrap, absolute, measured leaves)
 layout incremental/unchanged measured leaves still get their placement call every frame
+layout incremental/the frame after an engine's first pass, cleared or not, measures as little as later frames
 layout node retention/oversized pool sheds backing storage after sustained shrink
 layout node retention/shrinking the full layout releases discarded measurement payloads
 layout node retention/truncating paint-only nodes releases style, measurement and reuse key

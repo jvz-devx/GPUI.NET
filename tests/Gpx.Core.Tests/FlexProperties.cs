@@ -175,6 +175,38 @@ static class FlexProperties
                 }
             }, cases: 600));
 
+        t.Test("regress/flex resolve: small whole-pixel rows, where min and max violations of one pixel are common, match CSS flexbox 9.7", () =>
+            Prop.ForAll(g => (W: g.Int(0, 80), Gap: g.Pick(0, 0, 1), Items: g.List(1, 4, g2 =>
+                {
+                    int main = g2.Int(0, 20);
+                    return new Item(main, 10, false, g2.Pick(0f, 1f, 1f, 2f, 0.5f), g2.Pick(0, 0, 1), 0, 0, g2.Pick(0f, 1f, 1f, 2f, 0.5f),
+                        Math.Max(0, g2.Pick(0, main - 1, main + 1, g2.Int(0, 30))), g2.Pick<int?>(null, main + 1, Math.Max(0, main - 1), g2.Int(0, 30)));
+                })), x =>
+            {
+                var engine = new LayoutEngine();
+                var ids = x.Items.Select(it => engine.RequestLayout(new Style
+                {
+                    Width = it.Main, Height = 10, FlexGrow = it.Grow, FlexShrink = it.Shrink, MinWidth = it.Min,
+                    MaxWidth = it.Max is { } m ? m : Length.Auto, MarginLeft = it.MainMargin, MarginRight = it.MainMargin,
+                }, 16, [])).ToArray();
+                var root = engine.RequestLayout(new Style
+                {
+                    Display = Display.Flex, Width = x.W, Height = 10, GapX = x.Gap, AlignItems = AlignItems.Start,
+                }, 16, ids);
+                engine.ComputeLayout(root, AvailableSize.Definite(new Size(400, 400)), 1);
+                var size = Resolve(x.Items, x.W, x.Gap * (x.Items.Count - 1));
+                float left = 0;
+                for (int i = 0; i < ids.Length; i++)
+                {
+                    left += x.Items[i].MainMargin;
+                    var got = engine.LayoutBounds(ids[i]);
+                    string at = $"item {i}: expected left {left} width {size[i]} (sizes {string.Join(", ", size)}), got {got}";
+                    Assert.Near(left, got.Left, 0.51f, at);
+                    Assert.Near(left + size[i], got.Left + got.Width, 0.51f, at);
+                    left += size[i] + x.Items[i].MainMargin + x.Gap;
+                }
+            }, cases: 3000));
+
         t.Test("regress/flex: an item frozen by its max size counts at that size in the initial free space, so grow factors below one still grow", () =>
         {
             // Hypothetical sizes 50 + 10 leave 40 px. B's base size (40) is above its max (10), so B is frozen at 10 from the start;
@@ -187,6 +219,42 @@ static class FlexProperties
             engine.ComputeLayout(root, AvailableSize.Definite(new Size(100, 10)), 1);
             Assert.Equal(new Bounds(0, 0, 70, 10), engine.LayoutBounds(a), "A");
             Assert.Equal(new Bounds(70, 0, 10, 10), engine.LayoutBounds(b), "B");
+        });
+
+        t.Test("regress/flex: only items clamped by their min freeze, so an item already at its min keeps its shrink factor", () =>
+        {
+            // 10 + 20 + 0 px in 20 px: P shrinks to 5, below its min of 8, and freezes there. Z (0 px) is at its min but was not
+            // clamped, so it stays flexible and C's shrink factor 0.5 is not the only one left: C takes the whole remaining 8 px
+            // overflow and ends at 12. Freezing Z as well left a factor sum below one and C at 15, overflowing the row by 3 px.
+            var engine = new LayoutEngine();
+            var p = engine.RequestLayout(new Style { Width = 10, MinWidth = 8, FlexShrink = 1, Height = 10 }, 16, []);
+            var c = engine.RequestLayout(new Style { Width = 20, MinWidth = 0, FlexShrink = 0.5f, Height = 10 }, 16, []);
+            var z = engine.RequestLayout(new Style { Width = 0, MinWidth = 0, FlexShrink = 1, Height = 10 }, 16, []);
+            var root = engine.RequestLayout(new Style { Display = Display.Flex, Width = 20, Height = 10 }, 16, [p, c, z]);
+            engine.ComputeLayout(root, AvailableSize.Definite(new Size(20, 10)), 1);
+            Assert.Equal(new Bounds(0, 0, 8, 10), engine.LayoutBounds(p), "P");
+            Assert.Equal(new Bounds(8, 0, 12, 10), engine.LayoutBounds(c), "C");
+            Assert.Equal(new Bounds(20, 0, 0, 10), engine.LayoutBounds(z), "Z");
+        });
+
+        t.Test("regress/layout: padding wider than the available space hands a measured child zero space, never negative", () =>
+        {
+            foreach (var direction in new[] { FlexDirection.Row, FlexDirection.Column })
+            {
+                var seen = new List<AvailableSize>();
+                var engine = new LayoutEngine();
+                var leaf = engine.RequestMeasuredLayout(new Style(), 16, (_, avail) => { seen.Add(avail); return new Size(5, 5); });
+                var root = engine.RequestLayout(new Style
+                {
+                    Display = Display.Flex, FlexDirection = direction,
+                    PaddingLeft = 15, PaddingRight = 15, PaddingTop = 15, PaddingBottom = 15,
+                }, 16, [leaf]);
+                engine.ComputeLayout(root, AvailableSize.Definite(new Size(10, 10)), 1);
+                var definite = seen.SelectMany(a => new[] { a.Width, a.Height }).Where(s => s.IsDefinite).ToList();
+                string all = string.Join("; ", seen);
+                Assert.True(definite.Any(s => s.Value == 0), $"{direction}: the content box (10 - 30 px) gives the measure zero space: {all}");
+                Assert.True(definite.All(s => s.Value >= 0), $"{direction}: available space handed to the measure: {all}");
+            }
         });
     }
 }

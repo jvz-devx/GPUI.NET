@@ -310,6 +310,30 @@ static class LayoutIncrementalTests
             }
             Assert.True(keptCalls < freshCalls, $"kept measure results are reused across frames ({keptCalls} calls, a fresh engine made {freshCalls})");
         });
+
+        group.Test("the frame after an engine's first pass, cleared or not, measures as little as later frames", () =>
+        {
+            int calls = 0;
+            var leaf = new N { Measure = (k, a) => { calls++; return Text(11, 6, k, a); }, Key = "words" };
+            var sibling = Leaf(30, 10);
+            var f = new Frame();
+            f.Root = Box(new Style { Display = Display.Flex, AlignItems = AlignItems.Start },
+                Box(new Style { Display = Display.Flex, Width = Length.Px(60) }, leaf), sibling);
+            foreach (bool clearFirst in new[] { false, true })
+            {
+                var engine = new LayoutEngine();
+                var counts = new int[4];
+                for (int frame = 0; frame < counts.Length; frame++)
+                {
+                    sibling.Style = new Style { Width = Length.Px(30), Height = Length.Px(10 + frame) };
+                    calls = 0;
+                    if (frame == 0 && !clearFirst) engine.ComputeLayout(Request(engine, f.Root, f.Rem, []), f.Available, f.Scale);
+                    else Lay(engine, f);
+                    counts[frame] = calls;
+                }
+                Assert.Equal(counts[3], counts[1], $"cleared first: {clearFirst}; measure calls per frame: {string.Join(", ", counts)}");
+            }
+        });
     });
 
     static N RandomTree(Random r, int depth)
