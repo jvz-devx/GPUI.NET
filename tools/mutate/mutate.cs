@@ -80,7 +80,7 @@ async Task<int> Run()
         if (errors.Count == 0) break;
         if (round == 10) return Fail("compile errors did not converge:\n" + string.Join("\n", errors.Take(20)));
         int before = excluded.Count;
-        foreach (var e in errors) foreach (var key in Blame(texts[e.File], e.Line, e.Col, all, parse)) excluded.Add(key);
+        foreach (var e in errors) foreach (var key in Blame(texts[e.File], e.Line, e.Col, e.Message, all, parse)) excluded.Add(key);
         if (excluded.Count == before) return Fail("could not map compile errors to mutants:\n" + string.Join("\n", errors.Take(20)));
     }
     foreach (var m in all) if (equivalent.TryGetValue(m.Key, out var why)) { m.Status = "equivalent"; m.Detail = why; }
@@ -225,7 +225,7 @@ async Task<SuiteRun> RunSuite(string exe, string[] runArgs, int id, TimeSpan tim
 
 // Blames the mutant(s) behind a compile error at (line, col) of the mutated text: the innermost switch whose alternative holds the
 // error, else (an error at a use site, e.g. a definite-assignment error after a deleted statement) every switch before it in the member.
-static IEnumerable<string> Blame(string text, int line, int col, List<Mutant> all, CSharpParseOptions parse)
+static IEnumerable<string> Blame(string text, int line, int col, string message, List<Mutant> all, CSharpParseOptions parse)
 {
     var tree = CSharpSyntaxTree.ParseText(text, parse);
     var pos = tree.GetText().Lines[Math.Max(0, line - 1)].Start + Math.Max(0, col - 1);
@@ -240,7 +240,10 @@ static IEnumerable<string> Blame(string text, int line, int col, List<Mutant> al
     if (member is null) return [];
     // Statement switches (deleted assignments) first: they are what breaks definite assignment at a later use.
     var statements = member.DescendantNodes().OfType<IfStatementSyntax>().ToList();
-    var ids = statements.Where(n => n.SpanStart < pos).Select(n => SwitchId(n)).OfType<int>().ToHashSet();
+    // CS0165 names the local: only the deletions that assign it can leave it unassigned.
+    var unassigned = Regex.Match(message, @"CS0165: Use of unassigned local variable '(?<v>\w+)'");
+    var ids = statements.Where(n => n.SpanStart < pos && (!unassigned.Success || n.DescendantNodes().OfType<AssignmentExpressionSyntax>()
+        .Any(a => a.Left is IdentifierNameSyntax { Identifier.Text: var v } && v == unassigned.Groups["v"].Value))).Select(n => SwitchId(n)).OfType<int>().ToHashSet();
     if (ids.Count == 0) ids = statements.Select(n => SwitchId(n)).OfType<int>().ToHashSet();
     if (ids.Count == 0) ids = member.DescendantNodes().Where(n => n.SpanStart < pos).Select(SwitchId).OfType<int>().ToHashSet();
     return all.Where(m => ids.Contains(m.Id)).Select(m => m.Key);
