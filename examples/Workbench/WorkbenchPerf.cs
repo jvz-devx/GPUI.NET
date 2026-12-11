@@ -7,8 +7,9 @@ namespace WorkbenchExample;
 /// Workbench workloads for <see cref="PerfProbe"/> (GPX_PERF=animate|scroll|resize|soak|idle), platform-neutral so the macOS,
 /// Linux and Windows launchers share them. Every step changes what the next frame shows:
 /// animate moves the sidebar edge on a 2 s sine (relayout and repaint of the whole view), scroll moves the 100,000-row grid 8 px a
-/// frame, resize sweeps the window's content size, and soak cycles grid scrolling with cell edits, filter text changes
-/// (TextInput.SetText, not OS key events), opening and closing a second window, and the sidebar animation.
+/// frame, resize sweeps the content size between 70% and 100% of where it started, and soak cycles grid scrolling with cell
+/// edits, filter text changes (TextInput.SetText, not OS key events), opening and closing a second window, and the sidebar
+/// animation.
 /// </summary>
 static class WorkbenchPerf
 {
@@ -23,7 +24,7 @@ static class WorkbenchPerf
         {
             "animate" => (n, _, a) => Animate(state, a, n),
             "scroll" => (n, _, a) => Scroll(handle, a, n),
-            "resize" => (n, w, _) => Resize(w, n),
+            "resize" => Resize(window.ViewportSize),
             "soak" => Soak(handle, state),
             _ => throw new ArgumentException($"GPX_PERF={workload}: expected animate, scroll, resize, soak or idle"),
         };
@@ -43,11 +44,13 @@ static class WorkbenchPerf
         return 0;
     });
 
-    static void Resize(Window window, long n)
+    // Sweeps between 70% and 100% of the starting content size on a 4 s cycle. Growing past the start could be clamped by a
+    // small desktop (the Windows VM's), which would leave the size unchanged.
+    static Action<long, Window, App> Resize(Size start) => (n, window, _) =>
     {
-        float t = MathF.Sin(n * MathF.Tau / 240);
-        window.Resize(new Size(1180 + 100 * t, 760 + 60 * t));
-    }
+        float k = 0.85f + 0.15f * MathF.Sin(n * MathF.Tau / 240);
+        window.Resize(new Size(MathF.Round(start.Width * k), MathF.Round(start.Height * k)));
+    };
 
     // Ten-second phases in a fixed order; each phase keeps every frame busy.
     static Action<long, Window, App> Soak(WindowHandle<WorkbenchView> handle, Entity<WorkbenchState> state)

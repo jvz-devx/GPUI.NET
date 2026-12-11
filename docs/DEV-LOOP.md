@@ -338,8 +338,9 @@ separate run because the inspector allocates), `--sample-ms N`, `--sha`, `--labe
 - `startup` launches the app `--runs` times (default 6) and times spawn to `GPX_FIRST_PRESENT`. Run 1 is a first launch, not
   a cold-cache start.
 - The other workloads set `GPX_PERF`, and `examples/Shared/PerfProbe.cs` runs one Workbench step per display frame: `animate`
-  moves the sidebar edge, `scroll` moves the grid 8 px a frame, `resize` sweeps the window size, `soak` cycles scrolling with
-  cell edits, filter typing, a second window opening and closing, and the animation. `idle` requests no frames.
+  moves the sidebar edge, `scroll` moves the grid 8 px a frame, `resize` sweeps the window between 70% and 100% of its
+  starting size, `soak` cycles scrolling with cell edits, filter typing, a second window opening and closing, and the
+  animation. `idle` requests no frames.
 - `perf.json` holds CPU and GPU frame times (wgpu timestamp queries are turned on), present-to-present intervals, the
   allocations and GCs of the measured span, the app's memory samples (working set, managed heap, threads) and the driver's
   OS samples: phys_footprint and IOAccelerator/IOSurface bytes on macOS, RSS, file descriptors and the DRM client's GPU
