@@ -14,8 +14,6 @@ public sealed class Deferred : Element<bool, object?>
 
     /// <summary>Draw order among deferred elements: higher draws on top (GPUI: with_priority).</summary>
     public Deferred WithPriority(int priority) { _priority = priority; return this; }
-    /// <summary>Alias of <see cref="WithPriority"/> (GPUI: priority).</summary>
-    public Deferred Priority(int priority) => WithPriority(priority);
 
     /// <inheritdoc/>
     public override (LayoutId, bool) RequestLayout(GlobalElementId? id, Window window, App cx) => (_child.RequestLayout(window, cx), true);

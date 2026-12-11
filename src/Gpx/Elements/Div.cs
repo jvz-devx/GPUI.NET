@@ -16,14 +16,12 @@ public static class ParentElementExtensions
     public static T Child<T>(this T e, IIntoElement child) where T : IParentElement { e.AddChild(child.IntoElement()); return e; }
     /// <summary>Adds a text child.</summary>
     public static T Child<T>(this T e, string text) where T : IParentElement { e.AddChild(new StyledText(text).IntoElement()); return e; }
-    /// <summary>Adds children (GPUI: .children()).</summary>
-    public static T Children<T>(this T e, IEnumerable<IIntoElement> children) where T : IParentElement
+    /// <summary>Adds children in order, inline or as a sequence (GPUI: .children()).</summary>
+    public static T Children<T>(this T e, params IEnumerable<IIntoElement> children) where T : IParentElement
     {
         foreach (var c in children) e.AddChild(c.IntoElement());
         return e;
     }
-    /// <summary>Adds the children in order.</summary>
-    public static T Children<T>(this T e, params IIntoElement[] children) where T : IParentElement => e.Children((IEnumerable<IIntoElement>)children);
     /// <summary>Adds one text child per string.</summary>
     public static T Children<T>(this T e, IEnumerable<string> texts) where T : IParentElement
     {

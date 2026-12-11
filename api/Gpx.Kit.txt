@@ -166,8 +166,7 @@ Gpx.ComponentKit.CommandPalette
   decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
   ctor public CommandPalette(Gpx.ElementId id, bool open)
   method [Obsolete] public Gpx.ComponentKit.CommandPalette OnOpenChange(System.Func<bool, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> handler)
-  method public Gpx.ComponentKit.CommandPalette Commands(System.Collections.Generic.IEnumerable<Gpx.ComponentKit.Command> commands)
-  method public Gpx.ComponentKit.CommandPalette Commands(params Gpx.ComponentKit.Command[] commands)
+  method public Gpx.ComponentKit.CommandPalette Commands(params System.Collections.Generic.IEnumerable<Gpx.ComponentKit.Command> commands)
   method public Gpx.ComponentKit.CommandPalette OnOpenChange(System.Action<bool, Gpx.Window, Gpx.App> handler)
   method public Gpx.ComponentKit.CommandPalette Placeholder(string text)
   method public Gpx.IIntoElement Render(Gpx.Window window, Gpx.App cx)

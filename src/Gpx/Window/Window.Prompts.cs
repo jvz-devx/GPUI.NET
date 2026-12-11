@@ -187,9 +187,11 @@ public sealed partial class Window
     /// Asks the user to pick one of answers (GPUI: window.prompt). Without a custom builder (App.SetPromptBuilder) the
     /// platform's native dialog is used when it has one; otherwise the prompt is drawn in this window above everything else,
     /// blocks the mouse to the content behind it and takes focus until answered. The Task completes with the picked index; it
-    /// is cancelled when another prompt replaces this one or the window closes.
+    /// is cancelled when another prompt replaces this one or the window closes. Pass the buttons as a list or inline; strings
+    /// become Other buttons:
+    /// <c>window.Prompt(PromptLevel.Warning, "Discard changes?", null, PromptButton.Ok("Discard"), PromptButton.Cancel("Keep"))</c>.
     /// </summary>
-    public Task<int> Prompt(PromptLevel level, string message, string? detail, IReadOnlyList<PromptButton> answers)
+    public Task<int> Prompt(PromptLevel level, string message, string? detail, params IReadOnlyList<PromptButton> answers)
     {
         _core.CheckThread("Window.Prompt");
         ArgumentNullException.ThrowIfNull(message); ArgumentNullException.ThrowIfNull(answers);
@@ -214,14 +216,6 @@ public sealed partial class Window
             }
             return result.Task;
         });
-    }
-
-    /// <summary>Prompt with buttons given inline; strings become Other buttons:
-    /// <c>window.Prompt(PromptLevel.Warning, "Discard changes?", null, PromptButton.Ok("Discard"), PromptButton.Cancel("Keep"))</c>.</summary>
-    public Task<int> Prompt(PromptLevel level, string message, string? detail, params PromptButton[] answers)
-    {
-        _core.CheckThread("Window.Prompt");
-        return Prompt(level, message, detail, (IReadOnlyList<PromptButton>)answers);
     }
 
     internal void FinishPrompt(RenderablePrompt prompt, FocusHandle? previousFocus, int answer)

@@ -57,7 +57,7 @@ public static class Gpx5001Tests
                     _subs.Add(cx.ObserveGlobal<Settings>(a => Refresh()));
                     var kept = cx.ObserveAppearance(a => Refresh());
                     cx.OnRelease((_, _) => kept.Dispose());
-                    cx.ObserveGlobal<Settings>(a => a.Refresh());
+                    cx.ObserveGlobal<Settings>(a => a.RefreshWindows());
                     cx.ObserveGlobal<Settings>(a => Log(a));
                     cx.ObserveNew<Settings>((s, w, c) => c.Notify());
                     cx.Observe(cx.Entity, (self, e, c) => Refresh());
@@ -72,9 +72,9 @@ public static class Gpx5001Tests
             {
                 public static void Run(App app)
                 {
-                    app.OnAction<Save>((a, cx) => cx.Refresh());
-                    app.ObserveGlobal<Settings>(a => a.Refresh());
-                    app.ObserveTheme((t, a) => a.Refresh());
+                    app.OnAction<Save>((a, cx) => cx.RefreshWindows());
+                    app.ObserveGlobal<Settings>(a => a.RefreshWindows());
+                    app.ObserveTheme((t, a) => a.RefreshWindows());
                 }
             }
 

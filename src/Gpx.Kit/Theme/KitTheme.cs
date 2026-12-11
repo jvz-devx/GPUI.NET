@@ -204,7 +204,7 @@ public static class KitThemeExtensions
         st.Override = customize;
         st.Cached = null;
         st.ExplicitCached = null;
-        cx.Refresh();
+        cx.RefreshWindows();
     }
 
     /// <summary>Uses an explicit Kit theme instead of deriving it from the S theme (null returns to deriving).</summary>
@@ -214,7 +214,7 @@ public static class KitThemeExtensions
         st.Explicit = theme;
         st.Cached = null;
         st.ExplicitCached = null;
-        cx.Refresh();
+        cx.RefreshWindows();
     }
 
     /// <summary>Switches light/dark by changing the active theme (<see cref="Theme.Light"/> / <see cref="Theme.Dark"/>).</summary>

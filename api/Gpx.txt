@@ -350,8 +350,7 @@ Gpx.App
   method public string ReadPrimaryText()
   method public void Activate(bool ignoringOtherApps)
   method public void AddGlobalActionListener(System.Type actionType, System.Action<Gpx.IAction, Gpx.DispatchPhase, Gpx.App> listener)
-  method public void BindKeys(System.Collections.Generic.IEnumerable<Gpx.KeyBinding> bindings)
-  method public void BindKeys(params Gpx.KeyBinding[] bindings)
+  method public void BindKeys(params System.Collections.Generic.IEnumerable<Gpx.KeyBinding> bindings)
   method public void ClearGlobals()
   method public void ClearKeyBindings()
   method public void Defer(System.Action<Gpx.App> f)
@@ -363,7 +362,6 @@ Gpx.App
   method public void PreloadImage(Gpx.ImageSource source)
   method public void Propagate()
   method public void Quit()
-  method public void Refresh()
   method public void RefreshWindows()
   method public void ResetPromptBuilder()
   method public void RevealPath(string path)
@@ -377,7 +375,6 @@ Gpx.App
   method public void WriteClipboardText(string text)
   method public void WritePrimaryText(string text)
   method public void WriteToClipboard(Gpx.ClipboardItem item)
-  method public void WriteToClipboard(string text)
   method public void WriteToFindPasteboard(Gpx.ClipboardItem item)
   method public void WriteToPrimary(Gpx.ClipboardItem item)
   property public Gpx.ActionRegistry ActionRegistry { get; }
@@ -883,7 +880,6 @@ Gpx.Decorations
 Gpx.Deferred
   decl public sealed class : Gpx.Element<bool, object>
   ctor public Deferred(Gpx.IIntoElement child)
-  method public Gpx.Deferred Priority(int priority)
   method public Gpx.Deferred WithPriority(int priority)
   method public override System.ValueTuple<Gpx.LayoutId, bool> RequestLayout(Gpx.GlobalElementId id, Gpx.Window window, Gpx.App cx)
   method public override object Prepaint(Gpx.GlobalElementId id, Gpx.Bounds bounds, ref bool layout, Gpx.Window window, Gpx.App cx)
@@ -2509,9 +2505,8 @@ Gpx.ParentElementExtensions
   decl public static class
   method public static T Child<T>(this T e, Gpx.IIntoElement child) where T : Gpx.IParentElement
   method public static T Child<T>(this T e, string text) where T : Gpx.IParentElement
-  method public static T Children<T>(this T e, System.Collections.Generic.IEnumerable<Gpx.IIntoElement> children) where T : Gpx.IParentElement
   method public static T Children<T>(this T e, System.Collections.Generic.IEnumerable<string> texts) where T : Gpx.IParentElement
-  method public static T Children<T>(this T e, params Gpx.IIntoElement[] children) where T : Gpx.IParentElement
+  method public static T Children<T>(this T e, params System.Collections.Generic.IEnumerable<Gpx.IIntoElement> children) where T : Gpx.IParentElement
 Gpx.PathBuilder
   decl public sealed class
   ctor public PathBuilder(Gpx.Point start)
@@ -5304,8 +5299,7 @@ Gpx.Window
   method public System.Collections.Generic.IReadOnlyList<Gpx.SystemWindowTab> TabbedWindows()
   method public System.IDisposable OnFocusIn(Gpx.FocusHandle handle, Gpx.App cx, System.Action<Gpx.Window, Gpx.App> listener)
   method public System.IDisposable OnFocusOut(Gpx.FocusHandle handle, Gpx.App cx, System.Action<Gpx.FocusOutEvent, Gpx.Window, Gpx.App> listener)
-  method public System.Threading.Tasks.Task<int> Prompt(Gpx.PromptLevel level, string message, string detail, System.Collections.Generic.IReadOnlyList<Gpx.PromptButton> answers)
-  method public System.Threading.Tasks.Task<int> Prompt(Gpx.PromptLevel level, string message, string detail, params Gpx.PromptButton[] answers)
+  method public System.Threading.Tasks.Task<int> Prompt(Gpx.PromptLevel level, string message, string detail, params System.Collections.Generic.IReadOnlyList<Gpx.PromptButton> answers)
   method public bool DispatchActionNow(Gpx.IAction action, Gpx.App cx)
   method public bool DispatchKeystroke(Gpx.Keystroke keystroke, Gpx.App cx)
   method public bool IsActionAvailable(Gpx.IAction action, Gpx.App cx)
@@ -5430,7 +5424,6 @@ Gpx.Window
   property public bool IsResizable { get; }
   property public bool IsSimpleFullscreen { get; }
   property public bool IsVisible { get; }
-  property public bool IsWindowActive { get; }
   property public bool IsWindowEdited { get; }
   property public bool IsWindowHovered { get; }
   property public bool LastInputWasKeyboard { get; }

@@ -192,8 +192,6 @@ public partial class App
         Core.CheckThread(nameof(RefreshWindows));
         foreach (var window in Core.Windows) window.Refresh();
     }
-    /// <summary>.NET convenience alias of <see cref="RefreshWindows"/>.</summary>
-    public void Refresh() => RefreshWindows();
 
     // ---------------- platform passthrough ----------------
     /// <summary>Quits: OnQuit callbacks run, windows close, all entities are released (reverse creation order), then the

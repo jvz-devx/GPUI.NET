@@ -154,7 +154,7 @@
     "Components/Menu.cs": "59cbf14ff3aeb220aebf2d15dd5baaadc6c5eb7b05dfc4258f9b9677141da8df",
     "Components/Select.cs": "ae2a0e6237696b14e53681c4bf14d5ab324e8b001fec9f4abccb68c808ab13ad",
     "Components/Dialog.cs": "d55ac3cca6b2264c45de257c6b524c9b222d44348cd4e8fb4a668b69d908b452",
-    "Components/CommandPalette.cs": "7028e76eb6fa4d2ee3a866a475b1742be0cc35e9f383ec11ae38db1f21e15b59",
+    "Components/CommandPalette.cs": "5a83536ca1fc70af36d29dadae50b6e49630fcaa1fd78b2bccc17fa6c48eb023",
     "Components/DataGrid.cs": "8739555859bdb76442bbc48c44b62989a2dce902df1434d38e154f00a7ffcea1",
     "Components/Tree.cs": "058ae68dce6feec2042587b4e03be6fbe91224de53a5e167a9f2303f6a461a3d",
     "Components/Common.cs": "0fab269da3a435e8cef9deae19136b8406df29271b82d3979c7f5ef5b5c5def8"

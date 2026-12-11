@@ -182,7 +182,7 @@ public static class ThemeExtensions
             cx.UpdateGlobal<ActiveTheme>((g, _) => g.Theme = theme);
         }
         else cx.SetGlobal(new ActiveTheme(theme));
-        cx.Refresh();
+        cx.RefreshWindows();
     }
 
     /// <summary>Switches between <see cref="Styling.Theme.Light"/> and <see cref="Styling.Theme.Dark"/> (based on the active appearance).</summary>

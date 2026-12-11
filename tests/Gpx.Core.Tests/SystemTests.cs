@@ -131,7 +131,7 @@ static class SystemTests
             Assert.True(win.IsMaximized);
             win.Minimize();
             Assert.True(win.IsMinimized);
-            Assert.False(win.IsWindowActive, "minimizing deactivates");
+            Assert.False(win.IsActive, "minimizing deactivates");
             win.Activate();
             Assert.False(win.IsMinimized);
         });

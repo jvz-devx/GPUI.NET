@@ -99,10 +99,8 @@ public sealed class CommandPalette : IRenderOnce
     /// <summary>Creates the component; same as the <c>Kit</c> factory (public so copied source from <c>./gx add</c> can build it).</summary>
     public CommandPalette(ElementId id, bool open) { _id = id; _open = open; }
 
-    /// <summary>Commands to offer.</summary>
-    public CommandPalette Commands(params Command[] commands) { _commands.AddRange(commands); return this; }
-    /// <summary>Commands to offer.</summary>
-    public CommandPalette Commands(IEnumerable<Command> commands) { _commands.AddRange(commands); return this; }
+    /// <summary>Commands to offer, inline or as a sequence.</summary>
+    public CommandPalette Commands(params IEnumerable<Command> commands) { _commands.AddRange(commands); return this; }
     /// <summary>Rejects asynchronous callbacks.</summary>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     [Obsolete("This callback must be synchronous. Start async work with cx.Spawn, then apply the result in a separate synchronous Update. If this lambda always throws, cast it to the matching Action<...> delegate.", error: true)]

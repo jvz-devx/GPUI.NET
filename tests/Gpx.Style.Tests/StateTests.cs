@@ -171,7 +171,7 @@ static class StateTests
             Assert.Equal(C(1) with { A = 0.5f }, cx.Scene()!.Quads[0].Background.Color0, "no hover/active while disabled");
             cx.SimulateMouseUp(new Point(10, 10));
             disabled = false;
-            cx.Update(app => app.Refresh()); Settle(cx);
+            cx.Update(app => app.RefreshWindows()); Settle(cx);
             Assert.Equal(2, ColorAt(cx, 10, 10), "enabled again: hover applies");
             cx.Dispose();
         });

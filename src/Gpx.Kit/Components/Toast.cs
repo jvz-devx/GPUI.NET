@@ -35,7 +35,7 @@ public static class Toaster
         var q = cx.GlobalOrDefault(() => new ToastQueue());
         var item = new ToastItem(++q.Next, title, description, variant);
         q.Items.Add(item);
-        cx.Refresh();
+        cx.RefreshWindows();
         var d = duration ?? s_defaultDuration;
         if (d > TimeSpan.Zero)
             cx.Spawn(async app =>
@@ -50,7 +50,7 @@ public static class Toaster
     public static void DismissToast(this App cx, long id)
     {
         if (cx.TryGlobal<ToastQueue>() is not { } q) return;
-        if (q.Items.RemoveAll(i => i.Id == id) > 0) cx.Refresh();
+        if (q.Items.RemoveAll(i => i.Id == id) > 0) cx.RefreshWindows();
     }
 
     /// <summary>The toasts currently shown (oldest first).</summary>

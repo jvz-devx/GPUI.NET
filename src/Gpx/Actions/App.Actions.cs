@@ -29,10 +29,9 @@ public partial class App
         return errors;
     }
 
-    /// <summary>Adds key bindings (later bindings win over earlier ones at the same context depth).</summary>
-    public void BindKeys(IEnumerable<KeyBinding> bindings) { Core.CheckThread(nameof(BindKeys)); Keymap.Add(bindings); }
-    /// <summary>Adds key bindings; later bindings win over earlier ones at the same context depth.</summary>
-    public void BindKeys(params KeyBinding[] bindings) { Core.CheckThread(nameof(BindKeys)); Keymap.Add(bindings); }
+    /// <summary>Adds key bindings, inline (<c>cx.BindKeys(a, b)</c>) or as a list. Later bindings win over earlier ones at the
+    /// same context depth.</summary>
+    public void BindKeys(params IEnumerable<KeyBinding> bindings) { Core.CheckThread(nameof(BindKeys)); Keymap.Add(bindings); }
     /// <summary>Removes every key binding.</summary>
     public void ClearKeyBindings() { Core.CheckThread(nameof(ClearKeyBindings)); Keymap.Clear(); }
 
@@ -115,8 +114,4 @@ public partial class App
         var w = ActiveWindow ?? (Windows.Count > 0 ? Windows[0] : null);
         return w is not null ? w.DispatchActionNow(action, this) : DispatchGlobalAction(action);
     }
-
-    // The typed clipboard API (ReadFromClipboard, WriteToClipboard(ClipboardItem), PRIMARY) is in App.System.cs.
-    /// <summary>Writes text to the platform clipboard (headless/private pasteboard in tests).</summary>
-    public void WriteToClipboard(string text) { Core.CheckThread(nameof(WriteToClipboard)); Backend.WriteClipboardText(text); }
 }

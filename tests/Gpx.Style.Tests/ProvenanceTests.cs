@@ -98,7 +98,7 @@ static class ProvenanceTests
             var (cx, _) = Open((v, w, c) => Ui.Div().Flex().P4().Child(Ui.Div().Apply(c.Theme().Card()).W(120).H(40)));
             var rec = new Recorder();
             cx.Window!.Inspector = rec;
-            cx.Update(app => app.Refresh()); cx.RunUntilParked();
+            cx.Update(app => app.RefreshWindows()); cx.RunUntilParked();
             Assert.True(rec.Last is not null, "inspector received a frame");
             var node = rec.Last!.Nodes.FirstOrDefault(n => n.LayoutStyle?.Background == Background.Solid(th.Colors.Surface))
                 ?? throw new AssertionException("no node with the card background in the inspector report");
@@ -113,7 +113,7 @@ static class ProvenanceTests
             var (cx, _) = Open((v, w, c) => Ui.Div().Flex().P4().Child(Ui.Div().Id("card").Apply(c.Theme().Card()).Hover(c.Theme().CardHover()).W(120).H(40)));
             var rec = new Recorder();
             cx.Window!.Inspector = rec;
-            cx.SimulateMouseMove(new Point(390, 290)); cx.Update(app => app.Refresh()); cx.RunUntilParked();
+            cx.SimulateMouseMove(new Point(390, 290)); cx.Update(app => app.RefreshWindows()); cx.RunUntilParked();
             InspectorNode Card() => rec.Last!.Nodes.FirstOrDefault(n => n.Interactivity?.HoverStyle is not null)
                 ?? throw new AssertionException("no inspector node with an Interactivity carrying the hover refinement");
             var idle = StyleProvenance.Explain(Card().LayoutStyle!, Card().Interactivity, th);
