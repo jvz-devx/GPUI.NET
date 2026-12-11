@@ -18,6 +18,8 @@ regress/jpeg-restart: a long scan whose restart markers are missing decodes in l
 fuzz/uri-list: ParsePaths takes any text, and reads back every absolute path Build writes
 fuzz/compound-text: Decode takes any bytes, and reads back what Encode writes
 fuzz/wayland-mime: Decode takes any MIME type and bytes and gives an image or text item
+fuzz/dbus: Decode and ReadBody return a message or throw DBusProtocolException for any damage to a valid message
+regress/dbus-variant-depth: variants nested past 64 levels throw DBusProtocolException, 64 levels decode
 text/fallback/primary ordered and continuing grapheme spans
 imaging/native/WebP static and animated canvases and timestamps
 imaging/native/SVG viewBox and affine transform preserve straight RGBA

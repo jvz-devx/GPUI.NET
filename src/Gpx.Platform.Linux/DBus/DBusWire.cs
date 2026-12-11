@@ -277,6 +277,11 @@ internal sealed class DBusReader
     readonly int _end;
     int _pos;
     readonly int _origin;
+    int _variants; // variants open around the value being read
+
+    /// <summary>Deepest variant-in-variant nesting a reader accepts. Signatures bound array and struct nesting, but a variant carries
+    /// its own signature, so nested variants recursed once per 3 bytes of message until the stack overflowed.</summary>
+    public const int MaxVariantDepth = 64;
 
     /// <summary>Reads data[start..end); alignment is computed relative to origin (the start of the message or body).</summary>
     public DBusReader(byte[] data, bool bigEndian, int start = 0, int end = -1, int origin = -1)
@@ -363,7 +368,10 @@ internal sealed class DBusReader
     {
         var sig = ReadSignature();
         if (!DBusSignature.IsSingleCompleteType(sig)) throw new DBusProtocolException($"variant signature \"{sig}\" is not one complete type");
-        return new DBusVariant(sig, Read(sig));
+        if (_variants == MaxVariantDepth) throw new DBusProtocolException($"variants nested deeper than {MaxVariantDepth}");
+        _variants++;
+        try { return new DBusVariant(sig, Read(sig)); }
+        finally { _variants--; }
     }
 
     /// <summary>Reads the values of a signature of several complete types.</summary>
