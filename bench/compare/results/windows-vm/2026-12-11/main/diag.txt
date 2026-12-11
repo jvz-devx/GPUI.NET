@@ -1,0 +1,30 @@
+diag 2026-12-11T10:11:22.9342454+01:00
+screen: 640x480 primary=True
+== startup gpx dx12 #1 spawn_ns=37567331017400
+   CMP_MAIN {"t_ns":37567367515400,"framework":"gpx"}
+   [gpx] renderer: wgpu (Dx12, Intel(R) UHD Graphics, IntegratedGpu, wgpu-native 29.0.1.1) - context ready in 199.8 ms
+   GPX_DIAG {"renderer":"wgpu","backend":"dx12","adapter":"Intel(R) UHD Graphics","device_type":"integrated_gpu","software":false,"driver":"wgpu-native 29.0.1.1","wgpu_version":"29.0.1.1","startup_ms":199.76,"gpu_timestamps":false,"gpu_timestamps_reason":"off by default (set GPX_WGPU_TIMESTAMPS=1)","presented_ns":"unavailable: wgpu
+   CMP_OPENED {"t_ns":37567645819600,"backend":"win32"}
+   GPX_FRAME {"n":1,"uptime_ns":37568114413900,"presented_ns":null,"cpu_ms":430.5038,"gpu_ms":null,"gpu_ms_reason":"off by default (set GPX_WGPU_TIMESTAMPS=1)","present_call_ns":37568125481100,"acquire_ms":19.7878,"present_ms":11.0672,"renderer":"wgpu"}
+   GPX_FIRST_PRESENT {"uptime_ns":37568114413900,"presented_ns":null,"renderer":"wgpu","width":644,"height":461,"scale":1.0}
+   CMP_FIRST_FRAME {"t_ns":37568160047600,"framework":"gpx","renderer":"win32-wgpu","since_process_start_ms":816.4,"working_set":355938304}
+== startup gpx dx12 #2 spawn_ns=37568540380200
+   CMP_MAIN {"t_ns":37568594253100,"framework":"gpx"}
+   [gpx] renderer: wgpu (Dx12, Intel(R) UHD Graphics, IntegratedGpu, wgpu-native 29.0.1.1) - context ready in 311.9 ms
+   GPX_DIAG {"renderer":"wgpu","backend":"dx12","adapter":"Intel(R) UHD Graphics","device_type":"integrated_gpu","software":false,"driver":"wgpu-native 29.0.1.1","wgpu_version":"29.0.1.1","startup_ms":311.88,"gpu_timestamps":false,"gpu_timestamps_reason":"off by default (set GPX_WGPU_TIMESTAMPS=1)","presented_ns":"unavailable: wgpu
+   CMP_OPENED {"t_ns":37569008748000,"backend":"win32"}
+   GPX_FRAME {"n":1,"uptime_ns":37569513399600,"presented_ns":null,"cpu_ms":470.2102,"gpu_ms":null,"gpu_ms_reason":"off by default (set GPX_WGPU_TIMESTAMPS=1)","present_call_ns":37569525146800,"acquire_ms":24.4402,"present_ms":11.7472,"renderer":"wgpu"}
+   GPX_FIRST_PRESENT {"uptime_ns":37569513399600,"presented_ns":null,"renderer":"wgpu","width":644,"height":461,"scale":1.0}
+   CMP_FIRST_FRAME {"t_ns":37569528170300,"framework":"gpx","renderer":"win32-wgpu","since_process_start_ms":984.1,"working_set":353734656}
+== startup gpx software spawn_ns=37569802836900
+   CMP_MAIN {"t_ns":37569833260300,"framework":"gpx"}
+   CMP_OPENED {"t_ns":37569901447000,"backend":"win32"}
+   CMP_FIRST_FRAME {"t_ns":37569929200300,"framework":"gpx","renderer":"win32-software-gdi","since_process_start_ms":124.0,"working_set":38588416}
+== startup gpx vulkan spawn_ns=37570031629000
+   CMP_MAIN {"t_ns":37570055922500,"framework":"gpx"}
+   [gpx] renderer: wgpu (Vulkan, Intel(R) UHD Graphics, IntegratedGpu, wgpu-native 29.0.1.1 (101.7088)) - context ready in 530.0 ms
+   GPX_DIAG {"renderer":"wgpu","backend":"vulkan","adapter":"Intel(R) UHD Graphics","device_type":"integrated_gpu","software":false,"driver":"wgpu-native 29.0.1.1 (101.7088)","wgpu_version":"29.0.1.1","startup_ms":530.05,"gpu_timestamps":false,"gpu_timestamps_reason":"off by default (set GPX_WGPU_TIMESTAMPS=1)","presented_ns":"unav
+   CMP_OPENED {"t_ns":37570660518900,"backend":"win32"}
+   GPX_FRAME {"n":1,"uptime_ns":37571136243400,"presented_ns":null,"cpu_ms":437.6970,"gpu_ms":null,"gpu_ms_reason":"off by default (set GPX_WGPU_TIMESTAMPS=1)","present_call_ns":37571136925500,"acquire_ms":28.3113,"present_ms":0.6821,"renderer":"wgpu"}
+   GPX_FIRST_PRESENT {"uptime_ns":37571136243400,"presented_ns":null,"renderer":"wgpu","width":644,"height":461,"scale":1.0}
+   CMP_FIRST_FRAME {"t_ns":37571138941300,"framework":"gpx","renderer":"win32-wgpu","since_process_start_ms":1104.5,"working_set":280248320}
