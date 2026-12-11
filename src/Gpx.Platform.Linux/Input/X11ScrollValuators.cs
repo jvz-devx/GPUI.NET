@@ -11,8 +11,9 @@ internal readonly record struct ScrollAxis(int Valuator, double Increment, bool 
 /// <summary>Per-device scroll valuator state → line deltas.</summary>
 internal sealed class X11ScrollValuators
 {
-    /// <summary>Lines per scroll increment; equals one wheel notch (core buttons 4-7 also give 1 line, see X11InputMapping.WheelLines).</summary>
-    public const float LinesPerIncrement = 1f;
+    /// <summary>Lines per scroll increment; one increment is one wheel notch, so this equals X11InputMapping.ScrollLines (upstream's
+    /// multiplier is SCROLL_LINES / increment).</summary>
+    public const float LinesPerIncrement = X11InputMapping.ScrollLines;
 
     sealed class Axis(ScrollAxis info) { public readonly ScrollAxis Info = info; public double? Last; }
     readonly Dictionary<int, Axis[]> _devices = new();

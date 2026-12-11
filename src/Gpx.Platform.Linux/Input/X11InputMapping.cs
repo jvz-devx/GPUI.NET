@@ -120,11 +120,15 @@ internal static class X11InputMapping
         1 => MouseButton.Left, 2 => MouseButton.Middle, 3 => MouseButton.Right, 8 or 9 => MouseButton.Navigate, _ => null,
     };
 
+    /// <summary>Lines per wheel notch: gpui_linux platform.rs SCROLL_LINES, used by its X11 and Wayland clients alike (Wayland here
+    /// also scrolls 3 lines per discrete step, Windows the system setting, 3 by default).</summary>
+    public const float ScrollLines = 3f;
+
     /// <summary>Wheel delta in lines for X buttons 4–7 (4 = wheel up = +y, 5 = down = −y, 6 = left = +x, 7 = right = −x;
     /// same sign convention as the macOS and Windows backends: positive y scrolls content toward its start).</summary>
     public static Point? WheelLines(uint xButton) => xButton switch
     {
-        4 => new Point(0, 1), 5 => new Point(0, -1), 6 => new Point(1, 0), 7 => new Point(-1, 0), _ => null,
+        4 => new Point(0, ScrollLines), 5 => new Point(0, -ScrollLines), 6 => new Point(ScrollLines, 0), 7 => new Point(-ScrollLines, 0), _ => null,
     };
 
     /// <summary>The pressed button from a motion state mask (Button1Mask..Button3Mask), if any.</summary>

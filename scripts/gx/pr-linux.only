@@ -67,6 +67,7 @@ text shaping/a line shapes the same after other lines, failed calls and on other
 text shaping/a line shapes the same after other lines, failed calls and on other threads (simple engine)
 text shaping/simple engine clusters are the graphemes StringInfo finds (CR LF, controls, marks, emoji)
 portable/xi2/scroll valuators → fractional line deltas
+portable/xi2/a wheel notch, a smooth-scroll increment and a Wayland discrete step scroll the same lines on random wheel moves
 portable/dnd/text-uri-list round trip
 portable/displays/upstream dpi → scale rule
 dbus/wire/basic types match the spec byte layout

@@ -56,9 +56,9 @@ static class PortableTests
             Assert.Equal(MouseButton.Middle, X11InputMapping.Button(2));
             Assert.Equal(MouseButton.Right, X11InputMapping.Button(3));
             Assert.Null(X11InputMapping.Button(4));
-            Assert.Equal(new Point(0, 1), X11InputMapping.WheelLines(4)!.Value);
-            Assert.Equal(new Point(0, -1), X11InputMapping.WheelLines(5)!.Value);
-            Assert.Equal(new Point(1, 0), X11InputMapping.WheelLines(6)!.Value);
+            Assert.Equal(new Point(0, 3), X11InputMapping.WheelLines(4)!.Value);
+            Assert.Equal(new Point(0, -3), X11InputMapping.WheelLines(5)!.Value);
+            Assert.Equal(new Point(3, 0), X11InputMapping.WheelLines(6)!.Value);
             Assert.Equal(MouseButton.Left, X11InputMapping.PressedButton(1u << 8));
             Assert.Null(X11InputMapping.PressedButton(0));
         });

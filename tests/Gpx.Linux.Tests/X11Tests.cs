@@ -136,11 +136,11 @@ static class X11Tests
             Xdo.Run("mousemove", "--window", p.W.XWindow.ToString(), "50", "50");
             Xdo.Run("click", "5");
             var s = p.Wait<ScrollWheelEvent>();
-            Assert.Equal(new Point(0, -1), s.Delta.Delta);
+            Assert.Equal(new Point(0, -3), s.Delta.Delta);
             Assert.False(s.Delta.Precise);
             p.Inputs.Clear();
             Xdo.Run("click", "4");
-            Assert.Equal(new Point(0, 1), p.Wait<ScrollWheelEvent>().Delta.Delta);
+            Assert.Equal(new Point(0, 3), p.Wait<ScrollWheelEvent>().Delta.Delta);
         });
         t.Test("input/xdotool motion and leave", () =>
         {

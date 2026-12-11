@@ -3,6 +3,7 @@ using System.Runtime.Versioning;
 using Gpx.Platform.Linux;
 using Gpx.Platform.Linux.Input;
 using Gpx.Platform.Linux.Interop;
+using Gpx.Platform.Linux.Wayland.Input;
 using Gpx.Testing;
 
 namespace Gpx.Linux.Tests;
@@ -36,15 +37,39 @@ static class X11ExtTests
             s.SetDevices([(7, (IReadOnlyList<ScrollAxis>)[new ScrollAxis(3, 15, false), new ScrollAxis(2, 10, true)])]);
             byte[] vOnly = [0b0000_1000], both = [0b0000_1100], xy = [0b0000_0011];
             Assert.Null(s.Delta(7, vOnly, [100]), "first value only sets the base");
-            Assert.Equal(new Point(0, -2), s.Delta(7, vOnly, [130]), "valuator +30 / increment 15 = 2 lines down");
-            Assert.Equal(new Point(0, 1), s.Delta(7, both, [0, 115]), "h re-bases, v -15 = 1 line up");
-            Assert.Equal(new Point(0.5f, 0), s.Delta(7, both, [-5, 115]), "h -5 / 10 = half a line left");
+            Assert.Equal(new Point(0, -6), s.Delta(7, vOnly, [130]), "valuator +30 / increment 15 = 2 notches = 6 lines down");
+            Assert.Equal(new Point(0, 3), s.Delta(7, both, [0, 115]), "h re-bases, v -15 = 1 notch = 3 lines up");
+            Assert.Equal(new Point(1.5f, 0), s.Delta(7, both, [-5, 115]), "h -5 / 10 = half a notch left");
             Assert.Null(s.Delta(7, xy, [1, 2]), "pointer x/y valuators are not scroll axes");
             Assert.Null(s.Delta(8, vOnly, [1]), "unknown device");
             s.ResetAll();
             Assert.Null(s.Delta(7, vOnly, [500]), "after a reset the next value re-bases (no jump)");
             Assert.Equal(1, X11ScrollValuators.PackedIndex([0b1010], 3)); Assert.Equal(0, X11ScrollValuators.PackedIndex([0b1010], 1));
         });
+        // R12-ARCH: X11 scrolled 1 line per notch while Wayland and upstream's X11 client scroll SCROLL_LINES (3).
+        t.Test("xi2/a wheel notch, a smooth-scroll increment and a Wayland discrete step scroll the same lines on random wheel moves", () =>
+            Prop.ForAll(g => (Notches: g.List(1, 6, g => g.Pick(-3, -2, -1, 1, 2, 3)), Increment: g.Int(1, 120), Horizontal: g.Bool()), c =>
+            {
+                var s = new X11ScrollValuators();
+                s.SetDevices([(2, (IReadOnlyList<ScrollAxis>)[new ScrollAxis(c.Horizontal ? 2 : 3, c.Increment, c.Horizontal)])]);
+                byte[] mask = [c.Horizontal ? (byte)0b0100 : (byte)0b1000];
+                double valuator = 1000;
+                Assert.Null(s.Delta(2, mask, [valuator]), "base");
+                foreach (int n in c.Notches)
+                {
+                    // Scrolling down / right moves the valuator up; X buttons 5 / 7 are down / right, 4 / 6 up / left.
+                    var smooth = s.Delta(2, mask, [valuator += n * c.Increment]);
+                    var core = default(Point);
+                    for (int i = 0; i < Math.Abs(n); i++) core += X11InputMapping.WheelLines(c.Horizontal ? (n > 0 ? 7u : 6u) : (n > 0 ? 5u : 4u))!.Value;
+                    var wayland = new WaylandPointerAccumulator { Source = 0 };
+                    wayland.Discrete(c.Horizontal ? 1u : 0u, n);
+                    var expected = wayland.Flush(default, default)!.Delta.Delta;
+                    Assert.Equal(c.Horizontal ? new Point(-3 * n, 0) : new Point(0, -3 * n), expected, "Wayland: 3 lines per discrete step");
+                    Assert.Equal(expected, core, $"{n} core wheel presses");
+                    var d = smooth!.Value;
+                    Assert.True(MathF.Abs(d.X - expected.X) < 1e-4f && MathF.Abs(d.Y - expected.Y) < 1e-4f, $"smooth scroll {d} for {n} increments of {c.Increment}, expected {expected}");
+                }
+            }, cases: 200));
         t.Test("dnd/text-uri-list round trip", () =>
         {
             string[] paths = ["/tmp/a b.txt", "/home/ü/€ (1).png", "/x/%41"];
@@ -134,7 +159,7 @@ static class X11ExtTests
             WaitFor<MouseUpEvent>(w);
             Xdo.Run("click", "5");
             var s = WaitFor<ScrollWheelEvent>(w);
-            Assert.Equal(new Point(0, -1), s.Delta.Delta); Assert.False(s.Delta.Precise);
+            Assert.Equal(new Point(0, -3), s.Delta.Delta); Assert.False(s.Delta.Precise);
             Xdo.Run("mousemove", "--window", w.W.XWindow.ToString(), "120", "90");
             WaitFor<MouseMoveEvent>(w, e => Math.Abs(e.Position.X - 120) < 1.1f);
             var c = w.W.EventCounts;
@@ -166,19 +191,19 @@ static class X11ExtTests
                 Assert.Equal(0, w.Inputs.Count, "base value only, and no x/y valuators → no move");
                 Motion(w.W, 99, 50 * s, 40 * s, [(3, 130)]);
                 var e1 = w.Inputs.OfType<ScrollWheelEvent>().Single();
-                Assert.Equal(new Point(0, -2), e1.Delta.Delta); Assert.False(e1.Delta.Precise, "X11 valuators are lines (as upstream)");
+                Assert.Equal(new Point(0, -6), e1.Delta.Delta); Assert.False(e1.Delta.Precise, "X11 valuators are lines (as upstream)");
                 Assert.Near(50, e1.Position.X, 0.01f); Assert.Near(40, e1.Position.Y, 0.01f);
                 w.Inputs.Clear();
                 Motion(w.W, 99, 50 * s, 40 * s, [(2, 0), (3, 145)]);
-                Assert.Equal(new Point(0, -1), w.Inputs.OfType<ScrollWheelEvent>().Single().Delta.Delta);
+                Assert.Equal(new Point(0, -3), w.Inputs.OfType<ScrollWheelEvent>().Single().Delta.Delta);
                 w.Inputs.Clear();
                 Motion(w.W, 99, 50 * s, 40 * s, [(2, -5), (3, 145)]);
-                Assert.Equal(new Point(0.5f, 0), w.Inputs.OfType<ScrollWheelEvent>().Single().Delta.Delta);
+                Assert.Equal(new Point(1.5f, 0), w.Inputs.OfType<ScrollWheelEvent>().Single().Delta.Delta);
                 w.Inputs.Clear();
                 Button(w.W, XI.XI_ButtonPress, 99, 5, XI.XIPointerEmulated);
                 Assert.Equal(0, w.Inputs.Count, "emulated wheel button next to smooth scrolling is skipped");
                 Button(w.W, XI.XI_ButtonPress, 99, 5, 0);
-                Assert.Equal(new Point(0, -1), w.Inputs.OfType<ScrollWheelEvent>().Single().Delta.Delta, "a real wheel click still scrolls");
+                Assert.Equal(new Point(0, -3), w.Inputs.OfType<ScrollWheelEvent>().Single().Delta.Delta, "a real wheel click still scrolls");
                 w.Inputs.Clear();
                 Enter(w.W, XI.XI_Leave);
                 Motion(w.W, 99, 50 * s, 40 * s, [(3, 999)]);
