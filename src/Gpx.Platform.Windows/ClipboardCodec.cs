@@ -54,7 +54,10 @@ internal static class ClipboardCodec
         block.Length >= 8 && BinaryPrimitives.ReadUInt64LittleEndian(block) == ClipboardString.TextHash(text);
 
     // Prepends the 14-byte BMP file header with the pixel offset; null when the block cannot hold a header or the colour table it
-    // declares puts the pixels past what the header's 32-bit offset field can hold.
+    // declares puts the pixels past what the header's 32-bit offset field can hold. The pixels follow the header, the masks and the
+    // colour table (BITMAPINFOHEADER, biClrUsed: at 16 bpp and up biClrUsed is the size of an optional table that "starts
+    // immediately following the three DWORD masks"; a packed DIB's biClrUsed "must be either zero or the actual size of the color
+    // table").
     public static byte[]? DibToBmp(ReadOnlySpan<byte> dib)
     {
         if (dib.Length < 40) return null;
@@ -64,9 +67,9 @@ internal static class ClipboardCodec
         uint compression = BinaryPrimitives.ReadUInt32LittleEndian(dib[16..]);
         uint colorsUsed = BinaryPrimitives.ReadUInt32LittleEndian(dib[32..]);
         ulong colorTable = bitCount <= 8 ? (colorsUsed == 0 ? 1u << bitCount : colorsUsed) * 4UL
-            : headerSize == 40 && compression == 3 ? 12u   // BI_BITFIELDS: three DWORD masks after a v3 header
-            : headerSize == 40 && compression == 6 ? 16u   // BI_ALPHABITFIELDS: four masks
-            : 0u;
+            : (headerSize == 40 && compression == 3 ? 12UL   // BI_BITFIELDS: three DWORD masks after a v3 header
+                : headerSize == 40 && compression == 6 ? 16UL   // BI_ALPHABITFIELDS: four masks
+                : 0UL) + colorsUsed * 4UL;                   // then the optional biClrUsed-entry table
         ulong pixelOffset = 14 + headerSize + colorTable; // a biClrUsed of 2^30 or more wrapped a uint here
         if (pixelOffset > uint.MaxValue) return null;
         uint fileSize = 14 + (uint)dib.Length;

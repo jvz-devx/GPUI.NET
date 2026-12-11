@@ -78,6 +78,7 @@ regress/input: mouse lParam coordinates are signed 16-bit whatever the upper bit
 regress/input: AltGr (ctrl+alt) types; ctrl alone, the Windows key and control characters do not
 regress/clipboard: any text survives the CF_UNICODETEXT round trip and keeps its metadata hash only for that text
 regress/clipboard: CF_DIB → BMP puts the pixel offset after header and colour table for any header, depth and compression
+regress/clipboard: CF_DIB → BMP pixel offset lands on the first pixel of any well-formed packed DIB, and never wraps
 regress/window: the default client size plus frame fits any work area at any scale and is at least 1 px
 regress/power: only a 4-byte GUID_POWER_SAVING_STATUS payload of 0 or 1 changes the power mode
 regress/environment: a JIT process with IsDynamicCodeSupported switched off (PublishAot builds) reports a jit execution mode

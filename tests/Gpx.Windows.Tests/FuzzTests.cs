@@ -25,7 +25,9 @@ static class FuzzTests
                 if (dib.Length < 40 || header < 40 || header > dib.Length) { Assert.Null(bmp, "a block without a whole header"); return; }
                 int bits = BinaryPrimitives.ReadUInt16LittleEndian(dib.AsSpan(14));
                 uint compression = BinaryPrimitives.ReadUInt32LittleEndian(dib.AsSpan(16)), used = BinaryPrimitives.ReadUInt32LittleEndian(dib.AsSpan(32));
-                ulong table = bits <= 8 ? (used == 0 ? 1UL << bits : used) * 4UL : header == 40 && compression is 3 ? 12UL : header == 40 && compression is 6 ? 16UL : 0;
+                // Above 8 bpp the optional biClrUsed-entry colour table follows the masks (R13-INV2, ledger V21).
+                ulong table = bits <= 8 ? (used == 0 ? 1UL << bits : used) * 4UL
+                    : (header == 40 && compression is 3 ? 12UL : header == 40 && compression is 6 ? 16UL : 0) + used * 4UL;
                 ulong offset = 14UL + header + table;
                 if (offset > uint.MaxValue) { Assert.Null(bmp, $"pixel offset {offset} does not fit the file header"); return; }
                 Assert.NotNull(bmp, "a block with a whole header");

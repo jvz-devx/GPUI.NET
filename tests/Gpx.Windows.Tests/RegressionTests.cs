@@ -158,8 +158,9 @@ static unsafe class RegressionTests
                 for (int i = 36; i < dib.Length; i++) dib[i] = (byte)i;
                 var bmp = ClipboardCodec.DibToBmp(dib);
                 if (dib.Length < 40 || x.Claimed < 40 || x.Claimed > dib.Length) { Assert.Null(bmp); return; }
+                // Above 8 bpp the optional colour table of biClrUsed entries follows the masks (R13-INV2, V21; it was left out before).
                 uint table = x.Bits <= 8 ? (x.Used == 0 ? 1u << x.Bits : x.Used) * 4
-                    : x.Claimed == 40 ? x.Compression switch { 3 => 12u, 6 => 16u, _ => 0u } : 0u;
+                    : (x.Claimed == 40 ? x.Compression switch { 3 => 12u, 6 => 16u, _ => 0u } : 0u) + x.Used * 4;
                 Assert.True(bmp![0] == 'B' && bmp[1] == 'M', "BM signature");
                 Assert.Equal((uint)(14 + dib.Length), BinaryPrimitives.ReadUInt32LittleEndian(bmp.AsSpan(2)), "file size");
                 Assert.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(bmp.AsSpan(6)), "reserved");
@@ -167,7 +168,8 @@ static unsafe class RegressionTests
                 Assert.SequenceEqual(dib, bmp.Skip(14), "the DIB follows the file header unchanged");
             }
             foreach (var pinned in new[] { (40, (ushort)32, 0u, 0u, 16, 40), (40, (ushort)8, 0u, 0u, 1028, 40), (40, (ushort)8, 0u, 16u, 68, 40),
-                         (40, (ushort)32, 3u, 0u, 28, 40), (124, (ushort)32, 3u, 0u, 16, 124), (39, (ushort)32, 0u, 0u, 0, 39), (40, (ushort)32, 0u, 0u, 0, 500) })
+                         (40, (ushort)32, 3u, 0u, 28, 40), (124, (ushort)32, 3u, 0u, 16, 124), (39, (ushort)32, 0u, 0u, 0, 39), (40, (ushort)32, 0u, 0u, 0, 500),
+                         (40, (ushort)32, 3u, 2u, 36, 40), (40, (ushort)24, 0u, 3u, 24, 40), (124, (ushort)32, 3u, 1u, 20, 124) })
                 Check(pinned);
             Prop.ForAll(g =>
             {
@@ -175,6 +177,51 @@ static unsafe class RegressionTests
                 return (header, g.Pick<ushort>(1, 4, 8, 16, 24, 32), g.Pick(0u, 1u, 3u, 6u), g.Chance(0.5) ? 0u : (uint)g.Int(1, 256), g.Int(0, 64),
                     g.Chance(0.9) ? header : g.Int(0, 300));
             }, Check);
+        });
+
+        // R13-INV2 counterexample (V21): at 16/24/32 bpp the pixel offset left out the optional colour table that biClrUsed sizes
+        // (BITMAPINFOHEADER: "If biBitCount is 16 or greater, the biClrUsed member specifies the size of the color table ... If
+        // biBitCount equals 16 or 32, the optimal color palette starts immediately following the three DWORD masks"), so a reader
+        // took the table for the first pixels. A huge biClrUsed also wrapped the 32-bit offset back inside the block.
+        t.Test("clipboard: CF_DIB → BMP pixel offset lands on the first pixel of any well-formed packed DIB, and never wraps", () =>
+        {
+            Prop.ForAll(g =>
+            {
+                ushort bits = g.Pick<ushort>(1, 4, 8, 16, 24, 32);
+                int header = g.Pick(40, 108, 124);
+                uint compression = bits is 16 or 32 && g.Bool() ? 3u : 0u;
+                uint used = g.Chance(0.4) ? 0u : (uint)g.Int(1, bits <= 8 ? 1 << bits : 256);
+                return (Header: header, Bits: bits, Compression: compression, Used: used, Pixels: g.Int(1, 48), Seed: g.Int(0, 255));
+            }, x =>
+            {
+                int masks = x.Header == 40 && x.Compression == 3 ? 12 : 0;
+                int table = (x.Bits <= 8 && x.Used == 0 ? 1 << x.Bits : (int)x.Used) * 4;
+                var dib = new byte[x.Header + masks + table + x.Pixels];
+                BinaryPrimitives.WriteUInt32LittleEndian(dib, (uint)x.Header);
+                BinaryPrimitives.WriteUInt16LittleEndian(dib.AsSpan(12), 1);
+                BinaryPrimitives.WriteUInt16LittleEndian(dib.AsSpan(14), x.Bits);
+                BinaryPrimitives.WriteUInt32LittleEndian(dib.AsSpan(16), x.Compression);
+                BinaryPrimitives.WriteUInt32LittleEndian(dib.AsSpan(32), x.Used);
+                for (int i = x.Header; i < x.Header + masks + table; i++) dib[i] = 0xAA;                       // masks and palette entries
+                for (int i = 0; i < x.Pixels; i++) dib[x.Header + masks + table + i] = (byte)(x.Seed + i + 1); // pixels, never 0xAA first
+                if (dib[x.Header + masks + table] == 0xAA) dib[x.Header + masks + table] = 0x55;
+                var bmp = ClipboardCodec.DibToBmp(dib)!;
+                uint offset = BinaryPrimitives.ReadUInt32LittleEndian(bmp.AsSpan(10));
+                Assert.Equal((uint)(14 + x.Header + masks + table), offset, $"{x.Bits} bpp, header {x.Header}, compression {x.Compression}, biClrUsed {x.Used}");
+                Assert.SequenceEqual(dib.AsSpan(x.Header + masks + table).ToArray(), bmp.AsSpan((int)offset).ToArray(), "the bytes at the offset are the pixels");
+            }, cases: 200);
+            // A biClrUsed whose table would put the pixels past 4 GiB has no valid offset: no image, rather than a wrapped offset.
+            Prop.ForAll(g => (Bits: g.Pick<ushort>(1, 8, 16, 24, 32), Used: (uint)g.Int(0x3FFF_FFF0, int.MaxValue) | (g.Bool() ? 0x8000_0000u : 0u)), x =>
+            {
+                var dib = new byte[64];
+                BinaryPrimitives.WriteUInt32LittleEndian(dib, 40);
+                BinaryPrimitives.WriteUInt16LittleEndian(dib.AsSpan(14), x.Bits);
+                BinaryPrimitives.WriteUInt32LittleEndian(dib.AsSpan(32), x.Used);
+                var bmp = ClipboardCodec.DibToBmp(dib);
+                ulong want = 14ul + 40 + (ulong)x.Used * 4;
+                if (want > uint.MaxValue) Assert.Null(bmp, $"biClrUsed {x.Used:x}: offset {want:x} does not fit 32 bits");
+                else Assert.Equal((uint)want, BinaryPrimitives.ReadUInt32LittleEndian(bmp!.AsSpan(10)), $"biClrUsed {x.Used:x}");
+            }, cases: 60);
         });
 
         // 535ec81 (docs/WINDOWS-BACKEND.md 6b): the fixed 1024x700 default overflowed a 640x432 work area, so centering margins went negative.
