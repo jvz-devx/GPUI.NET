@@ -4,23 +4,15 @@ namespace Gpx.Platform.Mac;
 
 /// <summary>R8Unorm (monochrome) or premultiplied BGRA8Unorm (polychrome) textures. Empty pages are released once their tiles are
 /// unreachable; large tiles get their own page.</summary>
-internal sealed unsafe class MetalAtlas : IPlatformAtlas
+internal sealed unsafe class MetalAtlas : NativeAtlas
 {
     /// <summary>Device px.</summary>
     public const int TextureSize = 1024;
-    const int Gap = 1;   // empty texels between tiles so linear filtering never bleeds a neighbour in
     const int MaxTextureSize = 16384;
-    int IPlatformAtlas.MaxTileSize => MaxTextureSize - Gap;
 
     readonly MetalContext _gpu;
-    readonly AtlasResidency _residency;
-    readonly AtlasResidency.CommitTile _commit;
-    readonly AtlasPageBudget _pageBudget = new();
     readonly List<Page?>[] _pages = [new(), new()];
     readonly Stack<Page> _freeFramePages = new();
-    readonly object _lock = new();
-    uint _nextTileId;
-    internal FrameAtlasImages FrameImages { get; }
 
     sealed class Page(IntSize size, AtlasSkyline? packer)
     {
@@ -29,56 +21,34 @@ internal sealed unsafe class MetalAtlas : IPlatformAtlas
         internal int Tiles;
     }
 
-    internal MetalAtlas(MetalContext gpu)
+    internal MetalAtlas(MetalContext gpu) : base(MaxTextureSize)
     {
         _gpu = gpu;
-        _residency = new(ReleaseTile, Collect);
-        _commit = CommitBuilt;
-        FrameImages = new(UploadFrameImage, ReleaseFrameImage);
-        AtlasMaintenance.Register(this, Collect, images: FrameImages);
     }
 
-    /// <summary>Includes empty glyphs that produced no tile.</summary>
-    public int Count { get { lock (_lock) return _residency.KeyCount; } }
     public int TextureCount(AtlasTextureKind kind)
     {
-        lock (_lock) return _pages[(int)kind].Count(static page => page is not null);
+        lock (Gate) return _pages[(int)kind].Count(static page => page is not null);
     }
 
-    internal void Collect() { lock (_lock) _residency.Collect(); }
+    internal override void Collect() { lock (Gate) Residency.Collect(); }
 
-    public AtlasTile? GetOrInsertWith(in AtlasKey key, Func<(IntSize Size, byte[] Pixels)?> build) =>
-        _residency.GetOrBuild(_lock, key, build, _commit);
-
-    AtlasTile? CommitBuilt(AtlasKey key, (IntSize Size, byte[] Pixels)? built)
-    {
-        _residency.Collect();
-        if (built is { } bitmap && bitmap.Size.Width > 0 && bitmap.Size.Height > 0)
-            return InsertLocked(key.Kind, bitmap.Size, bitmap.Pixels, key);
-        _residency.Remember(key, null, 0);
-        return null;
-    }
+    public override AtlasTile? GetOrInsertWith(in AtlasKey key, Func<(IntSize Size, byte[] Pixels)?> build) =>
+        Residency.GetOrBuild(Gate, key, build, Commit);
 
     /// <summary>Not cached by key.</summary>
     public AtlasTile Insert(AtlasTextureKind kind, IntSize size, byte[] pixels)
     {
-        lock (_lock)
+        lock (Gate)
         {
-            _residency.Collect();
+            Residency.Collect();
             return InsertLocked(kind, size, pixels);
         }
     }
 
-    AtlasTile InsertLocked(AtlasTextureKind kind, IntSize size, byte[] pixels, AtlasKey? key = null)
+    protected override AtlasTile Place(AtlasTextureKind kind, IntSize size, byte[] pixels, int bpp)
     {
-        int bpp = kind == AtlasTextureKind.Monochrome ? 1 : 4;
         int width = size.Width, height = size.Height;
-        if (width > MaxTextureSize - Gap || height > MaxTextureSize - Gap) throw new ArgumentException($"atlas tile too large: {width}x{height}");
-        if (width <= 0 || height <= 0)
-            throw new ArgumentException($"invalid atlas tile size: {width}x{height}");
-        var bytes = ByteSize(kind, size);
-        if (pixels.LongLength < bytes)
-            throw new ArgumentException($"atlas tile {width}x{height} needs {bytes} bytes, got {pixels.Length}");
         var pages = _pages[(int)kind];
         int index = -1, x = 0, y = 0;
         var pageSize = PageSizeFor(size);
@@ -87,7 +57,7 @@ internal sealed unsafe class MetalAtlas : IPlatformAtlas
                 if (pages[i] is { Size: { Width: TextureSize, Height: TextureSize }, Packer: { } packer } && packer.TryAllocate(width + Gap, height + Gap, out x, out y)) { index = i; break; }
         if (index < 0)
         {
-            _pageBudget.MakeRoom(kind, pageSize, _residency, nativePage: true);
+            PageBudget.MakeRoom(kind, pageSize, Residency, nativePage: true);
             var packer = new AtlasSkyline(pageSize.Width, pageSize.Height);
             var created = new Page(pageSize, packer);
             if (!packer.TryAllocate(width + Gap, height + Gap, out x, out y)) throw new InvalidOperationException("atlas packing failed");
@@ -95,29 +65,22 @@ internal sealed unsafe class MetalAtlas : IPlatformAtlas
             if (index < 0) index = pages.Count;
             if (N.gpx_gpu_atlas_add_texture(_gpu.Handle, (int)kind, index, pageSize.Width, pageSize.Height) < 0)
                 throw new InvalidOperationException("MTLTexture allocation failed");
-            _pageBudget.Add(kind, pageSize);
-            _pageBudget.OnNativePageAdded();
+            PageBudget.Add(kind, pageSize);
+            PageBudget.OnNativePageAdded();
             if (index == pages.Count) pages.Add(created);
             else pages[index] = created;
         }
         fixed (byte* pixelPointer = pixels)
             N.gpx_gpu_atlas_upload(_gpu.Handle, (int)kind, index, x, y, width, height, pixelPointer, width * bpp);
         pages[index]!.Tiles++;
-        var tile = _residency.Track(new(new AtlasTextureId((uint)index, kind), _nextTileId++, 0,
-            new IntBounds(x, y, width, height)));
-        if (key is { } cacheKey) _residency.Remember(cacheKey, tile, bytes);
-        return tile;
+        return new(new AtlasTextureId((uint)index, kind), NextTileId++, 0, new IntBounds(x, y, size.Width, size.Height));
     }
 
-    static long ByteSize(AtlasTextureKind kind, IntSize size) => (long)size.Width * size.Height * (kind == AtlasTextureKind.Monochrome ? 1 : 4);
-
-    AtlasTile UploadFrameImage(IntSize size, byte[] pixels)
+    protected override AtlasTile UploadFrameImage(IntSize size, byte[] pixels)
     {
-        lock (_lock)
+        lock (Gate)
         {
             var pageSize = new IntSize(size.Width + Gap, size.Height + Gap);
-            if (pageSize.Width > MaxTextureSize || pageSize.Height > MaxTextureSize)
-                throw new ArgumentException($"atlas tile too large: {size.Width}x{size.Height}");
             const AtlasTextureKind kind = AtlasTextureKind.Polychrome;
             var pages = _pages[(int)kind];
             int index = pages.IndexOf(null);
@@ -131,11 +94,11 @@ internal sealed unsafe class MetalAtlas : IPlatformAtlas
             else pages[index] = page;
             fixed (byte* pixelPointer = pixels)
                 N.gpx_gpu_atlas_upload(_gpu.Handle, (int)kind, index, 0, 0, size.Width, size.Height, pixelPointer, size.Width * 4);
-            return new(new AtlasTextureId((uint)index, kind), _nextTileId++, 0, new IntBounds(0, 0, size.Width, size.Height));
+            return new(new AtlasTextureId((uint)index, kind), NextTileId++, 0, new IntBounds(0, 0, size.Width, size.Height));
         }
     }
 
-    void ReleaseFrameImage(AtlasTile tile) { lock (_lock) ReleaseTile(tile); }
+    protected override void ReleaseFrameImage(AtlasTile tile) { lock (Gate) ReleaseTile(tile); }
 
     internal static IntSize PageSizeFor(IntSize tileSize)
     {
@@ -143,14 +106,14 @@ internal sealed unsafe class MetalAtlas : IPlatformAtlas
         return width <= TextureSize && height <= TextureSize ? new(TextureSize, TextureSize) : new(width, height);
     }
 
-    void ReleaseTile(AtlasTile tile)
+    protected override void ReleaseTile(AtlasTile tile)
     {
         var pages = _pages[(int)tile.TextureId.Kind];
         int index = (int)tile.TextureId.Index;
         var page = pages[index]!;
         if (--page.Tiles != 0) return;
         N.gpx_gpu_atlas_remove_texture(_gpu.Handle, (int)tile.TextureId.Kind, index);
-        if (page.Packer is not null) _pageBudget.Remove(tile.TextureId.Kind, page.Size);
+        if (page.Packer is not null) PageBudget.Remove(tile.TextureId.Kind, page.Size);
         else _freeFramePages.Push(page);
         pages[index] = null;
         while (pages.Count > 0 && pages[^1] is null) pages.RemoveAt(pages.Count - 1);

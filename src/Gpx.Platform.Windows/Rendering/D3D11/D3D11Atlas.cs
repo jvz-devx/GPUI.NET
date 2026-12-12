@@ -4,20 +4,14 @@ namespace Gpx.Platform.Windows.Rendering;
 
 /// <summary>Fixed-size skyline pages for sprites, dedicated textures for large images. Only Bind touches the immediate context.</summary>
 [SupportedOSPlatform("windows")]
-internal sealed class D3D11Atlas : IPlatformAtlas, IDisposable
+internal sealed class D3D11Atlas : NativeAtlas, IDisposable
 {
-    const int Side = 1024, Gap = 1;
-    public int MaxTileSize => AtlasPageBudget.WgpuMaxPageSize - Gap;
-    internal FrameAtlasImages FrameImages { get; }
+    const int Side = 1024;
 
     readonly D3D11Device _gpu;
-    readonly object _gate = new();
-    readonly AtlasResidency _residency;
-    readonly AtlasResidency.CommitTile _commit;
     readonly Action _ensureAvailable;
-    readonly AtlasPageBudget _budget = new();
     readonly Dictionary<AtlasTextureId, Page> _pages = new();
-    uint _nextPage, _nextTile;
+    uint _nextPage;
     bool _disposed;
 
     sealed class Page(IntSize size, byte[] initial, AtlasSkyline? packer)
@@ -39,43 +33,25 @@ internal sealed class D3D11Atlas : IPlatformAtlas, IDisposable
         }
     }
 
-    internal D3D11Atlas(D3D11Device gpu)
+    internal D3D11Atlas(D3D11Device gpu) : base(AtlasPageBudget.WgpuMaxPageSize)
     {
         _gpu = gpu;
-        _residency = new(ReleaseTile, CollectResidency);
-        _commit = CommitBuilt;
         _ensureAvailable = EnsureAvailable;
-        FrameImages = new(AcquireImage, ReleaseImage);
-        AtlasMaintenance.Register(this, CollectResidency, images: FrameImages);
     }
 
     void EnsureAvailable() => ObjectDisposedException.ThrowIf(_disposed, this);
 
-    public AtlasTile? GetOrInsertWith(in AtlasKey key, Func<(IntSize Size, byte[] Pixels)?> build) =>
-        _residency.GetOrBuild(_gate, key, build, _commit, _ensureAvailable);
+    public override AtlasTile? GetOrInsertWith(in AtlasKey key, Func<(IntSize Size, byte[] Pixels)?> build) =>
+        Residency.GetOrBuild(Gate, key, build, Commit, _ensureAvailable);
 
-    AtlasTile? CommitBuilt(AtlasKey key, (IntSize Size, byte[] Pixels)? built)
+    protected override AtlasTile Place(AtlasTextureKind kind, IntSize size, byte[] pixels, int bpp)
     {
-        _residency.Collect();
-        if (built is not { } bitmap || bitmap.Size.Width <= 0 || bitmap.Size.Height <= 0)
-        {
-            _residency.Remember(key, null, 0);
-            return null;
-        }
-        var (size, pixels) = bitmap;
-        if (size.Width > MaxTileSize || size.Height > MaxTileSize)
-            throw new ArgumentException($"Atlas tile too large: {size.Width}x{size.Height}.");
-        int bpp = key.Kind == AtlasTextureKind.Monochrome ? 1 : 4;
-        int bytes = size.Width * size.Height * bpp;
-        if (pixels.Length < bytes) throw new ArgumentException($"Atlas tile needs {bytes} bytes, got {pixels.Length}.");
-        var (id, x, y) = Allocate(key.Kind, size, bpp);
+        var (id, x, y) = Allocate(kind, size, bpp);
         var bounds = new IntBounds(x, y, size.Width, size.Height);
         var page = _pages[id];
-        page.Write(bounds, pixels.AsSpan(0, bytes), bpp);
+        page.Write(bounds, pixels.AsSpan(0, size.Width * size.Height * bpp), bpp);
         page.Tiles++;
-        var tile = _residency.Track(new(id, _nextTile++, 0, bounds));
-        _residency.Remember(key, tile, bytes);
-        return tile;
+        return new(id, NextTileId++, 0, bounds);
     }
 
     (AtlasTextureId Id, int X, int Y) Allocate(AtlasTextureKind kind, IntSize size, int bpp)
@@ -88,37 +64,37 @@ internal sealed class D3D11Atlas : IPlatformAtlas, IDisposable
                     return (id, x, y);
 
         var extent = shared ? new IntSize(Side, Side) : new IntSize(w, h);
-        _budget.MakeRoom(kind, extent, _residency, nativePage: true);
+        PageBudget.MakeRoom(kind, extent, Residency, nativePage: true);
         var skyline = shared ? new AtlasSkyline(Side, Side) : null;
         skyline?.TryAllocate(w, h, out _, out _); // First tile always fits at the origin.
         var next = new AtlasTextureId(_nextPage++, kind);
         _pages.Add(next, new(extent, new byte[extent.Width * extent.Height * bpp], skyline));
-        _budget.Add(kind, extent);
-        _budget.OnNativePageAdded();
+        PageBudget.Add(kind, extent);
+        PageBudget.OnNativePageAdded();
         return (next, 0, 0);
     }
 
-    AtlasTile AcquireImage(IntSize size, byte[] pixels)
+    protected override AtlasTile UploadFrameImage(IntSize size, byte[] pixels)
     {
-        lock (_gate)
+        lock (Gate)
         {
             EnsureAvailable();
             var id = new AtlasTextureId(_nextPage++, AtlasTextureKind.Polychrome);
             _pages.Add(id, new(size, pixels, null) { Tiles = 1 });
-            return new(id, _nextTile++, 0, new(0, 0, size.Width, size.Height));
+            return new(id, NextTileId++, 0, new(0, 0, size.Width, size.Height));
         }
     }
 
-    void ReleaseImage(AtlasTile tile)
+    protected override void ReleaseFrameImage(AtlasTile tile)
     {
-        lock (_gate) { if (!_disposed) Retire(_pages[tile.TextureId], tile.TextureId); }
+        lock (Gate) { if (!_disposed) Retire(_pages[tile.TextureId], tile.TextureId); }
     }
 
-    void ReleaseTile(AtlasTile tile)
+    protected override void ReleaseTile(AtlasTile tile)
     {
         var page = _pages[tile.TextureId];
         if (--page.Tiles != 0) return;
-        _budget.Remove(tile.TextureId.Kind, page.Size);
+        PageBudget.Remove(tile.TextureId.Kind, page.Size);
         Retire(page, tile.TextureId);
     }
 
@@ -128,13 +104,13 @@ internal sealed class D3D11Atlas : IPlatformAtlas, IDisposable
         page.Texture?.Dispose();
     }
 
-    void CollectResidency() { lock (_gate) { if (!_disposed) _residency.Collect(); } }
+    internal override void Collect() { lock (Gate) { if (!_disposed) Residency.Collect(); } }
 
     // PSSetShaderResources retains its own reference. Bind before releasing the lock so an
     // idle collection or a worker dropping the last tile cannot invalidate a borrowed view.
     internal bool Bind(D3D11Pipeline pipeline, AtlasTextureId id)
     {
-        lock (_gate)
+        lock (Gate)
         {
             if (!_pages.TryGetValue(id, out var page)) return false;
             if (page.Texture is null)
@@ -152,11 +128,11 @@ internal sealed class D3D11Atlas : IPlatformAtlas, IDisposable
 
     public void Dispose()
     {
-        lock (_gate)
+        lock (Gate)
         {
             if (_disposed) return;
             _disposed = true;
-            _residency.Close();
+            Residency.Close();
             foreach (var page in _pages.Values) page.Texture?.Dispose();
             _pages.Clear();
         }

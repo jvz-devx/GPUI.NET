@@ -97,6 +97,17 @@ static unsafe class RegressionTests
             var tile = atlas.GetOrInsertWith(AtlasKey.ForImage(1), () => (size, Pixels((long)size.Width * size.Height * 4)));
             Assert.Equal(size, tile is { } t ? new IntSize(t.Bounds.Width, t.Bounds.Height) : default, "tile at MaxTileSize");
             Assert.Throws<ArgumentException>(() => renderer.WgpuAtlas.Insert(kind, new IntSize(max + 1, edge), Pixels((long)(max + 1) * edge * 4)));
+            int before = pages.Count;
+            // Validate before adding the filtering gap or multiplying the byte count.
+            foreach (var invalid in new[] { new IntSize(int.MaxValue, 2), new IntSize(2, int.MaxValue) })
+                Assert.Throws<ArgumentException>(() => atlas.GetOrInsertWith(AtlasKey.ForImage(2), () => (invalid, [])));
+            Assert.Throws<ArgumentException>(() => renderer.WgpuAtlas.Insert(kind, new IntSize(0, edge), []));
+            Assert.Throws<ArgumentException>(() => renderer.WgpuAtlas.Insert(kind, new IntSize(2, 2), new byte[3]));
+            Assert.Throws<ArgumentException>(() => renderer.WgpuAtlas.FrameImages.Acquire(new(new IntSize(int.MaxValue, 2), [])));
+            Assert.Throws<ArgumentException>(() => renderer.WgpuAtlas.FrameImages.Acquire(new(new IntSize(2, 2), new byte[15])));
+            Assert.Equal(before, pages.Count, "failed admission must not allocate a texture");
+            Assert.True(atlas.GetOrInsertWith(AtlasKey.ForImage(2), () => (new IntSize(1, 1), new byte[4])) is not null,
+                "rejected requests leave the key retryable");
         }, cases: 60);
 
     static void FramePhotoPages() => Prop.ForAll(g => (

@@ -6,32 +6,23 @@ namespace Gpx.Renderer.Wgpu;
 /// <summary>Glyph/image atlas: monochrome tiles in R8Unorm, polychrome in BGRA8Unorm (premultiplied, as the text system
 /// rasterizes emoji). Skyline packing with a 1-texel gap so linear filtering never bleeds a neighbour in. A regular texture starts
 /// at <see cref="InitialSize"/> and can double within the resident budget; larger tiles get their own page.</summary>
-internal sealed unsafe class WgpuAtlas : IPlatformAtlas, IDisposable
+internal sealed unsafe class WgpuAtlas : NativeAtlas, IDisposable
 {
     public const int InitialSize = 512;
     const int OrdinaryMaxSize = 1024;
-    const int Gap = 1;
 
     readonly WgpuRenderer _owner;
     readonly WgpuContext _ctx;
     readonly CreateTexture? _createTexture;
     readonly TextureOperations? _textureOperations;
-    readonly AtlasResidency _residency;
-    readonly AtlasResidency.CommitTile _commit;
     readonly AtlasResidency.CommitBuild _commitOutsideGate;
     readonly Action _ensureAvailable;
-    readonly AtlasPageBudget _pageBudget = new();
     readonly List<Page?>[] _pages = [new(), new()];
     readonly Stack<Page> _freeFramePages = new();
-    readonly object _lock = new();
-    uint _nextTileId;
     bool _disposed;
 
-    public int MaxSize { get; }
-    int IPlatformAtlas.MaxTileSize => MaxSize - Gap;
+    public int MaxSize => MaxTileSize + Gap;
     public int GrowCount { get; private set; }
-    internal AtlasResidency Residency => _residency;
-    internal FrameAtlasImages FrameImages { get; }
 
     sealed class Page
     {
@@ -45,62 +36,47 @@ internal sealed unsafe class WgpuAtlas : IPlatformAtlas, IDisposable
     internal sealed record TextureOperations(Func<nint, nint> CreateView, Action<nint, IntSize, byte[]> Upload, Action<nint> Release);
 
     internal WgpuAtlas(WgpuRenderer owner, WgpuContext ctx, CreateTexture? createTexture = null, TextureOperations? textureOperations = null)
+        : base((int)Math.Clamp(ctx.Limits.MaxTextureDimension2D, 1024u, (uint)AtlasPageBudget.WgpuMaxPageSize))
     {
         _owner = owner;
         _ctx = ctx;
         _createTexture = createTexture;
         _textureOperations = textureOperations;
-        _residency = new(ReleaseTile, Collect);
-        _commit = CommitBuilt;
         _commitOutsideGate = CommitOutsideGate;
         _ensureAvailable = EnsureAvailable;
-        FrameImages = new(UploadFrameImage, ReleaseFrameImage);
-        AtlasMaintenance.Register(this, Collect, images: FrameImages);
-        MaxSize = (int)Math.Min((uint)AtlasPageBudget.WgpuMaxPageSize, Math.Max(1024u, ctx.Limits.MaxTextureDimension2D));
     }
 
-    /// <summary>Cached keys (including empty glyphs that produced no tile).</summary>
-    public int Count { get { lock (_lock) return _residency.KeyCount; } }
-    public int TextureCount(AtlasTextureKind kind) { lock (_lock) return _pages[(int)kind].Count(static page => page is not null); }
-    public IntSize TextureSize(AtlasTextureId id) { lock (_lock) return _pages[(int)id.Kind][(int)id.Index]!.Size; }
+    public int TextureCount(AtlasTextureKind kind) { lock (Gate) return _pages[(int)kind].Count(static page => page is not null); }
+    public IntSize TextureSize(AtlasTextureId id) { lock (Gate) return _pages[(int)id.Kind][(int)id.Index]!.Size; }
 
-    internal void Collect()
+    internal override void Collect()
     {
         using var operation = _owner.TryEnterAtlasMutation();
         if (!operation.Acquired) return;
-        lock (_lock) { if (!_disposed) _residency.Collect(); }
+        lock (Gate) { if (!_disposed) Residency.Collect(); }
     }
 
     /// <summary>Returns the cached tile for the key, or calls <paramref name="build"/>, packs its pixels (R8 coverage or premultiplied
     /// BGRA8, rows tightly packed) and uploads them. Null when build returns null or an empty size (cached too). Thread-safe.</summary>
-    public AtlasTile? GetOrInsertWith(in AtlasKey key, Func<(IntSize Size, byte[] Pixels)?> build) =>
-        _residency.GetOrBuild(_lock, key, build, _commit, _ensureAvailable, _commitOutsideGate);
+    public override AtlasTile? GetOrInsertWith(in AtlasKey key, Func<(IntSize Size, byte[] Pixels)?> build) =>
+        Residency.GetOrBuild(Gate, key, build, Commit, _ensureAvailable, _commitOutsideGate);
 
     void EnsureAvailable() => ObjectDisposedException.ThrowIf(_disposed || _owner.IsDisposed, this);
 
     AtlasTile? CommitOutsideGate(ulong ticket, AtlasKey key, (IntSize Size, byte[] Pixels)? built)
     {
         using var operation = EnterMutation();
-        return _residency.CompleteBuild(_lock, ticket, key, built, _commit, _ensureAvailable);
-    }
-
-    AtlasTile? CommitBuilt(AtlasKey key, (IntSize Size, byte[] Pixels)? built)
-    {
-        _residency.Collect();
-        if (built is { } bitmap && bitmap.Size.Width > 0 && bitmap.Size.Height > 0)
-            return InsertLocked(key.Kind, bitmap.Size, bitmap.Pixels, key);
-        _residency.Remember(key, null, 0);
-        return null;
+        return Residency.CompleteBuild(Gate, ticket, key, built, Commit, _ensureAvailable);
     }
 
     /// <summary>Uploads pixels as a new, uncached tile (images, tests). Monochrome: A8; Polychrome: premultiplied BGRA8.</summary>
     public AtlasTile Insert(AtlasTextureKind kind, IntSize size, byte[] pixels)
     {
         using var operation = EnterMutation();
-        lock (_lock)
+        lock (Gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            _residency.Collect();
+            Residency.Collect();
             return InsertLocked(kind, size, pixels);
         }
     }
@@ -112,14 +88,10 @@ internal sealed unsafe class WgpuAtlas : IPlatformAtlas, IDisposable
         return operation;
     }
 
-    AtlasTile InsertLocked(AtlasTextureKind kind, IntSize size, byte[] pixels, AtlasKey? key = null)
+    protected override AtlasTile Place(AtlasTextureKind kind, IntSize size, byte[] pixels, int bpp)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        int bpp = kind == AtlasTextureKind.Monochrome ? 1 : 4;
-        if (pixels.Length < size.Width * size.Height * bpp)
-            throw new ArgumentException($"atlas tile {size.Width}x{size.Height} needs {size.Width * size.Height * bpp} bytes, got {pixels.Length}");
         int w = size.Width + Gap, h = size.Height + Gap;
-        if (w > MaxSize || h > MaxSize) throw new ArgumentException($"atlas tile too large: {size.Width}x{size.Height} (max {MaxSize - Gap})");
         var pages = _pages[(int)kind];
         int index = -1, x = 0, y = 0;
         bool shared = w <= OrdinaryMaxSize && h <= OrdinaryMaxSize;
@@ -127,7 +99,7 @@ internal sealed unsafe class WgpuAtlas : IPlatformAtlas, IDisposable
         {
             for (int i = 0; i < pages.Count; i++)
                 if (pages[i] is { Size: { Width: <= OrdinaryMaxSize, Height: <= OrdinaryMaxSize }, Packer: { } packer } && packer.TryAllocate(w, h, out x, out y)) { index = i; break; }
-            if (index < 0 && pages.Count > 0 && pages[^1] is { Size: { Width: InitialSize, Height: InitialSize }, Packer: not null } newest && _pageBudget.Fits(kind, OrdinaryMaxSize))
+            if (index < 0 && pages.Count > 0 && pages[^1] is { Size: { Width: InitialSize, Height: InitialSize }, Packer: not null } newest && PageBudget.Fits(kind, OrdinaryMaxSize))
             {
                 Grow(kind, newest);
                 if (newest.Packer.TryAllocate(w, h, out x, out y)) index = pages.Count - 1;
@@ -137,7 +109,7 @@ internal sealed unsafe class WgpuAtlas : IPlatformAtlas, IDisposable
         {
             int side = w <= InitialSize && h <= InitialSize ? InitialSize : OrdinaryMaxSize;
             var pageSize = shared ? new IntSize(side, side) : new IntSize(w, h);
-            _pageBudget.MakeRoom(kind, pageSize, _residency, nativePage: true);
+            PageBudget.MakeRoom(kind, pageSize, Residency, nativePage: true);
             var created = CreatePage(kind, pageSize, new AtlasSkyline(pageSize.Width, pageSize.Height));
             index = pages.IndexOf(null);
             if (index < 0) { index = pages.Count; pages.Add(created); }
@@ -145,45 +117,37 @@ internal sealed unsafe class WgpuAtlas : IPlatformAtlas, IDisposable
             if (!created.Packer!.TryAllocate(w, h, out x, out y)) throw new InvalidOperationException("atlas packing failed");
         }
         var page = pages[index]!;
-        Upload(page.Texture, kind, x, y, size, pixels);
+        Upload(page.Texture, bpp, x, y, size, pixels);
         page.Tiles++;
-        var bytes = ByteSize(kind, size);
-        var tile = _residency.Track(new(new AtlasTextureId((uint)index, kind), _nextTileId++, 0,
-            new IntBounds(x, y, size.Width, size.Height)));
-        if (key is { } cacheKey) _residency.Remember(cacheKey, tile, bytes);
-        return tile;
+        return new(new AtlasTextureId((uint)index, kind), NextTileId++, 0, new IntBounds(x, y, size.Width, size.Height));
     }
 
-    static long ByteSize(AtlasTextureKind kind, IntSize size) => (long)size.Width * size.Height * (kind == AtlasTextureKind.Monochrome ? 1 : 4);
-
-    AtlasTile UploadFrameImage(IntSize size, byte[] pixels)
+    protected override AtlasTile UploadFrameImage(IntSize size, byte[] pixels)
     {
         using var operation = EnterMutation();
-        lock (_lock)
+        lock (Gate)
         {
             EnsureAvailable();
             var pageSize = new IntSize(size.Width + Gap, size.Height + Gap);
-            if (pageSize.Width > MaxSize || pageSize.Height > MaxSize)
-                throw new ArgumentException($"atlas tile too large: {size.Width}x{size.Height} (max {MaxSize - Gap})");
             const AtlasTextureKind kind = AtlasTextureKind.Polychrome;
             var page = CreatePage(kind, pageSize, null);
-            try { Upload(page.Texture, kind, 0, 0, size, pixels); }
+            try { Upload(page.Texture, 4, 0, 0, size, pixels); }
             catch { ReleasePage(kind, page); _freeFramePages.Push(page); throw; }
             var pages = _pages[(int)kind];
             int index = pages.IndexOf(null);
             if (index < 0) { index = pages.Count; pages.Add(page); }
             else pages[index] = page;
             page.Tiles = 1;
-            return new(new AtlasTextureId((uint)index, kind), _nextTileId++, 0, new IntBounds(0, 0, size.Width, size.Height));
+            return new(new AtlasTextureId((uint)index, kind), NextTileId++, 0, new IntBounds(0, 0, size.Width, size.Height));
         }
     }
 
-    void ReleaseFrameImage(AtlasTile tile)
+    protected override void ReleaseFrameImage(AtlasTile tile)
     {
-        lock (_lock) { if (!_disposed) ReleaseTile(tile); }
+        lock (Gate) { if (!_disposed) ReleaseTile(tile); }
     }
 
-    void ReleaseTile(AtlasTile tile)
+    protected override void ReleaseTile(AtlasTile tile)
     {
         var pages = _pages[(int)tile.TextureId.Kind];
         int index = (int)tile.TextureId.Index;
@@ -214,8 +178,8 @@ internal sealed unsafe class WgpuAtlas : IPlatformAtlas, IDisposable
         var view = _textureOperations is { } operations ? operations.CreateView(tex) : wgpuTextureCreateView(tex, null);
         if (packer is not null)
         {
-            _pageBudget.Add(kind, size);
-            _pageBudget.OnNativePageAdded();
+            PageBudget.Add(kind, size);
+            PageBudget.OnNativePageAdded();
         }
         var page = packer is null && _freeFramePages.TryPop(out var free) ? free : new Page();
         page.Texture = tex; page.View = view; page.Size = size; page.Packer = packer;
@@ -243,14 +207,13 @@ internal sealed unsafe class WgpuAtlas : IPlatformAtlas, IDisposable
         GrowCount++;
     }
 
-    void Upload(nint texture, AtlasTextureKind kind, int x, int y, IntSize size, byte[] pixels)
+    void Upload(nint texture, int bpp, int x, int y, IntSize size, byte[] pixels)
     {
         if (_textureOperations is { } operations)
         {
             operations.Upload(texture, size, pixels);
             return;
         }
-        int bpp = kind == AtlasTextureKind.Monochrome ? 1 : 4;
         var dst = new WGPUTexelCopyTextureInfo { Texture = texture, Origin = new WGPUOrigin3D { X = (uint)x, Y = (uint)y }, Aspect = WGPUTextureAspect.All };
         var layout = new WGPUTexelCopyBufferLayout { BytesPerRow = (uint)(size.Width * bpp), RowsPerImage = (uint)size.Height };
         var extent = new WGPUExtent3D { Width = (uint)size.Width, Height = (uint)size.Height, DepthOrArrayLayers = 1 };
@@ -261,7 +224,7 @@ internal sealed unsafe class WgpuAtlas : IPlatformAtlas, IDisposable
     /// <summary>Bind group for a tile's texture, created lazily while the renderer holds its frame-operation lease.</summary>
     internal nint BindGroup(AtlasTextureId id)
     {
-        lock (_lock)
+        lock (Gate)
         {
             var pages = _pages[(int)id.Kind];
             if (id.Index >= pages.Count || pages[(int)id.Index] is not { } page) return 0;
@@ -283,7 +246,7 @@ internal sealed unsafe class WgpuAtlas : IPlatformAtlas, IDisposable
         if (_textureOperations is { } operations) operations.Release(p.Texture);
         else wgpuTextureRelease(p.Texture);
         p.Texture = 0;
-        if (p.Packer is not null) _pageBudget.Remove(kind, p.Size);
+        if (p.Packer is not null) PageBudget.Remove(kind, p.Size);
     }
 
     /// <summary>Releases all atlas textures and bind groups, or leaves them to renderer cleanup if it has already started.</summary>
@@ -295,7 +258,7 @@ internal sealed unsafe class WgpuAtlas : IPlatformAtlas, IDisposable
 
     internal void ReleaseResources()
     {
-        lock (_lock)
+        lock (Gate)
         {
             if (_disposed) return;
             _disposed = true;
@@ -305,7 +268,7 @@ internal sealed unsafe class WgpuAtlas : IPlatformAtlas, IDisposable
                 _pages[kind].Clear();
             }
             _freeFramePages.Clear();
-            _residency.Close();
+            Residency.Close();
         }
     }
 }
