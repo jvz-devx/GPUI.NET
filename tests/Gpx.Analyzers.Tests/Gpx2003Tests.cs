@@ -193,9 +193,7 @@ public static class Gpx2003Tests
             }
             """));
 
-        t.Test("one-shot observers that dispose their own subscription are not reported; disposing another subscription is", () => Verify.Diagnostics("""
-            using Gpx;
-
+        t.Test("one-shot observers that dispose their own subscription are not reported; disposing another subscription is", () => Verify.Diagnostics(Source.Gpx + """
             sealed class Ping { }
             sealed class Me : IEventEmitter<Ping> { }
 
@@ -220,9 +218,7 @@ public static class Gpx2003Tests
             }
             """));
 
-        t.Test("adversarial renames: the report survives renamed parameters, entities and globals", () => Rename.ForAll("""
-            using Gpx;
-
+        t.Test("adversarial renames: the report survives renamed parameters, entities and globals", () => Rename.ForAll(Source.Gpx + """
             public sealed class $G$ { public int Seen; }
             sealed class $V$ { }
 
@@ -237,9 +233,7 @@ public static class Gpx2003Tests
             }
             """));
 
-        t.Test("no fix is offered", () => Verify.NoCodeFix("""
-            using Gpx;
-
+        t.Test("no fix is offered", () => Verify.NoCodeFix(Source.Gpx + """
             sealed class Me { }
 
             static class Probe

@@ -25,9 +25,7 @@ public static class Gpx0101Tests
 
     public static void Register(TestRegistry t) => t.Group("GPX0101", t =>
     {
-        t.Test("a misspelled modifier is fixed when exactly one modifier name is close", () => Verify.CodeFix("""
-            using Gpx;
-
+        t.Test("a misspelled modifier is fixed when exactly one modifier name is close", () => Verify.CodeFixEdits(Source.Gpx + """
             sealed record Redo : IAction;
 
             static class Probe
@@ -41,27 +39,13 @@ public static class Gpx0101Tests
 
                 public static Keystroke Parse() => Keystroke.Parse({|GPX0101:"altt-x"|});
             }
-            """, """
-            using Gpx;
+            """,
+            ("cmd-shfit-z", "cmd-shift-z"),
+            ("ctl-left", "ctrl-left"),
+            ("Contrl-a", "control-a"),
+            ("altt-x", "alt-x")));
 
-            sealed record Redo : IAction;
-
-            static class Probe
-            {
-                public static KeyBinding[] Bindings() =>
-                [
-                    new KeyBinding("cmd-shift-z", new Redo()),
-                    new KeyBinding("cmd-k   ctrl-left", new Redo(), "Editor"),
-                    new KeyBinding("control-a", new Redo()),
-                ];
-
-                public static Keystroke Parse() => Keystroke.Parse("alt-x");
-            }
-            """));
-
-        t.Test("other errors have no fix: missing key, repeated or ambiguous modifier, secondary with ctrl, unknown key, constants", () => Verify.NoCodeFix("""
-            using Gpx;
-
+        t.Test("other errors have no fix: missing key, repeated or ambiguous modifier, secondary with ctrl, unknown key, constants", () => Verify.NoCodeFix(Source.Gpx + """
             static class Keys { public const string Bad = "shfit-a"; }
 
             static class Probe
@@ -111,13 +95,7 @@ public static class Gpx0101Tests
             }
             """));
 
-        foreach (var (name, probe) in Bad)
-            t.Test($"adversarial: {name} is reported in every shape", () =>
-            {
-                foreach (var (shape, source) in CallSiteShapes.All(probe))
-                    try { Verify.Diagnostics(source); }
-                    catch (AssertionException e) { throw new AssertionException($"shape '{shape}': {e.Message}"); }
-            });
+        CallSiteShapes.Register(t, Bad);
 
         t.Test("adversarial: the valid forms of the same calls stay silent in every shape", () =>
         {
@@ -129,26 +107,19 @@ public static class Gpx0101Tests
                 new("", "static class Keys { public const string Undo = \"cmd-z\"; }", """new KeyBinding(Keys.Undo, action, "Editor")"""),
                 new("", "", """new KeyBinding(app is null ? "ctrl-a" : "ctrl-enter", action)"""),
             })
-                foreach (var (shape, source) in CallSiteShapes.All(probe))
-                    try { Verify.Diagnostics(source); }
-                    catch (AssertionException e) { throw new AssertionException($"shape '{shape}': {e.Message}"); }
+                CallSiteShapes.Check(probe);
         });
 
-        t.Test("blind spots stay silent: text built at run time, keymap JSON and test-driver keystrokes", () => Verify.Diagnostics("""
-            using Gpx;
+        t.Test("blind spots stay silent: text built at run time, keymap JSON and test-driver keystrokes", () => Verify.Diagnostics(Source.Probe("""
+            static string Bad() => "ctrl-";
 
-            static class Probe
+            public static void Check(App app, IAction action)
             {
-                static string Bad() => "ctrl-";
-
-                public static void Check(App app, IAction action)
-                {
-                    _ = new KeyBinding(Bad(), action);
-                    string local = "ctrl-";
-                    _ = Keystroke.Parse(local);
-                    _ = app.LoadKeymap("[{\"bindings\": {\"ctrl-\": \"x::Y\"}}]");
-                }
+                _ = new KeyBinding(Bad(), action);
+                string local = "ctrl-";
+                _ = Keystroke.Parse(local);
+                _ = app.LoadKeymap("[{\"bindings\": {\"ctrl-\": \"x::Y\"}}]");
             }
-            """));
+            """)));
     });
 }

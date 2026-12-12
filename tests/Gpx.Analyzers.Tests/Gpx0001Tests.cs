@@ -6,95 +6,49 @@ namespace Gpx.Analyzers.Tests;
 /// <c>[Obsolete(error: true)]</c> guard overload stay CS0619 only (no duplicate diagnostic); the code fix repairs both.</summary>
 public static class Gpx0001Tests
 {
+    const string Components = "using Gpx;\nusing Gpx.Components;\n\n";
+
     /// <summary>The NegativeCompile probes whose CS0619 is not an async callback the fix can make synchronous.
     /// <c>OnClickValueTaskExpression</c> is a lambda that is not async and returns a ValueTask: it binds to the guard, and the fix
     /// takes only async lambdas from a CS0619 call, so this guard path stays pinned at compile time with no fix (R12-REVIEW3 finding 7).</summary>
     internal static readonly string[] NotFixable = ["ContextSpawnArguments", "ContextSpawnResultArguments", "OnClickValueTaskExpression", "TypedWindowUpdateArguments"];
 
-    internal static readonly string MethodGroup = """
-    using Gpx;
-
-    static class Probe
-    {
+    internal static readonly string MethodGroup = Source.Probe("""
         static async void Clicked(ClickEvent e, Window w, App app) => await Task.Yield();
         public static void Check() => Ui.Div().OnClick({|GPX0001:Clicked|});
-    }
-    """;
+        """);
 
-    internal static readonly string Cast = """
-    using Gpx;
-
-    static class Probe
-    {
+    internal static readonly string Cast = Source.Probe("""
         public static void Check() => Ui.Div().OnClick((Action<ClickEvent, Window, App>)({|GPX0001:async|} (_, _, _) => await Task.Yield()));
-    }
-    """;
+        """);
 
-    internal static readonly string UpdateTask = """
-    using Gpx;
-
-    static class Probe
-    {
+    internal static readonly string UpdateTask = Source.Probe("""
         public static void Run(Entity<object> entity, App app) => _ = entity.Update<Task>(app, {|GPX0001:async|} (state, cx) => await Task.Yield());
-    }
-    """;
+        """);
 
-    internal static readonly string WireExplicit = """
-    using Gpx;
-    using Gpx.Components;
-
-    static class Probe
-    {
+    internal static readonly string WireExplicit = Source.Probe(Components, """
         public static void Check(App app, GridSelection<int> selection, Func<IGridRows<int>> rows) =>
             GridActions.Wire<int>(Ui.Div(), selection, rows, 0, () => 1, (key, col) => "", {|GPX0001:async|} () => await Task.Yield());
-    }
-    """;
+        """);
 
-    internal static readonly string WireInferred = """
-    using Gpx;
-    using Gpx.Components;
-
-    static class Probe
-    {
+    internal static readonly string WireInferred = Source.Probe(Components, """
         public static void Check(App app, GridSelection<int> selection, Func<IGridRows<int>> rows) =>
             {|CS0619:GridActions.Wire(Ui.Div(), selection, rows, 0, () => 1, (key, col) => "", async () => await Task.Yield())|};
-    }
-    """;
+        """);
 
-    internal static readonly string Subscription = """
-    using Gpx;
-
-    static class Probe
-    {
+    internal static readonly string Subscription = Source.Probe("""
         public static Subscription Make() => new Subscription({|GPX0001:async|} () => await Task.Yield());
-    }
-    """;
+        """);
 
-    internal static readonly string ReadTask = """
-    using Gpx;
-
-    static class Probe
-    {
+    internal static readonly string ReadTask = Source.Probe("""
         public static Task<int> Check(Entity<object> entity, App app) => entity.Read(app, {|GPX0001:async|} (state, cx) => { await Task.Yield(); return 1; });
-    }
-    """;
+        """);
 
-    internal static readonly string Conditional = """
-    using Gpx;
-
-    static class Probe
-    {
+    internal static readonly string Conditional = Source.Probe("""
         public static Div Check(bool flag) => Ui.Div().OnClick(flag ? (_, _, _) => { } : {|GPX0001:async|} (_, _, _) => await Task.Yield());
-    }
-    """;
+        """);
 
-    internal static readonly string Synchronous = """
-    using Gpx;
-
-    sealed class Counter { public int Count; }
-
-    static class Probe
-    {
+    internal static readonly string Synchronous = Source.Probe(Source.WithCounter, """
         public static void Check(Entity<Counter> counter, App app, Window window)
         {
             Ui.Div().OnClick((_, _, cx) => counter.Update(cx, (state, inner) => { state.Count++; inner.Notify(); }));
@@ -105,14 +59,9 @@ public static class Gpx0001Tests
             int count = counter.Read(app, (state, _) => state.Count);
             window.OnNextFrame((w, cx) => { });
         }
-    }
-    """;
+        """);
 
-    internal static readonly string BlindSpots = """
-    using Gpx;
-
-    static class Probe
-    {
+    internal static readonly string BlindSpots = Source.Probe("""
         static Div ClickTarget(Action<ClickEvent, Window, App> f) => Ui.Div().OnClick(f);
 
         public static void Check(Window window)
@@ -122,8 +71,7 @@ public static class Gpx0001Tests
             Ui.Div().OnClick(stored);
             window.AccessibilityTreeChanged += async (w, tree) => await Task.Yield();
         }
-    }
-    """;
+        """);
 
     /// <summary>Every shape above, without markup, for the adversarial tests: rejected shapes (with whether the fix applies) and clean ones.</summary>
     internal static readonly (string Name, string Source, bool Fixable)[] Rejected =
@@ -141,58 +89,31 @@ public static class Gpx0001Tests
     {
         t.Test("an async void method group bound to OnClick is reported on the method group and has no fix", () => Verify.NoCodeFix(MethodGroup));
 
-        t.Test("a cast to Action escapes the guard overload; the fix renames the App discard and spawns", () => Verify.CodeFix(Cast, """
-            using Gpx;
+        t.Test("a cast to Action escapes the guard overload; the fix renames the App discard and spawns", () => Verify.CodeFix(Cast, Source.Probe("""
+            public static void Check() => Ui.Div().OnClick((Action<ClickEvent, Window, App>)((_, _, app) => { var pending = Task.Yield(); app.Spawn(async _ => await pending); }));
+            """)));
 
-            static class Probe
-            {
-                public static void Check() => Ui.Div().OnClick((Action<ClickEvent, Window, App>)((_, _, app) => { var pending = Task.Yield(); app.Spawn(async _ => await pending); }));
-            }
-            """));
+        t.Test("Update<Task> escapes the guard; the fix spawns from the Context parameter", () => Verify.CodeFix(UpdateTask, Source.Probe("""
+            public static void Run(Entity<object> entity, App app) => _ = entity.Update<Task>(app, (state, cx) => { var pending = Task.Yield(); return cx.Spawn(async (_, _) => await pending); });
+            """)));
 
-        t.Test("Update<Task> escapes the guard; the fix spawns from the Context parameter", () => Verify.CodeFix(UpdateTask, """
-            using Gpx;
+        t.Test("Wire<TKey> with an explicit type argument escapes the partial guard; the fix spawns from the App in scope", () => Verify.CodeFix(WireExplicit, Source.Probe(Components, """
+            public static void Check(App app, GridSelection<int> selection, Func<IGridRows<int>> rows) =>
+                GridActions.Wire<int>(Ui.Div(), selection, rows, 0, () => 1, (key, col) => "", () => { var pending = Task.Yield(); app.Spawn(async _ => await pending); });
+            """)));
 
-            static class Probe
-            {
-                public static void Run(Entity<object> entity, App app) => _ = entity.Update<Task>(app, (state, cx) => { var pending = Task.Yield(); return cx.Spawn(async (_, _) => await pending); });
-            }
-            """));
-
-        t.Test("Wire<TKey> with an explicit type argument escapes the partial guard; the fix spawns from the App in scope", () => Verify.CodeFix(WireExplicit, """
-            using Gpx;
-            using Gpx.Components;
-
-            static class Probe
-            {
-                public static void Check(App app, GridSelection<int> selection, Func<IGridRows<int>> rows) =>
-                    GridActions.Wire<int>(Ui.Div(), selection, rows, 0, () => 1, (key, col) => "", () => { var pending = Task.Yield(); app.Spawn(async _ => await pending); });
-            }
-            """));
-
-        t.Test("the inferred Wire call hits the guard: CS0619 only, and the fix uses a block body so it cannot rebind to the guard", () => Verify.CodeFix(WireInferred, """
-            using Gpx;
-            using Gpx.Components;
-
-            static class Probe
-            {
-                public static void Check(App app, GridSelection<int> selection, Func<IGridRows<int>> rows) =>
-                    GridActions.Wire(Ui.Div(), selection, rows, 0, () => 1, (key, col) => "", () => { var pending = Task.Yield(); app.Spawn(async _ => await pending); });
-            }
-            """));
+        t.Test("the inferred Wire call hits the guard: CS0619 only, and the fix uses a block body so it cannot rebind to the guard", () => Verify.CodeFix(WireInferred, Source.Probe(Components, """
+            public static void Check(App app, GridSelection<int> selection, Func<IGridRows<int>> rows) =>
+                GridActions.Wire(Ui.Div(), selection, rows, 0, () => 1, (key, col) => "", () => { var pending = Task.Yield(); app.Spawn(async _ => await pending); });
+            """)));
 
         t.Test("an unguarded Action parameter (Subscription) is reported; no App in reach means no fix", () => Verify.NoCodeFix(Subscription));
 
         t.Test("a generic result (Read<R>) inferred as Task<int> is reported; a Task<int> callback has no fix", () => Verify.NoCodeFix(ReadTask));
 
-        t.Test("an async branch of a conditional argument is reported and fixed", () => Verify.CodeFix(Conditional, """
-            using Gpx;
-
-            static class Probe
-            {
-                public static Div Check(bool flag) => Ui.Div().OnClick(flag ? (_, _, _) => { } : (_, _, app) => { var pending = Task.Yield(); app.Spawn(async _ => await pending); });
-            }
-            """));
+        t.Test("an async branch of a conditional argument is reported and fixed", () => Verify.CodeFix(Conditional, Source.Probe("""
+            public static Div Check(bool flag) => Ui.Div().OnClick(flag ? (_, _, _) => { } : (_, _, app) => { var pending = Task.Yield(); app.Spawn(async _ => await pending); });
+            """)));
 
         t.Test("synchronous callbacks, Spawn bodies and the async BackgroundExecutor.Run overload are not reported", () => Verify.Diagnostics(Synchronous));
 

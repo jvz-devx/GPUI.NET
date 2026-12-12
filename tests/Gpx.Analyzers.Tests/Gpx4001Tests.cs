@@ -9,31 +9,24 @@ public static class Gpx4001Tests
 {
     public static void Register(TestRegistry t) => t.Group("GPX4001", t =>
     {
-        t.Test("the catalog example: a this-write and a captured context in a view's Spawn body", () => Verify.NoCodeFix("""
-            using Gpx;
+        t.Test("the catalog example: a this-write and a captured context in a view's Spawn body", () => Verify.NoCodeFix(Source.View("Doc", """
+            public string Text = "";
+            public int Loads;
 
-            sealed class Doc : IRender<Doc>
+            public IIntoElement Render(Window window, Context<Doc> cx) => Ui.Div().Child(Text);
+
+            static Task<string> ReadFile() => Task.FromResult("text");
+
+            public void Load(Context<Doc> cx) => cx.Spawn(async (weak, app) =>
             {
-                public string Text = "";
-                public int Loads;
+                var text = await app.BackgroundExecutor.Run(ReadFile);
+                {|GPX4001:this.Text|} = text;
+                {|GPX4001:Loads|}++;
+                {|GPX4001:cx|}.Notify();
+            });
+            """)));
 
-                public IIntoElement Render(Window window, Context<Doc> cx) => Ui.Div().Child(Text);
-
-                static Task<string> ReadFile() => Task.FromResult("text");
-
-                public void Load(Context<Doc> cx) => cx.Spawn(async (weak, app) =>
-                {
-                    var text = await app.BackgroundExecutor.Run(ReadFile);
-                    {|GPX4001:this.Text|} = text;
-                    {|GPX4001:Loads|}++;
-                    {|GPX4001:cx|}.Notify();
-                });
-            }
-            """));
-
-        t.Test("captured state and context of an Update callback, compound assignments and nested member writes", () => Verify.Diagnostics("""
-            using Gpx;
-
+        t.Test("captured state and context of an Update callback, compound assignments and nested member writes", () => Verify.Diagnostics(Source.Gpx + """
             sealed class Inner { public int Value; }
             sealed class Model { public int Count; public Inner Inner = new(); public string Name = ""; }
 
@@ -53,9 +46,7 @@ public static class Gpx4001Tests
             }
             """));
 
-        t.Test("the WeakEntity path, reads, non-entity state and App.Spawn from a non-entity type stay clean", () => Verify.Diagnostics("""
-            using Gpx;
-
+        t.Test("the WeakEntity path, reads, non-entity state and App.Spawn from a non-entity type stay clean", () => Verify.Diagnostics(Source.Gpx + """
             sealed class Model { public int Count; }
 
             sealed class Kit
@@ -88,9 +79,7 @@ public static class Gpx4001Tests
             }
             """));
 
-        t.Test("blind spots stay silent: method calls on state, helper objects and lambdas nested in the body", () => Verify.Diagnostics("""
-            using Gpx;
-
+        t.Test("blind spots stay silent: method calls on state, helper objects and lambdas nested in the body", () => Verify.Diagnostics(Source.Gpx + """
             sealed class Model { public List<int> Items = []; public void Reset() => Items.Clear(); }
 
             static class Probe
@@ -157,9 +146,7 @@ public static class Gpx4001Tests
             }
             """));
 
-        t.Test("adversarial rewrites keep every report", () => ThreadVariants.Check("""
-            using Gpx;
-
+        t.Test("adversarial rewrites keep every report", () => ThreadVariants.Check(Source.Gpx + """
             sealed class Model { public int Count; }
 
             static class Probe

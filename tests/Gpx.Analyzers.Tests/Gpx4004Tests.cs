@@ -15,60 +15,37 @@ public static class Gpx4004Tests
 
     public static void Register(TestRegistry t) => t.Group("GPX4004", t =>
     {
-        t.Test("Delay(int) gets TimeSpan.FromMilliseconds, Delay(TimeSpan) and Run(f) keep their argument", () => Verify.CodeFix(Model + """
-            static class Probe
+        t.Test("Delay(int) gets TimeSpan.FromMilliseconds, Delay(TimeSpan) and Run(f) keep their argument", () => Verify.CodeFixEdits(Source.Probe(Model, """
+            public static void Check(Context<Model> cx, TimeSpan wait) => cx.Spawn(async (weak, app) =>
             {
-                public static void Check(Context<Model> cx, TimeSpan wait) => cx.Spawn(async (weak, app) =>
-                {
-                    await Task.{|GPX4004:Delay|}(500);
-                    await Task.{|GPX4004:Delay|}(wait).ConfigureAwait(true);
-                    int sum = await Task.{|GPX4004:Run|}(() => 1 + 2);
-                    weak.TryUpdate(app, (s, c) => s.Count = sum);
-                });
-            }
-            """, Model + """
-            static class Probe
-            {
-                public static void Check(Context<Model> cx, TimeSpan wait) => cx.Spawn(async (weak, app) =>
-                {
-                    await app.BackgroundExecutor.Timer(TimeSpan.FromMilliseconds(500));
-                    await app.BackgroundExecutor.Timer(wait).ConfigureAwait(true);
-                    int sum = await app.BackgroundExecutor.Run(() => 1 + 2);
-                    weak.TryUpdate(app, (s, c) => s.Count = sum);
-                });
-            }
-            """));
+                await Task.{|GPX4004:Delay|}(500);
+                await Task.{|GPX4004:Delay|}(wait).ConfigureAwait(true);
+                int sum = await Task.{|GPX4004:Run|}(() => 1 + 2);
+                weak.TryUpdate(app, (s, c) => s.Count = sum);
+            });
+            """),
+            ("Task.Delay(500)", "app.BackgroundExecutor.Timer(TimeSpan.FromMilliseconds(500))"),
+            ("Task.Delay(wait)", "app.BackgroundExecutor.Timer(wait)"),
+            ("Task.Run", "app.BackgroundExecutor.Run")));
 
-        t.Test("FixAll renames a discard App parameter once", () => ThreadFixAll.Document<Gpx.Analyzers.CodeFixes.UseBackgroundExecutorCodeFix>(Model + """
-            static class Probe
+        t.Test("FixAll renames a discard App parameter once", () => ThreadFixAll.Document<Gpx.Analyzers.CodeFixes.UseBackgroundExecutorCodeFix>(Source.Probe(Model, """
+            public static void Check(Context<Model> cx) => cx.Spawn(async (weak, _) =>
             {
-                public static void Check(Context<Model> cx) => cx.Spawn(async (weak, _) =>
-                {
-                    await Task.{|GPX4004:Delay|}(1);
-                    await Task.{|GPX4004:Run|}(() => { });
-                });
-            }
-            """, Model + """
-            static class Probe
-            {
-                public static void Check(Context<Model> cx) => cx.Spawn(async (weak, app) =>
-                {
-                    await app.BackgroundExecutor.Timer(TimeSpan.FromMilliseconds(1));
-                    await app.BackgroundExecutor.Run(() => { });
-                });
-            }
-            """));
+                await Task.{|GPX4004:Delay|}(1);
+                await Task.{|GPX4004:Run|}(() => { });
+            });
+            """),
+            ("(weak, _)", "(weak, app)"),
+            ("Task.Delay(1)", "app.BackgroundExecutor.Timer(TimeSpan.FromMilliseconds(1))"),
+            ("Task.Run", "app.BackgroundExecutor.Run")));
 
-        t.Test("CancellationToken overloads are reported without a fix", () => Verify.NoCodeFix(Model + """
-            static class Probe
+        t.Test("CancellationToken overloads are reported without a fix", () => Verify.NoCodeFix(Source.Probe(Model, """
+            public static void Check(App app, CancellationToken token) => app.Spawn(async a =>
             {
-                public static void Check(App app, CancellationToken token) => app.Spawn(async a =>
-                {
-                    await Task.{|GPX4004:Delay|}(10, token);
-                    await Task.{|GPX4004:Run|}(() => { }, token);
-                });
-            }
-            """));
+                await Task.{|GPX4004:Delay|}(10, token);
+                await Task.{|GPX4004:Run|}(() => { }, token);
+            });
+            """)));
 
         t.Test("loops, self-rescheduling bodies, unawaited and stored tasks and other lambdas stay clean", () => Verify.Diagnostics(Model + """
             sealed class Blink
@@ -97,16 +74,13 @@ public static class Gpx4004Tests
             }
             """));
 
-        t.Test("adversarial rewrites keep every report", () => ThreadVariants.Check(Model + """
-            static class Probe
+        t.Test("adversarial rewrites keep every report", () => ThreadVariants.Check(Source.Probe(Model, """
+            public static void Check(App app) => app.Spawn(async a =>
             {
-                public static void Check(App app) => app.Spawn(async a =>
-                {
-                    await Task.{|GPX4004:Delay|}(TimeSpan.FromSeconds(1));
-                    _ = await Task.{|GPX4004:Run|}(() => 1);
-                    await a.BackgroundExecutor.Timer(TimeSpan.FromSeconds(1));
-                });
-            }
-            """, ["app", "a"]));
+                await Task.{|GPX4004:Delay|}(TimeSpan.FromSeconds(1));
+                _ = await Task.{|GPX4004:Run|}(() => 1);
+                await a.BackgroundExecutor.Timer(TimeSpan.FromSeconds(1));
+            });
+            """), ["app", "a"]));
     });
 }

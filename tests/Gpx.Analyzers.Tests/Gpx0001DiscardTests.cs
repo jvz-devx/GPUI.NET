@@ -9,35 +9,17 @@ namespace Gpx.Analyzers.Tests;
 /// guard overload instead and gets CS0619 only.</summary>
 public static class Gpx0001DiscardTests
 {
-    internal static readonly string OnClick = """
-    using Gpx;
+    static string SaveProbe(string members) => Source.Probe("static Task SaveAsync() => Task.CompletedTask;\n\n" + members);
 
-    static class Probe
-    {
-        static Task SaveAsync() => Task.CompletedTask;
-
+    internal static readonly string OnClick = SaveProbe("""
         public static Div Check() => Ui.Div().OnClick((_, _, _) => {|GPX0001:SaveAsync()|});
-    }
-    """;
+        """);
 
-    internal static readonly string Listener = """
-    using Gpx;
-
-    static class Probe
-    {
-        static Task SaveAsync() => Task.CompletedTask;
-
+    internal static readonly string Listener = SaveProbe("""
         public static Action<ClickEvent, Window, App> Check(Context<object> context) => context.Listener<ClickEvent>((_, _, _, _) => {|GPX0001:SaveAsync()|});
-    }
-    """;
+        """);
 
-    internal static readonly string Clean = """
-    using Gpx;
-
-    static class Probe
-    {
-        static Task SaveAsync() => Task.CompletedTask;
-
+    internal static readonly string Clean = SaveProbe("""
         public static void Check(Entity<object> entity, App app, Context<object> context)
         {
             Ui.Div().OnClick((_, _, a) => a.Spawn(async _ => await SaveAsync()));
@@ -46,127 +28,73 @@ public static class Gpx0001DiscardTests
             Task saved = entity.Update(app, (state, cx) => SaveAsync());
             Ui.Div().OnClick((_, _, _) => SaveAsync().Wait());
         }
-    }
-    """;
+        """);
 
     public static void Register(TestRegistry t) => t.Group("GPX0001/discarded task", t =>
     {
-        t.Test("a Task-returning expression lambda bound to OnClick is reported on the call; the fix awaits the task in app.Spawn", () => Verify.CodeFix(OnClick, """
-            using Gpx;
+        t.Test("a Task-returning expression lambda bound to OnClick is reported on the call; the fix awaits the task in app.Spawn", () => Verify.CodeFix(OnClick, SaveProbe("""
+            public static Div Check() => Ui.Div().OnClick((_, _, app) => { var pending = SaveAsync(); app.Spawn(async _ => await pending); });
+            """)));
 
-            static class Probe
-            {
-                static Task SaveAsync() => Task.CompletedTask;
-
-                public static Div Check() => Ui.Div().OnClick((_, _, app) => { var pending = SaveAsync(); app.Spawn(async _ => await pending); });
-            }
-            """));
-
-        t.Test("the same lambda bound to a Context listener is fixed with cx.Spawn", () => Verify.CodeFix(Listener, """
-            using Gpx;
-
-            static class Probe
-            {
-                static Task SaveAsync() => Task.CompletedTask;
-
-                public static Action<ClickEvent, Window, App> Check(Context<object> context) => context.Listener<ClickEvent>((_, _, _, cx) => { var pending = SaveAsync(); cx.Spawn(async (_, _) => await pending); });
-            }
-            """));
+        t.Test("the same lambda bound to a Context listener is fixed with cx.Spawn", () => Verify.CodeFix(Listener, SaveProbe("""
+            public static Action<ClickEvent, Window, App> Check(Context<object> context) => context.Listener<ClickEvent>((_, _, _, cx) => { var pending = SaveAsync(); cx.Spawn(async (_, _) => await pending); });
+            """)));
 
         // R13 review 5, minor 13: ConfiguredTaskAwaitable is not task-like, so `=> SaveAsync().ConfigureAwait(false)` dropped the task
         // unseen.
-        t.Test("a task dropped through ConfigureAwait is reported; the fix awaits it in app.Spawn", () => Verify.CodeFix("""
-            using Gpx;
+        t.Test("a task dropped through ConfigureAwait is reported; the fix awaits it in app.Spawn", () => Verify.CodeFix(SaveProbe("""
+            public static Div Check() => Ui.Div().OnClick((_, _, _) => {|GPX0001:SaveAsync().ConfigureAwait(false)|});
+            """), SaveProbe("""
+            public static Div Check() => Ui.Div().OnClick((_, _, app) => { var pending = SaveAsync().ConfigureAwait(false); app.Spawn(async _ => await pending); });
+            """)));
 
-            static class Probe
+        t.Test("ConfigureAwait on a ValueTask is reported too; on Gpx's own Spawn task it is not", () => Verify.Diagnostics(Source.Probe("""
+            static ValueTask<int> CountAsync() => new(1);
+
+            public static Div Counted() => Ui.Div().OnClick((_, _, _) => {|GPX0001:CountAsync().ConfigureAwait(false)|});
+            public static Div Spawned() => Ui.Div().OnClick((_, _, a) => a.Spawn(async _ => await Task.Yield()).ConfigureAwait(false));
+            """)));
+
+        t.Test("the R12 hazard repro: the OnClick lambda is reported, the delegate stored in a local is a blind spot", () => Verify.Diagnostics(Source.Probe("""
+            static Task FailAsync() => Task.FromException(new InvalidOperationException("lost"));
+
+            public static Div Build()
             {
-                static Task SaveAsync() => Task.CompletedTask;
-
-                public static Div Check() => Ui.Div().OnClick((_, _, _) => {|GPX0001:SaveAsync().ConfigureAwait(false)|});
+                Action<ClickEvent, Window, App> bound = (_, _, _) => FailAsync();
+                bound(null!, null!, null!);
+                return Ui.Div().Id("save").OnClick((_, _, _) => {|GPX0001:FailAsync()|});
             }
-            """, """
-            using Gpx;
-
-            static class Probe
-            {
-                static Task SaveAsync() => Task.CompletedTask;
-
-                public static Div Check() => Ui.Div().OnClick((_, _, app) => { var pending = SaveAsync().ConfigureAwait(false); app.Spawn(async _ => await pending); });
-            }
-            """));
-
-        t.Test("ConfigureAwait on a ValueTask is reported too; on Gpx's own Spawn task it is not", () => Verify.Diagnostics("""
-            using Gpx;
-
-            static class Probe
-            {
-                static ValueTask<int> CountAsync() => new(1);
-
-                public static Div Counted() => Ui.Div().OnClick((_, _, _) => {|GPX0001:CountAsync().ConfigureAwait(false)|});
-                public static Div Spawned() => Ui.Div().OnClick((_, _, a) => a.Spawn(async _ => await Task.Yield()).ConfigureAwait(false));
-            }
-            """));
-
-        t.Test("the R12 hazard repro: the OnClick lambda is reported, the delegate stored in a local is a blind spot", () => Verify.Diagnostics("""
-            using Gpx;
-
-            static class Probe
-            {
-                static Task FailAsync() => Task.FromException(new InvalidOperationException("lost"));
-
-                public static Div Build()
-                {
-                    Action<ClickEvent, Window, App> bound = (_, _, _) => FailAsync();
-                    bound(null!, null!, null!);
-                    return Ui.Div().Id("save").OnClick((_, _, _) => {|GPX0001:FailAsync()|});
-                }
-            }
-            """));
+            """)));
 
         t.Test("not reported: Gpx's own tasks (Spawn, Prompt), an explicit discard, a task Update<R> returns, and a blocking Wait", () => Verify.Diagnostics(Clean));
 
-        t.Test("a ValueTask-returning expression lambda binds to the guard: CS0619 only, never GPX0001", () => Verify.Diagnostics("""
-            using Gpx;
+        t.Test("a ValueTask-returning expression lambda binds to the guard: CS0619 only, never GPX0001", () => Verify.Diagnostics(Source.Probe("""
+            static ValueTask SaveAsync() => ValueTask.CompletedTask;
 
-            static class Probe
-            {
-                static ValueTask SaveAsync() => ValueTask.CompletedTask;
-
-                public static Div Check() => {|CS0619:Ui.Div().OnClick((_, _, _) => SaveAsync())|};
-            }
-            """));
+            public static Div Check() => {|CS0619:Ui.Div().OnClick((_, _, _) => SaveAsync())|};
+            """)));
 
         t.Test("a Task-returning method group cannot bind to OnClick at all (CS0407), so there is nothing for GPX0001 to report", () =>
         {
-            var diagnostics = Compiler.Diagnostics(Compiler.Compile("""
-                using Gpx;
+            var diagnostics = Compiler.Diagnostics(Compiler.Compile(Source.Probe("""
+                static Task Save(ClickEvent e, Window w, App app) => Task.CompletedTask;
 
-                static class Probe
-                {
-                    static Task Save(ClickEvent e, Window w, App app) => Task.CompletedTask;
-
-                    public static Div Check() => Ui.Div().OnClick(Save);
-                }
-                """));
+                public static Div Check() => Ui.Div().OnClick(Save);
+                """)));
             Assert.Equal("CS0407", string.Join(", ", diagnostics.Select(d => d.Id)), string.Join("\n", diagnostics.Select(Compiler.Describe)));
         });
 
         t.Test("runtime: before the fix the task's fault is lost; after it, Spawn reports the fault", () =>
         {
-            const string source = """
-                using Gpx;
-
-                static class Probe
+            string source = Source.Probe("""
+                static Task Fail(Action<string> log)
                 {
-                    static Task Fail(Action<string> log)
-                    {
-                        log("called");
-                        return Task.FromException(new InvalidOperationException("lost"));
-                    }
-
-                    public static void Act(App app, Action<string> log) => app.Defer(a => Fail(log));
+                    log("called");
+                    return Task.FromException(new InvalidOperationException("lost"));
                 }
-                """;
+
+                public static void Act(App app, Action<string> log) => app.Defer(a => Fail(log));
+                """);
             var document = Verify.FixAll(Verify.Document(source), out int applied);
             Assert.True(applied > 0, "no code fix was offered");
             var before = Drive(Compiler.Compile(source));

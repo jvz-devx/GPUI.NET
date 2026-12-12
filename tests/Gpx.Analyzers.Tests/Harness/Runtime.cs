@@ -14,19 +14,24 @@ public static class Runtime
     /// Analyzer diagnostics play no part (as in a build with analyzers off); a compile error fails the test.</summary>
     public static object? Invoke(Compilation compilation, string method, params object?[] arguments)
     {
-        using var image = new MemoryStream();
-        var emitted = compilation.Emit(image);
-        if (!emitted.Success)
-            Assert.Fail("probe does not compile:\n  " + string.Join("\n  ", emitted.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(Compiler.Describe)));
-        image.Position = 0;
-        var assembly = new AssemblyLoadContext($"probe-{Guid.NewGuid():N}").LoadFromStream(image);
-        var target = assembly.GetType("Probe")?.GetMethod(method, BindingFlags.Public | BindingFlags.Static)
-                     ?? throw new AssertionException($"Probe.{method} not found");
+        var target = EntryPoint(compilation, method);
         try { return target.Invoke(null, arguments); }
         catch (TargetInvocationException error) when (error.InnerException is not null)
         {
             System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error.InnerException).Throw();
             throw;
         }
+    }
+
+    internal static MethodInfo EntryPoint(Compilation compilation, string method)
+    {
+        using var image = new MemoryStream();
+        var emitted = compilation.Emit(image);
+        if (!emitted.Success)
+            Assert.Fail("probe does not compile:\n  " + string.Join("\n  ", emitted.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(Compiler.Describe)));
+        image.Position = 0;
+        var assembly = new AssemblyLoadContext($"probe-{Guid.NewGuid():N}").LoadFromStream(image);
+        return assembly.GetType("Probe")?.GetMethod(method, BindingFlags.Public | BindingFlags.Static)
+            ?? throw new AssertionException($"Probe.{method} not found");
     }
 }

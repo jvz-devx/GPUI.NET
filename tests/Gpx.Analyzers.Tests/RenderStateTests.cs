@@ -29,21 +29,18 @@ public static class RenderStateTests
     {
         t.Group("GPX6007", t =>
         {
-            t.Test("observers, subscriptions, listeners, key bindings, focus listeners and Spawn made unconditionally in Render are reported", () => Verify.Diagnostics(View("""
-                public IIntoElement Render(Window w, Context<View> cx)
-                {
-                    cx.{|GPX6007:Observe|}(_store, (self, s, c) => c.Notify());
-                    var sub = cx.{|GPX6007:ObserveGlobal|}<Store>(app => { });
-                    cx.{|GPX6007:OnRelease|}((self, app) => { });
-                    cx.{|GPX6007:OnAction|}<Go>((a, app) => { });
-                    cx.{|GPX6007:BindKeys|}();
-                    w.{|GPX6007:OnFocusIn|}(_focus, cx, (win, app) => { });
-                    w.{|GPX6007:ObserveBounds|}((win, app) => { });
-                    cx.{|GPX6007:Spawn|}(async (weak, app) => await Task.Yield());
-                    cx.{|GPX6007:ObserveTheme|}((theme, app) => { });
-                    return Ui.Div();
-                }
-                """, "using Gpx;\nusing Gpx.Styling;")));
+            t.Test("observers, subscriptions, listeners, key bindings, focus listeners and Spawn made unconditionally in Render are reported", () => Verify.Diagnostics(View(Source.Render("""
+                cx.{|GPX6007:Observe|}(_store, (self, s, c) => c.Notify());
+                var sub = cx.{|GPX6007:ObserveGlobal|}<Store>(app => { });
+                cx.{|GPX6007:OnRelease|}((self, app) => { });
+                cx.{|GPX6007:OnAction|}<Go>((a, app) => { });
+                cx.{|GPX6007:BindKeys|}();
+                w.{|GPX6007:OnFocusIn|}(_focus, cx, (win, app) => { });
+                w.{|GPX6007:ObserveBounds|}((win, app) => { });
+                cx.{|GPX6007:Spawn|}(async (weak, app) => await Task.Yield());
+                cx.{|GPX6007:ObserveTheme|}((theme, app) => { });
+                return Ui.Div();
+                """), "using Gpx;\nusing Gpx.Styling;")));
 
             t.Test("one-shot, frame-scoped, conditional and constructor registrations are not reported", () => Verify.Diagnostics(View("""
                 Subscription? _sub;
@@ -68,69 +65,47 @@ public static class RenderStateTests
 
         t.Group("GPX7001", t =>
         {
-            t.Test("UseState in foreach, while and a Ui.List builder is reported; a for loop gets the UseKeyedState fix", () => Verify.CodeFix(View("""
-                public IIntoElement Render(Window w, Context<View> cx)
-                {
-                    var root = Ui.Div();
-                    for (int i = 0; i < 3; i++) root = root.Child(w.{|GPX7001:UseState|}(cx, () => new Row()).Read(cx).Value.ToString());
-                    return root;
-                }
-                """), View("""
-                public IIntoElement Render(Window w, Context<View> cx)
-                {
-                    var root = Ui.Div();
-                    for (int i = 0; i < 3; i++) root = root.Child(w.UseKeyedState(new ElementId("Row:18", i), cx, () => new Row()).Read(cx).Value.ToString());
-                    return root;
-                }
-                """)));
+            t.Test("UseState in foreach, while and a Ui.List builder is reported; a for loop gets the UseKeyedState fix", () => Verify.CodeFixEdits(View(Source.Render("""
+                var root = Ui.Div();
+                for (int i = 0; i < 3; i++) root = root.Child(w.{|GPX7001:UseState|}(cx, () => new Row()).Read(cx).Value.ToString());
+                return root;
+                """)),
+                ("w.UseState(cx,", "w.UseKeyedState(new ElementId(\"Row:18\", i), cx,")));
 
-            t.Test("foreach, while, list builders and constant UseKeyedState keys are reported without a fix", () => Verify.NoCodeFix(View("""
-                public IIntoElement Render(Window w, Context<View> cx)
-                {
-                    foreach (int id in _ids) w.{|GPX7001:UseState|}(cx, () => new Row());
-                    int n = 0;
-                    while (n++ < 2) w.{|GPX7001:UseState|}<Row>(cx, (win, c) => new Row());
-                    foreach (int id in _ids) w.{|GPX7001:UseKeyedState|}(new ElementId("row"), cx, () => new Row());
-                    _list ??= new ListState(2);
-                    return Ui.List(_list, (ix, win, app) => Ui.Div().Child(win.{|GPX7001:UseState|}(app, () => new Row()).Read(app).Value.ToString()));
-                }
-                """)));
+            t.Test("foreach, while, list builders and constant UseKeyedState keys are reported without a fix", () => Verify.NoCodeFix(View(Source.Render("""
+                foreach (int id in _ids) w.{|GPX7001:UseState|}(cx, () => new Row());
+                int n = 0;
+                while (n++ < 2) w.{|GPX7001:UseState|}<Row>(cx, (win, c) => new Row());
+                foreach (int id in _ids) w.{|GPX7001:UseKeyedState|}(new ElementId("row"), cx, () => new Row());
+                _list ??= new ListState(2);
+                return Ui.List(_list, (ix, win, app) => Ui.Div().Child(win.{|GPX7001:UseState|}(app, () => new Row()).Read(app).Value.ToString()));
+                """))));
 
             // R13 review 5, minor 10: UseState in a LINQ Select ran once per row with one key, and nothing reported it.
-            t.Test("UseState in LINQ, List.ForEach and Array.ForEach callbacks is reported; a key built from the item is not", () => Verify.Diagnostics(View("""
-                public IIntoElement Render(Window w, Context<View> cx)
-                {
-                    var rows = new List<int> { 1, 2 };
-                    rows.ForEach(r => w.{|GPX7001:UseState|}(cx, () => new Row()));
-                    Array.ForEach(_ids, r => w.{|GPX7001:UseState|}(cx, () => new Row()));
-                    var nested = _ids.SelectMany(r => new[] { w.{|GPX7001:UseState|}(cx, () => new Row()) }).ToList();
-                    var keyed = _ids.Select(r => w.UseKeyedState(new ElementId("row", r), cx, () => new Row())).ToList();
-                    var constant = _ids.Select(r => w.{|GPX7001:UseKeyedState|}(new ElementId("row"), cx, () => new Row())).ToList();
-                    return Ui.Div().Children(_ids.Select(r => { _ = w.{|GPX7001:UseState|}(cx, () => new Row()); return (IIntoElement)Ui.Div(); }));
-                }
-                """, "using System.Linq;\nusing Gpx;")));
+            t.Test("UseState in LINQ, List.ForEach and Array.ForEach callbacks is reported; a key built from the item is not", () => Verify.Diagnostics(View(Source.Render("""
+                var rows = new List<int> { 1, 2 };
+                rows.ForEach(r => w.{|GPX7001:UseState|}(cx, () => new Row()));
+                Array.ForEach(_ids, r => w.{|GPX7001:UseState|}(cx, () => new Row()));
+                var nested = _ids.SelectMany(r => new[] { w.{|GPX7001:UseState|}(cx, () => new Row()) }).ToList();
+                var keyed = _ids.Select(r => w.UseKeyedState(new ElementId("row", r), cx, () => new Row())).ToList();
+                var constant = _ids.Select(r => w.{|GPX7001:UseKeyedState|}(new ElementId("row"), cx, () => new Row())).ToList();
+                return Ui.Div().Children(_ids.Select(r => { _ = w.{|GPX7001:UseState|}(cx, () => new Row()); return (IIntoElement)Ui.Div(); }));
+                """), "using System.Linq;\nusing Gpx;")));
 
-            t.Test("keys built from the item, single calls and helper loops are not reported", () => Verify.Diagnostics(View("""
-                public IIntoElement Render(Window w, Context<View> cx)
-                {
-                    var once = w.UseState(cx, () => new Row());
-                    foreach (int id in _ids) w.UseKeyedState(new ElementId("row", id), cx, () => new Row());
-                    for (int i = 0; i < 2; i++) { var key = new ElementId("row", i); w.UseKeyedState(key, cx, () => new Row()); }
-                    _list ??= new ListState(2);
-                    return Ui.List(_list, (ix, win, app) => Ui.Div().Child(win.UseKeyedState(new ElementId("item", ix), app, () => new Row()).Read(app).Value.ToString()));
-                }
-                """)));
+            t.Test("keys built from the item, single calls and helper loops are not reported", () => Verify.Diagnostics(View(Source.Render("""
+                var once = w.UseState(cx, () => new Row());
+                foreach (int id in _ids) w.UseKeyedState(new ElementId("row", id), cx, () => new Row());
+                for (int i = 0; i < 2; i++) { var key = new ElementId("row", i); w.UseKeyedState(key, cx, () => new Row()); }
+                _list ??= new ListState(2);
+                return Ui.List(_list, (ix, win, app) => Ui.Div().Child(win.UseKeyedState(new ElementId("item", ix), app, () => new Row()).Read(app).Value.ToString()));
+                """))));
         });
 
         // R13 review 5, item 4: UseState keys by file and line (C# has no caller column), so two same-type calls on one line share one
         // entity. GPUI keys by column too; the runtime cannot, so GPX7004 reports the shape.
         t.Group("GPX7004", t =>
         {
-            t.Test("runs: two same-type UseState calls on one line return one entity, also when a chain puts .UseState on that line", () => BorrowEvidence.Throws("""
-                using System;
-                using Gpx;
-                using Gpx.Headless;
-
+            t.Test("runs: two same-type UseState calls on one line return one entity, also when a chain puts .UseState on that line", () => BorrowEvidence.Throws("using System;\n" + Source.App("""
                 sealed class Badge : IRender<Badge> { public IIntoElement Render(Window window, Context<Badge> cx) => Ui.Div(); }
                 sealed class SharedEntity : Exception { }
 
@@ -146,30 +121,20 @@ public static class RenderStateTests
                         return Ui.Div();
                     }
                 }
+                """, """
+                app.OpenWindow(() => new Panel());
+                app.Draw();
+                if (Panel.A == Panel.B && Panel.C == Panel.D && Panel.A != Panel.C) throw new SharedEntity();
+                """), "SharedEntity"));
 
-                public static class Probe
-                {
-                    public static void Run()
-                    {
-                        using var app = TestAppContext.New();
-                        app.OpenWindow(() => new Panel());
-                        app.Draw();
-                        if (Panel.A == Panel.B && Panel.C == Panel.D && Panel.A != Panel.C) throw new SharedEntity();
-                    }
-                }
-                """, "SharedEntity"));
-
-            t.Test("not reported: other types or lines, a call in a list builder, UseKeyedState and an explicit line", () => Verify.Diagnostics(View("""
-                public IIntoElement Render(Window w, Context<View> cx)
-                {
-                    var row = w.UseState(cx, () => new Row()); var store = w.UseState(cx, () => new Store());
-                    var other = w.UseState(cx, () => new Row());
-                    var k1 = w.UseKeyedState("a", cx, () => new Row()); var k2 = w.UseKeyedState("b", cx, () => new Row());
-                    var explicitLine = w.UseState(cx, () => new Row(), line: 1); var after = w.UseState(cx, () => new Row(), line: 2);
-                    _list ??= new ListState(2);
-                    return Ui.Div().Child(w.UseState(cx, () => new Store()).Read(cx).Count.ToString()).Child(Ui.List(_list, (ix, win, app) => Ui.Div().Child(win.{|GPX7001:UseState|}(app, () => new Store()).Read(app).Count.ToString())));
-                }
-                """)));
+            t.Test("not reported: other types or lines, a call in a list builder, UseKeyedState and an explicit line", () => Verify.Diagnostics(View(Source.Render("""
+                var row = w.UseState(cx, () => new Row()); var store = w.UseState(cx, () => new Store());
+                var other = w.UseState(cx, () => new Row());
+                var k1 = w.UseKeyedState("a", cx, () => new Row()); var k2 = w.UseKeyedState("b", cx, () => new Row());
+                var explicitLine = w.UseState(cx, () => new Row(), line: 1); var after = w.UseState(cx, () => new Row(), line: 2);
+                _list ??= new ListState(2);
+                return Ui.Div().Child(w.UseState(cx, () => new Store()).Read(cx).Count.ToString()).Child(Ui.List(_list, (ix, win, app) => Ui.Div().Child(win.{|GPX7001:UseState|}(app, () => new Store()).Read(app).Count.ToString())));
+                """))));
         });
 
         t.Group("GPX7002", t =>

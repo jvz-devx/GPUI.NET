@@ -186,9 +186,7 @@ public static class Gpx1004Tests
             Assert.Equal("GPX1004 'cx'", string.Join("; ", whole.Where(d => d.Id == "GPX1004").Select(d => $"{d.Id} '{tree.GetText().ToString(d.Location.SourceSpan)}'")));
         });
 
-        t.Test("not reported: locals, App parameters, WeakEntity and Entity, initializer-only primary-constructor use, plain App storage and a handler set on another object", () => Verify.Diagnostics("""
-            using Gpx;
-
+        t.Test("not reported: locals, App parameters, WeakEntity and Entity, initializer-only primary-constructor use, plain App storage and a handler set on another object", () => Verify.Diagnostics(Source.Gpx + """
             sealed class Model { }
 
             sealed class Panel : IRender<Panel>

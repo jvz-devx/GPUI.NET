@@ -7,9 +7,7 @@ public static class Gpx5002Tests
 {
     public static void Register(TestRegistry t) => t.Group("GPX5002", t =>
     {
-        t.Test("discarded results and locals, fields and properties that are never disposed are reported", () => Verify.Diagnostics("""
-            using Gpx;
-
+        t.Test("discarded results and locals, fields and properties that are never disposed are reported", () => Verify.Diagnostics(Source.Gpx + """
             sealed partial class Panel : IRender<Panel>
             {
                 SurfaceSource? _source;
@@ -36,9 +34,7 @@ public static class Gpx5002Tests
             static class Probe { public static App App = null!; }
             """));
 
-        t.Test("disposed, using, returned, passed on and Context<T> sources are not reported", () => Verify.Diagnostics("""
-            using Gpx;
-
+        t.Test("disposed, using, returned, passed on and Context<T> sources are not reported", () => Verify.Diagnostics(Source.Gpx + """
             sealed partial class Owner : IDisposable
             {
                 SurfaceSource _a, _b, _c;
@@ -78,9 +74,7 @@ public static class Gpx5002Tests
             }
             """));
 
-        t.Test("adversarial renames: the report survives renamed sources, apps and types", () => Rename.ForAll("""
-            using Gpx;
-
+        t.Test("adversarial renames: the report survives renamed sources, apps and types", () => Rename.ForAll(Source.Gpx + """
             sealed class $V$
             {
                 SurfaceSource? $field$;
@@ -93,49 +87,22 @@ public static class Gpx5002Tests
             }
             """));
 
-        t.Test("the fix removes a cast to App so the Context<T> overload binds", () => Verify.CodeFix("""
-            using Gpx;
+        t.Test("the fix removes a cast to App so the Context<T> overload binds", () => Verify.CodeFixEdits(Source.Gpx + Source.Block("sealed class Panel", """
+            SurfaceSource? Source { get; set; }
+            public Panel(Context<Panel> cx) => Source = {|GPX5002:SurfaceSource.Create((App)cx, 3)|};
+            """),
+            ("(App)cx", "cx")));
 
-            sealed class Panel
-            {
-                SurfaceSource? Source { get; set; }
-                public Panel(Context<Panel> cx) => Source = {|GPX5002:SurfaceSource.Create((App)cx, 3)|};
-            }
-            """, """
-            using Gpx;
+        t.Test("the fix passes the entity's Context<T> parameter instead of an App, escaping a keyword name", () => Verify.CodeFixEdits(Source.Gpx + Source.Block("sealed class Panel", """
+            SurfaceSource? _source;
+            SurfaceSource? _other;
+            public Panel(Context<Panel> cx, App app) { _source = {|GPX5002:SurfaceSource.Create(app)|}; }
+            public void Make(App app, Context<Panel> @event) { _other = {|GPX5002:SurfaceSource.Create(app)|}; }
+            """),
+            ("_source = SurfaceSource.Create(app)", "_source = SurfaceSource.Create(cx)"),
+            ("_other = SurfaceSource.Create(app)", "_other = SurfaceSource.Create(@event)")));
 
-            sealed class Panel
-            {
-                SurfaceSource? Source { get; set; }
-                public Panel(Context<Panel> cx) => Source = SurfaceSource.Create(cx, 3);
-            }
-            """));
-
-        t.Test("the fix passes the entity's Context<T> parameter instead of an App, escaping a keyword name", () => Verify.CodeFix("""
-            using Gpx;
-
-            sealed class Panel
-            {
-                SurfaceSource? _source;
-                SurfaceSource? _other;
-                public Panel(Context<Panel> cx, App app) { _source = {|GPX5002:SurfaceSource.Create(app)|}; }
-                public void Make(App app, Context<Panel> @event) { _other = {|GPX5002:SurfaceSource.Create(app)|}; }
-            }
-            """, """
-            using Gpx;
-
-            sealed class Panel
-            {
-                SurfaceSource? _source;
-                SurfaceSource? _other;
-                public Panel(Context<Panel> cx, App app) { _source = SurfaceSource.Create(cx); }
-                public void Make(App app, Context<Panel> @event) { _other = SurfaceSource.Create(@event); }
-            }
-            """));
-
-        t.Test("no fix without a Context<T> for the containing type", () => Verify.NoCodeFix("""
-            using Gpx;
-
+        t.Test("no fix without a Context<T> for the containing type", () => Verify.NoCodeFix(Source.Gpx + """
             sealed class Other { }
 
             static class Probe
@@ -188,9 +155,7 @@ public static class Gpx5002Tests
             }
             """));
 
-        t.Test("no fix inside a lambda whose own context parameter shadows the member's, or for a different context cast to App", () => Verify.NoCodeFix("""
-            using Gpx;
-
+        t.Test("no fix inside a lambda whose own context parameter shadows the member's, or for a different context cast to App", () => Verify.NoCodeFix(Source.Gpx + """
             sealed class Other { }
             sealed class Panel
             {

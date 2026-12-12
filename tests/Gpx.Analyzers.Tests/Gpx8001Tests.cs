@@ -52,9 +52,7 @@ public static class Gpx8001Tests
             Assert.SequenceEqual(new[] { "element Cut", "app Paste" }, log);
         });
 
-        t.Test("concrete action listeners, type parameters and other generic IAction APIs are not reported", () => Verify.Diagnostics("""
-            using Gpx;
-
+        t.Test("concrete action listeners, type parameters and other generic IAction APIs are not reported", () => Verify.Diagnostics(Source.Gpx + """
             interface IEdit : IAction;
             sealed record Cut : IEdit;
 
@@ -76,34 +74,14 @@ public static class Gpx8001Tests
             }
             """));
 
-        t.Test("the async guard overload gets CS0619 only, never GPX8001 as well", () => Verify.Diagnostics("""
-            using Gpx;
+        t.Test("the async guard overload gets CS0619 only, never GPX8001 as well", () => Verify.Diagnostics(Source.Probe(Source.Gpx + "interface IEdit : IAction;\n\n", """
+            public static Div Check() => {|CS0619:Ui.Div().OnAction<IEdit>(async (_, _, _) => await Task.Yield())|};
+            """)));
 
-            interface IEdit : IAction;
+        t.Test("no code fix is offered", () => Verify.NoCodeFix(Source.Probe(Source.Gpx + "interface IEdit : IAction;\n\n", """
+            public static Div Check() => Ui.Div().OnAction<{|GPX8001:IEdit|}>((_, _, _) => { });
+            """)));
 
-            static class Probe
-            {
-                public static Div Check() => {|CS0619:Ui.Div().OnAction<IEdit>(async (_, _, _) => await Task.Yield())|};
-            }
-            """));
-
-        t.Test("no code fix is offered", () => Verify.NoCodeFix("""
-            using Gpx;
-
-            interface IEdit : IAction;
-
-            static class Probe
-            {
-                public static Div Check() => Ui.Div().OnAction<{|GPX8001:IEdit|}>((_, _, _) => { });
-            }
-            """));
-
-        foreach (var (name, probe) in Bad)
-            t.Test($"adversarial: {name} is reported in every shape", () =>
-            {
-                foreach (var (shape, source) in CallSiteShapes.All(probe with { Declarations = probe.Declarations + "\nstatic class Helpers { public static object Run(Action a) { a(); return a; } }", Usings = probe.Usings + "\nusing static Helpers;" }))
-                    try { Verify.Diagnostics(source); }
-                    catch (AssertionException e) { throw new AssertionException($"shape '{shape}': {e.Message}"); }
-            });
+        CallSiteShapes.Register(t, Bad, "{ a(); return a; }");
     });
 }

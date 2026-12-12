@@ -27,9 +27,7 @@ public static class Gpx8004Tests
             });
         });
 
-        t.Test("Global becomes GlobalOrDefault with the parameterless constructor, which also covers UpdateGlobal", () => Verify.CodeFix("""
-            using Gpx;
-
+        t.Test("Global becomes GlobalOrDefault with the parameterless constructor, which also covers UpdateGlobal", () => Verify.CodeFixEdits(Source.Gpx + """
             sealed class Prefs { public int Size { get; set; } }
             static class Use
             {
@@ -37,19 +35,10 @@ public static class Gpx8004Tests
                 public static void Grow(App app) => app.{|GPX8004:UpdateGlobal<Prefs>|}((p, _) => p.Size++);
                 public static int Shrink(App app) => app.{|GPX8004:UpdateGlobal<Prefs, int>|}((p, _) => --p.Size);
             }
-            """, """
-            using Gpx;
+            """,
+            ("Global<Prefs>()", "GlobalOrDefault<Prefs>(() => new Prefs())")));
 
-            sealed class Prefs { public int Size { get; set; } }
-            static class Use
-            {
-                public static int Size(App app) => app.GlobalOrDefault<Prefs>(() => new Prefs()).Size;
-                public static void Grow(App app) => app.UpdateGlobal<Prefs>((p, _) => p.Size++);
-                public static int Shrink(App app) => app.UpdateGlobal<Prefs, int>((p, _) => --p.Size);
-            }
-            """));
-
-        t.Test("FixAll fixes reads through Context, ?. and an alias, keeping the type as written", () => Verify.CodeFix("""
+        t.Test("FixAll fixes reads through Context, ?. and an alias, keeping the type as written", () => Verify.CodeFixEdits("""
             using Gpx;
             using P = Outer.Prefs;
 
@@ -61,23 +50,11 @@ public static class Gpx8004Tests
                 static object A(Context<Model> cx) => cx.{|GPX8004:Global<P>|}();
                 static object? B(App? app) => app?.{|GPX8004:Global<Outer.Layout>|}();
             }
-            """, """
-            using Gpx;
-            using P = Outer.Prefs;
+            """,
+            ("Global<P>()", "GlobalOrDefault<P>(() => new P())"),
+            ("Global<Outer.Layout>()", "GlobalOrDefault<Outer.Layout>(() => new Outer.Layout())")));
 
-            public static class Outer
-            {
-                internal sealed class Prefs { }
-                internal sealed class Layout { }
-                sealed class Model { }
-                static object A(Context<Model> cx) => cx.GlobalOrDefault<P>(() => new P());
-                static object? B(App? app) => app?.GlobalOrDefault<Outer.Layout>(() => new Outer.Layout());
-            }
-            """));
-
-        t.Test("no fix without a usable parameterless constructor, or for UpdateGlobal", () => Verify.NoCodeFix("""
-            using Gpx;
-
+        t.Test("no fix without a usable parameterless constructor, or for UpdateGlobal", () => Verify.NoCodeFix(Source.Gpx + """
             sealed class Hidden { Hidden() { } }
             abstract class Base { }
             sealed class Sized(int size) { public int Size => size; }
@@ -93,9 +70,7 @@ public static class Gpx8004Tests
             }
             """));
 
-        t.Test("no report: set or defaulted anywhere, public types, non-throwing reads, type-parameter reads and the async guard", () => Verify.Diagnostics("""
-            using Gpx;
-
+        t.Test("no report: set or defaulted anywhere, public types, non-throwing reads, type-parameter reads and the async guard", () => Verify.Diagnostics(Source.Gpx + """
             sealed class Set { }
             sealed class Defaulted { }
             public sealed class Shared { }
@@ -111,9 +86,7 @@ public static class Gpx8004Tests
                 public static T F<T>(App app) where T : class => app.Global<T>();
                 public static void G(App app) => {|CS0619:app.UpdateGlobal<Set>(async (s, a) => await Task.Yield())|};
             }
-            """, """
-            using Gpx;
-
+            """, Source.Gpx + """
             static class Startup
             {
                 public static void Run(App app)
@@ -124,9 +97,7 @@ public static class Gpx8004Tests
             }
             """));
 
-        t.Test("a setter whose type argument is a type parameter could set any global, so nothing is reported", () => Verify.Diagnostics("""
-            using Gpx;
-
+        t.Test("a setter whose type argument is a type parameter could set any global, so nothing is reported", () => Verify.Diagnostics(Source.Gpx + """
             sealed class Prefs { }
             static class Use
             {
@@ -135,9 +106,7 @@ public static class Gpx8004Tests
             }
             """));
 
-        t.Test("adversarial: a base-typed setter, another generic argument and a type in a generic class are not the global read", () => Verify.Diagnostics("""
-            using Gpx;
-
+        t.Test("adversarial: a base-typed setter, another generic argument and a type in a generic class are not the global read", () => Verify.Diagnostics(Source.Gpx + """
             class Base { }
             sealed class Derived : Base { }
             sealed class Box<T> { }

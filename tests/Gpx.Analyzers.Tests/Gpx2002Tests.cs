@@ -8,27 +8,20 @@ public static class Gpx2002Tests
 {
     public static void Register(TestRegistry t) => t.Group("GPX2002", t =>
     {
-        t.Test("cx.Notify(), cx.Entity.Notify(cx) and cx.Notify(cx.EntityId) in Render are reported", () => Verify.Diagnostics("""
-            using Gpx;
-
-            sealed class Ticker : IRender<Ticker>
+        t.Test("cx.Notify(), cx.Entity.Notify(cx) and cx.Notify(cx.EntityId) in Render are reported", () => Verify.Diagnostics(Source.View("Ticker", """
+            public int Ticks;
+            public IIntoElement Render(Window window, Context<Ticker> cx)
             {
-                public int Ticks;
-                public IIntoElement Render(Window window, Context<Ticker> cx)
-                {
-                    Ticks++;
-                    {|GPX2002:cx.Notify()|};
-                    {|GPX2002:cx.Entity.Notify(cx)|};
-                    {|GPX2002:((App)cx).Notify(cx.EntityId)|};
-                    {|GPX2002:cx.Notify(cx.Entity.Id)|};
-                    return Ui.Div();
-                }
+                Ticks++;
+                {|GPX2002:cx.Notify()|};
+                {|GPX2002:cx.Entity.Notify(cx)|};
+                {|GPX2002:((App)cx).Notify(cx.EntityId)|};
+                {|GPX2002:cx.Notify(cx.Entity.Id)|};
+                return Ui.Div();
             }
-            """));
+            """)));
 
-        t.Test("explicit interface implementations, generic views, nested blocks, try bodies and partial classes are reported", () => Verify.Diagnostics("""
-            using Gpx;
-
+        t.Test("explicit interface implementations, generic views, nested blocks, try bodies and partial classes are reported", () => Verify.Diagnostics(Source.Gpx + """
             sealed class Box<T> : IRender<Box<T>>
             {
                 IIntoElement IRender<Box<T>>.Render(Window window, Context<Box<T>> cx)
@@ -47,9 +40,7 @@ public static class Gpx2002Tests
             }
             """));
 
-        t.Test("listeners, local functions, conditional notifies, other entities and RequestAnimationFrame are not reported", () => Verify.Diagnostics("""
-            using Gpx;
-
+        t.Test("listeners, local functions, conditional notifies, other entities and RequestAnimationFrame are not reported", () => Verify.Diagnostics(Source.Gpx + """
             sealed class Calm : IRender<Calm>
             {
                 public int Count;
@@ -84,9 +75,7 @@ public static class Gpx2002Tests
             }
             """));
 
-        t.Test("a method named Render that does not implement IRender<T>.Render is not reported", () => Verify.Diagnostics("""
-            using Gpx;
-
+        t.Test("a method named Render that does not implement IRender<T>.Render is not reported", () => Verify.Diagnostics(Source.Gpx + """
             sealed class NotAView
             {
                 public IIntoElement Render(Window window, Context<NotAView> cx) { cx.Notify(); return Ui.Div(); }
@@ -99,9 +88,7 @@ public static class Gpx2002Tests
             }
             """));
 
-        t.Test("adversarial renames: the report survives renamed parameters, types and locals", () => Rename.ForAll("""
-            using Gpx;
-
+        t.Test("adversarial renames: the report survives renamed parameters, types and locals", () => Rename.ForAll(Source.Gpx + """
             sealed class $V$ : IRender<$V$>
             {
                 public int $n$;
@@ -115,49 +102,28 @@ public static class Gpx2002Tests
             }
             """));
 
-        t.Test("the first fix deletes the notify", () => Verify.CodeFix("""
-            using Gpx;
-
-            sealed class Ticker : IRender<Ticker>
+        t.Test("the first fix deletes the notify", () => Verify.CodeFixEdits(Source.View("Ticker", """
+            public int Ticks;
+            public IIntoElement Render(Window _, Context<Ticker> cx)
             {
-                public int Ticks;
-                public IIntoElement Render(Window _, Context<Ticker> cx)
-                {
-                    Ticks++;
-                    {|GPX2002:cx.Notify()|};
-                    return Ui.Div();
-                }
+                Ticks++;
+                {|GPX2002:cx.Notify()|};
+                return Ui.Div();
             }
-            """, """
-            using Gpx;
-
-            sealed class Ticker : IRender<Ticker>
-            {
-                public int Ticks;
-                public IIntoElement Render(Window _, Context<Ticker> cx)
-                {
-                    Ticks++;
-                    return Ui.Div();
-                }
-            }
-            """));
+            """),
+            ("        cx.Notify();\n", "")));
 
         t.Test("the animation fix replaces the notify with window.RequestAnimationFrame()", () =>
         {
-            var (source, _) = Markup.Parse("""
-                using Gpx;
-
-                sealed class Ticker : IRender<Ticker>
+            var (source, _) = Markup.Parse(Source.View("Ticker", """
+                public int Ticks;
+                public IIntoElement Render(Window window, Context<Ticker> cx)
                 {
-                    public int Ticks;
-                    public IIntoElement Render(Window window, Context<Ticker> cx)
-                    {
-                        Ticks++;
-                        cx.Notify(); // keep animating
-                        return Ui.Div();
-                    }
+                    Ticks++;
+                    cx.Notify(); // keep animating
+                    return Ui.Div();
                 }
-                """);
+                """));
             var document = Verify.Document(source);
             var diagnostic = Compiler.Diagnostics(document.Project.GetCompilationAsync().GetAwaiter().GetResult()!).Single(d => d.Id == "GPX2002");
             var actions = Verify.Actions(document, diagnostic);
@@ -177,19 +143,14 @@ public static class Gpx2002Tests
             var providers = Compiler.CodeFixes.Where(p => p.FixableDiagnosticIds.Contains("GPX2002")).ToArray();
             Assert.Equal("DeleteNotifyCodeFix:True|RequestAnimationFrameCodeFix:False",
                 string.Join("|", providers.Select(p => $"{p.GetType().Name}:{p.GetFixAllProvider() is not null}")));
-            var (source, _) = Markup.Parse("""
-                using Gpx;
-
-                sealed class Ticker : IRender<Ticker>
+            var (source, _) = Markup.Parse(Source.View("Ticker", """
+                public IIntoElement Render(Window @event, Context<Ticker> cx)
                 {
-                    public IIntoElement Render(Window @event, Context<Ticker> cx)
-                    {
-                        // keep animating
-                        cx.Notify();
-                        return Ui.Div();
-                    }
+                    // keep animating
+                    cx.Notify();
+                    return Ui.Div();
                 }
-                """);
+                """));
             var document = Verify.Document(source);
             var diagnostic = Compiler.Diagnostics(document.Project.GetCompilationAsync().GetAwaiter().GetResult()!).Single(d => d.Id == "GPX2002");
             var action = Verify.Actions(document, diagnostic).Single();
@@ -200,40 +161,30 @@ public static class Gpx2002Tests
             Assert.Equal(0, after.Length, string.Join("\n", after.Select(Compiler.Describe)));
         });
 
-        t.Test("no fix for a notify that is not a statement of a block, or has a comment before it, with a discarded Window", () => Verify.NoCodeFix("""
-            using Gpx;
-
-            sealed class Ticker : IRender<Ticker>
+        t.Test("no fix for a notify that is not a statement of a block, or has a comment before it, with a discarded Window", () => Verify.NoCodeFix(Source.View("Ticker", """
+            public IIntoElement Render(Window _, Context<Ticker> cx)
             {
-                public IIntoElement Render(Window _, Context<Ticker> cx)
-                {
-                    using (var scope = new System.IO.MemoryStream()) {|GPX2002:cx.Notify()|};
-                    // redraw
-                    {|GPX2002:cx.Notify()|};
-                    return Ui.Div();
-                }
+                using (var scope = new System.IO.MemoryStream()) {|GPX2002:cx.Notify()|};
+                // redraw
+                {|GPX2002:cx.Notify()|};
+                return Ui.Div();
             }
-            """));
+            """)));
 
         // Break-it: five misuse variants. Marked ones are caught; the others are documented gaps (docs/ANALYZERS.md#gpx2002).
-        t.Test("break-it: notifies after try and inside using are caught; helpers, entity locals and Defer are gaps", () => Verify.Diagnostics("""
-            using Gpx;
-
-            sealed class View : IRender<View>
+        t.Test("break-it: notifies after try and inside using are caught; helpers, entity locals and Defer are gaps", () => Verify.Diagnostics(Source.View("View", """
+            public IIntoElement Render(Window window, Context<View> cx)
             {
-                public IIntoElement Render(Window window, Context<View> cx)
-                {
-                    try { } finally { }
-                    {|GPX2002:cx.Notify()|};
-                    using (var scope = new System.IO.MemoryStream()) { {|GPX2002:cx.Notify()|}; }
-                    Poke(cx);
-                    var me = cx.Entity;
-                    me.Notify(cx);
-                    cx.Defer(app => cx.Entity.Notify(app));
-                    return Ui.Div();
-                }
-                static void Poke(Context<View> c) => c.Notify();
+                try { } finally { }
+                {|GPX2002:cx.Notify()|};
+                using (var scope = new System.IO.MemoryStream()) { {|GPX2002:cx.Notify()|}; }
+                Poke(cx);
+                var me = cx.Entity;
+                me.Notify(cx);
+                cx.Defer(app => cx.Entity.Notify(app));
+                return Ui.Div();
             }
-            """));
+            static void Poke(Context<View> c) => c.Notify();
+            """)));
     });
 }

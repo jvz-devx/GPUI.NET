@@ -10,71 +10,49 @@ namespace Gpx.Analyzers.Tests;
 /// including the three differences the fix keeps on purpose (docs/ANALYZERS.md, "The code fix").</summary>
 public static class Gpx0001FixTests
 {
+    static string SaveProbe(string update) => Source.Probe(
+        Source.Gpx + "sealed class Counter { public int Count; public Task SaveAsync() => Task.CompletedTask; }\n\n",
+        """
+        static void Log(string text) { }
+
+        public static void Run(Entity<Counter> counter, App app) =>
+        """ + "\n" + Source.Indent(update));
+
     public static void Register(TestRegistry t) => t.Group("GPX0001/fix", t =>
     {
-        t.Test("the statements before the first await and the awaited call stay in the Update callback; the rest moves into cx.Spawn", () => Verify.CodeFix("""
-            using Gpx;
-
-            sealed class Counter { public int Count; public Task SaveAsync() => Task.CompletedTask; }
-
-            static class Probe
+        t.Test("the statements before the first await and the awaited call stay in the Update callback; the rest moves into cx.Spawn", () => Verify.CodeFix(SaveProbe("""
+            counter.Update(app, (Action<Counter, Context<Counter>>)({|GPX0001:async|} (state, cx) =>
             {
-                static void Log(string text) { }
-
-                public static void Run(Entity<Counter> counter, App app) =>
-                    counter.Update(app, (Action<Counter, Context<Counter>>)({|GPX0001:async|} (state, cx) =>
-                    {
-                        state.Count++;
-                        cx.Notify();
-                        await state.SaveAsync();
-                        Log("saved");
-                    }));
-            }
-            """, """
-            using Gpx;
-
-            sealed class Counter { public int Count; public Task SaveAsync() => Task.CompletedTask; }
-
-            static class Probe
+                state.Count++;
+                cx.Notify();
+                await state.SaveAsync();
+                Log("saved");
+            }));
+            """), SaveProbe("""
+            counter.Update(app, (Action<Counter, Context<Counter>>)((state, cx) =>
             {
-                static void Log(string text) { }
+                state.Count++;
+                cx.Notify();
+                var pending = state.SaveAsync();
+                cx.Spawn(async (_, _) =>
+                {
+                    await pending;
+                    Log("saved");
+                });
+            }));
+            """)));
 
-                public static void Run(Entity<Counter> counter, App app) =>
-                    counter.Update(app, (Action<Counter, Context<Counter>>)((state, cx) =>
-                    {
-                        state.Count++;
-                        cx.Notify();
-                        var pending = state.SaveAsync();
-                        cx.Spawn(async (_, _) =>
-                        {
-                            await pending;
-                            Log("saved");
-                        });
-                    }));
-            }
-            """));
+        t.Test("an awaited result assigned to a local moves with the code that uses it", () => Verify.CodeFix(Source.Probe("""
+            static void Log(string text) { }
+            static Task<string> LoadAsync() => Task.FromResult("");
 
-        t.Test("an awaited result assigned to a local moves with the code that uses it", () => Verify.CodeFix("""
-            using Gpx;
+            public static void Check() => Ui.Div().OnClick((Action<ClickEvent, Window, App>)({|GPX0001:async|} (e, w, app) => { Log("clicked"); var text = await LoadAsync(); Log(text); }));
+            """), Source.Probe("""
+            static void Log(string text) { }
+            static Task<string> LoadAsync() => Task.FromResult("");
 
-            static class Probe
-            {
-                static void Log(string text) { }
-                static Task<string> LoadAsync() => Task.FromResult("");
-
-                public static void Check() => Ui.Div().OnClick((Action<ClickEvent, Window, App>)({|GPX0001:async|} (e, w, app) => { Log("clicked"); var text = await LoadAsync(); Log(text); }));
-            }
-            """, """
-            using Gpx;
-
-            static class Probe
-            {
-                static void Log(string text) { }
-                static Task<string> LoadAsync() => Task.FromResult("");
-
-                public static void Check() => Ui.Div().OnClick((Action<ClickEvent, Window, App>)((e, w, app) => { Log("clicked"); var pending = LoadAsync(); app.Spawn(async _ => { var text = await pending; Log(text); }); }));
-            }
-            """));
+            public static void Check() => Ui.Div().OnClick((Action<ClickEvent, Window, App>)((e, w, app) => { Log("clicked"); var pending = LoadAsync(); app.Spawn(async _ => { var text = await pending; Log(text); }); }));
+            """)));
 
         foreach (var (name, body) in NotFixable)
             t.Test($"no fix: {name}", () => Verify.NoCodeFix($$"""
@@ -93,26 +71,16 @@ public static class Gpx0001FixTests
                 }
                 """));
 
-        t.Test("no fix: an early return before the await, when the callback has to return the Spawn task", () => Verify.NoCodeFix("""
-            using Gpx;
+        t.Test("no fix: an early return before the await, when the callback has to return the Spawn task", () => Verify.NoCodeFix(Source.Probe("""
+            public static void Run(Entity<object> entity, App app) =>
+                _ = entity.Update<Task>(app, {|GPX0001:async|} (state, cx) => { if (state is string) return; await Task.Yield(); });
+            """)));
 
-            static class Probe
-            {
-                public static void Run(Entity<object> entity, App app) =>
-                    _ = entity.Update<Task>(app, {|GPX0001:async|} (state, cx) => { if (state is string) return; await Task.Yield(); });
-            }
-            """));
+        t.Test("no fix: the code after the await uses the click's Window", () => Verify.NoCodeFix(Source.Probe("""
+            static void Log(string text) { }
 
-        t.Test("no fix: the code after the await uses the click's Window", () => Verify.NoCodeFix("""
-            using Gpx;
-
-            static class Probe
-            {
-                static void Log(string text) { }
-
-                public static void Check() => Ui.Div().OnClick((Action<ClickEvent, Window, App>)({|GPX0001:async|} (e, w, app) => { await Task.Yield(); Log(w.ToString()!); }));
-            }
-            """));
+            public static void Check() => Ui.Div().OnClick((Action<ClickEvent, Window, App>)({|GPX0001:async|} (e, w, app) => { await Task.Yield(); Log(w.ToString()!); }));
+            """)));
 
         t.Group("runtime", t =>
         {
@@ -126,20 +94,15 @@ public static class Gpx0001FixTests
 
             t.Test("await Task.Yield in App.Defer: same order before and after", () =>
             {
-                var (before, after) = BeforeAndAfter("""
-                    using Gpx;
-
-                    static class Probe
-                    {
-                        public static void Act(Entity<object> entity, App app, Action<string> log) =>
-                            app.Defer((Action<App>)(async a =>
-                            {
-                                log("prefix");
-                                await Task.Yield();
-                                log("tail");
-                            }));
-                    }
-                    """);
+                var (before, after) = BeforeAndAfter(Source.Probe("""
+                    public static void Act(Entity<object> entity, App app, Action<string> log) =>
+                        app.Defer((Action<App>)(async a =>
+                        {
+                            log("prefix");
+                            await Task.Yield();
+                            log("tail");
+                        }));
+                    """));
                 string[] expected = ["callback returned", "prefix", "tail", "parked"];
                 Assert.Equal(string.Join(", ", expected), string.Join(", ", before), "before the fix");
                 Assert.Equal(string.Join(", ", expected), string.Join(", ", after), "after the fix");
@@ -181,22 +144,17 @@ public static class Gpx0001FixTests
     ];
 
     /// <summary>A probe whose Act runs an async Update callback (cast to the synchronous overload, so it compiles before the fix).</summary>
-    static string UpdateProbe(string prefix, string first, string tail) => $$"""
-        using Gpx;
+    static string UpdateProbe(string prefix, string first, string tail) => Source.Probe($$"""
+        static void Fail() => throw new InvalidOperationException("boom");
 
-        static class Probe
-        {
-            static void Fail() => throw new InvalidOperationException("boom");
-
-            public static void Act(Entity<object> entity, App app, Action<string> log) =>
-                entity.Update(app, (Action<object, Context<object>>)(async (state, cx) =>
-                {
-                    {{prefix}}
-                    {{first}}
-                    {{tail}}
-                }));
-        }
-        """;
+        public static void Act(Entity<object> entity, App app, Action<string> log) =>
+            entity.Update(app, (Action<object, Context<object>>)(async (state, cx) =>
+            {
+                {{prefix}}
+                {{first}}
+                {{tail}}
+            }));
+        """);
 
     /// <summary>Runs the probe as written and after the code fix (which must apply), each on a fresh headless app.</summary>
     static (List<string> Before, List<string> After) BeforeAndAfter(string source, bool release = false)

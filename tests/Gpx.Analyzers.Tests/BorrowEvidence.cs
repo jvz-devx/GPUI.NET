@@ -13,13 +13,7 @@ public static class BorrowEvidence
     /// (the thrown one or any inner exception).</summary>
     public static void Throws(string markup, string exception, string? message = null)
     {
-        var compilation = Diagnostics(markup);
-        using var image = new MemoryStream();
-        var emitted = compilation.Emit(image);
-        Assert.True(emitted.Success, "probe does not compile:\n  " + string.Join("\n  ", emitted.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)));
-        var assembly = Assembly.Load(image.ToArray());
-        var run = assembly.GetType("Probe")?.GetMethod("Run", BindingFlags.Public | BindingFlags.Static)
-            ?? throw new AssertionException("probe has no public static Probe.Run()");
+        var run = Runtime.EntryPoint(Diagnostics(markup), "Run");
         try { run.Invoke(null, null); }
         catch (TargetInvocationException thrown)
         {
@@ -33,27 +27,12 @@ public static class BorrowEvidence
     /// <summary>Verifies the markup, then runs <c>Probe.Run()</c> and requires it to return normally: the fixed shape of a rule works.</summary>
     public static void Runs(string markup)
     {
-        var compilation = Diagnostics(markup);
-        using var image = new MemoryStream();
-        var emitted = compilation.Emit(image);
-        Assert.True(emitted.Success, "probe does not compile:\n  " + string.Join("\n  ", emitted.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)));
-        var run = Assembly.Load(image.ToArray()).GetType("Probe")?.GetMethod("Run", BindingFlags.Public | BindingFlags.Static)
-            ?? throw new AssertionException("probe has no public static Probe.Run()");
+        var run = Runtime.EntryPoint(Diagnostics(markup), "Run");
         try { run.Invoke(null, null); }
         catch (TargetInvocationException thrown) { throw new AssertionException($"expected Probe.Run() to return normally, got {thrown.InnerException}"); }
     }
 
     /// <summary><see cref="Verify.Diagnostics"/> for one file compiled with Gpx.Platform.Headless as well (TestAppContext).</summary>
-    public static Compilation Diagnostics(string markup)
-    {
-        var (source, expected) = Markup.Parse(markup);
-        var compilation = Compiler.Compile(source).AddReferences(Compiler.GpxAssembly("Gpx.Platform.Headless"));
-        var actual = Compiler.Diagnostics(compilation);
-        var want = expected.Select(e => $"{e.Id} {e.Span}").ToList();
-        var got = actual.Select(d => $"{d.Id} {d.Location.SourceSpan}").ToList();
-        if (!want.SequenceEqual(got))
-            Assert.Fail("diagnostics differ\n  expected:\n    " + string.Join("\n    ", expected.Select(e => $"{e.Id} '{source.Substring(e.Span.Start, e.Span.Length)}' at {e.Span}")) +
-                        "\n  actual:\n    " + string.Join("\n    ", actual.Select(Compiler.Describe)));
-        return compilation;
-    }
+    public static Compilation Diagnostics(string markup) =>
+        Verify.CheckDiagnostics([markup], Compiler.GpxAssembly("Gpx.Platform.Headless"));
 }

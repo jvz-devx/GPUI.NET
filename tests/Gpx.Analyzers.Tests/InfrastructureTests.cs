@@ -226,49 +226,39 @@ public static class InfrastructureTests
 
     static void Classifier(TestRegistry t)
     {
-        t.Test("classifier: Render is layout; listeners, Spawn, Update and Canvas callbacks inside it have their own timing", () => Contexts("""
-            using Gpx;
+        t.Test("classifier: Render is layout; listeners, Spawn, Update and Canvas callbacks inside it have their own timing", () => Contexts(Source.View("View", """
+            int count;
+            Entity<View>? other;
 
-            sealed class View : IRender<View>
+            public IIntoElement Render(Window window, Context<View> cx)
             {
+                {|FrameLayout:count++|};
+                other?.Update(cx, (v, c) => {|InlineLeased:v.count++|});
+                other?.Read(cx, (v, a) => {|InlineUnleased:v.count|});
+                cx.Spawn(async (weak, app) => { await Task.Yield(); {|SpawnBody:count++|}; });
+                cx.Listener<ClickEvent>((v, e, w, c) => {|DeferredLeased:v.count++|});
+                app(cx).Defer(a => {|Deferred:count++|});
+                _ = cx.BackgroundExecutor.Run(() => {|OffThread:count++|});
+                _ = Task.Run(() => {|OffThread:count++|});
+                _ = Ui.Canvas((b, w, a) => {|FramePrepaint:count|}, (b, s, w, a) => {|FramePaint:count++|});
+                return Ui.Div().Id("root").OnClick((e, w, a) => {|Deferred:count++|});
+            }
+
+            static App app(App a) => a;
+            """)));
+
+        t.Test("classifier: the chain looks through inline callbacks to the frame phase or deferred context around them", () =>
+        {
+            var (source, expected) = Markup.Parse(Source.View("View", """
                 int count;
                 Entity<View>? other;
 
                 public IIntoElement Render(Window window, Context<View> cx)
                 {
-                    {|FrameLayout:count++|};
-                    other?.Update(cx, (v, c) => {|InlineLeased:v.count++|});
-                    other?.Read(cx, (v, a) => {|InlineUnleased:v.count|});
-                    cx.Spawn(async (weak, app) => { await Task.Yield(); {|SpawnBody:count++|}; });
-                    cx.Listener<ClickEvent>((v, e, w, c) => {|DeferredLeased:v.count++|});
-                    app(cx).Defer(a => {|Deferred:count++|});
-                    _ = cx.BackgroundExecutor.Run(() => {|OffThread:count++|});
-                    _ = Task.Run(() => {|OffThread:count++|});
-                    _ = Ui.Canvas((b, w, a) => {|FramePrepaint:count|}, (b, s, w, a) => {|FramePaint:count++|});
-                    return Ui.Div().Id("root").OnClick((e, w, a) => {|Deferred:count++|});
+                    other?.Update(cx, (v, c) => other.Read(c, (w, a) => {|Render:w.count|}));
+                    return Ui.Div().OnClick((e, w, a) => other?.Update(a, (v, c) => {|Click:v.count++|}));
                 }
-
-                static App app(App a) => a;
-            }
-            """));
-
-        t.Test("classifier: the chain looks through inline callbacks to the frame phase or deferred context around them", () =>
-        {
-            var (source, expected) = Markup.Parse("""
-                using Gpx;
-
-                sealed class View : IRender<View>
-                {
-                    int count;
-                    Entity<View>? other;
-
-                    public IIntoElement Render(Window window, Context<View> cx)
-                    {
-                        other?.Update(cx, (v, c) => other.Read(c, (w, a) => {|Render:w.count|}));
-                        return Ui.Div().OnClick((e, w, a) => other?.Update(a, (v, c) => {|Click:v.count++|}));
-                    }
-                }
-                """);
+                """));
             var compilation = Compiler.Compile(source);
             var model = compilation.GetSemanticModel(compilation.SyntaxTrees.First());
             string Chain(string id) => string.Join(" > ", ExecutionContexts.Chain(OperationAt(model, expected.Single(e => e.Id == id).Span), Table).Select(c => c.Timing));
@@ -276,45 +266,33 @@ public static class InfrastructureTests
             Assert.Equal("InlineLeased > Deferred", Chain("Click"));
         });
 
-        t.Test("classifier: stored or user-passed lambdas, and plain methods, are Unknown", () => Contexts("""
-            using Gpx;
+        t.Test("classifier: stored or user-passed lambdas, and plain methods, are Unknown", () => Contexts(Source.Probe("""
+            static void Run(Action a) => a();
 
-            static class Probe
+            public static void Check(App app)
             {
-                static void Run(Action a) => a();
-
-                public static void Check(App app)
-                {
-                    int n = 0;
-                    {|Unknown:n++|};
-                    Action stored = () => {|Unknown:n++|};
-                    Run(() => {|Unknown:n++|});
-                    app.Defer(stored is null ? a => {|Deferred:n++|} : a => {|Deferred:n--|});
-                }
+                int n = 0;
+                {|Unknown:n++|};
+                Action stored = () => {|Unknown:n++|};
+                Run(() => {|Unknown:n++|});
+                app.Defer(stored is null ? a => {|Deferred:n++|} : a => {|Deferred:n--|});
             }
-            """));
+            """)));
 
-        t.Test("classifier: a local function takes the common context of its uses, else Unknown", () => Contexts("""
-            using Gpx;
-
-            static class Probe
+        t.Test("classifier: a local function takes the common context of its uses, else Unknown", () => Contexts(Source.Probe("""
+            public static void Check(App app)
             {
-                public static void Check(App app)
-                {
-                    int n = 0;
-                    void Later(App a) { {|Deferred:n++|}; }
-                    void Mixed() { {|Unknown:n++|}; }
-                    app.Defer(Later);
-                    app.Defer(a => Later(a));
-                    app.Defer(a => Mixed());
-                    Mixed();
-                }
+                int n = 0;
+                void Later(App a) { {|Deferred:n++|}; }
+                void Mixed() { {|Unknown:n++|}; }
+                app.Defer(Later);
+                app.Defer(a => Later(a));
+                app.Defer(a => Mixed());
+                Mixed();
             }
-            """));
+            """)));
 
-        t.Test("classifier: Element overrides run in their own phase", () => Contexts("""
-            using Gpx;
-
+        t.Test("classifier: Element overrides run in their own phase", () => Contexts(Source.Gpx + """
             sealed class Box : Element<int, int>
             {
                 int n;
@@ -461,9 +439,7 @@ public static class InfrastructureTests
 
         t.Test("same entity: one symbol, a never-reassigned alias, cx.Entity, and the Context of an Update lambda", () =>
         {
-            var (source, expected) = Markup.Parse("""
-                using Gpx;
-
+            var (source, expected) = Markup.Parse(Source.Gpx + """
                 sealed class S { }
 
                 static class P

@@ -17,28 +17,54 @@ namespace Gpx.Analyzers.Tests;
 public static class Verify
 {
     /// <summary>Each argument is one file with markup. Fails listing expected and actual diagnostics.</summary>
-    public static void Diagnostics(params string[] markup)
+    public static void Diagnostics(params string[] markup) => CheckDiagnostics(markup);
+
+    internal static Compilation CheckDiagnostics(string[] markup, MetadataReference? reference = null)
     {
         var parsed = markup.Select(Markup.Parse).ToArray();
         var compilation = Compiler.Compile(parsed.Select(p => p.Source).ToArray());
+        if (reference is not null) compilation = compilation.AddReferences(reference);
         var expected = parsed.SelectMany((p, i) => p.Expected.Select(e => $"{e.Id} Probe{i}.cs {e.Span} '{p.Source.Substring(e.Span.Start, e.Span.Length)}'")).ToList();
         var actualDiagnostics = Compiler.Diagnostics(compilation);
         var actual = actualDiagnostics.Select(d => $"{d.Id} {d.Location.SourceTree?.FilePath} {d.Location.SourceSpan} '{d.Location.SourceTree?.GetText().ToString(d.Location.SourceSpan)}'").ToList();
         if (!expected.SequenceEqual(actual))
             Assert.Fail("diagnostics differ\n  expected:\n    " + string.Join("\n    ", expected) +
                         "\n  actual:\n    " + string.Join("\n    ", actualDiagnostics.Select(Compiler.Describe)));
+        return compilation;
     }
 
     /// <summary>Applies fixes to every marked diagnostic that has one (recomputing diagnostics after each), compares the result with
     /// <paramref name="expected"/> (line endings normalised), then recompiles it and requires no error and no GPX diagnostic.</summary>
-    public static void CodeFix(string markup, string expected)
+    public static void CodeFix(string markup, string expected) => CheckFix(markup, _ => expected);
+
+    /// <summary>For small fixes, specify the exact edits instead of repeating all the unchanged source.
+    /// Each pair replaces all occurrences in order, after removing diagnostic markup.</summary>
+    public static void CodeFixEdits(string markup, params (string Before, string After)[] edits) =>
+        CheckFix(markup, source => ExpectedFix(source, edits));
+
+    internal static string ExpectedFix(string source, (string Before, string After)[] edits)
+    {
+        string expected = Lf(source);
+        foreach (var (before, after) in edits)
+        {
+            Assert.True(expected.Contains(before, StringComparison.Ordinal), $"missing text to replace: {before}");
+            expected = expected.Replace(before, after, StringComparison.Ordinal);
+        }
+        return expected;
+    }
+
+    static void CheckFix(string markup, Func<string, string> expected)
     {
         var (source, marked) = Markup.Parse(markup);
         Assert.True(marked.Length > 0, "CodeFix needs at least one marked diagnostic");
         Diagnostics(markup);
-        var document = Document(source);
-        document = FixAll(document, out int applied);
+        var document = FixAll(Document(source), out int applied);
         Assert.True(applied > 0, "no code fix was offered");
+        FixedDocument(document, expected(source));
+    }
+
+    internal static void FixedDocument(Document document, string expected)
+    {
         string actual = document.GetTextAsync().GetAwaiter().GetResult().ToString();
         if (Lf(actual) != Lf(expected))
             Assert.Fail("fixed source differs\n--- expected\n" + Lf(expected) + "\n--- actual\n" + Lf(actual));

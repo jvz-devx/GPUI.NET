@@ -82,9 +82,7 @@ public static class Gpx2001Tests
             }
             """));
 
-        t.Test("notifies, refreshes, handing on the context, Render, constructors, initializers, self-observers and private methods whose callers notify are not reported", () => Verify.Diagnostics("""
-            using Gpx;
-
+        t.Test("notifies, refreshes, handing on the context, Render, constructors, initializers, self-observers and private methods whose callers notify are not reported", () => Verify.Diagnostics(Source.Gpx + """
             sealed class Other { }
             sealed class View : IRender<View>
             {
@@ -126,9 +124,7 @@ public static class Gpx2001Tests
             }
             """));
 
-        t.Test("raw element listeners and deferred callbacks that write through this are reported without a fix, also in generic partial views", () => Verify.NoCodeFix("""
-            using Gpx;
-
+        t.Test("raw element listeners and deferred callbacks that write through this are reported without a fix, also in generic partial views", () => Verify.NoCodeFix(Source.Gpx + """
             sealed partial class Box<T> : IRender<Box<T>>
             {
                 public int Count;
@@ -148,9 +144,7 @@ public static class Gpx2001Tests
             }
             """));
 
-        t.Test("a listener write in a generic view is reported", () => Verify.Diagnostics("""
-            using Gpx;
-
+        t.Test("a listener write in a generic view is reported", () => Verify.Diagnostics(Source.Gpx + """
             sealed class Box<T> : IRender<Box<T>>
             {
                 public bool Open;
@@ -159,29 +153,14 @@ public static class Gpx2001Tests
             }
             """));
 
-        t.Test("the fix keeps a lone '_' context parameter, which is a real parameter, and notifies through it", () => Verify.CodeFix("""
-            using Gpx;
+        t.Test("the fix keeps a lone '_' context parameter, which is a real parameter, and notifies through it", () => Verify.CodeFixEdits(Source.View("View", """
+            public int Count;
+            public IIntoElement Render(Window window, Context<View> cx) => Ui.Div().Id("view").Child(Count.ToString());
+            public void Wire(Context<View> cx, Div div) => div.OnClick(cx.Listener<ClickEvent>((self, e, w, _) => {|GPX2001:self.Count++|}));
+            """),
+            ("self.Count++", "{ self.Count++; _.Notify(); }")));
 
-            sealed class View : IRender<View>
-            {
-                public int Count;
-                public IIntoElement Render(Window window, Context<View> cx) => Ui.Div().Id("view").Child(Count.ToString());
-                public void Wire(Context<View> cx, Div div) => div.OnClick(cx.Listener<ClickEvent>((self, e, w, _) => {|GPX2001:self.Count++|}));
-            }
-            """, """
-            using Gpx;
-
-            sealed class View : IRender<View>
-            {
-                public int Count;
-                public IIntoElement Render(Window window, Context<View> cx) => Ui.Div().Id("view").Child(Count.ToString());
-                public void Wire(Context<View> cx, Div div) => div.OnClick(cx.Listener<ClickEvent>((self, e, w, _) => { self.Count++; _.Notify(); }));
-            }
-            """));
-
-        t.Test("a notify of another entity does not count, and one diagnostic is reported per body", () => Verify.Diagnostics("""
-            using Gpx;
-
+        t.Test("a notify of another entity does not count, and one diagnostic is reported per body", () => Verify.Diagnostics(Source.Gpx + """
             sealed class Other { }
             sealed class View : IRender<View>
             {
@@ -197,9 +176,7 @@ public static class Gpx2001Tests
             }
             """));
 
-        t.Test("adversarial renames: the report survives renamed parameters, types and locals", () => Rename.ForAll("""
-            using Gpx;
-
+        t.Test("adversarial renames: the report survives renamed parameters, types and locals", () => Rename.ForAll(Source.Gpx + """
             sealed class $V$ : IRender<$V$>
             {
                 public int $count$;
@@ -209,114 +186,58 @@ public static class Gpx2001Tests
             }
             """));
 
-        t.Test("the fix appends a notify on the context, turning an expression body into a block", () => Verify.CodeFix("""
-            using Gpx;
+        t.Test("the fix appends a notify on the context, turning an expression body into a block", () => Verify.CodeFixEdits(Source.View("View", """
+            public int Count;
+            public IIntoElement Render(Window window, Context<View> cx) =>
+                Ui.Div().Id("view").Child(Count.ToString()).OnClick(cx.Listener<ClickEvent>((self, e, w, c) => {|GPX2001:self.Count++|}));
 
-            sealed class View : IRender<View>
+            public void Bump(Context<View> cx) => {|GPX2001:Count++|};
+
+            public void Reset(Context<View> self)
             {
-                public int Count;
-                public IIntoElement Render(Window window, Context<View> cx) =>
-                    Ui.Div().Id("view").Child(Count.ToString()).OnClick(cx.Listener<ClickEvent>((self, e, w, c) => {|GPX2001:self.Count++|}));
-
-                public void Bump(Context<View> cx) => {|GPX2001:Count++|};
-
-                public void Reset(Context<View> self)
-                {
-                    {|GPX2001:Count = 0|};
-                }
-
-                public void Twice(Context<View> cx) { {|GPX2001:Count += 2|}; }
+                {|GPX2001:Count = 0|};
             }
-            """, """
-            using Gpx;
 
-            sealed class View : IRender<View>
-            {
-                public int Count;
-                public IIntoElement Render(Window window, Context<View> cx) =>
-                    Ui.Div().Id("view").Child(Count.ToString()).OnClick(cx.Listener<ClickEvent>((self, e, w, c) => { self.Count++; c.Notify(); }));
+            public void Twice(Context<View> cx) { {|GPX2001:Count += 2|}; }
+            """),
+            ("self.Count++", "{ self.Count++; c.Notify(); }"),
+            ("=> Count++;", "{ Count++; cx.Notify(); }"),
+            ("Count = 0;", "Count = 0;\n        self.Notify();"),
+            ("Count += 2;", "Count += 2; cx.Notify();")));
 
-                public void Bump(Context<View> cx) { Count++; cx.Notify(); }
+        t.Test("the fix escapes a keyword context name", () => Verify.CodeFixEdits(Source.View("View", """
+            public int Count;
+            public IIntoElement Render(Window window, Context<View> cx) => Ui.Div().Id("view").Child(Count.ToString());
+            public void Twice(Context<View> @event) { {|GPX2001:Count += 2|}; }
+            """),
+            ("Count += 2;", "Count += 2; @event.Notify();")));
 
-                public void Reset(Context<View> self)
-                {
-                    Count = 0;
-                    self.Notify();
-                }
+        t.Test("the fix names a discarded context parameter", () => Verify.CodeFixEdits(Source.View("View", """
+            public int Count;
+            public IIntoElement Render(Window window, Context<View> cx) =>
+                Ui.Div().Id("view").Child(Count.ToString()).OnClick(cx.Listener<ClickEvent>((self, _, _, _) => {|GPX2001:self.Count++|}));
+            """),
+            ("(self, _, _, _) => self.Count++", "(self, _, _, cx2) => { self.Count++; cx2.Notify(); }")));
 
-                public void Twice(Context<View> cx) { Count += 2; cx.Notify(); }
-            }
-            """));
-
-        t.Test("the fix escapes a keyword context name", () => Verify.CodeFix("""
-            using Gpx;
-
-            sealed class View : IRender<View>
-            {
-                public int Count;
-                public IIntoElement Render(Window window, Context<View> cx) => Ui.Div().Id("view").Child(Count.ToString());
-                public void Twice(Context<View> @event) { {|GPX2001:Count += 2|}; }
-            }
-            """, """
-            using Gpx;
-
-            sealed class View : IRender<View>
-            {
-                public int Count;
-                public IIntoElement Render(Window window, Context<View> cx) => Ui.Div().Id("view").Child(Count.ToString());
-                public void Twice(Context<View> @event) { Count += 2; @event.Notify(); }
-            }
-            """));
-
-        t.Test("the fix names a discarded context parameter", () => Verify.CodeFix("""
-            using Gpx;
-
-            sealed class View : IRender<View>
-            {
-                public int Count;
-                public IIntoElement Render(Window window, Context<View> cx) =>
-                    Ui.Div().Id("view").Child(Count.ToString()).OnClick(cx.Listener<ClickEvent>((self, _, _, _) => {|GPX2001:self.Count++|}));
-            }
-            """, """
-            using Gpx;
-
-            sealed class View : IRender<View>
-            {
-                public int Count;
-                public IIntoElement Render(Window window, Context<View> cx) =>
-                    Ui.Div().Id("view").Child(Count.ToString()).OnClick(cx.Listener<ClickEvent>((self, _, _, cx2) => { self.Count++; cx2.Notify(); }));
-            }
-            """));
-
-        t.Test("no fix when the body returns a value, returns early or throws", () => Verify.NoCodeFix("""
-            using Gpx;
-
-            sealed class View : IRender<View>
-            {
-                public int Count;
-                public IIntoElement Render(Window window, Context<View> cx) => Ui.Div().Id("view").Child(Count.ToString());
-                public int Next(Entity<View> view, App app) => view.Update(app, (v, c) => {|GPX2001:v.Count++|});
-                public void Early(Context<View> cx, bool stop) { {|GPX2001:Count++|}; if (stop) return; Count--; }
-                public void Fail(Context<View> cx) { {|GPX2001:Count++|}; throw new System.InvalidOperationException(); }
-            }
-            """));
+        t.Test("no fix when the body returns a value, returns early or throws", () => Verify.NoCodeFix(Source.View("View", """
+            public int Count;
+            public IIntoElement Render(Window window, Context<View> cx) => Ui.Div().Id("view").Child(Count.ToString());
+            public int Next(Entity<View> view, App app) => view.Update(app, (v, c) => {|GPX2001:v.Count++|});
+            public void Early(Context<View> cx, bool stop) { {|GPX2001:Count++|}; if (stop) return; Count--; }
+            public void Fail(Context<View> cx) { {|GPX2001:Count++|}; throw new System.InvalidOperationException(); }
+            """)));
 
         t.Test("Fix All fixes a listener inside a fixed method and its method", () =>
         {
-            var (source, _) = Markup.Parse("""
-                using Gpx;
-
-                sealed class View : IRender<View>
+            var (source, _) = Markup.Parse(Source.View("View", """
+                public int Count;
+                public IIntoElement Render(Window window, Context<View> cx) => Ui.Div().Id("view").Child(Count.ToString());
+                public void Wire(Context<View> cx, Div div)
                 {
-                    public int Count;
-                    public IIntoElement Render(Window window, Context<View> cx) => Ui.Div().Id("view").Child(Count.ToString());
-                    public void Wire(Context<View> cx, Div div)
-                    {
-                        Count = 0;
-                        div.OnClick(cx.Listener<ClickEvent>((self, e, w, c) => self.Count++));
-                    }
+                    Count = 0;
+                    div.OnClick(cx.Listener<ClickEvent>((self, e, w, c) => self.Count++));
                 }
-                """);
+                """));
             var document = Verify.Document(source);
             var compilation = document.Project.GetCompilationAsync().GetAwaiter().GetResult()!;
             var diagnostics = Compiler.Diagnostics(compilation).Where(d => d.Id == "GPX2001").ToImmutableArray();

@@ -16,147 +16,105 @@ public static class Gpx4002Tests
 
     public static void Register(TestRegistry t) => t.Group("GPX4002", t =>
     {
-        t.Test("void Update after an await becomes TryUpdate; the call before the await stays", () => Verify.CodeFix(Model + """
-            static class Probe
+        t.Test("void Update after an await becomes TryUpdate; the call before the await stays", () => Verify.CodeFixEdits(Source.Probe(Model, """
+            public static void Check(App root, WeakEntity<Model> weak) => root.Spawn(async app =>
             {
-                public static void Check(App root, WeakEntity<Model> weak) => root.Spawn(async app =>
-                {
-                    weak.Update(app, (s, c) => s.Count++);
-                    await Task.Yield();
-                    weak.{|GPX4002:Update|}(app, (s, c) => s.Count++);
-                });
-            }
-            """, Model + """
-            static class Probe
-            {
-                public static void Check(App root, WeakEntity<Model> weak) => root.Spawn(async app =>
-                {
-                    weak.Update(app, (s, c) => s.Count++);
-                    await Task.Yield();
-                    weak.TryUpdate(app, (s, c) => s.Count++);
-                });
-            }
-            """));
+                weak.Update(app, (s, c) => s.Count++);
+                await Task.Yield();
+                weak.{|GPX4002:Update|}(app, (s, c) => s.Count++);
+            });
+            """),
+            ("await Task.Yield();\n        weak.Update", "await Task.Yield();\n        weak.TryUpdate")));
 
-        t.Test("a Spawn nested in lambdas inside using and try regions is analyzed without a crash", () => Verify.Diagnostics(Model + """
-            static class Probe
+        t.Test("a Spawn nested in lambdas inside using and try regions is analyzed without a crash", () => Verify.Diagnostics(Source.Probe(Model, """
+            public static void Check(App root, Entity<Model> e, WeakEntity<Model> other) => Run(() =>
             {
-                public static void Check(App root, Entity<Model> e, WeakEntity<Model> other) => Run(() =>
+                using var stream = new System.IO.MemoryStream();
+                Task? task = null;
+                try
                 {
-                    using var stream = new System.IO.MemoryStream();
-                    Task? task = null;
-                    try
+                    e.Update(root, (m, cx) =>
                     {
-                        e.Update(root, (m, cx) =>
+                        task = cx.Spawn(async (weak, app) =>
                         {
-                            task = cx.Spawn(async (weak, app) =>
-                            {
-                                var n = await app.BackgroundExecutor.Run(() => 1);
-                                other.{|GPX4002:Update|}(app, (s, c) => { s.Count = n; c.Notify(); });
-                                weak.Update(app, (s, c) => { s.Count = n; c.Notify(); });
-                            });
+                            var n = await app.BackgroundExecutor.Run(() => 1);
+                            other.{|GPX4002:Update|}(app, (s, c) => { s.Count = n; c.Notify(); });
+                            weak.Update(app, (s, c) => { s.Count = n; c.Notify(); });
                         });
-                    }
-                    finally { stream.Flush(); }
-                });
+                    });
+                }
+                finally { stream.Flush(); }
+            });
 
-                static void Run(Action body) => body();
-            }
-            """));
+            static void Run(Action body) => body();
+            """)));
 
-        t.Test("Read, Update<R> and an Update whose result is used are reported without a fix", () => Verify.NoCodeFix(Model + """
-            static class Probe
+        t.Test("Read, Update<R> and an Update whose result is used are reported without a fix", () => Verify.NoCodeFix(Source.Probe(Model, """
+            public static void Check(App root, WeakEntity<Model> weak) => root.Spawn(async app =>
             {
-                public static void Check(App root, WeakEntity<Model> weak) => root.Spawn(async app =>
-                {
-                    await Task.Yield();
-                    int count = weak.{|GPX4002:Read|}(app, (s, a) => s.Count);
-                    bool changed = weak.{|GPX4002:Update|}(app, (s, c) => { s.Count++; return true; });
-                });
-            }
-            """));
+                await Task.Yield();
+                int count = weak.{|GPX4002:Read|}(app, (s, a) => s.Count);
+                bool changed = weak.{|GPX4002:Update|}(app, (s, c) => { s.Count++; return true; });
+            });
+            """)));
 
-        t.Test("FixAll fixes every statement in a loop, including a captured weak handle in App.Spawn", () => ThreadFixAll.Document<Gpx.Analyzers.CodeFixes.UseTryUpdateCodeFix>(Model + """
-            static class Probe
+        t.Test("FixAll fixes every statement in a loop, including a captured weak handle in App.Spawn", () => ThreadFixAll.Document<Gpx.Analyzers.CodeFixes.UseTryUpdateCodeFix>(Source.Probe(Model, """
+            public static void Check(App app, WeakEntity<Model> weak) => app.Spawn(async a =>
             {
-                public static void Check(App app, WeakEntity<Model> weak) => app.Spawn(async a =>
+                while (true)
                 {
-                    while (true)
-                    {
-                        weak.{|GPX4002:Update|}(a, (s, c) => s.Count++);
-                        await a.BackgroundExecutor.Timer(TimeSpan.FromSeconds(1));
-                        weak.{|GPX4002:Update|}(a, (s, c) => s.Count--);
-                    }
-                });
-            }
-            """, Model + """
-            static class Probe
+                    weak.{|GPX4002:Update|}(a, (s, c) => s.Count++);
+                    await a.BackgroundExecutor.Timer(TimeSpan.FromSeconds(1));
+                    weak.{|GPX4002:Update|}(a, (s, c) => s.Count--);
+                }
+            });
+            """),
+            ("weak.Update", "weak.TryUpdate")));
+
+        t.Test("an Upgrade() check after the await, TryUpdate, no await and nested lambdas stay clean", () => Verify.Diagnostics(Source.Probe(Model, """
+            public static void Check(Context<Model> cx) => cx.Spawn(async (weak, app) =>
             {
-                public static void Check(App app, WeakEntity<Model> weak) => app.Spawn(async a =>
-                {
-                    while (true)
-                    {
-                        weak.TryUpdate(a, (s, c) => s.Count++);
-                        await a.BackgroundExecutor.Timer(TimeSpan.FromSeconds(1));
-                        weak.TryUpdate(a, (s, c) => s.Count--);
-                    }
-                });
-            }
-            """));
+                await Task.Yield();
+                if (weak.Upgrade() is not null) weak.Update(app, (s, c) => s.Count++);
+                weak.TryUpdate(app, (s, c) => s.Count++);
+                Action later = () => weak.Update(app, (s, c) => s.Count++);
+            });
 
-        t.Test("an Upgrade() check after the await, TryUpdate, no await and nested lambdas stay clean", () => Verify.Diagnostics(Model + """
-            static class Probe
+            public static void NoAwait(Context<Model> cx) => cx.Spawn(async (weak, app) => weak.Update(app, (s, c) => s.Count++));
+            """)));
+
+        t.Test("the entity-scoped Spawn's own weak handle is clean after an await, outside catch and finally", () => Verify.Diagnostics(Source.Probe(Model, """
+            public static void Check(Context<Model> cx) => cx.Spawn(async (weak, app) =>
             {
-                public static void Check(Context<Model> cx) => cx.Spawn(async (weak, app) =>
-                {
-                    await Task.Yield();
-                    if (weak.Upgrade() is not null) weak.Update(app, (s, c) => s.Count++);
-                    weak.TryUpdate(app, (s, c) => s.Count++);
-                    Action later = () => weak.Update(app, (s, c) => s.Count++);
-                });
+                await app.BackgroundExecutor.Timer(TimeSpan.FromSeconds(1));
+                weak.Update(app, (s, c) => s.Count++);
+                int count = weak.Read(app, (s, a) => s.Count);
+                weak?.Update(app, (s, c) => s.Count++);
+                weak.Upgrade()!.Update(app, (s, c) => s.Count++);
+            });
+            """)));
 
-                public static void NoAwait(Context<Model> cx) => cx.Spawn(async (weak, app) => weak.Update(app, (s, c) => s.Count++));
-            }
-            """));
-
-        t.Test("the entity-scoped Spawn's own weak handle is clean after an await, outside catch and finally", () => Verify.Diagnostics(Model + """
-            static class Probe
+        t.Test("the own weak handle is reported in catch and finally, when reassigned, and a captured handle in Context.Spawn is reported", () => Verify.Diagnostics(Source.Probe(Model, """
+            public static void InHandlers(Context<Model> cx) => cx.Spawn(async (weak, app) =>
             {
-                public static void Check(Context<Model> cx) => cx.Spawn(async (weak, app) =>
-                {
-                    await app.BackgroundExecutor.Timer(TimeSpan.FromSeconds(1));
-                    weak.Update(app, (s, c) => s.Count++);
-                    int count = weak.Read(app, (s, a) => s.Count);
-                    weak?.Update(app, (s, c) => s.Count++);
-                    weak.Upgrade()!.Update(app, (s, c) => s.Count++);
-                });
-            }
-            """));
+                try { await app.BackgroundExecutor.Timer(TimeSpan.FromSeconds(1)); }
+                catch (OperationCanceledException) { weak.{|GPX4002:Update|}(app, (s, c) => s.Count++); }
+                finally { weak.{|GPX4002:Update|}(app, (s, c) => s.Count--); }
+            });
 
-        t.Test("the own weak handle is reported in catch and finally, when reassigned, and a captured handle in Context.Spawn is reported", () => Verify.Diagnostics(Model + """
-            static class Probe
+            public static void Reassigned(Context<Model> cx, WeakEntity<Model> other) => cx.Spawn(async (weak, app) =>
             {
-                public static void InHandlers(Context<Model> cx) => cx.Spawn(async (weak, app) =>
-                {
-                    try { await app.BackgroundExecutor.Timer(TimeSpan.FromSeconds(1)); }
-                    catch (OperationCanceledException) { weak.{|GPX4002:Update|}(app, (s, c) => s.Count++); }
-                    finally { weak.{|GPX4002:Update|}(app, (s, c) => s.Count--); }
-                });
+                weak = other;
+                await Task.Yield();
+                weak.{|GPX4002:Update|}(app, (s, c) => s.Count++);
+            });
 
-                public static void Reassigned(Context<Model> cx, WeakEntity<Model> other) => cx.Spawn(async (weak, app) =>
-                {
-                    weak = other;
-                    await Task.Yield();
-                    weak.{|GPX4002:Update|}(app, (s, c) => s.Count++);
-                });
-
-                public static void Captured(Context<Model> cx, WeakEntity<Model> other) => cx.Spawn(async (weak, app) =>
-                {
-                    await Task.Yield();
-                    other.{|GPX4002:Update|}(app, (s, c) => s.Count++);
-                });
-            }
-            """));
+            public static void Captured(Context<Model> cx, WeakEntity<Model> other) => cx.Spawn(async (weak, app) =>
+            {
+                await Task.Yield();
+                other.{|GPX4002:Update|}(app, (s, c) => s.Count++);
+            });
+            """)));
 
         t.Test("regress/the own weak handle is reported in a body with an await foreach over ConfigureAwait(false)", () => Verify.Diagnostics(Model + """
             static class Feed
@@ -182,91 +140,76 @@ public static class Gpx4002Tests
             }
             """));
 
-        t.Test("lambdas made after the await are followed: inline (ForEach), deferred (Defer) and stored ones", () => Verify.Diagnostics(Model + """
-            static class Probe
+        t.Test("lambdas made after the await are followed: inline (ForEach), deferred (Defer) and stored ones", () => Verify.Diagnostics(Source.Probe(Model, """
+            public static void Check(App root, WeakEntity<Model> w, List<int> items) => root.Spawn(async app =>
             {
-                public static void Check(App root, WeakEntity<Model> w, List<int> items) => root.Spawn(async app =>
-                {
-                    await Task.Yield();
-                    items.ForEach(i => w.{|GPX4002:Update|}(app, (s, c) => s.Count += i));
-                    app.Defer(a => w.{|GPX4002:Update|}(a, (s, c) => s.Count++));
-                    Func<int> read = () => w.{|GPX4002:Read|}(app, (s, a) => s.Count);
-                    items.ForEach(i => { if (w.Upgrade() is not null) w.Update(app, (s, c) => s.Count += i); });
-                });
-            }
-            """));
+                await Task.Yield();
+                items.ForEach(i => w.{|GPX4002:Update|}(app, (s, c) => s.Count += i));
+                app.Defer(a => w.{|GPX4002:Update|}(a, (s, c) => s.Count++));
+                Func<int> read = () => w.{|GPX4002:Read|}(app, (s, a) => s.Count);
+                items.ForEach(i => { if (w.Upgrade() is not null) w.Update(app, (s, c) => s.Count += i); });
+            });
+            """)));
 
-        t.Test("lambdas made before the await, off-thread work, nested Spawn bodies and the own handle in nested lambdas stay clean", () => Verify.Diagnostics(Model + """
-            static class Probe
+        t.Test("lambdas made before the await, off-thread work, nested Spawn bodies and the own handle in nested lambdas stay clean", () => Verify.Diagnostics(Source.Probe(Model, """
+            public static void Check(App root, WeakEntity<Model> w, List<int> items) => root.Spawn(async app =>
             {
-                public static void Check(App root, WeakEntity<Model> w, List<int> items) => root.Spawn(async app =>
-                {
-                    items.ForEach(i => w.Update(app, (s, c) => s.Count += i));
-                    await Task.Yield();
-                    _ = Task.Run(() => w.{|GPX3001:Update|}(app, (s, c) => s.Count++));
-                    app.Spawn(async a => w.Update(a, (s, c) => s.Count++));
-                });
+                items.ForEach(i => w.Update(app, (s, c) => s.Count += i));
+                await Task.Yield();
+                _ = Task.Run(() => w.{|GPX3001:Update|}(app, (s, c) => s.Count++));
+                app.Spawn(async a => w.Update(a, (s, c) => s.Count++));
+            });
 
-                public static void Own(Context<Model> cx, List<int> items) => cx.Spawn(async (weak, app) =>
-                {
-                    await Task.Yield();
-                    items.ForEach(i => weak.Update(app, (s, c) => s.Count += i));
-                });
-            }
-            """));
+            public static void Own(Context<Model> cx, List<int> items) => cx.Spawn(async (weak, app) =>
+            {
+                await Task.Yield();
+                items.ForEach(i => weak.Update(app, (s, c) => s.Count += i));
+            });
+            """)));
 
         // R13 review 5, minor 11: a local function called after the await runs after it, but its body was not followed.
-        t.Test("a local function called after the await is followed; a check inside it or at every call site guards it", () => Verify.Diagnostics(Model + """
-            static class Probe
+        t.Test("a local function called after the await is followed; a check inside it or at every call site guards it", () => Verify.Diagnostics(Source.Probe(Model, """
+            public static void Check(App root, WeakEntity<Model> w) => root.Spawn(async a =>
             {
-                public static void Check(App root, WeakEntity<Model> w) => root.Spawn(async a =>
-                {
-                    Before();
-                    await a.BackgroundExecutor.Timer(TimeSpan.FromSeconds(1));
-                    Bump();
-                    Action later = Read;
-                    if (w.Upgrade() is null) return;
-                    GuardedAtCall();
+                Before();
+                await a.BackgroundExecutor.Timer(TimeSpan.FromSeconds(1));
+                Bump();
+                Action later = Read;
+                if (w.Upgrade() is null) return;
+                GuardedAtCall();
 
-                    void Bump() => w.{|GPX4002:Update|}(a, (s, c) => s.Count++);
-                    void Read() => _ = w.{|GPX4002:Read|}(a, (s, app) => s.Count);
-                    void Before() => w.Update(a, (s, c) => s.Count++);
-                    void GuardedAtCall() => w.Update(a, (s, c) => s.Count++);
-                });
+                void Bump() => w.{|GPX4002:Update|}(a, (s, c) => s.Count++);
+                void Read() => _ = w.{|GPX4002:Read|}(a, (s, app) => s.Count);
+                void Before() => w.Update(a, (s, c) => s.Count++);
+                void GuardedAtCall() => w.Update(a, (s, c) => s.Count++);
+            });
 
-                public static void Inside(App root, WeakEntity<Model> w) => root.Spawn(async a =>
-                {
-                    await Task.Yield();
-                    Bump();
-                    void Bump() { if (w.Upgrade() is not null) w.Update(a, (s, c) => s.Count++); }
-                });
-            }
-            """));
-
-        t.Test("blind spot: a named async method called from Spawn is not analysed", () => Verify.Diagnostics(Model + """
-            static class Probe
+            public static void Inside(App root, WeakEntity<Model> w) => root.Spawn(async a =>
             {
-                static async Task Work(WeakEntity<Model> weak, App app)
-                {
-                    await Task.Yield();
-                    weak.Update(app, (s, c) => s.Count++);
-                }
+                await Task.Yield();
+                Bump();
+                void Bump() { if (w.Upgrade() is not null) w.Update(a, (s, c) => s.Count++); }
+            });
+            """)));
 
-                public static void Check(Context<Model> cx) => cx.Spawn((weak, app) => Work(weak, app));
-            }
-            """));
-
-        t.Test("adversarial rewrites keep every report", () => ThreadVariants.Check(Model + """
-            static class Probe
+        t.Test("blind spot: a named async method called from Spawn is not analysed", () => Verify.Diagnostics(Source.Probe(Model, """
+            static async Task Work(WeakEntity<Model> weak, App app)
             {
-                public static void Check(App root, WeakEntity<Model> weak) => root.Spawn(async app =>
-                {
-                    await Task.Delay(1);
-                    weak.{|GPX4002:Update|}(app, (s, c) => s.Count++);
-                    weak?.{|GPX4002:Read|}(app, (s, a) => s.Count);
-                });
+                await Task.Yield();
+                weak.Update(app, (s, c) => s.Count++);
             }
-            """.Replace("await Task.Delay(1);", "await Task.{|GPX4004:Delay|}(1);"), ["weak", "app", "root"]));
+
+            public static void Check(Context<Model> cx) => cx.Spawn((weak, app) => Work(weak, app));
+            """)));
+
+        t.Test("adversarial rewrites keep every report", () => ThreadVariants.Check(Source.Probe(Model, """
+            public static void Check(App root, WeakEntity<Model> weak) => root.Spawn(async app =>
+            {
+                await Task.Delay(1);
+                weak.{|GPX4002:Update|}(app, (s, c) => s.Count++);
+                weak?.{|GPX4002:Read|}(app, (s, a) => s.Count);
+            });
+            """).Replace("await Task.Delay(1);", "await Task.{|GPX4004:Delay|}(1);"), ["weak", "app", "root"]));
 
         // Evidence for exempting the entity-scoped Spawn's own weak handle: releasing the entity cancels its Spawn scope in the same
         // synchronous call, and a cancelled scope drops every later continuation, so the code after the await never runs.

@@ -21,9 +21,7 @@ public static class Gpx0102Tests
 
     public static void Register(TestRegistry t) => t.Group("GPX0102", t =>
     {
-        t.Test("invalid contexts and predicates are reported on the constant and have no fix", () => Verify.NoCodeFix("""
-            using Gpx;
-
+        t.Test("invalid contexts and predicates are reported on the constant and have no fix", () => Verify.NoCodeFix(Source.Gpx + """
             sealed record Inc : IAction;
 
             static class Probe
@@ -72,13 +70,7 @@ public static class Gpx0102Tests
             }
             """));
 
-        foreach (var (name, probe) in Bad)
-            t.Test($"adversarial: {name} is reported in every shape", () =>
-            {
-                foreach (var (shape, source) in CallSiteShapes.All(probe))
-                    try { Verify.Diagnostics(source); }
-                    catch (AssertionException e) { throw new AssertionException($"shape '{shape}': {e.Message}"); }
-            });
+        CallSiteShapes.Register(t, Bad);
 
         t.Test("adversarial: the valid forms of the same calls stay silent in every shape", () =>
         {
@@ -89,23 +81,16 @@ public static class Gpx0102Tests
                 new("using static Gpx.KeyContext;", "", """Parse("Editor mode=full")"""),
                 new("using KC = Gpx.KeyContext;", "", """(KC)"Editor Terminal" """),
             })
-                foreach (var (shape, source) in CallSiteShapes.All(probe))
-                    try { Verify.Diagnostics(source); }
-                    catch (AssertionException e) { throw new AssertionException($"shape '{shape}': {e.Message}"); }
+                CallSiteShapes.Check(probe);
         });
 
-        t.Test("blind spots stay silent: contexts built at run time or passed through a local", () => Verify.Diagnostics("""
-            using Gpx;
-
-            static class Probe
+        t.Test("blind spots stay silent: contexts built at run time or passed through a local", () => Verify.Diagnostics(Source.Probe("""
+            public static void Check(App app, IAction action, bool flag)
             {
-                public static void Check(App app, IAction action, bool flag)
-                {
-                    string context = "Counter &&";
-                    _ = new KeyBinding("up", action, context);
-                    _ = Ui.Div().KeyContext(string.Concat("Editor", " &&"));
-                }
+                string context = "Counter &&";
+                _ = new KeyBinding("up", action, context);
+                _ = Ui.Div().KeyContext(string.Concat("Editor", " &&"));
             }
-            """));
+            """)));
     });
 }

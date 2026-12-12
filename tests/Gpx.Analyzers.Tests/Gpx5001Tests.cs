@@ -167,37 +167,21 @@ public static class Gpx5001Tests
             }
             """));
 
-        t.Test("the fix registers the subscription through the member's own context", () => Verify.CodeFix(Prelude + """
-            sealed class Panel : IRender<Panel>
+        t.Test("the fix registers the subscription through the member's own context", () => Verify.CodeFixEdits(Prelude + Source.Renderer("Panel", """
+            int _count;
+            public Panel(Context<Panel> cx, App app)
             {
-                int _count;
-                public Panel(Context<Panel> cx, App app)
-                {
-                    {|GPX5001:app.ObserveGlobal<Settings>(a => _count++)|};
-                    _ = {|GPX5001:app.ObserveTheme((theme, a) => _count++)|}; // theme
-                    {|GPX5001:app.ObserveAppearance(a => _count++)|}.Detach();
-                }
-
-                public void Wire(App app, Context<Panel> @event) => {|GPX5001:app.ObserveGlobal<Settings>(a => _count++)|};
-
-                public IIntoElement Render(Window window, Context<Panel> cx) => Ui.Div();
+                {|GPX5001:app.ObserveGlobal<Settings>(a => _count++)|};
+                _ = {|GPX5001:app.ObserveTheme((theme, a) => _count++)|}; // theme
+                {|GPX5001:app.ObserveAppearance(a => _count++)|}.Detach();
             }
-            """, Prelude.Replace("\r\n", "\n") + """
-            sealed class Panel : IRender<Panel>
-            {
-                int _count;
-                public Panel(Context<Panel> cx, App app)
-                {
-                    cx.ObserveGlobal<Settings>(a => _count++);
-                    _ = cx.ObserveTheme((theme, a) => _count++); // theme
-                    cx.ObserveAppearance(a => _count++).Detach();
-                }
 
-                public void Wire(App app, Context<Panel> @event) => @event.ObserveGlobal<Settings>(a => _count++);
+            public void Wire(App app, Context<Panel> @event) => {|GPX5001:app.ObserveGlobal<Settings>(a => _count++)|};
 
-                public IIntoElement Render(Window window, Context<Panel> cx) => Ui.Div();
-            }
-            """));
+            public IIntoElement Render(Window window, Context<Panel> cx) => Ui.Div();
+            """),
+            ("=> app.ObserveGlobal", "=> @event.ObserveGlobal"),
+            ("app.Observe", "cx.Observe")));
 
         t.Test("no fix inside a lambda whose own context parameter shadows the member's, for actions, static calls or without a context", () => Verify.NoCodeFix(Prelude + """
             sealed class Other { }
@@ -298,39 +282,24 @@ public static class Gpx5001Tests
             }
             """));
 
-        t.Test("tab-model observers: the fix registers through cx.ObserveSystemWindowTabs", () => Verify.CodeFix(Prelude + """
-            sealed class Panel : IRender<Panel>
+        t.Test("tab-model observers: the fix registers through cx.ObserveSystemWindowTabs", () => Verify.CodeFixEdits(Prelude + Source.Renderer("Panel", """
+            int _count;
+            public Panel(Context<Panel> cx, App app)
             {
-                int _count;
-                public Panel(Context<Panel> cx, App app)
-                {
-                    {|GPX5001:cx.SystemWindowTabs.Observe(a => _count++)|};
-                    _ = {|GPX5001:app.SystemWindowTabs.Observe(a => _count++)|}; // tabs
-                    {|GPX5001:app.SystemWindowTabs.Observe(a => _count++)|}.Detach();
-                    {|GPX5001:app.ObserveSystemWindowTabs(a => _count++)|};
-                }
-
-                public void Wire(App app, Context<Panel> @event) => {|GPX5001:app.SystemWindowTabs.Observe(a => _count++)|};
-
-                public IIntoElement Render(Window window, Context<Panel> cx) => Ui.Div();
+                {|GPX5001:cx.SystemWindowTabs.Observe(a => _count++)|};
+                _ = {|GPX5001:app.SystemWindowTabs.Observe(a => _count++)|}; // tabs
+                {|GPX5001:app.SystemWindowTabs.Observe(a => _count++)|}.Detach();
+                {|GPX5001:app.ObserveSystemWindowTabs(a => _count++)|};
             }
-            """, Prelude.Replace("\r\n", "\n") + """
-            sealed class Panel : IRender<Panel>
-            {
-                int _count;
-                public Panel(Context<Panel> cx, App app)
-                {
-                    cx.ObserveSystemWindowTabs(a => _count++);
-                    _ = cx.ObserveSystemWindowTabs(a => _count++); // tabs
-                    cx.ObserveSystemWindowTabs(a => _count++).Detach();
-                    cx.ObserveSystemWindowTabs(a => _count++);
-                }
 
-                public void Wire(App app, Context<Panel> @event) => @event.ObserveSystemWindowTabs(a => _count++);
+            public void Wire(App app, Context<Panel> @event) => {|GPX5001:app.SystemWindowTabs.Observe(a => _count++)|};
 
-                public IIntoElement Render(Window window, Context<Panel> cx) => Ui.Div();
-            }
-            """));
+            public IIntoElement Render(Window window, Context<Panel> cx) => Ui.Div();
+            """),
+            ("=> app.SystemWindowTabs.Observe", "=> @event.ObserveSystemWindowTabs"),
+            ("cx.SystemWindowTabs.Observe", "cx.ObserveSystemWindowTabs"),
+            ("app.SystemWindowTabs.Observe", "cx.ObserveSystemWindowTabs"),
+            ("app.ObserveSystemWindowTabs", "cx.ObserveSystemWindowTabs")));
 
         t.Test("tab-model observers: no fix inside a lambda or without the member's own context", () => Verify.NoCodeFix(Prelude + """
             sealed class Other { }
@@ -361,23 +330,20 @@ public static class Gpx5001Tests
             """));
 
         // Break-it: five misuse variants. Marked ones are caught; the others are documented gaps (docs/ANALYZERS.md#gpx5001).
-        t.Test("break-it: actions, method groups and constructors are caught; static helpers and kept but never disposed subscriptions are gaps", () => Verify.Diagnostics(Prelude + """
-            sealed class Panel : IRender<Panel>
+        t.Test("break-it: actions, method groups and constructors are caught; static helpers and kept but never disposed subscriptions are gaps", () => Verify.Diagnostics(Prelude + Source.Renderer("Panel", """
+            int _n;
+            Subscription? _kept;
+            public Panel(Context<Panel> cx, App app)
             {
-                int _n;
-                Subscription? _kept;
-                public Panel(Context<Panel> cx, App app)
-                {
-                    {|GPX5001:cx.OnAction<Save>((a, app2) => _n++)|};
-                    {|GPX5001:app.ObserveGlobal<Settings>(OnSettings)|};
-                    Wire(cx, app);
-                    var local = app.ObserveGlobal<Settings>(a => _n++);
-                    _kept = app.ObserveGlobal<Settings>(a => _n++);
-                }
-                static void Wire(Context<Panel> cx, App app) { app.ObserveGlobal<Settings>(a => cx.Notify()); }
-                void OnSettings(App app) => _n++;
-                public IIntoElement Render(Window window, Context<Panel> cx) => Ui.Div();
+                {|GPX5001:cx.OnAction<Save>((a, app2) => _n++)|};
+                {|GPX5001:app.ObserveGlobal<Settings>(OnSettings)|};
+                Wire(cx, app);
+                var local = app.ObserveGlobal<Settings>(a => _n++);
+                _kept = app.ObserveGlobal<Settings>(a => _n++);
             }
-            """));
+            static void Wire(Context<Panel> cx, App app) { app.ObserveGlobal<Settings>(a => cx.Notify()); }
+            void OnSettings(App app) => _n++;
+            public IIntoElement Render(Window window, Context<Panel> cx) => Ui.Div();
+            """)));
     });
 }

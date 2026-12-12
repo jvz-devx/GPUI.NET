@@ -16,14 +16,11 @@ public static class Gpx6008Tests
         t.Group("GPX6008", t =>
         {
             t.Test("an app with overlays and no Kit.Root is reported once, at the first overlay in file order", () => Exe(
-                Usings + """
-                sealed class Shell : IRender<Shell>
-                {
-                    bool _open;
-                    public IIntoElement Render(Window w, Context<Shell> cx) =>
-                        Ui.Div().Child(Kit.{|GPX6008:Popover|}("more", "More")).Child(Kit.Dialog("confirm", _open).Title("Delete?"));
-                }
-                """ + Main,
+                Usings + Source.Renderer("Shell", """
+                bool _open;
+                public IIntoElement Render(Window w, Context<Shell> cx) =>
+                    Ui.Div().Child(Kit.{|GPX6008:Popover|}("more", "More")).Child(Kit.Dialog("confirm", _open).Title("Delete?"));
+                """) + Main,
                 Usings + """
                 static class Menus
                 {
@@ -46,12 +43,9 @@ public static class Gpx6008Tests
 
             t.Test("Kit.Root or new KitRoot anywhere in the app, a library, and an app with only buttons are not reported", () =>
             {
-                string overlays = Usings + """
-                    sealed class Shell : IRender<Shell>
-                    {
-                        public IIntoElement Render(Window w, Context<Shell> cx) => Ui.Div().Child(Kit.Dialog("confirm", true));
-                    }
-                    """;
+                string overlays = Usings + Source.Renderer("Shell", """
+                    public IIntoElement Render(Window w, Context<Shell> cx) => Ui.Div().Child(Kit.Dialog("confirm", true));
+                    """);
                 Exe(overlays, Usings + "static class Root { public static IIntoElement Wrap(IIntoElement e) => Kit.Root(e); }" + Main);
                 Exe(overlays, Usings + "static class Root { public static IIntoElement Wrap(IIntoElement e) => new Gpx.ComponentKit.Base.KitRoot(e); }" + Main);
                 Verify.Diagnostics(overlays);   // a library: the root may live in the app that uses it

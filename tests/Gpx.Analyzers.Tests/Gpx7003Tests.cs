@@ -72,9 +72,7 @@ public static class Gpx7003Tests
                 }
                 """));
 
-            t.Test("an observer in another type that reaches the view's entity silences it; one that only notifies its own view does not", () => Verify.Diagnostics("""
-                using Gpx;
-
+            t.Test("an observer in another type that reaches the view's entity silences it; one that only notifies its own view does not", () => Verify.Diagnostics(Source.Gpx + """
                 sealed class Settings { public bool Compact; }
                 static class Startup { public static void Run(App app) => app.SetGlobal(new Settings()); }
 
@@ -146,9 +144,7 @@ public static class Gpx7003Tests
             ("", false),
             ("readonly Subscription _sub; public Sidebar(Context<Sidebar> cx) { _sub = cx.ObserveGlobal<Settings>(app => cx.Notify()); }", true),
             ("readonly Subscription _sub; public Sidebar(Context<Sidebar> cx) { _sub = cx.ObserveGlobal<Theme>(app => cx.Notify()); }", false));
-        string source = $$"""
-            using Gpx;
-
+        string source = Source.Gpx + $$"""
             sealed class Settings { public bool Compact; }
             sealed class Theme { public int Size; }
             sealed class Store { public int Count; }

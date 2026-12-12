@@ -22,33 +22,21 @@ public static class Gpx6009Tests
     {
         t.Group("GPX6009", t =>
         {
-            t.Test("a repeated label is reported at the second button; the fix appends .Id named after the label", () => Verify.CodeFix(View("""
+            t.Test("a repeated label is reported at the second button; the fix appends .Id named after the label", () => Verify.CodeFixEdits(View("""
                 public IIntoElement Render(Window w, Context<Editor> cx) => Ui.Div()
                     .Child(Kit.Button("Save").OnClick(Save))
                     .Child(Kit.{|GPX6009:Button|}("Save").Primary().OnClick(Save));
-                """), View("""
-                public IIntoElement Render(Window w, Context<Editor> cx) => Ui.Div()
-                    .Child(Kit.Button("Save").OnClick(Save))
-                    .Child(Kit.Button("Save").Id("save-2").Primary().OnClick(Save));
-                """)));
+                """),
+                (".Primary()", ".Id(\"save-2\").Primary()")));
 
-            t.Test("third and later buttons, new Button, Children arrays and Kit.Root are reported; the fix keeps ids distinct", () => Verify.CodeFix(View("""
-                public IIntoElement Render(Window w, Context<Editor> cx)
-                {
-                    return Kit.Root(Ui.Div()
-                        .Child(new Button("Save draft"))
-                        .Children(Kit.{|GPX6009:Button|}("Save draft").Small(), {|GPX6009:new Button("Save draft")|})
-                        .Child(Ui.Div().Id("save-draft-2")));
-                }
-                """), View("""
-                public IIntoElement Render(Window w, Context<Editor> cx)
-                {
-                    return Kit.Root(Ui.Div()
-                        .Child(new Button("Save draft"))
-                        .Children(Kit.Button("Save draft").Id("save-draft-3").Small(), new Button("Save draft").Id("save-draft-4"))
-                        .Child(Ui.Div().Id("save-draft-2")));
-                }
-                """)));
+            t.Test("third and later buttons, new Button, Children arrays and Kit.Root are reported; the fix keeps ids distinct", () => Verify.CodeFixEdits(View(Source.Render("""
+                return Kit.Root(Ui.Div()
+                    .Child(new Button("Save draft"))
+                    .Children(Kit.{|GPX6009:Button|}("Save draft").Small(), {|GPX6009:new Button("Save draft")|})
+                    .Child(Ui.Div().Id("save-draft-2")));
+                """, "Editor")),
+                (".Small()", ".Id(\"save-draft-3\").Small()"),
+                (", new Button(\"Save draft\")", ", new Button(\"Save draft\").Id(\"save-draft-4\")")));
 
             t.Test("ids, different labels, conditions, lambdas, overlays, locals, helpers and variable labels are not reported", () => Verify.Diagnostics(View("""
                 public IIntoElement Render(Window w, Context<Editor> cx)
@@ -81,27 +69,16 @@ public static class Gpx6009Tests
                 }
                 """)));
 
-            t.Test("a button kept in a local is counted at each rendered use, and has no fix there", () => Verify.NoCodeFix(View("""
-                public IIntoElement Render(Window w, Context<Editor> cx)
-                {
-                    var save = Kit.Button("Save").OnClick(Save);
-                    return Ui.Div().Child(save).Child({|GPX6009:save|});
-                }
-                """)));
+            t.Test("a button kept in a local is counted at each rendered use, and has no fix there", () => Verify.NoCodeFix(View(Source.Render("""
+                var save = Kit.Button("Save").OnClick(Save);
+                return Ui.Div().Child(save).Child({|GPX6009:save|});
+                """, "Editor"))));
 
-            t.Test("a local and an inline button with the same label: the inline one is reported and fixed", () => Verify.CodeFix(View("""
-                public IIntoElement Render(Window w, Context<Editor> cx)
-                {
-                    var save = Kit.Button("Save");
-                    return Ui.Div().Child(save).Child(Kit.{|GPX6009:Button|}("Save"));
-                }
-                """), View("""
-                public IIntoElement Render(Window w, Context<Editor> cx)
-                {
-                    var save = Kit.Button("Save");
-                    return Ui.Div().Child(save).Child(Kit.Button("Save").Id("save-2"));
-                }
-                """)));
+            t.Test("a local and an inline button with the same label: the inline one is reported and fixed", () => Verify.CodeFixEdits(View(Source.Render("""
+                var save = Kit.Button("Save");
+                return Ui.Div().Child(save).Child(Kit.{|GPX6009:Button|}("Save"));
+                """, "Editor")),
+                (".Child(Kit.Button(\"Save\"))", ".Child(Kit.Button(\"Save\").Id(\"save-2\"))")));
 
             t.Test("a local that gets an id, goes to a helper or is reassigned is not counted", () => Verify.Diagnostics(View("""
                 public IIntoElement Render(Window w, Context<Editor> cx)

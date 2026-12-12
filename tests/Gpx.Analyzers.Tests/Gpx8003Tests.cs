@@ -22,9 +22,7 @@ public static class Gpx8003Tests
             registry.Register(new Editor.Copy());
         });
 
-        t.Test("the catalog case: nested types with the same name in one namespace", () => Verify.Diagnostics("""
-            using Gpx;
-
+        t.Test("the catalog case: nested types with the same name in one namespace", () => Verify.Diagnostics(Source.Gpx + """
             namespace App.Ui;
 
             public static class Editor { public sealed record {|GPX8003:Copy|} : IAction; }
@@ -50,9 +48,7 @@ public static class Gpx8003Tests
             namespace Chat.Commands { sealed record {|GPX8003:Send|} : Gpx.IAction; sealed record Receive : Gpx.IAction; }
             """));
 
-        t.Test("a constant Name, an explicit one, or one inherited from a base, that matches another type's name", () => Verify.Diagnostics("""
-            using Gpx;
-
+        t.Test("a constant Name, an explicit one, or one inherited from a base, that matches another type's name", () => Verify.Diagnostics(Source.Gpx + """
             namespace App.Ui
             {
                 sealed record {|GPX8003:Copy|} : IAction;
@@ -69,9 +65,7 @@ public static class Gpx8003Tests
             }
             """));
 
-        t.Test("a constant name registered for another type", () => Verify.Diagnostics("""
-            using Gpx;
-
+        t.Test("a constant name registered for another type", () => Verify.Diagnostics(Source.Gpx + """
             namespace App.Ui;
 
             sealed record {|GPX8003:Copy|} : IAction;
@@ -89,9 +83,7 @@ public static class Gpx8003Tests
             }
             """));
 
-        t.Test("factories declared as IAction count as the action they build", () => Verify.Diagnostics("""
-            using Gpx;
-
+        t.Test("factories declared as IAction count as the action they build", () => Verify.Diagnostics(Source.Gpx + """
             namespace App.Ui;
 
             sealed record Copy : IAction;
@@ -119,9 +111,7 @@ public static class Gpx8003Tests
             sealed record Unrelated : global::Gpx.IAction;
             """));
 
-        t.Test("no report: unique names, one type registered twice, computed names, generic arity, abstract types and interfaces", () => Verify.Diagnostics("""
-            using Gpx;
-
+        t.Test("no report: unique names, one type registered twice, computed names, generic arity, abstract types and interfaces", () => Verify.Diagnostics(Source.Gpx + """
             namespace App.Editor { sealed record Copy : IAction; sealed record Close<T> : IAction; }
             namespace App.Terminal { sealed record Copy : IAction; }
             namespace App.Misc
@@ -148,9 +138,7 @@ public static class Gpx8003Tests
             sealed record Copy : IAction;
             """));
 
-        t.Test("adversarial: structs, classes, a partial type and a type nested in a generic class collide like records", () => Verify.Diagnostics("""
-            using Gpx;
-
+        t.Test("adversarial: structs, classes, a partial type and a type nested in a generic class collide like records", () => Verify.Diagnostics(Source.Gpx + """
             namespace A.Edit
             {
                 struct {|GPX8003:Undo|} : IAction;

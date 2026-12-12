@@ -118,9 +118,7 @@ public static class Gpx6006Tests
             {
             """)));
 
-        t.Test("chains that may still get an id are not reported: locals, helpers, user wrappers, When, unknown extensions", () => Verify.Diagnostics("""
-            using Gpx;
-
+        t.Test("chains that may still get an id are not reported: locals, helpers, user wrappers, When, unknown extensions", () => Verify.Diagnostics(Source.Gpx + """
             static class Mine { public static T Named<T>(this T e, string n) where T : IInteractiveElement => e.Id(n); }
 
             sealed class View : IRender<View>
@@ -143,29 +141,14 @@ public static class Gpx6006Tests
             }
             """));
 
-        t.Test("the fix falls back to the member name and line, and keeps the name distinct from ids in the type", () => Verify.CodeFix("""
-            using Gpx;
-
-            sealed class View : IRender<View>
+        t.Test("the fix falls back to the member name and line, and keeps the name distinct from ids in the type", () => Verify.CodeFixEdits(Source.View("View", """
+            public IIntoElement Render(Window w, Context<View> cx)
             {
-                public IIntoElement Render(Window w, Context<View> cx)
-                {
-                    var used = Ui.Div().Id("render-8");
-                    return used.Child(Ui.Div().{|GPX6006:Focusable|}());
-                }
+                var used = Ui.Div().Id("render-8");
+                return used.Child(Ui.Div().{|GPX6006:Focusable|}());
             }
-            """, """
-            using Gpx;
-
-            sealed class View : IRender<View>
-            {
-                public IIntoElement Render(Window w, Context<View> cx)
-                {
-                    var used = Ui.Div().Id("render-8");
-                    return used.Child(Ui.Div().Id("render-8-2").Focusable());
-                }
-            }
-            """));
+            """),
+            (".Focusable()", ".Id(\"render-8-2\").Focusable()")));
 
         t.Test("no fix inside a loop or lambda, where every element would get the same id", () => Verify.NoCodeFix(View("""
             var root = Ui.Div();

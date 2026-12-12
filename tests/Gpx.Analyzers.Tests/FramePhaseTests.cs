@@ -8,7 +8,7 @@ namespace Gpx.Analyzers.Tests;
 public static class FramePhaseTests
 {
     /// <summary>Usings plus <paramref name="members"/> inside <c>sealed class View : IRender&lt;View&gt;</c>, and a custom element.</summary>
-    static string Source(string members, string usings = "using Gpx;") => $$"""
+    static string View(string members, string usings = "using Gpx;") => $$"""
         {{usings}}
 
         sealed class State { public int Count; }
@@ -28,7 +28,7 @@ public static class FramePhaseTests
     {
         t.Group("GPX6001", t =>
         {
-            t.Test("every paint method is reported in Render, a Prepaint lambda, a listener and a Spawn body", () => Verify.Diagnostics(Source("""
+            t.Test("every paint method is reported in Render, a Prepaint lambda, a listener and a Spawn body", () => Verify.Diagnostics(View("""
                 public IIntoElement Render(Window w, Context<View> cx)
                 {
                     w.{|GPX6001:PaintQuad|}(default);
@@ -123,7 +123,7 @@ public static class FramePhaseTests
 
         t.Group("GPX6004", t =>
         {
-            t.Test("UseState is reported in listeners, Paint, Spawn and OnNextFrame, and not in Render, Prepaint or item builders", () => Verify.Diagnostics(Source("""
+            t.Test("UseState is reported in listeners, Paint, Spawn and OnNextFrame, and not in Render, Prepaint or item builders", () => Verify.Diagnostics(View("""
                 public IIntoElement Render(Window w, Context<View> cx)
                 {
                     var count = w.UseState(cx, () => new State());
@@ -139,7 +139,7 @@ public static class FramePhaseTests
                 void Later(Window w, Context<View> cx) => cx.Spawn(async (weak, app) => { await Task.Yield(); w.{|GPX6004:UseState|}(app, () => new State()); });
                 """)));
 
-            t.Test("inline callbacks inherit the context: Entity.Update in a listener is reported, in Render it is not", () => Verify.Diagnostics(Source("""
+            t.Test("inline callbacks inherit the context: Entity.Update in a listener is reported, in Render it is not", () => Verify.Diagnostics(View("""
                 public IIntoElement Render(Window w, Context<View> cx)
                 {
                     _state.Update(cx, (s, c) => w.UseState(c, () => new State()));
@@ -152,7 +152,7 @@ public static class FramePhaseTests
 
         t.Group("GPX6005", t =>
         {
-            t.Test("every window registration is reported in listeners, observers, OnNextFrame and Spawn bodies", () => Verify.Diagnostics(Source("""
+            t.Test("every window registration is reported in listeners, observers, OnNextFrame and Spawn bodies", () => Verify.Diagnostics(View("""
                 public IIntoElement Render(Window w, Context<View> cx)
                 {
                     w.OnNextFrame((win, app) => win.{|GPX6005:OnKeyEvent|}<KeyDownEvent>((e, phase, x, a) => { }));
@@ -174,7 +174,7 @@ public static class FramePhaseTests
                 void Later(Window w, Context<View> cx) => cx.Spawn(async (weak, app) => { await Task.Yield(); w.{|GPX6005:InsertHitbox|}(default); });
                 """, "using Gpx;\n\nsealed record Back : IAction;")));
 
-            t.Test("registrations during Render, Prepaint and Paint are not reported", () => Verify.Diagnostics(Source("""
+            t.Test("registrations during Render, Prepaint and Paint are not reported", () => Verify.Diagnostics(View("""
                 public IIntoElement Render(Window w, Context<View> cx)
                 {
                     w.SetKeyContext(new KeyContext());
@@ -189,7 +189,7 @@ public static class FramePhaseTests
 
         t.Group("frame-phase", t =>
         {
-            t.Test("unknown contexts stay silent: helpers, local functions used in two contexts, method groups, constructors, stored lambdas and LINQ", () => Verify.Diagnostics(Source("""
+            t.Test("unknown contexts stay silent: helpers, local functions used in two contexts, method groups, constructors, stored lambdas and LINQ", () => Verify.Diagnostics(View("""
                 public View(Window w, App app) { w.PaintQuad(default); }
 
                 static void Helper(Window w) => w.PaintQuad(default);
@@ -206,14 +206,11 @@ public static class FramePhaseTests
                 }
                 """)));
 
-            t.Test("local functions take the context of their calls", () => Verify.Diagnostics(Source("""
-                public IIntoElement Render(Window w, Context<View> cx)
-                {
-                    void Local() => w.{|GPX6001:PaintQuad|}(default);
-                    Local();
-                    return Ui.Div().Id("root").OnAuxClick((e, win, app) => { void Inner() => win.{|GPX6004:UseState|}(app, () => new State()); Inner(); });
-                }
-                """)));
+            t.Test("local functions take the context of their calls", () => Verify.Diagnostics(View(Source.Render("""
+                void Local() => w.{|GPX6001:PaintQuad|}(default);
+                Local();
+                return Ui.Div().Id("root").OnAuxClick((e, win, app) => { void Inner() => win.{|GPX6004:UseState|}(app, () => new State()); Inner(); });
+                """))));
 
             t.Test("adversarial: each misuse survives syntax rewrites, and the same call in its right phase stays clean", () => Prop.ForAll(Case, c =>
             {
@@ -256,22 +253,17 @@ public static class FramePhaseTests
         string Lambda(string parameters, string typed) => g.Bool() ? $"({parameters}) => {body}" : $"({typed}) => {body}";
         string render = where switch
         {
-            "render" => $"Window {win} = w; App {app} = cx; {(body.StartsWith('{') ? body : body + ";")}\n        return Ui.Div();",
+            "render" => $"Window {win} = w; App {app} = cx; {(body.StartsWith('{') ? body : body + ";")}\n    return Ui.Div();",
             "prepaint" => $"return Ui.Canvas({Lambda($"b, {win}, {app}", $"Bounds b, Window {win}, App {app}")}, (b, s, x, y) => {{ }});",
             "paint" => $"return Ui.Canvas((b, x, y) => 0, {Lambda($"b, s, {win}, {app}", $"Bounds b, int s, Window {win}, App {app}")});",
             "click" => $"return Ui.Div().Id(\"r\").OnClick({Lambda($"e, {win}, {app}", $"ClickEvent e, Window {win}, App {app}")});",
-            "spawn" => $"Window {win} = w; if (!w.IsClosed) cx.Spawn(async (weak, {app}) => {{ await Task.Yield(); {(body.StartsWith('{') ? body : body + ";")} }});\n        return Ui.Div();",
-            "nextframe" => $"w.OnNextFrame({Lambda($"{win}, {app}", $"Window {win}, App {app}")});\n        return Ui.Div();",
+            "spawn" => $"Window {win} = w; if (!w.IsClosed) cx.Spawn(async (weak, {app}) => {{ await Task.Yield(); {(body.StartsWith('{') ? body : body + ";")} }});\n    return Ui.Div();",
+            "nextframe" => $"w.OnNextFrame({Lambda($"{win}, {app}", $"Window {win}, App {app}")});\n    return Ui.Div();",
             _ => $"return Ui.UniformList(\"rows\", 1, (range, {win}, {app}) => {{ {(body.StartsWith('{') ? body : body + ";")} return new[] {{ Ui.Div() }}; }});",
         };
         // Prepaint lambdas must return the prepaint state: give expression-bodied ones a value.
         if (where == "prepaint") render = render.Replace($") => {body}, (b, s, x, y)", $") => {{ {(body.StartsWith('{') ? body : body + ";")} return 0; }}, (b, s, x, y)");
-        string source = Source($$"""
-            public IIntoElement Render(Window w, Context<View> cx)
-            {
-                {{render}}
-            }
-            """);
+        string source = View(Source.Render(render));
         return new PhaseCase(source, rule, Array.IndexOf(bad, where) >= 0);
     }
 }

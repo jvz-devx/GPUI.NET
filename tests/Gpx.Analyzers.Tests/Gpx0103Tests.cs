@@ -20,32 +20,27 @@ public static class Gpx0103Tests
 
     public static void Register(TestRegistry t) => t.Group("GPX0103", t =>
     {
-        t.Test("each rejected constant is reported, and has no fix", () => Verify.NoCodeFix("""
-            using Gpx;
-
-            static class Probe
+        t.Test("each rejected constant is reported, and has no fix", () => Verify.NoCodeFix(Source.Probe("""
+            public static void Check(App app, Context<object> cx)
             {
-                public static void Check(App app, Context<object> cx)
-                {
-                    _ = ImageSource.Uri({|GPX0103:new Uri("file:///logo.png")|});
-                    _ = ImageSource.Uri({|GPX0103:new Uri("https://example.com/logo.png", UriKind.Relative)|});
-                    _ = ImageSource.Uri({|GPX0103:new Uri("logo.png", UriKind.Relative)|});
-                    _ = ImageSource.Uri({|GPX0103:"ftp://example.com/logo.png"|});
-                    app.OpenUrl({|GPX0103:"example.com"|});
-                    cx.OpenUrl({|GPX0103:""|});
-                    app.OpenWithSystem({|GPX0103:""|});
-                    _ = new Animation({|GPX0103:TimeSpan.FromMilliseconds(-1)|});
-                    _ = new Animation({|GPX0103:TimeSpan.FromSeconds(1) - TimeSpan.FromSeconds(2)|});
-                    _ = new Animation({|GPX0103:new TimeSpan(0, 0, -5)|});
-                    _ = new Animation({|GPX0103:TimeSpan.MinValue|});
-                    _ = Ui.Div().WithAnimations("a", {|GPX0103:[]|}, (d, i, t) => d);
-                    _ = Ui.Div().WithAnimations("b", {|GPX0103:new Animation[0]|}, (d, i, t) => d);
-                    _ = Ui.Div().WithAnimations("c", {|GPX0103:Array.Empty<Animation>()|}, (d, i, t) => d);
-                    SurfaceSource.Create(app, {|GPX0103:0|}).Dispose();
-                    _ = SurfaceSource.Create(cx, maxFramesInFlight: {|GPX0103:-1|});
-                }
+                _ = ImageSource.Uri({|GPX0103:new Uri("file:///logo.png")|});
+                _ = ImageSource.Uri({|GPX0103:new Uri("https://example.com/logo.png", UriKind.Relative)|});
+                _ = ImageSource.Uri({|GPX0103:new Uri("logo.png", UriKind.Relative)|});
+                _ = ImageSource.Uri({|GPX0103:"ftp://example.com/logo.png"|});
+                app.OpenUrl({|GPX0103:"example.com"|});
+                cx.OpenUrl({|GPX0103:""|});
+                app.OpenWithSystem({|GPX0103:""|});
+                _ = new Animation({|GPX0103:TimeSpan.FromMilliseconds(-1)|});
+                _ = new Animation({|GPX0103:TimeSpan.FromSeconds(1) - TimeSpan.FromSeconds(2)|});
+                _ = new Animation({|GPX0103:new TimeSpan(0, 0, -5)|});
+                _ = new Animation({|GPX0103:TimeSpan.MinValue|});
+                _ = Ui.Div().WithAnimations("a", {|GPX0103:[]|}, (d, i, t) => d);
+                _ = Ui.Div().WithAnimations("b", {|GPX0103:new Animation[0]|}, (d, i, t) => d);
+                _ = Ui.Div().WithAnimations("c", {|GPX0103:Array.Empty<Animation>()|}, (d, i, t) => d);
+                SurfaceSource.Create(app, {|GPX0103:0|}).Dispose();
+                _ = SurfaceSource.Create(cx, maxFramesInFlight: {|GPX0103:-1|});
             }
-            """));
+            """)));
 
         t.Test("run time: every constant the rule reports throws in the real API", () =>
         {
@@ -67,44 +62,33 @@ public static class Gpx0103Tests
             });
         });
 
-        t.Test("accepted and host-dependent constants are not reported", () => Verify.Diagnostics("""
-            using Gpx;
-
-            static class Probe
+        t.Test("accepted and host-dependent constants are not reported", () => Verify.Diagnostics(Source.Probe("""
+            public static void Check(App app, string path, int frames)
             {
-                public static void Check(App app, string path, int frames)
-                {
-                    _ = ImageSource.Uri(new Uri("https://example.com/logo.png"));
-                    _ = ImageSource.Uri("  HTTP://example.com/logo.png");
-                    _ = ImageSource.Uri(new Uri(path));
-                    app.OpenUrl("https://example.com");
-                    app.OpenUrl("/tmp/report.html");
-                    app.OpenUrl(@"\\server\share\report.html");
-                    app.OpenUrl("mailto:someone@example.com");
-                    app.OpenUrl(path);
-                    app.OpenWithSystem("notes.txt");
-                    _ = new Animation(TimeSpan.Zero);
-                    _ = new Animation(TimeSpan.FromMilliseconds(-0.00001));
-                    _ = new Animation(TimeSpan.FromMilliseconds(200));
-                    _ = new Animation(TimeSpan.FromSeconds(2) - TimeSpan.FromSeconds(1));
-                    _ = new Animation(default);
-                    _ = new Animation(TimeSpan.FromMilliseconds(frames * -1));
-                    _ = Ui.Div().WithAnimations("a", [new Animation(TimeSpan.FromSeconds(1))], (d, i, t) => d);
-                    Animation[] none = [];
-                    _ = Ui.Div().WithAnimations("b", [.. none], (d, i, t) => d);
-                    SurfaceSource.Create(app).Dispose();
-                    SurfaceSource.Create(app, 1).Dispose();
-                    SurfaceSource.Create(app, frames).Dispose();
-                }
+                _ = ImageSource.Uri(new Uri("https://example.com/logo.png"));
+                _ = ImageSource.Uri("  HTTP://example.com/logo.png");
+                _ = ImageSource.Uri(new Uri(path));
+                app.OpenUrl("https://example.com");
+                app.OpenUrl("/tmp/report.html");
+                app.OpenUrl(@"\\server\share\report.html");
+                app.OpenUrl("mailto:someone@example.com");
+                app.OpenUrl(path);
+                app.OpenWithSystem("notes.txt");
+                _ = new Animation(TimeSpan.Zero);
+                _ = new Animation(TimeSpan.FromMilliseconds(-0.00001));
+                _ = new Animation(TimeSpan.FromMilliseconds(200));
+                _ = new Animation(TimeSpan.FromSeconds(2) - TimeSpan.FromSeconds(1));
+                _ = new Animation(default);
+                _ = new Animation(TimeSpan.FromMilliseconds(frames * -1));
+                _ = Ui.Div().WithAnimations("a", [new Animation(TimeSpan.FromSeconds(1))], (d, i, t) => d);
+                Animation[] none = [];
+                _ = Ui.Div().WithAnimations("b", [.. none], (d, i, t) => d);
+                SurfaceSource.Create(app).Dispose();
+                SurfaceSource.Create(app, 1).Dispose();
+                SurfaceSource.Create(app, frames).Dispose();
             }
-            """));
+            """)));
 
-        foreach (var (name, probe) in Bad)
-            t.Test($"adversarial: {name} is reported in every shape", () =>
-            {
-                foreach (var (shape, source) in CallSiteShapes.All(probe with { Declarations = probe.Declarations + "\nstatic class Helpers { public static object Run(Action a) => a; }", Usings = probe.Usings + "\nusing static Helpers;" }))
-                    try { Verify.Diagnostics(source); }
-                    catch (AssertionException e) { throw new AssertionException($"shape '{shape}': {e.Message}"); }
-            });
+        CallSiteShapes.Register(t, Bad, "=> a;");
     });
 }

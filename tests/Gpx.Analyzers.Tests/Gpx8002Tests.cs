@@ -28,9 +28,7 @@ public static class Gpx8002Tests
             });
         });
 
-        t.Test("a stateless sealed action class becomes a record", () => Verify.CodeFix("""
-            using Gpx;
-
+        t.Test("a stateless sealed action class becomes a record", () => Verify.CodeFix(Source.Gpx + """
             public sealed class {|GPX8002:Save|} : IAction { }
 
             static class Menu
@@ -45,9 +43,7 @@ public static class Gpx8002Tests
                 {
                 }
             }
-            """, """
-            using Gpx;
-
+            """, Source.Gpx + """
             public sealed record Save : IAction;
 
             static class Menu
@@ -62,9 +58,7 @@ public static class Gpx8002Tests
             }
             """));
 
-        t.Test("no fix when the record would change meaning: state, a base class, not sealed, partial, operators, a primary constructor", () => Verify.NoCodeFix("""
-            using Gpx;
-
+        t.Test("no fix when the record would change meaning: state, a base class, not sealed, partial, operators, a primary constructor", () => Verify.NoCodeFix(Source.Gpx + """
             sealed class {|GPX8002:WithField|} : IAction { int _count; public int Count => _count++; }
             sealed class {|GPX8002:WithAutoProperty|} : IAction { public int Lines { get; init; } }
             sealed class {|GPX8002:WithEvent|} : IAction { public event Action? Done; public void Raise() => Done?.Invoke(); }
@@ -84,9 +78,7 @@ public static class Gpx8002Tests
             sealed class {|GPX8002:EquatableOnly|} : IAction, IEquatable<EquatableOnly> { public bool Equals(EquatableOnly? other) => true; }
             """));
 
-        t.Test("records, structs, abstract bases, Equals overrides (here or inherited) and non-actions are not reported", () => Verify.Diagnostics("""
-            using Gpx;
-
+        t.Test("records, structs, abstract bases, Equals overrides (here or inherited) and non-actions are not reported", () => Verify.Diagnostics(Source.Gpx + """
             sealed record Save : IAction;
             record struct Move(int Lines) : IAction;
             struct Plain : IAction { }

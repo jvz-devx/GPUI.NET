@@ -11,11 +11,13 @@ namespace Gpx.Analyzers.Tests;
 public static class ThreadFixAll
 {
     /// <summary>Applies <typeparamref name="TProvider"/>'s FixAll to every marked diagnostic it fixes in one step, compares the result with
-    /// <paramref name="expected"/>, then recompiles it and requires no error and no GPX diagnostic.</summary>
-    public static void Document<TProvider>(string markup, string expected) where TProvider : CodeFixProvider
+    /// the specified edits, then recompiles it and requires no error and no GPX diagnostic.</summary>
+    public static void Document<TProvider>(string markup, params (string Before, string After)[] edits) where TProvider : CodeFixProvider
     {
         Verify.Diagnostics(markup);
-        var document = Verify.Document(Markup.Parse(markup).Source);
+        string source = Markup.Parse(markup).Source;
+        var document = Verify.Document(source);
+        string expected = Verify.ExpectedFix(source, edits);
         var provider = Compiler.CodeFixes.OfType<TProvider>().Single();
         var compilation = document.Project.GetCompilationAsync().GetAwaiter().GetResult()!;
         var diagnostics = Compiler.Diagnostics(compilation).Where(d => provider.FixableDiagnosticIds.Contains(d.Id)).ToImmutableArray();
@@ -24,11 +26,7 @@ public static class ThreadFixAll
         var context = new FixAllContext(document, provider, FixAllScope.Document, key, provider.FixableDiagnosticIds, new Provider(diagnostics), CancellationToken.None);
         var action = provider.GetFixAllProvider()!.GetFixAsync(context).GetAwaiter().GetResult() ?? throw new AssertionException("FixAll offered no action");
         var change = action.GetOperationsAsync(CancellationToken.None).GetAwaiter().GetResult().OfType<ApplyChangesOperation>().Single();
-        var fixedDocument = change.ChangedSolution.GetDocument(document.Id)!;
-        string actual = fixedDocument.GetTextAsync().GetAwaiter().GetResult().ToString().Replace("\r\n", "\n");
-        if (actual != expected.Replace("\r\n", "\n")) Assert.Fail("fixed source differs\n--- expected\n" + expected + "\n--- actual\n" + actual);
-        var after = Compiler.Diagnostics(fixedDocument.Project.GetCompilationAsync().GetAwaiter().GetResult()!);
-        if (after.Length > 0) Assert.Fail("fixed source still has diagnostics:\n  " + string.Join("\n  ", after.Select(Compiler.Describe)));
+        Verify.FixedDocument(change.ChangedSolution.GetDocument(document.Id)!, expected);
     }
 
     sealed class Provider(ImmutableArray<Diagnostic> diagnostics) : FixAllContext.DiagnosticProvider
