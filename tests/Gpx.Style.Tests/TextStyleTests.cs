@@ -88,10 +88,8 @@ static class TextStyleTests
             Assert.True(g.All(x => x.Bounds.Right <= 40.01f), "all glyphs within 40px");
             Assert.Equal(1, g.Select(x => x.Bounds.Top).Distinct().Count());
         });
-        t.Test("line_clamp(2) limits the text height to two lines", () =>
-        {
-            var b = Layout(() => Ui.Div().Flex().FlexCol().Child(Ui.Div().W(30).LineHeight(Length.Px(12)).TextSize(Length.Px(10)).LineClamp(2).Child("aaa bbb ccc ddd")).Child(Box(1, 10, 10)));
-            Eq(new(0, 24, 10, 10), b(1));
-        });
+        t.LayoutCase("line_clamp(2) limits the text height to two lines",
+            () => Ui.Div().Flex().FlexCol().Child(Ui.Div().W(30).LineHeight(Length.Px(12)).TextSize(Length.Px(10)).LineClamp(2).Child("aaa bbb ccc ddd")).Child(Box(1, 10, 10)),
+            [new(0, 24, 10, 10)]);
     });
 }

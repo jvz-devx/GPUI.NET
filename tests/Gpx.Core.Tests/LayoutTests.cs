@@ -29,37 +29,31 @@ static class LayoutTests
 
     public static void Register(TestRegistry t) => t.Group("layout", t =>
     {
-        t.Test("grow factors 1:3", () =>
+        void Check(string name, Func<Div> root, Bounds[] expected, float scale = 1) => t.Test(name, () =>
         {
-            var b = Layout(() => Ui.Div().Flex().W(400).H(10).Child(Ui.Div().FlexGrow(1).H(10).Bg(C(1))).Child(Ui.Div().FlexGrow(3).H(10).Bg(C(2))));
-            Eq(new(0, 0, 100, 10), b(1)); Eq(new(100, 0, 300, 10), b(2));
+            var bounds = Layout(root, scale: scale);
+            for (int i = 0; i < expected.Length; i++) Eq(expected[i], bounds(i + 1));
         });
-        t.Test("shrink proportional to basis + rounding", () =>
-        {
-            var b = Layout(() => Ui.Div().Flex().W(200).H(10).Child(Box(1, 100, 10)).Child(Box(2, 100, 10)).Child(Box(3, 100, 10)));
-            Eq(new(0, 0, 67, 10), b(1)); Eq(new(67, 0, 66, 10), b(2)); Eq(new(133, 0, 67, 10), b(3));
-        });
-        t.Test("center both axes", () =>
-        {
-            var b = Layout(() => Ui.Div().Flex().FlexCol().SizeFull().ItemsCenter().JustifyCenter().Child(Box(1, 100, 50)));
-            Eq(new(150, 125, 100, 50), b(1));
-        });
-        t.Test("padding + border; size-full child", () =>
-        {
-            var b = Layout(() => Ui.Div().SizeFull().P(10).Border(2).Child(Ui.Div().SizeFull().Bg(C(1))));
-            Eq(new(12, 12, 376, 276), b(1));
-        });
-        t.Test("absolute with insets", () =>
-        {
-            var b = Layout(() => Ui.Div().Relative().SizeFull().Child(Ui.Div().Absolute().Top(5).Right(10).W(20).H(20).Bg(C(1)))
-                .Child(Ui.Div().Absolute().Left(0).Right(0).Bottom(0).H(30).Bg(C(2))));
-            Eq(new(370, 5, 20, 20), b(1)); Eq(new(0, 270, 400, 30), b(2));
-        });
-        t.Test("wrap", () =>
-        {
-            var b = Layout(() => Ui.Div().Flex().FlexWrap().W(100).Child(Box(1, 40, 10)).Child(Box(2, 40, 15)).Child(Box(3, 40, 10)));
-            Eq(new(0, 0, 40, 10), b(1)); Eq(new(40, 0, 40, 15), b(2)); Eq(new(0, 15, 40, 10), b(3));
-        });
+
+        Check("grow factors 1:3",
+            () => Ui.Div().Flex().W(400).H(10).Child(Ui.Div().FlexGrow(1).H(10).Bg(C(1))).Child(Ui.Div().FlexGrow(3).H(10).Bg(C(2))),
+            [new(0, 0, 100, 10), new(100, 0, 300, 10)]);
+        Check("shrink proportional to basis + rounding",
+            () => Ui.Div().Flex().W(200).H(10).Child(Box(1, 100, 10)).Child(Box(2, 100, 10)).Child(Box(3, 100, 10)),
+            [new(0, 0, 67, 10), new(67, 0, 66, 10), new(133, 0, 67, 10)]);
+        Check("center both axes",
+            () => Ui.Div().Flex().FlexCol().SizeFull().ItemsCenter().JustifyCenter().Child(Box(1, 100, 50)),
+            [new(150, 125, 100, 50)]);
+        Check("padding + border; size-full child",
+            () => Ui.Div().SizeFull().P(10).Border(2).Child(Ui.Div().SizeFull().Bg(C(1))),
+            [new(12, 12, 376, 276)]);
+        Check("absolute with insets",
+            () => Ui.Div().Relative().SizeFull().Child(Ui.Div().Absolute().Top(5).Right(10).W(20).H(20).Bg(C(1)))
+                .Child(Ui.Div().Absolute().Left(0).Right(0).Bottom(0).H(30).Bg(C(2))),
+            [new(370, 5, 20, 20), new(0, 270, 400, 30)]);
+        Check("wrap",
+            () => Ui.Div().Flex().FlexWrap().W(100).Child(Box(1, 40, 10)).Child(Box(2, 40, 15)).Child(Box(3, 40, 10)),
+            [new(0, 0, 40, 10), new(40, 0, 40, 15), new(0, 15, 40, 10)]);
         t.Test("margin auto pushes right; mx-auto centers", () =>
         {
             var b = Layout(() => Ui.Div().Flex().W(300).Child(Box(1, 50, 10)).Child(Box(2, 50, 10).MlAuto()));
@@ -67,26 +61,18 @@ static class LayoutTests
             var c = Layout(() => Ui.Div().Flex().FlexCol().W(300).Child(Box(1, 100, 10).MxAuto()));
             Eq(new(100, 0, 100, 10), c(1));
         });
-        t.Test("margins offset and reserve space", () =>
-        {
-            var b = Layout(() => Ui.Div().Flex().Child(Box(1, 10, 10).M(5)).Child(Box(2, 10, 10)));
-            Eq(new(5, 5, 10, 10), b(1)); Eq(new(20, 0, 10, 10), b(2));
-        });
-        t.Test("max-width clamps grow and redistributes", () =>
-        {
-            var b = Layout(() => Ui.Div().Flex().W(300).H(10).Child(Ui.Div().Flex1().MaxW(50).H(10).Bg(C(1))).Child(Ui.Div().Flex1().H(10).Bg(C(2))));
-            Eq(new(0, 0, 50, 10), b(1)); Eq(new(50, 0, 250, 10), b(2));
-        });
-        t.Test("min-width prevents shrink", () =>
-        {
-            var b = Layout(() => Ui.Div().Flex().W(100).H(10).Child(Box(1, 100, 10).MinW(80)).Child(Box(2, 100, 10)));
-            Eq(new(0, 0, 80, 10), b(1)); Eq(new(80, 0, 20, 10), b(2));
-        });
-        t.Test("align items start/end/stretch, align-self", () =>
-        {
-            var b = Layout(() => Ui.Div().Flex().W(100).H(50).ItemsEnd().Child(Box(1, 10, 10)).Child(Ui.Div().W(10).SelfStretch().Bg(C(2))).Child(Box(3, 10, 10).SelfCenter()));
-            Eq(new(0, 40, 10, 10), b(1)); Eq(new(10, 0, 10, 50), b(2)); Eq(new(20, 20, 10, 10), b(3));
-        });
+        Check("margins offset and reserve space",
+            () => Ui.Div().Flex().Child(Box(1, 10, 10).M(5)).Child(Box(2, 10, 10)),
+            [new(5, 5, 10, 10), new(20, 0, 10, 10)]);
+        Check("max-width clamps grow and redistributes",
+            () => Ui.Div().Flex().W(300).H(10).Child(Ui.Div().Flex1().MaxW(50).H(10).Bg(C(1))).Child(Ui.Div().Flex1().H(10).Bg(C(2))),
+            [new(0, 0, 50, 10), new(50, 0, 250, 10)]);
+        Check("min-width prevents shrink",
+            () => Ui.Div().Flex().W(100).H(10).Child(Box(1, 100, 10).MinW(80)).Child(Box(2, 100, 10)),
+            [new(0, 0, 80, 10), new(80, 0, 20, 10)]);
+        Check("align items start/end/stretch, align-self",
+            () => Ui.Div().Flex().W(100).H(50).ItemsEnd().Child(Box(1, 10, 10)).Child(Ui.Div().W(10).SelfStretch().Bg(C(2))).Child(Box(3, 10, 10).SelfCenter()),
+            [new(0, 40, 10, 10), new(10, 0, 10, 50), new(20, 20, 10, 10)]);
         t.Test("row-reverse and column-reverse", () =>
         {
             var b = Layout(() => Ui.Div().FlexRowReverse().W(100).Child(Box(1, 10, 10)).Child(Box(2, 10, 10)));
@@ -94,34 +80,26 @@ static class LayoutTests
             var c = Layout(() => Ui.Div().FlexColReverse().H(100).W(10).Child(Box(1, 10, 10)).Child(Box(2, 10, 10)));
             Eq(new(0, 90, 10, 10), c(1));
         });
-        t.Test("auto-sized container fits content", () =>
-        {
-            var b = Layout(() => Ui.Div().Flex().ItemsStart().Child(Ui.Div().Flex().P(5).Gap(5).Bg(C(1)).Child(Box(2, 10, 10)).Child(Box(3, 20, 30))));
-            Eq(new(0, 0, 45, 40), b(1));
-        });
-        t.Test("scale factor 2 rounds to device pixels", () =>
-        {
-            var b = Layout(() => Ui.Div().Flex().W(100).H(10).Children(Enumerable.Range(1, 3).Select(i => Ui.Div().Flex1().Bg(C(i)))), scale: 2);
-            // 33.333 → device 66.67 → rounded edges at 67/133 device px → 33.5 / 66.5 logical
-            Eq(new(0, 0, 33.5f, 10), b(1)); Eq(new(33.5f, 0, 33f, 10), b(2)); Eq(new(66.5f, 0, 33.5f, 10), b(3));
-        });
-        t.Test("nested flex: column with header/body/footer", () =>
-        {
-            var b = Layout(() => Ui.Div().Flex().FlexCol().SizeFull()
-                .Child(Ui.Div().H(30).Bg(C(1))).Child(Ui.Div().Flex1().Bg(C(2))).Child(Ui.Div().H(20).Bg(C(3))));
-            Eq(new(0, 0, 400, 30), b(1)); Eq(new(0, 30, 400, 250), b(2)); Eq(new(0, 280, 400, 20), b(3));
-        });
+        Check("auto-sized container fits content",
+            () => Ui.Div().Flex().ItemsStart().Child(Ui.Div().Flex().P(5).Gap(5).Bg(C(1)).Child(Box(2, 10, 10)).Child(Box(3, 20, 30))),
+            [new(0, 0, 45, 40)]);
+        // 33.333 → device 66.67 → rounded edges at 67/133 device px → 33.5 / 66.5 logical
+        Check("scale factor 2 rounds to device pixels",
+            () => Ui.Div().Flex().W(100).H(10).Children(Enumerable.Range(1, 3).Select(i => Ui.Div().Flex1().Bg(C(i)))),
+            [new(0, 0, 33.5f, 10), new(33.5f, 0, 33f, 10), new(66.5f, 0, 33.5f, 10)], scale: 2);
+        Check("nested flex: column with header/body/footer",
+            () => Ui.Div().Flex().FlexCol().SizeFull()
+                .Child(Ui.Div().H(30).Bg(C(1))).Child(Ui.Div().Flex1().Bg(C(2))).Child(Ui.Div().H(20).Bg(C(3))),
+            [new(0, 0, 400, 30), new(0, 30, 400, 250), new(0, 280, 400, 20)]);
         t.Test("text min-content prevents shrinking below longest word", () =>
         {
             // headless: 8px per char at 16px. "abcdefgh ij" longest word = 64px.
             var b = Layout(() => Ui.Div().Flex().W(40).Child(Ui.Div().Bg(C(1)).Child("abcdefgh ij")));
             Assert.Near(64, b(1).Width);
         });
-        t.Test("text wraps to container width", () =>
-        {
-            // 'aaaa bbbb cccc' = 14 chars; width 80 fits 10 chars → 2 lines of 26px.
-            var b = Layout(() => Ui.Div().Flex().FlexCol().W(80).Child(Ui.Div().Bg(C(1)).Child("aaaa bbbb cccc")));
-            Eq(new(0, 0, 80, 52), b(1));
-        });
+        // 'aaaa bbbb cccc' = 14 chars; width 80 fits 10 chars → 2 lines of 26px.
+        Check("text wraps to container width",
+            () => Ui.Div().Flex().FlexCol().W(80).Child(Ui.Div().Bg(C(1)).Child("aaaa bbbb cccc")),
+            [new(0, 0, 80, 52)]);
     });
 }

@@ -21,10 +21,8 @@ static class StyleModelTests
 
     static RgbaImage Cpu(Func<IIntoElement> root, float w = 200, float h = 120, float scale = 1)
     {
-        var (cx, _) = Open((v, win, c) => Ui.Div().SizeFull().Bg(White).Child(root()), w, h, scale);
-        var img = cx.Capture() ?? throw new AssertionException("headless capture returned null");
-        cx.Dispose();
-        return img;
+        using var cx = Open((v, win, c) => Ui.Div().SizeFull().Bg(White).Child(root()), w, h, scale).Cx;
+        return cx.Capture() ?? throw new AssertionException("headless capture returned null");
     }
 
     // Element at (10,10) 100x60, red background, one inset shadow.
@@ -151,13 +149,11 @@ static class StyleModelTests
     // Fonts laid out by the headless text system while rendering root (KnownFamilies simulates installed fonts when given).
     static List<Font> LaidOut(Func<IIntoElement> root, params string[] knownFamilies)
     {
-        var cx = TestAppContext.New(new Size(300, 100));
+        using var cx = TestAppContext.New(new Size(300, 100));
         var hts = (HeadlessTextSystem)cx.Platform.TextSystem;
         if (knownFamilies.Length > 0) hts.KnownFamilies = new HashSet<string>(knownFamilies, StringComparer.OrdinalIgnoreCase);
         cx.OpenWindow((win, app) => app.New<FnView>(_ => new FnView((_, _, _) => root())));
-        var fonts = hts.LaidOutFonts.Select(hts.FontFor).ToList();
-        cx.Dispose();
-        return fonts;
+        return hts.LaidOutFonts.Select(hts.FontFor).ToList();
     }
 
     /// <summary>S #12 font features and fallbacks (model, cache key, style inheritance, headless resolution).</summary>

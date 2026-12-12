@@ -24,7 +24,7 @@ static class ThemeTests
     {
         t.Test("default theme is Light; SetTheme re-renders every window with the new tokens", () =>
         {
-            var (cx, _) = Open((v, w, c) => CardView(c));
+            using var cx = Open((v, w, c) => CardView(c)).Cx;
             Assert.Equal(Theme.Light, cx.App.Theme());
             var light = cx.Scene()!;
             Assert.True(Find(light, Theme.Light.Colors.Surface) is not null, "card uses the light surface");
@@ -36,21 +36,19 @@ static class ThemeTests
             Assert.Equal(Theme.Dark.Colors.Text, s.MonochromeSprites[0].Color, "text color token follows the theme");
             // Light and dark differ in color tokens only, so the switch moves nothing.
             Assert.SequenceEqual(Geometry(light), Geometry(s));
-            cx.Dispose();
         });
         t.Test("a spacing token change relayouts (card padding 1rem → 2rem moves the text)", () =>
         {
-            var (cx, _) = Open((v, w, c) => CardView(c));
+            using var cx = Open((v, w, c) => CardView(c)).Cx;
             float x0 = cx.Scene()!.MonochromeSprites[0].Bounds.Left;
             cx.Update(app => app.SetTheme(Theme.Light with { Name = "Roomy", Spacing = new ThemeSpacing { Md = Length.Rems(2) } }));
             cx.RunUntilParked();
             float x1 = cx.Scene()!.MonochromeSprites[0].Bounds.Left;
             Assert.Near(16, x1 - x0, 0.01f, "root p_4 is fixed; card padding token 1rem → 2rem moves the text by 16px");
-            cx.Dispose();
         });
         t.Test("ObserveTheme fires with the new theme; setting the same theme is a no-op", () =>
         {
-            var (cx, _) = Open((v, w, c) => CardView(c));
+            using var cx = Open((v, w, c) => CardView(c)).Cx;
             var seen = new List<string>();
             var sub = cx.App.ObserveTheme((th, _) => seen.Add(th.Name));
             cx.Update(app => app.SetTheme(Theme.Dark)); cx.RunUntilParked();
@@ -63,7 +61,6 @@ static class ThemeTests
             sub.Dispose();
             cx.Update(app => app.SetTheme(Theme.Dark)); cx.RunUntilParked();
             Assert.Equal(2, seen.Count, "disposed subscription stops notifications");
-            cx.Dispose();
         });
         t.Test("theme presets resolve to the documented tokens", () =>
         {

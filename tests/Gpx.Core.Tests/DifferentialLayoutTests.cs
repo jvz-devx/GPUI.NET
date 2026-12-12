@@ -57,7 +57,7 @@ static class DifferentialLayoutTests
         var order = new Gen(c.Seed);
         for (int f = 0; f <= c.Edits.Count; f++)
         {
-            if (f > 0) foreach (var edit in c.Edits[f - 1]) (root, frame) = edit.Apply(root, frame);
+            if (f > 0) foreach (var edit in c.Edits[f - 1]) frame = Apply(edit, root, frame);
             ulong requestSeed = order.NextULong();
             ulong? kindSeed = mixed ? order.NextULong() : null;
             var kept = Lay(engine, root, frame, requestSeed, kindSeed);
@@ -199,99 +199,67 @@ static class DifferentialLayoutTests
 
     // ---------------------------------------------------------------- edits
 
-    abstract record EditOp
-    {
-        public abstract (N Root, FrameArgs Frame) Apply(N root, FrameArgs frame);
-        // Nodes in tree order with their parent; the op's index picks one modulo the count.
-        protected static List<(N Node, N? Parent)> Nodes(N root)
-        {
-            var all = new List<(N, N?)>();
-            void Walk(N n, N? p) { all.Add((n, p)); foreach (var k in n.Kids) Walk(k, n); }
-            Walk(root, null);
-            return all;
-        }
-    }
+    abstract record EditOp;
+    sealed record Restyle(int At, ulong Seed) : EditOp;
+    sealed record AspectFlip(int At, bool Wide, float? Ratio) : EditOp;
+    sealed record Remeasure(int At, int Seed, int Words) : EditOp;
+    sealed record Insert(int At, ulong Seed) : EditOp;
+    sealed record Remove(int At) : EditOp;
+    sealed record Swap(int At, int A, int B) : EditOp;
+    sealed record SetFrame(float Rem, float Scale, float W, float H, bool SecondRoot) : EditOp;
 
-    // Restyle replaces the node's Style with an edited copy (elements build new styles every frame).
-    sealed record Restyle(int At, ulong Seed) : EditOp
+    // Nodes in tree order with their parent; an edit's index picks one modulo the eligible count.
+    static FrameArgs Apply(EditOp edit, N root, FrameArgs frame)
     {
-        public override (N, FrameArgs) Apply(N root, FrameArgs frame)
-        {
-            var (node, _) = Nodes(root)[At % Nodes(root).Count];
-            var style = node.Style.Clone();
-            RandomStyle(new Gen(Seed), style);
-            if (node == root && style.Display == Display.None) style.Display = Display.Flex;
-            node.Style = style;
-            return (root, frame);
-        }
-    }
+        if (edit is SetFrame f)
+            return new(f.Rem, f.Scale, f.W < 0 ? AvailableSize.MaxContent : AvailableSize.Definite(new Size(f.W, f.H)), f.SecondRoot);
 
-    // Gives a node one definite side and the other auto, then sets or clears its aspect ratio: only then does the ratio decide
-    // the auto side, so a change of the ratio alone must lay the node out again.
-    sealed record AspectFlip(int At, bool Wide, float? Ratio) : EditOp
-    {
-        public override (N, FrameArgs) Apply(N root, FrameArgs frame)
+        var nodes = new List<(N Node, N? Parent)>();
+        void Walk(N n, N? parent) { nodes.Add((n, parent)); foreach (var k in n.Kids) Walk(k, n); }
+        Walk(root, null);
+        N? Pick(int at, Func<N, bool> eligible)
         {
-            var (node, _) = Nodes(root)[At % Nodes(root).Count];
-            var style = node.Style.Clone();
-            if (Wide) { style.Width = Length.Px(40); style.Height = Length.Auto; }
-            else { style.Height = Length.Px(30); style.Width = Length.Auto; }
-            style.AspectRatio = Ratio;
-            if (style.Display == Display.None) style.Display = Display.Flex;
-            node.Style = style;
-            return (root, frame);
+            var choices = nodes.Select(pair => pair.Node).Where(eligible).ToList();
+            return choices.Count == 0 ? null : choices[at % choices.Count];
         }
-    }
 
-    sealed record Remeasure(int At, int Seed, int Words) : EditOp
-    {
-        public override (N, FrameArgs) Apply(N root, FrameArgs frame)
+        switch (edit)
         {
-            var leaves = Nodes(root).Where(x => x.Node.Words >= 0).ToList();
-            if (leaves.Count > 0) { var n = leaves[At % leaves.Count].Node; n.Seed = Seed; n.Words = Words; }
-            return (root, frame);
+            // Elements build new styles every frame, so replace the style with an edited copy.
+            case Restyle r:
+                var node = nodes[r.At % nodes.Count].Node;
+                var style = node.Style.Clone();
+                RandomStyle(new Gen(r.Seed), style);
+                if (node == root && style.Display == Display.None) style.Display = Display.Flex;
+                node.Style = style;
+                break;
+            // Only one definite side: changing the ratio alone must lay the node out again.
+            case AspectFlip a:
+                var box = nodes[a.At % nodes.Count].Node;
+                var sized = box.Style.Clone();
+                sized.Width = a.Wide ? Length.Px(40) : Length.Auto;
+                sized.Height = a.Wide ? Length.Auto : Length.Px(30);
+                sized.AspectRatio = a.Ratio;
+                if (sized.Display == Display.None) sized.Display = Display.Flex;
+                box.Style = sized;
+                break;
+            case Remeasure m when Pick(m.At, n => n.Words >= 0) is { } leaf:
+                leaf.Seed = m.Seed;
+                leaf.Words = m.Words;
+                break;
+            case Insert i when Pick(i.At, n => n.Words < 0) is { } parent:
+                parent.Kids.Insert(i.At % (parent.Kids.Count + 1), NewTree(new Gen(i.Seed), 1));
+                break;
+            case Remove d when nodes[d.At % nodes.Count] is (var child, { } p):
+                p.Kids.Remove(child);
+                break;
+            case Swap s when Pick(s.At, n => n.Kids.Count > 1) is { } target:
+                var kids = target.Kids;
+                int first = s.A % kids.Count, second = s.B % kids.Count;
+                (kids[first], kids[second]) = (kids[second], kids[first]);
+                break;
         }
-    }
-
-    sealed record Insert(int At, ulong Seed) : EditOp
-    {
-        public override (N, FrameArgs) Apply(N root, FrameArgs frame)
-        {
-            var boxes = Nodes(root).Where(x => x.Node.Words < 0).ToList();
-            if (boxes.Count == 0) return (root, frame);
-            var box = boxes[At % boxes.Count].Node;
-            box.Kids.Insert(At % (box.Kids.Count + 1), NewTree(new Gen(Seed), 1));
-            return (root, frame);
-        }
-    }
-
-    sealed record Remove(int At) : EditOp
-    {
-        public override (N, FrameArgs) Apply(N root, FrameArgs frame)
-        {
-            var nodes = Nodes(root);
-            if (nodes[At % nodes.Count] is (var n, { } p)) p.Kids.Remove(n);
-            return (root, frame);
-        }
-    }
-
-    sealed record Swap(int At, int A, int B) : EditOp
-    {
-        public override (N, FrameArgs) Apply(N root, FrameArgs frame)
-        {
-            var boxes = Nodes(root).Where(x => x.Node.Kids.Count > 1).ToList();
-            if (boxes.Count == 0) return (root, frame);
-            var kids = boxes[At % boxes.Count].Node.Kids;
-            int a = A % kids.Count, b = B % kids.Count;
-            (kids[a], kids[b]) = (kids[b], kids[a]);
-            return (root, frame);
-        }
-    }
-
-    sealed record SetFrame(float Rem, float Scale, float W, float H, bool SecondRoot) : EditOp
-    {
-        public override (N, FrameArgs) Apply(N root, FrameArgs frame) =>
-            (root, new FrameArgs(Rem, Scale, W < 0 ? AvailableSize.MaxContent : AvailableSize.Definite(new Size(W, H)), SecondRoot));
+        return frame;
     }
 
     static EditOp NextEdit(Gen g) => g.Int(0, 14) switch

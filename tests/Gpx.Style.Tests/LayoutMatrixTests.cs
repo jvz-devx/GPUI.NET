@@ -14,32 +14,24 @@ static class LayoutMatrixTests
     public static void Register(TestRegistry t) => t.Group("layout", t =>
     {
         // ---- sizing ----
-        t.Test("sizing: px, rems, fractions of a definite parent", () =>
-        {
-            var b = Layout(() => Ui.Div().Flex().W(400).H(300).ItemsStart()
+        t.LayoutCase("sizing: px, rems, fractions of a definite parent",
+            () => Ui.Div().Flex().W(400).H(300).ItemsStart()
                 .Child(Ui.Div().W1_2().H1_4().Bg(C(1)))
                 .Child(Ui.Div().W(Length.Rems(2)).H8().Bg(C(2)))
-                .Child(Ui.Div().W(Length.Fraction(0.2f)).H(Length.Fraction(0.6f)).Bg(C(3))));
-            Eq(new(0, 0, 200, 75), b(1)); Eq(new(200, 0, 32, 32), b(2)); Eq(new(232, 0, 80, 180), b(3));
-        });
-        t.Test("sizing: nested fractions and size_full", () =>
-        {
-            var b = Layout(() => Ui.Div().W(400).H(300).Child(Ui.Div().W1_2().H1_2().Child(Ui.Div().SizeFull().Bg(C(1)))));
-            Eq(new(0, 0, 200, 150), b(1));
-        });
-        t.Test("sizing: min/max clamp (max_w, min_w, min_size)", () =>
-        {
-            var b = Layout(() => Row(400, 50).ItemsStart()
+                .Child(Ui.Div().W(Length.Fraction(0.2f)).H(Length.Fraction(0.6f)).Bg(C(3))),
+            [new(0, 0, 200, 75), new(200, 0, 32, 32), new(232, 0, 80, 180)]);
+        t.LayoutCase("sizing: nested fractions and size_full",
+            () => Ui.Div().W(400).H(300).Child(Ui.Div().W1_2().H1_2().Child(Ui.Div().SizeFull().Bg(C(1)))),
+            [new(0, 0, 200, 150)]);
+        t.LayoutCase("sizing: min/max clamp (max_w, min_w, min_size)",
+            () => Row(400, 50).ItemsStart()
                 .Child(Box(1, 500, 10).MaxW(200))
                 .Child(Box(2, 50, 10).MinW(80))
-                .Child(Ui.Div().W(10).H(10).MinSize(30).Bg(C(3))));
-            Eq(new(0, 0, 200, 10), b(1)); Eq(new(200, 0, 80, 10), b(2)); Eq(new(280, 0, 30, 30), b(3));
-        });
-        t.Test("sizing: aspect ratio from width and from height", () =>
-        {
-            var b = Layout(() => Row(400, 300).ItemsStart().Child(Ui.Div().W(100).AspectRatio(2).Bg(C(1))).Child(Ui.Div().H(40).AspectSquare().Bg(C(2))));
-            Eq(new(0, 0, 100, 50), b(1)); Eq(new(100, 0, 40, 40), b(2));
-        });
+                .Child(Ui.Div().W(10).H(10).MinSize(30).Bg(C(3))),
+            [new(0, 0, 200, 10), new(200, 0, 80, 10), new(280, 0, 30, 30)]);
+        t.LayoutCase("sizing: aspect ratio from width and from height",
+            () => Row(400, 300).ItemsStart().Child(Ui.Div().W(100).AspectRatio(2).Bg(C(1))).Child(Ui.Div().H(40).AspectSquare().Bg(C(2))),
+            [new(0, 0, 100, 50), new(100, 0, 40, 40)]);
         t.Test("sizing: rem size change rescales rem-based lengths", () =>
         {
             var b = Layout(() => { return Ui.Div().Flex().P4().Child(Ui.Div().W4().H4().Bg(C(1))); });
@@ -50,21 +42,15 @@ static class LayoutMatrixTests
         });
 
         // ---- block / flex ----
-        t.Test("block: children stack and stretch to the parent width", () =>
-        {
-            var b = Layout(() => Ui.Div().W(300).H(100).Child(Ui.Div().H(10).Bg(C(1))).Child(Ui.Div().H(10).Bg(C(2))));
-            Eq(new(0, 0, 300, 10), b(1)); Eq(new(0, 10, 300, 10), b(2));
-        });
-        t.Test("flex row: cross-axis stretch by default", () =>
-        {
-            var b = Layout(() => Row(300, 100).Child(Ui.Div().W(10).Bg(C(1))));
-            Eq(new(0, 0, 10, 100), b(1));
-        });
-        t.Test("flex col + items_center", () =>
-        {
-            var b = Layout(() => Ui.Div().Flex().FlexCol().W(200).H(100).ItemsCenter().Child(Box(1, 50, 10)));
-            Eq(new(75, 0, 50, 10), b(1));
-        });
+        t.LayoutCase("block: children stack and stretch to the parent width",
+            () => Ui.Div().W(300).H(100).Child(Ui.Div().H(10).Bg(C(1))).Child(Ui.Div().H(10).Bg(C(2))),
+            [new(0, 0, 300, 10), new(0, 10, 300, 10)]);
+        t.LayoutCase("flex row: cross-axis stretch by default",
+            () => Row(300, 100).Child(Ui.Div().W(10).Bg(C(1))),
+            [new(0, 0, 10, 100)]);
+        t.LayoutCase("flex col + items_center",
+            () => Ui.Div().Flex().FlexCol().W(200).H(100).ItemsCenter().Child(Box(1, 50, 10)),
+            [new(75, 0, 50, 10)]);
         t.Test("flex row: justify_start / end / center / between / around / evenly", () =>
         {
             foreach (var (name, apply, xs) in new (string, Func<Div, Div>, float[])[]
@@ -88,11 +74,9 @@ static class LayoutMatrixTests
             var c = Layout(() => Ui.Div().Flex().FlexColReverse().W(50).H(100).Child(Box(1, 50, 20)).Child(Box(2, 50, 20)));
             Eq(new(0, 80, 50, 20), c(1)); Eq(new(0, 60, 50, 20), c(2));
         });
-        t.Test("flex: wrap with gap_x/gap_y", () =>
-        {
-            var b = Layout(() => Ui.Div().Flex().FlexWrap().W(100).GapX(10).GapY(5).Child(Box(1, 40, 20)).Child(Box(2, 40, 20)).Child(Box(3, 40, 20)));
-            Eq(new(0, 0, 40, 20), b(1)); Eq(new(50, 0, 40, 20), b(2)); Eq(new(0, 25, 40, 20), b(3));
-        });
+        t.LayoutCase("flex: wrap with gap_x/gap_y",
+            () => Ui.Div().Flex().FlexWrap().W(100).GapX(10).GapY(5).Child(Box(1, 40, 20)).Child(Box(2, 40, 20)).Child(Box(3, 40, 20)),
+            [new(0, 0, 40, 20), new(50, 0, 40, 20), new(0, 25, 40, 20)]);
         t.Test("flex: wrap: text chips size to their text; the second line is inside the container height", () =>
         {
             // HeadlessTextSystem: advance 0.5em per grapheme; text_xs = 12px font, default line height = round(phi × 12)?
@@ -110,36 +94,24 @@ static class LayoutMatrixTests
             Assert.Near(a.Height + 4, c.Top, 0.01f, "third chip wraps to the next line after gap_y_1");
             Assert.Near(c.Bottom, after.Top, 0.01f, "the wrap container's height includes the second line");
         });
-        t.Test("flex: wrap + content_center distributes lines", () =>
-        {
-            var b = Layout(() => Ui.Div().Flex().FlexWrap().W(100).H(100).ContentCenter().Child(Box(1, 60, 20)).Child(Box(2, 60, 20)));
-            Eq(new(0, 30, 60, 20), b(1)); Eq(new(0, 50, 60, 20), b(2));
-        });
-        t.Test("flex: wrap_reverse stacks lines from the cross end", () =>
-        {
-            var b = Layout(() => Ui.Div().Flex().FlexWrapReverse().W(100).Child(Box(1, 60, 20)).Child(Box(2, 60, 20)));
-            Eq(new(0, 20, 60, 20), b(1)); Eq(new(0, 0, 60, 20), b(2));
-        });
-        t.Test("flex: basis + grow share free space", () =>
-        {
-            var b = Layout(() => Row(300, 10).Child(Ui.Div().FlexBasis(100).FlexGrow().H(10).Bg(C(1))).Child(Ui.Div().FlexBasis(50).FlexGrow().H(10).Bg(C(2))));
-            Eq(new(0, 0, 175, 10), b(1)); Eq(new(175, 0, 125, 10), b(2));
-        });
-        t.Test("flex: flex_1 ignores content size (basis 0)", () =>
-        {
-            var b = Layout(() => Row(300, 10).Child(Ui.Div().Flex1().H(10).Bg(C(1)).Child(Ui.Div().W(100).H(1))).Child(Ui.Div().Flex1().H(10).Bg(C(2))));
-            Eq(new(0, 0, 150, 10), b(1)); Eq(new(150, 0, 150, 10), b(2));
-        });
-        t.Test("flex: flex_none does not shrink; default shrink does", () =>
-        {
-            var b = Layout(() => Row(100, 10).Child(Box(1, 80, 10).FlexNone()).Child(Box(2, 80, 10)));
-            Eq(new(0, 0, 80, 10), b(1)); Eq(new(80, 0, 20, 10), b(2));
-        });
-        t.Test("flex: align_self end/center override items", () =>
-        {
-            var b = Layout(() => Row(100, 100).ItemsStart().Child(Box(1, 10, 10).SelfEnd()).Child(Box(2, 10, 10).SelfCenter()).Child(Box(3, 10, 10)));
-            Eq(new(0, 90, 10, 10), b(1)); Eq(new(10, 45, 10, 10), b(2)); Eq(new(20, 0, 10, 10), b(3));
-        });
+        t.LayoutCase("flex: wrap + content_center distributes lines",
+            () => Ui.Div().Flex().FlexWrap().W(100).H(100).ContentCenter().Child(Box(1, 60, 20)).Child(Box(2, 60, 20)),
+            [new(0, 30, 60, 20), new(0, 50, 60, 20)]);
+        t.LayoutCase("flex: wrap_reverse stacks lines from the cross end",
+            () => Ui.Div().Flex().FlexWrapReverse().W(100).Child(Box(1, 60, 20)).Child(Box(2, 60, 20)),
+            [new(0, 20, 60, 20), new(0, 0, 60, 20)]);
+        t.LayoutCase("flex: basis + grow share free space",
+            () => Row(300, 10).Child(Ui.Div().FlexBasis(100).FlexGrow().H(10).Bg(C(1))).Child(Ui.Div().FlexBasis(50).FlexGrow().H(10).Bg(C(2))),
+            [new(0, 0, 175, 10), new(175, 0, 125, 10)]);
+        t.LayoutCase("flex: flex_1 ignores content size (basis 0)",
+            () => Row(300, 10).Child(Ui.Div().Flex1().H(10).Bg(C(1)).Child(Ui.Div().W(100).H(1))).Child(Ui.Div().Flex1().H(10).Bg(C(2))),
+            [new(0, 0, 150, 10), new(150, 0, 150, 10)]);
+        t.LayoutCase("flex: flex_none does not shrink; default shrink does",
+            () => Row(100, 10).Child(Box(1, 80, 10).FlexNone()).Child(Box(2, 80, 10)),
+            [new(0, 0, 80, 10), new(80, 0, 20, 10)]);
+        t.LayoutCase("flex: align_self end/center override items",
+            () => Row(100, 100).ItemsStart().Child(Box(1, 10, 10).SelfEnd()).Child(Box(2, 10, 10).SelfCenter()).Child(Box(3, 10, 10)),
+            [new(0, 90, 10, 10), new(10, 45, 10, 10), new(20, 0, 10, 10)]);
         t.Test("flex: overflow_hidden lets an item shrink below its min-content", () =>
         {
             var visible = Layout(() => Row(100, 20).Child(Ui.Div().FlexGrow().H(20).Bg(C(1)).Child(Box(2, 300, 10))));
@@ -180,11 +152,9 @@ static class LayoutMatrixTests
             var d = Layout(() => Ui.Div().W(400).H(300).Child(Ui.Div().Flex().W(200).H(250).Pl(Length.Fraction(0.25f)).Pt(Length.Fraction(0.25f)).Child(Box(1, 10, 10))));
             Eq(new(100, 100, 10, 10), d(1));
         });
-        t.Test("border widths offset content like padding", () =>
-        {
-            var b = Layout(() => Ui.Div().Flex().Border4().BorderL8().Child(Box(1, 10, 10)));
-            Eq(new(8, 4, 10, 10), b(1));
-        });
+        t.LayoutCase("border widths offset content like padding",
+            () => Ui.Div().Flex().Border4().BorderL8().Child(Box(1, 10, 10)),
+            [new(8, 4, 10, 10)]);
         t.Test("margin: fixed, negative, percentage", () =>
         {
             var b = Layout(() => Row(300, 50).ItemsStart().Child(Box(1, 50, 10)).Child(Box(2, 50, 10).Ml(-Length.Rems(0.5f))).Child(Box(3, 50, 10).Mt2()));
@@ -201,31 +171,24 @@ static class LayoutMatrixTests
         });
 
         // ---- position ----
-        t.Test("absolute: insets resolve against the padding box", () =>
-        {
-            var b = Layout(() => Ui.Div().Relative().W(200).H(100).P(10)
+        t.LayoutCase("absolute: insets resolve against the padding box",
+            () => Ui.Div().Relative().W(200).H(100).P(10)
                 .Child(Box(1, 20, 20).Absolute().Top(5).Left(7))
                 .Child(Box(2, 20, 20).Absolute().Right0().Bottom0())
                 .Child(Ui.Div().Absolute().Inset0().Bg(C(3)))
                 .Child(Box(4, 20, 20).Absolute().Left(-Length.Rems(0.5f)).Top0())
-                .Child(Box(5, 20, 20).Absolute().Left(Length.Fraction(0.5f)).Top0()));
-            Eq(new(7, 5, 20, 20), b(1)); Eq(new(180, 80, 20, 20), b(2)); Eq(new(0, 0, 200, 100), b(3));
-            Eq(new(-8, 0, 20, 20), b(4)); Eq(new(100, 0, 20, 20), b(5));
-        });
-        t.Test("absolute: border of the containing block offsets insets", () =>
-        {
-            var b = Layout(() => Ui.Div().Relative().W(100).H(100).Border4().Child(Box(1, 10, 10).Absolute().Top0().Left0()));
-            Eq(new(4, 4, 10, 10), b(1));
-        });
+                .Child(Box(5, 20, 20).Absolute().Left(Length.Fraction(0.5f)).Top0()),
+            [new(7, 5, 20, 20), new(180, 80, 20, 20), new(0, 0, 200, 100), new(-8, 0, 20, 20), new(100, 0, 20, 20)]);
+        t.LayoutCase("absolute: border of the containing block offsets insets",
+            () => Ui.Div().Relative().W(100).H(100).Border4().Child(Box(1, 10, 10).Absolute().Top0().Left0()),
+            [new(4, 4, 10, 10)]);
         t.Test("absolute: does not take part in flex flow", () =>
         {
             var b = Layout(() => Row(300, 50).Child(Box(1, 50, 10).Absolute().Top(20)).Child(Box(2, 50, 10)));
             Eq(new(0, 0, 50, 10), b(2));
         });
-        t.Test("relative: insets shift the element after layout without moving siblings", () =>
-        {
-            var b = Layout(() => Row(300, 50).ItemsStart().Child(Box(1, 50, 10).Relative().Top(10).Left(5)).Child(Box(2, 50, 10)));
-            Eq(new(5, 10, 50, 10), b(1)); Eq(new(50, 0, 50, 10), b(2));
-        });
+        t.LayoutCase("relative: insets shift the element after layout without moving siblings",
+            () => Row(300, 50).ItemsStart().Child(Box(1, 50, 10).Relative().Top(10).Left(5)).Child(Box(2, 50, 10)),
+            [new(5, 10, 50, 10), new(50, 0, 50, 10)]);
     });
 }

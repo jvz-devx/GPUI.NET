@@ -95,7 +95,7 @@ static class ProvenanceTests
         }));
         t.Test("works on B's inspector data: resolved node style → theme tokens", () =>
         {
-            var (cx, _) = Open((v, w, c) => Ui.Div().Flex().P4().Child(Ui.Div().Apply(c.Theme().Card()).W(120).H(40)));
+            using var cx = Open((v, w, c) => Ui.Div().Flex().P4().Child(Ui.Div().Apply(c.Theme().Card()).W(120).H(40))).Cx;
             var rec = new Recorder();
             cx.Window!.Inspector = rec;
             cx.Update(app => app.RefreshWindows()); cx.RunUntilParked();
@@ -106,11 +106,10 @@ static class ProvenanceTests
             Assert.True(Row(rows, "Background").Tokens.Contains("Colors.Surface"), "background token");
             Assert.SequenceEqual(["Radii.Md"], Row(rows, "RadiusTopLeft").Tokens);
             Assert.SequenceEqual(["Spacing.Md"], Row(rows, "PaddingLeft").Tokens);
-            cx.Dispose();
         });
         t.Test("end to end: InspectorNode.Interactivity → layer, preset and token for base and hover frames", () => WithProvenance(() =>
         {
-            var (cx, _) = Open((v, w, c) => Ui.Div().Flex().P4().Child(Ui.Div().Id("card").Apply(c.Theme().Card()).Hover(c.Theme().CardHover()).W(120).H(40)));
+            using var cx = Open((v, w, c) => Ui.Div().Flex().P4().Child(Ui.Div().Id("card").Apply(c.Theme().Card()).Hover(c.Theme().CardHover()).W(120).H(40))).Cx;
             var rec = new Recorder();
             cx.Window!.Inspector = rec;
             cx.SimulateMouseMove(new Point(390, 290)); cx.Update(app => app.RefreshWindows()); cx.RunUntilParked();
@@ -128,7 +127,6 @@ static class ProvenanceTests
             Assert.Equal(StyleLayers.Hover, hov.Layer);
             Assert.Equal("ThemeStyles.CardHover", hov.Source);
             Assert.SequenceEqual(["Colors.SurfaceRaised"], hov.Tokens);
-            cx.Dispose();
         }));
     });
 }

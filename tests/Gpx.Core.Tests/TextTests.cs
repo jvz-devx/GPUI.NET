@@ -75,27 +75,15 @@ static class TextTests
             Assert.SequenceEqual(["aaaa bbbb ", "cccc"], Lines(w[0]));
             Assert.Near(72, w[0].Width);
         });
-        t.Test("wrap after hyphen", () =>
+        void Wrap(string name, string text, float width, string[] expected) => t.Test(name, () =>
         {
-            var ts = Ts();
-            var w = ts.ShapeText("well-known", 10, [Run(10)], 30);
-            Assert.SequenceEqual(["well-", "known"], Lines(w[0]));
+            var paragraph = Ts().ShapeText(text, 10, [Run(text.Length)], width)[0];
+            Assert.SequenceEqual(expected, Lines(paragraph));
         });
-        t.Test("long word breaks at grapheme boundaries only", () =>
-        {
-            var ts = Ts();
-            var s = "ab😀cd"; // a b [emoji=2] c d at 10px: 5,5,10,5,5
-            var w = ts.ShapeText(s, 10, [Run(s.Length)], 12);
-            var lines = Lines(w[0]);
-            Assert.SequenceEqual(["ab", "😀", "cd"], lines);
-        });
-        t.Test("CJK breaks between any characters", () =>
-        {
-            var ts = Ts();
-            var s = "日本語のテキスト";
-            var w = ts.ShapeText(s, 10, [Run(s.Length)], 20);
-            Assert.SequenceEqual(["日本語の", "テキスト"], Lines(w[0]));
-        });
+        Wrap("wrap after hyphen", "well-known", 30, ["well-", "known"]);
+        // a b [emoji=2] c d at 10px: 5,5,10,5,5
+        Wrap("long word breaks at grapheme boundaries only", "ab😀cd", 12, ["ab", "😀", "cd"]);
+        Wrap("CJK breaks between any characters", "日本語のテキスト", 20, ["日本語の", "テキスト"]);
         t.Test("newlines split paragraphs; runs sliced", () =>
         {
             var ts = Ts();

@@ -30,9 +30,8 @@ static class H
     /// <summary>Renders root once and returns the presented scene (device px).</summary>
     public static Scene Scene(Func<IIntoElement> root, float w = 400, float h = 300, float scale = 1)
     {
-        var (cx, _) = Open((_, _, _) => root(), w, h, scale);
-        try { return cx.Scene() ?? throw new AssertionException("no frame presented"); }
-        finally { cx.Dispose(); }
+        using var cx = Open((_, _, _) => root(), w, h, scale).Cx;
+        return cx.Scene() ?? throw new AssertionException("no frame presented");
     }
 
     /// <summary>Logical bounds of the first quad whose background is C(i).</summary>
@@ -58,6 +57,14 @@ static class H
     }
 
     public static Div Box(int i, float w, float h) => Ui.Div().W(w).H(h).Bg(C(i));
+
+    /// <summary>Check the logical bounds of C(1), C(2), ... in color order.</summary>
+    public static void LayoutCase(this TestRegistry tests, string name, Func<IIntoElement> root, Bounds[] expected) =>
+        tests.Test(name, () =>
+        {
+            var bounds = Layout(root);
+            for (int i = 0; i < expected.Length; i++) Eq(expected[i], bounds(i + 1));
+        });
 
     public static void Eq(Bounds expected, Bounds actual, string? msg = null)
     {

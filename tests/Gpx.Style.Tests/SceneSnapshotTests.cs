@@ -13,6 +13,9 @@ static class SceneSnapshotTests
 
     public static void Register(TestRegistry t) => t.Group("scene", t =>
     {
+        void Check(string name, Func<IIntoElement> root, Func<string> expected, float scale = 1) =>
+            t.Test(name, () => Snapshot.Assert(Scene(root, scale: scale), expected()));
+
         t.Test("shadow, background, children, border in paint order; radii; per-side borders", () =>
         {
             var red = Rgba.FromRgb(0xFF0000); var blue = Rgba.FromRgb(0x0000FF);
@@ -27,65 +30,49 @@ static class SceneSnapshotTests
                 quad [10,10 100x50] r=6/6/6/6 b=2/2/2/2 #0000FFFF
                 """);
         });
-        t.Test("border: per side widths, dashed style, no border without a color", () =>
-        {
-            var s = Scene(() => Ui.Div().Flex().Child(Ui.Div().W(40).H(20).BorderT2().BorderL4().BorderColor(Rgba.Black).BorderDashed())
-                .Child(Ui.Div().W(40).H(20).Border8()));
-            Snapshot.Assert(s, "quad [0,0 40x20] b=2/0/0/4 #000000FF dashed");
-        });
-        t.Test("corner radii: per corner and clamped to half the shorter side", () =>
-        {
-            var s = Scene(() => Ui.Div().Flex().Child(Box(1, 100, 50).RoundedTlLg().RoundedBr(Length.Px(3))).Child(Box(2, 100, 50).RoundedFull()));
-            Snapshot.Assert(s, $"""
+        Check("border: per side widths, dashed style, no border without a color",
+            () => Ui.Div().Flex().Child(Ui.Div().W(40).H(20).BorderT2().BorderL4().BorderColor(Rgba.Black).BorderDashed())
+                .Child(Ui.Div().W(40).H(20).Border8()),
+            () => "quad [0,0 40x20] b=2/0/0/4 #000000FF dashed");
+        Check("corner radii: per corner and clamped to half the shorter side",
+            () => Ui.Div().Flex().Child(Box(1, 100, 50).RoundedTlLg().RoundedBr(Length.Px(3))).Child(Box(2, 100, 50).RoundedFull()),
+            () => $"""
                 quad [0,0 100x50] r=8/0/3/0 bg={X(1)}
                 quad [100,0 100x50] r=25/25/25/25 bg={X(2)}
                 """);
-        });
-        t.Test("linear gradient background", () =>
-        {
-            var s = Scene(() => Ui.Div().W(100).H(20).Bg(Backgrounds.LinearGradient(90, Backgrounds.LinearColorStop(Rgba.Black, 0.1f), Backgrounds.LinearColorStop(Rgba.White, 0.9f))));
-            Snapshot.Assert(s, "quad [0,0 100x20] bg=grad(90,#000000FF@0.1,#FFFFFFFF@0.9)");
-        });
-        t.Test("shadow presets emit one primitive per upstream layer (shadow_md)", () =>
-        {
-            var s = Scene(() => Ui.Div().Flex().P(20).Child(Box(1, 100, 40).ShadowMd()));
-            Snapshot.Assert(s, $"""
+        Check("linear gradient background",
+            () => Ui.Div().W(100).H(20).Bg(Backgrounds.LinearGradient(90, Backgrounds.LinearColorStop(Rgba.Black, 0.1f), Backgrounds.LinearColorStop(Rgba.White, 0.9f))),
+            () => "quad [0,0 100x20] bg=grad(90,#000000FF@0.1,#FFFFFFFF@0.9)");
+        Check("shadow presets emit one primitive per upstream layer (shadow_md)",
+            () => Ui.Div().Flex().P(20).Child(Box(1, 100, 40).ShadowMd()),
+            () => $"""
                 shadow [21,25 98x38] blur=6 #0000001A
                 shadow [22,24 96x36] blur=4 #0000001A
                 quad [20,20 100x40] bg={X(1)}
                 """);
-        });
-        t.Test("opacity multiplies into the element and its children (nested)", () =>
-        {
-            var s = Scene(() => Ui.Div().W(100).H(100).Bg(Rgba.White).Opacity(0.5f)
-                .Child(Ui.Div().W(50).H(50).Bg(Rgba.FromRgb(0xFF0000)).Opacity(0.5f)));
-            Snapshot.Assert(s, """
+        Check("opacity multiplies into the element and its children (nested)",
+            () => Ui.Div().W(100).H(100).Bg(Rgba.White).Opacity(0.5f)
+                .Child(Ui.Div().W(50).H(50).Bg(Rgba.FromRgb(0xFF0000)).Opacity(0.5f)),
+            () => """
                 quad [0,0 100x100] bg=#FFFFFF80
                 quad [0,0 50x50] bg=#FF000040
                 """);
-        });
-        t.Test("visibility hidden paints neither the element nor its children", () =>
-        {
-            var s = Scene(() => Ui.Div().Flex().Child(Box(1, 50, 50).Invisible().Child(Box(2, 10, 10))).Child(Box(3, 10, 10)));
-            Snapshot.Assert(s, $"quad [50,0 10x10] bg={X(3)}");
-        });
-        t.Test("overflow hidden clips children to the element bounds; per-axis clipping", () =>
-        {
-            var s = Scene(() => Ui.Div().Flex().Child(Ui.Div().W(100).H(50).OverflowHidden().Child(Box(1, 200, 100)))
-                .Child(Ui.Div().W(100).H(50).OverflowXHidden().Child(Box(2, 200, 100))));
-            Snapshot.Assert(s, $"""
+        Check("visibility hidden paints neither the element nor its children",
+            () => Ui.Div().Flex().Child(Box(1, 50, 50).Invisible().Child(Box(2, 10, 10))).Child(Box(3, 10, 10)),
+            () => $"quad [50,0 10x10] bg={X(3)}");
+        Check("overflow hidden clips children to the element bounds; per-axis clipping",
+            () => Ui.Div().Flex().Child(Ui.Div().W(100).H(50).OverflowHidden().Child(Box(1, 200, 100)))
+                .Child(Ui.Div().W(100).H(50).OverflowXHidden().Child(Box(2, 200, 100))),
+            () => $"""
                 quad [0,0 200x100] bg={X(1)} clip=[0,0 100x50]
                 quad [100,0 200x100] bg={X(2)} clip=[100,0 100x300]
                 """);
-        });
-        t.Test("overflow mask is inset by visible border widths (Style::overflow_mask)", () =>
-        {
-            var s = Scene(() => Ui.Div().W(100).H(50).Border4().BorderColor(Rgba.Black).OverflowHidden().Child(Box(1, 200, 100)));
-            Snapshot.Assert(s, $"""
+        Check("overflow mask is inset by visible border widths (Style::overflow_mask)",
+            () => Ui.Div().W(100).H(50).Border4().BorderColor(Rgba.Black).OverflowHidden().Child(Box(1, 200, 100)),
+            () => $"""
                 quad [4,4 200x100] bg={X(1)} clip=[4,4 92x42]
                 quad [0,0 100x50] b=4/4/4/4 #000000FF
                 """);
-        });
         t.Test("nested clipping: overflow hidden inside a scrolled container inside a rounded clipped container", () =>
         {
             var handle = new ScrollHandle();
@@ -104,11 +91,9 @@ static class SceneSnapshotTests
                 quad [10,-20 300x50] bg={X(1)} clip=[10,10 120x100]
                 """);
         });
-        t.Test("fully clipped children emit no primitives", () =>
-        {
-            var s = Scene(() => Ui.Div().W(100).H(50).OverflowHidden().Child(Box(2, 10, 10).Absolute().Top(60)));
-            Snapshot.Assert(s, "");
-        });
+        Check("fully clipped children emit no primitives",
+            () => Ui.Div().W(100).H(50).OverflowHidden().Child(Box(2, 10, 10).Absolute().Top(60)),
+            () => "");
         t.Test("debug / debug_below: red 1px outlines in debug builds only (gpui cfg(debug_assertions))", () =>
         {
             var s = Scene(() => Ui.Div().Flex().Child(Box(1, 40, 20).Debug()).Child(Box(2, 40, 20).DebugBelow().Child(Box(3, 10, 10))));
@@ -120,13 +105,11 @@ static class SceneSnapshotTests
             foreach (var o in outlines) Assert.False(text.Contains(o), $"release build painted '{o}'");
 #endif
         });
-        t.Test("HiDPI: scene is in device pixels (scale 2)", () =>
-        {
-            var s = Scene(() => Ui.Div().Flex().P(5).Child(Box(1, 10, 10).Rounded(Length.Px(2)).Border1().BorderColor(Rgba.Black)), scale: 2);
-            Snapshot.Assert(s, $"""
+        Check("HiDPI: scene is in device pixels (scale 2)",
+            () => Ui.Div().Flex().P(5).Child(Box(1, 10, 10).Rounded(Length.Px(2)).Border1().BorderColor(Rgba.Black)),
+            () => $"""
                 quad [10,10 20x20] r=4/4/4/4 bg={X(1)}
                 quad [10,10 20x20] r=4/4/4/4 b=2/2/2/2 #000000FF
-                """);
-        });
+                """, scale: 2);
     });
 }
