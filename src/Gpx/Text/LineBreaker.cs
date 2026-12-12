@@ -15,13 +15,16 @@ internal static partial class LineBreaker
     public const byte Mandatory = 2;
 
     // Per-unit flags: unit = a code point with the combining marks and ZWJs attached to it (LB9).
-    const byte EastAsian = 1, Initial = 2, Final = 4, Pictographic = 8, DottedCircle = 16, EndsInZwj = 32;
+    const byte EastAsian = EastAsianBit, Pictographic = PictographicBit;
+    const byte Initial = 2, Final = 4, DottedCircle = 16, EndsInZwj = 32;
 
     /// <summary>The class of code point <paramref name="cp"/> after LB1, with QU, ID and East Asian detail.</summary>
     static (LineBreakClass Class, byte Flags) Lookup(int cp)
     {
-        byte v = (uint)cp < 0x110000 ? Blocks[Index[cp >> 7] * 128 + (cp & 127)] : (byte)LineBreakClass.AL;
-        byte flags = (byte)(((v & EastAsianBit) != 0 ? EastAsian : 0) | ((v & PictographicBit) != 0 ? Pictographic : 0));
+        byte v = (uint)cp < 256 ? Blocks[cp]
+            : (uint)cp < DenseEnd ? Blocks[Index[cp >> BlockShift] + (cp & BlockMask)]
+            : SparseValue(cp);
+        byte flags = (byte)(v & (EastAsian | Pictographic));
         int c = v & 0x3F;
         if (c == QuPi) return (LineBreakClass.QU, (byte)(flags | Initial));
         if (c == QuPf) return (LineBreakClass.QU, (byte)(flags | Final));
