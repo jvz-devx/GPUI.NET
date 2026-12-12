@@ -197,8 +197,9 @@ and documents its own value parameters inline. The test `doc coverage/every flue
 parameters, parameters and return value` in Gpx.Testing.Tests fails for a setter that skips either.
 
 `python3 tools/stylegen/test_generate.py` regenerates twice in a temp directory and compares both outputs with the
-checked-in bytes. Separately, `tests/Gpx.Style.Tests/SurfaceTable.g.cs` checks 1009 box, border and corner helpers field
-by field against upstream (`gpui_macros/src/styles.rs` at `7c643f45`); the generator does not touch it.
+checked-in bytes. Separately, `tests/Gpx.Style.Tests/SurfaceTable.cs` pairs 1009 typed box, border and corner setters
+with independent scales and field sets from upstream (`gpui_macros/src/styles.rs` at `7c643f45`).
+The test rejects missing or duplicate calls. The production generator does not supply the expected values.
 
 ## State precedence (mirrors div.rs compute_style)
 
