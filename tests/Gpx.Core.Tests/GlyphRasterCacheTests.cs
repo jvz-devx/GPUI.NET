@@ -40,10 +40,8 @@ static class GlyphRasterCacheTests
                 for (int frame = 0; frame < 3; frame++) text.FinishFrame();
                 int fresh = 500_000;
                 void New() { for (int index = 0; index < c.PerDraw; index++) text.Raster(Glyph(font, fresh++)); }
-                var misses = new List<long>();
-                for (int round = 0; round < 30; round++)
+                var misses = Misses(platform, 30, () =>
                 {
-                    long before = platform.Bounds;
                     foreach (int window in c.Draws)
                         DrawWindow(text, lines[window], () =>
                         {
@@ -51,12 +49,11 @@ static class GlyphRasterCacheTests
                             for (int index = 0; index < c.Live; index++) text.Raster(Glyph(font, window * 10_000 + index));
                             if (window == c.NewIn && c.NewAfter) New();
                         });
-                    misses.Add(platform.Bounds - before);
-                }
+                });
                 long perRound = (long)c.PerDraw * c.Draws.Count(w => w == c.NewIn);
                 string schedule = $"limit {c.Limit}, draws [{string.Join(",", c.Draws)}], {c.PerDraw} new in {c.NewIn} {(c.NewAfter ? "after" : "before")} {c.Live} live";
                 Assert.Equal((long)c.Live * windows + perRound, misses[0], schedule);
-                Assert.SequenceEqual(Enumerable.Repeat(perRound, misses.Count - 1), misses.Skip(1), schedule);
+                Assert.SequenceEqual(Enumerable.Repeat(perRound, misses.Length - 1), misses.Skip(1), schedule);
             }, cases: 100));
 
         // Window A keeps drawing its live glyphs plus new ones each frame, each new set reused for 20 frames (more than the cache
@@ -153,44 +150,13 @@ static class GlyphRasterCacheTests
             }
         });
 
+        // A least-recently-used cache would miss all 72 keys every frame.
         tests.Test("keeps most of a working set larger than the cache", () =>
-        {
-            var platform = new CountingText();
-            var text = new TextSystem(platform) { RasterCacheLimit = 64 };
-            var font = text.ResolveFont(new Font(Font.SystemUi));
-            var misses = new List<long>();
-            for (int frame = 0; frame < 6; frame++)
-            {
-                long before = platform.Bounds;
-                for (int index = 0; index < 72; index++) text.Raster(Glyph(font, index));
-                text.FinishFrame();
-                misses.Add(platform.Bounds - before);
-            }
-            // A least-recently-used cache misses all 72 keys every frame; this one misses only the 8 that do not fit.
-            Assert.SequenceEqual(new long[] { 72, 8, 8, 8, 8, 8 }, misses);
-        });
+            Assert.SequenceEqual(new long[] { 72, 8, 8, 8, 8, 8 }, WorkingSet(6, 72)));
 
+        // The first frame of the new set cannot evict keys the previous frame used; the next one replaces them all.
         tests.Test("replaces recipes unused for two frames", () =>
-        {
-            var platform = new CountingText();
-            var text = new TextSystem(platform) { RasterCacheLimit = 64 };
-            var font = text.ResolveFont(new Font(Font.SystemUi));
-            for (int frame = 0; frame < 2; frame++)
-            {
-                for (int index = 0; index < 64; index++) text.Raster(Glyph(font, index));
-                text.FinishFrame();
-            }
-            var misses = new List<long>();
-            for (int frame = 0; frame < 4; frame++)
-            {
-                long before = platform.Bounds;
-                for (int index = 1000; index < 1064; index++) text.Raster(Glyph(font, index));
-                text.FinishFrame();
-                misses.Add(platform.Bounds - before);
-            }
-            // The first frame of the new set cannot evict keys the previous frame used; the next one replaces them all.
-            Assert.SequenceEqual(new long[] { 64, 64, 0, 0 }, misses);
-        });
+            Assert.SequenceEqual(new long[] { 64, 64, 0, 0 }, WorkingSet(4, 64, warmFrames: 2, first: 1000)));
 
         tests.Test("never holds more recipes than its limit", () =>
         {
@@ -200,126 +166,47 @@ static class GlyphRasterCacheTests
             {
                 for (int index = 0; index < 10; index++) text.Raster(Glyph(font, frame * 10 + index));
                 text.FinishFrame();
-                Assert.True(RasterCount(text) <= 64, $"{RasterCount(text)} recipes after frame {frame}");
+                Assert.True(H.Rasters(text).Count <= 64, $"{H.Rasters(text).Count} recipes after frame {frame}");
             }
-            Assert.Equal(64, RasterCount(text));
+            Assert.Equal(64, H.Rasters(text).Count);
             text.ClearRasterCache();
-            Assert.Equal(0, RasterCount(text));
+            Assert.Equal(0, H.Rasters(text).Count);
         });
 
+        // 72 glyphs over 64 slots: the 8 that do not fit miss in every app frame.
         tests.Test("three windows whose glyphs overflow the cache miss only the overflow", () =>
-        {
-            var platform = new CountingText();
-            var text = new TextSystem(platform) { RasterCacheLimit = 64 };
-            var font = text.ResolveFont(new Font(Font.SystemUi));
-            var windows = new[] { new TextSystem.LineFrame(), new TextSystem.LineFrame(), new TextSystem.LineFrame() };
-            var misses = new List<long>();
-            for (int app = 0; app < 8; app++)
-            {
-                long before = platform.Bounds;
-                for (int window = 0; window < windows.Length; window++)
-                    DrawWindow(text, windows[window], () =>
-                    {
-                        for (int index = 0; index < 24; index++) text.Raster(Glyph(font, window * 100 + index));
-                    });
-                misses.Add(platform.Bounds - before);
-            }
-            // 72 glyphs over 64 slots: the 8 that do not fit miss in every app frame, and the cached 64 stay cached.
-            Assert.SequenceEqual(new long[] { 72, 8, 8, 8, 8, 8, 8, 8 }, misses);
-        });
+            Assert.SequenceEqual(new long[] { 72, 8, 8, 8, 8, 8, 8, 8 }, WorkingSet(8, 24, windows: 3)));
 
         tests.Test("glyphs of a window that stops drawing age out while another window draws", () =>
         {
-            var platform = new CountingText();
-            var text = new TextSystem(platform) { RasterCacheLimit = 64 };
-            var font = text.ResolveFont(new Font(Font.SystemUi));
-            var (busy, idle) = (new TextSystem.LineFrame(), new TextSystem.LineFrame());
-            for (int app = 0; app < 3; app++)
-            {
-                DrawWindow(text, busy, () => { for (int index = 0; index < 32; index++) text.Raster(Glyph(font, index)); });
-                DrawWindow(text, idle, () => { for (int index = 0; index < 32; index++) text.Raster(Glyph(font, 100 + index)); });
-            }
-            var misses = new List<long>();
-            for (int app = 0; app < 6; app++)
-            {
-                long before = platform.Bounds;
-                DrawWindow(text, busy, () => { for (int index = 0; index < 64; index++) text.Raster(Glyph(font, index < 32 ? index : 1000 + index)); });
-                misses.Add(platform.Bounds - before);
-            }
+            var misses = IdleWindow(out var text, 6, CloseMode.Idle);
             // The idle window's glyphs are kept through the epoch after its last draw, so the 32 new glyphs miss uncached twice.
             // In the third frame they replace the idle glyphs, except the first 4, whose sweeps meet only the busy window's own
             // slots; those replace the rest in the fourth frame.
             Assert.SequenceEqual(new long[] { 32, 32, 32, 4, 0, 0 }, misses);
-            Assert.Equal(64, RasterCount(text));
+            Assert.Equal(64, H.Rasters(text).Count);
         });
 
         // Twenty windows open one after another, each drawing its own 2,000 glyphs for five frames before it closes. A closed
         // window must not hold the round open: on main the rounds waited on closed windows until the cache turned misses away,
         // and later windows missed their own glyphs again in their second to fifth frames (16,384 misses in all).
         tests.Test("short-lived windows keep their glyphs while they draw", () =>
-        {
-            var platform = new CountingText();
-            var text = new TextSystem(platform);
-            var font = text.ResolveFont(new Font(Font.SystemUi));
-            var repeated = new List<long>();
-            for (int window = 0; window < 20; window++)
-            {
-                var lines = new TextSystem.LineFrame();
-                for (int frame = 0; frame < 5; frame++)
-                {
-                    long before = platform.Bounds;
-                    DrawWindow(text, lines, () => { for (int index = 0; index < 2000; index++) text.Raster(Glyph(font, (1 + window) * 10_000 + index)); });
-                    if (frame > 0) repeated.Add(platform.Bounds - before);
-                }
-                text.ReleaseLineFrame(lines);
-            }
-            Assert.SequenceEqual(Enumerable.Repeat(0L, repeated.Count), repeated);
-        });
+            CheckShortWindows(20, 2000, 5));
 
         tests.Test("closing a window that never drew or closing one twice leaves the rounds alone", () =>
         {
-            long[] Run(bool extraCloses)
-            {
-                var platform = new CountingText();
-                var text = new TextSystem(platform) { RasterCacheLimit = 64 };
-                var font = text.ResolveFont(new Font(Font.SystemUi));
-                var (a, b) = (new TextSystem.LineFrame(), new TextSystem.LineFrame());
-                for (int app = 0; app < 3; app++)
-                {
-                    DrawWindow(text, a, () => { for (int index = 0; index < 32; index++) text.Raster(Glyph(font, index)); });
-                    DrawWindow(text, b, () => { for (int index = 0; index < 32; index++) text.Raster(Glyph(font, 100 + index)); });
-                }
-                if (extraCloses) text.ReleaseLineFrame(new TextSystem.LineFrame());
-                text.ReleaseLineFrame(b);
-                if (extraCloses) text.ReleaseLineFrame(b);
-                var misses = new List<long>();
-                for (int app = 0; app < 5; app++)
-                {
-                    long before = platform.Bounds;
-                    DrawWindow(text, a, () => { for (int index = 0; index < 64; index++) text.Raster(Glyph(font, index < 32 ? index : 1000 + index)); });
-                    misses.Add(platform.Bounds - before);
-                }
-                return misses.ToArray();
-            }
+            static long[] Run(CloseMode mode) => IdleWindow(out _, 5, mode);
             // The new glyphs miss uncached until B's glyphs are two epochs old, then replace them, except the first 4, whose
             // sweeps meet only A's slots (as when B stops drawing, above).
-            Assert.SequenceEqual(new long[] { 32, 32, 32, 4, 0 }, Run(extraCloses: false));
-            Assert.SequenceEqual(Run(extraCloses: false), Run(extraCloses: true));
+            Assert.SequenceEqual(new long[] { 32, 32, 32, 4, 0 }, Run(CloseMode.Once));
+            Assert.SequenceEqual(Run(CloseMode.Once), Run(CloseMode.Extra));
         });
 
         // The line frame whose draw ends a round early is remembered until that draw finishes; a draw that throws never finishes,
         // so closing the window must drop the reference (or the closed window's line frame stays reachable from the text system).
         tests.Test("closing a window whose draw ended a round early and then threw drops the text system's reference to it", () =>
         {
-            var text = new TextSystem(new CountingText()) { RasterCacheLimit = 64 };
-            var font = text.ResolveFont(new Font(Font.SystemUi));
-            var (a, b) = (new TextSystem.LineFrame(), new TextSystem.LineFrame());
-            void Own(int first) { for (int index = 0; index < 32; index++) text.Raster(Glyph(font, first + index)); }
-            for (int app = 0; app < 3; app++)
-            {
-                DrawWindow(text, a, () => Own(0));
-                DrawWindow(text, b, () => Own(100));
-            }
+            var (text, a, _, Own) = WarmPair(new CountingText());
             // B stops drawing; A draws its glyphs and 32 new ones, which miss uncached while B's glyphs are recent.
             for (int app = 0; app < 2; app++) DrawWindow(text, a, () => { Own(0); Own(1000 + app * 100); });
             Assert.Null(RasterReleased(text), "no round has ended early yet");
@@ -333,6 +220,87 @@ static class GlyphRasterCacheTests
             text.ReleaseLineFrame(a);
             Assert.Null(RasterReleased(text), "closing A drops the reference");
         });
+    }
+
+    internal static void CheckShortWindows(int windows, int own, int frames, int? limit = null, string? message = null)
+    {
+        var platform = new CountingText();
+        var text = new TextSystem(platform);
+        if (limit is int slots) text.RasterCacheLimit = slots;
+        var font = text.ResolveFont(new Font(Font.SystemUi));
+        var repeated = new List<long>();
+        for (int window = 0; window < windows; window++)
+        {
+            var lines = new TextSystem.LineFrame();
+            repeated.AddRange(Misses(platform, frames, () => DrawWindow(text, lines, () =>
+            {
+                for (int i = 0; i < own; i++) text.Raster(Glyph(font, (1 + window) * 10_000 + i));
+            })).Skip(1));
+            text.ReleaseLineFrame(lines);
+        }
+        Assert.SequenceEqual(Enumerable.Repeat(0L, repeated.Count), repeated, message);
+    }
+
+    static long[] Misses(CountingText platform, int frames, Action draw)
+    {
+        var misses = new long[frames];
+        for (int frame = 0; frame < frames; frame++)
+        {
+            long before = platform.Bounds;
+            draw();
+            misses[frame] = platform.Bounds - before;
+        }
+        return misses;
+    }
+
+    static long[] WorkingSet(int frames, int count, int warmFrames = 0, int first = 0, int windows = 0)
+    {
+        var platform = new CountingText();
+        var text = new TextSystem(platform) { RasterCacheLimit = 64 };
+        var font = text.ResolveFont(new Font(Font.SystemUi));
+        var lines = Enumerable.Range(0, windows).Select(_ => new TextSystem.LineFrame()).ToArray();
+        void Paint(int start)
+        {
+            for (int i = 0; i < count; i++) text.Raster(Glyph(font, start + i));
+            if (windows == 0) text.FinishFrame();
+        }
+        for (int i = 0; i < warmFrames; i++) Paint(0);
+        return Misses(platform, frames, () =>
+        {
+            if (windows == 0) Paint(first);
+            for (int w = 0; w < windows; w++) DrawWindow(text, lines[w], () => Paint(w * 100));
+        });
+    }
+
+    static (TextSystem Text, TextSystem.LineFrame Busy, TextSystem.LineFrame Idle, Action<int> Paint32) WarmPair(CountingText platform)
+    {
+        var text = new TextSystem(platform) { RasterCacheLimit = 64 };
+        var font = text.ResolveFont(new Font(Font.SystemUi));
+        var (a, b) = (new TextSystem.LineFrame(), new TextSystem.LineFrame());
+        void Own(int first) { for (int i = 0; i < 32; i++) text.Raster(Glyph(font, first + i)); }
+        for (int app = 0; app < 3; app++)
+        {
+            DrawWindow(text, a, () => Own(0));
+            DrawWindow(text, b, () => Own(100));
+        }
+        return (text, a, b, Own);
+    }
+
+    enum CloseMode { Idle, Once, Extra }
+
+    static long[] IdleWindow(out TextSystem system, int frames, CloseMode mode)
+    {
+        var platform = new CountingText();
+        var (text, a, b, own) = WarmPair(platform);
+        system = text;
+        if (mode == CloseMode.Extra) text.ReleaseLineFrame(new TextSystem.LineFrame());
+        if (mode != CloseMode.Idle) text.ReleaseLineFrame(b);
+        if (mode == CloseMode.Extra) text.ReleaseLineFrame(b);
+        return Misses(platform, frames, () => DrawWindow(text, a, () =>
+        {
+            own(0);
+            own(1000 + 32); // the second half of the 64-glyph draw
+        }));
     }
 
     /// <summary>Draws like Window.DrawFrame: the window's line frame is active while it paints and finishes.</summary>
@@ -355,9 +323,6 @@ static class GlyphRasterCacheTests
 
     static object? RasterReleased(TextSystem text) => typeof(TextSystem)
         .GetField("_rasterReleased", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(text);
-
-    static int RasterCount(TextSystem text) => ((System.Collections.IDictionary)typeof(TextSystem)
-        .GetField("_rasters", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(text)!).Count;
 
     internal sealed class CountingText(bool recordMisses = false) : IPlatformTextSystem
     {

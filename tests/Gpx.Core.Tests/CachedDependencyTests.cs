@@ -10,29 +10,14 @@ static class CachedDependencyTests
         public float Width = 12;
     }
 
-    sealed class Measured(Func<App, float> width, Action<float> laidOut) : Element<bool, bool>
-    {
-        public override (LayoutId, bool) RequestLayout(GlobalElementId? id, Window window, App app) =>
-            (window.RequestMeasuredLayout(new Style(), app, (_, _, _, cx) => new Size(width(cx), 10), "stable"), true);
-
-        public override bool Prepaint(GlobalElementId? id, Bounds bounds, ref bool layout, Window window, App app)
-        {
-            laidOut(bounds.Size.Width);
-            return true;
-        }
-
-        public override void Paint(GlobalElementId? id, Bounds bounds, ref bool layout, ref bool prepaint, Window window, App app) =>
-            window.PaintQuad(new PaintQuad { Bounds = bounds, Background = Marker });
-    }
-
-    static TestAppContext Harness() => TestAppContext.New(new Size(150, 100));
+    static readonly Size Viewport = new(150, 100);
     static Entity<FnView> View(TestAppContext cx, Func<Window, App, IIntoElement> build) => cx.New(() => new FnView((_, w, app) => build(w, app)));
     static WindowHandle<FnView> Open(TestAppContext cx, Func<Window, App, IIntoElement> build) =>
         cx.OpenWindow(() => new FnView((_, w, app) => build(w, app)));
     static AnyView Cached(Entity<FnView> view) => view.ToAnyView().Cached(style => style.Size(20));
     static void Set(TestAppContext cx, Entity<Model> source, Rgba color) =>
         source.Update(cx.App, (value, app) => { value.Color = color; app.Notify(); });
-    static void Tick(TestAppContext cx, WindowHandle<FnView> handle) { handle.RootView.Notify(cx.App); cx.RunUntilParked(); }
+    static void Tick(TestAppContext cx, WindowHandle<FnView> handle) => cx.NotifyAndDrain(handle.RootView);
     static int Count(TestAppContext cx, Window window, Rgba color) => H.Quads(cx.Scene(window)!).Count(q => q.Background.Color0 == color);
 
     static Canvas<bool> PaintMount(Entity<FnView> view) => Ui.Canvas((_, _, _) => true, (bounds, _, window, app) =>
@@ -49,7 +34,7 @@ static class CachedDependencyTests
             {
                 foreach (string phase in new[] { "render", "measure", "prepaint", "paint" })
                 {
-                    using var cx = Harness();
+                    using var cx = TestAppContext.New(Viewport);
                     var source = cx.New(() => new Model());
                     cx.App.SetGlobal(source);
                     Rgba Color(App app) => app.Global<Entity<Model>>().Read(app, (model, _) => model.Color);
@@ -57,7 +42,7 @@ static class CachedDependencyTests
                     var inner = View(cx, (_, app) => phase switch
                     {
                         "render" => Ui.Div().SizeFull().Bg(Color(app)),
-                        "measure" => new Measured(a => a.Global<Entity<Model>>().Read(a, (model, _) => model.Width), width => measured = width),
+                        "measure" => new WidthProbe(a => a.Global<Entity<Model>>().Read(a, (model, _) => model.Width), width => measured = width, Marker),
                         "prepaint" => Ui.Canvas((_, _, a) => Color(a), (bounds, color, w, _) => w.PaintQuad(new PaintQuad { Bounds = bounds, Background = color })).SizeFull(),
                         _ => Ui.Canvas((_, _, _) => false, (bounds, _, w, a) => w.PaintQuad(new PaintQuad { Bounds = bounds, Background = Color(a) })).SizeFull(),
                     });
@@ -76,9 +61,8 @@ static class CachedDependencyTests
             });
 
         foreach (string mode in new[] { "inline", "paint", "animated then notify", "animation only" })
-            group.Test($"one leaf invalidates both keyed panes: {mode}", () =>
+            group.AppTest($"one leaf invalidates both keyed panes: {mode}", Viewport, cx =>
             {
-                using var cx = Harness();
                 Rgba color = Ink;
                 var leaf = View(cx, (window, _) =>
                 {
@@ -111,9 +95,8 @@ static class CachedDependencyTests
                 Assert.Equal(2, Count(cx, handle.Window, Changed));
             });
 
-        group.Test("three nested pairs track a shared leaf without retaining a removed pane's reads", () =>
+        group.AppTest("three nested pairs track a shared leaf without retaining a removed pane's reads", Viewport, cx =>
         {
-            using var cx = Harness();
             var privateSource = cx.New(() => new Model());
             var panes = new List<IIntoElement>();
             Rgba color = Ink;
@@ -130,25 +113,24 @@ static class CachedDependencyTests
             bool showLast = true;
             var handle = Open(cx, (_, _) => Ui.Div().SizeFull().Flex().Children(panes.Take(showLast ? 3 : 2)));
             Tick(cx, handle);
-            color = Changed; leaf.Notify(cx.App); cx.RunUntilParked();
+            color = Changed; cx.NotifyAndDrain(leaf);
             Assert.Equal(3, Count(cx, handle.Window, Changed));
             int renders = cx.Read(removed!).Renders;
             showLast = false;
             handle.RootView.Notify(cx.App);   // the root reads showLast outside any entity
-            color = Ink; leaf.Notify(cx.App); cx.RunUntilParked();
+            color = Ink; cx.NotifyAndDrain(leaf);
             Assert.Equal(2, Count(cx, handle.Window, Ink));
-            color = Changed; leaf.Notify(cx.App); cx.RunUntilParked();
+            color = Changed; cx.NotifyAndDrain(leaf);
             Assert.Equal(2, Count(cx, handle.Window, Changed));
             Assert.Equal(renders, cx.Read(removed!).Renders);
             long frames = handle.Window.FrameCount;
-            privateSource.Notify(cx.App); cx.RunUntilParked();
+            cx.NotifyAndDrain(privateSource);
             Assert.Equal(frames, handle.Window.FrameCount);
         });
 
         foreach (int levels in new[] { 0, 1, 2 })
-            group.Test($"paint-mounted leaf updates its observing pane with {levels} defers", () =>
+            group.AppTest($"paint-mounted leaf updates its observing pane with {levels} defers", Viewport, cx =>
             {
-                using var cx = Harness();
                 Rgba color = Ink, paneColor = Ink;
                 var leaf = View(cx, (_, _) => Ui.Div().SizeFull().Bg(color));
                 var pane = cx.New<FnView>(app =>
@@ -165,14 +147,12 @@ static class CachedDependencyTests
                 var handle = Open(cx, (_, _) => Cached(outer));
                 Tick(cx, handle);
                 color = Changed;
-                leaf.Notify(cx.App);
-                cx.RunUntilParked();
+                cx.NotifyAndDrain(leaf);
                 Assert.Equal(2, Count(cx, handle.Window, Changed));
             });
 
-        group.Test("a recreated outer view imports a replayed inner's paint reads and records its own new model", () =>
+        group.AppTest("a recreated outer view imports a replayed inner's paint reads and records its own new model", Viewport, cx =>
         {
-            using var cx = Harness();
             var source = cx.New(() => new Model());
             Rgba childColor = Ink;
             bool readNow = false;
@@ -184,22 +164,19 @@ static class CachedDependencyTests
             Tick(cx, handle);
             int replayed = handle.Window.CachedViewReplays;
             readNow = true;
-            outer.Notify(cx.App);
-            cx.RunUntilParked();
+            cx.NotifyAndDrain(outer);
             Assert.Equal(replayed + 1, handle.Window.CachedViewReplays, "inner replays in rebuilt outer");
             Tick(cx, handle);
             Set(cx, source, Changed);
             cx.RunUntilParked();
             Assert.Equal(1, Count(cx, handle.Window, Changed));
             childColor = Changed;
-            leaf.Notify(cx.App);
-            cx.RunUntilParked();
+            cx.NotifyAndDrain(leaf);
             Assert.Equal(2, Count(cx, handle.Window, Changed));
         });
 
-        group.Test("first-frame weak read wakes exactly one follow-up when retired later in paint", () =>
+        group.AppTest("first-frame weak read wakes exactly one follow-up when retired later in paint", Viewport, cx =>
         {
-            using var cx = Harness();
             var model = cx.New(() => new Model());
             var weak = model.Downgrade();
             var pane = View(cx, (_, app) => Ui.Div().SizeFull().Bg(weak.Upgrade()?.Read(app).Color ?? Changed));
@@ -213,27 +190,24 @@ static class CachedDependencyTests
             Assert.Equal(2, cx.Read(pane).Renders, "missing slot is dropped by the rebuild");
         });
 
-        group.Test("a draw inside an observer cannot validate output before later observers run", () =>
+        group.AppTest("a draw inside an observer cannot validate output before later observers run", Viewport, cx =>
         {
-            using var cx = Harness();
             var source = cx.New(() => new Model());
             Rgba color = Ink;
             var pane = View(cx, (_, app) => { source.Read(app); return Ui.Div().SizeFull().Bg(color); });
             var handle = Open(cx, (_, _) => Cached(pane));
             using var draw = cx.App.Observe(source, (_, _) => cx.Draw(handle.Window));
             using var update = cx.App.Observe(source, (_, _) => color = Changed);
-            source.Notify(cx.App);
-            cx.RunUntilParked();
+            cx.NotifyAndDrain(source);
             Assert.Equal(1, Count(cx, handle.Window, Changed));
         });
 
-        group.Test("top-level keyed measure which reads an entity is remeasured across a root tick", () =>
+        group.AppTest("top-level keyed measure which reads an entity is remeasured across a root tick", Viewport, cx =>
         {
-            using var cx = Harness();
             var source = cx.New(() => new Model());
             int measures = 0;
             float measured = 0;
-            var handle = Open(cx, (_, _) => new Measured(app => { measures++; return source.Read(app).Width; }, width => measured = width));
+            var handle = Open(cx, (_, _) => new WidthProbe(app => { measures++; return source.Read(app).Width; }, width => measured = width, Marker));
             Assert.Equal(12f, measured);
             int before = measures;
             Tick(cx, handle);
@@ -243,9 +217,8 @@ static class CachedDependencyTests
             Assert.Equal(22f, measured);
         });
 
-        group.Test("retiring a committed weak read rebuilds the fallback and doesn't alias a replacement", () =>
+        group.AppTest("retiring a committed weak read rebuilds the fallback and doesn't alias a replacement", Viewport, cx =>
         {
-            using var cx = Harness();
             var source = cx.New(() => new Model());
             var weak = source.Downgrade();
             var pane = View(cx, (_, app) => Ui.Div().SizeFull().Bg(weak.Upgrade()?.Read(app).Color ?? Changed));
@@ -260,15 +233,14 @@ static class CachedDependencyTests
             var replacement = cx.New(() => new Model());
             Assert.True(source.Id != replacement.Id);
             weak = replacement.Downgrade();
-            pane.Notify(cx.App); cx.RunUntilParked();
+            cx.NotifyAndDrain(pane);
             Assert.Equal(1, Count(cx, handle.Window, Ink));
             Set(cx, replacement, Marker); cx.RunUntilParked();
             Assert.Equal(1, Count(cx, handle.Window, Marker));
         });
 
-        group.Test("duplicate view mounts are separate under keyed parents when only one pane moves", () =>
+        group.AppTest("duplicate view mounts are separate under keyed parents when only one pane moves", Viewport, cx =>
         {
-            using var cx = Harness();
             var view = View(cx, (_, _) => Ui.Div().SizeFull().Bg(Marker));
             float spacer = 10;
             var handle = Open(cx, (_, _) => Ui.Div().SizeFull().Flex().Children(Ui.Div().Id("fixed").Child(Cached(view)),
@@ -281,9 +253,8 @@ static class CachedDependencyTests
             Assert.SequenceEqual(new[] { 0f, 50f }, H.Quads(cx.Scene()!).Select(quad => quad.Bounds.Origin.X));
         });
 
-        group.Test("paint-only replacement drops old prepaint membership but preserves root layout reads", () =>
+        group.AppTest("paint-only replacement drops old prepaint membership but preserves root layout reads", Viewport, cx =>
         {
-            using var cx = Harness();
             var previous = cx.New(() => new Model()); var next = cx.New(() => new Model { Color = Changed });
             var layout = cx.New(() => new Model());
             var active = previous;
@@ -294,17 +265,16 @@ static class CachedDependencyTests
             cx.RepaintAndDrain(handle.Window);
             Assert.Equal(1, Count(cx, handle.Window, Changed));
             long frames = handle.Window.FrameCount;
-            previous.Notify(cx.App); cx.RunUntilParked();
+            cx.NotifyAndDrain(previous);
             Assert.Equal(frames, handle.Window.FrameCount);
-            layout.Notify(cx.App); cx.RunUntilParked();
+            cx.NotifyAndDrain(layout);
             Assert.Equal(frames + 1, handle.Window.FrameCount);
             Set(cx, next, Ink); cx.RunUntilParked();
             Assert.Equal(1, Count(cx, handle.Window, Ink));
         });
 
-        group.Test("paint-only scrolling removes dependencies read by a non-sample keyed row", () =>
+        group.AppTest("paint-only scrolling removes dependencies read by a non-sample keyed row", Viewport, cx =>
         {
-            using var cx = Harness();
             var source = cx.New(() => new Model());
             var row = View(cx, (_, app) => Ui.Div().SizeFull().Bg(source.Read(app).Color));
             var scroll = new UniformListScrollHandle();
@@ -316,13 +286,12 @@ static class CachedDependencyTests
             cx.RunUntilParked();
             Assert.Equal(0, Count(cx, handle.Window, Ink));
             long frames = handle.Window.FrameCount;
-            source.Notify(cx.App); cx.RunUntilParked();
+            cx.NotifyAndDrain(source);
             Assert.Equal(frames, handle.Window.FrameCount);
         });
 
-        group.Test("nested window draw from a deferred capture does not leak dependencies", () =>
+        group.AppTest("nested window draw from a deferred capture does not leak dependencies", Viewport, cx =>
         {
-            using var cx = Harness();
             var firstModel = cx.New(() => new Model()); var secondModel = cx.New(() => new Model());
             var secondPane = View(cx, (_, app) => Ui.Div().SizeFull().Bg(secondModel.Read(app).Color));
             var second = Open(cx, (_, _) => Cached(secondPane));
@@ -342,9 +311,8 @@ static class CachedDependencyTests
             Assert.Equal(1, Count(cx, second.Window, Changed));
         });
 
-        group.Test("failed deferred paint cannot publish its reads or leave a stale replay", () =>
+        group.AppTest("failed deferred paint cannot publish its reads or leave a stale replay", Viewport, cx =>
         {
-            using var cx = Harness();
             var failed = cx.New(() => new Model());
             var pane = View(cx, (_, _) => Ui.Div().SizeFull().Bg(Ink));
             bool fail = false;
@@ -354,7 +322,7 @@ static class CachedDependencyTests
             Assert.Equal("failed paint", Assert.Throws<InvalidOperationException>(() => cx.Draw(handle.Window)).Message);
             fail = false;
             long frames = handle.Window.FrameCount;
-            failed.Notify(cx.App); cx.RunUntilParked();
+            cx.NotifyAndDrain(failed);
             Assert.Equal(frames, handle.Window.FrameCount);
             int renders = cx.Read(pane).Renders;
             Tick(cx, handle);
@@ -364,7 +332,7 @@ static class CachedDependencyTests
 
         group.Test("cross-app inner cached element rejects foreign contexts in every direct phase", () =>
         {
-            using var owner = Harness(); using var foreign = Harness();
+            using var owner = TestAppContext.New(Viewport); using var foreign = TestAppContext.New(Viewport);
             var handle = Open(owner, (_, _) => Ui.Div());
             var pane = View(owner, (_, _) => Ui.Div());
             var direct = Cached(pane).IntoElement().Inner;
@@ -376,4 +344,21 @@ static class CachedDependencyTests
             Assert.Throws<InvalidOperationException>(() => foreignElement.RequestLayoutErased(id, handle.Window, owner.App));
         });
     });
+}
+
+sealed class WidthProbe(Func<App, float> width, Action<float> laidOut, Rgba? marker = null) : Element<bool, bool>
+{
+    public override (LayoutId, bool) RequestLayout(GlobalElementId? id, Window window, App app) =>
+        (window.RequestMeasuredLayout(new Style(), app, (_, _, _, cx) => new Size(width(cx), 10), "stable"), true);
+
+    public override bool Prepaint(GlobalElementId? id, Bounds bounds, ref bool layout, Window window, App app)
+    {
+        laidOut(bounds.Size.Width);
+        return true;
+    }
+
+    public override void Paint(GlobalElementId? id, Bounds bounds, ref bool layout, ref bool prepaint, Window window, App app)
+    {
+        if (marker is { } color) window.PaintQuad(new PaintQuad { Bounds = bounds, Background = color });
+    }
 }

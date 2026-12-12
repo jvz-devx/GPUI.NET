@@ -5,7 +5,6 @@ namespace Gpx.Core.Tests;
 // with the plain div the element wraps or resembles. The console line of each test prints the measured values.
 static class AnimationAllocationTests
 {
-    static TimeSpan Ms(double ms) => TimeSpan.FromMilliseconds(ms);
     static readonly Animation Pulse = new Animation(TimeSpan.FromSeconds(2)).Repeat();
     static readonly Animation[] Chain = [new Animation(TimeSpan.FromSeconds(1)), new Animation(TimeSpan.FromSeconds(2)).Repeat()];
     // No damping: the spring keeps moving, so every frame steps it.
@@ -15,34 +14,8 @@ static class AnimationAllocationTests
     static Div Box() => Ui.Div().W(8).H(8).Bg(Rgba.Black);
 
     // Bytes one element adds to a frame. The next frame comes from a clock step for animations and from a refresh otherwise.
-    static double PerElement(Func<int, IIntoElement> element, bool clock, bool paintOnly = false)
-    {
-        long Measure(int count)
-        {
-            using var cx = TestAppContext.New(new Size(2000, 2000));
-            var handle = cx.OpenWindow(() => new FnView((_, _, _) =>
-            {
-                var root = Ui.Div().Flex().FlexWrap().SizeFull();
-                for (int index = 0; index < count; index++) root.Child(element(index));
-                return root;
-            }));
-            var window = handle.Window;
-            void Frame()
-            {
-                if (clock) { cx.AdvanceClock(Ms(16)); return; }
-                cx.UpdateAndDrain(_ => { if (paintOnly) window.RefreshPaint(); else window.Refresh(); });
-            }
-            const int steps = 24;
-            for (int warmup = 0; warmup < steps; warmup++) Frame();
-            long drawn = 0;
-            long allocated = Alloc.Measure(() => { for (int index = 0; index < steps; index++) Frame(); }, setup: () => drawn = window.FrameCount);
-            // The headless window paces animation frames, so a clock step does not always draw one.
-            long frames = window.FrameCount - drawn;
-            Assert.True(frames >= steps / 4, $"{frames} frames in {steps} steps");
-            return allocated / frames;
-        }
-        return (Measure(300) - Measure(100)) / 200.0;
-    }
+    static double PerElement(Func<int, IIntoElement> element, bool clock, bool paintOnly = false) =>
+        FrameAllocationBudgetTests.MeasureFrames(count => FrameAllocationBudgetTests.Wrap(count, element), clock, paintOnly);
 
     public static void Register(TestRegistry tests) => tests.Group("animation allocations", group =>
     {

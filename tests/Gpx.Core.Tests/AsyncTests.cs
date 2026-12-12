@@ -134,25 +134,11 @@ static class AsyncTests
         }
     }
 
-    sealed class PoolPlatform(HeadlessPlatform inner) : IPlatformBackend, IPlatformDispatcher
+    sealed class PoolPlatform(HeadlessPlatform inner) : ForwardingPlatform(inner.Name, inner), IPlatformDispatcher
     {
-        public string Name => inner.Name;
-        public IPlatformDispatcher Dispatcher => this;
-        public bool IsMainThread => inner.Dispatcher.IsMainThread;
-        public void DispatchOnMainThread(Action action) => inner.Dispatcher.DispatchOnMainThread(action);
-        public void DispatchAfter(TimeSpan delay, Action action) => inner.Dispatcher.DispatchAfter(delay, action);
-        public IPlatformTextSystem TextSystem => inner.TextSystem;
-        public void Run(Action launched) => inner.Run(launched);
-        public void Quit() => inner.Quit();
-        public void Activate(bool ignoringOtherApps) => inner.Activate(ignoringOtherApps);
-        public void Hide() => inner.Hide();
-        public IPlatformWindow OpenWindow(WindowOptions options) => inner.OpenWindow(options);
-        public void OnQuit(Action callback) => inner.OnQuit(callback);
-        public void OnReopen(Action callback) => inner.OnReopen(callback);
-        public void SetMenus(IReadOnlyList<PlatformMenu> menus) => inner.SetMenus(menus);
-        public Action<IAction>? OnMenuAction { get => inner.OnMenuAction; set => inner.OnMenuAction = value; }
-        public string? ReadClipboardText() => inner.ReadClipboardText();
-        public void WriteClipboardText(string text) => inner.WriteClipboardText(text);
-        public void SetCursorStyle(CursorStyle style) => inner.SetCursorStyle(style);
+        public override IPlatformDispatcher Dispatcher => this;
+        public bool IsMainThread => Inner.Dispatcher.IsMainThread;
+        public void DispatchOnMainThread(Action action) => Inner.Dispatcher.DispatchOnMainThread(action);
+        public void DispatchAfter(TimeSpan delay, Action action) => Inner.Dispatcher.DispatchAfter(delay, action);
     }
 }

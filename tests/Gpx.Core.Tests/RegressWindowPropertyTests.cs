@@ -73,11 +73,10 @@ static class RegressWindowPropertyTests
 
         // fix 0bc7a6f, 82a6a29, 7acb2ed, 4d46380: platform callbacks and frames ran inside an update or an input walk, or a
         // frame blocked by an input walk waited for a later turn
-        tests.Test("regress/frame-blocking: updates and input walks never draw or observe mid-walk and present within the turn", () =>
-            Prop.ForAll(g => g.List(1, 8, g => (Kind: g.Pick("update", "key", "action", "pump"),
-                Steps: g.List(0, 4, g => (Op: g.Pick("resize", "move", "force", "refresh", "notify", "paint"), W: g.Int(50, 400), H: g.Int(50, 300))))), script =>
+        tests.AppProperty("regress/frame-blocking: updates and input walks never draw or observe mid-walk and present within the turn",
+            g => g.List(1, 8, g => (Kind: g.Pick("update", "key", "action", "pump"),
+                Steps: g.List(0, 4, g => (Op: g.Pick("resize", "move", "force", "refresh", "notify", "paint"), W: g.Int(50, 400), H: g.Int(50, 300))))), (script, test) =>
             {
-                using var test = TestAppContext.New(new Size(300, 200));
                 var model = test.New(() => new Counter());
                 var focus = test.App.FocusHandle();
                 var violations = new List<string>();
@@ -161,7 +160,7 @@ static class RegressWindowPropertyTests
                 var scene = test.Scene(window)!;
                 Assert.Equal(new IntSize((int)window.ViewportSize.Width, (int)window.ViewportSize.Height), scene.ViewportSize);
                 Assert.Equal(10f + model.Read(test.App).Count, scene.Quads[0].Bounds.Width);
-            }, cases: 100));
+            }, cases: 100, size: new Size(300, 200));
 
         // fix 7e66a4a, fa7d80c: a throwing focus listener skipped later listeners and the present; a failing present lost the
         // focus listener errors
@@ -361,11 +360,10 @@ static class RegressWindowPropertyTests
             });
 
         // fix 75242a8, a608634: drag previews built for a drag leaked after it ended, and a released preview broke drops
-        tests.Test("regress/drag-preview: owned previews are released when a drag ends, caller previews survive and drops still land", () =>
-            Prop.ForAll(g => (Drags: g.List(1, 5, g => (Preview: g.Pick("new", "shared", "lazy", "released"), End: g.Pick("drop", "cancel", "release-shared"))),
-                CloseMidDrag: g.Bool()), input =>
+        tests.AppProperty("regress/drag-preview: owned previews are released when a drag ends, caller previews survive and drops still land",
+            g => (Drags: g.List(1, 5, g => (Preview: g.Pick("new", "shared", "lazy", "released"), End: g.Pick("drop", "cancel", "release-shared"))),
+                CloseMidDrag: g.Bool()), (input, test) =>
             {
-                using var test = TestAppContext.New(new Size(400, 300));
                 static FnView Preview() => new((_, _, _) => Ui.Empty());
                 var shared = test.New(Preview);
                 Entity<FnView>? lazy = null;
@@ -433,13 +431,12 @@ static class RegressWindowPropertyTests
                 Assert.Null(window.ActiveDrag);
                 Assert.Equal(sharedAlive ? 1 : 0, test.App.EntityCount, "entities after close");
                 Assert.Equal(sharedAlive, !shared.IsReleased);
-            }, cases: 60));
+            }, cases: 60, size: new Size(400, 300));
 
         // fix d349ad0: tooltips outlived their owner, leaked their view on hide or close, or showed for a removed owner
-        tests.Test("regress/tooltip: a tooltip shows only for a rendered hovered owner and its own view is released on hide", () =>
-            Prop.ForAll(g => (Shared: g.Bool(), Ops: g.List(1, 10, g => (Op: g.Pick("hover", "leave", "wait", "toggle-owner"), Ms: g.Int(0, 200)))), input =>
+        tests.AppProperty("regress/tooltip: a tooltip shows only for a rendered hovered owner and its own view is released on hide",
+            g => (Shared: g.Bool(), Ops: g.List(1, 10, g => (Op: g.Pick("hover", "leave", "wait", "toggle-owner"), Ms: g.Int(0, 200)))), (input, test) =>
             {
-                using var test = TestAppContext.New(new Size(400, 300));
                 var shared = test.New(() => new TextTooltip("shared"));
                 bool ownerVisible = true;
                 int builds = 0;
@@ -474,7 +471,7 @@ static class RegressWindowPropertyTests
                 Assert.Null(window.ActiveTooltip);
                 Assert.False(shared.IsReleased, "the caller's tooltip view was released");
                 Assert.Equal(1, test.App.EntityCount, "entities after close");
-            }, cases: 60));
+            }, cases: 60, size: new Size(400, 300));
 
         // fix abd1c00: a failed frame, a close or a dispose inside Resized left surface attachments, native targets or a
         // non-final status behind
@@ -595,17 +592,6 @@ static class RegressWindowPropertyTests
                 Assert.False(test.App.Windows.Contains(window), "window unlisted");
                 Assert.Equal(1, reported, "close reported");
             });
-    }
-
-    sealed class FailingInspector(Exception failure) : IWindowInspector
-    {
-        public bool CaptureNodes => false;
-        public void OnFrame(Window window, FrameReport report) => throw failure;
-    }
-
-    sealed class OwnedPromptView(FocusHandle focus) : IRender<OwnedPromptView>, IEventEmitter<PromptResponse>
-    {
-        public IIntoElement Render(Window window, Context<OwnedPromptView> cx) => Ui.Div().TrackFocus(focus);
     }
 
     sealed class OwnedState : IDisposable

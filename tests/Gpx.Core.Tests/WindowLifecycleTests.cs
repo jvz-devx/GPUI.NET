@@ -1,6 +1,3 @@
-using System.Collections;
-using System.Reflection;
-
 namespace Gpx.Core.Tests;
 
 static class WindowLifecycleTests
@@ -30,11 +27,6 @@ static class WindowLifecycleTests
 
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_a11yActionsNext")]
     static extern ref Dictionary<(string, AccessibilityAction), Action<Window, App>> NextActions(WindowAccessibility window);
-
-    const BindingFlags PrivateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
-    static int RetainedLines(TextSystem text) =>
-        ((IDictionary)typeof(TextSystem).GetField("_current", PrivateInstance)!.GetValue(text)!).Count +
-        ((IDictionary)typeof(TextSystem).GetField("_previous", PrivateInstance)!.GetValue(text)!).Count;
 
     static int CountCapturedLines(Window window)
     {
@@ -74,7 +66,7 @@ static class WindowLifecycleTests
         {
             cx.RepaintAndDrain(window);
             Assert.Equal(initial, CountCapturedLines(window), $"frame {frame} capture size");
-            Assert.Equal(32, RetainedLines(cx.App.TextSystem));
+            Assert.Equal(32, H.RetainedLines(cx.App.TextSystem));
         }
         Assert.Equal(32, initial);
         Assert.Equal(1000, window.Diagnostics.PaintOnlyFrames);
@@ -89,7 +81,7 @@ static class WindowLifecycleTests
             window.Draw();
             Assert.Equal(renders, pane.Read(cx.App, (view, _) => view.Renders));
             Assert.Equal(initial, CountCapturedLines(window));
-            Assert.Equal(32, RetainedLines(cx.App.TextSystem));
+            Assert.Equal(32, H.RetainedLines(cx.App.TextSystem));
             cx.RepaintAndDrain(window);
             Assert.Equal(initial, CountCapturedLines(window));
         }
@@ -140,7 +132,7 @@ static class WindowLifecycleTests
         for (int frame = 0; frame < 10; frame++) (frame % 2 == 0 ? left : right).Draw();
         Assert.Equal(0L, cx.App.TextSystem.CacheMisses - misses);
         left.Close();
-        Assert.Equal(100, RetainedLines(cx.App.TextSystem));
+        Assert.Equal(100, H.RetainedLines(cx.App.TextSystem));
         right.Draw();
         Assert.Equal(0L, cx.App.TextSystem.CacheMisses - misses);
     }
@@ -159,7 +151,7 @@ static class WindowLifecycleTests
             ShapeUnique(cx.App, "shaped after render close");
             return Ui.Div().Child("a line in the aborted layout");
         })).Window;
-        Assert.Equal(100, RetainedLines(cx.App.TextSystem));
+        Assert.Equal(100, H.RetainedLines(cx.App.TextSystem));
         if (mode == "direct") window.Close();
         else if (mode == "render") { closing = true; window.Draw(); }
         else
@@ -173,7 +165,7 @@ static class WindowLifecycleTests
         }
         Assert.True(window.IsClosed);
         GC.GetTotalMemory(forceFullCollection: true);
-        Assert.Equal(0, RetainedLines(cx.App.TextSystem));
+        Assert.Equal(0, H.RetainedLines(cx.App.TextSystem));
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

@@ -48,7 +48,7 @@ static class HazardLeakTests
                     runs[0] = runs[0] with { Length = line.Length };
                     for (int r = 0; r < input.Repeat; r++) text.ShapeLine(line, input.Size, runs);
                 }
-                Assert.True(RetainedLines(text) <= 8192, $"{RetainedLines(text)} line layouts retained after {input.Lines} unique lines without a frame");
+                Assert.True(H.RetainedLines(text) <= 8192, $"{H.RetainedLines(text)} line layouts retained after {input.Lines} unique lines without a frame");
                 string last = "line " + (input.Lines - 1);
                 runs[0] = runs[0] with { Length = last.Length };
                 long misses = text.CacheMisses;
@@ -56,10 +56,6 @@ static class HazardLeakTests
                 Assert.Equal(misses, text.CacheMisses, "the most recent line is still cached");
             }, cases: 12));
     }
-
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Cache retention probe reads private fields.")]
-    static int RetainedLines(TextSystem text) => ((IDictionary)typeof(TextSystem).GetField("_current", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(text)!).Count +
-        ((IDictionary)typeof(TextSystem).GetField("_previous", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(text)!).Count;
 
     sealed class Marker;
 

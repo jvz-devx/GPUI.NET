@@ -6,24 +6,29 @@ static class AnimationTests
     static TimeSpan Ms(double ms) => TimeSpan.FromMilliseconds(ms);
     static void Near(float expected, float actual, string what = "") => Assert.True(MathF.Abs(expected - actual) < 1e-4f, $"{what} expected {expected}, got {actual}");
 
-    static (TestAppContext Cx, WindowHandle<FnView> H, List<(int Ix, float T)> Log) Open(Func<Div, List<(int, float)>, IIntoElement> build, bool reduceMotion = false)
+    internal static (WindowHandle<FnView> Handle, List<(int Ix, float T)> Log) Mount(
+        TestAppContext cx, Func<Div, List<(int, float)>, IIntoElement> build)
     {
         var log = new List<(int, float)>();
-        var cx = TestAppContext.New(new Size(200, 200), 1);
-        cx.App.ReduceMotion = reduceMotion;
-        var h = cx.OpenWindow((win, app) => app.New(() => new FnView((v, w, c) => Ui.Div().SizeFull().Child(build(Ui.Div().Size(Units.Px(10)), log)))));
-        return (cx, h, log);
+        var h = cx.OpenWindow((win, app) => app.New(() => new FnView((v, w, c) =>
+            Ui.Div().SizeFull().Child(build(Ui.Div().Size(Units.Px(10)), log)))));
+        return (h, log);
     }
 
-    static IIntoElement One(Div d, List<(int, float)> log, Animation a)
-        => d.WithAnimation("anim", a, (e, t) => { log.Add((0, t)); return e.Opacity(Math.Clamp(t, 0, 1)); });
+    static void Animate(this TestRegistry tests, string name, Func<Animation, Animation> configure,
+        Action<TestAppContext, WindowHandle<FnView>, List<(int Ix, float T)>> check, bool reduceMotion = false) =>
+        tests.AppTest(name, new Size(200, 200), cx =>
+        {
+            cx.App.ReduceMotion = reduceMotion;
+            var (h, log) = Mount(cx, (d, l) => d.WithAnimation("anim", configure(new Animation(Ms(1000))),
+                (e, t) => { l.Add((0, t)); return e.Opacity(Math.Clamp(t, 0, 1)); }));
+            check(cx, h, log);
+        });
 
     public static void Register(TestRegistry t) => t.Group("animation", t =>
     {
-        t.Test("progress follows the virtual clock; frames stop when a one-shot animation ends", () =>
+        t.Animate("progress follows the virtual clock; frames stop when a one-shot animation ends", a => a, (cx, h, log) =>
         {
-            var (cx, h, log) = Open((d, l) => One(d, l, new Animation(Ms(1000))));
-            using var _ = cx;
             Assert.Equal(1, log.Count); Near(0, log[^1].T, "mount");
             cx.RunUntilParked();
             Assert.Equal(1, log.Count, "no frame without the clock moving (RunUntilParked must not spin)");
@@ -39,10 +44,8 @@ static class AnimationTests
             Assert.Equal(req, cx.PlatformWindow(h.Window).AnimationFrameRequests, "finished: no more frame requests");
         });
 
-        t.Test("repeat wraps; easing maps the value", () =>
+        t.Animate("repeat wraps; easing maps the value", a => a.Repeat().WithEasing(Easing.EaseInOut), (cx, h, log) =>
         {
-            var (cx, h, log) = Open((d, l) => One(d, l, new Animation(Ms(1000)).Repeat().WithEasing(Easing.EaseInOut)));
-            using var _ = cx;
             cx.AdvanceClock(Ms(1250));
             Near(Easing.EaseInOut(0.25f), log[^1].T, "1.25 cycles, eased");
             Near(0.125f, Easing.EaseInOut(0.25f), "ease-in-out(0.25)");
@@ -50,10 +53,10 @@ static class AnimationTests
             Near(Easing.EaseInOut(0.75f), log[^1].T, "1.75 cycles");
         });
 
-        t.Test("a chain hands off to the next animation and reports its index", () =>
+        t.AppTest("a chain hands off to the next animation and reports its index", new Size(200, 200), cx =>
         {
-            var (cx, h, log) = Open((d, l) => d.WithAnimations("chain", [new Animation(Ms(1000)), new Animation(Ms(1000))], (e, ix, t) => { l.Add((ix, t)); return e; }));
-            using var _ = cx;
+            cx.App.ReduceMotion = false;
+            var (h, log) = Mount(cx, (d, l) => d.WithAnimations("chain", [new Animation(Ms(1000)), new Animation(Ms(1000))], (e, ix, t) => { l.Add((ix, t)); return e; }));
             cx.AdvanceClock(Ms(1500));
             Assert.Equal((0, 1f), log[^1], "first animation ends at 1");
             cx.AdvanceClock(Ms(250));
@@ -65,12 +68,10 @@ static class AnimationTests
             Assert.Equal(n, log.Count, "chain finished");
         });
 
-        t.Test("synced repeats share the phase across elements mounted at different times", () =>
+        t.AppTest("synced repeats share the phase across elements mounted at different times", new Size(200, 200), cx =>
         {
             var first = new List<float>(); var second = new List<float>();
             bool showSecond = false;
-            var cx = TestAppContext.New(new Size(200, 200), 1);
-            using var _ = cx;
             var h = cx.OpenWindow((win, app) => app.New(() => new FnView((v, w, c) =>
             {
                 var root = Ui.Div().SizeFull().Child(Ui.Div().WithAnimation("a", new Animation(Ms(1000)).RepeatSynced(), (e, t) => { first.Add(t); return e; }));
@@ -86,10 +87,8 @@ static class AnimationTests
             Near(0.75f, first[^1], "phase survives months of uptime");
         });
 
-        t.Test("steps render only at step boundaries", () =>
+        t.Animate("steps render only at step boundaries", a => a.WithSteps(4), (cx, h, log) =>
         {
-            var (cx, h, log) = Open((d, l) => One(d, l, new Animation(Ms(1000)).WithSteps(4)));
-            using var _ = cx;
             Assert.Equal(0, cx.PlatformWindow(h.Window).AnimationFrameRequests, "stepped: timers, not per-frame requests");
             cx.AdvanceClock(Ms(100));
             Assert.Equal(1, log.Count, "no render before the first step");
@@ -99,32 +98,26 @@ static class AnimationTests
             Near(1f, log[^1].T, "one-shot steps end at 1");
         });
 
-        t.Test("max fps caps re-renders", () =>
+        t.Animate("max fps caps re-renders", a => a.WithMaxFps(10), (cx, h, log) =>
         {
-            var (cx, h, log) = Open((d, l) => One(d, l, new Animation(Ms(1000)).WithMaxFps(10)));
-            using var _ = cx;
             cx.AdvanceClock(Ms(50));
             Assert.Equal(1, log.Count, "less than 1/10 s since the last render");
             cx.AdvanceClock(Ms(50));
             Assert.Equal(2, log.Count); Near(0.1f, log[^1].T);
         });
 
-        t.Test("reduce motion renders one static frame (end state for one-shot) and requests none", () =>
+        t.Animate("reduce motion renders one static frame (end state for one-shot) and requests none", a => a, (cx, h, log) =>
         {
-            var (cx, h, log) = Open((d, l) => One(d, l, new Animation(Ms(1000))), reduceMotion: true);
-            using var _ = cx;
             Assert.Equal(1, log.Count); Near(1f, log[0].T, "one-shot shows its end state");
             cx.AdvanceClock(Ms(500));
             Assert.Equal(1, log.Count);
             Assert.Equal(0, cx.PlatformWindow(h.Window).AnimationFrameRequests);
-        });
+        }, reduceMotion: true);
 
-        t.Test("spring moves toward a changed target, keeps velocity, settles exactly and stops", () =>
+        t.AppTest("spring moves toward a changed target, keeps velocity, settles exactly and stops", new Size(200, 200), cx =>
         {
             float target = 0;
             var values = new List<float>();
-            var cx = TestAppContext.New(new Size(200, 200), 1);
-            using var _ = cx;
             var h = cx.OpenWindow((win, app) => app.New(() => new FnView((v, w, c) =>
                 Ui.Div().SizeFull().Child(Ui.Div().WithSpring("s", new SpringAnimation(SpringConfig.Default).To(target), (e, x) => { values.Add(x); return e.W(Units.Px(x)); })))));
             Assert.Equal(0f, values[^1], "a new spring starts at its target");

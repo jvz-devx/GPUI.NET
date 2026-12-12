@@ -81,12 +81,10 @@ static class TooltipLifecycleTests
             var cached = owner.ToAnyView().Cached(style => style.W(60).H(30));
             var handle = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div().Child(cached)));
             test.SimulateMouseMove(OwnerPoint);
-            handle.RootView.Notify(test.App);
-            test.RunUntilParked();
+            test.NotifyAndDrain(handle.RootView);
             test.AdvanceClock(ShowDelay);
             var tooltip = Assert.NotNull(handle.Window.ActiveTooltip);
-            handle.RootView.Notify(test.App);
-            test.RunUntilParked();
+            test.NotifyAndDrain(handle.RootView);
             Assert.Equal(tooltip.View.EntityId, Assert.NotNull(handle.Window.ActiveTooltip).View.EntityId);
         });
     });

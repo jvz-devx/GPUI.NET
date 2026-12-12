@@ -25,6 +25,32 @@ static class H
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_renderedState")]
     internal static extern ref Dictionary<(GlobalElementId, Type), object?> RenderedState(Window window);
 
+    public static void NotifyAndDrain<T>(this TestAppContext cx, Entity<T> entity) where T : class
+    {
+        entity.Notify(cx.App);
+        cx.RunUntilParked();
+    }
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_rasters")]
+    internal static extern ref Dictionary<RenderGlyphParams, int> Rasters(TextSystem text);
+
+    // LineEntry is private, so inspect the frame dictionaries through their non-generic interface.
+    public static int RetainedLines(TextSystem text)
+    {
+        const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        int Count(string name) => ((System.Collections.IDictionary)typeof(TextSystem).GetField(name, flags)!.GetValue(text)!).Count;
+        return Count("_current") + Count("_previous");
+    }
+
+    public static string CaptureError(Action action)
+    {
+        var previous = Console.Error;
+        using var output = new StringWriter();
+        try { Console.SetError(output); action(); }
+        finally { Console.SetError(previous); }
+        return output.ToString();
+    }
+
     // Each callback owns a fresh app. Keep the runner's synchronous-test rule on the inner callback too.
     public static void AppTest(this TestRegistry tests, string name, Action<TestAppContext> run) =>
         tests.AppTest(name, null, run);
@@ -44,13 +70,13 @@ static class H
         });
 
     public static void AppProperty<T>(this TestRegistry tests, string name, Func<Gen, T> generate,
-        Action<T, TestAppContext> check, int cases = Prop.DefaultCases) =>
+        Action<T, TestAppContext> check, int cases = Prop.DefaultCases, Size? size = null, int? seed = null) =>
         tests.Test(name, () =>
         {
             RequireSynchronous(check);
             Prop.ForAll(generate, input =>
             {
-                using var cx = TestAppContext.New();
+                using var cx = TestAppContext.New(size, seed: seed);
                 check(input, cx);
             }, cases);
         });
@@ -126,4 +152,15 @@ sealed class PendingHttp : IHttpClient
         Requests++;
         return Completion.Task;
     }
+}
+
+sealed class FailingInspector(Exception failure) : IWindowInspector
+{
+    public bool CaptureNodes => false;
+    public void OnFrame(Window window, FrameReport report) => throw failure;
+}
+
+sealed class OwnedPromptView(FocusHandle focus) : IRender<OwnedPromptView>, IEventEmitter<PromptResponse>
+{
+    public IIntoElement Render(Window window, Context<OwnedPromptView> cx) => Ui.Div().TrackFocus(focus);
 }

@@ -163,13 +163,7 @@ static class ImageElementAllocationTests
     {
         using var cx = TestAppContext.New(new Size(2000, 2000));
         if (rasterizeSvg) cx.Platform.SvgRasterizer = (_, size) => new RgbaImage(size.Width, size.Height, new byte[size.Width * size.Height * 4]);
-        var handle = cx.OpenWindow(() => new FnView((_, _, _) =>
-        {
-            var root = Ui.Div().Flex().FlexWrap().SizeFull();
-            for (int index = 0; index < count; index++) root.Child(element(index));
-            return root;
-        }));
-        var window = handle.Window;
+        var window = cx.OpenWindow(() => new FnView((_, _, _) => FrameAllocationBudgetTests.Wrap(count, element))).Window;
         long PerFrame(Action frame)
         {
             const int frames = 20;

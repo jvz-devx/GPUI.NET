@@ -21,25 +21,8 @@ static class RegressGlyphCloseTests
                 if (g.Chance(0.1)) return (Limit: 8192, Windows: 20, Own: 2000, Frames: 5);
                 int limit = g.Pick(256, 512, 1024);
                 return (Limit: limit, Windows: g.Int(2, 12), Own: g.Int(limit / 8, limit * 3 / 8), Frames: g.Int(2, 6));
-            }, c =>
-            {
-                var platform = new CountingText();
-                var text = new TextSystem(platform) { RasterCacheLimit = c.Limit };
-                var font = text.ResolveFont(new Font(Font.SystemUi));
-                var repeated = new List<long>();
-                for (int window = 0; window < c.Windows; window++)
-                {
-                    var lines = new TextSystem.LineFrame();
-                    for (int frame = 0; frame < c.Frames; frame++)
-                    {
-                        long before = platform.Bounds;
-                        DrawWindow(text, lines, () => { for (int i = 0; i < c.Own; i++) text.Raster(Glyph(font, (1 + window) * 10_000 + i)); });
-                        if (frame > 0) repeated.Add(platform.Bounds - before);
-                    }
-                    text.ReleaseLineFrame(lines);
-                }
-                Assert.SequenceEqual(Enumerable.Repeat(0L, repeated.Count), repeated, "own glyphs missed again after a window's first frame");
-            }, cases: 100));
+            }, c => CheckShortWindows(c.Windows, c.Own, c.Frames, c.Limit,
+                "own glyphs missed again after a window's first frame"), cases: 100));
 
         // The TextSystem raster cache contract (036392c, ec0b581), for short-lived windows that open, draw and close one after
         // another while a steady window draws after each of their frames. Retention: a window that draws every round never
@@ -61,8 +44,7 @@ static class RegressGlyphCloseTests
                 var platform = new CountingText(recordMisses: true);
                 var text = new TextSystem(platform) { RasterCacheLimit = c.Limit };
                 var font = text.ResolveFont(new Font(Font.SystemUi));
-                var cached = (System.Collections.IDictionary)typeof(TextSystem)
-                    .GetField("_rasters", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(text)!;
+                var cached = H.Rasters(text);
                 bool fits = 2 * c.Own + c.Steady <= c.Limit;
                 var steady = new TextSystem.LineFrame();
                 HashSet<int>? steadyTurned = null;
@@ -75,7 +57,7 @@ static class RegressGlyphCloseTests
                     if (turned is not null)
                         foreach (var p in platform.Missed)
                             Assert.True(turned.Contains((int)p.GlyphId.Value), $"{who} rasterized glyph {p.GlyphId.Value} again although its last draw cached it");
-                    var now = Enumerable.Range(first, count).Where(i => !cached.Contains(Glyph(font, i))).ToHashSet();
+                    var now = Enumerable.Range(first, count).Where(i => !cached.ContainsKey(Glyph(font, i))).ToHashSet();
                     if (fits) Assert.True(now.Count <= c.Steady / 8, $"{who} turned away {now.Count} glyphs, more than Steady / 8 = {c.Steady / 8}");
                     return now;
                 }

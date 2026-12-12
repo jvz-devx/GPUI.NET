@@ -1,4 +1,3 @@
-using System.Collections;
 using System.Reflection;
 
 namespace Gpx.Core.Tests;
@@ -74,11 +73,10 @@ static class RegressAppPropertyTests
 
         // fix f01fb72: Gpx timers and background waits ignored the Spawn scope, so release or quit left their finally blocks unrun
         // fix eb4ed5b: cancellation cleanup posted during quit ran only on a later pump, after Quit had returned
-        tests.Test("regress/spawn cancellation: release and quit unwind cooperative waits through finally", () => Prop.ForAll(
+        tests.AppProperty("regress/spawn cancellation: release and quit unwind cooperative waits through finally",
             g => (Plan: g.List(1, 4, g => (Entity: g.Bool(), Timer: g.Bool())), Quit: g.Bool()),
-            input =>
+            (input, cx) =>
             {
-                using var cx = TestAppContext.New(seed: 7);
                 var never = new TaskCompletionSource<int>();
                 var probes = new List<WaitProbe>();
                 var tasks = new List<Task>();
@@ -123,7 +121,7 @@ static class RegressAppPropertyTests
                     }
                 }
                 never.TrySetResult(0);
-            }, cases: 60));
+            }, cases: 60, seed: 7);
 
         // fix ca1a82d: a context first used after its entity was released created a live scope, so late spawns ran
         tests.AppProperty("regress/spawn cancellation: a scope first used after release is cancelled and runs nothing",
@@ -827,11 +825,10 @@ static class RegressAppPropertyTests
         });
 
         // fix 2120c92: the decoded image cache had no byte budget, so preloading many images grew it without bound
-        tests.Test("regress/images: decoded image bytes never exceed the cache budget", () => Prop.ForAll(
+        tests.AppProperty("regress/images: decoded image bytes never exceed the cache budget",
             g => (Budget: g.Int(0, 64 * 1024), Loads: g.List(1, 24, g => (Key: g.Int(0, 9), W: g.Int(1, 64), H: g.Int(1, 64)))),
-            input =>
+            (input, cx) =>
             {
-                using var cx = TestAppContext.New(seed: 1);
                 cx.App.DecodedImageCacheBudget = input.Budget;
                 cx.Platform.ImageDecoder = data => new DecodedImage([new ImageFrame(new RgbaImage(data[0], data[1], new byte[data[0] * data[1] * 4]), TimeSpan.Zero)]);
                 var sizes = new Dictionary<int, (int W, int H)>();
@@ -846,14 +843,13 @@ static class RegressAppPropertyTests
                         $"decoded bytes {cx.App.Core.Images.DecodedBytes} exceed the budget {input.Budget}");
                     if (bytes <= input.Budget) Assert.Equal(ImageLoadState.Loaded, cx.App.ImageState(source), $"state of image {key}");
                 }
-            }, cases: 80));
+            }, cases: 80, seed: 1);
 
         // fix ea3427c (in-lane part): glyph raster recipes outlived the last window, so an app with no windows kept its raster cache
-        tests.Test("regress/images: closing the last window clears glyph raster recipes", () => Prop.ForAll(
+        tests.AppProperty("regress/images: closing the last window clears glyph raster recipes",
             g => (Windows: g.Int(1, 3), Order: g.Int(0, 5)),
-            input =>
+            (input, cx) =>
             {
-                using var cx = TestAppContext.New(new Size(80, 80));
                 var text = cx.App.TextSystem;
                 var font = text.ResolveFont(new Font(Font.SystemUi));
                 var windows = new List<Window>();
@@ -864,16 +860,16 @@ static class RegressAppPropertyTests
                         (_, _, window, _) => window.PaintGlyph(new Point(40, 40), font, new GlyphId(65), fontSize, Rgba.Black)).SizeFull())).Window);
                 }
                 cx.RunUntilParked();
-                if (RasterCount(text) == 0) Assert.Fail("fixture painted no glyph raster recipes");
+                if (H.Rasters(text).Count == 0) Assert.Fail("fixture painted no glyph raster recipes");
                 var order = Enumerable.Range(0, windows.Count).Select(i => windows[(i + input.Order) % windows.Count]).ToList();
                 for (int i = 0; i < order.Count; i++)
                 {
                     order[i].Close();
                     cx.RunUntilParked();
                     bool last = i == order.Count - 1;
-                    if (last) Assert.Equal(0, RasterCount(text), "raster recipes after the last window closed");
+                    if (last) Assert.Equal(0, H.Rasters(text).Count, "raster recipes after the last window closed");
                 }
-            }, cases: 20));
+            }, cases: 20, size: new Size(80, 80));
     }
 
     // ---------------- thread-affinity cases ----------------
@@ -1196,9 +1192,6 @@ static class RegressAppPropertyTests
         for (int i = 1; i < failures.Count; i++)
             Assert.True(cleanup is not null && cleanup.Contains(failures[i]), $"{what}: failure {i} was not kept as a cleanup error");
     }
-
-    static int RasterCount(TextSystem text) => ((IDictionary)typeof(TextSystem)
-        .GetField("_rasters", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(text)!).Count;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     static (WeakReference App, List<WeakEntity<Counter>> Weak, List<EntityId> Ids) CreateWeakAndQuit(int count, int releaseMask, bool owned)

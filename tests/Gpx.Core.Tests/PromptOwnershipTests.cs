@@ -2,11 +2,6 @@ namespace Gpx.Core.Tests;
 
 static class PromptOwnershipTests
 {
-    sealed class PromptView(FocusHandle focus) : IRender<PromptView>, IEventEmitter<PromptResponse>
-    {
-        public IIntoElement Render(Window window, Context<PromptView> cx) => Ui.Div().TrackFocus(focus);
-    }
-
     public static void Register(TestRegistry tests) => tests.Group("prompt ownership", tests =>
     {
         tests.AppTest("answering five prompts releases each fallback view", test =>
@@ -52,7 +47,7 @@ static class PromptOwnershipTests
             var window = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div())).Window;
             test.OpenWindow(() => new FnView((_, _, _) => Ui.Div()));
             var focus = test.App.FocusHandle();
-            var view = test.New(() => new PromptView(focus));
+            var view = test.New(() => new OwnedPromptView(focus));
             test.App.SetPromptBuilder((_, _, _, _, handle, win, app) => handle.WithView(view, focus, win, app));
 
             var answer = window.Prompt(PromptLevel.Info, "Continue?", null, PromptButton.Ok("OK"));

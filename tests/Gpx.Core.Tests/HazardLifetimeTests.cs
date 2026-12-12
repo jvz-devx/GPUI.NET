@@ -161,26 +161,13 @@ static class HazardLifetimeTests
         // update, P4's shape) with focus moves, blurs, forced draws and parks. Oracle: at the frame that cancels the prompt,
         // focus on the prompt's handle or inside the prompt goes back to the previous focus (or nowhere); anywhere else it
         // stays.
-        tests.Test("regress/lifetime: cancelling a released prompt moves focus back only while focus is still on the prompt", () =>
-            Prop.ForAll(g => (HadFocus: g.Bool(), Steps: g.List(1, 8, h => h.Pick("release", "release", "release+chosen", "before", "chosen", "prompt", "inner", "blur", "draw", "park"))), input =>
+        tests.AppProperty("regress/lifetime: cancelling a released prompt moves focus back only while focus is still on the prompt",
+            g => (HadFocus: g.Bool(), Steps: g.List(1, 8, h => h.Pick("release", "release", "release+chosen", "before", "chosen", "prompt", "inner", "blur", "draw", "park"))), (input, test) =>
             {
-                using var test = TestAppContext.New(new Size(200, 200));
-                var before = test.App.FocusHandle();
-                var chosen = test.App.FocusHandle();
-                var promptFocus = test.App.FocusHandle();
-                var inner = test.App.FocusHandle();
-                var window = test.OpenWindow(() => new FnView((_, _, _) =>
-                    Ui.Div().Size(100).Child(Ui.Div().Size(10).TrackFocus(before)).Child(Ui.Div().Size(10).TrackFocus(chosen)))).Window;
-                test.RunUntilParked();
-                Entity<NestedPromptView>? view = null;
-                test.App.SetPromptBuilder((_, _, _, _, handle, win, app) =>
-                {
-                    view = app.New(() => new NestedPromptView(promptFocus, inner));
-                    return handle.WithView(view, promptFocus, win, app);
-                });
-                test.Update(_ => { if (input.HadFocus) window.Focus(before); else window.Blur(); });
-                var answer = window.Prompt(PromptLevel.Info, "Continue?", null, PromptButton.Ok("OK"));
-                test.RunUntilParked();
+                var scenario = new PromptFocusScenario(test);
+                var window = scenario.Open();
+                var answer = scenario.Show(window, input.HadFocus);
+                var promptFocus = scenario.Prompt;
                 Assert.Equal((FocusId?)promptFocus.Id, window.FocusedHandle?.Id, "the prompt takes focus");
                 FocusHandle? expected = promptFocus;
                 bool released = false, cancelled = false;
@@ -190,42 +177,33 @@ static class HazardLifetimeTests
                     {
                         Assert.True(released, "a prompt whose view is alive was cancelled");
                         cancelled = true;
-                        if (expected is not null && (expected.Id == promptFocus.Id || expected.Id == inner.Id))
-                            expected = input.HadFocus ? before : null;
+                        if (expected is not null && (expected.Id == promptFocus.Id || expected.Id == scenario.Inner.Id))
+                            expected = input.HadFocus ? scenario.Before : null;
                     }
                     if (released && step is "draw" or "park") Assert.True(cancelled, $"a {step} after the release left the prompt open");
                     Assert.Equal(expected?.Id, window.FocusedHandle?.Id, $"focus after {step}");
                 }
                 foreach (var step in input.Steps)
                 {
-                    switch (step)
+                    scenario.Step(window, step);
+                    released |= step is "release" or "release+chosen";
+                    expected = step switch
                     {
-                        case "release":
-                            if (!released) { released = true; test.Update(app => view!.Release(app)); }
-                            break;
-                        case "release+chosen": // REVIEW4 P4: release and move focus in the same update
-                            bool release = !released;
-                            released = true;
-                            test.Update(app => { if (release) view!.Release(app); window.Focus(chosen); });
-                            expected = chosen;
-                            break;
-                        case "blur": test.Update(_ => window.Blur()); expected = null; break;
-                        case "draw": test.Draw(window); break;
-                        case "park": test.RunUntilParked(); break;
-                        default:
-                            var target = step switch { "before" => before, "chosen" => chosen, "prompt" => promptFocus, _ => inner };
-                            test.Update(_ => window.Focus(target));
-                            expected = target;
-                            break;
-                    }
+                        "before" => scenario.Before,
+                        "chosen" or "release+chosen" => scenario.Chosen,
+                        "prompt" => promptFocus,
+                        "inner" => scenario.Inner,
+                        "blur" => null,
+                        _ => expected,
+                    };
                     Settle(step);
                 }
-                if (!released) test.Update(app => view!.Release(app));
+                scenario.Step(window, "release");
                 released = true;
                 test.RunUntilParked();
                 Settle("park");
                 Assert.False(window.HasActivePrompt, "the released prompt is no longer active");
-            }, cases: 120));
+            }, cases: 120, size: new Size(200, 200));
 
         // fix "R11-HAZ: Run no app code from platform callbacks or posted continuations after quit"
         tests.AppProperty("regress/lifetime: after quit, menu actions, reopen, posted continuations and focus listeners run no app code",
@@ -269,12 +247,6 @@ static class HazardLifetimeTests
         public IIntoElement Render(Window window, Context<PromptView> cx) => Ui.Div().Size(40).TrackFocus(focus);
     }
 
-    sealed class NestedPromptView(FocusHandle focus, FocusHandle inner) : IRender<NestedPromptView>, IEventEmitter<PromptResponse>
-    {
-        public IIntoElement Render(Window window, Context<NestedPromptView> cx) =>
-            Ui.Div().Size(40).TrackFocus(focus).Child(Ui.Div().Size(10).TrackFocus(inner));
-    }
-
     sealed class Marker;
     sealed class Spawned;
 
@@ -301,5 +273,69 @@ static class HazardLifetimeTests
             default: test.Update(app => app.New(() => new Spawned())); break;
         }
         test.RunUntilParked();
+    }
+}
+
+// Drive both prompt properties with the same window and update boundaries. Install listeners before Show.
+sealed class PromptFocusScenario(TestAppContext test)
+{
+    public readonly FocusHandle Before = test.App.FocusHandle();
+    public readonly FocusHandle Chosen = test.App.FocusHandle();
+    public readonly FocusHandle Prompt = test.App.FocusHandle();
+    public readonly FocusHandle Inner = test.App.FocusHandle();
+    Entity<NestedPromptView>? view;
+    bool released, answered;
+
+    sealed class NestedPromptView(FocusHandle focus, FocusHandle inner) : IRender<NestedPromptView>, IEventEmitter<PromptResponse>
+    {
+        public IIntoElement Render(Window window, Context<NestedPromptView> cx) =>
+            Ui.Div().Size(40).TrackFocus(focus).Child(Ui.Div().Size(10).TrackFocus(inner));
+    }
+
+    public Window Open()
+    {
+        var window = test.OpenWindow(() => new FnView((_, _, _) =>
+            Ui.Div().Size(100).Child(Ui.Div().Size(10).TrackFocus(Before)).Child(Ui.Div().Size(10).TrackFocus(Chosen)))).Window;
+        test.RunUntilParked();
+        return window;
+    }
+
+    public Task<int> Show(Window window, bool hadFocus)
+    {
+        test.App.SetPromptBuilder((_, _, _, _, handle, win, app) =>
+        {
+            view = app.New(() => new NestedPromptView(Prompt, Inner));
+            return handle.WithView(view, Prompt, win, app);
+        });
+        test.Update(_ => { if (hadFocus) window.Focus(Before); else window.Blur(); });
+        var answer = window.Prompt(PromptLevel.Info, "Continue?", null, PromptButton.Ok("OK"));
+        test.RunUntilParked();
+        return answer;
+    }
+
+    public void Step(Window window, string step)
+    {
+        switch (step)
+        {
+            case "release":
+                if (!released) test.Update(app => view!.Release(app));
+                released = true;
+                break;
+            case "release+chosen": // REVIEW4 P4: both operations in the same update
+                test.Update(app => { if (!released) view!.Release(app); window.Focus(Chosen); });
+                released = true;
+                break;
+            case "answer":
+                if (!released && !answered) test.Update(app => view!.Update(app, (_, c) => c.Emit(new PromptResponse(0))));
+                answered = true;
+                break;
+            case "blur": test.Update(_ => window.Blur()); break;
+            case "draw": test.Draw(window); break;
+            case "park": test.RunUntilParked(); break;
+            default:
+                var target = step switch { "before" => Before, "chosen" => Chosen, "prompt" => Prompt, _ => Inner };
+                test.Update(_ => window.Focus(target));
+                break;
+        }
     }
 }

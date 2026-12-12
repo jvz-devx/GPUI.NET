@@ -1,6 +1,4 @@
-using System.Collections;
 using System.Diagnostics.Tracing;
-using System.Reflection;
 
 namespace Gpx.Core.Tests;
 
@@ -56,14 +54,14 @@ static class AtlasResidencyTests
             Collect();
             AtlasMaintenance.Collect(atlas);
             var tileCount = atlas.TileCount;
-            var rasterCount = RasterCount(text);
+            var rasterCount = H.Rasters(text).Count;
             Assert.Equal(1000u, (uint)handle.Window.Diagnostics.PaintOnlyFrames);
             handle.Window.Close();
             cx.RunUntilParked();
-            Console.WriteLine($"atlas residency: peak {peak} tiles, {tileCount} after GC, {rasterCount} recipes, {RasterCount(text)} recipes after close");
+            Console.WriteLine($"atlas residency: peak {peak} tiles, {tileCount} after GC, {rasterCount} recipes, {H.Rasters(text).Count} recipes after close");
             Assert.True(peak <= 128, $"atlas residency: peak {peak} tiles between explicit drains");
-            Assert.True(tileCount <= 128 && rasterCount <= 128 && RasterCount(text) == 0,
-                $"atlas residency: {tileCount} tiles, {rasterCount} recipes, {RasterCount(text)} recipes after close");
+            Assert.True(tileCount <= 128 && rasterCount <= 128 && H.Rasters(text).Count == 0,
+                $"atlas residency: {tileCount} tiles, {rasterCount} recipes, {H.Rasters(text).Count} recipes after close");
         });
 
         t.AppTest("software image tiles follow the displayed size and leave the active atlas after replacement", new Size(192, 192), cx =>
@@ -462,16 +460,16 @@ static class AtlasResidencyTests
             for (int index = 0; index < 30_000; index++)
             {
                 text.Raster(new RenderGlyphParams(font, new GlyphId(65), 12f + index * 0.001f, 0, 0, 1, false));
-                peakRecipes = Math.Max(peakRecipes, RasterCount(text));
+                peakRecipes = Math.Max(peakRecipes, H.Rasters(text).Count);
             }
             Assert.Equal(8192, peakRecipes);
             var second = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Empty()));
             handle.Window.Close();
             Assert.Equal(256, sourceCache.Count);
-            Assert.True(RasterCount(text) > 0);
+            Assert.True(H.Rasters(text).Count > 0);
             second.Window.Close();
             Assert.Equal(0, sourceCache.Count);
-            Assert.Equal(0, RasterCount(text));
+            Assert.Equal(0, H.Rasters(text).Count);
             Console.WriteLine($"SVG: {peakBytes:N0} peak source bytes, 256-entry cap; glyph recipes: {peakRecipes:N0} peak; both empty after last close");
         });
     }
@@ -573,9 +571,6 @@ static class AtlasResidencyTests
             return Volatile.Read(ref _induced);
         }
     }
-
-    static int RasterCount(TextSystem text) => ((IDictionary)typeof(TextSystem)
-        .GetField("_rasters", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(text)!).Count;
 
     sealed class SvgAssets : IAssetSource
     {

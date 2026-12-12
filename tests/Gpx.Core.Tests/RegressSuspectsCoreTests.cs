@@ -246,10 +246,7 @@ static class RegressSuspectsCoreTests
                 Prop.ForAll(g => g.Int(1, 4), frames =>
                 {
                     var assets = new ThrowingAssets();
-                    var log = new StringWriter();
-                    var stderr = Console.Error;
-                    Console.SetError(log);
-                    try
+                    var text = H.CaptureError(() =>
                     {
                         using var cx = TestAppContext.New(new Size(100, 100));
                         cx.Update(app => app.AssetSource = assets);
@@ -259,9 +256,7 @@ static class RegressSuspectsCoreTests
                         for (int i = 0; i < frames; i++) { cx.Update(_ => handle.Window.Refresh()); cx.RunUntilParked(); }
                         Assert.True(H.Quads(cx.Scene(handle.Window)!).Any(q => q.Background.Color0 == Marker), "the element after the svg painted");
                         Assert.Equal(1, assets.Loads, "the failure is remembered like a missing file");
-                    }
-                    finally { Console.SetError(stderr); }
-                    var text = log.ToString();
+                    });
                     Assert.True(text.Contains("icons/broken.svg", StringComparison.Ordinal) && text.Contains("asset store offline", StringComparison.Ordinal), text);
                 }, cases: 8));
         });
@@ -269,10 +264,9 @@ static class RegressSuspectsCoreTests
         t.Group("regress/surface-size", t =>
         {
             // R12-SUSPECTS item 4: HeadlessNativeTarget sized its pixel array with an int product that wraps
-            t.Test("a headless GPU target has a pixel array of its full size, or there is none and the reason says so", () =>
-                Prop.ForAll(SurfaceSize, c =>
+            t.AppProperty("a headless GPU target has a pixel array of its full size, or there is none and the reason says so",
+                SurfaceSize, (c, cx) =>
                 {
-                    using var cx = TestAppContext.New(new Size(100, 100), 1);
                     var src = Painted(cx, c.W, c.H);
                     var target = src.TryCreateNativeTarget(out var why);
                     if ((long)c.W * c.H * 4 <= Array.MaxLength)
@@ -285,13 +279,12 @@ static class RegressSuspectsCoreTests
                         Assert.True(target is null, "no target for a size that does not fit in an array");
                         Assert.True(why is not null && why.Contains("could not create a GPU target", StringComparison.Ordinal), why ?? "no reason");
                     }
-                }, cases: 100));
+                }, cases: 100, size: new Size(100, 100));
 
             // R12-SUSPECTS item 4 follow-up: SurfaceSource.TryBeginFrame sized its buffer with the same wrapping int product
-            t.Test("TryBeginFrame hands out a frame of the full size, or none when that size does not fit in an array", () =>
-                Prop.ForAll(SurfaceSize, c =>
+            t.AppProperty("TryBeginFrame hands out a frame of the full size, or none when that size does not fit in an array",
+                SurfaceSize, (c, cx) =>
                 {
-                    using var cx = TestAppContext.New(new Size(100, 100), 1);
                     var src = Painted(cx, c.W, c.H);
                     var frame = src.TryBeginFrame();
                     if ((long)c.W * c.H * 4 <= Array.MaxLength)
@@ -305,7 +298,7 @@ static class RegressSuspectsCoreTests
                         Assert.True(frame is null, "no frame for a size that does not fit in an array");
                         Assert.Equal(0, src.InFlight, "a refused frame takes no in-flight slot");
                     }
-                }, cases: 100));
+                }, cases: 100, size: new Size(100, 100));
         });
     }
 }

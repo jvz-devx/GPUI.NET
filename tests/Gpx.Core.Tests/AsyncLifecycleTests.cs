@@ -64,55 +64,35 @@ static class AsyncLifecycleTests
                 Assert.Equal(target, harness.Dispatcher.Now);
             }, cases: 100);
 
-        tests.AppTest("async lifecycle: entity release unwinds a spawn waiting on a timer", harness =>
-        {
-            var entity = harness.New(() => new object());
-            var cleanup = new Cleanup();
-            var task = entity.Update(harness.App, (_, context) => context.Spawn((_, app) => Wait(app, cleanup)));
-            harness.RunUntilParked();
+        Unwind("async lifecycle: entity release unwinds a spawn waiting on a timer");
+        Unwind("async lifecycle: app quit unwinds a spawn waiting on a timer", quit: true);
+        Unwind("async lifecycle: releasing an entity cancels its wait for background work", background: true);
 
-            entity.Release(harness.App);
-            harness.RunUntilParked();
-
-            CheckCleanup(task, cleanup);
-        });
-
-        tests.AppTest("async lifecycle: app quit unwinds a spawn waiting on a timer", harness =>
-        {
-            var cleanup = new Cleanup();
-            var task = harness.App.Spawn(app => Wait(app, cleanup));
-            harness.RunUntilParked();
-
-            harness.Quit();
-
-            CheckCleanup(task, cleanup);
-        });
-
-        tests.AppTest("async lifecycle: releasing an entity cancels its wait for background work", seed: 7, harness =>
-        {
-            var entity = harness.New(() => new object());
-            var work = new TaskCompletionSource<int>();
-            var cleanup = new Cleanup();
-            var task = entity.Update(harness.App, (_, context) => context.Spawn(async (_, app) =>
+        void Unwind(string name, bool quit = false, bool background = false) =>
+            tests.AppTest(name, null, 1, harness =>
             {
-                using var resource = cleanup;
-                try
+                var entity = quit ? null : harness.New(() => new object());
+                var work = background ? new TaskCompletionSource<int>() : null;
+                var cleanup = new Cleanup();
+                var task = entity is null
+                    ? harness.App.Spawn(app => Wait(app, cleanup, work))
+                    : entity.Update(harness.App, (_, context) => context.Spawn((_, app) => Wait(app, cleanup, work)));
+                harness.RunUntilParked();
+                if (entity is null) harness.Quit();
+                else
                 {
-                    await app.BackgroundExecutor.Run(() => work.Task);
-                    cleanup.Resumed = true;
+                    entity.Release(harness.App);
+                    harness.RunUntilParked();
                 }
-                finally { cleanup.FinallyRan = true; }
-            }));
-            harness.RunUntilParked();
-
-            entity.Release(harness.App);
-            harness.RunUntilParked();
-
-            Assert.False(work.Task.IsCompleted);
-            CheckCleanup(task, cleanup);
-            work.SetResult(1);
-            harness.RunUntilParked();
-        });
+                if (work is not null) Assert.False(work.Task.IsCompleted);
+                Assert.True(task.IsCanceled);
+                Assert.False(cleanup.Resumed);
+                Assert.True(cleanup.FinallyRan, "finally did not run");
+                Assert.True(cleanup.Disposed, "using did not dispose");
+                if (work is null) return;
+                work.SetResult(1);
+                harness.RunUntilParked();
+            }, seed: background ? 7 : null);
 
         tests.AppTest("async lifecycle: a timer retry loop parks after the first cancellation", harness =>
         {
@@ -195,17 +175,12 @@ static class AsyncLifecycleTests
         tests.AppTest("async lifecycle: fire-and-forget spawn faults reach stderr", harness =>
         {
             harness.FailOnSpawnFault = false;
-            var stderr = Console.Error;
-            using var capture = new StringWriter();
-            try
+            var capture = H.CaptureError(() =>
             {
-                Console.SetError(capture);
                 StartFaultingSpawn(harness, new IndexOutOfRangeException("spawn regression probe"));
                 harness.ReportUnobservedSpawnFaults();
-            }
-            finally { Console.SetError(stderr); }
-
-            Assert.True(capture.ToString().Contains("IndexOutOfRangeException: spawn regression probe"), capture.ToString());
+            });
+            Assert.True(capture.Contains("IndexOutOfRangeException: spawn regression probe"), capture);
         });
 
         tests.AppTest("async lifecycle: an awaited and handled Spawn fault is not reported", harness =>
@@ -303,23 +278,16 @@ static class AsyncLifecycleTests
         harness.RunUntilParked();
     }
 
-    static async Task Wait(App app, Cleanup cleanup)
+    static async Task Wait(App app, Cleanup cleanup, TaskCompletionSource<int>? work)
     {
         using var resource = cleanup;
         try
         {
-            await app.BackgroundExecutor.Timer(TimeSpan.FromSeconds(10));
+            if (work is null) await app.BackgroundExecutor.Timer(TimeSpan.FromSeconds(10));
+            else await app.BackgroundExecutor.Run(() => work.Task);
             cleanup.Resumed = true;
         }
         finally { cleanup.FinallyRan = true; }
-    }
-
-    static void CheckCleanup(Task task, Cleanup cleanup)
-    {
-        Assert.True(task.IsCanceled);
-        Assert.False(cleanup.Resumed);
-        Assert.True(cleanup.FinallyRan, "finally did not run");
-        Assert.True(cleanup.Disposed, "using did not dispose");
     }
 
     sealed class Cleanup : IDisposable

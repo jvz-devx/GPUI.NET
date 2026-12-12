@@ -74,7 +74,7 @@ static class CachedReplayTests
 
     static Entity<FnView> View(TestAppContext cx, Func<IIntoElement> build) => cx.New(() => new FnView((_, _, _) => build()));
     static AnyView Cache(Entity<FnView> view) => view.ToAnyView().Cached(style => style.Size(40));
-    static void Tick(TestAppContext cx, WindowHandle<FnView> handle) { handle.RootView.Notify(cx.App); cx.RunUntilParked(); }
+    static void Tick(TestAppContext cx, WindowHandle<FnView> handle) { cx.NotifyAndDrain(handle.RootView); }
 
     static IIntoElement Hitboxes(int count) => Ui.Canvas((bounds, window, _) =>
     {
@@ -129,8 +129,7 @@ static class CachedReplayTests
         child.Update(cx.App, (v, _) => v.RenderFn = static (_, _, _) => Ui.Div().Size(40));
         for (int i = 0; i < 6; i++)
         {
-            child.Notify(cx.App);
-            cx.RunUntilParked();
+            cx.NotifyAndDrain(child);
         }
         return old;
     }
@@ -156,15 +155,13 @@ static class CachedReplayTests
             for (int generation = 1; generation <= generations; generation++)
             {
                 children.Add(Cache(View(cx, () => Hitboxes(1))));
-                parent.Notify(cx.App);
-                cx.RunUntilParked();
+                cx.NotifyAndDrain(parent);
                 var previous = LargestReplayBuffers(handle.Window);
                 Assert.Equal(bulk + generation, previous.Count);
                 retired.Add(previous);
             }
             bulky = false;
-            parent.Notify(cx.App);
-            cx.RunUntilParked();
+            cx.NotifyAndDrain(parent);
             Tick(cx, handle);
             Assert.Equal(generations, LargestReplayBuffers(handle.Window).Count);
             CollectReplayGarbage();
@@ -205,12 +202,10 @@ static class CachedReplayTests
             int before = handle.Window.CachedViewReplays;
             Tick(cx, handle);
             Assert.Equal(before + 1, handle.Window.CachedViewReplays);
-            leaf.Notify(cx.App);
-            cx.RunUntilParked();
+            cx.NotifyAndDrain(leaf);
             Assert.True(sawOriginal, "invalidation after replay must reuse the live path");
             mounted = false;
-            leaf.Notify(cx.App);
-            cx.RunUntilParked();
+            cx.NotifyAndDrain(leaf);
             Tick(cx, handle);
             CollectReplayGarbage();
             Assert.False(first!.TryGetTarget(out _), "the genuinely unmounted path must collect while the enclosing cache still replays");

@@ -22,16 +22,16 @@ static class PromptTests
         public IIntoElement Render(Window window, Context<Custom> cx) => Ui.Div().Id("custom").TrackFocus(Focus).W(100).H(30).Child(Text);
     }
 
-    static (TestAppContext Cx, WindowHandle<Page> H, Window W, Entity<Page> Page) Open()
-    {
-        var cx = TestAppContext.New(new Size(400, 300));
-        var h = cx.OpenWindow(() => new Page());
-        var w = h.Window;
-        w.CollectInputNodes = true;
-        cx.RunUntilParked();
-        cx.UpdateAndDrain(app => cx.Read(h.RootView).Field!.Focus(w));
-        return (cx, h, w, h.RootView);
-    }
+    static void PageTest(this TestRegistry tests, string name, Action<TestAppContext, Window, Entity<Page>> check) =>
+        tests.AppTest(name, new Size(400, 300), cx =>
+        {
+            var h = cx.OpenWindow(() => new Page());
+            var w = h.Window;
+            w.CollectInputNodes = true;
+            cx.RunUntilParked();
+            cx.UpdateAndDrain(app => cx.Read(h.RootView).Field!.Focus(w));
+            check(cx, w, h.RootView);
+        });
 
     static Bounds[] Buttons(Window w) => w.InputSnapshot().Nodes
         .Where(n => n.Id?.ToString()?.Contains("gpx-prompt-button") == true)
@@ -41,10 +41,8 @@ static class PromptTests
 
     public static void Register(TestRegistry t) => t.Group("prompt", t =>
     {
-        t.Test("window.Prompt without a native dialog draws the in-window prompt over the root, blocks the mouse behind it, takes focus, and a click answers and restores focus", () =>
+        t.PageTest("window.Prompt without a native dialog draws the in-window prompt over the root, blocks the mouse behind it, takes focus, and a click answers and restores focus", (cx, w, page) =>
         {
-            var (cx, h, w, page) = Open();
-            using var _ = cx;
             var field = cx.Read(page).Field!;
             Task<int> task = null!;
             cx.Update(app => task = w.Prompt(PromptLevel.Warning, "Discard changes?", "This cannot be undone.",
@@ -76,10 +74,8 @@ static class PromptTests
             Assert.Equal(1, cx.Read(page).Downs, "page gets clicks again");
         });
 
-        t.Test("in-window prompt keys: Enter picks the first Ok button, Escape the Cancel button; no Cancel button ignores Escape", () =>
+        t.PageTest("in-window prompt keys: Enter picks the first Ok button, Escape the Cancel button; no Cancel button ignores Escape", (cx, w, page) =>
         {
-            var (cx, h, w, page) = Open();
-            using var _ = cx;
             Task<int> a = null!, b = null!, c = null!;
             cx.UpdateAndDrain(app => a = w.Prompt(PromptLevel.Info, "Save?", null, "Other", PromptButton.Ok("Save"), PromptButton.Cancel("Cancel")));
             cx.SimulateKeystrokes("enter"); cx.RunUntilParked();
@@ -95,10 +91,8 @@ static class PromptTests
             Assert.True(cx.Read(page).Field!.IsFocused(w), "focus restored after keyboard answers");
         });
 
-        t.Test("in-window prompt accessibility: a dialog (alert dialog for Critical) named by the message with one button per answer; the button action answers", () =>
+        t.PageTest("in-window prompt accessibility: a dialog (alert dialog for Critical) named by the message with one button per answer; the button action answers", (cx, w, page) =>
         {
-            var (cx, h, w, page) = Open();
-            using var _ = cx;
             w.AccessibilityActive = true;
             Task<int> task = null!;
             cx.UpdateAndDrain(app => task = w.Prompt(PromptLevel.Critical, "Disk full", "Free some space.", "Retry", PromptButton.Cancel("Quit")));
@@ -116,10 +110,8 @@ static class PromptTests
             Assert.True(w.AccessibilityTree.Nodes.Any(n => n.Role == AccessibilityRole.Dialog && n.Label == "Hi"), "Info/Warning: plain dialog role");
         });
 
-        t.Test("a platform with a native prompt gets the request and answers it; no in-window prompt is drawn", () =>
+        t.PageTest("a platform with a native prompt gets the request and answers it; no in-window prompt is drawn", (cx, w, page) =>
         {
-            var (cx, h, w, page) = Open();
-            using var _ = cx;
             var hw = cx.PlatformWindow(w);
             hw.PromptResponder = (level, msg, detail, answers) => Task.FromResult(answers.Count - 1);
             Task<int> task = null!;
@@ -141,10 +133,8 @@ static class PromptTests
             Assert.True(!w.HasActivePrompt && hw.NativePrompts.Count == 2 && task.Result == 1, "reset: native again");
         });
 
-        t.Test("custom prompt builder renders its own view; its PromptResponse answers; a new prompt cancels the old one; closing the window cancels", () =>
+        t.PageTest("custom prompt builder renders its own view; its PromptResponse answers; a new prompt cancels the old one; closing the window cancels", (cx, w, page) =>
         {
-            var (cx, h, w, page) = Open();
-            using var _ = cx;
             Entity<Custom>? view = null;
             (PromptLevel, string, string?, int)? seen = null;
             cx.Update(app => app.SetPromptBuilder((level, msg, detail, answers, handle, win, a) =>

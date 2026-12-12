@@ -83,7 +83,7 @@ static partial class UiLifecycleTests
             var focusFailure = new InvalidOperationException("focus listener failed");
             var frameFailure = new InvalidOperationException("frame inspector failed");
             using var subscription = window.OnFocusIn(focus, test.App, (Action<Window, App>)((_, _) => throw focusFailure));
-            window.Inspector = new FailingFrameInspector(frameFailure);
+            window.Inspector = new FailingInspector(frameFailure);
             window.Focus(focus);
 
             var error = Assert.Throws<InvalidOperationException>(test.RunUntilParked);
@@ -164,12 +164,6 @@ static partial class UiLifecycleTests
             Assert.SequenceEqual(before, snapshot, "a snapshot keeps its windows");
             Assert.SequenceEqual(expected, test.App.Windows, "the new snapshot lists open windows in opening order");
         }, cases: 100);
-
-    sealed class FailingFrameInspector(Exception failure) : IWindowInspector
-    {
-        public bool CaptureNodes => false;
-        public void OnFrame(Window window, FrameReport report) => throw failure;
-    }
 
     static void CheckFrameLoop(Action<Window> requestNext)
     {

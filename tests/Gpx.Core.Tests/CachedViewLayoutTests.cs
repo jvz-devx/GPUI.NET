@@ -43,8 +43,7 @@ static class CachedViewLayoutTests
             Assert.Equal(old.Top - 5, BoundsFor(color).Top);
 
             color = Rgba.Black;
-            pane.Notify(cx.App);
-            cx.RunUntilParked();
+            cx.NotifyAndDrain(pane);
             Assert.Equal(2, requests, "notify invalidates the kept layout");
             Assert.Equal(2, cx.Read(pane).Renders);
             Assert.Equal(old.Top - 5, BoundsFor(color).Top);

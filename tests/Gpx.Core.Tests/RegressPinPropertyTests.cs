@@ -61,10 +61,7 @@ static class RegressPinPropertyTests
                     (range, _, _) => range.Select(row => Ui.Div().H(20).Child($"Unique row {row:D6}")))
                     .TrackScroll(scroll).SizeFull())).Window;
                 var text = test.App.TextSystem;
-                var current = typeof(TextSystem).GetField("_current", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
-                var previous = typeof(TextSystem).GetField("_previous", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
-                int Entries() => ((System.Collections.IDictionary)current.GetValue(text)!).Count + ((System.Collections.IDictionary)previous.GetValue(text)!).Count;
-                int viewport = Entries();
+                int viewport = H.RetainedLines(text);
                 Assert.Equal(10, viewport, "rows shaped for the first frame");
                 int top = 0, full = 0;
                 long layouts = window.Diagnostics.LayoutPasses, paintOnly = window.Diagnostics.PaintOnlyFrames;
@@ -76,7 +73,7 @@ static class RegressPinPropertyTests
                     test.RunUntilParked();
                     Assert.Equal(++paintOnly, window.Diagnostics.PaintOnlyFrames, "a scroll is one paint-only frame");
                     Assert.Equal(layouts, window.Diagnostics.LayoutPasses, "a scroll does not lay out");
-                    Assert.True(Entries() <= 2 * viewport, $"retained {Entries()} shaped lines for a viewport of {viewport} rows");
+                    Assert.True(H.RetainedLines(text) <= 2 * viewport, $"retained {H.RetainedLines(text)} shaped lines for a viewport of {viewport} rows");
                 }
                 foreach (var (op, rows) in ops)
                 {
@@ -99,7 +96,7 @@ static class RegressPinPropertyTests
                             full = top;
                             layouts = window.Diagnostics.LayoutPasses;
                             paintOnly = window.Diagnostics.PaintOnlyFrames;
-                            Assert.True(Entries() <= 2 * viewport, $"retained {Entries()} shaped lines after a full frame");
+                            Assert.True(H.RetainedLines(text) <= 2 * viewport, $"retained {H.RetainedLines(text)} shaped lines after a full frame");
                             break;
                     }
                 }
@@ -399,18 +396,12 @@ static class RegressPinPropertyTests
         // after every draw or park the last one says whether the handle is on the rendered focus path, and an out names the
         // leaf that lost focus. No fix: it guards the cancel path of "R12-RESOLVE3: Give focus back on a released-prompt cancel only
         // while focus is still on the prompt" and the end-of-frame focus events it relies on.
-        tests.Test("regress/prompt focus: in and out listeners alternate and match the rendered focus path across a prompt's answer, release and cancel", () =>
-            Prop.ForAll(g => (HadFocus: g.Bool(), Steps: g.List(1, 8, h => h.Pick("release", "release+chosen", "answer", "before", "chosen", "prompt", "inner", "blur", "draw", "park"))), input =>
+        tests.AppProperty("regress/prompt focus: in and out listeners alternate and match the rendered focus path across a prompt's answer, release and cancel",
+            g => (HadFocus: g.Bool(), Steps: g.List(1, 8, h => h.Pick("release", "release+chosen", "answer", "before", "chosen", "prompt", "inner", "blur", "draw", "park"))), (input, test) =>
             {
-                using var test = TestAppContext.New(new Size(200, 200));
-                var before = test.App.FocusHandle();
-                var chosen = test.App.FocusHandle();
-                var promptFocus = test.App.FocusHandle();
-                var inner = test.App.FocusHandle();
-                var window = test.OpenWindow(() => new FnView((_, _, _) =>
-                    Ui.Div().Size(100).Child(Ui.Div().Size(10).TrackFocus(before)).Child(Ui.Div().Size(10).TrackFocus(chosen)))).Window;
-                test.RunUntilParked();
-                FocusHandle[] handles = [before, chosen, promptFocus, inner];
+                var scenario = new PromptFocusScenario(test);
+                var window = scenario.Open();
+                FocusHandle[] handles = [scenario.Before, scenario.Chosen, scenario.Prompt, scenario.Inner];
                 string[] names = ["before", "chosen", "prompt", "inner"];
                 var events = handles.Select(_ => new List<string>()).ToArray();
                 var listeners = new List<IDisposable>();
@@ -422,17 +413,9 @@ static class RegressPinPropertyTests
                     listeners.Add(window.OnFocusIn(handles[i], test.App, (Action<Window, App>)((_, _) => log.Add("in"))));
                     // The blurred handle is the previous leaf: the handle itself, or inner under the prompt.
                     listeners.Add(window.OnFocusOut(handles[i], test.App, (Action<FocusOutEvent, Window, App>)((e, _, _) =>
-                        log.Add(e.Blurred.Equals(own) || isPrompt && e.Blurred.Equals(inner) ? "out" : $"out of {e.Blurred.Id}"))));
+                        log.Add(e.Blurred.Equals(own) || isPrompt && e.Blurred.Equals(scenario.Inner) ? "out" : $"out of {e.Blurred.Id}"))));
                 }
-                Entity<FocusPromptView>? view = null;
-                test.App.SetPromptBuilder((_, _, _, _, handle, win, app) =>
-                {
-                    view = app.New(() => new FocusPromptView(promptFocus, inner));
-                    return handle.WithView(view, promptFocus, win, app);
-                });
-                test.Update(_ => { if (input.HadFocus) window.Focus(before); else window.Blur(); });
-                _ = window.Prompt(PromptLevel.Info, "Continue?", null, PromptButton.Ok("OK"));
-                test.RunUntilParked();
+                scenario.Show(window, input.HadFocus);
 
                 void Check(string after)
                 {
@@ -448,38 +431,18 @@ static class RegressPinPropertyTests
                 }
 
                 Check("the prompt");
-                bool released = false, answered = false;
                 foreach (var step in input.Steps)
                 {
-                    switch (step)
-                    {
-                        case "release":
-                            if (!released) { released = true; test.Update(app => view!.Release(app)); }
-                            break;
-                        case "release+chosen":
-                            bool release = !released;
-                            released = true;
-                            test.Update(app => { if (release) view!.Release(app); window.Focus(chosen); });
-                            break;
-                        case "answer":
-                            if (!released && !answered) { answered = true; test.Update(app => view!.Update(app, (_, c) => c.Emit(new PromptResponse(0)))); }
-                            break;
-                        case "blur": test.Update(_ => window.Blur()); break;
-                        case "draw": test.Draw(window); Check("draw"); break;
-                        case "park": test.RunUntilParked(); Check("park"); break;
-                        default:
-                            var target = step switch { "before" => before, "chosen" => chosen, "prompt" => promptFocus, _ => inner };
-                            test.Update(_ => window.Focus(target));
-                            break;
-                    }
+                    scenario.Step(window, step);
+                    if (step is "draw" or "park") Check(step);
                 }
-                if (!released) test.Update(app => view!.Release(app));
+                scenario.Step(window, "release");
                 test.RunUntilParked();
                 Check("the end");
                 test.Draw(window);
                 Check("a frame after the end");
                 foreach (var listener in listeners) listener.Dispose();
-            }, cases: 150));
+            }, cases: 150, size: new Size(200, 200));
 
         // Two entities observe the tab model from their Context; the root App observes it twice as a control (owner-less, through
         // App and through the controller). Any mix of changes (two in one update flush once), releases (also between a change
@@ -555,12 +518,6 @@ static class RegressPinPropertyTests
                     Assert.Equal(flushes, controllerCalls, $"{step}: the controller's owner-less observer runs on every flush");
                 }
             }, cases: 150);
-    }
-
-    sealed class FocusPromptView(FocusHandle focus, FocusHandle inner) : IRender<FocusPromptView>, IEventEmitter<PromptResponse>
-    {
-        public IIntoElement Render(Window window, Context<FocusPromptView> cx) =>
-            Ui.Div().Size(40).TrackFocus(focus).Child(Ui.Div().Size(10).TrackFocus(inner));
     }
 
     sealed record RetainCase(bool RetainAll, int[] Sides, List<(bool Drop, int Key)> Ops)

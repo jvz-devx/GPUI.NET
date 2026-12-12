@@ -123,8 +123,7 @@ static class CachedViewReuseTests
             }
             int replays = window.CachedViewReplays, painted = paints;
             color = Rgba.White;   // not tracked: only a repaint would show it
-            handle.RootView.Notify(cx.App);
-            cx.RunUntilParked();
+            cx.NotifyAndDrain(handle.RootView);
             Assert.Equal(replays + 1, window.CachedViewReplays, "the clean frame replays");
             Assert.Equal(painted, paints);
             Assert.Equal(Colors[^1], Shown(), "the replay shows the last RefreshPaint");
@@ -151,8 +150,7 @@ static class CachedViewReuseTests
                 int replays = window.CachedViewReplays;
                 for (int tick = 0; tick < 3; tick++)
                 {
-                    handle.RootView.Notify(cx.App);
-                    cx.RunUntilParked();
+                    cx.NotifyAndDrain(handle.RootView);
                     Assert.Equal(moved, Top(), $"{frames} scroll frames, clean frame {tick}");
                 }
                 Assert.True(window.CachedViewReplays > replays, $"{frames} scroll frames: it replays once it stops moving");
@@ -185,7 +183,7 @@ static class CachedViewReuseTests
             cx.SimulateScroll(new Point(10, 10), new Point(0, -5), default, window);
             cx.SimulateScroll(new Point(10, 10), new Point(0, -5), default, window);
             Check("after two scroll frames");
-            for (int tick = 0; tick < 2; tick++) { handle.RootView.Notify(cx.App); cx.RunUntilParked(); }
+            for (int tick = 0; tick < 2; tick++) { cx.NotifyAndDrain(handle.RootView); }
             Assert.True(window.CachedViewReplays > 0, "the parent replays");
             Check("after the parent replays");
             cx.RepaintAndDrain(window);

@@ -8,9 +8,13 @@ static class DesktopRendererSelectionTests
 
     public static void Register(TestRegistry tests)
     {
-        tests.Test("desktop renderer matrix: explicit failures report the actual fallback", () =>
+        void Matrix(string name, Action<SurfaceKind> check) => tests.Test($"desktop renderer matrix: {name}", () =>
         {
-            foreach (var surface in Surfaces)
+            foreach (var surface in Surfaces) check(surface);
+        });
+
+        Matrix("explicit failures report the actual fallback", surface =>
+        {
             foreach (var (factory, cause) in new (StubFactory?, string)[]
             {
                 (null, "IRendererFactory registered"),
@@ -18,51 +22,41 @@ static class DesktopRendererSelectionTests
                 (new StubFactory(surface, "startup error"), "startup error"),
             })
             {
-                var output = CaptureError(() => Assert.Null(Select(surface, "wgpu", RendererPreference.Auto,
+                var output = H.CaptureError(() => Assert.Null(Select(surface, "wgpu", RendererPreference.Auto,
                     factory, out _)));
                 AssertWarning(output, cause, FallbackName(surface));
             }
         });
 
-        tests.Test("desktop renderer matrix: explicit Metal fallback reports the renderer", () =>
+        Matrix("explicit Metal fallback reports the renderer", surface =>
         {
-            foreach (var surface in Surfaces)
-            {
-                var factory = new StubFactory(surface);
-                var output = CaptureError(() => Assert.Null(Select(surface, null, RendererPreference.Metal,
-                    factory, out _)));
-                AssertWarning(output, "not available", FallbackName(surface), "metal");
-                Assert.Equal(0, factory.SupportChecks, surface.ToString());
-            }
+            var factory = new StubFactory(surface);
+            var output = H.CaptureError(() => Assert.Null(Select(surface, null, RendererPreference.Metal,
+                factory, out _)));
+            AssertWarning(output, "not available", FallbackName(surface), "metal");
+            Assert.Equal(0, factory.SupportChecks, surface.ToString());
         });
 
-        tests.Test("desktop renderer matrix: auto overrides explicit wgpu", () =>
+        Matrix("auto overrides explicit wgpu", surface =>
         {
-            foreach (var surface in Surfaces)
-            {
-                var factory = new StubFactory(surface, "startup error");
-                string? reason = null;
-                var output = CaptureError(() => Assert.Null(Select(surface, " AuTo ", RendererPreference.Wgpu, factory, out reason)));
-                Assert.True(reason?.Contains("startup error") == true, surface.ToString());
-                Assert.Equal(1, factory.Created);
-                Assert.Equal("", output);
-            }
+            var factory = new StubFactory(surface, "startup error");
+            string? reason = null;
+            var output = H.CaptureError(() => Assert.Null(Select(surface, " AuTo ", RendererPreference.Wgpu, factory, out reason)));
+            Assert.True(reason?.Contains("startup error") == true, surface.ToString());
+            Assert.Equal(1, factory.Created);
+            Assert.Equal("", output);
         });
 
-        tests.Test("desktop renderer matrix: missing explicit wgpu falls back", () =>
+        Matrix("missing explicit wgpu falls back", surface =>
         {
-            foreach (var surface in Surfaces)
-            {
-                Assert.Null(Select(surface, "wgpu", RendererPreference.Auto, null, out var envReason));
-                Assert.Null(Select(surface, null, RendererPreference.Wgpu, null, out var optionReason));
-                Assert.True(envReason?.Contains("IRendererFactory registered") == true, surface.ToString());
-                Assert.Equal(envReason, optionReason);
-            }
+            Assert.Null(Select(surface, "wgpu", RendererPreference.Auto, null, out var envReason));
+            Assert.Null(Select(surface, null, RendererPreference.Wgpu, null, out var optionReason));
+            Assert.True(envReason?.Contains("IRendererFactory registered") == true, surface.ToString());
+            Assert.Equal(envReason, optionReason);
         });
 
-        tests.Test("desktop renderer matrix: supported factory starts; unsupported and broken factories fall back", () =>
+        Matrix("supported factory starts; unsupported and broken factories fall back", surface =>
         {
-            foreach (var surface in Surfaces)
             foreach (var preference in new[] { RendererPreference.Auto, RendererPreference.Wgpu })
             {
                 var supported = new StubFactory(surface);
@@ -71,15 +65,15 @@ static class DesktopRendererSelectionTests
                 Assert.Null(success);
                 Assert.Equal(1, supported.Created);
 
-                var unsupported = new StubFactory(SurfaceKind.None);
-                Assert.Null(Select(surface, null, preference, unsupported, out var unsupportedReason));
-                Assert.True(unsupportedReason?.Contains($"does not support {surface}") == true, surface.ToString());
-                Assert.Equal(0, unsupported.Created);
+                Fallback(new StubFactory(SurfaceKind.None), $"does not support {surface}", 0);
+                Fallback(new StubFactory(surface, "startup error"), "startup error", 1);
 
-                var broken = new StubFactory(surface, "startup error");
-                Assert.Null(Select(surface, null, preference, broken, out var failure));
-                Assert.True(failure?.Contains("startup error") == true, surface.ToString());
-                Assert.Equal(1, broken.Created);
+                void Fallback(StubFactory factory, string cause, int created)
+                {
+                    Assert.Null(Select(surface, null, preference, factory, out var reason));
+                    Assert.True(reason?.Contains(cause) == true, surface.ToString());
+                    Assert.Equal(created, factory.Created);
+                }
             }
         });
 
@@ -89,7 +83,7 @@ static class DesktopRendererSelectionTests
             foreach (var choice in new[] { " cg ", "COREGRAPHICS", "software", "CPU" })
             {
                 var factory = new StubFactory(surface);
-                Assert.Equal("", CaptureError(() =>
+                Assert.Equal("", H.CaptureError(() =>
                 {
                     Assert.Null(Select(surface, choice, RendererPreference.Wgpu, factory, out var reason));
                     Assert.Null(reason);
@@ -143,15 +137,6 @@ static class DesktopRendererSelectionTests
                 Assert.Equal("blocked", selection.Reason);
             }
         });
-    }
-
-    static string CaptureError(Action action)
-    {
-        var previous = Console.Error;
-        using var output = new StringWriter();
-        try { Console.SetError(output); action(); }
-        finally { Console.SetError(previous); }
-        return output.ToString();
     }
 
     static void AssertWarning(string output, string cause, string actual, string request = "wgpu")

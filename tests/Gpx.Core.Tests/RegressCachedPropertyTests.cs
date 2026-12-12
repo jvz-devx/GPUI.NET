@@ -13,28 +13,25 @@ static class RegressCachedPropertyTests
         g.Test("cached-list-readout: a cached view reading list scroll state shows what a full redraw shows", () => Prop.ForAll(r => (
                 Bottom: r.Bool(),
                 Steps: r.List(1, 6, x => (Kind: x.Int(0, 1), Index: x.Int(0, 17), Offset: x.Float(0, 19), Dy: x.Float(-120, -1)))),
-            c => SameFrames(cached =>
+            c => SameFrames(new Size(120, 80), c.Steps, (cx, cached) =>
             {
-                var cx = TestAppContext.New(new Size(120, 80));
                 var state = new ListState(20, c.Bottom ? ListAlignment.Bottom : ListAlignment.Top);
                 var readout = cx.New(() => new FnView((_, _, _) => Ui.Div().SizeFull()
                     .Bg(c.Bottom ? new Rgba(state.IsFollowingTail ? 1 : 0, 0, 0.5f, 1) : new Rgba(state.LogicalScrollTop.ItemIndex / 20f, 1, 0.5f, 1))));
                 var window = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div().SizeFull().Flex().FlexRow()
                     .Child(Ui.List(state, (_, _, _) => Ui.Div().H(20)).W(60).H(40))
                     .Child(cached ? readout.ToAnyView().Cached(s => s.Size(40)) : Ui.Div().Size(40).Child(readout.ToAnyView())))).Window;
-                var steps = c.Steps.Select(s => (Action)(() =>
+                return (window, s =>
                 {
                     if (s.Kind == 0) state.ScrollTo(new ListOffset(s.Index, s.Offset)); else state.ScrollBy(s.Dy);
-                })).ToList();
-                return (cx, window, steps, null);
+                }, null);
             }), cases: 40));
 
         // a29df8d
         g.Test("cached-scroll-readout: a cached view reading a scroll offset before its container attaches shows what a full redraw shows", () =>
             Prop.ForAll(r => (ReadoutFirst: r.Bool(), Offsets: r.List(1, 5, x => x.Float(-40, 0))),
-            c => SameFrames(cached =>
+            c => SameFrames(new Size(100, 40), c.Offsets, (cx, cached) =>
             {
-                var cx = TestAppContext.New(new Size(100, 40));
                 var scroll = new ScrollHandle();
                 var readout = cx.New(() => new FnView((_, _, _) => Ui.Div().SizeFull().Bg(new Rgba(-scroll.Offset.Y / 40f, 0.25f, 0.5f, 1))));
                 var window = cx.OpenWindow(() => new FnView((_, _, _) =>
@@ -44,16 +41,14 @@ static class RegressCachedPropertyTests
                     var root = Ui.Div().SizeFull().Flex();
                     return c.ReadoutFirst ? root.Child(view).Child(container) : root.Child(container).Child(view);
                 })).Window;
-                var steps = c.Offsets.Select(y => (Action)(() => scroll.Offset = new Point(0, y))).ToList();
-                return (cx, window, steps, null);
+                return (window, y => scroll.Offset = new Point(0, y), null);
             }), cases: 40));
 
         // ac8eadc
         g.Test("cached-opacity: a cached view under a translucent div, list, uniform list or image fallback replays at that opacity", () =>
             Prop.ForAll(r => (Wrapper: r.Int(0, 3), Opacities: r.List(1, 4, x => x.Pick(1f, 0.5f, 0.25f, x.Float(0.1f, 1)))),
-            c => SameFrames(cached =>
+            c => SameFrames(new Size(100, 100), c.Opacities, (cx, cached) =>
             {
-                var cx = TestAppContext.New(new Size(100, 100));
                 float opacity = 1;
                 var list = new ListState(1);
                 var image = ImageSource.Bytes("regress-opacity-fallback", []);
@@ -72,17 +67,15 @@ static class RegressCachedPropertyTests
                     _ => Ui.Img(image).Size(40).FlexNone().Opacity(opacity).WithFallback(Embed),
                 };
                 var handle = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div().SizeFull().Bg(Rgba.White).Child(Wrapper())));
-                var steps = c.Opacities.Select(o => (Action)(() => { opacity = o; cx.Update(handle.RootView.Notify); })).ToList();
-                return (cx, handle.Window, steps, null);
+                return (handle.Window, o => { opacity = o; cx.Update(handle.RootView.Notify); }, null);
             }), cases: 40));
 
         // 26a4d43. The window with replay off is the reference; a scroll that moves the rows must still run the hidden or invisible
         // container's prepaint, so its handle keeps the bounds the reference computes.
         g.Test("scroll-move-replay: a cached row holding a hidden or invisible scroll container keeps its handle and pixels as without replay", () =>
             Prop.ForAll(r => (Hidden: r.Bool(), Row: r.Int(0, 5), Offsets: r.List(1, 5, x => (float)x.Int(-60, 0))),
-            c => SameFrames(replay =>
+            c => SameFrames(new Size(300, 200), c.Offsets, (cx, replay) =>
             {
-                var cx = TestAppContext.New(new Size(300, 200));
                 var outer = new ScrollHandle();
                 var inner = new ScrollHandle();
                 var rows = Enumerable.Range(0, 8).Select(i => cx.New(() => new FnView((_, _, _) =>
@@ -95,16 +88,14 @@ static class RegressCachedPropertyTests
                 var window = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div().SizeFull().Child(Ui.Div().W(280).H(180).OverflowYScroll()
                     .TrackScroll(outer).FlexCol().Gap(4).Children(rows.Select(v => v.ToAnyView().Cached(s => s.W(240).H(40).FlexNone())))))).Window;
                 window.CachedViewReplay = replay;
-                var steps = c.Offsets.Select(y => (Action)(() => outer.Offset = new Point(0, y))).ToList();
-                return (cx, window, steps, () => inner.Bounds.ToString());
+                return (window, y => outer.Offset = new Point(0, y), () => inner.Bounds.ToString());
             }), cases: 40));
 
         // 633da17. Setting RemSize schedules no frame, so every step scrolls to a new offset or notifies the root.
         g.Test("cached-rem: a cached view after a rem change and a scroll or notify shows what a full redraw shows", () =>
             Prop.ForAll(r => r.List(1, 5, x => (Rem: (float)x.Int(8, 32), Scroll: x.Bool(), Offset: (float)x.Int(-50, -1))),
-            changes => SameFrames(replay =>
+            changes => SameFrames(new Size(120, 80), changes, (cx, replay) =>
             {
-                var cx = TestAppContext.New(new Size(120, 80));
                 var scroll = new ScrollHandle();
                 var pane = cx.New(() => new FnView((_, _, _) => Ui.Div().SizeFull().Bg(new Rgba(0.9f, 0.1f, 0.1f, 1))
                     .Child(Ui.Div().W(Length.Rems(2)).H(Length.Rems(1)).Bg(new Rgba(0.1f, 0.8f, 0.2f, 1)))));
@@ -114,36 +105,35 @@ static class RegressCachedPropertyTests
                     .Child(pane.ToAnyView().Cached(s => s.Size(40)))));
                 var window = handle.Window;
                 window.CachedViewReplay = replay;
-                var steps = changes.Select(ch => (Action)(() =>
+                return (window, ch =>
                 {
                     window.RemSize = ch.Rem;
                     if (ch.Scroll) scroll.Offset = new Point(0, scroll.Offset.Y == ch.Offset ? 0 : ch.Offset); else cx.Update(handle.RootView.Notify);
-                })).ToList();
-                return (cx, window, steps, null);
+                }, null);
             }), cases: 40));
 
         // 1baa7aa
-        g.Test("layout-reuse: a top-level keyed measure that reads an entity always lays out at the entity's current value", () =>
-            Prop.ForAll(r => r.List(1, 6, x => (Tick: x.Bool(), Width: (float)x.Int(1, 90))),
-            steps =>
+        g.AppProperty("layout-reuse: a top-level keyed measure that reads an entity always lays out at the entity's current value",
+            r => r.List(1, 6, x => (Tick: x.Bool(), Width: (float)x.Int(1, 90))),
+            (steps, cx) =>
             {
-                using var cx = TestAppContext.New(new Size(150, 100));
                 var source = cx.New(() => new Model());
                 float measured = 0;
-                var handle = cx.OpenWindow(() => new FnView((_, _, _) => new Measured(app => source.Read(app).Width, w => measured = w)));
+                var handle = cx.OpenWindow(() => new FnView((_, _, _) => new WidthProbe(app => source.Read(app).Width, w => measured = w)));
                 foreach (var (tick, width) in steps)
                 {
-                    if (tick) { handle.RootView.Notify(cx.App); cx.RunUntilParked(); }
+                    if (tick) cx.NotifyAndDrain(handle.RootView);
                     source.Update(cx.App, (model, app) => { model.Width = width; app.Notify(); });
                     cx.RunUntilParked();
                     Assert.Equal(width, measured, $"after width {width}");
                 }
-            }, cases: 60));
+            }, cases: 60, size: new Size(150, 100));
     });
 
     /// <summary>Runs the same steps in a window whose views are cached (or replayed) and in one whose views are not, redrawing the
     /// reference in full with every step, and requires the same pixels, and the same probe text when given, after each.</summary>
-    static void SameFrames(Func<bool, (TestAppContext Cx, Window Window, List<Action> Steps, Func<string>? Probe)> open)
+    static void SameFrames<T>(Size size, List<T> steps,
+        Func<TestAppContext, bool, (Window Window, Action<T> Apply, Func<string>? Probe)> open)
     {
         var cached = Frames(true);
         var reference = Frames(false);
@@ -156,34 +146,18 @@ static class RegressCachedPropertyTests
 
         List<(byte[] Pixels, string? Probe)> Frames(bool cachedViews)
         {
-            var (cx, window, steps, probe) = open(cachedViews);
-            using (cx)
+            using var cx = TestAppContext.New(size);
+            var (window, apply, probe) = open(cx, cachedViews);
+            cx.RunUntilParked();
+            var frames = new List<(byte[] Pixels, string? Probe)> { (cx.Capture(window)!.Pixels, probe?.Invoke()) };
+            foreach (var step in steps)
             {
+                apply(step);
+                if (!cachedViews) window.Refresh();
                 cx.RunUntilParked();
-                var frames = new List<(byte[] Pixels, string? Probe)> { (cx.Capture(window)!.Pixels, probe?.Invoke()) };
-                foreach (var step in steps)
-                {
-                    step();
-                    if (!cachedViews) window.Refresh();
-                    cx.RunUntilParked();
-                    frames.Add((cx.Capture(window)!.Pixels, probe?.Invoke()));
-                }
-                return frames;
+                frames.Add((cx.Capture(window)!.Pixels, probe?.Invoke()));
             }
+            return frames;
         }
-    }
-
-    sealed class Measured(Func<App, float> width, Action<float> laidOut) : Element<bool, bool>
-    {
-        public override (LayoutId, bool) RequestLayout(GlobalElementId? id, Window window, App app) =>
-            (window.RequestMeasuredLayout(new Style(), app, (_, _, _, cx) => new Size(width(cx), 10), "stable"), true);
-
-        public override bool Prepaint(GlobalElementId? id, Bounds bounds, ref bool layout, Window window, App app)
-        {
-            laidOut(bounds.Size.Width);
-            return true;
-        }
-
-        public override void Paint(GlobalElementId? id, Bounds bounds, ref bool layout, ref bool prepaint, Window window, App app) { }
     }
 }

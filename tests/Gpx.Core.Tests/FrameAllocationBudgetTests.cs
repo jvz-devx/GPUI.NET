@@ -21,26 +21,38 @@ static class FrameAllocationBudgetTests
     static Div Row(int index) => Ui.Div().Id(index).Flex().FlexRow().H(4).Role(AccessibilityRole.Row).AriaGridPosition(row: index + 1)
         .Child(Cell(index));
 
-    // Bytes one element adds to a full frame (a refresh), after the warm-up frames have filled the window's caches.
-    static double PerElement(Func<int, IIntoElement> root)
+    internal static Div Wrap(int count, Func<int, IIntoElement> element)
+    {
+        var root = Ui.Div().Flex().FlexWrap().SizeFull();
+        for (int index = 0; index < count; index++) root.Child(element(index));
+        return root;
+    }
+
+    // 24 frames of 300 grid elements allocate about 17-25 MB, so use a larger no-GC region.
+    static double PerElement(Func<int, IIntoElement> root) =>
+        MeasureFrames(root, clock: false, paintOnly: false, requireEveryFrame: true, regionBytes: 64L << 20);
+
+    internal static double MeasureFrames(Func<int, IIntoElement> root, bool clock, bool paintOnly,
+        bool requireEveryFrame = false, long regionBytes = Alloc.DefaultRegionBytes)
     {
         long Measure(int count)
         {
             using var cx = TestAppContext.New(new Size(2000, 2000));
-            var handle = cx.OpenWindow(() => new FnView((_, _, _) => root(count)));
-            var window = handle.Window;
+            var window = cx.OpenWindow(() => new FnView((_, _, _) => root(count))).Window;
             void Frame()
             {
-                cx.UpdateAndDrain(_ => window.Refresh());
+                if (clock) cx.AdvanceClock(TimeSpan.FromMilliseconds(16));
+                else cx.UpdateAndDrain(_ => { if (paintOnly) window.RefreshPaint(); else window.Refresh(); });
             }
             const int steps = 24;
             for (int warmup = 0; warmup < steps; warmup++) Frame();
             long drawn = 0;
-            // 24 frames of 300 elements allocate about 17-25 MB, so the region is larger than the default.
             long allocated = Alloc.Measure(() => { for (int index = 0; index < steps; index++) Frame(); },
-                setup: () => drawn = window.FrameCount, regionBytes: 64L << 20);
+                setup: () => drawn = window.FrameCount, regionBytes: regionBytes);
             long frames = window.FrameCount - drawn;
-            Assert.Equal(steps, (int)frames, "every refresh draws a frame");
+            if (requireEveryFrame) Assert.Equal(steps, (int)frames, "every refresh draws a frame");
+            // The headless window paces animation frames, so a clock step does not always draw one.
+            else Assert.True(frames >= steps / 4, $"{frames} frames in {steps} steps");
             return allocated / frames;
         }
         return (Measure(300) - Measure(100)) / 200.0;
@@ -63,18 +75,8 @@ static class FrameAllocationBudgetTests
     {
         group.Test("a data grid cell stays within its per-frame allocation budget", () =>
         {
-            double plain = PerElement(count =>
-            {
-                var root = Ui.Div().Flex().FlexWrap().SizeFull();
-                for (int index = 0; index < count; index++) root.Child(Ui.Div().W(40).H(4).Px(2).Border(1).BorderColor(Rgba.Transparent));
-                return root;
-            });
-            double cell = PerElement(count =>
-            {
-                var root = Ui.Div().Flex().FlexWrap().SizeFull();
-                for (int index = 0; index < count; index++) root.Child(Cell(index));
-                return root;
-            });
+            double plain = PerElement(count => Wrap(count, _ => Ui.Div().W(40).H(4).Px(2).Border(1).BorderColor(Rgba.Transparent)));
+            double cell = PerElement(count => Wrap(count, Cell));
             Console.WriteLine($"frame allocation budget, B per element and frame: plain div {plain:F0} (budget {PlainDivBytes:F0}), grid cell {cell:F0} (budget {CellBytes:F0})");
             Assert.True(plain <= PlainDivBytes, $"a plain div allocated {plain:F0} B per frame, the budget is {PlainDivBytes:F0} B");
             Assert.True(cell <= CellBytes, $"a grid cell allocated {cell:F0} B per frame, the budget is {CellBytes:F0} B");
