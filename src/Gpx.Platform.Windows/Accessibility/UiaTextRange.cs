@@ -18,7 +18,14 @@ internal sealed unsafe class UiaTextRange
     public UiaTextRange(UiaElement element, int start, int end) { Element = element; Start = start; End = end; }
     string Text => Element.TextContent();
 
-    void Clamp() { int len = Text.Length; Start = Math.Clamp(Start, 0, len); End = Math.Clamp(End, Start, len); }
+    // Clamp and slice the same immutable snapshot, even if the UI thread publishes a shorter value meanwhile.
+    string Clamp()
+    {
+        var text = Text;
+        Start = Math.Clamp(Start, 0, text.Length);
+        End = Math.Clamp(End, Start, text.Length);
+        return text;
+    }
 
     internal static List<int> Boundaries(string text, int unit)
     {
@@ -62,8 +69,7 @@ internal sealed unsafe class UiaTextRange
     {
         lock (this)
         {
-            Clamp();
-            var text = Text;
+            var text = Clamp();
             if (unit >= TextUnit_Page || unit == TextUnit_Format) { Start = 0; End = text.Length; return; }
             var b = Boundaries(text, unit);
             Start = Floor(b, Start);
@@ -76,9 +82,8 @@ internal sealed unsafe class UiaTextRange
     {
         lock (this)
         {
-            Clamp();
+            var text = Clamp();
             if (count == 0) return 0;
-            var text = Text;
             var b = Boundaries(text, unit is TextUnit_Format or TextUnit_Page ? TextUnit_Document : unit);
             if (Start == End)
             {
@@ -101,8 +106,7 @@ internal sealed unsafe class UiaTextRange
     {
         lock (this)
         {
-            Clamp();
-            var text = Text;
+            var text = Clamp();
             var b = Boundaries(text, unit is TextUnit_Format or TextUnit_Page ? TextUnit_Document : unit);
             int pos = endpoint == TextPatternRangeEndpoint_Start ? Start : End;
             int moved = Step(b, ref pos, count, text.Length);
@@ -123,8 +127,7 @@ internal sealed unsafe class UiaTextRange
     {
         lock (this)
         {
-            Clamp();
-            var s = Text[Start..End];
+            var s = Clamp()[Start..End];
             return maxLength >= 0 && s.Length > maxLength ? s[..maxLength] : s;
         }
     }
@@ -133,8 +136,7 @@ internal sealed unsafe class UiaTextRange
     {
         lock (this)
         {
-            Clamp();
-            var hay = Text[Start..End];
+            var hay = Clamp()[Start..End];
             var cmp = ignoreCase ? StringComparison.CurrentCultureIgnoreCase : StringComparison.CurrentCulture;
             int i = backward ? hay.LastIndexOf(needle, cmp) : hay.IndexOf(needle, cmp);
             return i < 0 || needle.Length == 0 ? null : new UiaTextRange(Element, Start + i, Start + i + needle.Length);

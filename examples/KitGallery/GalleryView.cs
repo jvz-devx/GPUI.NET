@@ -48,10 +48,13 @@ public sealed class GalleryView : IRender<GalleryView>
     List<int> _order;
     IGridRows<int> _rows;
     bool _sortedByScore;
+    string _accent = "Neutral", _shape = "Soft";
+    bool _compact, _motion = true;
 
     public GalleryView(Window window, Context<GalleryView> cx)
     {
         Current = this;
+        cx.SetKitThemeOverride(GalleryTheme);
         _name = TextInput.New(cx, "", "Ada Lovelace");
         _email = TextInput.New(cx, "", "ada@example.com");
         _notes = TextInput.New(cx, "", "Notes wrap at the field's width");
@@ -74,11 +77,57 @@ public sealed class GalleryView : IRender<GalleryView>
 
     void SetStatus(string s, Window w) { Status = s; w.Refresh(); }
 
+    KitTheme GalleryTheme(KitTheme source)
+    {
+        var t = KitTheme.Neutral(source);
+        bool dark = t.Appearance == ThemeAppearance.Dark;
+        var primary = _accent switch
+        {
+            "Blue" => Rgba.FromRgb(dark ? 0x93c5fdU : 0x1d4ed8U),
+            "Rose" => Rgba.FromRgb(dark ? 0xfda4afU : 0xbe123cU),
+            "Green" => Rgba.FromRgb(dark ? 0x86efacU : 0x15803dU),
+            _ => t.Colors.Primary,
+        };
+        return t with
+        {
+            Colors = t.Colors with { Primary = primary, Ring = _accent == "Neutral" ? t.Colors.Ring : primary },
+            Radius = _shape switch
+            {
+                "Square" => new KitRadius { Sm = 0, Md = 0, Lg = 0, Xl = 0 },
+                "Round" => new KitRadius { Sm = 6, Md = 18, Lg = 18, Xl = 24 },
+                _ => t.Radius,
+            },
+            Spacing = t.Spacing with { Md = Length.Px(_compact ? 9 : 12), Lg = Length.Px(_compact ? 16 : 24) },
+            ControlHeight = Length.Px(_compact ? 30 : 36),
+            MotionDuration = _motion ? t.MotionDuration : TimeSpan.Zero,
+        };
+    }
+
+    Div Customize(KitTheme t)
+    {
+        void Apply(App app) => app.SetKitThemeOverride(GalleryTheme);
+        Div Choices(string current, string[] options, Action<string> select) =>
+            Row(options.Select(label => Kit.Button(label).Small().Variant(label == current ? ButtonVariant.Primary : ButtonVariant.Outline)
+                .OnClick((_, _, app) => { select(label); Apply(app); })).ToArray());
+        return Div().Flex().FlexCol().W(340).Gap(12)
+            .Child(Div().FontWeight(t.Typography.Semibold).TextSize(t.Typography.Base).Child("Customize"))
+            .Child(KitStyle.Muted(Div(), t).Child("Color"))
+            .Child(Choices(_accent, ["Neutral", "Blue", "Rose", "Green"], v => _accent = v))
+            .Child(KitStyle.Muted(Div(), t).Child("Radius"))
+            .Child(Choices(_shape, ["Square", "Soft", "Round"], v => _shape = v))
+            .Child(Row(Kit.Switch("compact", _compact).Label("Compact").OnChange((v, _, app) => { _compact = v; Apply(app); }),
+                Kit.Switch("motion", _motion).Label("Motion").OnChange((v, _, app) => { _motion = v; Apply(app); })))
+            .Child(Kit.Button("Reset to defaults").Outline().FullWidth().OnClick((_, _, app) =>
+            {
+                _accent = "Neutral"; _shape = "Soft"; _compact = false; _motion = true; Apply(app);
+            }));
+    }
+
     static Div Card(KitTheme t, string title, string description, params IIntoElement[] content)
     {
         var c = t.Colors;
-        var card = Div().Flex().FlexCol().Gap(14).P(Length.Rems(1.25f)).Rounded(t.Radius.Lg).Border(1).BorderColor(c.Border).Bg(c.Card)
-            .Shadow(new BoxShadow(Rgba.Black.WithAlpha(0.04f), new Point(0, 1), 2))
+        var card = Div().Flex().FlexCol().Gap(16).P(t.Spacing.Lg).Rounded(t.Radius.Xl).Border(1).BorderColor(c.Border).Bg(c.Card).TextColor(c.CardForeground)
+            .Shadow(new BoxShadow(Rgba.Black.WithAlpha(0.06f), new Point(0, 1), 3))
             .Child(Div().Flex().FlexCol().Gap(4)
                 .Child(Div().TextSize(t.Typography.Base).FontWeight(t.Typography.Semibold).Child(title))
                 .Child(Div().TextColor(c.MutedForeground).Child(description)));
@@ -101,8 +150,9 @@ public sealed class GalleryView : IRender<GalleryView>
         var header = Div().Flex().FlexRow().ItemsCenter().JustifyBetween().Px(Length.Rems(1.5f)).H(Length.Rems(3.5f)).BorderB(1).BorderColor(c.Border).Bg(c.Background)
             .Child(Div().Flex().FlexRow().ItemsCenter().Gap(10)
                 .Child(Div().TextSize(t.Typography.Lg).FontWeight(t.Typography.Semibold).Child("Gpx Kit"))
-                .Child(Div().TextColor(c.MutedForeground).Child("A starter component kit for Gpx: Base behaviors + styled components")))
+                .Child(Div().TextColor(c.MutedForeground).Child("Components")))
             .Child(Div().Flex().FlexRow().ItemsCenter().Gap(16)
+                .Child(Kit.Popover("customize", "Customize").Variant(ButtonVariant.Outline).Content(() => Customize(t)))
                 .Child(Kit.Button(PaletteButtonLabel(cx)).Outline().Small().Id("palette-button").OnClick((_, w, _) => { PaletteOpen = true; w.Refresh(); }))
                 .Child(Probe.Wrap("dark-switch", Kit.Switch("dark", Dark).Label("Dark").OnChange((v, w, app) =>
                 {
@@ -111,13 +161,13 @@ public sealed class GalleryView : IRender<GalleryView>
                     SetStatus(v ? "Dark theme." : "Light theme.", w);
                 }))));
 
-        var buttons = Card(t, "Button", "Six variants, three sizes, disabled, focus-visible ring on keyboard focus.",
+        var buttons = Card(t, "Buttons", "Choose a style and size for each action.",
             Row(Probe.Wrap("btn-primary", Kit.Button("Primary").OnClick((_, w, _) => SetStatus("Primary clicked.", w))),
                 Kit.Button("Secondary").Secondary(), Kit.Button("Outline").Outline(), Kit.Button("Ghost").Ghost(),
-                Probe.Wrap("btn-destructive", Kit.Button("Delete").Destructive()), Kit.Button("Link").Link()),
-            Row(Kit.Button("Small").Small(), Kit.Button("Medium"), Kit.Button("Large").Large(), Kit.Button("Disabled").Disabled()));
+                Probe.Wrap("btn-destructive", Kit.Button("Delete").Destructive())),
+            Row(Kit.Button("Small").Small(), Kit.Button("Medium"), Kit.Button("Large").Large(), Kit.Button("Disabled").Disabled(), Kit.Button("Link").Link()));
 
-        var form = Card(t, "Form controls", "TextField on C's TextInput, Checkbox, Switch, Select.",
+        var form = Card(t, "Profile", "Manage your account details and preferences.",
             Kit.TextField(_name).Label("Name").Description("Shown on your profile."),
             Kit.TextField(_email).Label("Email").Error(_email.Read(cx).Text is { Length: > 0 } e && !e.Contains('@') ? "Enter a valid email address." : null),
             Row(Kit.Checkbox("terms", Terms).Label("Accept terms").Description("Required to continue.").OnChange((v, w, _) => { Terms = v; w.Refresh(); })),
@@ -161,7 +211,7 @@ public sealed class GalleryView : IRender<GalleryView>
                         .OnMouseDown(MouseButton.Left, (_, w, app) => _notes.Read(app).FocusHandle.Focus(w)).Child(_notes)))
                 .OnOpenChange((v, w, _) => SetStatus(v ? "Advanced opened" : "Advanced closed", w)));
 
-        var overlays = Card(t, "Overlays", "Dialog (focus trap + restore), dropdown and context menus, popover, tooltip, toast.",
+        var overlays = Card(t, "Overlays", "Preview dialogs, menus and notifications.",
             Row(Probe.Wrap("open-dialog", Kit.Button("Open dialog").Outline().Id("open-dialog").OnClick((_, w, _) => { DialogOpen = true; DialogOpens++; w.Refresh(); })),
                 Probe.Wrap("file-menu", Kit.DropdownMenu("file-menu", "File").Variant(ButtonVariant.Outline).Items(
                     Kit.MenuLabel("File"),
@@ -172,14 +222,15 @@ public sealed class GalleryView : IRender<GalleryView>
                 Kit.Popover("popover", "Popover").Variant(ButtonVariant.Outline).Content(() => Div().Flex().FlexCol().Gap(6).W(Length.Rems(14))
                     .Child(Div().FontWeight(t.Typography.Medium).Child("Dimensions"))
                     .Child(Div().TextColor(c.MutedForeground).Child("Set the dimensions for the layer."))),
-                Kit.Tooltip("tip", Kit.Button("Hover me").Ghost(), "Tooltips wait 500 ms"),
+                Kit.Tooltip("tip", Kit.Button("Hover me").Ghost(), "This is a tooltip")),
+            Row(
                 Kit.Button("Show toast").Secondary().OnClick((_, _, app) => app.ShowToast("Saved", "Your changes were saved."))),
             Kit.ContextMenu("ctx", Div().H(Length.Rems(4)).Flex().ItemsCenter().JustifyCenter().Rounded(t.Radius.Md).Border(1).BorderColor(c.Border)
                     .TextColor(c.MutedForeground).Child("Right-click here"))
                 .AriaLabel("Context menu area")
                 .Items(Kit.MenuItem("Back").OnSelect((w, _) => SetStatus("Context: Back", w)), Kit.MenuItem("Reload").OnSelect((w, _) => SetStatus("Context: Reload", w))));
 
-        var grid = Card(t, "DataGrid", $"{RowCount:N0} rows, virtualized. Arrows, Shift to extend, Cmd+C copies TSV, Enter edits the name.",
+        var grid = Card(t, "People", $"{RowCount:N0} rows. Select a row and press Enter to edit.",
             Row(Probe.Wrap("sort", Kit.Button(_sortedByScore ? "Original order" : "Sort by score").Small().Outline().Id("sort").OnClick((_, w, _) =>
             {
                 _sortedByScore = !_sortedByScore;

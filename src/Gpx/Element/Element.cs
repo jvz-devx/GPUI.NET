@@ -1,5 +1,7 @@
 // Element model (GPUI: Element / IntoElement / AnyElement / RenderOnce / Render; gpui/src/element.rs, gpui/src/view.rs).
 // Lifecycle per frame, mirroring GPUI: RequestLayout (whole tree) → layout computed → Prepaint → Paint.
+using System.Collections.Immutable;
+
 namespace Gpx;
 
 /// <summary>Anything that can become an element (GPUI: IntoElement).</summary>
@@ -303,10 +305,15 @@ public readonly record struct ElementId(string? Name, long? Number)
 /// <summary>The path of element ids from the window root to an element (GPUI: GlobalElementId). Value equality.</summary>
 public sealed class GlobalElementId : IEquatable<GlobalElementId>
 {
-    readonly ElementId[] _path;
+    readonly ImmutableArray<ElementId> _path;
     readonly int _hash;
-    /// <summary>An id path from the window root.</summary>
-    public GlobalElementId(params ElementId[] path)
+    /// <summary>Snapshots the path so subsequent changes to the caller's array cannot change this key.</summary>
+    public GlobalElementId(params ElementId[] path) : this(ImmutableArray.CreateRange(path)) { }
+
+    /// <summary>Builds a stable key from a path without requiring an intermediate array for individual arguments.</summary>
+    public static GlobalElementId FromPath(params ReadOnlySpan<ElementId> path) => new(ImmutableArray.Create(path));
+
+    internal GlobalElementId(ImmutableArray<ElementId> path)
     {
         _path = path;
         var h = new HashCode();
@@ -328,8 +335,34 @@ public sealed class GlobalElementId : IEquatable<GlobalElementId>
     public override bool Equals(object? obj) => Equals(obj as GlobalElementId);
     /// <inheritdoc/>
     public override int GetHashCode() => _hash;
-    /// <inheritdoc/>
-    public override string ToString() => string.Join("/", _path);
+    /// <summary>The stable path used by accessibility, focus and input recordings. Use the complete path as an opaque key;
+    /// individual <see cref="ElementId.ToString"/> values are display text and can be ambiguous.</summary>
+    public override string ToString()
+    {
+        if (_path.Length == 1) return Segment(_path[0]);
+        var path = new System.Text.StringBuilder();
+        foreach (var id in _path)
+        {
+            if (path.Length != 0) path.Append('/');
+            path.Append(Segment(id));
+        }
+        return path.ToString();
+    }
+
+    // Keep existing numeric and name-number paths (including view-1 and overlay-2). Quote a literal that
+    // could be read as either. A negative tuple needs its own tag: ("a", -1) and ("a-", 1) both print a--1.
+    static string Segment(ElementId id)
+    {
+        string? number = id.Number?.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (id.Name is not { } name) return number ?? "~d";
+        name = name.Replace("~", "~0").Replace("/", "~1");
+        if (number is not null)
+            return name.Length == 0 || id.Number < 0 ? "~p" + number + ":" + name : name + "-" + number;
+
+        int end = name.LastIndexOf('-') + 1;
+        return name.Length == 0 || (end < name.Length && !name.AsSpan(end).ContainsAnyExceptInRange('0', '9'))
+            ? "~s" + name : name;
+    }
 }
 
 /// <summary>Handle of a node in the window's layout tree (GPUI: LayoutId).</summary>

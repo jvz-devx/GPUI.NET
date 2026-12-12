@@ -1,6 +1,7 @@
 // Core text system over IPlatformTextSystem (GPUI: TextSystem / WindowTextSystem / LineLayoutCache / LineWrapper;
 // gpui/src/text_system.rs, text_system/line_layout.rs, text_system/line_wrapper.rs). Behavior mirrored, code our own.
 using System.Buffers;
+using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 
@@ -257,7 +258,7 @@ public sealed class TextSystem
     {
         internal HashSet<LineKey> Current = [], Previous = [];
         internal readonly ShapeCache<(ShapedLine Line, LineKey Key)> Shaped = new(shapeCacheCapacity);
-        internal readonly ShapeCache<(WrappedLine[] Lines, (LineKey Key, LineLayout Layout)[] Dependencies)> Wrapped = new(shapeCacheCapacity);
+        internal readonly ShapeCache<(IReadOnlyList<WrappedLine> Lines, (LineKey Key, LineLayout Layout)[] Dependencies)> Wrapped = new(shapeCacheCapacity);
         internal readonly HashSet<LineCapture> Replayed = [];
         internal LineCapture? Capture;
         internal bool Released;
@@ -476,20 +477,18 @@ public sealed class TextSystem
                 _rasterReleased = active;
         }
         frame.RasterEpoch = -1;
+        ClearLines(frame);
+    }
+
+    internal void ClearStandaloneLines() => ClearLines(_standaloneLines);
+
+    void ClearLines(LineFrame frame)
+    {
         DiscardCurrentLines(frame);
         foreach (var key in frame.Previous) DropOwner(_previous, key);
         frame.Previous.Clear();
         frame.Shaped.Clear();
         frame.Wrapped.Clear();
-    }
-
-    internal void ClearStandaloneLines()
-    {
-        DiscardCurrentLines(_standaloneLines);
-        foreach (var key in _standaloneLines.Previous) DropOwner(_previous, key);
-        _standaloneLines.Previous.Clear();
-        _standaloneLines.Shaped.Clear();
-        _standaloneLines.Wrapped.Clear();
     }
 
     FontRun[] ToFontRuns(string text, IReadOnlyList<TextRun> runs)
@@ -516,7 +515,7 @@ public sealed class TextSystem
     }
 
     /// <summary>Shapes a single line (newlines are not interpreted). Runs must cover the text (GPUI: shape_line).</summary>
-    /// <remarks>The returned line is shared by the cache; treat its arrays as read-only.</remarks>
+    /// <remarks>The cache shares the line and its immutable glyph and decoration runs.</remarks>
     /// <param name="text">The text of the line.</param>
     /// <param name="fontSize">The font size in logical px.</param>
     /// <param name="runs">The font and decoration runs in order. Text past the runs uses the last run's style; run length past
@@ -546,7 +545,7 @@ public sealed class TextSystem
         return line;
     }
 
-    static DecorationRun[] ToDecorations(int length, IReadOnlyList<TextRun> runs)
+    static ImmutableArray<DecorationRun> ToDecorations(int length, IReadOnlyList<TextRun> runs)
     {
         var list = new List<DecorationRun>(runs.Count);
         int total = 0;
@@ -564,15 +563,15 @@ public sealed class TextSystem
             var r = runs[^1];
             list.Add(new DecorationRun(length - total, r.Color, r.BackgroundColor, r.Underline, r.Strikethrough));
         }
-        return list.ToArray();
+        return list.ToImmutableArray();
     }
 
     /// <summary>
     /// Shapes text that may contain newlines and wraps each paragraph at wrapWidth (null = no wrapping)
     /// (GPUI: shape_text). maxLines limits the total number of visual lines (extra lines are dropped).
     /// </summary>
-    /// <remarks>The returned paragraphs and their arrays are shared by the cache; treat them as read-only.</remarks>
-    public WrappedLine[] ShapeText(string text, float fontSize, IReadOnlyList<TextRun> runs, float? wrapWidth, int? maxLines = null)
+    /// <remarks>The cache shares the read-only paragraph list. Call ToArray() for a writable copy.</remarks>
+    public IReadOnlyList<WrappedLine> ShapeText(string text, float fontSize, IReadOnlyList<TextRun> runs, float? wrapWidth, int? maxLines = null)
     {
         _affinity.Check("TextSystem.ShapeText");
         var frame = ActiveLines;
@@ -606,9 +605,8 @@ public sealed class TextSystem
             if (pruns.Count == 0 && runs.Count > 0) pruns.Add(runs[Math.Min(runIx, runs.Count - 1)] with { Length = paragraph.Length });
             var shaped = ShapeLine(paragraph, fontSize, pruns, out var lineKey);
             dependencies.Add((lineKey, shaped.Layout));
-            var boundaries = wrapWidth is { } ww ? LineWrapper.WrapBoundaries(paragraph, shaped, ww) : [];
+            var boundaries = wrapWidth is { } ww ? LineWrapper.WrapBoundaries(paragraph, shaped, ww, linesLeft) : [];
             var wl = new WrappedLine(shaped, boundaries);
-            if (wl.LineCount > linesLeft) wl = new WrappedLine(shaped, boundaries.Take(linesLeft - 1).ToArray());
             result.Add(wl);
             linesLeft -= wl.LineCount;
             if (nl < 0 || linesLeft <= 0) break;
@@ -616,7 +614,8 @@ public sealed class TextSystem
             start = nl + 1;
             if (runIx < runs.Count) { runOffset++; if (runOffset >= runs[runIx].Length) { runIx++; runOffset = 0; } }
         }
-        var lines = result.ToArray();
+        // Box once on a miss so cache hits and TextLayout.Paragraphs share the same read-only object.
+        IReadOnlyList<WrappedLine> lines = result.ToImmutableArray();
         if (!frame.Released) frame.Wrapped.Add(key, (lines, dependencies.ToArray()));
         return lines;
     }
@@ -637,9 +636,7 @@ public sealed class TextSystem
         var shaped = ShapeLine(text, fontSize, runs);
         if (shaped.Width <= maxWidth + 0.01f) return (text, null);
         if (side == TruncateSide.End) return TruncateEnd(text, fontSize, runs, maxWidth, ellipsis, shaped);
-        var bounds = new List<int>();
-        foreach (var b in LineWrapper.GraphemeStarts(text)) bounds.Add(b);
-        bounds.Add(text.Length);
+        int[] bounds = [.. StringInfo.ParseCombiningCharacters(text), text.Length];
         float total = shaped.XForIndex(text.Length);
         var ell = ShapeLine(ellipsis, fontSize, [(runs.Count > 0 ? runs[0] : default) with { Length = ellipsis.Length }]);
         float limit = maxWidth - ell.Width;
@@ -648,7 +645,7 @@ public sealed class TextSystem
             foreach (var b in bounds) { if (shaped.XForIndex(b) > limit / 2 + 0.01f) break; prefixEnd = b; }
         float rest = limit - shaped.XForIndex(prefixEnd);
         int suffixStart = text.Length;
-        for (int i = bounds.Count - 1; i >= 0; i--)
+        for (int i = bounds.Length - 1; i >= 0; i--)
         {
             int b = bounds[i];
             if (b < prefixEnd) break;
@@ -656,11 +653,12 @@ public sealed class TextSystem
             suffixStart = b;
         }
         var outRuns = SliceRuns(runs, 0, prefixEnd);
+        var suffix = SliceRuns(runs, suffixStart, text.Length);
         // The ellipsis takes the style of the text it replaces next to (last kept prefix run, else the first suffix run).
-        var styleFrom = outRuns.Count > 0 ? outRuns[^1] : SliceRuns(runs, suffixStart, text.Length) is { Count: > 0 } sr ? sr[0] : runs.Count > 0 ? runs[0] : default;
+        var styleFrom = outRuns.Count > 0 ? outRuns[^1] : suffix.Count > 0 ? suffix[0] : runs.Count > 0 ? runs[0] : default;
         var ellRun = styleFrom with { Length = ellipsis.Length };
         outRuns.Add(ellRun);
-        outRuns.AddRange(SliceRuns(runs, suffixStart, text.Length));
+        outRuns.AddRange(suffix);
         return (text[..prefixEnd] + ellipsis + text[suffixStart..], outRuns);
     }
 
@@ -684,10 +682,10 @@ public sealed class TextSystem
         var ell = ShapeLine(ellipsis, fontSize, [lastRun with { Length = ellipsis.Length }]);
         float limit = maxWidth - ell.Width;
         int cut = 0;
-        foreach (var boundary in LineWrapper.GraphemeStarts(text))
+        while (cut < text.Length)
         {
-            if (boundary == 0) continue;
-            if (shaped.XForIndex(boundary) > limit + 0.01f) break;
+            int boundary = cut + StringInfo.GetNextTextElementLength(text, cut);
+            if (boundary == text.Length || shaped.XForIndex(boundary) > limit + 0.01f) break;
             cut = boundary;
         }
         if (shaped.XForIndex(text.Length) <= limit + 0.01f) cut = text.Length;
@@ -717,6 +715,10 @@ public sealed class ShapedLine
 {
     /// <summary>Creates a shaped line from its text, layout and decoration runs.</summary>
     public ShapedLine(string text, LineLayout layout, DecorationRun[] decorations)
+        : this(text, layout, decorations.ToImmutableArray()) { }
+
+    [System.Runtime.CompilerServices.OverloadResolutionPriority(-1)]
+    internal ShapedLine(string text, LineLayout layout, ImmutableArray<DecorationRun> decorations)
     {
         Text = text; Layout = layout; Decorations = decorations;
         var glyphs = new List<(LineGlyph G, bool Rtl)>();
@@ -727,7 +729,7 @@ public sealed class ShapedLine
                 glyphs.Add((new LineGlyph(run.FontId, g.Id, g.Position.X, g.Position.Y, g.Index, g.IsEmoji), rtl));
         }
         glyphs.Sort((a, b) => a.G.Index != b.G.Index ? a.G.Index.CompareTo(b.G.Index) : a.G.X.CompareTo(b.G.X));
-        Glyphs = glyphs.Select(g => g.G).ToArray();
+        Glyphs = glyphs.Select(g => g.G).ToImmutableArray();
 
         // Visual extent of each glyph: from its x to the next glyph's x in visual (x) order; the last one ends at Width.
         int n = Glyphs.Length;
@@ -823,7 +825,7 @@ public sealed class ShapedLine
         if (first.Index != last.Index) return first.Index > last.Index;
         int i = first.Index;
         if ((uint)i >= (uint)text.Length) return false;
-        int cp = i + 1 < text.Length && char.IsSurrogatePair(text[i], text[i + 1]) ? char.ConvertToUtf32(text[i], text[i + 1]) : text[i];
+        int cp = LineBreaker.CodePointAt(text, i);
         return cp is >= 0x0590 and <= 0x08FF or >= 0xFB1D and <= 0xFDFF or >= 0xFE70 and <= 0xFEFF or >= 0x10800 and <= 0x10FFF or >= 0x1E800 and <= 0x1EFFF;
     }
     /// <summary>The text of the line.</summary>
@@ -831,9 +833,9 @@ public sealed class ShapedLine
     /// <summary>The shaped glyph layout.</summary>
     public LineLayout Layout { get; }
     /// <summary>Color and decoration runs covering the text.</summary>
-    public DecorationRun[] Decorations { get; }
+    public ImmutableArray<DecorationRun> Decorations { get; }
     /// <summary>Glyphs in logical (UTF-16 index) order.</summary>
-    public LineGlyph[] Glyphs { get; }
+    public ImmutableArray<LineGlyph> Glyphs { get; }
     /// <summary>Width in pixels.</summary>
     public float Width => Layout.Width;
     /// <summary>Length of the text in UTF-16 code units.</summary>
@@ -850,16 +852,7 @@ public sealed class ShapedLine
     /// </summary>
     /// <param name="index">The UTF-16 offset into the line's text.</param>
     /// <returns>The caret x in logical px from the start of the line.</returns>
-    public float XForIndex(int index)
-    {
-        int low = 0, high = _clusters.Length;
-        while (low < high)
-        {
-            int mid = low + (high - low) / 2;
-            if (_clusters[mid].Start < index) low = mid + 1; else high = mid;
-        }
-        return CaretAtCluster(low);
-    }
+    public float XForIndex(int index) => CaretAtCluster(ClusterAt(index));
 
     float CaretAtCluster(int cluster) => cluster < _clusters.Length ? _clusters[cluster].StartX :
         _clusters.Length == 0 ? Width : _clusters[^1].EndX;
@@ -1106,13 +1099,17 @@ internal readonly struct LinePlacement(float left, float width, float contentWid
 /// <summary>A paragraph line split into visual lines at wrap boundaries (GPUI: WrappedLine).</summary>
 public sealed class WrappedLine
 {
-    readonly int[] _boundaries; // UTF-16 index where each wrapped visual line (after the first) starts
     LinePlacement[]? _placements; // per visual line, computed on first use
 
     /// <summary>Creates a wrapped line from an unwrapped shaped line and the indices where it wraps.</summary>
     public WrappedLine(ShapedLine unwrapped, int[] boundaries)
+        : this(unwrapped, boundaries.ToImmutableArray()) { }
+
+    [System.Runtime.CompilerServices.OverloadResolutionPriority(-1)]
+    internal WrappedLine(ShapedLine unwrapped, ImmutableArray<int> boundaries)
     {
-        Unwrapped = unwrapped; _boundaries = boundaries;
+        Unwrapped = unwrapped;
+        WrapBoundaries = boundaries;
     }
     /// <summary>The line before wrapping.</summary>
     public ShapedLine Unwrapped { get; }
@@ -1121,11 +1118,11 @@ public sealed class WrappedLine
     /// <summary>Length of the text in UTF-16 code units.</summary>
     public int Length => Unwrapped.Length;
     /// <summary>Text indices where a new visual line starts.</summary>
-    public IReadOnlyList<int> WrapBoundaries => _boundaries;
+    public IReadOnlyList<int> WrapBoundaries { get; }
     /// <summary>Number of visual lines.</summary>
-    public int LineCount => _boundaries.Length + 1;
+    public int LineCount => WrapBoundaries.Count + 1;
 
-    (int Start, int End) Range(int i) => (i == 0 ? 0 : _boundaries[i - 1], i < _boundaries.Length ? _boundaries[i] : Length);
+    (int Start, int End) Range(int i) => (i == 0 ? 0 : WrapBoundaries[i - 1], i < WrapBoundaries.Count ? WrapBoundaries[i] : Length);
 
     ref readonly LinePlacement Placement(int i)
     {
@@ -1275,13 +1272,6 @@ public sealed class WrappedLine
 /// </summary>
 internal static class LineWrapper
 {
-    /// <summary>UTF-16 start offsets of every grapheme cluster (text elements) in text.</summary>
-    public static IEnumerable<int> GraphemeStarts(string text)
-    {
-        var e = StringInfo.GetTextElementEnumerator(text);
-        while (e.MoveNext()) yield return e.ElementIndex;
-    }
-
     /// <summary>True when the character at index hangs at the end of a line: white space that is not a no-break space (GL:
     /// U+00A0, U+2007, U+202F). Hanging space neither overflows the line nor counts toward the min-content width.</summary>
     public static bool Hangs(string text, int index) =>
@@ -1317,9 +1307,9 @@ internal static class LineWrapper
     }
 
     /// <summary>Computes wrap boundaries (start index of each visual line after the first) for a shaped line.</summary>
-    public static int[] WrapBoundaries(string text, ShapedLine shaped, float wrapWidth)
+    public static ImmutableArray<int> WrapBoundaries(string text, ShapedLine shaped, float wrapWidth, int maxLines = int.MaxValue)
     {
-        if (text.Length == 0 || shaped.Width <= wrapWidth) return [];
+        if (maxLines <= 1 || text.Length == 0 || shaped.Width <= wrapWidth) return [];
         var starts = StringInfo.ParseCombiningCharacters(text);
         // Where each grapheme starts in logical order (summed cluster widths, see ShapedLine.LogicalAdvance).
         var positions = new float[starts.Length + 1];
@@ -1344,6 +1334,7 @@ internal static class LineWrapper
                 {
                     int breakAt = lastCandidate > lineStartCluster ? lastCandidate : ci;
                     result.Add(starts[breakAt]);
+                    if (result.Count == maxLines - 1) break;
                     lineStartCluster = breakAt;
                     lineStartX = positions[breakAt];
                     lastCandidate = -1;
@@ -1351,12 +1342,8 @@ internal static class LineWrapper
                     continue;
                 }
             }
-            return result.ToArray();
+            return result.ToImmutableArray();
         }
         finally { ArrayPool<byte>.Shared.Return(breaks); }
     }
-
-    /// <summary>Unicode scalar at UTF-16 index i (lone surrogates are returned as-is).</summary>
-    public static int CodePointAt(string s, int i)
-        => char.IsHighSurrogate(s[i]) && i + 1 < s.Length && char.IsLowSurrogate(s[i + 1]) ? char.ConvertToUtf32(s[i], s[i + 1]) : s[i];
 }

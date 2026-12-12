@@ -1,0 +1,17 @@
+<Project>
+  <!-- NuGet can resolve a direct reference outside an exact dependency range with only NU1608.
+       Check the SDK's resolved assets, including transitive references, once per target framework.
+       Only the libraries we ship share internal contracts, not arbitrary Gpx.* packages. -->
+  <Target Name="_GpxCheckPackageVersions" AfterTargets="ResolvePackageAssets">
+    <ItemGroup>
+      <_GpxPackageId Include="Gpx;Gpx.Components;Gpx.Kit;Gpx.Desktop;Gpx.DevTools;Gpx.Testing;Gpx.Renderer.Wgpu;
+                              Gpx.Platform.Headless;Gpx.Platform.Linux;Gpx.Platform.Mac;Gpx.Platform.Windows" />
+    </ItemGroup>
+    <JoinItems Left="@(_GpxPackageId)" Right="@(ResolvedCompileFileDefinitions);@(RuntimeCopyLocalItems)"
+               RightKey="NuGetPackageId" RightMetadata="NuGetPackageVersion">
+      <Output TaskParameter="JoinResult" ItemName="_GpxResolvedPackage" />
+    </JoinItems>
+    <Error Code="GPXPKG001" Condition="@(_GpxResolvedPackage->Metadata('NuGetPackageVersion')->Distinct()->Count()) &gt; 1"
+           Text="Gpx packages must use the same version. Resolved: @(_GpxResolvedPackage->'%(Identity) %(NuGetPackageVersion)'->Distinct(), ', '). Align all Gpx package references." />
+  </Target>
+</Project>

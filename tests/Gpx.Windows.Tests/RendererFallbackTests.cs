@@ -30,6 +30,11 @@ static class RendererFallbackTests
 
     const int NotAvailable = unchecked((int)0x887A0022);
 
+    static IRenderer? TryCreateWgpu(DesktopRendererRequest request, IRendererFactoryBackend? factory, Func<SurfacePreflight> preflight,
+        Func<IRendererFactoryBackend, IRenderer> create, out string? reason) =>
+        new RendererSelection.Startup(request, preflight, create, () => throw new Exception("unexpected D3D11 startup"),
+            _ => factory).TryCreateGpu(out reason);
+
     public static void Register(TestRegistry t)
     {
         t.Group("portable", t =>
@@ -49,7 +54,7 @@ static class RendererFallbackTests
                 {
                     var f = new CountingFactory();
                     int preflights = 0;
-                    var r = RendererSelection.TryCreateWgpu(new DesktopRendererRequest(choice), f,
+                    var r = TryCreateWgpu(new DesktopRendererRequest(choice), f,
                         () => { preflights++; return SurfacePreflight.Fail("no interactive desktop", NotAvailable); },
                         x => x.CreateForSurface(default, new IntSize(8, 8), 1), out var reason);
                     Assert.Null(r);
@@ -61,12 +66,12 @@ static class RendererFallbackTests
 
             t.Test("renderer/preflight passes: wgpu is created; a throwing factory becomes the reason", () =>
             {
-                var ok = RendererSelection.TryCreateWgpu(new DesktopRendererRequest("auto"), new CountingFactory(), () => SurfacePreflight.Passed(), _ => new StubRenderer(), out var none);
+                var ok = TryCreateWgpu(new DesktopRendererRequest("auto"), new CountingFactory(), () => SurfacePreflight.Passed(), _ => new StubRenderer(), out var none);
                 Assert.True(ok is StubRenderer); Assert.Null(none);
                 foreach (var choice in new[] { "auto", "wgpu" })
                 {
                     var f = new CountingFactory(fail: new InvalidOperationException("adapter lost"));
-                    var r = RendererSelection.TryCreateWgpu(new DesktopRendererRequest(choice), f, () => SurfacePreflight.Passed(), x => x.CreateForSurface(default, new IntSize(8, 8), 1), out var reason);
+                    var r = TryCreateWgpu(new DesktopRendererRequest(choice), f, () => SurfacePreflight.Passed(), x => x.CreateForSurface(default, new IntSize(8, 8), 1), out var reason);
                     Assert.Null(r);
                     Assert.Equal(1, f.Created);
                     Assert.Equal("wgpu CreateForSurface failed: adapter lost", reason);
@@ -87,7 +92,7 @@ static class RendererFallbackTests
                 };
                 foreach (var c in cases)
                 {
-                    var r = RendererSelection.TryCreateWgpu(new DesktopRendererRequest(c.Choice), c.Factory, Pf,
+                    var r = TryCreateWgpu(new DesktopRendererRequest(c.Choice), c.Factory, Pf,
                         _ => throw new InvalidOperationException("unexpected factory call"), out var reason);
                     Assert.Null(r);
                     if (c.Expect is null) Assert.Null(reason);
@@ -156,6 +161,31 @@ static class RendererFallbackTests
                     foreach (var glyph in new[] { "⌘", "⌥", "⇧", "⌃", "↩", "⇥" }) Assert.False(text.Contains(glyph, StringComparison.Ordinal), s + " → " + text);
                 }
             });
+        });
+
+        W(t, "d3d11/fallback: session 0 opens a drawable software-gdi window without GPU retries", () =>
+        {
+            using var noOverride = Shared.WithoutRendererOverride();
+            var previous = SwapChainPreflight.Override;
+            // Use the real check on a service desktop. Simulate its result on an interactive machine.
+            if (WindowsEnvironment.SessionId != 0 || WindowsEnvironment.WindowStationVisible)
+                SwapChainPreflight.Override = () => RendererSelection.Decide(null, false, 0, null);
+            WindowsWindow? w = null;
+            try
+            {
+                w = (WindowsWindow)Shared.Platform.OpenWindow(new WindowOptions { Title = "gpx-d3d11-fallback", Show = false,
+                    Focus = false, Bounds = new(50, 50, 120, 80), Renderer = RendererPreference.Direct3D11 });
+                Assert.Equal("software-gdi", w.RendererName);
+                Assert.True(w.RendererInfo.IsSoftware);
+                Assert.True(w.Preflight is { Ok: false, HResult: NotAvailable });
+                Assert.True(w.FallbackReason?.Contains("session 0") == true, w.FallbackReason);
+                Assert.True(w.FallbackReason?.Contains("0x887A0022") == true, w.FallbackReason);
+                Assert.Null(w.Switcher);
+                Assert.Null(w.SurfaceHost);
+                w.Draw(new Scene { ViewportSize = w.DevicePixelSize, ScaleFactor = w.ScaleFactor });
+                Assert.NotNull(w.CaptureFrame());
+            }
+            finally { SwapChainPreflight.Override = previous; w?.Dispose(); Shared.Pump(); }
         });
 
         t.Group("wgpu", t =>

@@ -122,10 +122,10 @@ public sealed partial class Interactivity
     }
 
     // listeners: created on first registration with room for one, since most elements register one listener of a kind
-    List<Action<MouseDownEvent, DispatchPhase, Hitbox, Window, App>>? _mouseDownListeners;
-    internal List<Action<MouseDownEvent, DispatchPhase, Hitbox, Window, App>> MouseDownListeners => _mouseDownListeners ??= new(1);
-    List<Action<MouseUpEvent, DispatchPhase, Hitbox, Window, App>>? _mouseUpListeners;
-    internal List<Action<MouseUpEvent, DispatchPhase, Hitbox, Window, App>> MouseUpListeners => _mouseUpListeners ??= new(1);
+    List<ButtonListener<MouseDownEvent>>? _mouseDownListeners;
+    internal List<ButtonListener<MouseDownEvent>> MouseDownListeners => _mouseDownListeners ??= new(1);
+    List<ButtonListener<MouseUpEvent>>? _mouseUpListeners;
+    internal List<ButtonListener<MouseUpEvent>> MouseUpListeners => _mouseUpListeners ??= new(1);
     List<Action<MouseMoveEvent, DispatchPhase, Hitbox, Window, App>>? _mouseMoveListeners;
     internal List<Action<MouseMoveEvent, DispatchPhase, Hitbox, Window, App>> MouseMoveListeners => _mouseMoveListeners ??= new(1);
     List<Action<MouseExitEvent, DispatchPhase, Hitbox, Window, App>>? _mouseExitListeners;
@@ -446,8 +446,16 @@ public sealed partial class Interactivity
             handlers!.Focus = focusHandle;
             window.OnMouseEvent<MouseDownEvent>(handlers, MouseHandlers.FocusOnPress);
         }
-        RegisterHitboxListeners(_mouseDownListeners, hitbox, window);
-        RegisterHitboxListeners(_mouseUpListeners, hitbox, window);
+        RegisterButtons(_mouseDownListeners, hitbox, window, static (state, input, phase, w, app) =>
+        {
+            if (input is MouseDownEvent e)
+                ((PaintedButton<MouseDownEvent>)state).Handle(e, e.Button, e.Position, phase, w, app);
+        });
+        RegisterButtons(_mouseUpListeners, hitbox, window, static (state, input, phase, w, app) =>
+        {
+            if (input is MouseUpEvent e)
+                ((PaintedButton<MouseUpEvent>)state).Handle(e, e.Button, e.Position, phase, w, app);
+        });
         RegisterHitboxListeners(_mouseMoveListeners, hitbox, window);
         RegisterHitboxListeners(_mouseExitListeners, hitbox, window);
         RegisterHitboxListeners(_scrollWheelListeners, hitbox, window);
@@ -481,6 +489,31 @@ public sealed partial class Interactivity
         window.OnMouseEvent<MouseUpEvent>(handlers, MouseHandlers.ActiveRelease);
         handlers.ActiveGroup = GroupActiveStyle is { } gas ? window.GroupHitbox(gas.Group) : null;
         window.OnMouseEvent<MouseDownEvent>(handlers, MouseHandlers.ActivePress);
+    }
+
+    // Store the filter next to the callback instead of wrapping every cell's callback in another closure.
+    internal readonly record struct ButtonListener<TEvent>(Action<TEvent, Window, App> Handler,
+        MouseButton? Button = null, DispatchPhase Phase = DispatchPhase.Bubble, bool Outside = false);
+
+    sealed class PaintedButton<TEvent>(ButtonListener<TEvent> listener, Hitbox hitbox) where TEvent : PlatformInput
+    {
+        public void Handle(TEvent e, MouseButton button, Point position, DispatchPhase phase, Window w, App app)
+        {
+            if (phase != listener.Phase || (listener.Button is { } wanted && wanted != button)) return;
+            if (listener.Outside)
+            {
+                if (hitbox.Bounds.Contains(position) || (e is MouseDownEvent && w.HasActivePrompt)) return;
+            }
+            else if (!hitbox.IsHovered(w)) return;
+            listener.Handler(e, w, app);
+        }
+    }
+
+    static void RegisterButtons<TEvent>(List<ButtonListener<TEvent>>? listeners, Hitbox hitbox, Window window,
+        Action<object, PlatformInput, DispatchPhase, Window, App> dispatch) where TEvent : PlatformInput
+    {
+        if (listeners is null) return;
+        foreach (var listener in listeners) window.OnMouseEvent<TEvent>(new PaintedButton<TEvent>(listener, hitbox), dispatch);
     }
 
     static void RegisterHitboxListeners<TEvent>(List<Action<TEvent, DispatchPhase, Hitbox, Window, App>>? listeners, Hitbox hitbox, Window window)

@@ -1,10 +1,12 @@
+#!/usr/bin/env dotnet
 #:property PublishAot=false
 #:property InvariantGlobalization=true
 // packaging/first-hour.cs — the new-user walkthrough, timed: from an empty directory to a running, tested Gpx app through the
 // packages and the gpx-app template only (no checkout, no project references). Runs on Windows, macOS and Linux with only the SDK.
 //   dotnet run --file packaging/first-hour.cs -- (--feed DIR | --pack) [--work DIR] [--name NAME] [--window auto|on|off] [--aot]
-//        [--warm-cache] [--dotnet PATH]
+//        [--version V] [--warm-cache] [--dotnet PATH]
 // --feed DIR  a folder of Gpx*.nupkg with Gpx.Templates (packaging/pack.sh output, or a release's packages).
+// --version V  require that exact template version instead of choosing one from the feed.
 // --pack      packs that folder from this checkout first (Linux or Windows; dotnet pack of src/ with -p:GpxPack=true) into WORK/feed.
 //             The macOS shim is left out (only packaging/pack.sh on a Mac builds it) and wgpu-native is included only if
 //             native/wgpu/fetch.sh ran, so the windows draw with the platform's CPU renderer otherwise. On macOS use pack.sh and
@@ -37,12 +39,14 @@ static class FirstHour
 
     public static int Run(string[] args)
     {
+        string? expectedVersion = null;
         for (int i = 0; i < args.Length; i++)
         {
             string Next() => i + 1 < args.Length ? args[++i] : throw new ArgumentException($"{args[i]} needs a value");
             switch (args[i])
             {
                 case "--feed": feed = Path.GetFullPath(Next()); break;
+                case "--version": expectedVersion = Next(); break;
                 case "--pack": pack = true; break;
                 case "--work": work = Path.GetFullPath(Next()); break;
                 case "--name": name = Next(); break;
@@ -75,8 +79,8 @@ static class FirstHour
         Console.WriteLine($"first-hour: work {work}");
         Console.WriteLine($"first-hour: {Capture(dotnet, "--version").Trim()} SDK, {RuntimeInformation.OSDescription}, {HostRid()}");
         if (pack && !Pack(checkout!)) return Finish(1);
-        string? version = TemplateVersion();
-        if (version is null) { Fail("feed", $"no Gpx.Templates.<version>.nupkg in {feed}"); return Finish(1); }
+        string? version = TemplateVersion(expectedVersion);
+        if (version is null) { Fail("feed", $"no Gpx.Templates.{expectedVersion ?? "<version>"}.nupkg in {feed}"); return Finish(1); }
         Console.WriteLine($"first-hour: feed {feed}, Gpx {version}");
 
         string app = Path.Combine(work, name), appProject = Path.Combine(app, name);
@@ -128,7 +132,7 @@ static class FirstHour
     static int Usage(string message)
     {
         Console.Error.WriteLine("first-hour: " + message);
-        Console.Error.WriteLine("usage: dotnet run --file packaging/first-hour.cs -- (--feed DIR | --pack) [--work DIR] [--name NAME] [--window auto|on|off] [--aot] [--warm-cache] [--dotnet PATH]");
+        Console.Error.WriteLine("usage: dotnet run --file packaging/first-hour.cs -- (--feed DIR | --pack) [--version V] [--work DIR] [--name NAME] [--window auto|on|off] [--aot] [--warm-cache] [--dotnet PATH]");
         return 2;
     }
 
@@ -202,9 +206,10 @@ static class FirstHour
             CheckBuild);
     }
 
-    static string? TemplateVersion() =>
+    static string? TemplateVersion(string? expectedVersion) =>
         Directory.Exists(feed) ? Directory.EnumerateFiles(feed, "Gpx.Templates.*.nupkg").Select(Path.GetFileNameWithoutExtension)
-            .Select(f => f!["Gpx.Templates.".Length..]).OrderBy(v => v, StringComparer.Ordinal).LastOrDefault() : null;
+            .Select(f => f!["Gpx.Templates.".Length..]).Where(v => expectedVersion is null || v == expectedVersion)
+            .OrderBy(v => v, StringComparer.Ordinal).LastOrDefault() : null;
 
     static bool Aot(string app, string appProject, string version)
     {

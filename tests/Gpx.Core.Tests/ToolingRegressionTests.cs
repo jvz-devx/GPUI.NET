@@ -5,7 +5,7 @@ using Gx;
 
 namespace Gpx.Core.Tests;
 
-/// <summary>Probe surface for the api-tool test: the dump of this assembly must show each parameter modifier as declared.</summary>
+/// <summary>Compiled metadata for the api-tool dump and compatibility checks.</summary>
 public class ApiDumpProbe
 {
     public void InstanceIn(in long value) { }
@@ -14,6 +14,45 @@ public class ApiDumpProbe
     public void InstanceRef(ref long value) { }
     public static void StaticOut(out long value) => value = 0;
     public void InstanceRefReadonly(ref readonly long value) { }
+    public virtual void VirtualRefReadonly(ref readonly long value) { }
+    public void AcceptStackOnly<T>() where T : allows ref struct { }
+    public string? Find(string key) => null;
+    public void Read(Func<string?, int, string?[]>? callback) { }
+    public (int, string?, string[]?)? Row { get; set; }
+    public T? Lookup<TKey, T>(TKey key) where TKey : notnull where T : class? => default;
+    public class Outer
+    {
+        public sealed class Inner
+        {
+            public string?[]? Names;
+            public string? Echo(string? value) => value;
+        }
+    }
+
+    public interface IContract
+    {
+        static abstract int Create();
+        static abstract int Count { get; }
+        static abstract event Action Changed;
+        event Action<string?>? Message;
+        void Implement(string label = " static ");
+        static virtual int Default => 0;
+        static void Helper() { }
+        void Optional(string label = " abstract ") { }
+    }
+
+    public abstract class Base
+    {
+        public required int Number;
+        public required int Value { get; init; }
+        protected abstract void Update();
+        public virtual int Score { get; protected set; }
+        public int Limit { protected internal get; set; }
+        public int Current { get; private set; }
+        public int Legacy { get; [Obsolete("Use Value", true)] set; }
+        [Obsolete("Use Update")] public void Warn() { }
+        [Obsolete("Use Update", true)] public void Error() { }
+    }
 }
 
 /// <summary>Regression properties for the dev tooling: scripts/gx/Policy.cs (the gx test driver), packaging/api-tool and the package
@@ -32,6 +71,63 @@ static class ToolingRegressionTests
     }
 
     static SuiteResult Result(string status, int exit = 0) => new("S", status, exit, 0, "", "");
+
+    static string ApiAssembly(string name)
+    {
+        string fixtures = Path.Combine(AppContext.BaseDirectory, TestFiles.OutputFolder, "api-tool");
+        return Path.Combine(Directory.Exists(fixtures) ? fixtures : AppContext.BaseDirectory, name);
+    }
+
+    static void CheckApiChanges(ApiDump dump)
+    {
+        const string probe = "Gpx.Core.Tests.ApiDumpProbe", contract = probe + ".IContract", baseType = probe + ".Base";
+        var baseline = ApiText.Parse(dump.ToText());
+        Assert.True(Diff.Compare(baseline, dump).IsEmpty, "A fresh API dump must round-trip");
+
+        // Model the previous release by removing one compiled member or restoring its former signature.
+        void Check(string type, string member, bool breaking, string? previous = null)
+        {
+            var members = baseline.Types[type].Members;
+            Assert.True(members.Remove(member), $"{type}: missing {member}");
+            if (previous != null) members.Add(previous);
+            var diff = Diff.Compare(baseline, dump);
+            Assert.Equal(previous != null ? 2 : breaking ? 1 : 0, diff.Breaking.Count, member);
+            Assert.Equal(breaking ? 0 : 1, diff.Additions.Count, member);
+            if (previous != null) members.Remove(previous);
+            members.Add(member);
+        }
+
+        Check(contract, "method public static abstract int Create()", true);
+        Check(contract, "property public static abstract int Count { get; }", true);
+        Check(contract, "event public static abstract System.Action Changed", true);
+        Check(contract, "event public abstract System.Action<string?>? Message", true, "event public abstract System.Action<string>? Message");
+        Check(contract, "method public abstract void Implement(string label = \" static \")", true);
+        Check(contract, "method public virtual void Optional(string label = \" abstract \")", false);
+        Check(contract, "method public static void Helper()", false);
+        Check(contract, "property public static virtual int Default { get; }", false);
+        Check(baseType, "method protected abstract void Update()", true);
+        Check(baseType, "method protected abstract void Update()", true, "method public abstract void Update()");
+        Check(baseType, "field public required int Number", true);
+        Check(baseType, "property public required int Value { get; init; }", true);
+        Check(baseType, "property public virtual int Score { get; protected set; }", true, "property public virtual int Score { get; set; }");
+        Check(baseType, "property public int Limit { protected internal get; set; }", true, "property public int Limit { get; set; }");
+        Check(baseType, "property public int Current { get; }", true, "property public int Current { get; protected set; }");
+        Check(baseType, "property public int Current { get; }", true, "property public virtual int Current { get; }");
+        Check(baseType, "property public int Legacy { get; [Obsolete] set; }", true, "property public int Legacy { get; set; }");
+        Check(baseType, "method [Obsolete] public void Error()", true, "method [Obsolete(warning)] public void Error()");
+        Check(baseType, "method [Obsolete(warning)] public void Warn()", false);
+        Check(probe, "method public void AcceptStackOnly<T>() where T : allows ref struct", true, "method public void AcceptStackOnly<T>()");
+        Check(probe, "method public virtual void VirtualRefReadonly(ref readonly long value)", true, "method public virtual void VirtualRefReadonly(in long value)");
+        Check(probe, "method public string? Find(string key)", true, "method public string Find(string key)");
+        Check(probe, "method public void Read(System.Func<string?, int, string?[]>? callback)", true,
+            "method public void Read(System.Func<string, int, string?[]>? callback)");
+        Check(probe, "property public System.ValueTuple<int, string?, string[]?>? Row { get; set; }", true,
+            "property public System.ValueTuple<int, string, string[]?>? Row { get; set; }");
+        Check(probe, "method public T? Lookup<TKey, T>(TKey key) where TKey : notnull where T : class?", true,
+            "method public T? Lookup<TKey, T>(TKey key) where T : class?");
+        Check(probe + ".Outer.Inner", "field public string?[]? Names", true, "field public string?[] Names");
+        Check(probe + ".Outer.Inner", "method public string? Echo(string? value)", true, "method public string Echo(string value)");
+    }
 
     public static void Register(TestRegistry tests) => tests.Group("regress", t =>
     {
@@ -174,7 +270,12 @@ static class ToolingRegressionTests
             string root = Temp("wrapper-root");
             Prop.ForAll(g =>
             {
-                static string Segment(Gen h) => h.String(1, 6, "abcdefgh0123456789-_");
+                // A bare "--..." is an option, not a path. Keep such file names in the sample as ./--...
+                static string Segment(Gen h)
+                {
+                    string name = h.String(1, 6, "abcdefgh0123456789-_");
+                    return name.StartsWith("--", StringComparison.Ordinal) ? Path.Combine(".", name) : name;
+                }
                 string caller = Path.Combine(Temp("callers"), Segment(g), Segment(g));
                 string onlyName = Path.Combine(g.List(0, 2, Segment).Append(Segment(g) + ".only").ToArray());
                 return (Caller: caller, Results: Segment(g) + ".json", Dir: Path.Combine(Segment(g), Segment(g)), Only: g.Bool() ? onlyName : null);
@@ -271,7 +372,9 @@ static class ToolingRegressionTests
         // 304d8f1
         t.Test("api-tool: in, ref, out and ref readonly parameters dump with their own modifier", () =>
         {
-            var probe = ApiDump.Load(Path.Combine(AppContext.BaseDirectory, "Gpx.Core.Tests.dll")).Types["Gpx.Core.Tests.ApiDumpProbe"];
+            var dump = ApiDump.Load(ApiAssembly("Gpx.Core.Tests.dll"));
+            CheckApiChanges(dump);
+            var probe = dump.Types["Gpx.Core.Tests.ApiDumpProbe"];
             (string Method, string Modifier)[] expected = [("InstanceIn", "in"), ("StaticIn", "in"), ("VirtualIn", "in"), ("InstanceRef", "ref"),
                 ("StaticOut", "out"), ("InstanceRefReadonly", "ref readonly")];
             Prop.ForAll(g => g.Pick(expected), x =>
@@ -285,9 +388,9 @@ static class ToolingRegressionTests
         // a561a87
         t.Test("api-tool: a type declaration names no interface its declaring assembly keeps internal", () =>
         {
-            var core = ApiDump.Load(Path.Combine(AppContext.BaseDirectory, "Gpx.dll"));
+            var core = ApiDump.Load(ApiAssembly("Gpx.dll"));
             var publicNames = core.Types.Keys.Select(name => name.Split('<')[0]).ToHashSet(StringComparer.Ordinal);
-            var headless = ApiDump.Load(Path.Combine(AppContext.BaseDirectory, "Gpx.Platform.Headless.dll"));
+            var headless = ApiDump.Load(ApiAssembly("Gpx.Platform.Headless.dll"));
             var declared = headless.Types.Values.Where(type => type.Declaration.Contains(" : ", StringComparison.Ordinal)).ToArray();
             Assert.True(declared.Any(type => type.Declaration.Contains("Gpx.IPlatform", StringComparison.Ordinal)), "HeadlessPlatform lists Gpx.IPlatform");
             Prop.ForAll(g => g.Pick(declared), type =>

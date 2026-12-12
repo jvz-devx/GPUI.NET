@@ -71,6 +71,21 @@ internal sealed unsafe partial class WgpuRenderer
 
     ulong RequestedUsage => Usage.TextureRenderAttachment | (_surfaceCopySrc ? Usage.TextureCopySrc : 0);
 
+    // A DirectComposition visual is clipped, not scaled, by the HWND. Keep _size in
+    // client pixels for layout, shaders and capture. Only the swapchain gets extra space.
+    const int WidthStep = 256, HeightStep = 192;
+    IntSize _bufferSize;
+
+    bool FitsCompositionBuffer(IntSize size) =>
+        _bufferSize.Width - size.Width is >= 0 and <= 2 * WidthStep &&
+        _bufferSize.Height - size.Height is >= 0 and <= 2 * HeightStep;
+
+    void SetClientViewport(nint pass)
+    {
+        if (_composition && _bufferSize != _size)
+            Native.Wgpu.wgpuRenderPassEncoderSetViewport(pass, 0, 0, _size.Width, _size.Height, 0, 1);
+    }
+
     /// <summary>Why wgpu-core would reject the chosen configuration with these capabilities (null when it is accepted). Mirrors
     /// wgpu-core 29 configure_surface: format listed, alpha mode listed (Auto needs Opaque or Inherit), present mode listed, usage a subset.</summary>
     internal string? ConfigProblem(SurfaceCaps c)
@@ -113,20 +128,29 @@ internal sealed unsafe partial class WgpuRenderer
             Block($"surface size {_size.Width}x{_size.Height} exceeds the device limit {max}");
             return false;
         }
+        // Allocate exactly once at startup. On resize round up, with one extra step of
+        // shrink hysteresis so crossing the same boundary back and forth stays cheap.
+        var bufferSize = _size;
+        if (_composition && _configured)
+        {
+            int Round(int value, int step) => (int)Math.Min(max == 0 ? int.MaxValue : (long)max, ((long)value + step - 1) / step * step);
+            bufferSize = new(Round(_size.Width, WidthStep), Round(_size.Height, HeightStep));
+        }
         var viewFormat = _viewFormat;
         var config = new WGPUSurfaceConfiguration
         {
             Device = _ctx.Device,
             Format = _surfaceFormat,
             Usage = RequestedUsage,
-            Width = (uint)_size.Width,
-            Height = (uint)_size.Height,
+            Width = (uint)bufferSize.Width,
+            Height = (uint)bufferSize.Height,
             ViewFormatCount = viewFormat != _surfaceFormat ? 1u : 0u,
             ViewFormats = viewFormat != _surfaceFormat ? &viewFormat : null,
             AlphaMode = _alphaMode,
             PresentMode = _presentMode,
         };
         _backend.Configure(&config);
+        _bufferSize = bufferSize;
         _configured = true;
         _needsConfigure = false;
         ConfigureCount++;

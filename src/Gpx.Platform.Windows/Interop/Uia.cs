@@ -33,7 +33,9 @@ internal static class UiaIds
     public const int UIA_AutomationIdPropertyId = 30011; public const int UIA_ClassNamePropertyId = 30012;
     public const int UIA_HelpTextPropertyId = 30013; public const int UIA_IsControlElementPropertyId = 30016;
     public const int UIA_IsContentElementPropertyId = 30017; public const int UIA_IsPasswordPropertyId = 30019;
-    public const int UIA_IsOffscreenPropertyId = 30022; public const int UIA_FrameworkIdPropertyId = 30024;
+    public const int UIA_IsOffscreenPropertyId = 30022; public const int UIA_OrientationPropertyId = 30023;
+    public const int UIA_FrameworkIdPropertyId = 30024;
+    public const int OrientationType_None = 0; public const int OrientationType_Horizontal = 1; public const int OrientationType_Vertical = 2;
     public const int UIA_ValueValuePropertyId = 30045; public const int UIA_ValueIsReadOnlyPropertyId = 30046;
     public const int UIA_RangeValueValuePropertyId = 30047; public const int UIA_RangeValueIsReadOnlyPropertyId = 30048;
     public const int UIA_RangeValueMinimumPropertyId = 30049; public const int UIA_RangeValueMaximumPropertyId = 30050;
@@ -62,13 +64,14 @@ internal static class UiaIds
     public const int UIA_MenuControlTypeId = 50009; public const int UIA_MenuBarControlTypeId = 50010;
     public const int UIA_MenuItemControlTypeId = 50011; public const int UIA_ProgressBarControlTypeId = 50012;
     public const int UIA_RadioButtonControlTypeId = 50013; public const int UIA_SliderControlTypeId = 50015;
+    public const int UIA_SpinnerControlTypeId = 50016;
     public const int UIA_TabControlTypeId = 50018; public const int UIA_TabItemControlTypeId = 50019;
     public const int UIA_TextControlTypeId = 50020; public const int UIA_ToolBarControlTypeId = 50021;
     public const int UIA_ToolTipControlTypeId = 50022; public const int UIA_CustomControlTypeId = 50025;
     public const int UIA_GroupControlTypeId = 50026; public const int UIA_DataGridControlTypeId = 50028;
     public const int UIA_DataItemControlTypeId = 50029; public const int UIA_WindowControlTypeId = 50032;
     public const int UIA_PaneControlTypeId = 50033; public const int UIA_HeaderItemControlTypeId = 50035;
-    public const int UIA_TableControlTypeId = 50036;
+    public const int UIA_TableControlTypeId = 50036; public const int UIA_SeparatorControlTypeId = 50038;
 }
 
 /// <summary>VARIANT (x64: 24 bytes). Only the members UIA properties need.</summary>

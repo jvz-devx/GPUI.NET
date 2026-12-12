@@ -6,8 +6,7 @@ code here is original, and files cite the upstream file whose *behavior* they mi
 has been tested on a Windows desktop and what remains open.
 
 ## 1. Direction
-- Rendering is **wgpu (DX12 backend)** (`src/Gpx.Renderer.Wgpu`), attached through `IPlatformWindow.Surface = (SurfaceKind.Win32Hwnd,
-  HWND, HINSTANCE)` (src/Gpx/Platform/Renderer.cs). There is no separate D3D11 renderer.
+- Auto uses wgpu through the HWND surface. [Direct3D 11](#direct3d-11) is a separate, opt-in hardware renderer.
 - Custom-rendered UI, not a wrapper around OS widgets, with real OS behavior: per-monitor DPI, Win32 keyboard/IME, clipboard, menus,
   cursors and UI Automation (section 7). Linux uses the same wgpu binding through `PlatformSurface` and the same module structure
   (Platform / Window / Dispatcher / TextSystem / input mapping).
@@ -29,7 +28,8 @@ Gpx.Platform.Windows
   DirectWriteTextSystem  IDWriteFactory/Factory2: fonts, metrics, IDWriteTextLayout shaping + fallback + bidi via a hand-built
                       IDWriteTextRenderer, IDWriteGlyphRunAnalysis grayscale raster with 4 sub-pixel variants, color glyph
                       layers (TranslateColorGlyphRun) composited to premultiplied BGRA for emoji
-  Rendering/SoftwareGdiRenderer  labelled CPU fallback: SoftwareRaster + GDI StretchDIBits (only when no wgpu renderer)
+  Rendering/D3D11     Built-in Direct3D 11 renderer, embedded Shader Model 5 bytecode and a flip-model swap chain
+  Rendering/SoftwareGdiRenderer  labelled CPU fallback: SoftwareRaster + GDI StretchDIBits
 Gpx.Renderer.Wgpu      wgpu-native: DX12 swap chain on the HWND, atlas textures, instanced WGSL pipelines
 ```
 
@@ -41,9 +41,41 @@ Renderer selection per window (`WindowsWindow.CreateRenderer` → `Rendering/Ren
 
 Where work runs: layout, Scene building and input dispatch on the CPU (UI thread, same on all platforms); text shaping, bidi and glyph
 rasterization on the CPU (DirectWrite; A8 / BGRA emoji uploaded once into the atlas). Scene drawing runs on the **GPU** with a hardware
-DX12 adapter and on the **CPU** with WARP ("Microsoft Basic Render Driver") or `software-gdi`; `RendererInfo` reports Backend, Adapter,
+DX12, Vulkan or D3D11 adapter and on the **CPU** with WARP ("Microsoft Basic Render Driver") or `software-gdi`; `RendererInfo` reports Backend, Adapter,
 DeviceType and IsSoftware. wgpu presents through a DXGI flip-model swap chain, `software-gdi` blits into the redirection surface; DWM
 composites both.
+
+### Direct3D 11
+
+Set `WindowOptions.Renderer = RendererPreference.Direct3D11` or run with `GPX_RENDERER=d3d11`. This is not a
+`GPX_WGPU_BACKEND` setting. It requires a hardware D3D11 device at feature level 11_0 and does not require
+wgpu-native. Auto selection is unchanged. Check `Window.RendererInfo` for `d3d11`, `Dx11` and `IsSoftware=false`.
+If the desktop preflight or device setup fails, the window uses GDI and reports the reason. A switch after
+device loss retries the requested renderer, not a different GPU API.
+
+The renderer batches the same scene as wgpu, including glyph and image atlases, RGBA surface uploads and
+four-sample path coverage. Capture reads back the last offscreen render target, not the desktop. Native
+surface producers still require wgpu on Windows. The trace measures CPU encoding separately from the copy
+and DXGI Present call. It does not measure GPU execution or physical scan-out.
+
+To run the hardware tests from the project root:
+
+```powershell
+$env:GPX_TEST_D3D11 = '1'
+.\gx.cmd test --suite Gpx.Windows.Tests --filter 'd3d11/'
+```
+
+Run in an interactive session for the window test. The offscreen tests also work over SSH. The environment
+flag makes a missing hardware device fail the offscreen tests instead of skipping them. The same flag with
+`packaging/verify-consumer.cs --window on` adds a hardware D3D11 window to the JIT and Native AOT checks.
+The installed app checks the selected renderer, reads pixels back and drives three Kit controls.
+
+The checked-in `Rendering/D3D11/gpx.dxbc` is generated from `src/Gpx.Renderer.Wgpu/Shaders/gpx.wgsl`.
+After changing WGSL, run `bash scripts/windows/d3d11-shaders.sh <empty-directory>` with Naga CLI 30.0.1,
+spirv-val and SPIRV-Cross 1.4.363.0. On Windows run
+`scripts/windows/d3d11-compile.ps1 -InputDir <that-directory> -OutputFile src/Gpx.Platform.Windows/Rendering/D3D11/gpx.dxbc`.
+The ABI suite checks the source hash. The 18 shader blobs follow it in vertex/pixel pairs, ordered by
+`PrimitiveKind` with the path coverage pass last. There is no shader compiler dependency at runtime.
 
 ## 3. AOT-safe interop
 - `[assembly: DisableRuntimeMarshalling]`, `LibraryImport` for flat Win32 APIs, and **raw vtable calls through unmanaged function
@@ -226,8 +258,9 @@ Ctrl+S"). ⌘ labels come from Gpx.Kit `KeyDisplay.Format` and hard-coded Workbe
 **Anchored popups:** `WindowsPlatform.OpenWindow` throws `PopupNotSupportedException` for `WindowKind.AnchoredPopup`, as upstream;
 callers fall back to an in-window `Ui.Anchored` overlay.
 
-Still to run on Windows (JIT and AOT, console and OpenSSH): `lifecycle/`, `sta/`, `wgpu/fallback/`, `wgpu/preflight/`, `portable/`
-and `window/dragdrop/OLE IDropTarget…` (must run, not skip); the full suite over OpenSSH must finish without a wgpu panic.
+In an interactive Windows 11 x64 console, the JIT test host passed all ten `lifecycle/`, `sta/` and
+`window/dragdrop/` checks, including OLE with a real shell data object. This does not cover physical dragging,
+the same filters under Native AOT or a full OpenSSH session run.
 
 ## 6b. COM guards, UIA elements, window size, fullscreen and power mode
 

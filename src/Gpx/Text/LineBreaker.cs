@@ -48,7 +48,7 @@ internal static partial class LineBreaker
             int n = 0;
             for (int i = 0; i < text.Length;)
             {
-                int cp = CodePointAt(text, i, out int length);
+                int cp = CodePointAt(text, i);
                 var (c, f) = Lookup(cp);
                 if (c is LineBreakClass.CM or LineBreakClass.ZWJ && n > 0
                     && (LineBreakClass)cls[n - 1] is not (LineBreakClass.BK or LineBreakClass.CR or LineBreakClass.LF or LineBreakClass.NL or LineBreakClass.SP or LineBreakClass.ZW))
@@ -66,7 +66,7 @@ internal static partial class LineBreaker
                     at[n] = i;
                     n++;
                 }
-                i += length;
+                i += cp > char.MaxValue ? 2 : 1;
             }
             var units = new Units(cls.AsSpan(0, n), flags.AsSpan(0, n));
             for (int k = 1; k < n; k++) breaks[at[k]] = units.BreakBefore(k);
@@ -79,16 +79,9 @@ internal static partial class LineBreaker
         }
     }
 
-    static int CodePointAt(ReadOnlySpan<char> s, int i, out int length)
-    {
-        if (char.IsHighSurrogate(s[i]) && i + 1 < s.Length && char.IsLowSurrogate(s[i + 1]))
-        {
-            length = 2;
-            return char.ConvertToUtf32(s[i], s[i + 1]);
-        }
-        length = 1;
-        return s[i];
-    }
+    /// <summary>Unicode scalar at UTF-16 index i (lone surrogates are returned as-is).</summary>
+    internal static int CodePointAt(ReadOnlySpan<char> s, int i)
+        => char.IsHighSurrogate(s[i]) && i + 1 < s.Length && char.IsLowSurrogate(s[i + 1]) ? char.ConvertToUtf32(s[i], s[i + 1]) : s[i];
 
     readonly ref struct Units(ReadOnlySpan<byte> cls, ReadOnlySpan<byte> flags)
     {

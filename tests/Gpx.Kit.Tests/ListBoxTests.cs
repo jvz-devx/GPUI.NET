@@ -20,6 +20,12 @@ static class ListBoxTests
         return cx.Window!.AccessibilityTree;
     }
 
+    static bool IsIn(AccessibilityTree tree, AccessibilityNode n, AccessibilityNode ancestor)
+    {
+        for (int p = n.Parent; p >= 0; p = tree.Nodes[p].Parent) if (p == ancestor.Index) return true;
+        return false;
+    }
+
     static string Sel<T>(ListBoxState<T> st, IReadOnlyList<T> items) where T : notnull =>
         string.Join(",", items.Where(st.IsSelected));
 
@@ -149,6 +155,24 @@ static class ListBoxTests
                 tree = Ax(cx);
                 Assert.True(tree.Nodes.Single(n => n.Label == "Cherry" && n.Role == AccessibilityRole.ListItem).Selected == true, "selected after Click");
                 Assert.Equal("Cherry", tree.Focused >= 0 ? tree.Nodes[tree.Focused].Label : null, "the cursor item is the focused node");
+            });
+
+            t.Test("a11y: a multiple-selection list is multiselectable and an accessibility Click adds its item to the selection; a single-selection list is not", () =>
+            {
+                var multi = new ListBoxState<string>();
+                var single = new ListBoxState<string>();
+                multi.SetSelected(["Apple"]);
+                var cx = H.Open((w, app) => Div().P(10).Flex().Gap(8)
+                    .Child(Kit.ListBox("m", multi, s_fruit, f => f).AriaLabel("Many").SelectionMode(ListBoxSelectionMode.Multiple).Height(Length.Px(300)))
+                    .Child(Kit.ListBox("s", single, s_fruit, f => f).AriaLabel("One").Height(Length.Px(300))));
+                var tree = Ax(cx);
+                Assert.True(tree.Nodes.Single(n => n.Label == "Many").MultiSelectable, "multiple selection: multiselectable");
+                Assert.False(tree.Nodes.Single(n => n.Label == "One").MultiSelectable, "single selection: not");
+                var many = tree.Nodes.Single(n => n.Label == "Many");
+                var cherry = tree.Nodes.Single(n => n.Label == "Cherry" && IsIn(tree, n, many));
+                Assert.True(cx.Update(app => cx.Window!.PerformAccessibilityAction(cherry.Id, AccessibilityAction.Click, app)));
+                cx.RunUntilParked();
+                Assert.Equal("Apple,Cherry", Sel(multi, s_fruit), "Click adds the item; the selection keeps the others");
             });
 
             t.Test("removed items leave the selection; a single selection keeps one item; duplicate keys throw; disabled is no tab stop", () =>

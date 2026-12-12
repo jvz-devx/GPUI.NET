@@ -156,14 +156,17 @@ atspi/metadata/hyperlink anchors and lifetime
 atspi/metadata/controller targets follow the current tree
 atspi/metadata/live announcements on addition and rename
 atspi/map/every Gpx role has the AT-SPI role number and name at-spi2-core defines
+atspi/map/orientation: a node's own sets horizontal or vertical; a slider, progress bar or separator without one is horizontal, other roles neither; multiselectable is a state; an orientation change alone sends both state events
 atspi/text/offsets count code points; word, line and sentence boundaries; edit diff
 atspi/dbus/RegisterObjectTree serves a whole subtree; exact registrations win; disposal unregisters
 atspi/activation/off until org.a11y.Status enables it; then GetAddress, connect, Embed, collection on; disabled again: Unembed, collection off
 atspi/activation/ScreenReaderEnabled alone enables; GPX_LINUX_A11Y=0, NO_AT_BRIDGE=1, no session bus and no org.a11y.Bus keep it off
 atspi/tree/application root, frame and a button answer the Accessible interface exactly
+atspi/component/scale changes notify device bounds once even when the logical tree is reused
 atspi/component/extents in screen, window and parent coordinates (scale 2, origin 100,50); hit testing
 atspi/action/names and DoAction route click, focus, increment, decrement, expand, collapse to Window.PerformAccessibilityAction
 atspi/text/the focused entry exposes its value, caret and selection (code points) from the input handler
+atspi/secure/masking a focused entry refreshes cached interfaces and drops its old selection
 atspi/secure/a secure text input is password text: ValueLength bullets; the input handler's text is never read; events carry bullets
 atspi/selection/a list reports its selected items and SelectChild activates an item; tree-like items carry level and expanded state
 atspi/table/100,000-row virtualized grid: NRows from the model, only materialized rows are children, cells know their position

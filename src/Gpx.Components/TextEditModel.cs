@@ -30,6 +30,9 @@ public sealed class TextEditModel
     public bool SelectionReversed => _head < _anchor;
     /// <summary>Caret offset (the moving end of the selection), UTF-16.</summary>
     public int Caret => _head;
+    // At a soft break the same offset can be the end of one row or the start of the next.
+    // Only visual navigation requests the former. Direct edits and moves always reset it.
+    internal bool CaretUpstream { get; set; }
     /// <summary>Fixed end of the selection, UTF-16.</summary>
     public int Anchor => _anchor;
     /// <summary>IME composition range, or null.</summary>
@@ -47,6 +50,7 @@ public sealed class TextEditModel
     public void SetText(string text)
     {
         _text = Sanitize(text);
+        CaretUpstream = false;
         _anchor = _head = _text.Length;
         MarkedRange = null;
         _undo.Clear(); _redo.Clear(); _lastEdit = EditKind.None;
@@ -227,6 +231,7 @@ public sealed class TextEditModel
         _anchor = SnapToBoundary(anchor);
         _head = SnapToBoundary(head);
         _lastEdit = EditKind.None;
+        CaretUpstream = false;
     }
 
     /// <summary>Moves the caret to offset; extend keeps the anchor (shift).</summary>
@@ -238,6 +243,7 @@ public sealed class TextEditModel
         offset = SnapToBoundary(offset);
         if (extend) _head = offset; else _anchor = _head = offset;
         _lastEdit = EditKind.None;
+        CaretUpstream = false;
     }
 
     /// <summary>Moves one grapheme left, or collapses a selection to its start.</summary>
@@ -275,7 +281,7 @@ public sealed class TextEditModel
     /// <param name="extend">True to keep the anchor and extend the selection (shift); false collapses it at the caret.</param>
     public void MoveLineEnd(bool extend) => MoveTo(LineEnd(_head), extend);
     /// <summary>Selects the whole text.</summary>
-    public void SelectAll() { _anchor = 0; _head = _text.Length; _lastEdit = EditKind.None; }
+    public void SelectAll() { _anchor = 0; _head = _text.Length; _lastEdit = EditKind.None; CaretUpstream = false; }
 
     /// <summary>The selected text (empty when the selection is collapsed).</summary>
     public string SelectedText => _text.Substring(Selection.Start, Selection.Length);
@@ -305,6 +311,7 @@ public sealed class TextEditModel
 
     void Replace(Utf16Range range, string text)
     {
+        CaretUpstream = false;
         _preeditRemoved = false;
         _text = string.Concat(_text.AsSpan(0, range.Start), text, _text.AsSpan(range.End));
     }
@@ -501,6 +508,7 @@ public sealed class TextEditModel
         if (_undo.Count == 0 || ReadOnly) return false;
         _redo.Add(new Snapshot(_text, _anchor, _head));
         var s = _undo[^1]; _undo.RemoveAt(_undo.Count - 1);
+        CaretUpstream = false;
         (_text, _anchor, _head) = (s.Text, s.Anchor, s.Head);
         MarkedRange = null; _lastEdit = EditKind.None;
         return true;
@@ -514,6 +522,7 @@ public sealed class TextEditModel
         // Only Undo fills the redo stack and any edit after it empties it, so marked text and _lastEdit are already cleared.
         _undo.Add(new Snapshot(_text, _anchor, _head));
         var s = _redo[^1]; _redo.RemoveAt(_redo.Count - 1);
+        CaretUpstream = false;
         (_text, _anchor, _head) = (s.Text, s.Anchor, s.Head);
         return true;
     }

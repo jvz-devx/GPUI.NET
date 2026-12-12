@@ -96,13 +96,16 @@ internal sealed partial class AtspiWindow
     }
 
     // ---- nodes ------------------------------------------------------------------------------------------------------------------
+    static bool HasEditableText(AccessibilityNode n) =>
+        n is { Role: AccessibilityRole.TextInput, IsSecure: false, Disabled: false };
+
     internal List<string> Interfaces(Served s, int i)
     {
         var n = s.Tree.Nodes[i];
         var list = new List<string> { Atspi.IAccessible, Atspi.IComponent };
         if (AtspiMap.Actions(n).Count > 0) list.Add(Atspi.IAction);
         if (AtspiMap.HasText(n)) list.Add(Atspi.IText);
-        if (n is { Role: AccessibilityRole.TextInput, IsSecure: false, Disabled: false }) list.Add(Atspi.IEditableText);
+        if (HasEditableText(n)) list.Add(Atspi.IEditableText);
         if (!string.IsNullOrEmpty(n.Url)) list.Add(Atspi.IHyperlink);
         if (n.NumericValue is not null) list.Add(Atspi.IValue);
         if (AtspiMap.IsSelectionContainer(n.Role)) list.Add(Atspi.ISelection);
@@ -184,7 +187,7 @@ internal sealed partial class AtspiWindow
             case (Atspi.IValue, "MinimumValue"): return new DBusVariant("d", n.MinValue ?? 0);
             case (Atspi.IValue, "MaximumValue"): return new DBusVariant("d", n.MaxValue ?? Math.Max(1, n.NumericValue ?? 0));
             case (Atspi.IValue, "MinimumIncrement"): return new DBusVariant("d", n.Step ?? 0);
-            case (Atspi.IValue, "Text"): return DBusVariant.Of(n.Value ?? "");
+            case (Atspi.IValue, "Text"): return DBusVariant.Of(AtspiMap.ExposedText(n) ?? "");
             case (Atspi.ISelection, "NSelectedChildren"): return DBusVariant.Of(s.Children[i].Count(c => s.Tree.Nodes[c].Selected == true));
             case (Atspi.ITable, "NRows"): return DBusVariant.Of(TableSize(s, i).Rows);
             case (Atspi.ITable, "NColumns"): return DBusVariant.Of(TableSize(s, i).Columns);
@@ -302,7 +305,7 @@ internal sealed partial class AtspiWindow
     // ---- Text (read-only) ---------------------------------------------------------------------------------------------------------
     AtspiText TextOf(AccessibilityNode n)
     {
-        if (_text is { } t && t.NodeId == n.Id && (!n.IsSecure || t.Secure)) return t.Text;
+        if (_text is { } t && t.NodeId == n.Id && (!n.IsSecure || (t.Secure && t.Text.Length == n.ValueLength))) return t.Text;
         return new AtspiText(n.Role == AccessibilityRole.TextInput ? AtspiMap.ExposedText(n) ?? "" : AtspiMap.Name(n));
     }
 

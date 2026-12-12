@@ -65,6 +65,36 @@ sealed class WidgetForm : IRender<WidgetForm>
             .OnClick(cx.Listener<ClickEvent>((self, _, _, c) => { self.Tab = index; c.Notify(); }));
 }
 
+/// <summary>Roles that map to their own UIA patterns: two radio buttons, a spin button, a vertical separator and a
+/// multiselectable list.</summary>
+sealed class RoleForm : IRender<RoleForm>
+{
+    public int Choice;
+    public double Count = 3;
+
+    public IIntoElement Render(Window window, Context<RoleForm> cx)
+    {
+        var me = cx.Entity;
+        return Ui.Div().Id("roles").Flex().FlexCol().Gap2().P4().SizeFull().Bg(Rgba.White)
+            .Child(Ui.Div().Id("plan").Role(AccessibilityRole.Group).AriaLabel("Plan").Flex().Gap2()
+                .Child(Radio(cx, 0, "Free")).Child(Radio(cx, 1, "Pro")))
+            .Child(Ui.Div().Id("count").Role(AccessibilityRole.SpinButton).AriaLabel("Count").AriaNumericValue(Count, 0, 10, 1)
+                .W(80).H(24).Bg(new Rgba(0.9f, 0.9f, 0.9f, 1))
+                .OnAccessibilityAction(AccessibilityAction.Increment, (_, app) => me.Update(app, (s, c) => { s.Count++; c.Notify(); }))
+                .OnAccessibilityAction(AccessibilityAction.Decrement, (_, app) => me.Update(app, (s, c) => { s.Count--; c.Notify(); })))
+            .Child(Ui.Div().Id("split").Role(AccessibilityRole.Separator).AriaLabel("Resize").AriaOrientation(AccessibilityOrientation.Vertical)
+                .AriaNumericValue(50, 10, 90).W(6).H(40).Bg(new Rgba(0.7f, 0.7f, 0.7f, 1)))
+            .Child(Ui.Div().Id("files").Role(AccessibilityRole.List).AriaLabel("Files").AriaMultiSelectable().Flex().FlexCol()
+                .Child(Ui.Div().Id("a").Role(AccessibilityRole.ListItem).AriaLabel("a.txt").AriaSelected(true).W(80).H(16))
+                .Child(Ui.Div().Id("b").Role(AccessibilityRole.ListItem).AriaLabel("b.txt").AriaSelected(true).W(80).H(16)));
+    }
+
+    Div Radio(Context<RoleForm> cx, int index, string label) =>
+        Ui.Div().Id("radio-" + index).Role(AccessibilityRole.RadioButton).AriaLabel(label).AriaToggled(Choice == index)
+            .AriaPositionInSet(index + 1, 2).W(60).H(24).Bg(Choice == index ? new Rgba(0.6f, 0.8f, 1, 1) : new Rgba(0.9f, 0.9f, 0.9f, 1))
+            .OnClick(cx.Listener<ClickEvent>((self, _, _, c) => { self.Choice = index; c.Notify(); }));
+}
+
 /// <summary>W7: UI Automation export, through our provider vtables as UIAutomationCore calls them and through the real UIA client
 /// (CUIAutomation on an MTA thread). In-process only: no Narrator, no screen reader.</summary>
 #pragma warning disable CA1416 // every body runs only on Windows
@@ -109,6 +139,8 @@ static unsafe class AccessibilityTests
         Gpx.Components.TextInput.DefaultBlinkInterval = null;
         return new("gpx-a11y-test", new Point(70, 70), new Size(360, 240), c => new A11yForm(c), active: false);
     }
+
+    static UiaWindow<RoleForm> Roles() => new("gpx-a11y-roles", new Point(85, 85), new Size(360, 220), _ => new RoleForm(), active: true);
 
     static UiaWindow<WidgetForm> Widgets() => new("gpx-a11y-widgets", new Point(80, 80), new Size(360, 200), _ => new WidgetForm(), active: true);
 
@@ -301,6 +333,55 @@ static unsafe class AccessibilityTests
             Assert.Equal(0, multi);
             Assert.Equal(1, required);
             Com.Release(tabsSel);
+        });
+
+        W(t, "radio buttons are SelectionItem (no Toggle); SpinButton is a Spinner with RangeValue; Separator reports its orientation; a multiselectable list can select multiple", () =>
+        {
+            using var f = Roles();
+            void* free = f.Simple("Free"), pro = f.Simple("Pro");
+            Assert.Equal(UiaIds.UIA_RadioButtonControlTypeId, PropInt(pro, UiaIds.UIA_ControlTypePropertyId));
+            void* toggle = null;
+            Com.Hr(PatternProvider(pro, UiaIds.UIA_TogglePatternId, &toggle), "GetPatternProvider(Toggle)");
+            Assert.True(toggle == null, "a radio button has no Toggle pattern");
+            Prop(pro, UiaIds.UIA_ToggleToggleStatePropertyId, out var ts);
+            Assert.Equal((int)VARIANT.VT_EMPTY, (int)ts.vt, "and no ToggleState property");
+            Prop(free, UiaIds.UIA_SelectionItemIsSelectedPropertyId, out var fs);
+            Assert.Equal((int)VARIANT.VT_BOOL, (int)fs.vt);
+            Assert.Equal(-1, (int)fs.boolVal, "the checked radio is selected");
+            Com.Release(free); Com.Release(pro);
+            void* proItem = f.Pattern("Pro", UiaIds.UIA_SelectionItemPatternId, Iid.IID_ISelectionItemProvider);
+            Assert.Equal(0, GetInt(proItem, Vt.ISelectionItemProvider.get_IsSelected, "get_IsSelected"));
+            Com.Hr(Call(proItem, Vt.ISelectionItemProvider.Select), "Select");
+            f.Frame();
+            Assert.Equal(1, f.View.Choice, "Select checks the radio button (its click)");
+            Assert.Equal(1, GetInt(proItem, Vt.ISelectionItemProvider.get_IsSelected, "get_IsSelected"));
+            void* plan = GetPtr(proItem, Vt.ISelectionItemProvider.get_SelectionContainer, "get_SelectionContainer");
+            Assert.True(plan != null, "radio reports its group as the selection container");
+            Assert.Equal("Plan", PropString(plan, UiaIds.UIA_NamePropertyId));
+            Com.Release(plan);
+            void* planSelection = f.Pattern("Plan", UiaIds.UIA_SelectionPatternId, Iid.IID_ISelectionProvider);
+            Assert.Equal("Pro", string.Join(",", Names(GetNint(planSelection, Vt.ISelectionProvider.GetSelection, "GetSelection"), strict: true)));
+            Com.Release(planSelection);
+            Com.Release(proItem);
+
+            void* count = f.Simple("Count");
+            Assert.Equal(UiaIds.UIA_SpinnerControlTypeId, PropInt(count, UiaIds.UIA_ControlTypePropertyId));
+            Com.Release(count);
+            void* range = f.Pattern("Count", UiaIds.UIA_RangeValuePatternId, Iid.IID_IRangeValueProvider);
+            Com.Hr(((delegate* unmanaged[Stdcall]<void*, double, int>)V(range)[Vt.IRangeValueProvider.SetValue])(range, 5), "SetValue(5)");
+            f.Frame();
+            Assert.Equal(5.0, f.View.Count, "RangeValue.SetValue steps the spin button");
+            Com.Release(range);
+
+            void* split = f.Simple("Resize");
+            Assert.Equal(UiaIds.UIA_SeparatorControlTypeId, PropInt(split, UiaIds.UIA_ControlTypePropertyId));
+            Assert.Equal(UiaIds.OrientationType_Vertical, PropInt(split, UiaIds.UIA_OrientationPropertyId));
+            Com.Release(split);
+
+            void* files = f.Pattern("Files", UiaIds.UIA_SelectionPatternId, Iid.IID_ISelectionProvider);
+            Assert.Equal(1, GetInt(files, Vt.ISelectionProvider.get_CanSelectMultiple, "get_CanSelectMultiple"));
+            Assert.Equal("a.txt,b.txt", string.Join(",", Names(GetNint(files, Vt.ISelectionProvider.GetSelection, "GetSelection"), strict: true)));
+            Com.Release(files);
         });
 
         W(t, "Grid, GridItem, Table and TableItem patterns: declared size, cells by row/column, virtualized rows, containing grid, column headers", () =>
@@ -509,6 +590,17 @@ static unsafe class AccessibilityTests
             OleAut32.SafeArrayDestroy(rects);
             Assert.True(height > 0, $"caret rectangle height {height}");
 
+            // A pure move doesn't redraw the field. A UIA worker must still see the same screen caret as the UI thread.
+            var selection = f.A11y.TextSelectionOf(edit.Id) ?? throw new AssertionException("missing caret snapshot");
+            UiaRect CaretBounds() => f.A11y.TextBounds(edit.Id, selection.Start, selection.End).Single();
+            var beforeMove = CaretBounds();
+            f.Native.SetScreenPosition(new Point(120, 110));
+            var current = CaretBounds();
+            Assert.True(current.left != beforeMove.left || current.top != beforeMove.top, "window moved");
+            var worker = Task.Run(CaretBounds).GetAwaiter().GetResult();
+            Assert.Equal(current.left, worker.left);
+            Assert.Equal(current.top, worker.top);
+
             // word and character navigation from the caret (Narrator: ctrl+left, read word / character)
             Assert.Equal(-1, Move(caret, UiaIds.TextUnit_Word, -1));
             Expand(caret, UiaIds.TextUnit_Word);
@@ -549,6 +641,26 @@ static unsafe class AccessibilityTests
             f.Frame();
             void* doc2 = GetPtr(text, Vt.ITextProvider.get_DocumentRange, "DocumentRange 2");
             Assert.Equal("Hello wide world!", Text(doc2));
+
+            // A client can re-enter a retained range as soon as the new tree is published,
+            // before WindowsWindow.Draw gets to RefreshText at the end of the frame.
+            nint retained = (nint)doc2;
+            string? duringMask = null;
+            void ReadDuringMask(Window window, AccessibilityTree tree)
+            {
+                if (tree.Find(edit.Id)?.IsSecure == true && duringMask == null)
+                    duringMask = Text((void*)retained);
+            }
+            f.Handle.Window.AccessibilityTreeChanged += ReadDuringMask;
+            try
+            {
+                f.View.Name.Update(f.App, (input, cx) => { input.Secure = true; cx.Notify(); });
+                f.Frame();
+            }
+            finally { f.Handle.Window.AccessibilityTreeChanged -= ReadDuringMask; }
+            var masked = new string('\u2022', "Hello wide world!".Length);
+            Assert.Equal(masked, duringMask, "a retained range is already masked in the tree-change callback");
+            Assert.Equal(masked, Text(doc2));
 
             Assert.False(f.A11y.Element(f.NodeId("Save")).Supports(UiaIds.UIA_TextPatternId), "buttons have no TextPattern");
             Com.Release(doc2); Com.Release(enclosing); Com.Release(found); Com.Release(caret); Com.Release(doc);

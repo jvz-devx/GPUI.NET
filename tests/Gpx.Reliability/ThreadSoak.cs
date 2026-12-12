@@ -107,6 +107,10 @@ static class ThreadSoak
                 for (int i = 0; i < ops; i++)
                 {
                     if (rng.Next(4) == 0) Thread.Sleep(rng.Next(0, 2));
+                    // A single pump can drain the entire queue. Tie quit to a real worker operation
+                    // so it always races the remaining sends, regardless of how often the pump returns.
+                    if (index == 0 && i == Math.Min(quitAt, ops - 1))
+                        main.Send(_ => test.Quit(), null);
                     SendOrPostCallback bump = _ =>
                     {
                         if (core.ShutDown) { Interlocked.Increment(ref late); return; }
@@ -124,7 +128,6 @@ static class ThreadSoak
         for (int round = 0; workers.Any(worker => worker.IsAlive); round++)
         {
             if (DateTime.UtcNow > deadline) throw new AssertionException("a worker is stuck (Send deadlock?)");
-            if (round == quitAt) test.Quit();
             if (!core.ShutDown && round % 3 == 0)
             {
                 spawned++;

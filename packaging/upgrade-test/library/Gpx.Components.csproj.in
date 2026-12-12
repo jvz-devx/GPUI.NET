@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <GpxRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '../..'))</GpxRoot>
+    <NoWarn>$(NoWarn);1591</NoWarn>
+  </PropertyGroup>
+  <Import Project="$(GpxRoot)packaging/nuget/Gpx.Packaging.props" />
+</Project>

@@ -193,8 +193,9 @@ static class TextInputLongLineTests
                     wrapText: inner => new WideGlyphTextSystem(inner, 0xFDFD, Em));
                 Assert.Equal(384f, rig.Bounds.Width, "field width");
                 var glyphs = rig.OracleLine.Glyphs;
-                int k = Array.FindIndex(glyphs, g => g.Index == Wide);
-                Assert.True(k >= 0 && k + 1 < glyphs.Length, "U+FDFD has a glyph followed by another");
+                int k = 0;
+                while (k < glyphs.Length && glyphs[k].Index != Wide) k++;
+                Assert.True(k + 1 < glyphs.Length, "U+FDFD has a glyph followed by another");
                 float wideX = glyphs[k].X, wideAdvance = glyphs[k + 1].X - wideX;
                 Assert.Equal(Em * Size, wideAdvance, "the synthetic glyph's advance");
                 rig.Do("end", () => rig.Key("end"));
@@ -583,8 +584,8 @@ sealed class WideGlyphTextSystem(IPlatformTextSystem inner, int codePoint, float
                 glyphs[i] = g with { Position = g.Position with { X = g.Position.X + extra } };
                 if (IsWide(g.Id)) extra += em * fontSize - inner.Advance(run.FontId, g.Id, fontSize);
             }
-            shifted[r] = run with { Glyphs = glyphs };
+            shifted[r] = run with { Glyphs = [.. glyphs] };
         }
-        return line with { Width = line.Width + extra, Runs = shifted };
+        return line with { Width = line.Width + extra, Runs = [.. shifted] };
     }
 }

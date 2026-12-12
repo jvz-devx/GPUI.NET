@@ -53,12 +53,17 @@ public sealed unsafe partial class WindowsPlatform
         return 0;
     }
 
+    internal static uint MonitorDpi(nint monitor, uint fallback)
+    {
+        uint dx, dy;
+        return Shcore.GetDpiForMonitor(monitor, Shcore.MDT_EFFECTIVE_DPI, &dx, &dy) == 0 && dx > 0 ? dx : fallback;
+    }
+
     internal static PlatformDisplay? Display(nint monitor)
     {
         var info = new MONITORINFOEXW { cbSize = (uint)sizeof(MONITORINFOEXW) };
         if (User32.GetMonitorInfoW(monitor, &info) == 0) return null;
-        uint dx = 96, dy = 96;
-        float scale = Shcore.GetDpiForMonitor(monitor, Shcore.MDT_EFFECTIVE_DPI, &dx, &dy) == 0 && dx > 0 ? dx / 96f : 1f;
+        float scale = MonitorDpi(monitor, 96) / 96f;
         var mode = new DEVMODEW { dmSize = (ushort)sizeof(DEVMODEW) };
         float hz = User32.EnumDisplaySettingsW(info.szDevice, User32.ENUM_CURRENT_SETTINGS, &mode) != 0 && mode.dmDisplayFrequency > 1
             ? mode.dmDisplayFrequency : 0f; // 0/1 = "hardware default", reported as unknown

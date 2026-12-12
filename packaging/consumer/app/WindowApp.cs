@@ -6,8 +6,10 @@ using Gpx.Platform.Mac;
 using Gpx.Platform.Mac.Testing;
 #elif GPX_WINDOWS
 using Gpx.Platform.Windows;
+using Gpx.Platform.Windows.Testing;
 #elif GPX_LINUX
 using Gpx.Platform.Linux;
+using Gpx.Platform.Linux.Testing;
 #endif
 
 namespace GpxConsumer;
@@ -63,26 +65,8 @@ static class WindowApp
                 {
                     var window = handle.Window;
                     int frames = await Frames(window, 3);
-                    r.Check("window:frames-drawn", frames > 0, $"{frames}/3 frames within the timeout");
-#if GPX_MAC
-                    await MacChecks(r, app, window, view);
-#else
-                    // Which renderer really drew the window (a failed wgpu start falls back to the labelled software renderer silently).
-                    string drawn = window.RendererName;
-                    r.Fact("renderer", drawn);
-                    string? want = Environment.GetEnvironmentVariable("GPX_RENDERER")?.Trim().ToLowerInvariant();
-                    if (want == "wgpu") r.Check("renderer:wgpu", drawn == "wgpu", $"window renderer {drawn}");
-                    else if (want == "software") r.Check("renderer:software", drawn.StartsWith("software", StringComparison.Ordinal), $"window renderer {drawn}");
-#if GPX_LINUX
-                    if (OperatingSystem.IsLinux() && linux.Name == "linux-wayland")
-                    {
-                        var frame = window.CaptureFrame();
-                        r.Check("capture:wayland-window", frame is { Width: > 0, Height: > 0 } && SelfTestResult.DistinctColors(frame) > 1,
-                            frame == null ? "no renderer frame" : $"{frame.Width}x{frame.Height}");
-                    }
-#endif
-                    r.Check("window:opened", true, "interaction/pixel checks in window mode are macOS-only; headless mode covers them on every OS");
-#endif
+                    r.Check("window:frames-drawn", frames == 3, $"{frames}/3 frames within the timeout");
+                    await WindowChecks(r, app, window, view);
                 }
                 catch (Exception e) { r.Check("exception", false, e.ToString()); }
                 finally
@@ -108,42 +92,62 @@ static class WindowApp
         return got;
     }
 
-#if GPX_MAC
-    static async Task MacChecks(SelfTestResult r, App app, Window window, ConsumerView view)
+    static void Click(Window window, Point point)
     {
-        var native = window;
-        var info = native.RendererInfo;
+#if GPX_LINUX
+        if (!OperatingSystem.IsLinux()) throw new PlatformNotSupportedException();
+        LinuxWindowSimulation.DispatchSyntheticInput(window, new MouseMoveEvent(point, null, Modifiers.None));
+        LinuxWindowSimulation.DispatchSyntheticInput(window, new MouseDownEvent(MouseButton.Left, point, Modifiers.None));
+        LinuxWindowSimulation.DispatchSyntheticInput(window, new MouseUpEvent(MouseButton.Left, point, Modifiers.None));
+#elif GPX_WINDOWS
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+        window.SimulateClick(point);
+#elif GPX_MAC
+        window.SimulateClick(point);
+#else
+        throw new PlatformNotSupportedException();
+#endif
+    }
+
+    static async Task WindowChecks(SelfTestResult r, App app, Window window, ConsumerView view)
+    {
+        var info = window.RendererInfo;
         r.Fact("renderer", info.Renderer);
         r.Fact("rendererBackend", info.Backend);
         r.Fact("rendererAdapter", info.Adapter);
         r.Fact("rendererSoftware", info.IsSoftware);
-        string? want = Environment.GetEnvironmentVariable("GPX_RENDERER");
-        if (want is "wgpu" or "metal")
-            r.Check($"renderer:{want}", info.Renderer == want && !info.IsSoftware, $"{info.Renderer} / {info.Backend} / {info.Adapter}");
+        string? want = Environment.GetEnvironmentVariable("GPX_RENDERER")?.Trim().ToLowerInvariant();
+        if (want is "wgpu" or "metal" or "d3d11" or "software")
+        {
+            // Vulkan on a CPU adapter is valid for a VM smoke test. Never accept a silent switch to GDI/X11 software.
+            bool matches = want == "software" ? info.IsSoftware && info.Renderer.StartsWith("software", StringComparison.Ordinal)
+                : info.Renderer == want && (!info.IsSoftware || (want == "wgpu" && !OperatingSystem.IsMacOS()));
+            r.Check($"renderer:{want}", matches, $"{info.Renderer} / {info.Backend} / {info.Adapter}");
+        }
 
         bool laidOut = view.ButtonAnchor.Bounds is not null && view.SwitchAnchor.Bounds is not null && view.CheckboxAnchor.Bounds is not null;
         r.Check("layout:kit-components-laid-out", laidOut, $"button {view.ButtonAnchor.Bounds}, switch {view.SwitchAnchor.Bounds}");
         if (!laidOut) return;
 
         var colors = app.KitTheme().Colors;
-        var img = native.CaptureFrame();
-        if (r.Check("capture:presented-frame", img is not null && img.Width > 0, img is null ? "null" : $"{img.Width}x{img.Height}, {SelfTestResult.DistinctColors(img)} colours"))
+        var img = window.CaptureFrame();
+        int colorsSeen = img == null ? 0 : SelfTestResult.DistinctColors(img);
+        if (r.Check("capture:window-frame", colorsSeen > 1, img is null ? "null" : $"{img.Width}x{img.Height}, {colorsSeen} colours"))
         {
-            float s = native.ScaleFactor;
+            float s = window.ScaleFactor;
             r.Probe("pixel:background", img!, (int)(4 * s), (int)(4 * s), colors.Background);
             var b = view.ButtonAnchor.Bounds!.Value;
             r.Probe("pixel:primary-button-fill", img!, (int)((b.Left + 5) * s), (int)(b.Center.Y * s), colors.Primary);
         }
 
-        native.SimulateClick(view.ButtonAnchor.Bounds!.Value.Center);
+        Click(window, view.ButtonAnchor.Bounds!.Value.Center);
         await Frames(window, 1);
         r.Check("input:button-click", view.Clicks == 1, $"clicks={view.Clicks}");
-        native.SimulateClick(view.SwitchAnchor.Bounds!.Value.Center);
+        Click(window, view.SwitchAnchor.Bounds!.Value.Center);
         await Frames(window, 1);
         r.Check("input:switch-toggle", view.Notify, $"notify={view.Notify}");
-        native.SimulateClick(view.CheckboxAnchor.Bounds!.Value.Center);
+        Click(window, view.CheckboxAnchor.Bounds!.Value.Center);
         await Frames(window, 1);
         r.Check("input:checkbox-toggle", view.Accepted, $"accepted={view.Accepted}");
     }
-#endif
 }

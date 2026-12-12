@@ -11,7 +11,7 @@ internal readonly record struct SurfacePreflight(bool Ok, string? Problem, int H
     public static SurfacePreflight Fail(string problem, int hresult = 0, string? note = null) => new(false, problem, hresult, note);
 }
 
-// Auto and Wgpu need a supported factory and a passing preflight; a named external factory owns its HWND presentation.
+// Both built-in D3D11 and registered wgpu need a passing preflight. Named external factories own their HWND presentation.
 internal static class RendererSelection
 {
     // "1" = DXGI_ERROR_NOT_CURRENTLY_AVAILABLE, "0x887A0022" (any hex HRESULT) names the code; empty or "0" = no forced failure.
@@ -20,23 +20,41 @@ internal static class RendererSelection
     public static DesktopRendererRequest Choice(string? environmentOverride, RendererPreference preference) =>
         DesktopRendererRequest.Parse(environmentOverride, preference);
 
-    public static IRenderer Create(DesktopRendererRequest request, IRendererFactoryBackend? factory, Func<SurfacePreflight> preflight,
-        Func<IRendererFactoryBackend, IRenderer> create, Func<string?, IRenderer> createFallback, out string? reason) =>
-        Select(request, factory, preflight).Create(create, createFallback, out reason);
+    // Keep the original request for retries, but read the current HWND size and scale each time we create a renderer.
+    internal sealed class Startup(DesktopRendererRequest request, Func<SurfacePreflight> preflight,
+        Func<IRendererFactoryBackend, IRenderer> create, Func<IRenderer> createDirect3D11,
+        Func<string, IRendererFactoryBackend?>? find = null)
+    {
+        public IRenderer Create(Func<string?, IRenderer> createFallback, out string? reason)
+        {
+            if (TryCreateGpu(out reason) is { } renderer) return renderer;
+            var fallback = createFallback(reason);
+            request.ReportFallback(reason, fallback.Info.Renderer);
+            return fallback;
+        }
 
-    // Null = built-in fallback with the reason. For Auto and Wgpu the preflight must pass and startup errors become fallback reasons.
-    public static IRenderer? TryCreateWgpu(DesktopRendererRequest request, IRendererFactoryBackend? factory, Func<SurfacePreflight> preflight,
-        Func<IRendererFactoryBackend, IRenderer> create, out string? reason) =>
-        Select(request, factory, preflight).TryCreate(create, out reason, out _);
+        public IRenderer? TryCreateGpu(out string? reason)
+        {
+            try
+            {
+                var selection = request.Select(SurfaceKind.Win32Hwnd, "renderer 'metal' is not available on Windows",
+                    find: find ?? Renderers.FindBackend, preflight: () => PreflightProblem(preflight(), request.UsesWgpu));
+                if (!request.UsesDirect3D11) return selection.TryCreate(create, out reason, out _);
+                reason = selection.Reason;
+                return reason is null ? createDirect3D11() : null;
+            }
+            catch (Exception error) when (request.UsesDirect3D11)
+            {
+                reason = $"d3d11 startup failed: {error.Message}";
+                return null;
+            }
+        }
+    }
 
-    static DesktopRendererRequest.Selection Select(DesktopRendererRequest request, IRendererFactoryBackend? factory, Func<SurfacePreflight> preflight) =>
-        request.Select(SurfaceKind.Win32Hwnd, "renderer 'metal' is not available on Windows", factory,
-            preflight: () => PreflightProblem(preflight()));
-
-    static string? PreflightProblem(SurfacePreflight result) => result.Ok ? null
-        : "swap-chain preflight failed: " + (result.Problem ?? "unknown problem")
+    static string? PreflightProblem(SurfacePreflight result, bool wgpu) => result.Ok ? null
+        : (wgpu ? "" : "d3d11 ") + "swap-chain preflight failed: " + (result.Problem ?? "unknown problem")
             + (result.HResult != 0 ? $" (HRESULT 0x{result.HResult:X8})" : "")
-            + "; wgpu was not started because a failing wgpuSurfaceConfigure aborts the process";
+            + (wgpu ? "; wgpu was not started because a failing wgpuSurfaceConfigure aborts the process" : "");
 
     // Unset, empty or "0": null; "1"/"true": the DXGI code; hex or decimal: that HRESULT; anything else: the DXGI code.
     public static int? ParseForcedFailure(string? value)
@@ -65,7 +83,7 @@ internal static class RendererSelection
         {
             DxgiProbeOutcome.SwapChainCreated => SurfacePreflight.Passed("window station visible; DXGI flip-model swap chain created on a probe window"),
             DxgiProbeOutcome.SwapChainUnavailable => SurfacePreflight.Fail("DXGI could not create a swap chain on a probe window", p.HResult),
-            _ => SurfacePreflight.Passed($"window station visible; DXGI probe inconclusive ({p.Detail}), wgpu is tried"),
+            _ => SurfacePreflight.Passed($"window station visible; DXGI probe inconclusive ({p.Detail})"),
         };
     }
 

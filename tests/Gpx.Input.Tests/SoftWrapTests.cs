@@ -66,8 +66,101 @@ static class SoftWrapTests
         return rects;
     }
 
+    // The painted caret (a quad CaretWidth wide), in logical pixels.
+    static Bounds CaretQuad(Rig r)
+    {
+        var s = r.Cx.Scene()!;
+        float k = r.Cx.Window!.ScaleFactor;
+        for (int i = 0; i < s.Quads.Count; i++)
+        {
+            var b = s.Quads[i].Bounds;
+            if (MathF.Abs(b.Width / k - TextInput.CaretWidth) < 0.01f) return new Bounds(b.Left / k, b.Top / k, b.Width / k, b.Height / k);
+        }
+        throw new AssertionException("no caret painted");
+    }
+
     public static void Register(TestRegistry t) => t.Group("softwrap", t =>
     {
+        t.Test("End on a row broken inside a word goes past its last character and shows there; Home, Up, Down, Shift+End and the IME caret agree", () =>
+        {
+            // 32 letters, no space: the first row holds 24 of them and breaks inside the word.
+            const string Word = "abcdefghijklmnopqrstuvwxyzABCDEF";
+            var r = Open(Word + "\nend");
+            var o = r.B.Origin;
+            r.Cx.Update(app => r.T.Model.MoveTo(3, false));
+            r.Cx.SimulateKeystrokes("end");
+            Assert.Equal(24, r.Caret, "end: after the 24th letter, not before it");
+            var c = CaretQuad(r);
+            Assert.Near(o.Y, c.Top, 0.01f, "the caret shows at the end of the first row");
+            Assert.Near(o.X + 8 * 24, c.Left, 0.01f);
+            var ime = r.Ime(24, 24);
+            Assert.Near(o.Y, ime.Top, 0.01f, "the IME caret rectangle agrees");
+            Assert.Near(o.X + 8 * 24, ime.Left, 0.01f);
+            r.Cx.SimulateKeystrokes("end");
+            Assert.Equal(24, r.Caret, "end again stays");
+            Assert.Near(o.Y, CaretQuad(r).Top, 0.01f, "on the first row");
+            r.Cx.SimulateKeystrokes("home");
+            Assert.Equal(0, r.Caret, "home from there: the first row's start");
+            r.Cx.SimulateKeystrokes("shift-end");
+            Assert.Equal(Word[..24], r.T.Model.SelectedText, "shift-end selects the whole row");
+            r.Cx.SimulateKeystrokes("end down");
+            Assert.Near(o.Y + r.Lh, CaretQuad(r).Top, 0.01f, "down from the row's end: one row lower");
+            Assert.Equal(32, r.Caret, "at the kept x, the end of the short second row");
+            r.Cx.SimulateKeystrokes("up");
+            Assert.Equal(24, r.Caret, "up comes back to the first row's end");
+            Assert.Near(o.Y, CaretQuad(r).Top, 0.01f);
+            r.Cx.SimulateKeystrokes("left");
+            Assert.Equal(23, r.Caret);
+            r.Cx.SimulateKeystrokes("right");
+            Assert.Equal(24, r.Caret);
+            Assert.Near(o.Y + r.Lh, CaretQuad(r).Top, 0.01f, "arrived by Right, the index at the break shows on the next row");
+            r.Cx.AdvanceClock(TimeSpan.FromSeconds(1));
+            r.Cx.SimulateClick(new Point(o.X + 197, o.Y + r.Lh * 0.5f));
+            Assert.Equal(24, r.Caret, "a click right of a row broken inside a word: past its last character");
+            Assert.Near(o.Y, CaretQuad(r).Top, 0.01f, "shown on that row");
+            Assert.Equal<int?>(24, r.H.CharacterIndexForPoint(new Point(ime.Left, ime.Top + r.Lh / 2)), "IME hit test at the painted caret");
+            r.Cx.AdvanceClock(TimeSpan.FromSeconds(1));
+            r.Cx.SimulateDrag(new Point(o.X + 8, o.Y + r.Lh / 2), new Point(o.X + 197, o.Y + r.Lh / 2));
+            Assert.Equal(Word[1..24], r.T.Model.SelectedText, "dragging to the edge includes the row's last letter");
+            Assert.Near(o.Y, r.Ime(24, 24).Top, 0.01f);
+            r.Cx.Update(_ => r.T.Model.MoveTo(24, false));
+            Assert.Near(o.Y + r.Lh, r.Ime(24, 24).Top, 0.01f, "an explicit model move to the same offset clears the row-end preference");
+            r.Cx.SimulateKeystrokes("up end");
+            r.Cx.SimulateInput("Z");
+            Assert.Equal(Word[..24] + "Z" + Word[24..] + "\nend", r.T.Text, "typing at the row's end inserts at the break");
+        });
+
+        t.Test("regress/softwrap: End lands on its row, at or before the row's end, Home then goes to the row's start, and the caret paints on that row", () =>
+        {
+            Prop.ForAll(g =>
+            {
+                var words = g.List(1, 16, g2 => g2.Pick("a", "bb", "ccc", "verylongwordwithoutanyspaces", "\n", "x y", "é́"));
+                return (string.Join(" ", words), g.Pick(40f, 77f, 120f, 200f));
+            }, input =>
+            {
+                var (text, width) = input;
+                var r = Open(text, width: width);
+                var rows = r.T.LastWrap!.Rows;
+                var o = r.B.Origin;
+                for (int i = 0; i < rows.Length; i++)
+                {
+                    r.Cx.Update(app => r.T.Model.MoveTo(rows[i].Start, false));
+                    r.Cx.SimulateKeystrokes("end");
+                    Assert.True(r.Caret >= rows[i].Start && r.Caret <= rows[i].End, $"end on row {i} [{rows[i].Start}, {rows[i].End}) of '{text}' at {width}: {r.Caret}");
+                    int expected = rows[i].End;
+                    if (!rows[i].LastOfParagraph && expected > rows[i].Start && char.IsWhiteSpace(text[expected - 1])) expected--;
+                    Assert.Equal(expected, r.Caret, $"end on row {i} of '{text}' at {width}");
+                    var ime = r.Ime(r.Caret, r.Caret);
+                    Assert.Near(o.Y + i * r.Lh, ime.Top, 0.01f, $"end on row {i} of '{text}' at {width}: the caret is on the row");
+                    // Painted, unless clipped: below the window, or past the field after a paragraph's hanging spaces.
+                    if (o.Y + (i + 1) * r.Lh <= r.Cx.Window!.ViewportSize.Height && ime.Left + TextInput.CaretWidth <= r.B.Right)
+                        Assert.Near(ime.Top, CaretQuad(r).Top, 0.01f, $"end on row {i} of '{text}' at {width}: the caret paints on the row");
+                    r.Cx.SimulateKeystrokes("home");
+                    Assert.Equal(rows[i].Start, r.Caret, $"home after end on row {i} of '{text}' at {width}");
+                }
+            }, cases: 40);
+        });
+
         t.Test("a long line wraps at the field width; up/down move by row with a kept x; home/end stay on the row", () =>
         {
             var r = Open(Long + "\nend");

@@ -1,5 +1,5 @@
 // ABI probe for the Gpx wgpu binding: prints sizeof/offsetof of every struct mirrored in
-// src/Gpx.Renderer.Wgpu/Native/WgpuNative.cs, compiled with clang against the pinned release headers that
+// src/Gpx.Renderer.Wgpu/Native/WgpuNative.cs, compiled with clang against the pinned source headers that
 // native/wgpu/fetch.sh extracts to .tools/wgpu-native/<tag>/<rid>/include.
 // Output lines: "<Struct> size <n> align <n>" and "<Struct>.<field> <offset>". Also prints enum sanity values.
 // Generated together with tests/Gpx.Wgpu.Tests/AbiLayout.cs (same field list); do not edit one without the other.
@@ -125,6 +125,12 @@ int main(void) {
     S(WGPUQueueDescriptor)
     F(WGPUQueueDescriptor, nextInChain)
     F(WGPUQueueDescriptor, label)
+    S(WGPUDeviceExtras)
+    F(WGPUDeviceExtras, chain)
+    F(WGPUDeviceExtras, tracePath)
+    F(WGPUDeviceExtras, memoryHints)
+    F(WGPUDeviceExtras, suballocatedDeviceMemoryBlockSizeStart)
+    F(WGPUDeviceExtras, suballocatedDeviceMemoryBlockSizeEnd)
     S(WGPUDeviceDescriptor)
     F(WGPUDeviceDescriptor, nextInChain)
     F(WGPUDeviceDescriptor, label)
@@ -403,6 +409,8 @@ int main(void) {
     printf("enum WGPUTextureFormat_RGBA8Unorm %d\n", (int)WGPUTextureFormat_RGBA8Unorm);
     printf("enum WGPUTextureFormat_R8Unorm %d\n", (int)WGPUTextureFormat_R8Unorm);
     printf("enum WGPUTextureFormat_R16Float %d\n", (int)WGPUTextureFormat_R16Float);
+    printf("enum WGPUSType_DeviceExtras %d\n", (int)WGPUSType_DeviceExtras);
+    printf("enum WGPUMemoryHints_MemoryUsage %d\n", (int)WGPUMemoryHints_MemoryUsage);
     printf("enum WGPUSType_InstanceExtras %d\n", (int)WGPUSType_InstanceExtras);
     printf("enum WGPUSType_SurfaceSourceMetalLayer %d\n", (int)WGPUSType_SurfaceSourceMetalLayer);
     printf("enum WGPUSurfaceGetCurrentTextureStatus_Occluded %d\n", (int)WGPUSurfaceGetCurrentTextureStatus_Occluded);

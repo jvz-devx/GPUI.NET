@@ -178,6 +178,8 @@ internal sealed unsafe partial class MacWindow
         AccessibilityRole.ScrollArea => ("AXScrollArea", null),
         AccessibilityRole.Toolbar => ("AXToolbar", null),
         AccessibilityRole.ComboBox => ("AXComboBox", null),
+        AccessibilityRole.SpinButton => ("AXIncrementor", null),
+        AccessibilityRole.Separator => ("AXSplitter", null),
         _ => ("AXGroup", null),   // Group, TabPanel, Tooltip
     };
 

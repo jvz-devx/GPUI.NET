@@ -67,7 +67,8 @@ static class MacSoak
 
         t.Test("NSWindow cycles: open/draw/close background windows release native windows, views and layers", () =>
         {
-            if (Environment.GetEnvironmentVariable("GPX_SKIP_WINDOW") == "1") return;
+            if (Environment.GetEnvironmentVariable("GPX_SKIP_WINDOW") == "1")
+                throw new TestSkippedException("GPX_SKIP_WINDOW=1 disables native window tests");
             int cycles = Mem.Scaled(120);
             var p = P;
             p.PumpEvents(0.05);

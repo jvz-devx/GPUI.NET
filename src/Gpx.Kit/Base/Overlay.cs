@@ -85,6 +85,8 @@ public sealed class OverlayRequest
     /// <summary>Stacking index (0 = bottom-most overlay) in the current frame.</summary>
     public int Index { get; internal set; }
     internal AnyElement? Element;
+    internal float Appear = 1;
+    internal ElementId ScopeId;
 }
 
 /// <summary>Per-window Kit bookkeeping: the overlay stack of the current frame and mounted focus scopes.</summary>
@@ -94,6 +96,7 @@ internal sealed class KitWindowState
     readonly List<OverlayRequest> _overlays = [];
     readonly List<KitFocusScopeState> _scopes = [];
     internal long Generation;
+    long _nextOverlayId;
     long _rootFrame = -1;
     internal int MainCount;
     internal bool FullFrame;
@@ -125,8 +128,13 @@ internal sealed class KitWindowState
         MainCount = 0;
     }
 
+    sealed record OverlayIdentity(ElementId Id);
+
     internal void Add(OverlayRequest r)
     {
+        // Resolve under the requesting view and parent overlay, before the portal moves the content to the
+        // window root. A display string is not a key: ("row", 7) and "row-7" print identically.
+        r.ScopeId = KitState.Get(Window, r.Key, () => new OverlayIdentity(new ElementId("overlay", ++_nextOverlayId))).Id;
         r.Index = _overlays.Count;
         _overlays.Add(r);
     }
@@ -164,8 +172,9 @@ internal sealed class KitWindowState
 public static class Overlays
 {
     /// <summary>
-    /// Registers an overlay for this frame. Call it while rendering (from a component's Render). The overlay paints above the
-    /// app and every overlay registered before it.
+    /// Registers an overlay for this frame. Call this from an <see cref="IRenderOnce"/> component's Render, not from
+    /// a view's Render, which can be skipped when its element tree is reused. The overlay paints above the app and
+    /// every overlay registered before it.
     /// </summary>
     /// <param name="window">The window being rendered.</param>
     /// <param name="request">The overlay to add; its position in the window's overlay list is assigned here.</param>
@@ -201,6 +210,8 @@ public sealed class KitRoot(IIntoElement content) : IRenderOnce
 
 internal sealed class OverlayLayerElement(KitWindowState ws) : Element<bool, bool>
 {
+    sealed class Entrance(TimeSpan start) { public readonly TimeSpan Start = start; }
+
     public override (LayoutId LayoutId, bool State) RequestLayout(GlobalElementId? id, Window window, App cx)
     {
         Toaster.RequestOverlay(window, cx);
@@ -221,9 +232,23 @@ internal sealed class OverlayLayerElement(KitWindowState ws) : Element<bool, boo
             for (int i = 0; i < ws.Overlays.Count; i++)
             {
                 var req = ws.Overlays[i];
-                var prefix = new ElementId("overlay:" + req.Key.ToString());
-                var built = req.Build(window, cx).IntoElement();
-                var el = new ScopeElement(() => KitState.PushPrefix(prefix), KitState.PopPrefix, built).IntoElement();
+                var prefix = req.ScopeId;
+                var duration = cx.KitTheme().MotionDuration;
+                req.Appear = 1;
+                if (!cx.ReduceMotion && duration > TimeSpan.Zero)
+                {
+                    var now = cx.Now;
+                    var entrance = KitState.Get(window, prefix, () => new Entrance(now));
+                    float progress = Math.Clamp((float)((now - entrance.Start) / duration), 0, 1);
+                    req.Appear = 1 - MathF.Pow(1 - progress, 3);
+                    if (progress < 1) window.RequestAnimationFrame();
+                }
+                AnyElement built;
+                KitState.PushPrefix(prefix);
+                try { built = req.Build(window, cx).IntoElement(); }
+                finally { KitState.PopPrefix(); }
+                // Give core state and accessibility actions the same isolation as Kit controls.
+                var el = new ScopeElement(() => KitState.PushPrefix(prefix), KitState.PopPrefix, built, prefix).IntoElement();
                 Point origin;
                 Size size;
                 if (req.FullWindow)
@@ -236,8 +261,11 @@ internal sealed class OverlayLayerElement(KitWindowState ws) : Element<bool, boo
                     size = el.LayoutAsRoot(AvailableSize.MaxContent, window, cx);
                     var anchor = req.Anchor?.Bounds ?? req.AnchorBounds ?? new Bounds(viewport.Width / 2, viewport.Height / 2, 0, 0);
                     origin = Placement.Compute(anchor, size, viewport, req.Side, req.Align, req.Gap);
+                    origin = new Point(origin.X, origin.Y + (1 - req.Appear) * (origin.Y >= anchor.Bottom ? -4 : 4));
                 }
-                el.PrepaintAt(origin, window, cx);
+                // Cached views decide whether to reuse their painted scene during prepaint.
+                if (req.Appear >= 1) el.PrepaintAt(origin, window, cx);
+                else window.WithElementOpacity(req.Appear, () => el.PrepaintAt(origin, window, cx));
                 req.Bounds = new Bounds(origin, size);
                 req.Element = el;
             }
@@ -249,7 +277,11 @@ internal sealed class OverlayLayerElement(KitWindowState ws) : Element<bool, boo
 
     public override void Paint(GlobalElementId? id, Bounds bounds, ref bool layout, ref bool prepaint, Window window, App cx)
     {
-        foreach (var req in ws.Overlays) req.Element?.Paint(window, cx);
+        foreach (var req in ws.Overlays)
+        {
+            if (req.Appear >= 1) req.Element?.Paint(window, cx);
+            else window.WithElementOpacity(req.Appear, () => req.Element?.Paint(window, cx));
+        }
     }
 }
 

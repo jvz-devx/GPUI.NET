@@ -16,6 +16,7 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
     readonly WgpuContext _ctx;
     readonly WgpuAtlas _atlas;
     readonly bool _offscreen;
+    readonly bool _composition;
     readonly PlatformSurface _platformSurface;
     readonly Thread? _windowThread;
     ISurfaceBackend? _backend;                // native surface (or a test fake); null offscreen
@@ -98,13 +99,14 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
     }
 
     WgpuRenderer(PlatformSurface surface, IntSize size, float scale, bool offscreen, Func<ISurfaceBackend>? backend = null,
-        Func<WgpuContext>? acquire = null)
+        Func<WgpuContext>? acquire = null, bool fakeComposition = false)
     {
         _offscreen = offscreen;
         _platformSurface = surface;
         _windowThread = surface.Kind == SurfaceKind.None ? null : Thread.CurrentThread;
         _scale = scale <= 0 ? 1 : scale;
         _ctx = acquire?.Invoke() ?? WgpuContext.Acquire();
+        _composition = fakeComposition || (surface.Kind == SurfaceKind.Win32Hwnd && _ctx.UsesComposition);
         try
         {
             _atlas = new WgpuAtlas(this, _ctx);
@@ -149,8 +151,8 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
     }
 
     /// <summary>Tests: a surface renderer over a fake backend, so configure never reaches wgpu-native's aborting configure.</summary>
-    internal static WgpuRenderer CreateWithBackend(ISurfaceBackend backend, IntSize devicePixels, float scaleFactor)
-        => new(PlatformSurface.None, devicePixels, scaleFactor, false, () => backend);
+    internal static WgpuRenderer CreateWithBackend(ISurfaceBackend backend, IntSize devicePixels, float scaleFactor, bool composition = false)
+        => new(PlatformSurface.None, devicePixels, scaleFactor, false, () => backend, fakeComposition: composition);
 
     /// <summary>Tests: <see cref="CreateForSurface"/>'s path with fake surfaces (one per attempt) and an injected context source.</summary>
     internal static WgpuRenderer CreateWithBackends(Func<ISurfaceBackend> backend, Func<WgpuContext> acquire, IntSize devicePixels, float scaleFactor)
@@ -288,7 +290,7 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
     }
 
     /// <summary>Changes the target size (device pixels) and scale; reconfigures the surface or recreates the offscreen texture.
-    /// The next present after a size change waits for the GPU so a live resize shows the new size (docs/WGPU.md section 5).</summary>
+    /// Composition surfaces can keep a larger backing texture without stretching the image (docs/WGPU.md section 5).</summary>
     public void Resize(IntSize devicePixels, float scaleFactor)
     {
         using var operation = EnterOperation(windowOperation: true);
@@ -321,7 +323,8 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
         {
             // The surface is (re)configured lazily, right before the next acquire, after the platform precondition and the
             // current surface capabilities were checked (TryConfigure); a failing wgpuSurfaceConfigure would abort the process.
-            _needsConfigure = true;
+            // Never undo a forced reconfigure after a blocked or lost surface.
+            if (!_composition || !FitsCompositionBuffer(size)) _needsConfigure = true;
             _intervalNs = DisplayInterval.ForMetalLayer(_platformSurface);   // the window may have moved to another screen
         }
     }
@@ -365,6 +368,9 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
         _lastAcquireMs = Stopwatch.GetElapsedTime(acquireStart).TotalMilliseconds;
         if (!acquired)
         {
+            // Queue writes hold staging memory until the next submit. Flush this frame's buffers and any
+            // pre-draw atlas/surface uploads even if no drawable arrives. Capture and retry reuse the buffers.
+            if (!_ctx.DeviceLost) wgpuQueueSubmit(_ctx.Queue, 0, null);
             if (IsDisposed) return;
             RequestFallbackIfBlocked(immediately: _vulkanSurfaceFailed);
             if (IsDisposed) return;
@@ -381,10 +387,9 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
 
     IntSize _lastPresentedSize;
     double _lastAcquireMs = -1;
-    /// <summary>Whether a present whose size changed waits for the GPU (<see cref="PresentEncoded"/>). On for every surface except
-    /// an Xlib window: the X11 backend has no resize handshake (no _NET_WM_SYNC_REQUEST) that the wait could order, so it only stalled
-    /// the UI thread; bench/compare (R14) measured 46.5 → 52.4 refresh slots per second with a new frame during continuous resize.</summary>
-    internal bool SyncResizePresent => _platformSurface.Kind != SurfaceKind.XlibWindow;
+    /// <summary>DirectComposition clips the visual to the client and orders presentations. X11 has no
+    /// resize handshake. Neither benefits from blocking the UI thread after presenting.</summary>
+    internal bool SyncResizePresent => !_composition && _platformSurface.Kind != SurfaceKind.XlibWindow;
     /// <summary>Frames presented synchronously because the surface size changed since the previous present (live resize):
     /// Draw waits until the GPU finished the frame before it returns to AppKit's resize handler. Stays 0 when
     /// <see cref="SyncResizePresent"/> is off.</summary>
@@ -756,6 +761,7 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
             EncodePathPass(encoder, ptw);
         }
         var pass = wgpuCommandEncoderBeginRenderPass(encoder, &rp);
+        SetClientViewport(pass);
         int boundKind = -1; nint boundAtlas = 0;
         int batchCount = _batchCount;
         if (scissor is { } sc)

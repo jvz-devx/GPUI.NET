@@ -97,7 +97,30 @@ cx.SetKitThemeOverride(t => t with { Colors = t.Colors with { Primary = Colors.R
 cx.SetKitTheme(myTheme);                                                     // or a whole custom KitTheme
 ```
 
-A theme switch repaints without new layout; the tests check that bounds stay the same and pixels change.
+For the gallery's shadcn-inspired neutral palette, call `cx.SetKitThemeOverride(KitTheme.Neutral)`.
+The gallery's **Customize** panel applies overrides at runtime and keeps them when you switch between light and dark.
+For example, to keep the appearance switch and use your own accent, dimensions and animation speed:
+
+```csharp
+cx.SetKitThemeOverride(source =>
+{
+    var t = KitTheme.Neutral(source);
+    return t with
+    {
+        Colors = t.Colors with { Primary = Rgba.FromRgb(0x1d4ed8), PrimaryForeground = Rgba.White },
+        Radius = t.Radius with { Md = Length.Px(6) },
+        Spacing = t.Spacing with { Md = Length.Px(12) },
+        Typography = t.Typography with { Sm = Length.Px(14) },
+        ControlHeight = Length.Px(34),
+        MotionDuration = TimeSpan.FromMilliseconds(150),
+    };
+});
+```
+
+`ControlHeight` sizes medium buttons, text fields, selects and date pickers. `Spacing.Md` controls medium button padding.
+`MotionDuration` controls the switch spring and overlay entrances. The neutral preset uses 180 ms; the original themes
+have no transition by default. Set it to zero to disable transitions. `App.ReduceMotion` always wins.
+Changing only the palette keeps control bounds stable. Geometry and type overrides can change layout.
 
 ## Source ownership
 
@@ -136,6 +159,10 @@ On Linux run `scripts/gx/add.sh` from the checkout the same way (`./gx` is the m
 [PACKAGING.md](PACKAGING.md#gx-add-check) describes `kit-add-check.sh`, which proves copies compile outside the repo.
 
 ## Overlays
+
+Register a custom overlay in an `IRenderOnce` component, not directly in a view's `Render`. A view can reuse its
+element tree and skip that call. The component registers its overlay on each layout. Keys are local to the owning
+view and enclosing overlay. A structured key such as `("row", 7)` stays distinct from the string `"row-7"`.
 
 Kit draws overlays through its own portal layer (`OverlayLayerElement` in `Kit.Root`). Each component registers a request
 while it renders; the layer lays requests out last with `LayoutAsRoot`, places them against their anchor (flipping and
@@ -182,7 +209,7 @@ self-test (AppKit events, JIT and Native AOT, wgpu and Metal).
 | Slider | Right/Up step up, Left/Down step down (Left and Right swap with `.RightToLeft()`); Page Up/Down jump by `.PageStep` (default a tenth of the range); Home/End go to the minimum and maximum |
 | Expander | Tab to the header; Enter/Space shows or hides the content |
 | Splitter | Tab to the handle; Left/Right (Up/Down when stacked) move it by `.KeyStep` (default 10 px), Left and Right swap with `.RightToLeft()`; Home/End give the first or the second pane its minimum |
-| NumericUpDown | Tab to the field; type a number; Up/Down add or subtract a step, Page Up/Down a page step (`NumericUpDownActions`); Enter or leaving the field commits; Escape throws the typing away. Home/End stay in the text. The − and + buttons are no tab stops |
+| NumericUpDown | Tab to the field; type a number; Up/Down add or subtract a step, Page Up/Down a page step, Home/End go to the range's minimum and maximum (`NumericUpDownActions`; without a range they move the caret); Enter or leaving the field commits; Escape throws the typing away. The − and + buttons are no tab stops and repeat while held |
 | Calendar | Tab to the month buttons, then to the grid (one tab stop); Left/Right a day (swapped with `.RightToLeft()`), Up/Down a week, Home/End the week's first and last day, Page Up/Down a month, Shift+Page Up/Down a year; Enter/Space choose |
 | DatePicker | Enter, Space or Down on the trigger opens the calendar with the grid focused on the chosen day; choosing a day or Escape closes it and focus returns to the trigger |
 | Tabs | Left/Right (or Up/Down when vertical), Home/End; one tab stop |
@@ -240,11 +267,11 @@ NSAccessibility. Collection is off until an assistive client asks, so it costs n
 | Button | Button: label (`.AriaLabel(..)` overrides it for icon buttons), disabled; menu/popover triggers report expanded | Click, Focus |
 | Checkbox, Switch | CheckBox / Switch: label, description, toggled, disabled | Click (toggles), Focus |
 | RadioGroup | Group (`.AriaLabel`, disabled) > RadioButton (label, description, toggled = checked, position in set, disabled) | Click checks and focuses |
-| Slider | Slider (`.AriaLabel`, numeric value, min, max, step, value text from `.ValueText`, disabled) | Increment, Decrement, Focus |
+| Slider | Slider (`.AriaLabel`, numeric value, min, max, step, value text from `.ValueText`, orientation, disabled) | Increment, Decrement, Focus |
 | ProgressBar | ProgressIndicator (`.AriaLabel`, numeric value, min, max, value text, default the percentage); an indeterminate bar has no value. Not focusable | none |
 | Expander | Button (label = title, description, expanded, disabled); while open, a Group labelled with the title holds the content | Click toggles and focuses; Expand, Collapse |
-| Splitter | Slider on the handle (core has no separator role): `.AriaLabel` (default "Resize"), value = the first pane's share in percent, min and max = the share each pane's minimum allows, disabled | Increment, Decrement, Focus |
-| NumericUpDown | Group (`.AriaLabel`, value = the shown number, disabled) > TextInput (same label, value = the text) + Button "Decrease …" and "Increase …" (disabled at the ends). Core has no spin button role | Click on the buttons steps |
+| Splitter | Separator on the handle (WAI-ARIA window splitter): `.AriaLabel` (default "Resize"), value = the first pane's share in percent, min and max = the share each pane's minimum allows, orientation = the handle's line (vertical between side-by-side panes, horizontal when `.Vertical()`), disabled | Increment, Decrement, Focus |
+| NumericUpDown | SpinButton (`.AriaLabel`, value = the shown number, numeric value and step, min and max only with `.Range`, disabled) > TextInput (same label, value = the text) + Button "Decrease …" and "Increase …" (disabled at the ends) | Increment, Decrement; Click on the buttons steps |
 | Calendar | Group (`.AriaLabel`, default the month) > Heading (the month, polite live region) + Button "Previous month"/"Next month" + Grid (labelled with the month, 7 by 7) > Row > ColumnHeader (day name) and Cell (full date, selected = the value, disabled outside the range, grid row and column). The cursor's cell is the grid's active descendant | Click on a cell chooses it and focuses the grid |
 | DatePicker | Button (`.AriaLabel`, default "Date"; value = the formatted date; placeholder; expanded); while open, a Dialog with the same label holds the Calendar | Click opens |
 | TextField | TextInput node: label = field label, description = help text or error, disabled, value, placeholder (via `TextInput.AccessibleLabel/AccessibleDescription/AccessibleDisabled`; no wrapper Group). `.Secure()`: the node is `IsSecure` with `ValueLength` only, never the value | Focus on the input |
@@ -257,7 +284,7 @@ NSAccessibility. Collection is off until an assistive client asks, so it costs n
 | CommandPalette | Dialog "Command palette" > query TextInput (label "Search commands") + List "Commands" > ListItem (label, group as description, key shortcut, selected = highlight). The highlighted command is the focused node while the query field has focus (`.AriaActiveDescendantFor(queryFocusHandle)`) | Click runs |
 | DataGrid | Grid (`.AriaLabel`, size = all rows + header row, columns) > Row 0 with ColumnHeader cells, then Row r+1 > Cell (label = text, grid position, selected). Only visible rows have nodes. The cursor cell is the focused node while the grid has focus | Click on a cell moves the cursor there |
 | Tree | List (`.AriaLabel`) > ListItem (label, level, expanded on nodes with children, position among siblings, selected); the selected row is the focused node | Click selects, Expand, Collapse |
-| ListBox | List (`.AriaLabel`, disabled) > ListItem (label, selected, position in set); the cursor item is the focused node. Only visible rows have nodes | Click selects (toggles with multiple selection) |
+| ListBox | List (`.AriaLabel`, disabled, multiselectable with `ListBoxSelectionMode.Multiple`) > ListItem (label, selected, position in set); the cursor item is the focused node. Only visible rows have nodes | Click selects (toggles with multiple selection) |
 
 An accessibility press on a Kit control focuses it first, like a click, so dialogs and menus opened that way return
 focus to it. Core resolves the palette's active descendant into `AccessibilityTree.Focused`, which the Mac export reads
@@ -373,10 +400,14 @@ Kit.NumericUpDown("qty", _qty).Range(1, 99).AriaLabel("Quantity")
 - Reported values are inside `.Range` (default: any finite number) and rounded to `.Decimals`. Without `.Decimals`, the
   field shows as many decimals as `.Step` and the range bounds have.
 - If the handler does not store the value, the field shows the old one again.
-- Numbers are formatted and parsed with the current culture.
-- Up, Down, Page Up, Page Down, Enter and Escape are bound in the "KitNumericUpDown > TextInput" context
+- Numbers are formatted and parsed with the current culture. A group separator counts only where the culture groups
+  digits ("1.500,25" in de-DE, "1,000" in en-US). If a dot doesn't form a valid group, the field also accepts it as
+  a decimal point. In de-DE, "1.5" means one and a half, but "1.500" means fifteen hundred.
+- With `.Range` set, Home and End set the minimum and maximum (WAI-ARIA spin button). Without a range they move the caret.
+- Pressing a button steps at once; holding it repeats the step after 400 ms, then every 60 ms, until the button is
+  released (anywhere), the value reaches the bound, the window deactivates, or the field is disabled or removed.
+- Up, Down, Page Up, Page Down, Home, End, Enter and Escape are bound in the "KitNumericUpDown > TextInput" context
   (`NumericUpDownActions.DefaultBindings`); replace them with `NumericUpDownActions.UseBindings`.
-- Not done: holding a button down does not repeat, and Home/End do not jump to the range ends (they move the caret).
 
 ## Calendar and DatePicker
 
@@ -431,6 +462,8 @@ and on `UniformList`. Only visible rows become elements. Selection is keyed by r
 after sorting, filtering or reloading and the grid calls `Reconcile`, keeping the same records selected. Copy writes TSV
 to the app clipboard (`cx.ClipboardText` in headless tests). Rows span the grid width, so separators reach the right
 edge even when the columns are narrower. `DataGridState.Focus(window)` / `.FocusHandle` focus the grid or check it.
+When the columns are wider than the grid, horizontal scrolling moves the headings with the rows. Keyboard navigation
+reveals the cursor column. Vertical scrolling keeps the headings in place.
 `.Fill()` takes the remaining height of a flex-column parent; with `Kit.Tabs(..).Fill()` a grid can fill a tab panel.
 
 ## Gallery

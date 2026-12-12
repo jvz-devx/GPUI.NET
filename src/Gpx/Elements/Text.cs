@@ -6,12 +6,11 @@ namespace Gpx;
 /// <summary>Shaped/wrapped text of a painted text element, for hit testing and caret positioning (GPUI: TextLayout).</summary>
 public sealed class TextLayout
 {
-    internal WrappedLine[] Lines = [];
     internal float? WrapWidth;
     internal bool Measured;
     internal TextAlign Align;
     /// <summary>Visual lines grouped by paragraph (text split at '\n').</summary>
-    public IReadOnlyList<WrappedLine> Paragraphs => Lines;
+    public IReadOnlyList<WrappedLine> Paragraphs { get; internal set; } = [];
     /// <summary>Bounds of the element in the last prepaint (window coordinates).</summary>
     public Bounds Bounds { get; internal set; }
     /// <summary>Line height in pixels.</summary>
@@ -26,7 +25,11 @@ public sealed class TextLayout
         get
         {
             float w = 0, h = 0;
-            foreach (var l in Lines) { w = MathF.Max(w, l.Width); h += l.LineCount * LineHeight; }
+            for (int i = 0; i < Paragraphs.Count; i++)
+            {
+                var l = Paragraphs[i];
+                w = MathF.Max(w, l.Width); h += l.LineCount * LineHeight;
+            }
             return new Size(w, h);
         }
     }
@@ -35,8 +38,9 @@ public sealed class TextLayout
     public Point? PositionForIndex(int index)
     {
         float y = Bounds.Top; int start = 0;
-        foreach (var l in Lines)
+        for (int i = 0; i < Paragraphs.Count; i++)
         {
+            var l = Paragraphs[i];
             if (index >= start && index <= start + l.Length)
                 return l.PositionForIndex(index - start, LineHeight) is { } p ? new Point(Bounds.Left + p.X, y + p.Y) : null;
             y += l.LineCount * LineHeight;
@@ -49,8 +53,9 @@ public sealed class TextLayout
     public int? IndexForPosition(Point position)
     {
         float y = Bounds.Top; int start = 0;
-        foreach (var l in Lines)
+        for (int k = 0; k < Paragraphs.Count; k++)
         {
+            var l = Paragraphs[k];
             float h = l.LineCount * LineHeight;
             if (position.Y >= y && position.Y < y + h)
                 return l.IndexForPosition(new Point(position.X - Bounds.Left, position.Y - y), LineHeight) is { } i ? start + i : null;
@@ -63,11 +68,11 @@ public sealed class TextLayout
     public int ClosestIndexForPosition(Point position)
     {
         float y = Bounds.Top; int start = 0;
-        for (int k = 0; k < Lines.Length; k++)
+        for (int k = 0; k < Paragraphs.Count; k++)
         {
-            var l = Lines[k];
+            var l = Paragraphs[k];
             float h = l.LineCount * LineHeight;
-            if (position.Y < y + h || k == Lines.Length - 1)
+            if (position.Y < y + h || k == Paragraphs.Count - 1)
                 return start + l.ClosestIndexForPosition(new Point(position.X - Bounds.Left, position.Y - y), LineHeight);
             y += h; start += l.Length + 1;
         }
@@ -197,7 +202,8 @@ public sealed class StyledText : Element<TextLayout, TextLayout>, ILeafMeasure
         if (minContent && _overflow is not null) { Shape(null); return new Size(0, layout.Size.Height); }
         Shape(width);
         var size = layout.Size;
-        float lines = 0; foreach (var l in layout.Lines) lines += l.LineCount;
+        float lines = 0;
+        for (int i = 0; i < layout.Paragraphs.Count; i++) lines += layout.Paragraphs[i].LineCount;
         return new Size(known.Width ?? size.Width, known.Height ?? lines * layout.LineHeight);
     }
 
@@ -215,7 +221,7 @@ public sealed class StyledText : Element<TextLayout, TextLayout>, ILeafMeasure
             if (truncRuns is not null) runs = truncRuns;
             wrap = null;
         }
-        layout.Lines = ts.ShapeText(text, fontSize, runs, wrap, _clamp);
+        layout.Paragraphs = ts.ShapeText(text, fontSize, runs, wrap, _clamp);
         layout.Text = text;
         layout.WrapWidth = width;
         layout.Measured = true;
@@ -291,8 +297,9 @@ public sealed class StyledText : Element<TextLayout, TextLayout>, ILeafMeasure
         float y = bounds.Top;
         // Lines outside the content mask insert nothing the scene keeps: skip them (long text in a scrolled or clipped box).
         var mask = window.TextDeviceMask();
-        foreach (var line in layout.Lines)
+        for (int i = 0; i < layout.Paragraphs.Count; i++)
         {
+            var line = layout.Paragraphs[i];
             line.PaintVisible(new Point(bounds.Left, y), layout.LineHeight, align, bounds.Width, window, mask);
             y += line.LineCount * layout.LineHeight;
         }

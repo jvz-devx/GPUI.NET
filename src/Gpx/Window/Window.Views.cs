@@ -355,7 +355,7 @@ public sealed partial class Window
 /// </summary>
 internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement style) : Element<bool, AnyElement?> where T : class
 {
-    sealed class CacheState : Window.IViewCacheState
+    internal sealed class CacheState : Window.IViewCacheState
     {
         /// <summary>Bounds and content mask the cached subtree was prepainted with.</summary>
         public Bounds Bounds, Mask;
@@ -390,11 +390,11 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
 
     // Impure < Pure < Movable: Pure subtrees (divs, text, empty elements) replay after RefreshPaint, Movable ones (no text or
     // scroll containers) can also replay moved by a scroll.
-    enum Purity : byte { Unknown, Impure, Pure, Movable }
+    internal enum Purity : byte { Unknown, Impure, Pure, Movable }
 
     /// <summary>The laid-out boxes of the kept tree relative to its origin: their union per axis, and per axis whether every box
     /// edge and clipping border width is exact on the grid CanMove needs and no box paints a shadow.</summary>
-    readonly record struct Extent(float Left, float Top, float Right, float Bottom, bool ExactX, bool ExactY);
+    internal readonly record struct Extent(float Left, float Top, float Right, float Bottom, bool ExactX, bool ExactY);
 
     CacheState? _state;
     PaintRecord? _paintStorage;

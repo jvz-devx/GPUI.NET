@@ -12,8 +12,9 @@ for distribution and target limits.
 - [Semantic Versioning 2.0](https://semver.org/): `MAJOR.MINOR.PATCH[-prerelease]`.
 - **Lockstep:** every `Gpx.*` package of one build has the same version and depends on the others at exactly that
   version (`[0.1.0-local]`). The packages share internal contracts (`InternalsVisibleTo` between Gpx and the platform
-  packages, the native shim in Gpx.Platform.Mac), so mixing versions is not supported. A direct reference to a newer
-  `Gpx` can still restore with only NuGet warning `NU1608`.
+  packages, the native shim in Gpx.Platform.Mac), so mixing versions is not supported. NuGet can restore a direct
+  reference outside the exact range with only `NU1608`. The core package's transitive build target rejects mixed
+  Gpx library versions with `GPXPKG001`. Do not exclude its build assets.
 - **Version strings** ([`packaging/version.sh`](../packaging/version.sh); `verify-consumer.cs` applies the same rules):
   no leading zeros, lower-case prerelease identifiers, no `+build` metadata (NuGet drops it from file names).
 
@@ -54,10 +55,11 @@ For a consumer compiled against the previous version (binary) or recompiled agai
 | Move a type to another assembly/package without a type forwarder | yes | maybe | yes (removed from one baseline) |
 | Drop a target framework, a RID's native assets, raise the minimum OS | yes | yes | no: package validation + PACKAGING.md per-RID table |
 | Change behaviour (layout results, event order, defaults, threading) | n/a | n/a | no: tests and release notes |
-| Change nullable annotations | no | warnings | no (not tracked, see limits) |
+| Change a nullable reference annotation on a parameter, return, property, event or field | no | warnings | yes (including nested arguments and arrays) |
 
-Compatible: new types; new non-abstract members on classes; new interface members with a default body or `static`; new
-enum members (check exhaustive `switch`es in consumers); looser constraints; wider accessibility. New overloads are
+Compatible in general: new types, new non-abstract and non-required members on classes, new interface members with a
+default implementation, looser constraints and wider accessibility. A `static abstract` member still breaks implementers.
+Review new enum members for exhaustive `switch`es in consumers. New overloads are
 binary compatible but can make calls ambiguous (`null` arguments, lambdas), so review them.
 
 ## Migration: lifecycle callbacks
@@ -68,9 +70,20 @@ discards the result. Keep the subscription to cancel the callback before shutdow
 Registrations made through an entity context are also cancelled when that entity is released. A subscription built with
 `new Subscription(onDispose)` must be disposed on the thread that created it; marshal cleanup back to that thread.
 
+## Migration: cached text results
+
+Rebuild consumers. `TextSystem.ShapeText` now returns `IReadOnlyList<WrappedLine>`. Use `Count` instead of `Length`
+and call `ToArray()` if you need to replace paragraphs. `TextLayout.Paragraphs` and `WrappedLine.WrapBoundaries` no
+longer expose writable arrays through a cast.
+
+`ShapedLine.Glyphs` and `Decorations` now return `ImmutableArray<T>`. The same applies to the experimental
+`LineLayout.Runs` and `ShapedRun.Glyphs` properties and their deconstruction outputs. Indexing and `Length` still work.
+Array constructors snapshot their inputs. For a record update use `run with { Glyphs = [.. glyphs] }` or
+`layout with { Runs = [.. runs] }`. The cache shares these layouts across calls to `LayoutLine`, `ShapeLine` and `ShapeText`.
+
 ## The pre-stable guard: `api/<Assembly>.txt` + `packaging/api-check.sh`
 
-`api/` holds one text file per packaged assembly (Gpx, Gpx.Components, Gpx.Kit, Gpx.Platform.Headless,
+`api/` holds one text file per packaged assembly (Gpx, Gpx.Components, Gpx.Desktop, Gpx.Kit, Gpx.Platform.Headless,
 Gpx.Platform.Mac, Gpx.Platform.Windows, Gpx.Platform.Linux, Gpx.Renderer.Wgpu, Gpx.DevTools, Gpx.Testing) with its public
 and protected API, generated from the Release assembly by `packaging/api-tool` (System.Reflection.Metadata; it reads
 metadata only and never loads the code). Format: a type's display name, then indented lines:
@@ -97,7 +110,13 @@ names, default values, accessors (`get`/`set`/`init`, narrower accessor visibili
 `[RequiresUnreferencedCode]`, `[RequiresDynamicCode]`. Output is sorted ordinally and formatted invariantly, so the same
 assembly always gives byte-identical text.
 
-Not tracked: nullable annotations, other attributes, XML docs, behaviour, the internal C ABI between Gpx.Platform.Mac
+The listing resolves the nearest compiler nullable context. `string?` permits null, `string` does not, and
+`string~` has no nullability information. The same applies inside arrays, tuples and callbacks. The listing
+distinguishes `class?` and `class` constraints and includes `notnull` on otherwise unconstrained parameters.
+Treat new nullable warnings as source compatibility issues for callers that build with warnings as errors.
+
+Not tracked: flow analysis attributes such as `[NotNullWhen]`, nullability on base and implemented interface
+lists, other unlisted attributes, XML docs, behaviour, the internal C ABI between Gpx.Platform.Mac
 and its bundled shim (always shipped together), `InternalsVisibleTo` surfaces.
 
 ### Commands
@@ -155,6 +174,14 @@ and is just as exposed. No diagnostic does not mean the code avoids the render d
 
 Removed from the public API before the first stable release (the removals are in the `api/` history):
 
+- Rebuild apps that used the array overloads of `BindKeys`, `Children`, `Prompt` or `CommandPalette.Commands`.
+  The collection overloads now accept `params`; existing arrays and ordinary calls with separate arguments still work.
+  Update method groups that specifically require an array overload to use a forwarding lambda.
+- Use `Gpx.ComponentKit.Kit.Button`, `Kit.Checkbox` and `Kit.Switch` with explicit ids instead of the former
+  Gpx.Components controls. Replace `ControlTheme` and `AppControlTheme` with [Kit themes](KIT.md).
+- Treat `GlobalElementId.ToString()` as opaque. A literal such as `"row-7"` now differs from `("row", 7)`.
+  Re-record input fixtures that used ambiguous numeric or tuple-like names, slash or tilde. Do not construct
+  accessibility action keys by joining display names.
 - Platform and renderer SPI (above): 16 Gpx types became internal, `SurfaceKind` among them, and so did `WgpuRenderer`.
   `IPlatform` and `IRendererFactory` lost every member except `Name`. The platform classes implement the backend
   contracts explicitly, so `Dispatcher`, `Windows`, `LastOpenedPlatformWindow`, `OpenWindow`, clipboard and menus are
@@ -178,7 +205,7 @@ version the SDK checks the package against itself: all compatible target framewo
 compatible APIs. With one `net11.0` library per package this matters only once a package gains a second TFM or
 `runtimes/<rid>/lib/` assemblies. Its warnings fail `pack.sh`. A detailed build log shows it as `RunPackageValidation`.
 
-### `PackageValidationBaselineVersion`: only against the first stable release
+### Validation against shipped packages
 
 `PackageValidationBaselineVersion` makes the SDK download a **released** package and fail on API breaks against it. It
 is **deliberately unset** until a stable release exists:
@@ -190,20 +217,22 @@ is **deliberately unset** until a stable release exists:
 - Never set it to an unreleased stable version: restore fails (the SDK adds a `PackageDownload`) after querying every
   configured feed for that package ID.
 
-The road from here:
+Local builds, prereleases, 0.x and the first stable version of each major use the reviewed `api/*.txt` files.
+Archive the exact packages and tag for each stable release. Starting at 1.0, the assembly version stays at
+`MAJOR.0.0.0` within a major. The file and package versions continue to advance.
 
-1. **Now (0.x, `-local` and `-preview.N`):** `api/*.txt` + `api-check.sh` are the guard; package validation runs
-   without a baseline. Prereleases are never a baseline.
-2. **First stable release (version and date: the maintainer's decision):** release from a pack whose `api-check`
-   passed; keep the released `.nupkg` files (exact bytes) and their `api/*.txt`. From here a break costs a MAJOR version.
-3. **Every later revision:** set `<PackageValidationBaselineVersion>FIRST-STABLE</PackageValidationBaselineVersion>`
-   in `packaging/nuget/Gpx.Packaging.props` for the packages in that release (a later package uses its own first stable
-   version). Move it to the latest stable release of the same MAJOR as releases happen. Consider
-   `EnableStrictModeForBaselineValidation` and `ApiCompatEnableRuleCannotChangeParameterName` (`api-check` already flags
-   renames). The baseline restores from the feed the release went to; for an offline check point
-   `PackageValidationBaselinePath` at the archived `.nupkg`.
-4. **Intentional breaks in a new MAJOR:** reset the baseline to the previous MAJOR's last release, generate suppressions
-   with `-p:ApiCompatGenerateSuppressionFile=true`, review `CompatibilitySuppressions.xml` like code, and keep
-   `api/*.txt` updated.
+For later stable releases, `pack.sh --release` also selects the highest preceding stable tag in the same major.
+A patch needs a previous tag in its own minor. Use a full checkout with all release tags. The SDK restores
+each corresponding library from NuGet and compares the assemblies with parameter-name checks enabled.
+Patch releases enable strict validation to reject additions as well as removals. Templates and analyzer
+projects are not separate library baselines. Missing history or unavailable packages stop the pack.
+The metadata tool also compares the candidate directly with the previous DLLs from the restore cache,
+using the same decoder for both. This catches changes such as a return becoming nullable even if the
+checked-in API files were regenerated. A patch must match. A minor can add compatible members and mark
+old members obsolete with a warning. The direct comparison conservatively rejects other signature changes.
+If the predecessor was distributed only as a GitHub Release, provide those exact packages on a trusted
+restore source. Do not create a replacement baseline by repacking a tag.
 
-`api/*.txt` stays useful after that: package validation reports only breaks, the baseline diff also shows additions.
+Run `bash packaging/upgrade-test/check.sh` to exercise this policy offline. It compiles a consumer against
+a temporary 1.0.0, runs that binary with a 1.0.1 library, and confirms that the SDK rejects both a patch
+addition and a minor removal while accepting a minor addition. No packages leave the temporary directory.

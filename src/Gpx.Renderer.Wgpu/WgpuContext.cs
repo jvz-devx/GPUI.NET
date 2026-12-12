@@ -11,8 +11,8 @@ namespace Gpx.Renderer.Wgpu;
 /// <summary>Shared wgpu objects. New renderers share a context until its device is lost; the last <see cref="Release"/> tears it down.</summary>
 internal sealed unsafe class WgpuContext
 {
-    /// <summary>The wgpu-native release this binding was written and ABI-checked against (native/wgpu/fetch.sh).</summary>
-    public const string PinnedVersion = "29.0.1.1";
+    /// <summary>Gpx build ID for wgpu-native b83eb6, not an upstream release (native/wgpu/fetch.sh).</summary>
+    public const string PinnedVersion = "29.184.62.182";
 
     static WgpuContext? s_shared;
     static readonly object s_lock = new();
@@ -22,6 +22,8 @@ internal sealed unsafe class WgpuContext
     static bool s_logInstalled;
     int _refs = 1;
     volatile bool _deviceLost;
+    volatile bool _validatingSetup;
+    string? _setupError;
     readonly nint _deviceLossToken;
     readonly Action? _pollOverride;
     readonly Action? _releaseOverride;
@@ -48,6 +50,7 @@ internal sealed unsafe class WgpuContext
     /// <summary>The device's single WGPUQueue. Submissions from any thread are ordered on it.</summary>
     public nint Queue { get; private set; }
     public RendererInfo Info { get; private set; } = new("wgpu", "None", "", "Unknown", true, "");
+    internal bool UsesComposition { get; private set; }
     internal WGPULimits Limits { get; private set; }
     /// <summary>The device's max_non_sampler_bindings as wgpu granted it (wgpu.h WGPUNativeLimits).</summary>
     internal uint MaxNonSamplerBindings { get; private set; }
@@ -122,7 +125,7 @@ internal sealed unsafe class WgpuContext
     {
         get
         {
-            try { return wgpuGetVersion() != 0; }
+            try { return LibraryVersion == PinnedVersion; }
             catch (DllNotFoundException) { return false; }
             catch (EntryPointNotFoundException) { return false; }
             catch (BadImageFormatException) { return false; }
@@ -187,10 +190,10 @@ internal sealed unsafe class WgpuContext
     WgpuContext()
     {
         var sw = Stopwatch.StartNew();
-        InstallLogging();
         string libVersion = LibraryVersion;
         if (libVersion != PinnedVersion)
-            Console.Error.WriteLine($"[gpx] wgpu: loaded wgpu-native {libVersion}, binding was validated against {PinnedVersion}");
+            throw new InvalidOperationException($"Incompatible wgpu-native {libVersion}, expected {PinnedVersion}. Rebuild with native/wgpu/fetch.sh.");
+        InstallLogging();
 
         // Backend choice: GPX_WGPU_BACKEND=metal|vulkan|dx12|gl|all, else the platform's primary API. On Windows that is D3D12,
         // except that a render-only GPU whose screen belongs to Microsoft's basic display adapter tries Vulkan first.
@@ -256,6 +259,7 @@ internal sealed unsafe class WgpuContext
         if (Environment.GetEnvironmentVariable("GPX_DIAG") == "1")
             Console.Error.WriteLine("GPX_DIAG {\"renderer\":\"wgpu\",\"backend\":" + JsonText.Quote(Info.Backend.ToLowerInvariant()) + ",\"adapter\":" + JsonText.Quote(Info.Adapter)
                 + ",\"backend_reason\":" + JsonText.Quote(BackendReason)
+                + ",\"direct_composition\":" + (UsesComposition ? "true" : "false")
                 + (BackendProbeMs is { } probe ? ",\"backend_probe_ms\":" + probe.ToString("F2", System.Globalization.CultureInfo.InvariantCulture) : "")
                 + ",\"device_type\":" + JsonText.Quote(SnakeType(Info.DeviceType)) + ",\"software\":" + (Info.IsSoftware ? "true" : "false")
                 + ",\"driver\":" + JsonText.Quote(Info.Driver) + ",\"wgpu_version\":" + JsonText.Quote(libVersion) + ",\"startup_ms\":" + StartupMs.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)
@@ -295,17 +299,35 @@ internal sealed unsafe class WgpuContext
     /// <summary>Test hook: turns the render-only rule back on.</summary>
     internal static void ResetVulkanDemotion() { lock (s_lock) s_vulkanDemotion = null; }
 
+    // The pinned DX12 backend creates its visual with DCompositionCreateDevice2. Keep the
+    // exact-size HWND path for systems without it, software devices and explicit overrides.
+    static bool CanUseComposition()
+    {
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10) ||
+            string.Equals(Environment.GetEnvironmentVariable("GPX_WGPU_DX12_PRESENTATION"), "hwnd", StringComparison.OrdinalIgnoreCase))
+            return false;
+        // Avoid the assembly-based overload: its attribute search roots friend-assembly
+        // metadata in Windows Native AOT. Only probe the OS copy, never the app directory.
+        string system = Environment.SystemDirectory;
+        if (!Path.IsPathFullyQualified(system) || !NativeLibrary.TryLoad(Path.Combine(system, "dcomp.dll"), out var lib))
+            return false;
+        try { return NativeLibrary.TryGetExport(lib, "DCompositionCreateDevice2", out _); }
+        finally { NativeLibrary.Free(lib); }
+    }
+
     /// <summary>Creates instance, adapter, device and shared objects for <paramref name="backends"/>. <paramref name="reject"/> may
     /// refuse the adapter (returns why); on any failure the caller releases what was created.</summary>
     void Open(ulong backends, bool forceFallback, string libVersion, Func<WGPUAdapterInfo, string?>? reject)
     {
         bool validation = Environment.GetEnvironmentVariable("GPX_WGPU_VALIDATION") == "1";
+        UsesComposition = backends == Usage.InstanceBackendDX12 && !forceFallback && CanUseComposition();
         var extras = new WGPUInstanceExtras
         {
             Chain = new WGPUChainedStruct { SType = SType.InstanceExtras },
             Backends = backends,
             Flags = validation ? Usage.InstanceFlagValidation | Usage.InstanceFlagDebug : Usage.InstanceFlagDefault,
             DxcPath = WGPUStringView.Null,
+            Dx12PresentationSystem = UsesComposition ? 2u : 0u, // WGPUDx12SwapchainKind_DxgiFromVisual
         };
         var idesc = new WGPUInstanceDescriptor { NextInChain = &extras.Chain };
         Instance = wgpuCreateInstance(&idesc);
@@ -360,7 +382,30 @@ internal sealed unsafe class WgpuContext
             || device.Contains("softpipe", StringComparison.OrdinalIgnoreCase);
         Info = new RendererInfo("wgpu", BackendName(backend), device.Length > 0 ? device : vendor, DeviceTypeName(type, software), software,
             $"wgpu-native {libVersion}" + (description.Length > 0 ? $" ({description})" : ""));
-        CreateSharedObjects();
+        ValidateSetup(CreateSharedObjects);
+    }
+
+    // wgpu-native can return non-null error handles. A failed shader or layout must reject this
+    // adapter while the platform can still fall back, not reach a fatal validation error at submit.
+    internal void ValidateSetup(Action create)
+    {
+        _validatingSetup = true;
+        try
+        {
+            create();
+            ThrowIfSetupFailed();
+        }
+        finally
+        {
+            _validatingSetup = false;
+            _setupError = null;
+        }
+    }
+
+    void ThrowIfSetupFailed()
+    {
+        if (Volatile.Read(ref _setupError) is { } error)
+            throw new InvalidOperationException($"wgpu initialization failed on {Info.Adapter}: {error}");
     }
 
     static string SnakeType(string t) => t switch { "DiscreteGpu" => "discrete_gpu", "IntegratedGpu" => "integrated_gpu", "VirtualGpu" => "virtual_gpu", "Cpu" => "cpu", _ => "unknown" };
@@ -423,6 +468,11 @@ internal sealed unsafe class WgpuContext
         try
         {
             var text = $"{type}: {message}";
+            if (s_deviceLossContexts.TryGetValue((nint)ud1, out var context) && context._validatingSetup)
+            {
+                Interlocked.CompareExchange(ref context._setupError, text, null);
+                return;
+            }
             s_errors.Enqueue(text);
             while (s_errors.Count > 64) s_errors.TryDequeue(out _);
             Console.Error.WriteLine($"[gpx] wgpu error: {text}");
@@ -485,6 +535,18 @@ internal sealed unsafe class WgpuContext
         return r.Handle;
     }
 
+    // Both the initial request and backend retries use this chain. The caller owns its storage through the native call.
+    internal static void SetMemoryHint(ref WGPUDeviceDescriptor desc, WGPUDeviceExtras* extras)
+    {
+        *extras = new WGPUDeviceExtras
+        {
+            Chain = new WGPUChainedStruct { SType = SType.DeviceExtras, Next = desc.NextInChain },
+            TracePath = WGPUStringView.Null,
+            MemoryHints = WGPUMemoryHints.MemoryUsage,
+        };
+        desc.NextInChain = &extras->Chain;
+    }
+
     static nint RequestDevice(nint instance, nint adapter, WGPULimits* limits, bool timestamps, nint deviceLossToken)
     {
         RequestResult r = default;
@@ -508,6 +570,7 @@ internal sealed unsafe class WgpuContext
                 UncapturedErrorCallbackInfo = new WGPUUncapturedErrorCallbackInfo
                 {
                     Callback = (delegate* unmanaged[Cdecl]<nint*, WGPUErrorType, WGPUStringView, void*, void*, void>)&OnUncapturedError,
+                    Userdata1 = (void*)deviceLossToken,
                 },
             };
             var cb = new WGPUCallbackInfo
@@ -516,6 +579,8 @@ internal sealed unsafe class WgpuContext
                 Callback = (delegate* unmanaged[Cdecl]<WGPURequestDeviceStatus, nint, WGPUStringView, void*, void*, void>)&OnDevice,
                 Userdata1 = &r,
             };
+            WGPUDeviceExtras extras;
+            SetMemoryHint(ref desc, &extras);
             wgpuAdapterRequestDevice(adapter, &desc, cb);
         }
         Pump(instance, 0, &r.Done);
@@ -555,6 +620,7 @@ internal sealed unsafe class WgpuContext
             var md = new WGPUShaderModuleDescriptor { NextInChain = &wgsl.Chain, Label = WGPUStringView.Null };
             ShaderModule = wgpuDeviceCreateShaderModule(Device, &md);
         }
+        ThrowIfSetupFailed();
         if (ShaderModule == 0) throw new InvalidOperationException("WGSL shader module creation failed");
 
         var sd = new WGPUSamplerDescriptor

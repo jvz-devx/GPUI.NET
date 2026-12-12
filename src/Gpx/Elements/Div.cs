@@ -196,8 +196,9 @@ public sealed class Div : Element<DivFrameState, DivFrameState>, IStyled, IParen
             PrepaintChildren(style, bounds, Point.Zero, window, cx, st);
             return st;
         }
-        // Content size = extent of children (plus trailing padding), used for scroll limits.
-        float right = bounds.Right, bottom = bounds.Bottom;
+        // Add trailing padding to the children, not to the viewport. Clamp to the viewport only
+        // afterwards, otherwise every padded container scrolls even when its children fit.
+        float right = bounds.Left, bottom = bounds.Top;
         foreach (var c in st.LayoutChildren)
         {
             var cb = window.LayoutBounds(c.LayoutId);

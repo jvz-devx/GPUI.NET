@@ -10,10 +10,10 @@ static class DivStyleSharingTests
 
     public static void Register(TestRegistry tests) => tests.Group("div style sharing", tests =>
     {
-        tests.Test("4000 distinct div styles stay within 2000 bytes per div on full frames",
-            () => VerifyAllocations(paintOnly: false, limit: 2000));
-        tests.Test("4000 distinct div styles stay within 250 bytes per div on paint-only frames",
-            () => VerifyAllocations(paintOnly: true, limit: 250));
+        tests.Test("4000 distinct div styles stay within the full frame budget",
+            () => VerifyAllocations(paintOnly: false, limit: 640));
+        tests.Test("4000 distinct div styles stay within the paint-only frame budget",
+            () => VerifyAllocations(paintOnly: true, limit: 16));
         tests.Test("divs with the same shadow preset share one cached style across frames", () =>
         {
             using var cx = TestAppContext.New(new Size(100, 40));
@@ -48,7 +48,7 @@ static class DivStyleSharingTests
             static Div Card(int index) => Ui.Div().W(12).H(10).Bg(Rgba.FromRgb((uint)(index % 16) * 2654435761u & 0xffffffu));
             foreach (bool paintOnly in new[] { false, true })
             {
-                double plain = BytesPerDiv(2000, Card, paintOnly).Frame, shadowed = BytesPerDiv(2000, index => Card(index).ShadowMd(), paintOnly).Frame;
+                double plain = BytesPerDiv(2000, Card, paintOnly), shadowed = BytesPerDiv(2000, index => Card(index).ShadowMd(), paintOnly);
                 Console.WriteLine($"shadowed div allocations ({(paintOnly ? "paint-only" : "full")}): {plain:F1} B/div plain, {shadowed:F1} B/div with ShadowMd");
                 // Before shared presets a shadowed div built a Style (about 1 KB with its text refinement) on every full frame.
                 Assert.True(shadowed - plain <= 64, $"ShadowMd adds {shadowed - plain:F1} B/div per frame; budget 64");
@@ -101,8 +101,8 @@ static class DivStyleSharingTests
             static StyleRefinement Pressed(StyleRefinement s) => s.Bg(Blue);
             static Div Cell(int index) => Ui.Div().Id(index).W(24).H(20).Bg(Rgba.FromRgb((uint)(index % 16) * 2654435761u & 0xffffffu))
                 .OnClick(static (_, _, _) => { });
-            double plain = BytesPerDiv(1000, Cell, paintOnly: true).Frame;
-            double styled = BytesPerDiv(1000, index => Cell(index).Hover(Pressed).Active(Pressed).GroupHover("g", Pressed), paintOnly: true).Frame;
+            double plain = BytesPerDiv(1000, Cell, paintOnly: true);
+            double styled = BytesPerDiv(1000, index => Cell(index).Hover(Pressed).Active(Pressed).GroupHover("g", Pressed), paintOnly: true);
             Console.WriteLine($"state-styled div allocations (paint-only): {plain:F1} B/div without state styles, {styled:F1} B/div with them");
             Assert.True(styled - plain <= 64, $"state styles add {styled - plain:F1} B/div per paint-only frame; budget 64");
         });
@@ -175,15 +175,12 @@ static class DivStyleSharingTests
 
     static void VerifyAllocations(bool paintOnly, int limit)
     {
-        var (bytes, sceneCopy) = BytesPerDiv(4000, static index => Ui.Div().W(12).H(10).Bg(Rgba.FromRgb((uint)index * 2654435761u & 0xffffffu)), paintOnly);
-        double perDiv = bytes - sceneCopy;
+        double perDiv = BytesPerDiv(4000, static index => Ui.Div().W(12).H(10).Bg(Rgba.FromRgb((uint)index * 2654435761u & 0xffffffu)), paintOnly);
         Console.WriteLine($"div style allocations ({(paintOnly ? "paint-only" : "full")}): {perDiv:F1} B/div");
         Assert.True(perDiv <= limit, $"allocated {perDiv:F1} B/div; budget {limit} B/div");
     }
 
-    // Bytes allocated per child div per frame for a wrapping flex root with count children, and the bytes per div of one copy
-    // of the frame's scene.
-    static (double Frame, double SceneCopy) BytesPerDiv(int count, Func<int, Div> child, bool paintOnly)
+    static double BytesPerDiv(int count, Func<int, Div> child, bool paintOnly)
     {
         const int sampleFrames = 20;
         using var cx = TestAppContext.New(new Size(1280, 800));
@@ -201,10 +198,8 @@ static class DivStyleSharingTests
         }
 
         for (int frame = 0; frame < 20; frame++) Draw();
-        var scene = cx.Scene(window)!;
         // 20 frames of 4,000 divs allocate up to about 60 MB; the region holds them.
         const long Region = 128L << 20;
-        long cloneBytes = Alloc.Measure(() => { for (int frame = 0; frame < sampleFrames; frame++) scene.Clone(); }, regionBytes: Region);
 
         long frames = 0, paintFrames = 0;
         long frameBytes = Alloc.Measure(() => { for (int frame = 0; frame < sampleFrames; frame++) Draw(); },
@@ -212,6 +207,6 @@ static class DivStyleSharingTests
 
         Assert.Equal((long)sampleFrames, window.Diagnostics.Frames - frames);
         Assert.Equal(paintOnly ? sampleFrames : 0L, window.Diagnostics.PaintOnlyFrames - paintFrames);
-        return (frameBytes / (double)(sampleFrames * count), cloneBytes / (double)(sampleFrames * count));
+        return frameBytes / (double)(sampleFrames * count);
     }
 }

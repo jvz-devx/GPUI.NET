@@ -15,6 +15,56 @@ static class PaletteTests
     {
         t.Group("palette", t =>
         {
+            t.Test("query lifetime follows the mounted palette through dismissal and window close", () =>
+            {
+                bool mounted = false, open = false, closeWindow = false;
+                int dismissed = 0, ran = 0;
+                using var cx = H.Open((_, _) =>
+                {
+                    var body = Div();
+                    if (mounted)
+                        body.Child(Kit.CommandPalette("palette", open)
+                            .Commands(Kit.Command("Open file").OnRun((_, _) => ran++))
+                            .OnOpenChange((v, w, _) =>
+                            {
+                                dismissed++;
+                                mounted = open = v;
+                                if (closeWindow) w.Close(); else w.Refresh();
+                            }));
+                    return body;
+                });
+                var window = cx.Window!;
+                int baseline = cx.App.EntityCount;
+                void Show(bool mount, bool show)
+                {
+                    mounted = mount;
+                    open = show;
+                    window.Refresh();
+                    cx.RunUntilParked();
+                }
+                for (int i = 0; i < 3; i++)
+                {
+                    Show(true, true);
+                    Assert.Equal(baseline + 1, cx.App.EntityCount);
+                    cx.SimulateInput("file");
+                    cx.SimulateKeystrokes(i == 0 ? "enter" : "escape");
+                    Assert.Equal(i + 1, dismissed);
+                    Assert.Equal(baseline, cx.App.EntityCount, "unmount releases the query");
+                }
+                Assert.Equal(1, ran);
+                Show(true, true);
+                cx.SimulateInput("file");
+                Show(true, false);
+                Show(false, false);
+                Assert.Equal(baseline, cx.App.EntityCount, "unmount after closing releases the query");
+                closeWindow = true;
+                Show(true, true);
+                cx.SimulateKeystrokes("escape");
+                Assert.True(window.IsClosed);
+                Assert.Equal(4, dismissed);
+                Assert.Equal(0, cx.App.EntityCount, "closing in OnOpenChange releases both root and query");
+            });
+
             t.Test("ranking: prefix > word start > initials > substring > subsequence; no match is filtered out", () =>
             {
                 Command[] cmds = [Kit.Command("Toggle sidebar"), Kit.Command("Open file"), Kit.Command("Close other files"), Kit.Command("Reopen closed tab"), Kit.Command("Format document")];

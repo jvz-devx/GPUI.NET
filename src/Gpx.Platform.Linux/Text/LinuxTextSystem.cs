@@ -451,12 +451,13 @@ internal sealed unsafe class LinuxTextSystem : IPlatformTextSystem, IDisposable
                 // Each piece owns its glyph array; move it to the piece's place on the line.
                 var glyphs = p.Glyphs;
                 for (int g = 0; g < glyphs.Length; g++) { var sg = glyphs[g]; glyphs[g] = sg with { Position = new Point(sg.Position.X + pen, sg.Position.Y) }; }
-                if (glyphs.Length > 0) shaped[r++] = new ShapedRun(new FontId(p.Font), glyphs);
+                // This was the final write to this piece's private buffer. Transfer it instead of copying every glyph.
+                if (glyphs.Length > 0) shaped[r++] = new ShapedRun(new FontId(p.Font), ImmutableCollectionsMarshal.AsImmutableArray(glyphs));
                 placed[k] = (p.Clusters, pen);
                 pen += p.Width;
             }
             pieces.Clear();
-            var layout = new LineLayout(fontSize, pen, ascent, descent, shaped, text.Length);
+            var layout = new LineLayout(fontSize, pen, ascent, descent, ImmutableCollectionsMarshal.AsImmutableArray(shaped), text.Length);
             s_bidiLines.AddOrUpdate(layout, new BidiLine(text, bidi?.ParagraphLevel ?? 0, bidi?.Levels, placed, pen));
             return layout;
         }

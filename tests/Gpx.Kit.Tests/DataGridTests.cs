@@ -23,10 +23,86 @@ static class DataGridTests
     /// <summary>Center of cell (visible row index, column) of a grid laid out at bounds g (1px border).</summary>
     internal static Point Cell(Bounds g, int row, int col) => new(g.Left + 1 + col * ColW + ColW / 2, g.Top + 1 + Header + row * RowH + RowH / 2);
 
+    // Measure complete headless frames, including Kit, layout, handlers and the scene copy. Use preformatted labels
+    // so the budget covers the grid, not the application's formatting or the size of its data source.
+    static void WholeGridAllocations()
+    {
+        const int steps = 24, visible = 16, columns = 7;
+        var state = new DataGridState<int>();
+        var rows = new IndexRows(100_000);
+        var labels = Enumerable.Range(0, 128).Select(k => $"Row {k:D3}").ToArray();
+        int cells = 0;
+        string Text(int k) { cells++; return labels[k % labels.Length]; }
+        using var cx = H.Open((_, _) =>
+        {
+            var grid = Kit.DataGrid("orders", state, rows).Height(Length.Px(2 + Header + visible * RowH));
+            for (int i = 0; i < columns; i++) grid.Column($"Column {i}", Text);
+            return grid;
+        }, new Size(1024, 600));
+        var window = cx.Window!;
+
+        // Linux x64, .NET 11: ~278 KB on refresh and ~281 KB on scroll. Reintroducing the extra mouse
+        // button closure on each cell raises scrolling to ~287 KB.
+        const int budget = 286_000;
+        void Check(bool scroll)
+        {
+            int row = 0;
+            void Run()
+            {
+                for (int i = 0; i < steps; i++)
+                {
+                    if (scroll) state.ScrollHandle.Offset = new Point(0, -RowH * ++row);
+                    else cx.Update(_ => window.Refresh());
+                    cx.RunUntilParked();
+                }
+            }
+            Run();
+            long start = 0;
+            long bytes = Alloc.Measure(Run, setup: () => { start = window.FrameCount; cells = 0; });
+            Assert.Equal((long)steps, window.FrameCount - start);
+            Assert.Equal(new ItemRange(row, row + visible), state.ScrollHandle.VisibleRange);
+            Assert.True(cells >= steps * visible * columns, $"built only {cells} cells");
+            long perFrame = bytes / steps;
+            string mode = scroll ? "scroll" : "refresh";
+            Console.WriteLine($"whole grid ({mode}): {perFrame} B/frame (budget {budget})");
+            Assert.True(perFrame <= budget, $"whole grid ({mode}) allocated {perFrame} B/frame, budget {budget}");
+        }
+        Check(scroll: false);
+        Check(scroll: true);
+    }
+
     public static void Register(TestRegistry t)
     {
         t.Group("datagrid", t =>
         {
+            t.Test("whole grid allocation budget on full refresh and scroll frames", WholeGridAllocations);
+
+            t.Test("a narrow grid reveals the cursor column and scrolls the header with the rows", () =>
+            {
+                var state = new DataGridState<int>();
+                var anchor = new KitAnchor();
+                using var cx = H.Open((_, _) => Div().W(202).Child(Kit.DataGrid("narrow", state, new IndexRows(100))
+                    .Column("A", _ => "a").Column("B", _ => "b").Column("C", _ => "c").AnchoredBy(anchor)));
+                var g = H.B(anchor);
+                Assert.True(state.ScrollHandle.Base.Bounds.Bottom <= g.Bottom - 8,
+                    "the horizontal thumb must not cover the last visible row");
+                var right = new Point(g.Right - 26, g.Top + Header + 16);
+                cx.SimulateClick(Cell(g, 0, 0));
+                cx.SimulateKeystrokes("right right");
+                cx.SimulateClick(right);
+                Assert.Equal(2, state.Selection.Cursor!.Value.Column, "clicking the revealed cell reaches column C");
+                // The B/C divider must move with the rows. Drag it while shifted to prove the hitbox moved too.
+                var edge = new Point(g.Right - 1 - ColW - 2, g.Top + Header / 2);
+                cx.SimulateMouseDown(edge);
+                cx.SimulateMouseMove(edge + new Point(20, 0), MouseButton.Left);
+                cx.SimulateMouseUp(edge + new Point(20, 0));
+                Assert.Near(ColW + 20, state.ColumnWidth(1) ?? 0);
+                cx.SimulateScroll(right, new Point(1000, 0));
+                cx.RunUntilParked();
+                cx.SimulateClick(Cell(g, 0, 0));
+                Assert.Equal(new GridCell<int>(0, 0), state.Selection.Cursor!.Value, "horizontal scroll must not move rows");
+            });
+
             t.Test("virtualization-bounded-node-count", () =>
             {
                 const int N = 100_000;
@@ -145,6 +221,68 @@ static class DataGridTests
                 Assert.Equal(new GridCell<int>(0, 0), state.EditingCell!.Value);
             });
 
+            t.Test("editor is released on close, cancel and commit and the state can be reused", () =>
+            {
+                using var cx = TestAppContext.New();
+                var state = new DataGridState<int>();
+                var anchor = new KitAnchor();
+                int baseline = cx.App.EntityCount;
+                foreach (string end in new[] { "close", "cancel", "commit", "close on commit" })
+                {
+                    string name = "Ada";
+                    var window = cx.OpenWindow(() => new KitView((_, _) => Kit.Root(
+                        Kit.DataGrid("people", state, new IndexRows(1))
+                            .Column("Name", _ => name, c => c.Editable((_, text, w, _) =>
+                            {
+                                name = text;
+                                if (end == "close on commit") w.Close();
+                            })).AnchoredBy(anchor)))).Window;
+                    cx.SimulateWindowActivation(true);
+                    int mounted = cx.App.EntityCount;
+                    cx.SimulateClick(Cell(H.B(anchor), 0, 0));
+                    cx.SimulateKeystrokes("f2 secondary-a x");
+                    Assert.Equal(new GridCell<int>(0, 0), state.EditingCell!.Value);
+                    Assert.Equal(mounted + 1, cx.App.EntityCount);
+                    if (end == "close") window.Close();
+                    else cx.SimulateKeystrokes(end == "cancel" ? "escape" : "enter");
+                    Assert.Equal(end is "commit" or "close on commit" ? "x" : "Ada", name);
+                    if (end is "cancel" or "commit")
+                    {
+                        Assert.Equal(mounted, cx.App.EntityCount, end);
+                        window.Close();
+                    }
+                    Assert.Equal(baseline, cx.App.EntityCount, end);
+                    Assert.Null(state.EditingCell, end);
+                }
+            });
+
+            t.Test("replacing or unmounting a grid discards its pending edit", () =>
+            {
+                var state = new DataGridState<int>();
+                var anchor = new KitAnchor();
+                bool show = true;
+                int commits = 0;
+                using var cx = H.Open((_, _) => show
+                    ? Kit.DataGrid("people", state, new IndexRows(1))
+                        .Column("Name", _ => "Ada", c => c.Editable((_, _, _, _) => commits++)).AnchoredBy(anchor)
+                    : Div());
+                int baseline = cx.App.EntityCount;
+                foreach (bool replace in new[] { true, false })
+                {
+                    var previous = state;
+                    cx.SimulateClick(Cell(H.B(anchor), 0, 0));
+                    cx.SimulateKeystrokes("f2");
+                    Assert.Equal(new GridCell<int>(0, 0), previous.EditingCell!.Value);
+                    if (replace) state = new DataGridState<int>();
+                    else show = false;
+                    cx.Update(_ => cx.Window!.Refresh());
+                    cx.RunUntilParked();
+                    Assert.Null(previous.EditingCell);
+                    Assert.Equal(baseline, cx.App.EntityCount);
+                    Assert.Equal(0, commits);
+                }
+            });
+
             t.Test("copy-tsv", () =>
             {
                 string[][] data = [["a", "b\tc", "plain"], ["say \"hi\"", "x\ny", "z"], ["1", "2", "3"]];
@@ -192,6 +330,8 @@ static class DataGridTests
                     .Column("A", k => "a" + k, c => c.Width(80)).Column("B", k => "b" + k, c => c.Width(80)).AnchoredBy(a)));
                 var g = H.B(a);
                 float s = cx.Window!.ScaleFactor;
+                Assert.Near(g.Bottom - 1, state.ScrollHandle.Base.Bounds.Bottom,
+                    msg: "when columns fit the last row gets the full viewport");
                 var border = cx.App.KitTheme().Colors.Border;
                 // Scene: every row quad (32px high, bottom border in the border color) ends at the grid's inner right edge (1px frame).
                 var rows = H.Quads(cx).Where(q => q.BorderWidths.Bottom > 0 && q.BorderWidths.Top == 0 && H.Near(q.BorderColor, border)
@@ -203,6 +343,48 @@ static class DataGridTests
                 float lineY = g.Top + 1 + Header + RowH - 0.5f;
                 Assert.True(H.Near(H.Pixel(cx, new Point(g.Right - 6, lineY)), border, 0.04f), $"separator pixel at the right edge {H.Pixel(cx, new Point(g.Right - 6, lineY))} vs {border}");
                 Assert.True(H.Near(H.Pixel(cx, new Point(g.Left + 300, lineY)), border, 0.04f), "separator pixel past the last column");
+            });
+
+            t.Test("a retained header follows column and theme changes and resizes only the current grid state", () =>
+            {
+                var state = new DataGridState<int>();
+                string label = "A";
+                float width = ColW;
+                bool right = false;
+                using var cx = H.Open((_, _) => Kit.DataGrid("g", state, new IndexRows(4))
+                    .Column(label, _ => "x", c => c.Width(width).RightAligned(right)));
+                var window = cx.Window!;
+                window.AccessibilityActive = true;
+                void Refresh() { cx.Update(_ => window.Refresh()); cx.RunUntilParked(); }
+                AccessibilityNode Head() => window.AccessibilityTree.Nodes.Single(n => n.Role == AccessibilityRole.ColumnHeader);
+                float GlyphX() => cx.Scene()!.MonochromeSprites.AsSpan().ToArray().Single(g => g.Bounds.Top < Header).Bounds.Left;
+
+                Refresh();
+                float left = GlyphX();
+                right = true;
+                Refresh();
+                Assert.True(GlyphX() > left + ColW / 2, "the heading moved to the right");
+                label = "B";
+                Refresh();
+                Assert.Equal("B", Head().Label);
+                width = 180;
+                Refresh();
+                Assert.Near(width, Head().Bounds.Width);
+                var muted = Rgba.FromRgb(0x0FA5BF);
+                cx.Update(app => app.SetKitThemeOverride(t => t with { Colors = t.Colors with { Muted = muted } }));
+                cx.RunUntilParked();
+                Assert.True(H.Quads(cx).Any(q => q.Bounds.Contains(Head().Bounds.Center) && H.Near(q.Background.Color0, muted)),
+                    "the header uses the new theme");
+
+                var old = state;
+                state = new DataGridState<int>();
+                Refresh();
+                var edge = new Point(Head().Bounds.Right - 2, Head().Bounds.Center.Y);
+                cx.SimulateMouseDown(edge);
+                cx.SimulateMouseMove(new Point(edge.X + 30, edge.Y), MouseButton.Left);
+                cx.SimulateMouseUp(new Point(edge.X + 30, edge.Y));
+                Assert.True(old.Resizing is null && old.ColumnWidth(0) is null, "the old state received no drag");
+                Assert.Near(width + 30, Head().Bounds.Width);
             });
 
             t.Test("column resize by dragging the header edge (layout only, rows follow)", () =>

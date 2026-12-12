@@ -95,7 +95,8 @@ public sealed class Tabs : IRenderOnce
         var tabs = _tabs.ToArray();
         var onChange = _onChange;
         group.OnFocusItem((i, w, app) => onChange?.Invoke(tabs[i].Value, w, app));
-        var list = Ui.Div().Id(new ElementId(_id.ToString() + ":list")).Role(AccessibilityRole.TabList).Flex().FlexRow().ItemsCenter().P(3).Gap(2).Rounded(t.Radius.Lg).Bg(c.Muted).TextColor(c.MutedForeground);
+        var prefix = GlobalElementId.FromPath(_id).ToString();
+        var list = Ui.Div().Id(new ElementId(prefix + ":list")).Role(AccessibilityRole.TabList).Flex().FlexRow().ItemsCenter().P(3).Gap(2).Rounded(t.Radius.Lg).Bg(c.Muted).TextColor(c.MutedForeground);
         if (_fullWidth) list.W(Length.Full);
         if (_ariaLabel is not null) list.AriaLabel(_ariaLabel);
         string? selectedLabel = null;
@@ -104,7 +105,7 @@ public sealed class Tabs : IRenderOnce
         {
             position++;
             bool sel = value == _selected;
-            var id = new ElementId(_id.ToString() + ":tab:" + value);
+            var id = new ElementId(prefix + ":tab:" + value.Replace("~", "~0").Replace(":", "~2"));
             var h = group.Item(id, current: sel, disabled: disabled);
             var v = value;
             var trigger = Ui.Div().Id(id).TrackFocus(h)
@@ -130,7 +131,7 @@ public sealed class Tabs : IRenderOnce
         if (_fill) root.Flex1().MinH(Length.Px(0));
         if (_content is not null)
         {
-            var panel = Ui.Div().Id(new ElementId(_id.ToString() + ":panel")).Role(AccessibilityRole.TabPanel).AriaLabel(selectedLabel ?? _selected)
+            var panel = Ui.Div().Id(new ElementId(prefix + ":panel")).Role(AccessibilityRole.TabPanel).AriaLabel(selectedLabel ?? _selected)
                 .Flex().FlexCol().Child(_content(_selected));
             if (_fill) panel.Flex1().MinH(Length.Px(0));
             root.Child(panel);

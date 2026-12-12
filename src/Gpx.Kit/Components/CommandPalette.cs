@@ -106,7 +106,26 @@ public static class CommandPaletteActions
 /// </summary>
 public sealed class CommandPalette : IRenderOnce
 {
-    sealed class PaletteState { public KitFocusScopeState? Scope; public Entity<TextInput>? Query; public string LastQuery = ""; public int Highlight; public bool WasOpen; }
+    // The query belongs to the mounted palette, even when the app keeps rendering it closed.
+    sealed class PaletteState : IDisposable
+    {
+        readonly App _owner;
+        public readonly Entity<TextInput> Query;
+        public KitFocusScopeState? Scope;
+        public string LastQuery = "";
+        public int Highlight;
+        public bool WasOpen;
+
+        public PaletteState(App owner)
+        {
+            _owner = owner;
+            Query = TextInput.New(owner);
+            Query.Read(owner).AccessibleLabel = "Search commands";
+        }
+
+        public void Dispose() => Query.Release(_owner);
+    }
+
     readonly ElementId _id;
     readonly bool _open;
     readonly List<Command> _commands = [];
@@ -178,19 +197,22 @@ public sealed class CommandPalette : IRenderOnce
     public IIntoElement Render(Window window, App cx)
     {
         CommandPaletteActions.EnsureBindings(cx);
-        var st = KitState.Get(window, _id, () => new PaletteState());
-        if (st.Query is null) { st.Query = TextInput.New(cx, "", _placeholder); st.Query.Read(cx).AccessibleLabel = "Search commands"; }
-        // The input outlives this render: take the placeholder of every render, not only of the one that created it. The query view
-        // renders after this in the same frame, so a plain assignment shows (as AccessibleLabel above).
-        else if (st.Query.Read(cx) is { } input && input.Placeholder != _placeholder) input.Placeholder = _placeholder;
+        var st = KitState.Get(window, _id, () => new PaletteState(cx));
+        var query = st.Query;
+        var input = query.Read(cx);
+        input.Placeholder = _placeholder;
         if (!_open)
         {
-            if (st.WasOpen) { st.WasOpen = false; var q = st.Query; cx.Defer(app => q.Update(app, (ti, c) => ti.SetText("", c))); }
+            if (st.WasOpen)
+            {
+                st.WasOpen = false;
+                var weak = query.Downgrade();
+                cx.Defer(app => weak.TryUpdate(app, (ti, c) => ti.SetText("", c)));
+            }
             return Ui.Empty();
         }
         st.WasOpen = true;
-        var query = st.Query;
-        var text = query.Read(cx).Text;
+        var text = input.Text;
         if (text != st.LastQuery) { st.LastQuery = text; st.Highlight = 0; }
         var matches = Filter(_commands, text);
         if (st.Highlight >= matches.Count) st.Highlight = Math.Max(0, matches.Count - 1);

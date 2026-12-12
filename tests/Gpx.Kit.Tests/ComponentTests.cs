@@ -11,6 +11,38 @@ static class ComponentTests
 {
     public static void Register(TestRegistry t)
     {
+        t.Test("theme/neutral overrides keep appearance, dimensions and motion preferences independent", () =>
+        {
+            var anchor = new KitAnchor();
+            bool open = false;
+            var cx = H.Open((w, app) => Div().P(10)
+                .Child(Kit.Button("Open").AnchoredBy(anchor))
+                .Child(Kit.Dialog("preview", open).Title("Preview")));
+            var custom = Rgba.FromRgb(0x125599);
+            cx.Update(app => app.SetKitThemeOverride(source =>
+            {
+                var theme = KitTheme.Neutral(source);
+                return theme with { ControlHeight = 32, Colors = theme.Colors with { Primary = custom } };
+            }));
+            cx.RunUntilParked();
+            Assert.Near(32, H.B(anchor).Height);
+            Assert.True(H.Near(H.Pixel(cx, H.Center(anchor) with { X = H.B(anchor).Left + 6 }), custom));
+            cx.Update(app => app.SetKitAppearance(Gpx.Styling.ThemeAppearance.Dark));
+            cx.RunUntilParked();
+            Assert.Equal(Rgba.FromRgb(0x0a0a0a), cx.App.KitTheme().Colors.Background);
+            Assert.Equal(custom, cx.App.KitTheme().Colors.Primary);
+            open = true;
+            cx.Update(_ => cx.Window!.Refresh());
+            cx.RunUntilParked();
+            cx.AdvanceClock(TimeSpan.FromMilliseconds(60));
+            cx.Update(_ => cx.Window!.Refresh());
+            cx.RunUntilParked();
+            Assert.True(H.Overlay(cx, "preview").Appear is > 0 and < 1, "dialog fades in");
+            cx.Update(app => { app.ReduceMotion = true; cx.Window!.Refresh(); });
+            cx.RunUntilParked();
+            Assert.Near(1, H.Overlay(cx, "preview").Appear);
+        });
+
         t.Group("button", t =>
         {
             t.Test("click, Tab then Enter/Space activate; disabled is skipped and ignores clicks", () =>

@@ -9,7 +9,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DOTNET="${DOTNET:-dotnet}"
-WGPU_TAG="v29.0.1.1"
+WGPU_TAG="$(cat "$ROOT/native/wgpu/revision")"
 RID="osx-arm64"
 
 usage() {
@@ -17,7 +17,7 @@ usage() {
 usage: scripts/dev.sh <command> [args]
 
   doctor                       check macOS, Xcode (clang + Metal toolchain), the pinned .NET SDK and wgpu-native; changes nothing
-  fetch-wgpu                   download the pinned wgpu-native release into .tools/ (native/wgpu/fetch.sh; SHA-256 checked)
+  fetch-wgpu                   build the pinned wgpu-native source into .tools/ (native/wgpu/fetch.sh; SHA-256 checked)
   build                        dotnet build Gpx.slnx (Debug)
   test [Suite [runner args]]   run a catalog suite, passing through e.g. --real-window --list or --results FILE
                                without a suite: --group portable|desktop|soak, --list-suites, --results-dir DIR

@@ -134,7 +134,8 @@ static class CssLayoutProperties
                     size = clamped;
                     if (set && c.Start is { } s1 && c.End is { } e1)
                     {
-                        float free = cb - s1 - e1 - size - ms - me;
+                        // Crossing insets collapse the interval to zero before sharing negative space.
+                        float free = MathF.Max(0, cb - s1 - e1) - size - ms - me;
                         if (c.MarginStart is null && c.MarginEnd is null) ms = c.Vertical ? free / 2 : MathF.Max(0, free / 2);
                         else if (c.MarginStart is null) ms = free;
                     }
@@ -144,10 +145,37 @@ static class CssLayoutProperties
                     Assert.Near(at, c.Vertical ? b.Top : b.Left, 0.05f, $"position, box {b}");
                     Assert.Near(size, c.Vertical ? b.Height : b.Width, 0.05f, $"size, box {b}");
                 }));
+        tests.Test("absolute: explicit self alignment positions the margin box between vertical insets", () =>
+            Prop.ForAll(g => (Height: g.Int(80, 320), Top: g.Int(0, 25), Bottom: g.Int(0, 25),
+                Before: g.Int(0, 10), After: g.Int(0, 10), Content: g.Int(0, 360), Auto: g.Bool(),
+                Align: g.Pick(AlignItems.Start, AlignItems.Center, AlignItems.End, AlignItems.FlexStart, AlignItems.FlexEnd),
+                Direction: g.Pick(FlexDirection.Row, FlexDirection.ColumnReverse), Reverse: g.Bool()), x =>
+            {
+                var container = new Style { Width = 200, Height = x.Height, FlexDirection = x.Direction,
+                    FlexWrap = x.Reverse ? FlexWrap.WrapReverse : FlexWrap.NoWrap, AlignItems = AlignItems.Stretch };
+                var box = new Style { Position = Position.Absolute, InsetTop = x.Top, InsetBottom = x.Bottom,
+                    AlignSelf = x.Align, Height = x.Auto ? Length.Auto : x.Content, MarginTop = x.Before, MarginBottom = x.After };
+                var lay = Lay(container, [box]);
+                var actual = lay.Engine.LayoutBounds(lay.Kids[0]);
+                int height = x.Auto ? 0 : x.Content, outer = height + x.Before + x.After;
+                // With definite insets the alignment is physical, even under wrap-reverse. Overflow first consumes
+                // the inset space, then spills past the bottom edge if the box is taller than its container.
+                float end = x.Height - x.Bottom - outer;
+                float desired = x.Align switch
+                {
+                    AlignItems.Center => (x.Top + end) / 2,
+                    AlignItems.End or AlignItems.FlexEnd => end,
+                    _ => x.Top,
+                };
+                Assert.Near(height, actual.Height);
+                Assert.Near(x.Before + Math.Clamp(desired, 0, Math.Max(0, x.Height - outer)), actual.Top);
+            }));
         tests.Test("absolute: a box without insets in a flex container sits where it would as the container's only flex item", () =>
             Prop.ForAll(g =>
                 {
                     int w = g.Int(20, 300), h = g.Int(20, 300), pad = g.Int(0, 10), border = g.Int(0, 5);
+                    w = Math.Max(w, 2 * (pad + border));
+                    h = Math.Max(h, 2 * (pad + border));
                     int ml = g.Int(0, 8), mt = g.Int(0, 8), mr = g.Int(0, 8), mb = g.Int(0, 8);
                     int innerW = w - 2 * (pad + border), innerH = h - 2 * (pad + border);
                     AlignItems? Align() => g.Chance(0.25) ? null : g.Pick(AlignItems.Start, AlignItems.End, AlignItems.Center, AlignItems.Stretch, AlignItems.FlexStart, AlignItems.FlexEnd);
@@ -182,8 +210,25 @@ static class CssLayoutProperties
                     var flow = Lay(Container(), [Box(false)]);
                     var a = abs.Engine.LayoutBounds(abs.Kids[0]);
                     var f = flow.Engine.LayoutBounds(flow.Kids[0]);
-                    Assert.Near(f.Left, a.Left, 0.05f, $"left: in flow {f}, absolute {a}");
-                    Assert.Near(f.Top, a.Top, 0.05f, $"top: in flow {f}, absolute {a}");
+                    // A wrapping line can grow wider/taller than the content box just to fit the margins.
+                    // Chrome aligns the absolute child against the content box, not that oversized line.
+                    float crossFree = row ? c.Height - inset - c.BoxH - c.Mt - c.Mb : c.Width - inset - c.BoxW - c.Ml - c.Mr;
+                    float left = f.Left, top = f.Top;
+                    if (crossFree < 0 && c.Wrap != FlexWrap.NoWrap)
+                    {
+                        bool reversed = c.Wrap == FlexWrap.WrapReverse;
+                        float offset = (c.Self ?? c.Items) switch
+                        {
+                            AlignItems.Center => crossFree / 2,
+                            AlignItems.Start => 0,
+                            AlignItems.End => crossFree,
+                            AlignItems.FlexEnd => reversed ? 0 : crossFree,
+                            _ => reversed ? crossFree : 0,
+                        };
+                        if (row) top = inset / 2 + c.Mt + offset; else left = inset / 2 + c.Ml + offset;
+                    }
+                    Assert.Near(left, a.Left, 0.05f, $"left: in flow {f}, absolute {a}");
+                    Assert.Near(top, a.Top, 0.05f, $"top: in flow {f}, absolute {a}");
                     Assert.Near(f.Width, a.Width, 0.05f, "width");
                     Assert.Near(f.Height, a.Height, 0.05f, "height");
                 }));
@@ -366,15 +411,16 @@ static class CssLayoutProperties
                     engine.ComputeLayout(root, AvailableSize.Definite(new Size(2000, 2000)), 64);
                     // CSS flexbox §9.9.1: a contribution is the max-content size, capped at the flex base size when the item cannot
                     // grow and floored at it when it cannot shrink, then floored at the min-width (automatic: the content here). In a
-                    // multi-line row it is never below the min-content contribution (the content). Chromium: flex-basis 70px around
-                    // 20 px of text makes a 20 px row, 70 with flex-shrink 0; flex-basis 0 with width 80 makes a 0 px row, 80 wrapping.
+                    // multi-line row the largest min-content contribution floors the sum. Chromium: a 50px child with
+                    // basis 10 and min-width 0 contributes 10 next to a 90px sibling, but makes a 50px row alone.
                     float expected = c.Gap * (c.Items.Count - 1) + c.Items.Sum(i =>
                     {
                         float basis = i.Basis ?? i.Content, mc = i.Content;
                         if (!i.Grow) mc = MathF.Min(mc, basis);
                         if (!i.Shrink) mc = MathF.Max(mc, basis);
-                        return MathF.Max(mc, i.MinZero && !c.Wrap ? 0 : i.Content) + i.Margin;
+                        return MathF.Max(mc, i.MinZero ? 0 : i.Content) + i.Margin;
                     });
+                    if (c.Wrap) expected = MathF.Max(expected, c.Items.Max(i => i.Content + i.Margin));
                     string what = $"{(c.InRow ? "row" : "column")} parent, {(c.Wrap ? "wrapping, " : "")}gap {c.Gap}, items [{string.Join(", ", c.Items.Select(i => $"content {i.Content} basis {i.Basis?.ToString() ?? "auto"}{(i.Grow ? " grow" : "")}{(i.Shrink ? "" : " no-shrink")}{(i.MinZero ? " min-width 0" : "")} margin {i.Margin}"))}]";
                     Assert.Near(expected, engine.LayoutBounds(row).Width, 0.05f, $"{what}: row {engine.LayoutBounds(row)}");
                 }));
@@ -431,6 +477,201 @@ static class CssLayoutProperties
             }
         });
 
+        tests.Test("content-height column: root and absolute items flex into a min or max height", () =>
+            Prop.ForAll(g => (Height: g.Int(20, 200), Max: g.Bool(), Absolute: g.Bool(), Reverse: g.Bool()), c =>
+            {
+                var engine = new LayoutEngine();
+                var item = engine.RequestLayout(new Style { Height = c.Max ? c.Height * 2 : 1, MinHeight = 0, FlexGrow = 1 }, 16, []);
+                var column = engine.RequestLayout(new Style { Display = Display.Flex,
+                    FlexDirection = c.Reverse ? FlexDirection.ColumnReverse : FlexDirection.Column,
+                    Position = c.Absolute ? Position.Absolute : Position.Relative,
+                    MinHeight = c.Max ? Length.Auto : c.Height, MaxHeight = c.Max ? c.Height : Length.Auto }, 16, [item]);
+                var root = c.Absolute ? engine.RequestLayout(new Style { Width = 400, Height = 400 }, 16, [column]) : column;
+                engine.ComputeLayout(root, AvailableSize.Definite(new Size(400, 400)), 64);
+                Assert.Near(c.Height, engine.LayoutBounds(column).Height);
+                Assert.Near(c.Height, engine.LayoutBounds(item).Height);
+                Assert.Near(engine.LayoutBounds(column).Top, engine.LayoutBounds(item).Top);
+            }));
+
+        tests.Test("fit-content row: wrapping keeps the available width between the widest item and the sum", () =>
+            Prop.ForAll(g => (Item: g.Int(30, 120), Gap: g.Int(0, 10), Spare: g.Int(1, 25), Reverse: g.Bool(), Absolute: g.Bool()), c =>
+            {
+                var engine = new LayoutEngine();
+                int available = c.Item + c.Spare;
+                LayoutId Item() => engine.RequestLayout(new Style { Width = c.Item, Height = 10, FlexShrink = 0 }, 16, []);
+                var first = Item(); var second = Item();
+                var row = engine.RequestLayout(new Style { Display = Display.Flex, GapX = c.Gap, JustifyContent = JustifyContent.Center,
+                    FlexWrap = c.Reverse ? FlexWrap.WrapReverse : FlexWrap.Wrap,
+                    Position = c.Absolute ? Position.Absolute : Position.Relative }, 16, [first, second]);
+                var root = engine.RequestLayout(new Style { Display = Display.Flex, Width = available, Height = 100,
+                    FlexDirection = FlexDirection.Column, AlignItems = AlignItems.Start }, 16, [row]);
+                engine.ComputeLayout(root, AvailableSize.Definite(new Size(400, 400)), 64);
+                Assert.Near(available, engine.LayoutBounds(row).Width);
+                Assert.Near(20, engine.LayoutBounds(row).Height);
+                Assert.Near(c.Spare / 2f, engine.LayoutBounds(first).Left);
+                Assert.Near(c.Reverse ? 10 : 0, engine.LayoutBounds(first).Top);
+            }));
+
+        tests.Test("absolute: fit width extends from the static anchor to the opposite padding edge", () =>
+            Prop.ForAll(g => (Left: g.Int(0, 40), Right: g.Int(0, 40), Align: g.Pick(JustifyContent.Start, JustifyContent.End, JustifyContent.Center),
+                Reverse: g.Bool()), c =>
+            {
+                var engine = new LayoutEngine();
+                // Three 100px words, one or two to a line in the available width.
+                var item = engine.RequestMeasuredLayout(new Style { Position = Position.Absolute }, 16, (known, available) =>
+                {
+                    float limit = known.Width ?? (available.Width.IsDefinite ? available.Width.Value :
+                        available.Width.Kind == AvailableSpaceKind.MinContent ? 0 : 300);
+                    return limit >= 300 ? new Size(300, 10) : limit >= 200 ? new Size(200, 20) : new Size(100, 30);
+                });
+                var root = engine.RequestLayout(new Style { Display = Display.Flex, Width = 200, Height = 50,
+                    FlexDirection = c.Reverse ? FlexDirection.RowReverse : FlexDirection.Row,
+                    PaddingLeft = c.Left, PaddingRight = c.Right, JustifyContent = c.Align }, 16, [item]);
+                engine.ComputeLayout(root, AvailableSize.Definite(new Size(400, 400)), 64);
+                var b = engine.LayoutBounds(item);
+                int spare = c.Align switch { JustifyContent.Start => c.Left, JustifyContent.End => c.Right, _ => Math.Abs(c.Left - c.Right) };
+                Assert.Near(200 - spare, b.Width);
+                Assert.Near(c.Align == JustifyContent.Start || c.Align == JustifyContent.Center && c.Left > c.Right ? spare : 0, b.Left);
+            }));
+
+        tests.Test("wrapping column: an overflowing sibling widens text on its line without changing the flex base height", () =>
+            Prop.ForAll(g => (Word: g.Int(20, 60), Margin: g.Int(0, 10), Wrap: g.Bool(), SameLine: g.Bool()), c =>
+            {
+                var engine = new LayoutEngine();
+                // Three indivisible words, one per line at the original width, two at the wider sibling's width.
+                var text = engine.RequestMeasuredLayout(new Style { MarginLeft = c.Margin }, 16, (known, available) =>
+                {
+                    float width = known.Width ?? available.Width.AsDefinite ??
+                        (available.Width.Kind == AvailableSpaceKind.MinContent ? 0 : 3 * c.Word);
+                    return width >= 3 * c.Word ? new Size(3 * c.Word, 10) :
+                        width >= 2 * c.Word ? new Size(2 * c.Word, 20) : new Size(c.Word, 30);
+                });
+                var wide = engine.RequestLayout(new Style { Width = 2 * c.Word + c.Margin, Height = 10, FlexShrink = 0 }, 16, []);
+                var root = engine.RequestLayout(new Style { Display = Display.Flex, FlexDirection = FlexDirection.Column,
+                    FlexWrap = c.Wrap ? FlexWrap.Wrap : FlexWrap.NoWrap, AlignItems = AlignItems.Start,
+                    Width = c.Word + c.Margin, Height = c.SameLine ? 40 : 30 }, 16, [text, wide]);
+                engine.ComputeLayout(root, AvailableSize.Definite(new Size(400, 400)), 64);
+                Assert.Near(c.Wrap && c.SameLine ? 2 * c.Word : c.Word, engine.LayoutBounds(text).Width);
+                Assert.Near(30, engine.LayoutBounds(text).Height);
+                Assert.Near(c.Wrap && !c.SameLine ? 0 : 30, engine.LayoutBounds(wide).Top);
+            }));
+
+        tests.Test("wrapping column: intrinsic lines use fixed heights but not percentage limits", () =>
+            Prop.ForAll(g => (Unit: g.Int(8, 24), Percent: g.Bool(), Reverse: g.Bool()), c =>
+            {
+                var engine = new LayoutEngine();
+                int u = c.Unit;
+                LayoutId Item(int h) => engine.RequestLayout(new Style { Width = u, Height = h * u }, 16, []);
+                var column = engine.RequestLayout(new Style { Display = Display.Flex, FlexDirection = FlexDirection.Column,
+                    FlexWrap = c.Reverse ? FlexWrap.WrapReverse : FlexWrap.Wrap, FlexBasis = Length.Fraction(0.25f),
+                    Height = c.Percent ? Length.Auto : 5 * u, MaxHeight = c.Percent ? Length.Fraction(1) : Length.Auto },
+                    16, [Item(3), Item(3), Item(1)]);
+                var root = engine.RequestLayout(new Style { Display = Display.Flex, FlexDirection = FlexDirection.Column,
+                    Width = 200, Height = 5 * u }, 16, [column]);
+                engine.ComputeLayout(root, AvailableSize.Definite(new Size(400, 400)), 64);
+                // A fixed limit breaks after the first item. The percentage instead caps the unbroken 7u.
+                Assert.Near((c.Percent ? 5 : 4) * u, engine.LayoutBounds(column).Height);
+            }));
+
+        tests.Test("aspect-ratio: an unresolved height and a transferred maximum bound a column item's content minimum", () =>
+            Prop.ForAll(g => (Width: g.Int(20, 50), Ratio: g.Pick(0.5f, 1f, 2f), Percent: g.Bool(), Fixed: g.Bool()), c =>
+            {
+                var engine = new LayoutEngine();
+                var content = engine.RequestLayout(new Style { Width = c.Width, Height = 250 }, 16, []);
+                var item = engine.RequestLayout(new Style { Display = Display.Flex, AspectRatio = c.Ratio,
+                    Width = c.Fixed ? c.Width : Length.Auto, MaxWidth = 2 * c.Width,
+                    Height = c.Percent ? Length.Fraction(0.5f) : Length.Auto }, 16, [content]);
+                var column = engine.RequestLayout(new Style { Display = Display.Flex, FlexDirection = FlexDirection.Column,
+                    Width = 300, AlignItems = AlignItems.Start }, 16, [item]);
+                var root = engine.RequestLayout(new Style { Display = Display.Flex, Width = 400, Height = 400,
+                    AlignItems = AlignItems.Start }, 16, [column]);
+                engine.ComputeLayout(root, AvailableSize.Definite(new Size(400, 400)), 64);
+                Assert.Near((c.Percent ? 1 : 2) * c.Width / c.Ratio, engine.LayoutBounds(item).Height);
+            }));
+
+        tests.Test("aspect-ratio: a nested row contributes its own height before a column flexes it", () =>
+            Prop.ForAll(g => (Width: g.Int(15, 50), Height: g.Int(60, 120), Fixed: g.Bool()), c =>
+            {
+                var engine = new LayoutEngine();
+                var content = engine.RequestLayout(new Style { Width = c.Width }, 16, []);
+                var square = engine.RequestLayout(new Style { Display = Display.Flex, AspectRatio = 1 }, 16, [content]);
+                var row = engine.RequestLayout(new Style { Display = Display.Flex, MinHeight = c.Height,
+                    Height = c.Fixed ? c.Height : Length.Auto, AlignSelf = AlignItems.Start }, 16, [square]);
+                var column = engine.RequestLayout(new Style { Display = Display.Flex, FlexDirection = FlexDirection.Column,
+                    FlexBasis = 0 }, 16, [row]);
+                var root = engine.RequestLayout(new Style { Display = Display.Flex, Width = 300, Height = 200 }, 16, [column]);
+                engine.ComputeLayout(root, AvailableSize.Definite(new Size(400, 400)), 64);
+                Assert.Near(c.Fixed ? c.Height : c.Width, engine.LayoutBounds(column).Width);
+                Assert.Near(c.Height, engine.LayoutBounds(square).Width);
+            }));
+
+        tests.Test("aspect-ratio: a stretched row retains measurements only for unchanged inline sizes", () =>
+            Prop.ForAll(g => (Width: g.Int(10, 30), Height: g.Int(80, 140), Grow: g.Bool()), c =>
+            {
+                var engine = new LayoutEngine();
+                var item = engine.RequestLayout(new Style { Width = c.Width, MarginTop = Length.Fraction(0.25f),
+                    FlexGrow = c.Grow ? 1 : 0 }, 16, []);
+                var tall = engine.RequestLayout(new Style { Width = c.Width, Height = c.Height }, 16, []);
+                var row = engine.RequestLayout(new Style { Display = Display.Flex }, 16, [item, tall]);
+                var square = engine.RequestLayout(new Style { Display = Display.Flex, FlexDirection = FlexDirection.Column,
+                    AspectRatio = 1 }, 16, [row]);
+                var root = engine.RequestLayout(new Style { Display = Display.Flex, FlexDirection = FlexDirection.Column,
+                    AlignItems = AlignItems.Start, Width = 200, Height = 200 }, 16, [square]);
+                engine.ComputeLayout(root, AvailableSize.Definite(new Size(400, 400)), 64);
+                Assert.Near(c.Height / 4f, engine.LayoutBounds(item).Top);
+                Assert.Near(c.Height - (c.Grow ? c.Height : 2 * c.Width) / 4f, engine.LayoutBounds(item).Height);
+            }));
+
+        tests.Test("absolute: opposing insets select the sizing axis for a preferred ratio", () =>
+            Prop.ForAll(g => (Width: g.Int(100, 160), Word: g.Int(40, 80), Both: g.Bool(), Fixed: g.Bool(), Stretch: g.Bool()), c =>
+            {
+                var engine = new LayoutEngine();
+                var word = engine.RequestLayout(new Style { Width = c.Word, FlexShrink = 0 }, 16, []);
+                var box = engine.RequestLayout(new Style { Display = Display.Flex, Position = Position.Absolute,
+                    AspectRatio = 1, Width = c.Fixed ? 20 : Length.Auto, InsetTop = 0, InsetBottom = 0,
+                    AlignSelf = c.Stretch ? AlignItems.Stretch : null, InsetLeft = 0, InsetRight = c.Both ? 0 : Length.Auto }, 16, [word]);
+                var root = engine.RequestLayout(new Style { Display = Display.Flex, Width = c.Width, Height = 30 }, 16, [box]);
+                engine.ComputeLayout(root, AvailableSize.Definite(new Size(400, 400)), 64);
+                int width = c.Both && !c.Stretch ? (c.Fixed ? 20 : c.Width) : c.Word;
+                Assert.Near(width, engine.LayoutBounds(box).Width);
+                Assert.Near(c.Stretch ? 30 : width, engine.LayoutBounds(box).Height);
+            }));
+
+        tests.Test("aspect-ratio: content can raise a column's height without changing its children's percentage basis", () =>
+            Prop.ForAll(g => (Width: g.Int(20, 150), Ratio: g.Pick(0.5f, 1f, 2f), Fraction: g.Pick(0.25f, 0.5f, 1f),
+                Fixed: g.Int(10, 200), Absolute: g.Bool(), Clip: g.Bool()), c =>
+            {
+                var engine = new LayoutEngine();
+                var part = engine.RequestLayout(new Style { Height = Length.Fraction(c.Fraction), FlexShrink = 0 }, 16, []);
+                var rest = engine.RequestLayout(new Style { Height = c.Fixed, FlexShrink = 0 }, 16, []);
+                var column = engine.RequestLayout(new Style { Display = Display.Flex, FlexDirection = FlexDirection.Column,
+                    Width = c.Width, AspectRatio = c.Ratio, OverflowY = c.Clip ? Overflow.Hidden : Overflow.Visible,
+                    Position = c.Absolute ? Position.Absolute : Position.Relative }, 16, [part, rest]);
+                var root = engine.RequestLayout(new Style { Display = Display.Flex, AlignItems = AlignItems.Start,
+                    Width = 400, Height = 600 }, 16, [column]);
+                engine.ComputeLayout(root, AvailableSize.Definite(new Size(600, 600)), 64);
+                float preferred = c.Width / c.Ratio, portion = preferred * c.Fraction;
+                Assert.Near(c.Clip ? preferred : MathF.Max(preferred, portion + c.Fixed), engine.LayoutBounds(column).Height);
+                Assert.Near(portion, engine.LayoutBounds(part).Height);
+                Assert.Near(portion, engine.LayoutBounds(rest).Top);
+                Assert.Near(c.Fixed, engine.LayoutBounds(rest).Height);
+            }));
+
+        tests.Test("aspect-ratio: stretching to a content-height row does not feed its height back into the flex basis", () =>
+            Prop.ForAll(g => (Height: g.Int(10, 80), Ratio: g.Pick(0.5f, 1f, 2f), Definite: g.Bool()), c =>
+            {
+                var engine = new LayoutEngine();
+                var spacer = engine.RequestLayout(new Style { Width = 20, Height = c.Height }, 16, []);
+                var item = engine.RequestLayout(new Style { AspectRatio = c.Ratio }, 16, []);
+                var row = engine.RequestLayout(new Style { Display = Display.Flex,
+                    Height = c.Definite ? c.Height : Length.Auto }, 16, [spacer, item]);
+                var root = engine.RequestLayout(new Style { Display = Display.Flex, AlignItems = AlignItems.Start,
+                    Width = 400, Height = 200 }, 16, [row]);
+                engine.ComputeLayout(root, AvailableSize.Definite(new Size(400, 400)), 64);
+                Assert.Near(c.Height, engine.LayoutBounds(item).Height);
+                Assert.Near(c.Definite ? c.Height * c.Ratio : 0, engine.LayoutBounds(item).Width);
+            }));
+
         // R14-FLEX C4b: percentages inside a box that fits its content resolve against the width it ends up with
         tests.Test("fit-content box: its children's percentage widths and margins count as zero for its width, then resolve against it, absolutely positioned or in a start-aligned column", () =>
             Prop.ForAll(g => (Items: g.List(1, 3, g => (Px: g.Chance(0.6) ? g.Int(0, 60) : (int?)null, Pct: g.Int(0, 100), MarginPct: g.Chance(0.5) ? g.Int(0, 50) : 0)),
@@ -464,6 +705,129 @@ static class CssLayoutProperties
                         Assert.Near(bb.Origin.X + x, b.Origin.X, 0.05f, $"{what}: item {k} x {b}");
                         x += w;
                     }
+                }));
+
+        // R14-FLEX C3: an auto-width column's aspect-ratio items contribute their own width, not the one their flexed height gives
+        tests.Test("aspect-ratio in an auto-width column: an item that flexes to its height adds nothing to the column's width, yet takes its own width from that height when aligned start",
+            () => Prop.ForAll(g => (Ratio: g.Pick(0.5f, 1f, 2f), Basis: g.Chance(0.5) ? g.Int(0, 120) : (int?)null, Height: g.Int(40, 300), Sibling: g.Chance(0.5) ? g.Int(1, 80) : (int?)null,
+                    Start: g.Bool(), Absolute: g.Bool()),
+                c =>
+                {
+                    var engine = new LayoutEngine();
+                    var item = engine.RequestLayout(new Style { AspectRatio = c.Ratio, FlexGrow = c.Basis is null ? 1 : 0, FlexShrink = 0,
+                        FlexBasis = c.Basis is { } b0 ? Length.Px(b0) : Length.Auto }, 16, []);
+                    LayoutId[] kids = c.Sibling is { } sw ? [item, engine.RequestLayout(new Style { Width = sw, Height = 20, FlexShrink = 0 }, 16, [])] : [item];
+                    var column = new Style { Display = Display.Flex, FlexDirection = FlexDirection.Column, AlignItems = c.Start ? AlignItems.FlexStart : null };
+                    if (c.Absolute) { column.Position = Position.Absolute; column.Height = c.Height; }
+                    var col = engine.RequestLayout(column, 16, kids);
+                    var root = engine.RequestLayout(new Style { Display = Display.Flex, Width = 470, Height = c.Absolute ? 400 : c.Height }, 16, [col]);
+                    engine.ComputeLayout(root, AvailableSize.Definite(new Size(2000, 2000)), 64);
+                    // CSS flexbox §9.9.1: the column is as wide as its items' max-content contributions, and an aspect-ratio item with
+                    // an auto height and no content contributes 0. Chromium: flex-grow 1 with aspect-ratio 1 in a 370 px tall auto-width
+                    // column: column 0 wide, item 0x370 stretched or 370x370 aligned start; flex-basis 100px: 100x100 aligned start.
+                    float colW = c.Sibling ?? 0;
+                    // A sibling can give the column a width. Once stretched, the item's automatic
+                    // minimum transfers that width back to height, even for an explicit zero basis.
+                    float itemH = MathF.Max(c.Basis ?? c.Height - (c.Sibling is null ? 0 : 20), c.Start ? 0 : colW / c.Ratio);
+                    string what = $"{(c.Absolute ? "absolute" : "row-stretched")} column {c.Height} tall{(c.Start ? " aligned start" : "")}, item ratio {c.Ratio} {(c.Basis is { } b1 ? $"basis {b1}" : "grow 1")}, sibling {c.Sibling}";
+                    var cb = engine.LayoutBounds(col); var ib = engine.LayoutBounds(item);
+                    Assert.Near(colW, cb.Width, 0.05f, $"{what}: column {cb}");
+                    Assert.Near(itemH, ib.Height, 0.05f, $"{what}: item height {ib}");
+                    Assert.Near(c.Start ? itemH * c.Ratio : colW, ib.Width, 0.05f, $"{what}: item width {ib}");
+                }));
+
+        // R14-FLEX C3: the size the ratio starts from is clamped first, and the border box is never below its padding + border
+        tests.Test("aspect-ratio from a height: the height is clamped by min/max-height before the ratio converts it, never below padding + border, and the width is at least the content's min-content width when the height property is set",
+            () => Prop.ForAll(g => (Ratio: g.Pick(0.5f, 1f, 2f), Height: g.Chance(0.6) ? g.Int(0, 80) : (int?)null, Min: g.Chance(0.3) ? g.Int(0, 60) : (int?)null,
+                    Max: g.Chance(0.3) ? g.Int(0, 60) : (int?)null, Padding: g.Int(0, 20), Content: g.Chance(0.5) ? g.Int(1, 120) : (int?)null, Absolute: g.Bool()),
+                c =>
+                {
+                    var engine = new LayoutEngine();
+                    // Content only with a set height: with both sizes auto its height would count too.
+                    int? content = c.Height is null ? null : c.Content;
+                    LayoutId[] kids = content is { } cw ? [engine.RequestLayout(new Style { Width = cw, Height = 10, FlexShrink = 0 }, 16, [])] : [];
+                    var style = new Style { Display = Display.Flex, AspectRatio = c.Ratio, PaddingTop = c.Padding, FlexShrink = 0 };
+                    if (c.Height is { } h) style.Height = h;
+                    if (c.Min is { } mn) style.MinHeight = mn;
+                    if (c.Max is { } mx && (c.Min is null || mx >= c.Min)) style.MaxHeight = mx;
+                    if (c.Absolute) style.Position = Position.Absolute;
+                    var box = engine.RequestLayout(style, 16, kids);
+                    var root = engine.RequestLayout(new Style { Display = Display.Flex, FlexDirection = FlexDirection.Column, AlignItems = AlignItems.FlexStart,
+                        Width = 400, Height = 300 }, 16, [box]);
+                    engine.ComputeLayout(root, AvailableSize.Definite(new Size(2000, 2000)), 64);
+                    // CSS Sizing 4 §5: Chromium: height 60 with max-height 0 and aspect-ratio 2 is 0x0; height 10 with min-height 40 is
+                    // 80x40; padding-top 10 and aspect-ratio 2 is 20x10 with no height or with height 0; height 0 with aspect-ratio 0.5
+                    // around a 60 px word is 60 wide.
+                    float? max = style.MaxHeight.IsAuto ? null : c.Max;
+                    float hEff = MathF.Max(Math.Clamp(c.Height ?? 0, c.Min ?? 0, max ?? float.PositiveInfinity), c.Padding);
+                    float width = MathF.Max(hEff * c.Ratio, content ?? 0);
+                    string what = $"{(c.Absolute ? "absolute" : "column item")} ratio {c.Ratio}, height {c.Height}, min {c.Min}, max {max}, padding-top {c.Padding}, content {content}";
+                    var b = engine.LayoutBounds(box);
+                    Assert.Near(width, b.Width, 0.05f, $"{what}: width of {b}");
+                    Assert.Near(hEff, b.Height, 0.05f, $"{what}: height of {b}");
+                }));
+
+        // R14-FLEX C3: an absolutely positioned aspect-ratio box sized by a pair of insets
+        tests.Test("aspect-ratio between insets: the inset size converts through the ratio, the other axis' min-height or content floors it, and the inset axis then follows the ratio",
+            () => Prop.ForAll(g => (Ratio: g.Pick(0.5f, 1f, 2f), Vertical: g.Bool(), Space: g.Int(0, 200), Min: g.Chance(0.5) ? g.Int(1, 150) : (int?)null, Content: g.Chance(0.5) ? g.Int(1, 150) : (int?)null),
+                c =>
+                {
+                    var engine = new LayoutEngine();
+                    LayoutId[] kids = c.Vertical && c.Content is { } cw ? [engine.RequestLayout(new Style { Width = cw, Height = 0, FlexShrink = 0 }, 16, [])] : [];
+                    var style = new Style { Display = Display.Flex, AspectRatio = c.Ratio, Position = Position.Absolute };
+                    if (c.Vertical) { style.InsetTop = 10; style.InsetBottom = 10; }
+                    else { style.InsetLeft = 10; style.InsetRight = 10; if (c.Min is { } mn) style.MinHeight = mn; }
+                    var box = engine.RequestLayout(style, 16, kids);
+                    var root = engine.RequestLayout(new Style { Display = Display.Flex, Width = c.Vertical ? 400 : c.Space + 20, Height = c.Vertical ? c.Space + 20 : 400 }, 16, [box]);
+                    engine.ComputeLayout(root, AvailableSize.Definite(new Size(2000, 2000)), 64);
+                    // CSS Sizing 4 §5. Chromium: top/bottom insets leaving 90 px, aspect-ratio 0.5 around a 50 px word: 50x100; left/right
+                    // insets leaving 80 px, aspect-ratio 2, min-height 60: 120x60.
+                    float width = c.Vertical ? MathF.Max(c.Space * c.Ratio, c.Content ?? 0) : MathF.Max(c.Space, (c.Min ?? 0) * c.Ratio);
+                    string what = $"{(c.Vertical ? "top/bottom" : "left/right")} insets leaving {c.Space}, ratio {c.Ratio}, min-height {(c.Vertical ? null : c.Min)}, content {(c.Vertical ? c.Content : null)}";
+                    var b = engine.LayoutBounds(box);
+                    Assert.Near(width, b.Width, 0.05f, $"{what}: width of {b}");
+                    Assert.Near(width / c.Ratio, b.Height, 0.05f, $"{what}: height of {b}");
+                }));
+
+        // R14-FLEX C3: the content size suggestion of an aspect-ratio item converts its other axis through the ratio
+        tests.Test("aspect-ratio automatic minimum: a column item with flex-basis 0 is at least its min-content width converted, or its stretched width converted; max-height converted caps a row item that is not stretched",
+            () => Prop.ForAll(g => (Ratio: g.Pick(0.5f, 1f, 2f), Mode: g.Int(0, 2), Size: g.Int(1, 150), Pct: g.Int(10, 100)),
+                c =>
+                {
+                    var engine = new LayoutEngine();
+                    LayoutId item; float width, height; string what;
+                    if (c.Mode == 0)
+                    {
+                        // Chromium: flex-basis 0 with aspect-ratio 1 around a 50 px word, aligned start in a column: 50x50.
+                        var word = engine.RequestLayout(new Style { Width = c.Size, Height = 10, FlexShrink = 0 }, 16, []);
+                        item = engine.RequestLayout(new Style { Display = Display.Flex, AspectRatio = c.Ratio, FlexBasis = Length.Px(0) }, 16, [word]);
+                        engine.ComputeLayout(engine.RequestLayout(new Style { Display = Display.Flex, FlexDirection = FlexDirection.Column, AlignItems = AlignItems.FlexStart,
+                            Width = 400, Height = 300 }, 16, [item]), AvailableSize.Definite(new Size(2000, 2000)), 64);
+                        height = MathF.Max(c.Size / c.Ratio, 10); width = height * c.Ratio;
+                        what = $"basis 0 around {c.Size} px, ratio {c.Ratio}";
+                    }
+                    else if (c.Mode == 1)
+                    {
+                        // Chromium: height 75% with flex-basis 0 and aspect-ratio 2 in a 180x120 column: 180x90.
+                        item = engine.RequestLayout(new Style { AspectRatio = c.Ratio, FlexBasis = Length.Px(0), Height = Length.Fraction(c.Pct / 100f) }, 16, []);
+                        engine.ComputeLayout(engine.RequestLayout(new Style { Display = Display.Flex, FlexDirection = FlexDirection.Column,
+                            Width = c.Size, Height = 120 }, 16, [item]), AvailableSize.Definite(new Size(2000, 2000)), 64);
+                        width = c.Size; height = MathF.Min(c.Pct / 100f * 120, c.Size / c.Ratio);
+                        what = $"height {c.Pct}% basis 0 in a {c.Size}x120 column, ratio {c.Ratio}";
+                    }
+                    else
+                    {
+                        // Chromium: max-height 0 with aspect-ratio 0.5 around a 40 px word, aligned start in a row: 0x0.
+                        var word = engine.RequestLayout(new Style { Width = c.Size, Height = 10, FlexShrink = 0 }, 16, []);
+                        item = engine.RequestLayout(new Style { Display = Display.Flex, AspectRatio = c.Ratio, MaxHeight = 0 }, 16, [word]);
+                        engine.ComputeLayout(engine.RequestLayout(new Style { Display = Display.Flex, AlignItems = AlignItems.FlexStart, Width = 400, Height = 300 }, 16, [item]),
+                            AvailableSize.Definite(new Size(2000, 2000)), 64);
+                        width = 0; height = 0;
+                        what = $"max-height 0 around {c.Size} px in a row, ratio {c.Ratio}";
+                    }
+                    var b = engine.LayoutBounds(item);
+                    Assert.Near(width, b.Width, 0.05f, $"{what}: width of {b}");
+                    Assert.Near(height, b.Height, 0.05f, $"{what}: height of {b}");
                 }));
 
         // R14-FLEX: a leaf's max size never takes its border box below its padding + border

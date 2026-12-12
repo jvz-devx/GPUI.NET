@@ -55,11 +55,11 @@ internal sealed unsafe class UiaElement(WindowsAccessibility owner, string? id, 
     public bool Supports(int pattern) => Node is { } n && pattern switch
     {
         UIA_InvokePatternId => n.Toggled is null && (n.Actions & AccessibilityActions.Click) != 0,
-        UIA_TogglePatternId => n.Toggled is not null,
+        UIA_TogglePatternId => HasToggle(n),
         UIA_ValuePatternId => n.Toggled is null && (n.Role == AccessibilityRole.TextInput || n.Value is not null),
         UIA_RangeValuePatternId => n.NumericValue is not null,
         UIA_ExpandCollapsePatternId => n.Expanded is not null,
-        UIA_SelectionItemPatternId => n.Selected is not null,
+        UIA_SelectionItemPatternId => SelectedState(n) is not null,
         UIA_SelectionPatternId => owner.HasSelectableItems(n.Id),
         UIA_GridPatternId => n.Role is AccessibilityRole.Grid or AccessibilityRole.Table,
         UIA_GridItemPatternId => owner.GridPosition(n.Id) is not null,
@@ -111,7 +111,8 @@ internal sealed unsafe class UiaElement(WindowsAccessibility owner, string? id, 
             case UIA_FrameworkIdPropertyId: Str(v, "Gpx"); break;
             case UIA_ValueValuePropertyId: if (Supports(UIA_ValuePatternId)) Str(v, ExposedValue(n)); break;
             case UIA_ValueIsReadOnlyPropertyId: if (Supports(UIA_ValuePatternId)) Bool(v, ReadOnly(n)); break;
-            case UIA_ToggleToggleStatePropertyId: if (n.Toggled is not null) I4(v, WindowsAccessibility.ToggleState(n.Toggled)); break;
+            case UIA_ToggleToggleStatePropertyId: if (HasToggle(n)) I4(v, WindowsAccessibility.ToggleState(n.Toggled)); break;
+            case UIA_OrientationPropertyId: I4(v, OrientationType(n)); break;
             case UIA_PositionInSetPropertyId: if (n.PositionInSet is { } p) I4(v, p); break;
             case UIA_SizeOfSetPropertyId: if (n.SizeOfSet is { } z) I4(v, z); break;
             case UIA_LevelPropertyId: if (n.Level is { } l) I4(v, l); break;
@@ -122,8 +123,8 @@ internal sealed unsafe class UiaElement(WindowsAccessibility owner, string? id, 
             case UIA_RangeValueSmallChangePropertyId: case UIA_RangeValueLargeChangePropertyId: if (n.NumericValue is not null) R8(v, n.Step ?? 0); break;
             case UIA_RangeValueIsReadOnlyPropertyId: if (n.NumericValue is not null) Bool(v, RangeReadOnly(n)); break;
             case UIA_ExpandCollapseExpandCollapseStatePropertyId: if (n.Expanded is { } ex) I4(v, ex ? ExpandCollapseState_Expanded : ExpandCollapseState_Collapsed); break;
-            case UIA_SelectionItemIsSelectedPropertyId: if (n.Selected is { } sel) Bool(v, sel); break;
-            case UIA_SelectionCanSelectMultiplePropertyId: if (Supports(UIA_SelectionPatternId)) Bool(v, false); break;
+            case UIA_SelectionItemIsSelectedPropertyId: if (SelectedState(n) is { } sel) Bool(v, sel); break;
+            case UIA_SelectionCanSelectMultiplePropertyId: if (Supports(UIA_SelectionPatternId)) Bool(v, n.MultiSelectable); break;
             case UIA_SelectionIsSelectionRequiredPropertyId: if (Supports(UIA_SelectionPatternId)) Bool(v, SelectionRequired(n)); break;
             case UIA_GridRowCountPropertyId: if (Supports(UIA_GridPatternId)) I4(v, owner.GridSize(n.Id).Rows); break;
             case UIA_GridColumnCountPropertyId: if (Supports(UIA_GridPatternId)) I4(v, owner.GridSize(n.Id).Columns); break;
@@ -153,6 +154,25 @@ internal sealed unsafe class UiaElement(WindowsAccessibility owner, string? id, 
     static void Bool(VARIANT* v, bool b) { v->vt = VARIANT.VT_BOOL; v->boolVal = (short)(b ? -1 : 0); }
     static void Str(VARIANT* v, string s) { v->vt = VARIANT.VT_BSTR; v->ptr = OleAut32.Bstr(s); }
 
+    /// <summary>The Toggle pattern: a toggled node that is no radio button. UIA radio buttons never support Toggle; their checked
+    /// state is SelectionItem.IsSelected (<see cref="SelectedState"/>).</summary>
+    internal static bool HasToggle(AccessibilityNode n) => n.Toggled is not null && n.Role != AccessibilityRole.RadioButton;
+
+    /// <summary>What SelectionItem.IsSelected reports, null when the node has no SelectionItem pattern: a radio button's checked
+    /// state (its Toggled, else its Selected), any other node's Selected.</summary>
+    internal static bool? SelectedState(AccessibilityNode n) =>
+        n.Role == AccessibilityRole.RadioButton && n.Toggled is { } t ? t == AccessibilityToggled.True : n.Selected;
+
+    /// <summary>UIA OrientationType: the node's orientation, else horizontal for a slider, progress bar or separator, else none
+    /// (the same defaults as the AT-SPI bridge).</summary>
+    internal static int OrientationType(AccessibilityNode n) => (n.Orientation
+        ?? (n.Role is AccessibilityRole.Slider or AccessibilityRole.ProgressIndicator or AccessibilityRole.Separator ? AccessibilityOrientation.Horizontal : null)) switch
+    {
+        AccessibilityOrientation.Horizontal => OrientationType_Horizontal,
+        AccessibilityOrientation.Vertical => OrientationType_Vertical,
+        _ => OrientationType_None,
+    };
+
     // Windows conventions: switches are check boxes with the Toggle pattern, rows/cells data items, dialogs windows with IsDialog.
     internal static int ControlType(AccessibilityRole role) => role switch
     {
@@ -170,7 +190,8 @@ internal sealed unsafe class UiaElement(WindowsAccessibility owner, string? id, 
         AccessibilityRole.Dialog or AccessibilityRole.AlertDialog => UIA_WindowControlTypeId,
         AccessibilityRole.TabList => UIA_TabControlTypeId, AccessibilityRole.Slider => UIA_SliderControlTypeId,
         AccessibilityRole.ProgressIndicator => UIA_ProgressBarControlTypeId, AccessibilityRole.Tooltip => UIA_ToolTipControlTypeId,
-        AccessibilityRole.ComboBox => UIA_ComboBoxControlTypeId,
+        AccessibilityRole.ComboBox => UIA_ComboBoxControlTypeId, AccessibilityRole.SpinButton => UIA_SpinnerControlTypeId,
+        AccessibilityRole.Separator => UIA_SeparatorControlTypeId,
         AccessibilityRole.TabPanel or AccessibilityRole.ScrollArea => UIA_PaneControlTypeId,
         _ => UIA_CustomControlTypeId,
     };
@@ -282,18 +303,18 @@ internal sealed unsafe class UiaElement(WindowsAccessibility owner, string? id, 
 
     public int GetExpandCollapseState(int* ret) => Get<int>(ret, n => n.Expanded == true ? ExpandCollapseState_Expanded : ExpandCollapseState_Collapsed);
 
-    // SelectionItem: list items/tabs select on click; there is no deselect action, so RemoveFromSelection of a selected item is
-    // not supported (single-selection containers).
+    // SelectionItem: list items, tabs and radio buttons select on click; there is no deselect action, so RemoveFromSelection of a
+    // selected item is not supported. In a multiselectable Kit ListBox the click adds the item to the selection.
     public int Select() => Act(n =>
     {
-        if (n.Selected == true) return UiaCom.S_OK;
+        if (SelectedState(n) == true) return UiaCom.S_OK;
         if ((n.Actions & AccessibilityActions.Click) == 0) return UIA_E_NOTSUPPORTED;
         owner.Perform(n.Id, AccessibilityAction.Click);
         return UiaCom.S_OK;
     });
 
-    public int RemoveFromSelection() => Node is not { } n ? UIA_E_ELEMENTNOTAVAILABLE : n.Selected == true ? UIA_E_NOTSUPPORTED : UiaCom.S_OK;
-    public int GetIsSelected(int* ret) => Get<int>(ret, n => n.Selected == true ? 1 : 0);
+    public int RemoveFromSelection() => Node is not { } n ? UIA_E_ELEMENTNOTAVAILABLE : SelectedState(n) == true ? UIA_E_NOTSUPPORTED : UiaCom.S_OK;
+    public int GetIsSelected(int* ret) => Get<int>(ret, n => SelectedState(n) == true ? 1 : 0);
 
     public int GetSelectionContainer(void** ret)
     {
@@ -301,11 +322,11 @@ internal sealed unsafe class UiaElement(WindowsAccessibility owner, string? id, 
         return UiaCom.S_OK;
     }
 
-    // Selection (container): the selected items whose nearest selection container is this element. Gpx models single selection
-    // (no multi-select flag in the tree), so CanSelectMultiple is false; tab lists always have a selected tab.
+    // Selection (container): the selected items whose nearest selection container is this element. CanSelectMultiple is the
+    // node's MultiSelectable (aria-multiselectable); tab lists always have a selected tab.
     static bool SelectionRequired(AccessibilityNode n) => n.Role == AccessibilityRole.TabList;
     public int GetSelection(nint* ret) => Id is null ? UiaCom.S_OK : ElementArray(owner.SelectedItemsOf(Id), ret);
-    public int GetCanSelectMultiple(int* ret) { *ret = 0; return Node is null ? UIA_E_ELEMENTNOTAVAILABLE : UiaCom.S_OK; }
+    public int GetCanSelectMultiple(int* ret) => Get<int>(ret, n => n.MultiSelectable ? 1 : 0);
     public int GetIsSelectionRequired(int* ret) => Get<int>(ret, n => SelectionRequired(n) ? 1 : 0);
 
     // Grid: counts from the grid's AriaGridSize, else from the highest row/column index of its cells. GetItem finds the materialized

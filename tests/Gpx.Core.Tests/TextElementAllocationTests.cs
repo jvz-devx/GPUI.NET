@@ -98,16 +98,16 @@ static class TextElementAllocationTests
             handle.Window.Inspector = null;
         });
 
-        group.Test("plain text elements allocate little per full frame and only their dispatch node per paint-only frame", () =>
+        group.Test("plain text stays within its full and paint-only frame allocation budgets", () =>
         {
             var small = Measure(100);
             var large = Measure(300);
             double fullPerText = (large.Full - small.Full) / 200.0, paintPerText = (large.Paint - small.Paint) / 200.0;
-            Console.WriteLine($"text element allocations: full {fullPerText:F0} B/text, paint-only {paintPerText:F1} B/text, excluding the " +
-                $"headless scene clone (100 texts: {small.Full} / {small.Paint} B/frame; 300 texts: {large.Full} / {large.Paint} B/frame)");
-            Assert.True(fullPerText <= 1024, $"a full frame allocated {fullPerText:F0} B per plain text");
-            // AnyElement.Paint pushes a dispatch node for every element (about 80 B); text itself allocates nothing when it repaints.
-            Assert.True(paintPerText <= 96, $"a paint-only frame allocated {paintPerText:F1} B per plain text");
+            Console.WriteLine($"text element allocations: full {fullPerText:F0} B/text, paint-only {paintPerText:F1} B/text " +
+                $"(100 texts: {small.Full} / {small.Paint} B/frame; 300 texts: {large.Full} / {large.Paint} B/frame)");
+            // .NET 11 Linux x64: 396 B per new text element and no per-text allocation on repaint.
+            Assert.True(fullPerText <= 512, $"a full frame allocated {fullPerText:F0} B per plain text");
+            Assert.True(paintPerText <= 32, $"a paint-only frame allocated {paintPerText:F1} B per plain text");
         });
     });
 
@@ -121,18 +121,21 @@ static class TextElementAllocationTests
             return root;
         }));
         var window = handle.Window;
-        long PerFrame(Action frame)
+        long PerFrame(Action frame, bool paintOnly)
         {
             const int frames = 20;
             for (int warmup = 0; warmup < frames; warmup++) { cx.Update(_ => frame()); cx.RunUntilParked(); }
-            return Alloc.Measure(() => { for (int index = 0; index < frames; index++) { cx.Update(_ => frame()); cx.RunUntilParked(); } }) / frames;
+            long start = 0, paints = 0;
+            long bytes = Alloc.Measure(() =>
+            {
+                for (int index = 0; index < frames; index++) { cx.Update(_ => frame()); cx.RunUntilParked(); }
+            }, setup: () => { start = window.FrameCount; paints = window.Diagnostics.PaintOnlyFrames; });
+            Assert.Equal((long)frames, window.FrameCount - start);
+            Assert.Equal(paintOnly ? frames : 0L, window.Diagnostics.PaintOnlyFrames - paints);
+            return bytes / frames;
         }
-        long full = PerFrame(window.Refresh);
-        long paint = PerFrame(window.RefreshPaint);
-        // The headless window clones every drawn scene; that copy is not part of the frame.
-        var scene = cx.Scene(window)!;
-        long clone = Alloc.Measure(() => scene.Clone());
-        return (full - clone, paint - clone);
+        // Headless reuses its scene until a reader asks for it. Measure the actual warmed frames.
+        return (PerFrame(window.Refresh, false), PerFrame(window.RefreshPaint, true));
     }
 
     // LineWrapper.MinContentWidth before it stopped allocating cluster offsets (measuring logical advances, as it does now), with

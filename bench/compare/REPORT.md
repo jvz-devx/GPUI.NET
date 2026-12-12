@@ -1,4 +1,14 @@
-# Gpx vs Avalonia: results
+# Gpx vs Avalonia: December 11 baseline
+
+These are historical results, not a performance sign-off for the current checkout. The main measurements
+predate default view reuse, the new Wayland scheduling policy, Windows adapter selection and the low-memory
+wgpu-native build. The Windows tables describe DX12, the default on this VM at the time of the run.
+Do not extrapolate the memory savings from a patched DLL to a packaged build without measuring it.
+
+For a new comparison, record the actual backend, binary hashes and refresh rate. Repeat the interleaved runs
+in [the benchmark guide](README.md) with the same workloads on both sides. On Windows check both DX12 and
+Vulkan on a normal-refresh display. On Wayland report time from input sample to presentation separately from
+time from commit to presentation. Compare allocations per present as well as total CPU time.
 
 The same data-grid app (SPEC.md) built on Gpx and on Avalonia 12.2.1, measured on real desktops on 2026-12-11. Every number
 below is the median over 5 interleaved runs with the [min-max] range where it is given. Raw data and the exact builds are under

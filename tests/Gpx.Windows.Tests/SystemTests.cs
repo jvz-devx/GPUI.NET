@@ -125,22 +125,30 @@ static unsafe class SystemTests
                 Assert.True((style & User32.WS_MAXIMIZEBOX) != 0, "maximize box kept");
             });
 
-            var primary = P.Displays.First(d => d.IsPrimary);
-            Closing(Open(new WindowOptions { Title = "gpx-centered", Show = false, Focus = false, DisplayId = primary.Id }), centered =>
+            foreach (var display in P.Displays)
             {
-                Assert.Equal(primary.Id, centered.DisplayId);
-                var info = new MONITORINFOEXW { cbSize = (uint)sizeof(MONITORINFOEXW) };
-                User32.GetMonitorInfoW(WindowsPlatform.MonitorById(primary.Id), &info);
-                RECT wr; User32.GetWindowRect(centered.Hwnd, &wr);
-                int dl = wr.left - info.rcWork.left, dr = info.rcWork.right - wr.right, dt = wr.top - info.rcWork.top, db = info.rcWork.bottom - wr.bottom;
-                var work = info.rcWork;
-                Console.WriteLine($"   work area {work.right - work.left}x{work.bottom - work.top}; default content {centered.ContentSize}; centered frame margins l={dl} r={dr} t={dt} b={db}");
-                // The default size (1024x700) shrinks so the whole frame fits a small work area (VM: 640x432).
-                Assert.True(dl >= 0 && dr >= 0 && dt >= 0 && db >= 0, "the default frame fits inside the work area");
-                Assert.True(Math.Abs(dl - dr) <= 1 && Math.Abs(dt - db) <= 1, "frame centered in the work area");
-                bool roomy = work.right - work.left >= 1100 * centered.ScaleFactor && work.bottom - work.top >= 800 * centered.ScaleFactor;
-                if (roomy) Assert.True(MathF.Abs(centered.ContentSize.Width - 1024) <= 1 && MathF.Abs(centered.ContentSize.Height - 700) <= 1, $"full default size on a large work area, got {centered.ContentSize}");
-            });
+                var options = new WindowOptions { Title = "gpx-centered", Show = false, Focus = false, DisplayId = display.Id };
+                Closing(Open(options), centered =>
+                {
+                    Assert.Equal(display.Id, centered.DisplayId);
+                    Assert.Near(display.ScaleFactor, centered.ScaleFactor);
+                    // Even on a single-monitor runner, a different system DPI must not change the fit for this display.
+                    var (style, exStyle) = centered.CreationStyle;
+                    var fit = WindowsWindow.DefaultClientSize(options, style, exStyle, centered.Dpi);
+                    Assert.Equal(fit, WindowsWindow.DefaultClientSize(options, style, exStyle, centered.Dpi == 384 ? 96u : 384u));
+                    var info = new MONITORINFOEXW { cbSize = (uint)sizeof(MONITORINFOEXW) };
+                    User32.GetMonitorInfoW(WindowsPlatform.MonitorById(display.Id), &info);
+                    RECT wr; User32.GetWindowRect(centered.Hwnd, &wr);
+                    int dl = wr.left - info.rcWork.left, dr = info.rcWork.right - wr.right, dt = wr.top - info.rcWork.top, db = info.rcWork.bottom - wr.bottom;
+                    var work = info.rcWork;
+                    Console.WriteLine($"   work area {work.right - work.left}x{work.bottom - work.top}; default content {centered.ContentSize}; centered frame margins l={dl} r={dr} t={dt} b={db}");
+                    // The default size (1024x700) shrinks so the whole frame fits a small work area (VM: 640x432).
+                    Assert.True(dl >= 0 && dr >= 0 && dt >= 0 && db >= 0, "the default frame fits inside the work area");
+                    Assert.True(Math.Abs(dl - dr) <= 1 && Math.Abs(dt - db) <= 1, "frame centered in the work area");
+                    bool roomy = work.right - work.left >= 1100 * centered.ScaleFactor && work.bottom - work.top >= 800 * centered.ScaleFactor;
+                    if (roomy) Assert.True(MathF.Abs(centered.ContentSize.Width - 1024) <= 1 && MathF.Abs(centered.ContentSize.Height - 700) <= 1, $"full default size on a large work area, got {centered.ContentSize}");
+                });
+            }
 
             var restore = new Bounds(new Point(80, 90), new Size(320, 220));
             Closing(Open(new WindowOptions { Title = "gpx-full", Show = false, Focus = false, Bounds = restore, StartState = WindowStartState.Fullscreen }), full =>

@@ -121,6 +121,11 @@ internal sealed unsafe class WindowsAccessibility : IDisposable
         {
             if (ReferenceEquals(tree, _tree)) return;
             old = _tree;
+            // TextPattern can re-enter while UIA notifications are sent, before the next
+            // RefreshText. Never serve a previous field's selection or its unmasked text.
+            if (_text is { } snapshot && (tree.Focused < 0 || tree.Nodes[tree.Focused] is not { Role: AccessibilityRole.TextInput } field
+                || field.Id != snapshot.NodeId || field.IsSecure != snapshot.Secure))
+                _text = null;
             Update(tree);
             foreach (var (id, el) in _elements.ToArray())
                 if (!_index.ContainsKey(id)) { removed.Add(el); _elements.Remove(id); _runtimeKeys.Remove(id); }
@@ -141,16 +146,22 @@ internal sealed unsafe class WindowsAccessibility : IDisposable
             if (o is null || !RaisesPropertyChange(o, n)) continue;
             var el = Element(n.Id);
             if (o.Label != n.Label) RaiseString(el, UIA_NamePropertyId, o.Label, n.Label);
+            if (o.IsSecure != n.IsSecure)
+                Raise(el, UIA_IsPasswordPropertyId, Bool(o.IsSecure), Bool(n.IsSecure));
             if (o.Value != n.Value || o.IsSecure != n.IsSecure || o.ValueLength != n.ValueLength)
-                RaiseString(el, UIA_ValueValuePropertyId, UiaElement.ExposedValue(o), UiaElement.ExposedValue(n)); // secure: bullets only
-            if (o.Toggled != n.Toggled && n.Toggled is { } t) Raise(el, UIA_ToggleToggleStatePropertyId, I4(ToggleState(o.Toggled)), I4(ToggleState(t)));
+                RaiseString(el, UIA_ValueValuePropertyId, n.IsSecure && !o.IsSecure ? null : UiaElement.ExposedValue(o), UiaElement.ExposedValue(n));
+            if (o.Toggled != n.Toggled && UiaElement.HasToggle(n)) Raise(el, UIA_ToggleToggleStatePropertyId, I4(ToggleState(o.Toggled)), I4(ToggleState(n.Toggled)));
             if (o.Disabled != n.Disabled) Raise(el, UIA_IsEnabledPropertyId, Bool(!o.Disabled), Bool(!n.Disabled));
             if (o.NumericValue != n.NumericValue && n.NumericValue is { } nv) Raise(el, UIA_RangeValueValuePropertyId, R8(o.NumericValue ?? 0), R8(nv));
             if (o.Expanded != n.Expanded && n.Expanded is { } ex)
                 Raise(el, UIA_ExpandCollapseExpandCollapseStatePropertyId, I4(ExpandState(o.Expanded == true)), I4(ExpandState(ex)));
-            if (o.Selected != n.Selected && n.Selected is { } sel)
+            if (UiaElement.OrientationType(o) != UiaElement.OrientationType(n))
+                Raise(el, UIA_OrientationPropertyId, I4(UiaElement.OrientationType(o)), I4(UiaElement.OrientationType(n)));
+            if (o.MultiSelectable != n.MultiSelectable)
+                Raise(el, UIA_SelectionCanSelectMultiplePropertyId, Bool(o.MultiSelectable), Bool(n.MultiSelectable));
+            if (UiaElement.SelectedState(o) != UiaElement.SelectedState(n) && UiaElement.SelectedState(n) is { } sel)
             {
-                Raise(el, UIA_SelectionItemIsSelectedPropertyId, Bool(o.Selected == true), Bool(sel));
+                Raise(el, UIA_SelectionItemIsSelectedPropertyId, Bool(UiaElement.SelectedState(o) == true), Bool(sel));
                 if (sel) UiaCore.UiaRaiseAutomationEvent(el.Borrow(UiaCom.Simple), UIA_SelectionItem_ElementSelectedEventId);
             }
         }
@@ -163,9 +174,11 @@ internal sealed unsafe class WindowsAccessibility : IDisposable
     /// <summary>True when ApplyTree raises at least one property-changed event for the node (the conditions above must match).</summary>
     internal static bool RaisesPropertyChange(AccessibilityNode o, AccessibilityNode n) =>
         o.Label != n.Label || o.Value != n.Value || o.IsSecure != n.IsSecure || o.ValueLength != n.ValueLength
-        || (o.Toggled != n.Toggled && n.Toggled is not null) || o.Disabled != n.Disabled
+        || (o.Toggled != n.Toggled && UiaElement.HasToggle(n)) || o.Disabled != n.Disabled
         || (o.NumericValue != n.NumericValue && n.NumericValue is not null) || (o.Expanded != n.Expanded && n.Expanded is not null)
-        || (o.Selected != n.Selected && n.Selected is not null);
+        || UiaElement.OrientationType(o) != UiaElement.OrientationType(n)
+        || o.MultiSelectable != n.MultiSelectable
+        || (UiaElement.SelectedState(o) != UiaElement.SelectedState(n) && UiaElement.SelectedState(n) is not null);
 
     static bool SameShape(AccessibilityTree a, AccessibilityTree b)
     {
@@ -276,7 +289,10 @@ internal sealed unsafe class WindowsAccessibility : IDisposable
         return -1;
     }
 
-    int ContainerIndex(int i) => Ancestor(i, IsSelectionContainer);
+    // Kit radios live under a Group. A plain Group must not hide a list or grid from its selectable descendants.
+    int ContainerIndex(int i) => _tree.Nodes[i].Role == AccessibilityRole.RadioButton
+        ? Ancestor(i, r => r == AccessibilityRole.Group || IsSelectionContainer(r))
+        : Ancestor(i, IsSelectionContainer);
     int NearestGrid(int i) => Ancestor(i, r => r is AccessibilityRole.Grid or AccessibilityRole.Table);
 
     /// <summary>True when some node with a Selected state has this container as its nearest selection container.</summary>
@@ -284,9 +300,11 @@ internal sealed unsafe class WindowsAccessibility : IDisposable
     {
         lock (_lock)
         {
-            if (!_index.TryGetValue(containerId, out var c) || !IsSelectionContainer(_tree.Nodes[c].Role)) return false;
+            if (!_index.TryGetValue(containerId, out var c)) return false;
+            var role = _tree.Nodes[c].Role;
+            if (role != AccessibilityRole.Group && !IsSelectionContainer(role)) return false;
             for (int i = 0; i < _tree.Nodes.Count; i++)
-                if (_tree.Nodes[i].Selected is not null && ContainerIndex(i) == c) return true;
+                if (UiaElement.SelectedState(_tree.Nodes[i]) is not null && ContainerIndex(i) == c) return true;
             return false;
         }
     }
@@ -299,7 +317,7 @@ internal sealed unsafe class WindowsAccessibility : IDisposable
         {
             if (!_index.TryGetValue(containerId, out var c)) return [];
             for (int i = 0; i < _tree.Nodes.Count; i++)
-                if (_tree.Nodes[i].Selected == true && ContainerIndex(i) == c) ids.Add(_tree.Nodes[i].Id);
+                if (UiaElement.SelectedState(_tree.Nodes[i]) == true && ContainerIndex(i) == c) ids.Add(_tree.Nodes[i].Id);
         }
         return ids.ConvertAll(Element);
     }
@@ -372,7 +390,7 @@ internal sealed unsafe class WindowsAccessibility : IDisposable
     }
 
     // ---- text snapshot of the focused TextInput (TextPattern) -------------------------------------------------------------------
-    sealed record TextSnapshot(string NodeId, string Text, int SelStart, int SelEnd, UiaRect? SelectionRect);
+    sealed record TextSnapshot(string NodeId, string Text, int SelStart, int SelEnd, Bounds? SelectionBounds, bool Secure);
     volatile TextSnapshot? _text;
 
     /// <summary>UI thread, after each frame: snapshot the focused TextInput's text and selection from the window's input handler and
@@ -395,12 +413,12 @@ internal sealed unsafe class WindowsAccessibility : IDisposable
             string text = node.Value ?? "";
             // A secure field's snapshot holds one mask character per UTF-16 unit (the unit of the handler's selection and bounds),
             // never the handler's text: TextInput.Secure returns an IME's own marked text unmasked.
-            if (node.IsSecure) text = new string(UiaElement.SecureMask, HandlerText(handler)?.Length ?? 0);
+            bool secure = node.IsSecure || handler.IsSecure;
+            if (secure) text = new string(UiaElement.SecureMask, HandlerText(handler)?.Length ?? 0);
             else if (node.Value is null) text = HandlerText(handler) ?? "";
             var sel = handler.SelectedTextRange(false);
             int s = Math.Clamp(sel?.Range.Start ?? text.Length, 0, text.Length), e = Math.Clamp(sel?.Range.End ?? s, s, text.Length);
-            UiaRect? rect = handler.BoundsForRange(new Utf16Range(s, e)) is { } b ? ToScreen(b) : null;
-            next = new TextSnapshot(node.Id, text, s, e, rect);
+            next = new TextSnapshot(node.Id, text, s, e, handler.BoundsForRange(new Utf16Range(s, e)), secure);
         }
         var prev = _text;
         _text = next;
@@ -442,7 +460,8 @@ internal sealed unsafe class WindowsAccessibility : IDisposable
         if (_text is not { } t || t.NodeId != id) return [];
         if (_native.PlatformDispatcher.IsMainThread && _native.InputHandler is { } h)
             return h.BoundsForRange(new Utf16Range(start, end)) is { } b ? [ToScreen(b)] : [];
-        return start == t.SelStart && end == t.SelEnd && t.SelectionRect is { } r ? [r] : [];
+        // A move need not draw a frame. Use the current origin and DPI, just as fragment bounds do.
+        return start == t.SelStart && end == t.SelEnd && t.SelectionBounds is { } bounds ? [ToScreen(bounds)] : [];
     }
 
     /// <summary>UTF-16 index under a screen point, measured by the focused field's input handler (UI thread only), else null.</summary>

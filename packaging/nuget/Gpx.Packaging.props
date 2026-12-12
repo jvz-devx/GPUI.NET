@@ -5,7 +5,7 @@
 
        Inputs set by packaging/pack.sh (absolute paths):
          GpxPackNativeDir   folder with libgpx_native.a + libgpx_native.dylib built for packing (prefix-mapped, stripped)
-         GpxPackWgpuDir     .tools/wgpu-native/<tag>/ (official, SHA-256-pinned wgpu-native release assets, per RID)
+         GpxPackWgpuDir     .tools/wgpu-native/<commit>/ (builds of SHA-256-pinned upstream sources, per RID)
        Licence: MIT (LICENSE at the repository root). Every package declares the expression and carries LICENSE.txt and the
        repository-wide THIRD_PARTY_NOTICES.md next to its README.md. Authors and Copyright come from the root Directory.Build.props. -->
 
@@ -13,7 +13,7 @@
     <_GpxPackIsSrc>$(MSBuildProjectDirectory.Replace('\', '/').StartsWith('$(GpxRoot.Replace('\', '/'))src/'))</_GpxPackIsSrc>
     <GpxPackageVersion Condition="'$(GpxPackageVersion)' == ''">$(Version)-local</GpxPackageVersion>
     <GpxPackNativeDir Condition="'$(GpxPackNativeDir)' == ''">$(GpxRoot)artifacts/packbuild/native/</GpxPackNativeDir>
-    <GpxPackWgpuTag Condition="'$(GpxPackWgpuTag)' == ''">v29.0.1.1</GpxPackWgpuTag>
+    <GpxPackWgpuTag Condition="'$(GpxPackWgpuTag)' == ''">$([System.IO.File]::ReadAllText('$(GpxRoot)native/wgpu/revision').Trim())</GpxPackWgpuTag>
     <GpxPackWgpuDir Condition="'$(GpxPackWgpuDir)' == ''">$(GpxRoot).tools/wgpu-native/$(GpxPackWgpuTag)/</GpxPackWgpuDir>
     <_GpxPackMeta>$(MSBuildThisFileDirectory)</_GpxPackMeta>
   </PropertyGroup>
@@ -27,6 +27,10 @@
     <IsPackable>true</IsPackable>
     <Version>$(GpxPackageVersion)</Version>
     <PackageVersion>$(GpxPackageVersion)</PackageVersion>
+    <!-- A patch must not change the assembly identity a compiled consumer references.
+         Preserve the historical 0.x behavior. File and package versions still advance. -->
+    <AssemblyVersion Condition="!$(GpxPackageVersion.StartsWith('0.'))">$(GpxPackageVersion.Split('.')[0]).0.0.0</AssemblyVersion>
+    <FileVersion Condition="!$(GpxPackageVersion.StartsWith('0.'))">$(GpxPackageVersion.Split('-')[0]).0</FileVersion>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>gpx;gpui;ui;native-aot;gpu</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
@@ -57,10 +61,16 @@
     </ItemGroup>
   </Target>
 
-  <!-- lane N2: SDK package validation (docs/VERSIONING.md). Without a baseline it checks the package against itself: every compatible
-       TFM / RID asset pair (lib vs runtimes/*/lib) exposes the same API. PackageValidationBaselineVersion is deliberately NOT set: it
-       must name the FIRST STABLE release on the feed it is restored from, and none exists. Until then the pre-stable guard is
-       api/<Assembly>.txt + packaging/api-check.sh (run by pack.sh). The target below refuses a prerelease baseline (0.1.0-local etc.). -->
+  <!-- pack.sh selects the prior stable release from Git tags. Only shipped libraries
+       have an assembly to compare. The SDK downloads the exact package during restore. -->
+  <PropertyGroup Condition="'$(_GpxPackIsSrc)' == 'true' and '$(GpxPriorStable)' != '' and
+                            '$(MSBuildProjectName)' != 'Gpx.Templates' and
+                            '$(MSBuildProjectName)' != 'Gpx.Analyzers' and
+                            '$(MSBuildProjectName)' != 'Gpx.Analyzers.CodeFixes'">
+    <PackageValidationBaselineVersion>$(GpxPriorStable)</PackageValidationBaselineVersion>
+    <ApiCompatEnableRuleCannotChangeParameterName>true</ApiCompatEnableRuleCannotChangeParameterName>
+    <EnableStrictModeForBaselineValidation Condition="!$(GpxPackageVersion.EndsWith('.0'))">true</EnableStrictModeForBaselineValidation>
+  </PropertyGroup>
   <PropertyGroup Condition="'$(_GpxPackIsSrc)' == 'true'">
     <EnablePackageValidation>true</EnablePackageValidation>
     <!-- A prerelease baseline is refused before NuGet ever looks for it (the SDK would add a PackageDownload for it and query the
@@ -108,13 +118,13 @@
     <Description>Gpx macOS platform: AppKit windows and input, CoreText text, Metal renderer (CoreGraphics fallback) through a native shim. Ships the shim for osx-arm64 (dylib for JIT, static library linked into Native AOT executables).</Description>
   </PropertyGroup>
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Gpx.Renderer.Wgpu'">
-    <Description>Gpx wgpu renderer over wgpu-native (Metal on macOS, DX12 on Windows, Vulkan/GL on Linux). Bundles the official wgpu-native $(GpxPackWgpuTag) release libraries per RID with their notices.</Description>
+    <Description>Gpx wgpu renderer over wgpu-native (Metal on macOS, DX12 on Windows, Vulkan/GL on Linux). Bundles builds of wgpu-native commit $(GpxPackWgpuTag) per RID with their notices.</Description>
   </PropertyGroup>
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Gpx.Platform.Windows'">
-    <Description>Gpx Windows platform (Win32, DirectWrite, UI Automation; wgpu/DX12 or GDI fallback rendering). Managed only. Packed on macOS: NOT verified on Windows from this package.</Description>
+    <Description>Gpx Windows platform: Win32, DirectWrite, UI Automation, wgpu/DX12, opt-in Direct3D 11 and GDI fallback.</Description>
   </PropertyGroup>
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Gpx.Platform.Linux'">
-    <Description>Gpx Linux platform (X11 + xkbcommon, fontconfig/FreeType; wgpu/Vulkan or CPU fallback rendering). Managed only. Packed on macOS: NOT verified on Linux from this package.</Description>
+    <Description>Gpx Linux platform: X11 and Wayland, xkbcommon, fontconfig/FreeType, wgpu/Vulkan and CPU fallback.</Description>
   </PropertyGroup>
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Gpx.Desktop'">
     <Description>Gpx.Desktop: one reference for a desktop app on Windows, macOS and Linux. Brings Gpx.Platform.Windows, Gpx.Platform.Mac, Gpx.Platform.Linux and Gpx.Renderer.Wgpu; DesktopApp.Run picks the backend for the OS the app starts on. A RID-specific or Native AOT publish keeps only that OS's backend and native files.</Description>
@@ -134,7 +144,7 @@
        still change, stable versions add nothing. A csproj that sets its own Description (Gpx.Testing) keeps it unchanged. -->
   <PropertyGroup Condition="'$(_GpxPackIsSrc)' == 'true'">
     <_GpxPackStatus Condition="$(GpxPackageVersion.Contains('-local'))">Local test build; not a released package.</_GpxPackStatus>
-    <_GpxPackStatus Condition="'$(_GpxPackStatus)' == '' and $(GpxPackageVersion.Contains('-'))">Prerelease: the API can change before 1.0.</_GpxPackStatus>
+    <_GpxPackStatus Condition="'$(_GpxPackStatus)' == '' and $(GpxPackageVersion.Contains('-'))">Prerelease: preview APIs can change.</_GpxPackStatus>
     <Description Condition="'$(_GpxPackStatus)' != '' and '$(Description)' != ''">$(Description) $(_GpxPackStatus)</Description>
   </PropertyGroup>
 
@@ -144,6 +154,7 @@
        so MSBuild builds them with their default configuration (ShouldUnsetParentConfigurationAndPlatform), while the call inherits
        Configuration=Release and names a release/ folder nobody built (R12-MACCI: "Could not find a part of the path ...release"). -->
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'Gpx'">
+    <None Include="$(_GpxPackMeta)build/Gpx.targets" Pack="true" PackagePath="buildTransitive/Gpx.targets" Visible="false" />
     <ProjectReference Include="$(GpxRoot)src/Gpx.Analyzers/Gpx.Analyzers.csproj;$(GpxRoot)src/Gpx.Analyzers.CodeFixes/Gpx.Analyzers.CodeFixes.csproj"
                       ReferenceOutputAssembly="false" PrivateAssets="all" OutputItemType="_GpxAnalyzerAssembly" />
   </ItemGroup>
@@ -172,7 +183,7 @@
     <None Include="$(_GpxPackMeta)notices/Gpx.Platform.Mac.md" Pack="true" PackagePath="THIRD-PARTY-NOTICES.md" Visible="false" />
   </ItemGroup>
 
-  <!-- Gpx.Renderer.Wgpu: official wgpu-native release libraries per RID + notices + MSBuild glue. RIDs whose assets were not fetched
+  <!-- Gpx.Renderer.Wgpu: pinned wgpu-native builds per RID + notices + MSBuild glue. RIDs whose assets were not fetched
        are left out (pack.sh fetches osx-arm64, win-x64 and linux-x64 and fails if one is missing). -->
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'Gpx.Renderer.Wgpu'">
     <None Include="$(GpxPackWgpuDir)osx-arm64/lib/libwgpu_native.dylib" Pack="true" PackagePath="runtimes/osx-arm64/native/libwgpu_native.dylib" Visible="false" Condition="Exists('$(GpxPackWgpuDir)osx-arm64/lib/libwgpu_native.dylib')" />

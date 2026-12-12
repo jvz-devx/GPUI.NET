@@ -40,6 +40,7 @@ internal sealed partial class AtspiWindow : IDisposable
     int _nextKey = 1;
     volatile Served _s = Served.Empty;
     volatile TextSnapshot? _text;
+    float _scale;
     string _title;
     bool _disposed;
 
@@ -110,7 +111,7 @@ internal sealed partial class AtspiWindow : IDisposable
         if (_disposed) return;
         try
         {
-            if (!ReferenceEquals(_source.Tree, _s.Source)) ApplyTree(_source.Tree);
+            if (!ReferenceEquals(_source.Tree, _s.Source) || _scale != _host.ScaleFactor) ApplyTree(_source.Tree);
             if (!_bridge.Enabled) return;
             var title = Title;
             if (title != _title) { _title = title; _bridge.Emit(FramePath, Atspi.EventObject, "PropertyChange", "accessible-name", 0, 0, DBusVariant.Of(title)); }
@@ -221,8 +222,16 @@ internal sealed partial class AtspiWindow : IDisposable
         lock (_lock)
         {
             var old = _s;
-            if (ReferenceEquals(old.Source, tree)) return;
-            var neu = Build(tree);
+            bool reused = ReferenceEquals(old.Source, tree);
+            float scale = _host.ScaleFactor;
+            bool scaleChanged = _scale != scale;
+            if (reused && !scaleChanged) return;
+            var neu = reused ? old : Build(tree);
+            // A client can query the new tree before AfterFrame samples the new caret and selection.
+            if (_text is { } text && (!neu.ById.TryGetValue(text.NodeId, out int focused) || focused != tree.Focused
+                || tree.Nodes[focused].Role != AccessibilityRole.TextInput || tree.Nodes[focused].IsSecure != old.Tree.Nodes[old.Tree.Focused].IsSecure))
+                _text = null;
+            _scale = scale;
             _s = neu;
             if (_bridge.Enabled)
             {
@@ -230,7 +239,7 @@ internal sealed partial class AtspiWindow : IDisposable
                     if (!neu.ByKey.ContainsKey(old.Keys[i])) _bridge.CacheSignal("RemoveAccessible", "(so)", _bridge.Ref(NodePath(old.Keys[i])));
                 for (int i = 0; i < neu.Keys.Length; i++)
                     if (!old.ByKey.ContainsKey(neu.Keys[i])) _bridge.CacheSignal("AddAccessible", Atspi.CacheItem, NodeCacheItem(neu, i));
-                Diff(old, neu, events);
+                Diff(old, neu, events, scaleChanged);
             }
         }
         foreach (var e in events) _bridge.Emit(e.Path, e.Iface, e.Member, e.Detail, e.D1, e.D2, e.Any);
@@ -240,7 +249,7 @@ internal sealed partial class AtspiWindow : IDisposable
     string? ParentId(Served s, int i) => s.Tree.Nodes[i].Parent is var p && p >= 0 && p < i ? s.Tree.Nodes[p].Id : null;
     DBusVariant RefOf(Served s, int i) => new("(so)", _bridge.Ref(NodePath(s.Keys[i])));
 
-    void Diff(Served old, Served neu, List<Ev> ev)
+    void Diff(Served old, Served neu, List<Ev> ev, bool scaleChanged)
     {
         // 1. Nodes that left (or moved to another parent): children-changed on the old parent, then defunct.
         for (int i = 0; i < old.Tree.Nodes.Count; i++)
@@ -273,8 +282,11 @@ internal sealed partial class AtspiWindow : IDisposable
             var b = neu.Tree.Nodes[j];
             if (!old.ById.TryGetValue(b.Id, out int i)) continue;
             var a = old.Tree.Nodes[i];
-            if (a == b with { Index = a.Index, Parent = a.Parent }) continue;
+            if (!scaleChanged && a == b with { Index = a.Index, Parent = a.Parent }) continue;
             string path = NodePath(neu.Keys[j]);
+            // libatspi caches interfaces independently of the role. Refresh the same object when masking or disabling a field.
+            if (HasEditableText(a) != HasEditableText(b))
+                _bridge.CacheSignal("AddAccessible", Atspi.CacheItem, NodeCacheItem(neu, j));
             if (AtspiMap.OptionalName(a) != AtspiMap.OptionalName(b))
             {
                 string name = AtspiMap.Name(b);
@@ -294,7 +306,7 @@ internal sealed partial class AtspiWindow : IDisposable
                     ev.Add(new(path, Atspi.EventObject, "StateChanged", AtspiMap.StateName(st), sb.Has(st) ? 1 : 0, 0, DBusVariant.Of(0)));
                 }
             if (a.Selected != b.Selected && b.Parent >= 0 && AtspiMap.IsSelectionContainer(neu.Tree.Nodes[b.Parent].Role)) selectionChanged.Add(b.Parent);
-            if (a.Bounds != b.Bounds)
+            if (scaleChanged || a.Bounds != b.Bounds)
             {
                 var (x, y, w, h) = Extents(b.Bounds, AtspiCoord.Screen, null);
                 ev.Add(new(path, Atspi.EventObject, "BoundsChanged", "", 0, 0, new DBusVariant("(iiii)", new object[] { x, y, w, h })));

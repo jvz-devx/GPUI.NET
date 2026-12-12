@@ -19,7 +19,7 @@ static class SplitterTests
     }
 
     static AccessibilityNode Handle(TestAppContext cx, string label = "Resize") =>
-        Ax(cx).Nodes.Single(n => n.Role == AccessibilityRole.Slider && n.Label == label);
+        Ax(cx).Nodes.Single(n => n.Role == AccessibilityRole.Separator && n.Label == label);
 
     // Fills its pane; wide content is wider and taller than any pane, to check that content cannot push the panes apart.
     static IIntoElement Pane(KitAnchor a, bool wide = false) =>
@@ -139,7 +139,7 @@ static class SplitterTests
                 Assert.Equal("Resize", Ax(r.Cx).Focused >= 0 ? Ax(r.Cx).Nodes[Ax(r.Cx).Focused].Label : null, "pressing the handle focuses it");
             });
 
-            t.Test("a11y: Slider node with label, percent value and reachable range; Increment and Decrement; disabled is inert", () =>
+            t.Test("a11y: Separator node with label, percent value, reachable range and orientation (vertical between side-by-side panes, horizontal when stacked); Increment and Decrement; disabled is inert", () =>
             {
                 var r = Rig.Open(r => new Splitter("s", Pane(r.A), Pane(r.B)).AriaLabel("Resize sidebar").DefaultSplit(0.25).MinSizes(60, 114));
                 var n = Handle(r.Cx, "Resize sidebar");
@@ -147,6 +147,9 @@ static class SplitterTests
                 Assert.Equal(10.0, n.MinValue!.Value, "min = the first pane's minimum (60 of 600)");
                 Assert.Equal(80.0, n.MaxValue!.Value, "max leaves the handle and the second pane's minimum (600 - 6 - 114 = 480)");
                 Assert.Equal("25%", n.Value);
+                Assert.Equal<AccessibilityOrientation?>(AccessibilityOrientation.Vertical, n.Orientation, "a handle between side-by-side panes is a vertical line");
+                var stacked = Rig.Open(r => new Splitter("v", Pane(r.A), Pane(r.B)).Vertical(), vertical: true);
+                Assert.Equal<AccessibilityOrientation?>(AccessibilityOrientation.Horizontal, Handle(stacked.Cx).Orientation, "between stacked panes, a horizontal one");
                 Assert.True(n.Actions.HasFlag(AccessibilityActions.Increment) && n.Actions.HasFlag(AccessibilityActions.Decrement));
                 Assert.True(r.Cx.Update(app => r.Cx.Window!.PerformAccessibilityAction(n.Id, AccessibilityAction.Increment, app)));
                 r.Cx.RunUntilParked();
@@ -281,6 +284,7 @@ static class SplitterTests
                         if (expect is { } e)
                             Assert.True(Math.Abs(r.SizeA - e) <= Eps, $"after {op} {amount} {key}: first pane {r.SizeA}, expected {e} (was {before}, range {lo}..{hi})");
                         var node = Handle(r.Cx);
+                        Assert.Equal<AccessibilityOrientation?>(vertical ? AccessibilityOrientation.Horizontal : AccessibilityOrientation.Vertical, node.Orientation);
                         Assert.True(node.NumericValue >= node.MinValue - 0.1 && node.NumericValue <= node.MaxValue + 0.1,
                             $"after {op}: value {node.NumericValue} outside {node.MinValue}..{node.MaxValue}");
                     }

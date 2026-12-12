@@ -9,6 +9,38 @@ static class RegressElementPropertyTests
 
     public static void Register(TestRegistry tests) => tests.Group("regress", g =>
     {
+        g.Test("element-id: caller mutations cannot change retained dictionary keys", () =>
+            Prop.ForAll(r => r.List(1, 10, x => new ElementId(x.String(1, 8), x.Int(0, 100))).ToArray(), path =>
+            {
+                var key = new GlobalElementId(path);
+                var lookup = GlobalElementId.FromPath(path);
+                var state = new Dictionary<GlobalElementId, int> { [key] = 7 };
+                Array.Fill(path, new ElementId("changed"));
+                Assert.Equal(lookup, key);
+                Assert.Equal(7, state[lookup]);
+                Assert.False(key.Path is ElementId[], "the read-only path must not expose the original array");
+                if (key.Path is IList<ElementId> list)
+                    Assert.Throws<NotSupportedException>(() => list[0] = "changed");
+                Assert.SequenceEqual(lookup.Path, key.Path);
+            }));
+
+        // A padded Workbench sidebar used to show a scrollbar even with several hundred pixels to spare.
+        g.Test("scroll extent: trailing padding only scrolls when the padded content overflows", () =>
+            Prop.ForAll(r => (Padding: r.Int(1, 16), Border: r.Int(0, 3), Extra: r.Int(-48, 48)), input =>
+            {
+                var scroll = new ScrollHandle();
+                int child = 100 - 2 * (input.Padding + input.Border) + input.Extra;
+                var (cx, _) = H.Window((_, _, _) => Ui.Div().Size(100).P(input.Padding).Border(input.Border)
+                    .OverflowScroll().TrackScroll(scroll).Child(Ui.Div().Size(child).FlexNone()), 100, 100);
+                using (cx)
+                {
+                    float overflow = Math.Max(0, input.Extra);
+                    Assert.Equal(new Size(overflow, overflow), scroll.MaxOffset);
+                    scroll.ScrollBy(new Point(-100, -100));
+                    Assert.Equal(new Point(-overflow, -overflow), scroll.Offset);
+                }
+            }, cases: 48));
+
         // R11-INV counterexample: Splice shifted the logical top of an empty list past its new items, so a top-aligned list filled
         // from empty opened scrolled to its end.
         g.Test("list-splice: the logical top stays on an existing item, and a list filled from empty starts at its first item", () =>

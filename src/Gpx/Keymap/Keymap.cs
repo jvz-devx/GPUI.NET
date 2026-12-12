@@ -16,10 +16,13 @@ public sealed class Keymap
 {
     readonly List<KeyBinding> _bindings = [];
     FirstKeyIndex? _index;
+    /// <summary>Creates an empty keymap.</summary>
+    public Keymap() => Bindings = _bindings.AsReadOnly();
+
     /// <summary>Incremented on every change (caches compare it).</summary>
     public int Version { get; private set; }
-    /// <summary>Every binding, oldest first (insertion order).</summary>
-    public IReadOnlyList<KeyBinding> Bindings => _bindings;
+    /// <summary>Live read-only view of every binding, oldest first (insertion order).</summary>
+    public IReadOnlyList<KeyBinding> Bindings { get; }
 
     /// <summary>Adds bindings (later ones win at equal context depth). All or nothing: when enumerating the sequence throws, the
     /// keymap is unchanged.</summary>

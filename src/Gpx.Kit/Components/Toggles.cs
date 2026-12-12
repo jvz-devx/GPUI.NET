@@ -147,16 +147,29 @@ public sealed class Switch : IRenderOnce
     {
         var t = cx.KitTheme();
         var c = t.Colors;
-        float h = _size == KitSize.Small ? 16 : 20, w = _size == KitSize.Small ? 28 : 36, knob = h - 4;
-        var track = Ui.Div().W(w).H(h).FlexShrink0().RoundedFull().P(2).Flex().FlexRow().ItemsCenter()
-            .Bg(_on ? c.Primary : c.Input).Border(1).BorderColor(Rgba.Transparent);
-        if (_on) track.JustifyEnd(); else track.JustifyStart();
-        var thumb = Ui.Div().Size(knob - 2).RoundedFull().Bg(_on ? c.PrimaryForeground : c.Background);
+        float h = _size == KitSize.Small ? 16 : 20, w = _size == KitSize.Small ? 28 : 36;
+        var track = Ui.Div().W(w).H(h).FlexShrink0().RoundedFull().Relative().Border(1).BorderColor(Rgba.Transparent);
+        var thumb = Ui.Div().Absolute().Top(1).Size(h - 4).RoundedFull();
         thumb.Style.BoxShadows = s_knobShadow;
         track.Child(thumb);
+        Div Position(Div d, float amount)
+        {
+            thumb.Left(1 + (w - h) * amount).Bg(KitColor.Mix(c.Background, c.PrimaryForeground, amount));
+            return d.Bg(KitColor.Mix(c.Input, c.Primary, amount));
+        }
+        float target = _on ? 1 : 0;
+        IIntoElement visual;
+        if (t.MotionDuration > TimeSpan.Zero && !cx.ReduceMotion)
+        {
+            // A critically damped spring starts at the initial value and reverses from the current position.
+            float speed = 7 / Math.Clamp((float)t.MotionDuration.TotalSeconds, 0.01f, 10f);
+            var motion = new SpringAnimation(new SpringConfig(speed * speed, 2 * speed, 1)) { Target = target, Epsilon = 0.01f };
+            visual = track.WithSpring("thumb", motion, Position);
+        }
+        else visual = Position(track, target);
         var onChange = _onChange; bool on = _on;
         var row = Ui.Div().Pressable(window, cx, _id, onChange is null ? null : (_, w2, app) => onChange(!on, w2, app), out var focus, _disabled)
-            .Flex().FlexRow().ItemsCenter().Gap(Length.Rems(0.5f)).Child(track)
+            .Flex().FlexRow().ItemsCenter().Gap(t.Spacing.Sm).Child(visual)
             .Role(AccessibilityRole.Switch).AriaToggled(_on).AriaDisabled(_disabled);
         if ((_ariaLabel ?? _label) is { } name) row.AriaLabel(name);
         if (_label is not null) row.Child(Ui.Div().FontWeight(t.Typography.Medium).Child(_label));

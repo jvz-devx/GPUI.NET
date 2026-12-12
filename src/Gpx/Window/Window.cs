@@ -890,7 +890,8 @@ public sealed partial class Window
         if (path.GlobalId is { } existing) return existing;
         var ids = new ElementId[path.Depth];
         for (var segment = path; segment is not null; segment = segment.Parent) ids[segment.Depth - 1] = segment.Id;
-        return path.GlobalId = new GlobalElementId(ids);
+        // The freshly filled array is private to the key. It never escapes as mutable storage.
+        return path.GlobalId = new GlobalElementId(System.Runtime.InteropServices.ImmutableCollectionsMarshal.AsImmutableArray(ids));
     }
 
     void TrimElementPaths()

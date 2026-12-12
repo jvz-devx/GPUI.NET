@@ -56,6 +56,17 @@ public sealed class FocusHandle : IEquatable<FocusHandle>
     /// <returns>True when <paramref name="window"/>'s focused handle has this id, whether or not the element was drawn.</returns>
     /// <exception cref="InvalidOperationException">This handle belongs to another application than <paramref name="window"/>.</exception>
     public bool IsFocused(Window window) { window.CheckFocusOwner(this); return window.FocusedHandle?.Id == Id; }
+    /// <summary>True when the other handle is this handle or a descendant in the last rendered frame.</summary>
+    /// <param name="other">The handle to look for.</param>
+    /// <param name="window">A window of the application that created both handles.</param>
+    /// <returns>True for the same handle. Distinct handles must both be attached in the window's last dispatch tree.</returns>
+    /// <exception cref="InvalidOperationException">Either handle belongs to another application.</exception>
+    public bool Contains(FocusHandle other, Window window)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        window.CheckFocusOwner(other);
+        return window.FocusContains(this, other);
+    }
     /// <summary>True when this element or one of its descendants (last rendered frame) has focus.</summary>
     /// <param name="window">A window of the application that created this handle.</param>
     /// <returns>True when this handle is focused, or the focused element is below this one in the last drawn frame's dispatch

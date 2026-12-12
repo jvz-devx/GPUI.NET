@@ -16,7 +16,7 @@ GPUI.NET is under development and implements part of GPUI's API.
 |---|---|
 | Linux x64 | Native Wayland or X11, with wgpu on Vulkan or CPU rendering |
 | macOS arm64 | AppKit, CoreText and Metal, with optional wgpu on Metal |
-| Windows x64 | Win32, DirectWrite and wgpu on Direct3D 12 |
+| Windows x64 | Win32, DirectWrite, wgpu on Direct3D 12, [opt-in Direct3D 11](docs/WINDOWS-BACKEND.md#direct3d-11) and GDI fallback |
 
 [Platforms and support policy](docs/PLATFORMS.md) lists what was tested on each desktop and the known limitations.
 
@@ -64,7 +64,7 @@ For contributors:
 |---|---|
 | `src/Gpx`, `src/Gpx.Components`, `src/Gpx.Kit` | App state, layout, input and controls |
 | `src/Gpx.Platform.Mac`, `src/Gpx.Platform.Windows`, `src/Gpx.Platform.Linux` | AppKit, Win32, and Linux X11 and native Wayland backends |
-| `src/Gpx.Renderer.Wgpu`, `native/` | wgpu renderer, pinned download, macOS shim and Metal shaders |
+| `src/Gpx.Renderer.Wgpu`, `native/` | wgpu renderer, pinned source build, macOS shim and Metal shaders |
 | `src/Gpx.Platform.Headless`, `src/Gpx.Testing`, `src/Gpx.DevTools` | Headless rendering, UI test drivers and the opt-in inspector |
 | `src/Gpx.Desktop`, `src/Gpx.Templates` | One reference for all three desktops, and the `gpx-app` template |
 | `examples/Workbench`, `examples/WorkbenchWin`, `examples/WorkbenchLinux` | The same editable data grid, command palette and GPU panel on three desktops |
@@ -106,7 +106,7 @@ GPX_RENDERER=software ./out/KitGalleryLinux-cpu/KitGalleryLinux
 
 ### Optional Vulkan rendering with wgpu
 
-`native/wgpu/fetch.sh` fetches the SHA-256-checked wgpu-native v29.0.1.1 archive (30 GiB free by default;
+`native/wgpu/fetch.sh` builds [pinned wgpu-native sources](docs/WGPU.md#2-pin-and-provenance) with rustup, Cargo, clang and libclang (30 GiB free by default;
 `GPX_MIN_FREE_GIB` lowers it to as little as 10). Run the last two commands in a Wayland session with a Vulkan-capable
 GPU and driver.
 

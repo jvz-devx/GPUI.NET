@@ -113,7 +113,8 @@ static class CallbackCoverageTests
     sealed class Member(MetadataReader reader, MethodDefinition method)
     {
         public readonly string Name = reader.GetString(method.Name);
-        public readonly System.Collections.Immutable.ImmutableArray<string> Parameters = method.DecodeSignature(TypeNames, GenericContext.Empty).ParameterTypes;
+        public readonly System.Collections.Immutable.ImmutableArray<string> Parameters =
+            [.. method.DecodeSignature(TypeNames, GenericContext.Empty).ParameterTypes.Select(t => t.Render(null))];
         public readonly int Arity = method.GetGenericParameters().Count;
         public readonly bool Instance = (method.Attributes & MethodAttributes.Static) == 0;
         public readonly bool Error = method.GetCustomAttributes().Any(handle => IsObsoleteError(reader, handle));

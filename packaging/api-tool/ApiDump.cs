@@ -8,7 +8,20 @@ using System.Text;
 namespace GpxApiTool;
 
 /// <summary>One visible type: its display name (block title), declaration line and member lines.</summary>
-sealed record ApiType(string Name, string Declaration, bool IsInterface, bool IsSealed, SortedSet<string> Members);
+sealed record ApiType(string Name, string Declaration)
+{
+    public SortedSet<string> Members { get; } = new(StringComparer.Ordinal);
+    // Keep the metadata flags for the diff. Parameter defaults and identifiers can also contain modifier words.
+    public HashSet<string> AbstractMembers { get; } = new(StringComparer.Ordinal);
+    public HashSet<string> RequiredMembers { get; } = new(StringComparer.Ordinal);
+
+    public void Add(string line, MethodAttributes attributes = 0, bool required = false)
+    {
+        Members.Add(line);
+        if ((attributes & MethodAttributes.Abstract) != 0) AbstractMembers.Add(line);
+        if (required) RequiredMembers.Add(line);
+    }
+}
 
 /// <summary>
 /// Builds the public API model of one assembly from metadata. Visible = public types (and public / protected / protected internal
@@ -119,7 +132,7 @@ sealed class ApiDump
         return a switch { GenericParameterAttributes.Covariant => "out ", GenericParameterAttributes.Contravariant => "in ", _ => "" };
     }
 
-    string Constraints(GenericParameterHandleCollection gps, GenericContext ctx, int skip = 0)
+    string Constraints(GenericParameterHandleCollection gps, GenericContext ctx, byte context, int skip = 0)
     {
         var parts = new List<string>();
         int i = 0;
@@ -134,30 +147,32 @@ sealed class ApiDump
             foreach (var ch in gp.GetConstraints())
             {
                 var c = _r.GetGenericParameterConstraint(ch);
-                var t = TypeNameProvider.Final(DecodeEntity(c.Type, ctx));
+                var constraint = DecodeEntity(c.Type, ctx);
+                if ((a & GenericParameterAttributes.NotNullableValueTypeConstraint) != 0 && constraint.Render(null) == "System.ValueType") continue;
+                var t = TypeNameProvider.Final(constraint, Annotations(c.GetCustomAttributes(), context));
                 if (t.Contains(TypeNameProvider.UnmanagedMarker, StringComparison.Ordinal)) { unmanaged = true; continue; }
-                if (t == "System.ValueType" && (a & GenericParameterAttributes.NotNullableValueTypeConstraint) != 0) continue;
                 typeConstraints.Add(t);
             }
             if (unmanaged) cs.Add("unmanaged");
             else if ((a & GenericParameterAttributes.NotNullableValueTypeConstraint) != 0) cs.Add("struct");
-            if ((a & GenericParameterAttributes.ReferenceTypeConstraint) != 0) cs.Add("class");
+            var annotation = Annotations(gp.GetCustomAttributes(), context).Next();
+            if ((a & GenericParameterAttributes.ReferenceTypeConstraint) != 0) cs.Add(annotation == 2 ? "class?" : "class");
+            else if (annotation == 1 && cs.Count == 0 && typeConstraints.Count == 0) cs.Add("notnull");
             typeConstraints.Sort(StringComparer.Ordinal);
             cs.AddRange(typeConstraints);
             if ((a & GenericParameterAttributes.DefaultConstructorConstraint) != 0 && (a & GenericParameterAttributes.NotNullableValueTypeConstraint) == 0) cs.Add("new()");
-            if ((a & (GenericParameterAttributes)0x20) != 0) cs.Add("allows ref struct");
+            if ((gp.Attributes & GenericParameterAttributes.AllowByRefLike) != 0) cs.Add("allows ref struct");
             if (HasAttribute(gp.GetCustomAttributes(), "System.Runtime.CompilerServices.IsUnmanagedAttribute") && !unmanaged) cs.Add("unmanaged");
             if (cs.Count > 0) parts.Add(" where " + _r.GetString(gp.Name) + " : " + string.Join(", ", cs));
         }
         return string.Concat(parts);
     }
 
-    string DecodeEntity(EntityHandle h, GenericContext ctx) => h.Kind switch
+    TypeUse DecodeEntity(EntityHandle h, GenericContext ctx) => h.Kind switch
     {
-        HandleKind.TypeDefinition => TypeNameProvider.RawName(_r, (TypeDefinitionHandle)h),
-        HandleKind.TypeReference => TypeNameProvider.RawName(_r, (TypeReferenceHandle)h),
+        HandleKind.TypeDefinition or HandleKind.TypeReference => TypeUse.Named(TypeNameProvider.RawName(_r, h), false),
         HandleKind.TypeSpecification => _r.GetTypeSpecification((TypeSpecificationHandle)h).DecodeSignature(_p, ctx),
-        _ => "?",
+        _ => throw new BadImageFormatException("Invalid type handle."),
     };
 
     // ---------------------------------------------------------------- attributes
@@ -181,15 +196,66 @@ sealed class ApiDump
         return false;
     }
 
-    // Attributes that change how callers may use an API are listed; the rest (docs, nullability, compiler bookkeeping) are not.
+    byte? NullableContext(CustomAttributeHandleCollection attrs)
+    {
+        foreach (var handle in attrs)
+        {
+            var attribute = _r.GetCustomAttribute(handle);
+            if (AttributeType(attribute) != "System.Runtime.CompilerServices.NullableContextAttribute") continue;
+            var blob = AttributeValue(attribute);
+            return blob.ReadByte();
+        }
+        return null;
+    }
+
+    byte NullableContext(TypeDefinitionHandle type)
+    {
+        while (!type.IsNil)
+        {
+            var def = _r.GetTypeDefinition(type);
+            if (NullableContext(def.GetCustomAttributes()) is byte context) return context;
+            type = def.GetDeclaringType();
+        }
+        return 0;
+    }
+
+    byte NullableContext(MethodDefinition method) =>
+        NullableContext(method.GetCustomAttributes()) ?? NullableContext(method.GetDeclaringType());
+
+    BlobReader AttributeValue(CustomAttribute attribute)
+    {
+        var value = _r.GetBlobReader(attribute.Value);
+        if (value.ReadUInt16() != 1) throw new BadImageFormatException("Invalid attribute prolog.");
+        return value;
+    }
+
+    NullableFlags Annotations(CustomAttributeHandleCollection attrs, byte context)
+    {
+        foreach (var handle in attrs)
+        {
+            var attribute = _r.GetCustomAttribute(handle);
+            if (AttributeType(attribute) != "System.Runtime.CompilerServices.NullableAttribute") continue;
+            var blob = AttributeValue(attribute);
+            // A single repeated flag or an array of flags, then a two-byte named argument count.
+            if (blob.RemainingBytes == 3) return new(blob.ReadByte());
+            int count = blob.ReadInt32();
+            if (count < 1 || count != blob.RemainingBytes - 2) throw new BadImageFormatException("Invalid NullableAttribute.");
+            return new(context, blob.ReadBytes(count));
+        }
+        return new(context);
+    }
+
+    // Attributes that change how callers may use an API are listed; compiler bookkeeping is not.
     string Marks(CustomAttributeHandleCollection attrs)
     {
         var marks = new List<string>();
         foreach (var a in attrs)
         {
-            switch (AttributeType(_r.GetCustomAttribute(a)))
+            var attribute = _r.GetCustomAttribute(a);
+            switch (AttributeType(attribute))
             {
-                case "System.ObsoleteAttribute": marks.Add("[Obsolete]"); break;
+                // Existing baselines use [Obsolete] for the error guards. Distinguish a warning becoming an error.
+                case "System.ObsoleteAttribute": marks.Add(ObsoleteIsError(attribute) ? "[Obsolete]" : "[Obsolete(warning)]"); break;
                 case "System.Diagnostics.CodeAnalysis.ExperimentalAttribute": marks.Add("[Experimental]"); break;
                 case "System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute": marks.Add("[RequiresUnreferencedCode]"); break;
                 case "System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute": marks.Add("[RequiresDynamicCode]"); break;
@@ -201,12 +267,27 @@ sealed class ApiDump
         return marks.Count == 0 ? "" : string.Join(" ", marks) + " ";
     }
 
+    bool ObsoleteIsError(CustomAttribute attribute)
+    {
+        // Only ObsoleteAttribute(string, bool) takes an error flag. Named properties may follow any overload.
+        var ctor = attribute.Constructor;
+        var signature = _r.GetBlobReader(ctor.Kind == HandleKind.MemberReference
+            ? _r.GetMemberReference((MemberReferenceHandle)ctor).Signature
+            : _r.GetMethodDefinition((MethodDefinitionHandle)ctor).Signature);
+        signature.ReadSignatureHeader();
+        if (signature.ReadCompressedInteger() != 2) return false;
+        var value = AttributeValue(attribute);
+        value.ReadSerializedString();
+        return value.ReadBoolean();
+    }
+
     // ---------------------------------------------------------------- types
 
     ApiType BuildType(TypeDefinitionHandle h)
     {
         var def = _r.GetTypeDefinition(h);
         var ctx = new GenericContext(TypeGenericNames(def), ImmutableArray<string>.Empty);
+        byte context = NullableContext(h);
         var a = def.Attributes;
         string baseName = def.BaseType.IsNil ? "" : TypeNameProvider.Final(DecodeEntity(def.BaseType, ctx));
         bool isInterface = (a & TypeAttributes.Interface) != 0;
@@ -237,15 +318,14 @@ sealed class ApiDump
         mods.Add(kind);
 
         var name = DisplayName(h);
-        var members = new SortedSet<string>(StringComparer.Ordinal);
         var outerCount = def.GetDeclaringType().IsNil ? 0 : _r.GetTypeDefinition(def.GetDeclaringType()).GetGenericParameters().Count;
         string decl;
 
         if (kind == "delegate")
         {
             var invoke = def.GetMethods().Select(_r.GetMethodDefinition).First(m => _r.GetString(m.Name) == "Invoke");
-            decl = Marks(attrs) + string.Join(" ", mods) + " " + Signature(invoke, ctx, "", isDelegate: true) + Constraints(def.GetGenericParameters(), ctx, outerCount);
-            return new ApiType(name, decl, false, true, members);
+            decl = Marks(attrs) + string.Join(" ", mods) + " " + Signature(invoke, ctx, "", isDelegate: true) + Constraints(def.GetGenericParameters(), ctx, context, outerCount);
+            return new ApiType(name, decl);
         }
 
         var bases = new List<string>();
@@ -264,8 +344,9 @@ sealed class ApiDump
         }
         ifaces.Sort(StringComparer.Ordinal);
         bases.AddRange(ifaces);
-        decl = Marks(attrs) + string.Join(" ", mods) + (bases.Count > 0 ? " : " + string.Join(", ", bases) : "") + Constraints(def.GetGenericParameters(), ctx, outerCount);
+        decl = Marks(attrs) + string.Join(" ", mods) + (bases.Count > 0 ? " : " + string.Join(", ", bases) : "") + Constraints(def.GetGenericParameters(), ctx, context, outerCount);
 
+        var type = new ApiType(name, decl);
         bool sealedType = isSealed;
         // Fields.
         foreach (var fh in def.GetFields())
@@ -275,21 +356,23 @@ sealed class ApiDump
             if (fname.StartsWith('<') || (f.Attributes & FieldAttributes.SpecialName) != 0) continue;
             var acc = FieldAccess(f.Attributes, sealedType);
             if (acc == null) continue;
-            var ftype = TypeNameProvider.Final(f.DecodeSignature(_p, ctx));
+            var ftype = TypeNameProvider.Final(f.DecodeSignature(_p, ctx), Annotations(f.GetCustomAttributes(), context));
             if (kind == "enum")
             {
-                members.Add("value " + Marks(f.GetCustomAttributes()) + fname + " = " + ConstantText(f.GetDefaultValue(), null));
+                type.Add("value " + Marks(f.GetCustomAttributes()) + fname + " = " + ConstantText(f.GetDefaultValue(), null));
                 continue;
             }
             var fm = new List<string> { acc };
             if ((f.Attributes & FieldAttributes.Literal) != 0)
             {
-                members.Add("field " + Marks(f.GetCustomAttributes()) + string.Join(" ", fm) + " const " + ftype + " " + fname + " = " + ConstantText(f.GetDefaultValue(), ftype));
+                type.Add("field " + Marks(f.GetCustomAttributes()) + string.Join(" ", fm) + " const " + ftype + " " + fname + " = " + ConstantText(f.GetDefaultValue(), ftype));
                 continue;
             }
             if ((f.Attributes & FieldAttributes.Static) != 0) fm.Add("static");
             if ((f.Attributes & FieldAttributes.InitOnly) != 0) fm.Add("readonly");
-            members.Add("field " + Marks(f.GetCustomAttributes()) + string.Join(" ", fm) + " " + RefKindType(ftype, isParam: false) + " " + fname);
+            bool required = HasAttribute(f.GetCustomAttributes(), "System.Runtime.CompilerServices.RequiredMemberAttribute");
+            if (required) fm.Add("required");
+            type.Add("field " + Marks(f.GetCustomAttributes()) + string.Join(" ", fm) + " " + RefKindType(ftype, isParam: false) + " " + fname, required: required);
         }
 
         // Accessors are listed through their property / event.
@@ -323,10 +406,10 @@ sealed class ApiDump
             var mods2 = MethodModifiers(m, acc, isInterface, kind);
             if (mname == ".ctor")
             {
-                members.Add("ctor " + Marks(m.GetCustomAttributes()) + mods2 + " " + Pretty(name) + Parameters(m, mctx, isExtension: false, out _));
+                type.Add("ctor " + Marks(m.GetCustomAttributes()) + mods2 + " " + Pretty(name) + Parameters(m, mctx, isExtension: false, out _));
                 continue;
             }
-            members.Add("method " + Marks(m.GetCustomAttributes()) + mods2 + " " + Signature(m, mctx, mname) + Constraints(m.GetGenericParameters(), mctx));
+            type.Add("method " + Marks(m.GetCustomAttributes()) + mods2 + " " + Signature(m, mctx, mname) + Constraints(m.GetGenericParameters(), mctx, NullableContext(m)), m.Attributes);
         }
 
         // Properties.
@@ -340,11 +423,10 @@ sealed class ApiDump
             string? sa = setter is { } st ? MemberAccess(st.Attributes, sealedType) : null;
             if (ga == null && sa == null) continue;
             var primary = ga != null ? getter!.Value : setter!.Value;
-            var primaryAcc = ga ?? sa!;
             // The property's own accessibility is the wider of the two; the narrower accessor is spelled out.
             string propAcc = Wider(ga, sa);
             var sigP = p.DecodeSignature(_p, ctx);
-            var ptype = TypeNameProvider.Final(sigP.ReturnType);
+            var ptype = TypeNameProvider.Final(sigP.ReturnType, Annotations(p.GetCustomAttributes(), context));
             var mods3 = MethodModifiers(primary, propAcc, isInterface, kind);
             var pname = _r.GetString(p.Name);
             string indexer = "";
@@ -354,15 +436,15 @@ sealed class ApiDump
                 indexer = "[" + indexer[1..^1] + "]";
             }
             var parts = new List<string>();
-            if (ga != null) parts.Add((ga != propAcc ? ga + " " : "") + "get;");
+            if (ga != null) parts.Add(Marks(getter!.Value.GetCustomAttributes()) + (ga != propAcc ? ga + " " : "") + "get;");
             if (sa != null)
             {
                 var setRet = TypeNameProvider.Final(setter!.Value.DecodeSignature(_p, ctx).ReturnType);
                 var word = setRet.Contains(TypeNameProvider.InitMarker, StringComparison.Ordinal) ? "init;" : "set;";
-                parts.Add((sa != propAcc ? sa + " " : "") + word);
+                parts.Add(Marks(setter.Value.GetCustomAttributes()) + (sa != propAcc ? sa + " " : "") + word);
             }
-            var req = HasAttribute(p.GetCustomAttributes(), "System.Runtime.CompilerServices.RequiredMemberAttribute") ? " required" : "";
-            members.Add("property " + Marks(p.GetCustomAttributes()) + mods3 + req + " " + RefKindType(ptype, isParam: false) + " " + pname + indexer + " { " + string.Join(" ", parts) + " }");
+            bool required = HasAttribute(p.GetCustomAttributes(), "System.Runtime.CompilerServices.RequiredMemberAttribute");
+            type.Add("property " + Marks(p.GetCustomAttributes()) + mods3 + (required ? " required" : "") + " " + RefKindType(ptype, isParam: false) + " " + pname + indexer + " { " + string.Join(" ", parts) + " }", primary.Attributes, required);
         }
 
         // Events.
@@ -374,11 +456,11 @@ sealed class ApiDump
             var adder = _r.GetMethodDefinition(acc.Adder);
             var ea = MemberAccess(adder.Attributes, sealedType);
             if (ea == null) continue;
-            var etype = TypeNameProvider.Final(DecodeEntity(e.Type, ctx));
-            members.Add("event " + Marks(e.GetCustomAttributes()) + MethodModifiers(adder, ea, isInterface, kind) + " " + etype + " " + _r.GetString(e.Name));
+            var etype = TypeNameProvider.Final(DecodeEntity(e.Type, ctx), Annotations(e.GetCustomAttributes(), context));
+            type.Add("event " + Marks(e.GetCustomAttributes()) + MethodModifiers(adder, ea, isInterface, kind) + " " + etype + " " + _r.GetString(e.Name), adder.Attributes);
         }
 
-        return new ApiType(name, decl, isInterface, isSealed, members);
+        return type;
     }
 
     static string Pretty(string displayName)
@@ -476,7 +558,10 @@ sealed class ApiDump
     {
         var mctx = ctx;
         var sigM = m.DecodeSignature(_p, mctx);
-        var ret = TypeNameProvider.Final(sigM.ReturnType);
+        var context = NullableContext(m);
+        var result = m.GetParameters().FirstOrDefault(h => _r.GetParameter(h).SequenceNumber == 0);
+        var ret = TypeNameProvider.Final(sigM.ReturnType, result.IsNil
+            ? new NullableFlags(context) : Annotations(_r.GetParameter(result).GetCustomAttributes(), context));
         var gen = m.GetGenericParameters().Count == 0 ? "" : "<" + string.Join(", ", m.GetGenericParameters().Select(g => _r.GetString(_r.GetGenericParameter(g).Name))) + ">";
         bool ext = HasAttribute(m.GetCustomAttributes(), "System.Runtime.CompilerServices.ExtensionAttribute");
         return RefKindType(ret, isParam: false) + " " + (isDelegate ? "" : name) + gen + Parameters(m, mctx, ext, out _);
@@ -492,6 +577,7 @@ sealed class ApiDump
     string Parameters(MethodDefinition m, GenericContext ctx, bool isExtension, out int count, int maxCount = int.MaxValue)
     {
         var sigM = m.DecodeSignature(_p, ctx);
+        byte context = NullableContext(m);
         var names = new string[sigM.ParameterTypes.Length];
         var info = new Parameter?[sigM.ParameterTypes.Length];
         foreach (var ph in m.GetParameters())
@@ -505,7 +591,8 @@ sealed class ApiDump
         count = Math.Min(maxCount, sigM.ParameterTypes.Length);
         for (int i = 0; i < count; i++)
         {
-            var t = TypeNameProvider.Final(sigM.ParameterTypes[i]);
+            var t = TypeNameProvider.Final(sigM.ParameterTypes[i], info[i] is { } parameter
+                ? Annotations(parameter.GetCustomAttributes(), context) : new NullableFlags(context));
             var sb = new StringBuilder();
             if (i == 0 && isExtension) sb.Append("this ");
             if (info[i] is { } p)
@@ -515,10 +602,12 @@ sealed class ApiDump
                 if (HasAttribute(pa, "System.Runtime.CompilerServices.ScopedRefAttribute")) sb.Append("scoped ");
                 if (t.StartsWith("ref ", StringComparison.Ordinal))
                 {
-                    if (t.EndsWith(TypeNameProvider.InMarker, StringComparison.Ordinal)) t = "in " + t[4..^TypeNameProvider.InMarker.Length];
-                    else if (HasAttribute(pa, "System.Runtime.CompilerServices.RequiresLocationAttribute")) t = "ref readonly " + t[4..];
+                    // Virtual 'in' and 'ref readonly' both have modreq(InAttribute); only the latter requires a location.
+                    bool inMarker = t.EndsWith(TypeNameProvider.InMarker, StringComparison.Ordinal);
+                    if (inMarker) t = t[..^TypeNameProvider.InMarker.Length];
+                    if (HasAttribute(pa, "System.Runtime.CompilerServices.RequiresLocationAttribute")) t = "ref readonly " + t[4..];
                     // Non-virtual 'in' parameters carry [IsReadOnly] on the parameter instead of the modreq(InAttribute) marker.
-                    else if (HasAttribute(pa, "System.Runtime.CompilerServices.IsReadOnlyAttribute")) t = "in " + t[4..];
+                    else if (inMarker || HasAttribute(pa, "System.Runtime.CompilerServices.IsReadOnlyAttribute")) t = "in " + t[4..];
                     else if ((p.Attributes & ParameterAttributes.Out) != 0 && (p.Attributes & ParameterAttributes.In) == 0) t = "out " + t[4..];
                 }
                 sb.Append(t).Append(' ').Append(names[i] ?? "arg" + i);

@@ -153,13 +153,13 @@ static class GridProperties
     // min-content contributions (max-content ones in an axis without a definite size, which is sized under a max-content
     // constraint) and a growth limit from their max-content contributions.
     static double[] Tracks(int count, int explicitTracks, GridTemplateMinSize kind, double? space, double gap,
-        List<(int Track, int Span, double Min, double Max)> contributions)
+        List<(int Track, int Span, double Min, double Max, double Floor)> contributions)
     {
         var size = new double[count];
         var limit = Enumerable.Repeat(double.PositiveInfinity, count).ToArray();
         var content = new double[count];
         bool Flex(int t) => t < explicitTracks;
-        foreach (var (t, span, min, max) in contributions)
+        foreach (var (t, span, min, max, _) in contributions)
         {
             if (span != 1) continue;
             if (!Flex(t))
@@ -167,8 +167,6 @@ static class GridProperties
                 size[t] = Math.Max(size[t], min);
                 limit[t] = double.IsPositiveInfinity(limit[t]) ? max : Math.Max(limit[t], max);
             }
-            else if (kind == GridTemplateMinSize.MinContent) size[t] = Math.Max(size[t], min);
-            else if (kind == GridTemplateMinSize.MaxContent) size[t] = Math.Max(size[t], max);
             content[t] = Math.Max(content[t], max);
         }
         for (int t = 0; t < count; t++) limit[t] = Math.Max(limit[t], size[t]);
@@ -186,7 +184,7 @@ static class GridProperties
                 var current = new double[count];
                 for (int k = 0; k < count; k++) current[k] = limits && double.IsFinite(limit[k]) ? limit[k] : size[k];
                 var grow = new double[count];
-                foreach (var (t, span, min, max) in group)
+                foreach (var (t, span, min, max, _) in group)
                 {
                     double need = (step is 0 or 3 ? min : max) - Extent(current, t, span, gap);
                     if (need <= 0) continue;
@@ -230,19 +228,20 @@ static class GridProperties
                 keep.UnionWith(bigger);
             }
         }
-        // Spans crossing explicit tracks: with a min-content or max-content minimum, the explicit tracks of the span grow to the
-        // fr the item needs (smallest first, as Chromium does; all such items at once), first for the min-content contributions,
-        // then, with a max-content minimum, for the max-content ones.
-        var crossing = contributions.Where(c => c.Span > 1 && Enumerable.Range(c.Track, c.Span).Any(Flex)).ToList();
-        foreach (bool useMax in kind == GridTemplateMinSize.Zero ? [] : kind == GridTemplateMinSize.MinContent ? new[] { false } : [false, true])
+        // Chrome grid-125 and grid-71: for each contribution, split the deficit over the explicit
+        // tracks using the previous phase's sizes. A single-track item participates in the same round.
+        var crossing = contributions.Where(c => Flex(c.Track)).ToList();
+        int phases = kind == GridTemplateMinSize.Zero ? 0 : kind == GridTemplateMinSize.MinContent ? 2 : 3;
+        for (int phase = 0; phase < phases; phase++)
         {
-            var floor = new double[count];
-            foreach (var (t, span, min, max) in crossing)
+            var before = size.ToArray();
+            foreach (var (t, span, min, max, floor) in crossing)
             {
-                double fr = ItemFr(t, span, useMax ? max : min);
-                for (int k = t; k < t + span; k++) if (Flex(k)) floor[k] = Math.Max(floor[k], fr);
+                double wanted = phase == 0 ? floor : phase == 1 ? min : max;
+                int shares = Math.Min(span, explicitTracks - t);
+                double extra = (wanted - Extent(before, t, span, gap)) / shares;
+                for (int k = t; k < t + shares; k++) size[k] = Math.Max(size[k], before[k] + extra);
             }
-            for (int k = 0; k < count; k++) size[k] = Math.Max(size[k], floor[k]);
         }
         // Implicit tracks grow toward their growth limits (an empty one has none): all the way without a definite size, else by
         // equal shares of the free space, each stopping at its limit.
@@ -268,7 +267,7 @@ static class GridProperties
             // larger than that share keep their size).
             double fr = 0;
             for (int t = 0; t < flexCount; t++) fr = Math.Max(fr, Math.Max(size[t], content[t]));
-            foreach (var (t, span, _, max) in crossing) fr = Math.Max(fr, ItemFr(t, span, max));
+            foreach (var (t, span, _, max, _) in crossing) fr = Math.Max(fr, ItemFr(t, span, max));
             for (int t = 0; t < flexCount; t++) size[t] = fr;
             return size;
         }
@@ -312,23 +311,24 @@ static class GridProperties
         double? innerH = grid.H is { } h ? h - pbh : null;
         if (grid.Items.Count == 0) return (grid.W ?? pbw, grid.H ?? pbh, []);
         var (placed, cols, rows) = Place(grid);
-        var colContrib = new List<(int, int, double, double)>();
+        var colContrib = new List<(int, int, double, double, double)>();
         for (int i = 0; i < placed.Length; i++)
             if (placed[i] is { } p)
             {
                 var it = grid.Items[i];
-                colContrib.Add((p.Col, p.ColSpan, MinContent(it) + it.Ml + it.Mr, MaxContent(it) + it.Ml + it.Mr));
+                int margin = it.Ml + it.Mr;
+                colContrib.Add((p.Col, p.ColSpan, MinContent(it) + margin, MaxContent(it) + margin, (it.W ?? 0) + margin));
             }
         var colW = Tracks(cols, grid.ExpC, grid.ColKind, innerW, grid.GapX, colContrib);
         var itemW = new double[placed.Length];
-        var rowContrib = new List<(int, int, double, double)>();
+        var rowContrib = new List<(int, int, double, double, double)>();
         for (int i = 0; i < placed.Length; i++)
         {
             if (placed[i] is not { } p) continue;
             var it = grid.Items[i];
             itemW[i] = it.W ?? Math.Max(0, Extent(colW, p.Col, p.ColSpan, grid.GapX) - it.Ml - it.Mr);
             double rh = (it.H ?? ContentHeight(it)) + it.Mt + it.Mb;
-            rowContrib.Add((p.Row, p.RowSpan, rh, rh));
+            rowContrib.Add((p.Row, p.RowSpan, rh, rh, (it.H ?? 0) + it.Mt + it.Mb));
         }
         var rowH = Tracks(rows, grid.ExpR, grid.RowKind, innerH, grid.GapY, rowContrib);
         double width = grid.W ?? (innerW ?? colW.Sum() + grid.GapX * (cols - 1)) + pbw;

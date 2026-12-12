@@ -109,9 +109,86 @@ static class RenderCostTests
             Assert.SequenceEqual(new ElementId[] { "gpx-kit", viewId, ("row", 7) }, Assert.NotNull(numbered).Path);
             var path = Assert.NotNull(scoped, "the overlay rendered").Path;
             Assert.Equal(new ElementId("gpx-kit"), path[0]);
-            Assert.Equal(new ElementId("overlay:layer"), path[path.Count - 2], "components inside an overlay are keyed under it: " + scoped);
+            Assert.Equal(H.Overlay(cx, "layer").ScopeId, path[path.Count - 2], "components inside an overlay are keyed under it: " + scoped);
             Assert.Equal(new ElementId("inside"), path[path.Count - 1]);
             Assert.True(perKey <= 200, $"a state key allocates {perKey} B; the path array plus the key object stay under 200 B (a list and a copy took over 300 B)");
+        });
+
+        t.Test("overlays: structured keys and owning views keep separate control, focus and entrance state", () =>
+        {
+            using var cx = TestAppContext.New(new Size(400, 300));
+            cx.Update(app => app.SetKitThemeOverride(KitTheme.Neutral));
+            var handles = new FocusHandle?[3];
+            var counters = new Counter?[3];
+            var clicks = new int[3];
+            bool showLast = false, reverse = false;
+            void Show(Window window, ElementId key, int index) => Overlays.Request(window, new OverlayRequest
+            {
+                Key = key,
+                Build = (w, app) =>
+                {
+                    counters[index] = KitState.Get(w, "state", static () => new Counter());
+                    return Div().Child(new RenderProbe(owner => handles[index] = KitState.FocusHandle(owner, app, "button")))
+                        .Child(Kit.Button($"Action {index}").Id("shared-action").OnClick((_, _, _) => clicks[index]++));
+                },
+            });
+            // Register from components, as Dialog and Select do. A retained view may skip its own Render.
+            var first = cx.New(() => new KitView((_, _) => new RenderProbe(w =>
+            {
+                Show(w, ("row", 7), 0);
+                Show(w, "row-7", 1);
+            })));
+            var second = cx.New(() => new KitView((_, _) => new RenderProbe(w =>
+            {
+                if (showLast) Show(w, ("row", 7), 2);
+            })));
+            cx.OpenWindow(() => new KitView((_, _) => Kit.Root(reverse
+                ? Div().Child(second).Child(first) : Div().Child(first).Child(second))));
+            NextFrame(cx);
+            var original = handles.ToArray();
+            cx.AdvanceClock(TimeSpan.FromMilliseconds(250));
+            showLast = reverse = true;
+            NextFrame(cx);
+            Assert.Equal(3, handles.OfType<FocusHandle>().Distinct().Count());
+            Assert.Equal(3, counters.OfType<Counter>().Distinct().Count());
+            Assert.Equal(original[0], handles[0]);
+            Assert.Equal(original[1], handles[1]);
+            var overlays = H.WinState(cx).Overlays;
+            Assert.Equal(3, overlays.Count);
+            Assert.True(overlays[0].Appear < 1, "the new owner gets its own entrance");
+            Assert.Near(1, overlays[1].Appear);
+            Assert.Near(1, overlays[2].Appear);
+            cx.Window!.AccessibilityActive = true;
+            NextFrame(cx);
+            for (int i = 0; i < clicks.Length; i++)
+            {
+                var button = cx.Window.AccessibilityTree.Nodes.Single(n => n.Label == $"Action {i}");
+                Assert.True(cx.Update(app => cx.Window.PerformAccessibilityAction(button.Id, AccessibilityAction.Click, app)));
+                Assert.Equal(1, clicks[i], "each overlay must receive its own action");
+            }
+        });
+
+        t.Test("overlays: a cached child reaches full opacity without an explicit refresh", () =>
+        {
+            using var cx = TestAppContext.New(new Size(100, 100));
+            cx.Update(app => app.SetKitThemeOverride(KitTheme.Neutral));
+            var pane = cx.New(() => new KitView((_, _) => Div().SizeFull().Bg(Rgba.Black)));
+            cx.OpenWindow(() => new KitView((_, _) => Kit.Root(new RenderProbe(w => Overlays.Request(w,
+                new OverlayRequest
+                {
+                    Key = "fade",
+                    FullWindow = true,
+                    Build = (_, _) => pane.ToAnyView().Cached(s => s.Size(80)),
+                })))));
+            cx.RunUntilParked();
+            var point = new Point(40, 40);
+            Assert.True(H.Near(H.Pixel(cx, point), Rgba.White));
+            cx.AdvanceClock(TimeSpan.FromMilliseconds(60));
+            cx.RunUntilParked();
+            Assert.True(H.Pixel(cx, point).R is > 0 and < 1, "an intermediate frame is visible");
+            cx.AdvanceClock(TimeSpan.FromMilliseconds(200));
+            cx.RunUntilParked();
+            Assert.True(H.Near(H.Pixel(cx, point), Rgba.Black), "the cached pane must not replay its transparent first frame");
         });
 
         t.Test("retained state: created once per id and type, nested creates work, no closure per call", () =>

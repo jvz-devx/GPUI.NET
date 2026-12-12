@@ -22,6 +22,12 @@ public static class NumericUpDownActions
     /// <summary>Subtract one page step.</summary>
     public sealed record DecrementPage : IAction { /// <inheritdoc/>
         public string Name => "kit::NumericDecrementPage"; }
+    /// <summary>Set the minimum of the range (with no range set, the key moves the caret instead).</summary>
+    public sealed record ToMinimum : IAction { /// <inheritdoc/>
+        public string Name => "kit::NumericToMinimum"; }
+    /// <summary>Set the maximum of the range (with no range set, the key moves the caret instead).</summary>
+    public sealed record ToMaximum : IAction { /// <inheritdoc/>
+        public string Name => "kit::NumericToMaximum"; }
     /// <summary>Commit the typed text.</summary>
     public sealed record Commit : IAction { /// <inheritdoc/>
         public string Name => "kit::NumericCommit"; }
@@ -33,11 +39,13 @@ public static class NumericUpDownActions
 
     const string Ctx = "KitNumericUpDown > TextInput";
 
-    /// <summary>The default bindings: up, down, pageup, pagedown, enter and escape in the "KitNumericUpDown &gt; TextInput" context.</summary>
+    /// <summary>The default bindings: up, down, pageup, pagedown, home, end, enter and escape in the "KitNumericUpDown &gt; TextInput"
+    /// context.</summary>
     public static IReadOnlyList<KeyBinding> DefaultBindings { get; } =
     [
         new("up", new Increment(), Ctx), new("down", new Decrement(), Ctx),
         new("pageup", new IncrementPage(), Ctx), new("pagedown", new DecrementPage(), Ctx),
+        new("home", new ToMinimum(), Ctx), new("end", new ToMaximum(), Ctx),
         new("enter", new Commit(), Ctx), new("escape", new Revert(), Ctx),
     ];
 
@@ -63,25 +71,49 @@ public static class NumericUpDownActions
 
 /// <summary>
 /// A number field with − and + buttons and an app-owned value: <c>Kit.NumericUpDown("qty", qty).Range(1, 99).AriaLabel("Quantity")
-/// .OnChange((v, w, cx) =&gt; ...)</c>. Up and Down add and subtract a step, Page Up and Page Down a page step. Typed text is
+/// .OnChange((v, w, cx) =&gt; ...)</c>. Up and Down add and subtract a step, Page Up and Page Down a page step, and with a
+/// <see cref="Range"/> set, Home and End go to its minimum and maximum. Holding a step button repeats the step. Typed text is
 /// committed by Enter, by leaving the field and before a step; text that is not a number is thrown away, and Escape throws
 /// the typing away.
 /// </summary>
 public sealed class NumericUpDown : IRenderOnce
 {
-    sealed class NumericState
+    // Kit disposes this state after the first frame that omits the field. A late timer or deferred update must not touch
+    // the released input.
+    sealed class NumericState : IDisposable
     {
         public Entity<TextInput>? Input;
-        public IDisposable? FocusOut;
+        public App? Owner;
+        public IDisposable? FocusOut, Activation;
         public double Value = double.NaN;
         // The text the field last wrote to the input; a different text is the user's typing.
         public string Synced = "";
         public Action<Window, App>? CommitTyped;
+        public bool Disposed;
+        // Hold-to-repeat on a step button: the step of the current render (null while disabled), and a counter that ends a
+        // running repeat when it changes (release, a new press, a bound reached, dispose).
+        public Func<bool, Window, App, bool>? RepeatStep;
+        public int RepeatEpoch;
+
+        public void Dispose()
+        {
+            if (Disposed) return;
+            Disposed = true;
+            RepeatEpoch++;
+            CommitTyped = null;
+            RepeatStep = null;
+            FocusOut?.Dispose();
+            FocusOut = null;
+            Activation?.Dispose();
+            Activation = null;
+            if (Input is { IsReleased: false } input && Owner is { } owner) input.Release(owner);
+        }
     }
 
     readonly ElementId _id;
     readonly double _value;
     double _min = double.MinValue, _max = double.MaxValue, _step = 1;
+    bool _hasRange;
     double? _pageStep;
     int? _decimals;
     bool _disabled;
@@ -106,7 +138,7 @@ public sealed class NumericUpDown : IRenderOnce
     {
         if (!double.IsFinite(min)) throw new ArgumentOutOfRangeException(nameof(min), min, "The minimum must be a finite number.");
         if (!double.IsFinite(max) || max < min) throw new ArgumentOutOfRangeException(nameof(max), max, "The maximum must be a finite number not below the minimum.");
-        _min = min; _max = max; return this;
+        _min = min; _max = max; _hasRange = true; return this;
     }
     /// <summary>How much Up, Down and the buttons change the value (default 1). Unless <see cref="Decimals"/> is set, the field
     /// shows as many decimals as the step and the range bounds have: a step of 0.25 shows two.</summary>
@@ -191,8 +223,47 @@ public sealed class NumericUpDown : IRenderOnce
 
     internal static string Format(double v, int decimals) => v.ToString("F" + decimals.ToString(CultureInfo.InvariantCulture), CultureInfo.CurrentCulture);
 
-    internal static bool TryParse(string text, out double v) =>
-        double.TryParse(text.Trim(), NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out v) && double.IsFinite(v);
+    /// <summary>Reads typed text in the current culture. Group separators count only in the places the culture puts them
+    /// ("1.500,25" in de-DE, "1,000" in en-US). A '.' typed in a culture whose decimal separator is something else, where it
+    /// is no valid grouping ("1.5" in de-DE), is the decimal point. A lone separator in another position is no number, so a
+    /// misread separator never multiplies the value by 10 or 1000.</summary>
+    internal static bool TryParse(string text, out double v)
+    {
+        var culture = CultureInfo.CurrentCulture;
+        var nf = culture.NumberFormat;
+        var s = text.Trim();
+        if (double.TryParse(s, NumberStyles.Float, culture, out v)) return double.IsFinite(v);
+        if (WithoutGroups(s, nf) is { } plain && double.TryParse(plain, NumberStyles.Float, culture, out v)) return double.IsFinite(v);
+        if (nf.NumberDecimalSeparator != "." && double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out v)) return double.IsFinite(v);
+        v = 0;
+        return false;
+    }
+
+    // s with its group separators removed when they sit exactly where nf groups digits (sizes from NumberGroupSizes, the last
+    // repeating; a 0 ends grouping), else null. A space-like group separator also matches a typed space or no-break space.
+    static string? WithoutGroups(string s, NumberFormatInfo nf)
+    {
+        string group = nf.NumberGroupSeparator;
+        if (group.Length == 0) return null;
+        if (group.Length == 1 && char.IsWhiteSpace(group[0]))
+            s = s.Replace(' ', group[0]).Replace('\u00A0', group[0]).Replace('\u202F', group[0]);
+        if (!s.Contains(group, StringComparison.Ordinal)) return null;
+        // The integer part: after an optional sign, up to the decimal separator or the exponent.
+        int start = s.StartsWith(nf.NegativeSign, StringComparison.Ordinal) ? nf.NegativeSign.Length
+            : s.StartsWith(nf.PositiveSign, StringComparison.Ordinal) ? nf.PositiveSign.Length : 0;
+        int end = s.IndexOf(nf.NumberDecimalSeparator, start, StringComparison.Ordinal);
+        if (end < 0) end = s.IndexOfAny(['e', 'E'], start);
+        if (end < 0) end = s.Length;
+        if (s.IndexOf(group, end, StringComparison.Ordinal) >= 0) return null;   // a group separator in the fraction or exponent
+        var parts = s[start..end].Split(group);
+        var sizes = nf.NumberGroupSizes;
+        for (int i = parts.Length - 1, k = 0; i >= 1; i--, k = Math.Min(k + 1, sizes.Length - 1))
+            if (sizes.Length == 0 || sizes[k] == 0 || parts[i].Length != sizes[k] || !parts[i].All(char.IsAsciiDigit)) return null;
+        int lead = sizes.Length == 0 ? 0 : sizes[Math.Min(parts.Length - 1, sizes.Length - 1)];
+        // A terminal zero leaves all remaining digits in a single ungrouped prefix.
+        if (parts[0].Length is 0 || (lead != 0 && parts[0].Length > lead) || !parts[0].All(char.IsAsciiDigit)) return null;
+        return s[..start] + string.Concat(parts) + s[end..];
+    }
 
     sealed class ThemeStyles(KitTheme theme)
     {
@@ -201,6 +272,9 @@ public sealed class NumericUpDown : IRenderOnce
     }
 
     [ThreadStatic] static ThemeStyles? t_styles;
+
+    // Hold-to-repeat timing of the step buttons, close to the usual keyboard repeat defaults.
+    static readonly TimeSpan RepeatDelay = TimeSpan.FromMilliseconds(400), RepeatInterval = TimeSpan.FromMilliseconds(60);
 
     /// <inheritdoc/>
     public IIntoElement Render(Window window, App cx)
@@ -213,8 +287,8 @@ public sealed class NumericUpDown : IRenderOnce
         bool disabled = _disabled;
         double value = Normalize(_value, min, max, decimals);
         var onChange = _onChange;
-        var st = KitState.Get(window, new ElementId(_id.ToString() + ":numeric"), () => new NumericState());
-        if (st.Input is null) { st.Synced = Format(value, decimals); st.Input = TextInput.New(cx, st.Synced); }
+        var st = KitState.Get(window, _id, static () => new NumericState());
+        if (st.Input is null) { st.Synced = Format(value, decimals); st.Input = TextInput.New(cx, st.Synced); st.Owner = cx; }
         var input = st.Input;
         st.Value = value;
         var ti = input.Read(cx);
@@ -228,7 +302,7 @@ public sealed class NumericUpDown : IRenderOnce
         string text = Format(value, decimals);
         // Show the app's value, unless the user is typing in the field. A value the app did not take is replaced too.
         bool typing = focused && ti.Text != st.Synced;
-        if (!typing && ti.Text != text) { st.Synced = text; cx.Defer(app => input.Update(app, (x, c2) => x.SetText(text, c2))); }
+        if (!typing && ti.Text != text) { st.Synced = text; cx.Defer(app => { if (!st.Disposed) input.Update(app, (x, c2) => x.SetText(text, c2)); }); }
 
         void Show(string shown, App app)
         {
@@ -261,6 +335,32 @@ public sealed class NumericUpDown : IRenderOnce
         }
         st.CommitTyped = disabled ? null : (w, app) => CommitTyped(w, app);
         st.FocusOut ??= window.OnFocusOut(handle, cx, (_, w, app) => st.CommitTyped?.Invoke(w, app));
+        // Use the latest step and bounds even if the app changes them during a press. Rounding can make the last
+        // reachable value fall short of the bound, or make a step too small to change the value at all.
+        st.RepeatStep = disabled ? null : (increase, w, app) =>
+        {
+            double delta = increase ? step : -step;
+            if (Normalize(st.Value + delta, min, max, decimals) == st.Value) return false;
+            StepBy(delta, w, app);
+            return true;
+        };
+        if (disabled) st.RepeatEpoch++;
+
+        // A press steps at once; held, it steps again after RepeatDelay and then every RepeatInterval. The repeat ends on
+        // release (anywhere), at the bound it steps toward, when the window deactivates, or when the field is disabled or gone.
+        void Press(double delta, Window w, App app)
+        {
+            // A deactivate/reactivate pair can fit between ticks, with the mouse released in another app.
+            st.Activation ??= w.ObserveActivation((win, _) => { if (!win.IsActive) st.RepeatEpoch++; });
+            int epoch = ++st.RepeatEpoch;
+            StepBy(delta, w, app);
+            app.Spawn(async a =>
+            {
+                await a.BackgroundExecutor.Timer(RepeatDelay);
+                while (st.RepeatEpoch == epoch && !w.IsClosed && w.IsActive && st.RepeatStep?.Invoke(delta > 0, w, a) == true)
+                    await a.BackgroundExecutor.Timer(RepeatInterval);
+            });
+        }
 
         Div Button(string glyph, string name, double delta, bool enabled)
         {
@@ -270,7 +370,10 @@ public sealed class NumericUpDown : IRenderOnce
                 .Role(AccessibilityRole.Button).AriaLabel(_ariaLabel is { } l ? name + " " + l : name).AriaDisabled(!enabled);
             if (!enabled) return b;
             var styles = t_styles is { } cached && ReferenceEquals(cached.Theme, t) ? cached : t_styles = new ThemeStyles(t);
-            return b.CursorPointer().Hover(styles.Hover).OnClick((_, w, app) => StepBy(delta, w, app));
+            // The mouse steps on press (and repeats while held); keyboard and accessibility clicks have no press, so they step on click.
+            return b.CursorPointer().Hover(styles.Hover)
+                .OnMouseDown(MouseButton.Left, (_, w, app) => Press(delta, w, app))
+                .OnClick((e, w, app) => { if (e.Down is null) StepBy(delta, w, app); });
         }
 
         var field = Ui.Div().Id(new ElementId(_id.ToString() + ":field")).Flex().FlexRow().ItemsCenter().Px(Length.Rems(0.5f))
@@ -278,18 +381,30 @@ public sealed class NumericUpDown : IRenderOnce
         if (!disabled) field.OnMouseDown(MouseButton.Left, (_, w, _) => handle.Focus(w));
         var root = Ui.Div().Id(_id).KeyContext("KitNumericUpDown").Flex().FlexRow().FlexShrink0().W(_width ?? Length.Rems(8))
             .H(Length.Rems(2.25f)).Rounded(t.Radius.Md).Border(1).BorderColor(c.Input).OverflowHidden().Bg(c.Background)
-            .Role(AccessibilityRole.Group).AriaLabel(_ariaLabel ?? "Number").AriaValue(Format(value, decimals)).AriaDisabled(disabled)
+            // WAI-ARIA spin button: the value, with the range only when one is set (no ±1.8e308 bounds), and Increment/Decrement.
+            .Role(AccessibilityRole.SpinButton).AriaLabel(_ariaLabel ?? "Number").AriaValue(Format(value, decimals)).AriaDisabled(disabled)
+            .AriaNumericValue(value, _hasRange ? min : null, _hasRange ? max : null, step)
             .Child(field)
             .Child(Button("−", "Decrease", -step, !disabled && value > min))
             .Child(Button("+", "Increase", step, !disabled && value < max));
         if (disabled)
             return root.Relative().Opacity(0.5f).Child(Ui.Div().Id("kit-numeric-block").Absolute().Inset(0).Occlude().CursorNotAllowed());
         if (focused) root.Apply(KitStyle.FocusRing(t));
+        bool hasRange = _hasRange;
         return root
+            // Any release ends a held step button's repeat: over the field (capture, so no child can stop it) or outside it.
+            .CaptureAnyMouseUp((_, _, _) => st.RepeatEpoch++)
+            .OnMouseUpOut((_, _, _) => st.RepeatEpoch++)
+            .OnAccessibilityAction(AccessibilityAction.Increment, (w, app) => StepBy(step, w, app))
+            .OnAccessibilityAction(AccessibilityAction.Decrement, (w, app) => StepBy(-step, w, app))
             .OnAction<NumericUpDownActions.Increment>((_, w, app) => StepBy(step, w, app))
             .OnAction<NumericUpDownActions.Decrement>((_, w, app) => StepBy(-step, w, app))
             .OnAction<NumericUpDownActions.IncrementPage>((_, w, app) => StepBy(page, w, app))
             .OnAction<NumericUpDownActions.DecrementPage>((_, w, app) => StepBy(-page, w, app))
+            // WAI-ARIA spin button: Home and End set the minimum and maximum. With no range set they would be ±1.8e308, so the
+            // keys go on to the text input and move the caret.
+            .OnAction<NumericUpDownActions.ToMinimum>((_, w, app) => { if (hasRange) Report(min, w, app); else app.Propagate(); })
+            .OnAction<NumericUpDownActions.ToMaximum>((_, w, app) => { if (hasRange) Report(max, w, app); else app.Propagate(); })
             // With nothing typed, Enter and Escape go on to the enclosing form, dialog or popover.
             .OnAction<NumericUpDownActions.Commit>((_, w, app) => { if (input.Read(app).Text == st.Synced) app.Propagate(); else CommitTyped(w, app); })
             .OnAction<NumericUpDownActions.Revert>((_, _, app) =>

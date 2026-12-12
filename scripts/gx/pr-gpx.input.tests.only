@@ -228,3 +228,5 @@ softwrap/clicks, drags, selection quads and IME bounds follow the rows; a soft b
 softwrap/a field wide enough for every line matches the field without wrap: caret, IME bounds, hit tests and height
 softwrap/regress/softwrap: each caret position hit-tests back to its index, Down from the start visits every row once, the height is rows times the line height
 softwrap/regress/softwrap: after edits, IME composition and width changes the rows equal a fresh wrap of the text
+softwrap/End on a row broken inside a word goes past its last character and shows there; Home, Up, Down, Shift+End and the IME caret agree
+softwrap/regress/softwrap: End lands on its row, at or before the row's end, Home then goes to the row's start, and the caret paints on that row

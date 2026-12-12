@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Gpx.Platform.Windows.Rendering;
 using Gpx.Renderer.Wgpu;
 using Gpx.Renderer.Wgpu.Native;
@@ -11,8 +13,14 @@ namespace Gpx.Wgpu.Tests;
 /// applies wgpu-core's configure rules and records every call that would have panicked; an injected precondition plays the platform
 /// (Windows: desktop/session checks). Every test ends with FakeSurface.AssertClean.
 /// </summary>
-static class SurfaceGateTests
+static partial class SurfaceGateTests
 {
+    [LibraryImport(Gpx.Renderer.Wgpu.Native.Wgpu.Lib, EntryPoint = "wgpuQueueSubmitForIndex")]
+    private static partial ulong SubmitMarker(nint queue, nuint count, nint commands);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "RetryPresent")]
+    static extern void RetryPresent(WgpuRenderer renderer);
+
     static WgpuRenderer Fake(FakeSurface s, int w = 64, int h = 48) => WgpuRenderer.CreateWithBackend(s, new IntSize(w, h), 1);
 
     static void DrawRed(WgpuRenderer r) => r.Draw(NewScene(r.Size.Width, r.Size.Height, Red));
@@ -43,6 +51,46 @@ static class SurfaceGateTests
             Assert.Equal(0, WgpuContext.DrainErrors().Length);
         });
 
+        t.Test("composition resize keeps one-to-one pixels, reuses capacity and recovers after a block", () =>
+        {
+            var surface = new FakeSurface();
+            using var renderer = WgpuRenderer.CreateWithBackend(surface, new IntSize(160, 100), 1, composition: true);
+            renderer.ReadBackPresentedFrames = true;
+            renderer.PartialRedraw = true;
+            void Check(int width, int height, Rgba marker)
+            {
+                renderer.Resize(new IntSize(width, height), 1);
+                var scene = NewScene(width, height, Rgba.White);
+                scene.Insert(Quad(new Bounds(width - 6, height - 5, 6, 5), marker));
+                renderer.Draw(scene);
+                var frame = Assert.NotNull(renderer.LastPresentedImage);
+                Assert.Equal((width, height), (frame.Width, frame.Height));
+                Assert.Equal(marker, frame.GetPixel(width - 1, height - 1));
+                Assert.Equal(Rgba.White, frame.GetPixel(width - 7, height - 1));
+                Assert.Equal(Rgba.White, frame.GetPixel(width - 1, height - 6));
+            }
+            Check(160, 100, Red);
+            Check(161, 101, Red);
+            int afterGrowth = surface.Configures;
+            Assert.True(surface.LastConfig.Width > 161 && surface.LastConfig.Height > 101);
+            for (int i = 0; i < 12; i++) Check(162 + i, 102 + i, Red);
+            Check(173, 113, Rgba.Black);
+            Check(173, 113, Red);
+            Assert.True(renderer.PartialFrames > 0, "exercise the retained blit as well as direct rendering");
+            Assert.Equal(afterGrowth, surface.Configures);
+            Assert.Equal(0L, renderer.SyncResizePresents);
+            renderer.PresentPrecondition = () => "desktop unavailable";
+            DrawRed(renderer);
+            renderer.PresentPrecondition = null;
+            Check(170, 110, Red);
+            Assert.Equal(afterGrowth + 1, surface.Configures, "recovery must configure even when the frame fits");
+            Check(1024, 600, Red);
+            Check(160, 100, Red);
+            Assert.True(surface.LastConfig.Width < 1024 && surface.LastConfig.Height < 600, "return unused storage");
+            surface.AssertClean("composition resize");
+            Assert.Equal(0, WgpuContext.DrainErrors().Length);
+        });
+
         t.Test("failing precondition: frames skipped, surface never configured or acquired; recovery configures at the latest size and presents", () =>
         {
             var s = new FakeSurface();
@@ -66,6 +114,61 @@ static class SurfaceGateTests
             Assert.Equal(1L, r.PresentedFrames); Assert.Equal(1L, r.Recoveries);
             Assert.Null(gated.PresentBlockedReason);
             s.AssertClean("precondition");
+        });
+
+        t.Test("skipped draws submit staged writes and retry presents the latest frame", () =>
+        {
+            var s = new FakeSurface();
+            using var r = Fake(s);
+            r.FallbackAfter = null;
+            r.ReadBackPresentedFrames = true;
+            var id = new SurfaceId(71);
+            Scene Frame(Rgba color)
+            {
+                var scene = NewScene(64, 48);
+                for (int i = 0; i < 128; i++)
+                    scene.Insert(Quad(new Bounds(i % 16 * 4, i / 16 * 4, 4, 4), color));
+                scene.Insert(new SurfaceSprite { SurfaceId = id, Bounds = new Bounds(0, 32, 16, 16), ContentMask = Everything, Opacity = 1 });
+                return scene;
+            }
+            var red = Frame(Red);
+            var blue = Frame(Blue);
+            const int skips = 4096;
+            r.PresentPrecondition = () => "closed for test";
+            var queue = r.Context.Queue;
+            ulong start = SubmitMarker(queue, 0, 0);
+            for (int i = 0; i < skips; i++)
+            {
+                if (i == skips / 2) r.PresentPrecondition = null;
+                if (i >= skips / 2) s.NextStatuses.Enqueue(WGPUSurfaceGetCurrentTextureStatus.Occluded);
+                bool even = (i & 1) == 0;
+                r.UploadSurface(id, (ulong)i + 1, new IntSize(1, 1), even ? [255, 0, 0, 255] : [0, 255, 0, 255]);
+                r.Draw(even ? red : blue);
+            }
+            // Count real submissions between two native markers, before any capture or retry can flush the writes.
+            // The shared queue may also receive submissions from another renderer's timing worker.
+            ulong submissions = SubmitMarker(queue, 0, 0) - start - 1;
+            Assert.True(submissions >= skips, $"only {submissions} submissions for {skips} skipped draws");
+            Assert.Equal((long)skips, r.SkippedFrames);
+            Assert.Equal(skips / 2L, r.BlockedFrames);
+            Assert.Equal(skips / 2, s.Acquires);
+            Assert.Equal(0, s.Presents);
+            Assert.False(r.LastDrawPresented);
+
+            s.NextStatuses.Enqueue(WGPUSurfaceGetCurrentTextureStatus.Occluded);
+            var capture = r.Capture() ?? throw new AssertionException("capture while occluded");
+            Assert.Equal("rerender", r.LastCaptureSource);
+            Color(capture, 6, 6, 0, 0, 255, what: "latest instances");
+            Color(capture, 6, 38, 0, 255, 0, what: "latest pre-draw surface upload");
+            Assert.True(r.HasPendingPresent);
+            RetryPresent(r);
+            Assert.False(r.HasPendingPresent);
+            Assert.Equal(1L, r.DeferredPresents);
+            Assert.Equal(1, s.Presents);
+            var presented = r.LastPresentedImage ?? throw new AssertionException("deferred present");
+            Assert.Equal(0, Diff(capture, presented, 0).Max);
+            s.AssertClean("skipped draws");
+            Assert.Equal(0, WgpuContext.DrainErrors().Length);
         });
 
         t.Test("block while running: the surface is reconfigured from scratch when the precondition clears", () =>

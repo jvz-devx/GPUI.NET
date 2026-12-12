@@ -13,6 +13,7 @@
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -158,25 +159,21 @@ async Task<int> Run()
     // Report.
     foreach (var m in all.Where(m => m.Status is "survived" or "no-coverage" or "error"))
         Console.WriteLine($"{m.Status.ToUpperInvariant(),-11} {m.Rel}:{m.Line} {m.Member} [{m.Op}] {Short(m.Original)}  ->  {Short(m.Replacement)}{(m.Detail is null ? "" : "  (" + m.Detail + ")")}");
-    var summary = all.GroupBy(m => m.Rel).Select(g => new
-    {
-        file = g.Key, total = g.Count(), killed = g.Count(m => m.Status == "killed"), timeout = g.Count(m => m.Status == "timeout"),
-        survived = g.Count(m => m.Status == "survived"), noCoverage = g.Count(m => m.Status == "no-coverage"),
-        equivalent = g.Count(m => m.Status == "equivalent"), error = g.Count(m => m.Status == "error"),
-        compileError = excluded.Count(k => k.StartsWith(g.Key + "|", StringComparison.Ordinal)),
-    }).ToList();
+    var summary = all.GroupBy(m => m.Rel).Select(g => new FileScore(
+        g.Key, g.Count(), g.Count(m => m.Status == "killed"), g.Count(m => m.Status == "timeout"),
+        g.Count(m => m.Status == "survived"), g.Count(m => m.Status == "no-coverage"),
+        g.Count(m => m.Status == "equivalent"), g.Count(m => m.Status == "error"),
+        excluded.Count(k => k.StartsWith(g.Key + "|", StringComparison.Ordinal)))).ToList();
     foreach (var s in summary)
     {
         int detected = s.killed + s.timeout, valid = detected + s.survived + s.noCoverage;
         Console.WriteLine($"SCORE {s.file}: {detected}/{valid} = {(valid == 0 ? 0 : 100.0 * detected / valid):F1}% " +
             $"(killed {s.killed}, timeout {s.timeout}, survived {s.survived}, no coverage {s.noCoverage}, equivalent {s.equivalent}, compile errors {s.compileError}, errors {s.error})");
     }
-    var json = JsonSerializer.Serialize(new
-    {
-        files = o.Files.Select(f => Path.GetRelativePath(root, f)), suites = o.Suites.Select(s => s.Name), o.Select, o.Filter, summary,
-        mutants = all.Select(m => new { m.Key, file = m.Rel, m.Line, m.Col, m.Member, m.Op, m.Original, m.Replacement, m.Status, m.Detail, ms = Math.Round(m.Ms) }),
-        compileErrors = excluded.Order(),
-    }, new JsonSerializerOptions { WriteIndented = false });
+    var report = new MutationReport(o.Files.Select(f => Path.GetRelativePath(root, f)), o.Suites.Select(s => s.Name),
+        o.Select, o.Filter, summary, all.Select(m => new MutationResult(m.Key, m.Rel, m.Line, m.Col, m.Member,
+            m.Op, m.Original, m.Replacement, m.Status, m.Detail, Math.Round(m.Ms))), excluded.Order());
+    var json = JsonSerializer.Serialize(report, MutationJson.Default.MutationReport);
     if (o.Out is not null) File.WriteAllText(o.Out, json);
     Console.WriteLine("=====mutate-json-begin=====");
     Console.WriteLine(json);
@@ -349,6 +346,17 @@ static int CheckEquivalent()
 
 sealed record Suite(string Name, string OnlyList);
 sealed record SuiteRun(int Code, string Output, string? FailedTest, double Ms);
+
+// Preserve the existing report's JSON names, including its mixed-case keys.
+sealed record FileScore(string file, int total, int killed, int timeout, int survived, int noCoverage,
+    int equivalent, int error, int compileError);
+sealed record MutationResult(string Key, string file, int Line, int Col, string Member, string Op,
+    string Original, string Replacement, string Status, string? Detail, double ms);
+sealed record MutationReport(IEnumerable<string> files, IEnumerable<string> suites, string? Select, string? Filter,
+    List<FileScore> summary, IEnumerable<MutationResult> mutants, IEnumerable<string> compileErrors);
+
+[JsonSerializable(typeof(MutationReport))]
+partial class MutationJson : JsonSerializerContext;
 
 sealed class Options
 {

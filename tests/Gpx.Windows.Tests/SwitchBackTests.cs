@@ -11,9 +11,9 @@ namespace Gpx.Windows.Tests;
 #pragma warning disable CA1416 // Windows-only bodies are guarded by WgpuDesktop()
 static class SwitchBackTests
 {
-    sealed class FakeGpu : IRenderer, IPresentGatedRenderer
+    sealed class FakeGpu(string name = "wgpu") : IRenderer, IPresentGatedRenderer
     {
-        public RendererInfo Info { get; } = new("wgpu", "Dx12", "fake", "IntegratedGpu", false, "fake");
+        public RendererInfo Info { get; } = new(name, name == "wgpu" ? "Dx12" : "Dx11", "fake", "IntegratedGpu", false, "fake");
         public IPlatformAtlas Atlas => throw new NotSupportedException();
         public Func<string?>? PresentPrecondition { get; set; }
         public string? PresentBlockedReason => PresentPrecondition?.Invoke();
@@ -38,7 +38,7 @@ static class SwitchBackTests
         public void Dispose() => Disposed = true;
     }
 
-    sealed class FakeHost(GatedRendererLifetime rendering) : IRendererSwitchHost
+    sealed class FakeHost(GatedRendererLifetime rendering, RendererSelection.Startup? startup = null) : IRendererSwitchHost
     {
         public IRenderer? Renderer => rendering.Current;
         public string? FallbackReason { get; set; }
@@ -55,6 +55,7 @@ static class SwitchBackTests
         public IRenderer? TryCreateGpu(out string? reason)
         {
             GpuCreates++;
+            if (startup is not null) return startup.TryCreateGpu(out reason);
             if (FailGpuCreates > 0) { FailGpuCreates--; reason = "swap-chain preflight failed (fake)"; return null; }
             reason = null;
             var g = new FakeGpu(); Gpus.Add(g); return g;
@@ -125,6 +126,40 @@ static class SwitchBackTests
     {
         t.Group("portable/switch-back", t =>
         {
+            t.Test("Direct3D11 device loss retries only Direct3D11 after a fresh preflight", () =>
+            {
+                int preflights = 0, creates = 0;
+                var startup = new RendererSelection.Startup(RendererSelection.Choice(null, RendererPreference.Direct3D11),
+                    () => ++preflights == 2 ? SurfacePreflight.Fail("still unavailable") : SurfacePreflight.Passed(),
+                    _ => throw new Exception("unexpected factory creation"), () => { creates++; return new FakeGpu("d3d11"); },
+                    _ => throw new Exception("unexpected factory lookup"));
+                using var rendering = new GatedRendererLifetime();
+                var host = new FakeHost(rendering, startup);
+                rendering.Replace(startup.Create(reason => throw new Exception(reason), out _));
+                long now = 0;
+                var switcher = new RendererSwitcher(host, rendering, () => null, new SwitchBackOptions(), () => now);
+                switcher.Attach();
+                var first = (FakeGpu)host.Renderer!;
+                first.Raise("device removed (HRESULT 0x887A0005)");
+                Assert.False(first.Disposed);
+                switcher.HandleFallbackRequest();
+                Assert.True(first.Disposed);
+                Assert.Equal("d3d11: device removed (HRESULT 0x887A0005)", host.FallbackReason);
+                switcher.Poll();
+                now += 2000;
+                switcher.Poll();
+                Assert.Equal("software-gdi", host.Renderer!.Info.Renderer);
+                Assert.Equal((2, 1), (preflights, creates));
+                switcher.Poll();
+                now += 4000;
+                switcher.Poll();
+                Assert.Equal((3, 2), (preflights, creates));
+                Assert.Equal("d3d11", host.Renderer!.Info.Renderer);
+                Assert.True(((FakeGpu)host.Renderer).PresentPrecondition is not null);
+                Assert.Null(host.FallbackReason);
+                Assert.False(host.Log.Any(line => line.Contains("wgpu")), string.Join(" | ", host.Log));
+            });
+
             t.Test("throwing software fallback closes once without switch-back", () =>
             {
                 var sim = new Sim();

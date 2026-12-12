@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-using System.Reflection;
 using System.Runtime.CompilerServices;
 using Gpx.Headless;
 using Gpx.Testing;
@@ -100,26 +98,59 @@ static class CachedReplayTests
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "The cached view reads and writes both fields during replay.")]
     static (WeakReference Hitboxes, WeakReference Owners, WeakReference Paint, int Count) LargestReplayBuffers(Window window)
     {
-        const BindingFlags fields = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-        var states = (Dictionary<(GlobalElementId, Type), object?>)typeof(Window).GetField("_renderedState", fields)!.GetValue(window)!;
-        var state = states.Values.OfType<Window.IViewCacheState>()
-            .Select(state => (State: state, Prepaint: (PrepaintRecord)state.GetType().GetField("Prepaint")!.GetValue(state)!))
+        var records = H.RenderedState(window).Values.OfType<Window.IViewCacheState>()
+            .Select(state => state switch
+            {
+                CachedViewElement<FnView>.CacheState cached => (cached.Prepaint, cached.Paint),
+                ViewElement<FnView>.ReuseState plain => (plain.Prepaint, plain.Paint),
+                _ => throw new InvalidOperationException($"Unexpected view state: {state.GetType()}")
+            })
             .Where(candidate => candidate.Prepaint is not null)   // a plain view's state holds no records until it records
-            .MaxBy(candidate => candidate.Prepaint.Buffer.Hitboxes.Length);
-        var prepaint = state.Prepaint.Buffer;
-        var paint = (PaintRecord)state.State.GetType().GetField("Paint")!.GetValue(state.State)!;
-        return (new(prepaint.Hitboxes), new(prepaint.Owners), new(paint.Buffer), prepaint.Hitboxes.Length);
+            .MaxBy(candidate => candidate.Prepaint!.Buffer.Hitboxes.Length);
+        var prepaint = records.Prepaint!.Buffer;
+        return (new(prepaint.Hitboxes), new(prepaint.Owners), new(records.Paint!.Buffer), prepaint.Hitboxes.Length);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     static bool IsSamePath(WeakReference<GlobalElementId> previous, GlobalElementId current) =>
         previous.TryGetTarget(out var original) && ReferenceEquals(original, current);
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static WeakReference ReplaceRecordedListener(TestAppContext cx)
+    {
+        var old = new WeakReference(null);
+        var child = View(cx, () =>
+        {
+            var payload = new object();
+            old.Target = payload;
+            return Ui.Div().Size(40).OnMouseDown(MouseButton.Left, (_, _, _) => GC.KeepAlive(payload));
+        });
+        var root = cx.OpenWindow(() => new FnView((_, _, _) => child));
+        root.Window.ViewReuse = true;
+        for (int i = 0; i < 3; i++) Tick(cx, root);
+        Assert.True(root.Window.ViewReuseReplays > 0, "the child replayed its original listener");
+        child.Update(cx.App, (v, _) => v.RenderFn = static (_, _, _) => Ui.Div().Size(40));
+        for (int i = 0; i < 6; i++)
+        {
+            child.Notify(cx.App);
+            cx.RunUntilParked();
+        }
+        return old;
+    }
+
     public static void Register(TestRegistry t) => t.Group("cached-replay", t =>
     {
+        t.Test("invalidated plain views release old listeners even when they render every frame", () =>
+        {
+            using var cx = TestAppContext.New();
+            var old = ReplaceRecordedListener(cx);
+            CollectReplayGarbage();
+            Assert.False(old.IsAlive, "the last replay still holds a retired callback");
+            GC.KeepAlive(cx);
+        });
+
         t.Test("rework: replayed children don't retain the buffers from 24 bulky sibling generations", () =>
         {
             using var cx = TestAppContext.New(new Size(100, 100));

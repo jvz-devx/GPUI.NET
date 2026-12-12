@@ -1,5 +1,5 @@
-// Win32 window (upstream gpui_windows window.rs and events.rs). Renders through the registered "wgpu" factory (DX12, Win32Hwnd
-// surface) or the labelled software-gdi fallback. UI thread only; sizes are logical pixels unless a member says device pixels.
+// Win32 window (upstream gpui_windows window.rs and events.rs). Renders through wgpu (DX12), opt-in Direct3D 11 or software-gdi.
+// UI thread only; sizes are logical pixels unless a member says device pixels.
 using System.Runtime.Versioning;
 using Gpx.Platform.Windows.Input;
 using Gpx.Platform.Windows.Interop;
@@ -17,6 +17,7 @@ internal sealed unsafe partial class WindowsWindow : IPlatformWindow
     readonly GatedRendererLifetime _rendering = new();
     IRenderer? _renderer => _rendering.Current;
     uint _dpi = 96;
+    int _dpiChangeDepth;
     bool _active, _disposed, _closed;
     Point _mouse;
     IPlatformInputHandler? _inputHandler;
@@ -81,49 +82,45 @@ internal sealed unsafe partial class WindowsWindow : IPlatformWindow
     public nint Hwnd => _hwnd;
 
     public string? FallbackReason { get; private set; }
-    internal SurfacePreflight? Preflight { get; private set; } // null when wgpu was not asked for
+    internal SurfacePreflight? Preflight { get; private set; } // null when no swap-chain preflight was needed
 
     void CreateRenderer()
     {
         // The preflight runs before wgpu touches the HWND, because a failing wgpuSurfaceConfigure aborts the process
         // (Rendering/RendererSelection.cs). A predicted failure falls back to software-gdi with the reason.
         var choice = RendererSelection.Choice(Renderers.EnvironmentOverride, _options.Renderer);
-        var renderer = RendererSelection.Create(choice, Renderers.FindBackend("wgpu"),
+        var startup = new RendererSelection.Startup(choice,
             () => (Preflight = SwapChainPreflight.Run()).Value,
             f => f.CreateForSurface(Surface, DevicePixelSize, ScaleFactor),
-            _ => new SoftwareGdiRenderer(_hwnd), out var fallbackReason);
+            () => new D3D11Renderer(_hwnd, DevicePixelSize, ScaleFactor));
+        var renderer = startup.Create(_ => new SoftwareGdiRenderer(_hwnd), out var fallbackReason);
         _rendering.Replace(renderer);
         FallbackReason = fallbackReason;
         if (renderer is IPresentGatedRenderer)
         {
             // Every later surface configure/acquire is gated too (desktop/session checks), and a block that persists switches
             // this window to software-gdi (posted, so the renderer is never disposed inside its own Draw). Once the gate stays
-            // open again (RDP reconnect), the window switches back to wgpu (Rendering/RendererSwitcher.cs).
-            _rendererChoice = choice;
+            // open again (RDP reconnect), the window retries the original renderer (Rendering/RendererSwitcher.cs).
             PresentGate = WindowsPresentGate.ForWindow(_hwnd);
-            Switcher = new RendererSwitcher(new SwitchHost(this), _rendering, PresentGate.Check, SwitchBackOptions.FromEnvironment());
+            Switcher = new RendererSwitcher(new SwitchHost(this, startup), _rendering, PresentGate.Check, SwitchBackOptions.FromEnvironment());
             Switcher.Attach();
         }
     }
 
     internal WindowsPresentGate? PresentGate { get; private set; } // null on software-gdi from the start
-    DesktopRendererRequest _rendererChoice = new("auto");
     bool _inDraw;
 
     internal RendererSwitcher? Switcher { get; private set; }
     public int RendererSwitches => Switcher?.Switches ?? 0; // both directions count
 
-    sealed class SwitchHost(WindowsWindow w) : IRendererSwitchHost
+    sealed class SwitchHost(WindowsWindow w, RendererSelection.Startup startup) : IRendererSwitchHost
     {
         public string? FallbackReason { get => w.FallbackReason; set => w.FallbackReason = value; }
         public bool InDraw => w._inDraw;
         public bool Disposed => w._disposed || w._closed;
         public IRenderer CreateSoftware(string reason) => new SoftwareGdiRenderer(w._hwnd);
         public void Close() => w.Close();
-        public IRenderer? TryCreateGpu(out string? reason) => RendererSelection.TryCreateWgpu(w._rendererChoice, Renderers.FindBackend("wgpu"),
-            () => (w.Preflight = SwapChainPreflight.Run()).Value,
-            f => f.CreateForSurface(w.Surface, w.DevicePixelSize, w.ScaleFactor),
-            out reason);
+        public IRenderer? TryCreateGpu(out string? reason) => startup.TryCreateGpu(out reason);
         public void PostFallbackRequest() => User32.PostMessageW(w._hwnd, WindowsPresentGate.WM_GPX_RENDERER_FALLBACK, 0, 0);
         public void SetPollTimer(TimeSpan interval) => SwitchBackTimer.Set(w._hwnd, interval);
         public void AfterSwitch()
@@ -281,15 +278,21 @@ internal sealed unsafe partial class WindowsWindow : IPlatformWindow
                 return true;
             case WM.SIZE:
                 RecordFrame();
-                ResizeAndRedraw();
+                if (_dpiChangeDepth == 0) ResizeAndRedraw();
                 return true;
             case WM.DPICHANGED:
             {
                 _dpi = (uint)(wParam & 0xFFFF);
                 var suggested = (RECT*)lParam;
-                User32.SetWindowPos(_hwnd, 0, suggested->left, suggested->top, suggested->right - suggested->left, suggested->bottom - suggested->top,
-                    User32.SWP_NOZORDER | User32.SWP_NOACTIVATE);
-                ResizeAndRedraw();
+                // SetWindowPos can send WM_SIZE inline. Notify once with the final client size, even on a scale-only change.
+                _dpiChangeDepth++;
+                try
+                {
+                    User32.SetWindowPos(_hwnd, 0, suggested->left, suggested->top, suggested->right - suggested->left, suggested->bottom - suggested->top,
+                        User32.SWP_NOZORDER | User32.SWP_NOACTIVATE);
+                }
+                finally { _dpiChangeDepth--; }
+                if (_dpiChangeDepth == 0 && !_closed) ResizeAndRedraw();
                 return true;
             }
             case WM.GETMINMAXINFO:

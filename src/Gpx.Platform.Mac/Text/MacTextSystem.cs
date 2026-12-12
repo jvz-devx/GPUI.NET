@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Gpx.Platform.Mac.Native;
 
 namespace Gpx.Platform.Mac;
@@ -121,9 +122,9 @@ internal sealed unsafe class MacTextSystem : IPlatformTextSystem, IDisposable
                     var g = line->Glyphs[run.GlyphStart + k];
                     glyphs[k] = new ShapedGlyph(new GlyphId(g.Glyph), new Point(g.X, g.Y), g.Index, g.IsEmoji != 0);
                 }
-                result[i] = new ShapedRun(new FontId(run.Font), glyphs);
+                result[i] = new ShapedRun(new FontId(run.Font), ImmutableCollectionsMarshal.AsImmutableArray(glyphs));
             }
-            return new LineLayout(fontSize, line->Width, line->Ascent, line->Descent, result, text.Length);
+            return new LineLayout(fontSize, line->Width, line->Ascent, line->Descent, ImmutableCollectionsMarshal.AsImmutableArray(result), text.Length);
         }
         finally { N.gpx_text_line_free(line); }
     }

@@ -20,7 +20,7 @@ Run from the repository root, inside `nix develop` on Linux (it provides the .NE
 not cross-compile between operating systems, so build each OS's binaries on that OS.
 
 ```sh
-native/wgpu/fetch.sh <rid>       # wgpu-native next to the Gpx executable (needs unzip; rid: linux-x64, win-x64, osx-arm64)
+native/wgpu/fetch.sh <rid>       # build on the target host: linux-x64, win-x64 or osx-arm64
 dotnet publish bench/compare/gpx/CompareGpx.csproj -c Release -r <rid> -o out/gpx
 dotnet publish bench/compare/avalonia/CompareAvalonia.csproj -c Release -r <rid> -o out/avalonia
 # Linux only, Avalonia's opt-in Wayland backend (separate binary so the default build's size stays Avalonia's default):
@@ -54,6 +54,12 @@ python3 bench/compare/tools/analyze.py <dir>
 
 `tools/linux-env.sh <x11|wayland>` builds the library path and display variables for the session (NixOS: libraries from nixpkgs plus
 `/run/opengl-driver/lib`). Hold the desktop for the whole run: the runner opens real windows that must stay unoccluded.
+
+The [pinned native build](../../docs/WGPU.md#2-pin-and-provenance) requires rustup, Cargo, a native linker and libclang
+on first use. Check the renderer and version in each run's diagnostics before comparing results.
+The analyzer excludes failed runs, missing first frames and unconfirmed hardware rendering from the medians.
+It still records the run IDs in `failed_runs` and exits nonzero. A missing frame stream on a platform without a
+hook leaves frame-rate metrics blank. Allocation per present uses only presents inside the workload interval.
 
 ## Quick A/B of one scenario
 

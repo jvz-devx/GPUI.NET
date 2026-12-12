@@ -5,26 +5,25 @@ project's own files; see the License section of the README.
 
 ## wgpu-native (optional renderer dependency)
 
-- Project: https://github.com/gfx-rs/wgpu-native, release `v29.0.1.1` (commit `6aed50955d934ac36049ba8d002034841633ae02`).
+- Project: https://github.com/gfx-rs/wgpu-native, commit `b83eb6454f908f179a06e149ba212d57a1468ad0`.
 - License: MIT OR Apache-2.0, Copyright (c) 2021 The gfx-rs developers. Texts: [native/wgpu/licenses/LICENSE.MIT](native/wgpu/licenses/LICENSE.MIT),
   [native/wgpu/licenses/LICENSE.APACHE](native/wgpu/licenses/LICENSE.APACHE) (identical to the files in that commit).
-- The native renderer binaries are fetched build inputs. `native/wgpu/fetch.sh` downloads the official release asset from GitHub and refuses it
-  unless its SHA-256 matches the pinned value.
+- `native/wgpu/fetch.sh` verifies the source archives against pinned SHA-256 values and builds them without patches.
 - `src/Gpx.Renderer.Wgpu/Native/WgpuNative.cs` is a hand-written C# binding that mirrors declarations of the C headers `wgpu.h`
   (wgpu-native, license above) and `webgpu.h` (below). `examples/Workbench/WebGpuBinding.cs` is a smaller hand-written binding that
   mirrors declarations of `webgpu.h` for the example's own shader.
 - On macOS, a Native AOT build with wgpu enabled links `libwgpu_native.a` statically, including the Rust crates it is built from. If you
   distribute such a binary, include the notices for wgpu-native and those crates. A per-crate license list taken from that
-  release's `Cargo.lock` is in [native/wgpu/LICENSES-inventory.md](native/wgpu/LICENSES-inventory.md); it is a superset of what
+  commit's `Cargo.lock` is in [native/wgpu/LICENSES-inventory.md](native/wgpu/LICENSES-inventory.md); it is a superset of what
   the macOS library links.
 
 ## webgpu-headers
 
 - Project: https://github.com/webgpu-native/webgpu-headers, commit `673658bc2bd70ec39fc55ebe6bb0173cf6d0a603` (the version
-  wgpu-native `v29.0.1.1` uses).
+  wgpu-native `b83eb64` uses).
 - License: BSD-3-Clause, Copyright (c) 2019, "WebGPU native" developers. Full text:
   [native/wgpu/licenses/LICENSE.webgpu-headers](native/wgpu/licenses/LICENSE.webgpu-headers) (identical to the file in that commit).
-- This checkout carries no copy of these files. The pinned wgpu-native release archives, which `native/wgpu/fetch.sh` downloads and checks by SHA-256, contain `include/webgpu/webgpu.h` and the WebGPU schema `wgpu-native-meta/webgpu.yml`, both marked BSD-3-Clause, and the wgpu-native extension header `include/webgpu/wgpu.h` under the wgpu-native terms above. The managed binding mirrors declarations, and the macOS ABI probe compiles against the fetched headers. These three inputs are absent from the inspected NuGet archives.
+- The build stages `webgpu.h` and `wgpu.h` from the pinned sources for the ABI probe. The managed binding mirrors declarations. Packages omit the headers.
 
 ## .NET runtime
 

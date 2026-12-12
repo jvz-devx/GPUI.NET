@@ -12,6 +12,7 @@ a11y/boundary/a provider method that throws returns a failure HRESULT, resets it
 a11y/boundary/an invalid non-null out-pointer faults on its first write: failure HRESULT, one recorded fault per call, never written again from the handler (AOT 0xC0000409)
 a11y/boundary/IDropTarget guard: an invalid effect pointer gives E_UNEXPECTED without a second write; a throwing body resets a valid effect to DROPEFFECT_NONE
 a11y/boundary/secure (password) nodes: UIA value is one U+2022 per grapheme (ValueLength), never the text; other nodes expose their value
+a11y/boundary/roles and patterns: SpinButton is a Spinner, Separator a Separator; a radio button's checked state is SelectionItem, never Toggle; orientation defaults; radio and orientation changes raise events
 a11y/boundary/HRESULT policy: element gone → UIA_E_ELEMENTNOTAVAILABLE, ArgumentException → E_INVALIDARG, out of memory → E_OUTOFMEMORY, anything else → E_FAIL
 svg/preprocess: root stretched to the viewport, viewBox from width/height, non-SVG and DTDs handled
 svg/unpremultiply: premultiplied BGRA becomes straight RGBA; zero alpha clears colour
@@ -25,6 +26,7 @@ portable/renderer/GPX_WINDOWS_FORCE_SURFACE_FAILURE: unset, empty, 0 = off; 1/tr
 portable/renderer/DXGI_SWAP_CHAIN_DESC matches dxgi.h on 64-bit: 72 bytes, OutputWindow at 48, Flags at 64
 portable/keys/menu shortcut text uses Windows words (Ctrl+Shift+P), never macOS glyphs
 portable/ole/drag-drop mode text: ole for S_OK and S_FALSE; RPC_E_CHANGED_MODE names the [STAThread] fix
+portable/switch-back/Direct3D11 device loss retries only Direct3D11 after a fresh preflight
 portable/switch-back/RDP disconnect then reconnect: fallback posted from Draw, waits while disconnected, switches back after 2 s of open gate; switches count both ways
 portable/switch-back/hysteresis: one closed check restarts the stable period
 portable/switch-back/no flapping: each quick re-fallback doubles the stable period; three in a row and the window stays on software-gdi
@@ -37,6 +39,8 @@ portable/switch-back/the gate's DXGI probe runs at most once per second while th
 portable/switch-back/GPX_WINDOWS_SWITCH_BACK_AFTER_MS: default 2000 ms, custom value, off/0 keeps the window on software-gdi
 windows dispatcher: Windows stop releases pending and future Send
 windows renderer: Windows honors a registered explicit renderer and rejects an unknown name
+windows renderer: Auto, wgpu and CPU overrides win over Direct3D11
+windows renderer: Direct3D11 reports session 0 and startup failures on software-gdi
 windows dispatcher: shutdown during injected Windows wake signals outside the queue lock
 portable/open-with-system/request: ShellExecuteW(no owner, "open", the path unchanged, no parameters, no directory, SW_SHOWDEFAULT) on a named background thread; an empty path starts nothing
 portable/open-with-system/result: a return value <= 32 or a launcher exception becomes the reported error, never an exception
@@ -83,7 +87,7 @@ regress/window: the default client size plus frame fits any work area at any sca
 regress/power: only a 4-byte GUID_POWER_SAVING_STATUS payload of 0 or 1 changes the power mode
 regress/environment: Json escapes control characters, quotes and backslashes in extra keys and values so the evidence parses
 regress/environment: a JIT process with IsDynamicCodeSupported switched off (PublishAot builds) reports a jit execution mode
-regress/renderer: CPU and Direct3D11 requests in any spelling start no GPU path; CPU reports no fallback, Direct3D11 throws
+regress/renderer: CPU and Direct3D11 bypass registered factories; only Direct3D11 probes and starts its built-in renderer
 regress/dispatcher: DispatchAfter runs every action in deadline order, never before its deadline, whatever the alarm delivery
 regress/evidence: every string round-trips through the JSON writer
 regress/shutdown: any number of quits during dispatch or launch never reaches the next platform

@@ -14,11 +14,11 @@
     <ProjectReference Include="../Gpx.TestKit/Gpx.TestKit.csproj" />
     <Compile Include="../../packaging/api-tool/Signatures.cs" Link="TypeNames.cs" />
     <!-- Dev tooling under regress/ property tests (ToolingRegressionTests.cs). -->
-    <Compile Include="../../packaging/api-tool/ApiDump.cs;../../packaging/VersionRules.cs;../../scripts/gx/Policy.cs" LinkBase="Tooling" />
+    <Compile Include="../../packaging/api-tool/ApiDump.cs;../../packaging/api-tool/Diff.cs;../../packaging/VersionRules.cs;../../scripts/gx/Policy.cs" LinkBase="Tooling" />
     <Compile Include="../Shared/StubRenderers.cs" Link="Shared/StubRenderers.cs" />
     <EmbeddedResource Include="NegativeCompile/ActionAllowlist.txt" LogicalName="ActionAllowlist" />
     <!-- The layout conformance corpus, copied so a published test binary finds it without the checkout (TestFiles.Find). -->
-    <None Include="LayoutConformance/*.json;LayoutConformance/known-failures.txt" Link="testdata/tests/Gpx.Core.Tests/LayoutConformance/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="LayoutConformance/*.json" Link="testdata/tests/Gpx.Core.Tests/LayoutConformance/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <!-- Unicode's line break test data (tools/linebreakgen), for LineBreakTests. -->
     <None Include="Unicode/LineBreakTest.txt" Link="testdata/tests/Gpx.Core.Tests/Unicode/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
@@ -28,5 +28,11 @@
         <LogicalName>CallbackMetadata.%(Filename)</LogicalName>
       </EmbeddedResource>
     </ItemGroup>
+  </Target>
+  <!-- ApiDump reads the original managed metadata, including the probe in this test assembly.
+       Keep the three inputs together so it resolves Headless's reference to Gpx as it does under JIT. -->
+  <Target Name="PublishApiDumpFixtures" AfterTargets="Publish" Condition="'$(PublishAot)' == 'true'">
+    <Copy SourceFiles="$(TargetPath);$(TargetDir)Gpx.dll;$(TargetDir)Gpx.Platform.Headless.dll"
+          DestinationFolder="$(PublishDir)testdata/api-tool/" SkipUnchangedFiles="true" />
   </Target>
 </Project>

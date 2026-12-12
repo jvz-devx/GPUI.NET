@@ -10,7 +10,7 @@
 # Steps
 #  1. Native shim from native/Makefile into a fresh artifacts/packbuild/native: -ffile-prefix-map, shader by relative path, ZERO_AR_DATE=1
 #     and strip -S, so no checkout path or timestamp is compiled in and the same sources give byte-identical libraries.
-#  2. wgpu-native for osx-arm64, win-x64 and linux-x64 via native/wgpu/fetch.sh (SHA-256 pinned; --no-fetch skips it).
+#  2. Build wgpu-native for osx-arm64 unless --no-fetch; verify all three staged native builds.
 #  3. dotnet pack of every src/ library into a fresh artifacts dir with -p:GpxPack=true (packaging/nuget/Gpx.Packaging.props); SDK
 #     package validation runs here and its warnings fail the pack.
 #  4. Re-zip each .nupkg in sorted order with a fixed timestamp (2000-01-01 00:00 UTC, no extra fields) so equal content gives equal bytes.
@@ -26,6 +26,7 @@ die2() { echo "pack.sh: $*" >&2; exit 2; }
 
 # Options are parsed and the version is validated before the lock is taken, so a bad command line fails at once.
 OUT="$ROOT/artifacts/packages"; VERSION=""; RELEASE=0; FETCH=1; TESTING=1; APICHECK=1; MIN_FREE_GIB="${GPX_MIN_FREE_GIB:-30}"
+BASELINE=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --out) [ $# -ge 2 ] || die2 "--out needs a directory"; OUT="$2"; shift ;;
@@ -47,6 +48,10 @@ if [ "$RELEASE" = 1 ]; then
   gpx_release_version_ok "$VERSION" || die2 "--release refuses local version '$VERSION'; release a version such as 0.1.0-preview.1 or 1.0.0"
   [ "$APICHECK" = 1 ] || die2 "--release refuses --no-api-check: a release must pass packaging/api-check.sh"
   [ "$TESTING" = 1 ] || die2 "--release refuses --without-testing: a release is the full package set"
+  if [ "$(gpx_version_kind "$VERSION")" = stable ]; then
+    BASELINE=$(gpx_previous_stable "$ROOT" "$VERSION") ||
+      die2 "missing previous stable release for $VERSION; use a full checkout with release tags"
+  fi
 else
   [ -n "$VERSION" ] || VERSION="$(gpx_default_package_version "$ROOT")"
   kind="$(gpx_version_kind "$VERSION")" || die2 "'$VERSION' is not a valid package version (SemVer 2.0, lower-case labels, no +build metadata; packaging/version.sh)"
@@ -91,10 +96,12 @@ for f in libgpx_native.a libgpx_native.dylib; do [ -s "$PB/native/$f" ] || { not
 grep -i 'warning' "$LOG" | sort -u > "$RES/native-warnings.txt" || true
 [ -s "$RES/native-warnings.txt" ] && note "native build tool warnings (product code, listed not failed): $(tr '\n' '|' < "$RES/native-warnings.txt")"
 
-# 2. wgpu-native release assets.
-WGPU_TAG=v29.0.1.1
+# 2. Native builds from the same upstream revision on each host.
+WGPU_TAG="$(cat "$ROOT/native/wgpu/revision")"
+export GPX_MIN_FREE_GIB="$MIN_FREE_GIB"
 WGPU="$ROOT/.tools/wgpu-native/$WGPU_TAG"
-if [ "$FETCH" = 1 ]; then "$ROOT/native/wgpu/fetch.sh" osx-arm64 win-x64 linux-x64 >> "$LOG" 2>&1 || { note "wgpu fetch FAILED (see $LOG)"; exit 1; }; fi
+if [ "$FETCH" = 1 ]; then "$ROOT/native/wgpu/fetch.sh" osx-arm64 >> "$LOG" 2>&1 || { note "wgpu build FAILED (see $LOG)"; exit 1; }; fi
+"$ROOT/native/wgpu/fetch.sh" --verify osx-arm64 win-x64 linux-x64 >> "$LOG" 2>&1 || { note "wgpu verification FAILED (see $LOG; stage all three builds per docs/PACKAGING.md)"; exit 1; }
 for f in osx-arm64/lib/libwgpu_native.dylib osx-arm64/lib/libwgpu_native.a win-x64/lib/wgpu_native.dll linux-x64/lib/libwgpu_native.so; do
   [ -s "$WGPU/$f" ] || { note "missing wgpu-native asset $WGPU/$f (run without --no-fetch)"; exit 1; }
 done
@@ -107,6 +114,10 @@ SLNX="$PB/Gpx.Packages.slnx"
 # in its default Debug configuration, and Gpx would ship a Debug analyzer build.
 { echo "<Solution>"; for p in "${PROJECTS[@]}" Gpx.Analyzers Gpx.Analyzers.CodeFixes; do echo "  <Project Path=\"../../src/$p/$p.csproj\" />"; done; echo "</Solution>"; } > "$SLNX"
 props=(-c Release -p:GpxPack=true "-p:GpxPackageVersion=$VERSION" "-p:ArtifactsPath=$PB/msbuild/" "-p:GpxPackNativeDir=$PB/native/" "-p:GpxPackWgpuDir=$WGPU/" -o "$OUT" -m:"$GPX_MAXCPU" -nodeReuse:false)
+if [ -n "$BASELINE" ]; then
+  note "Checking against released packages $BASELINE"
+  props+=("-p:GpxPriorStable=$BASELINE")
+fi
 note "dotnet pack ${PROJECTS[*]} -> $OUT"
 set +e; "$DOTNET_ROOT/dotnet" pack "$SLNX" "${props[@]}" >> "$LOG" 2>&1; rc=$?; set -e
 grep -E ': (warning|error) [A-Z]+[0-9]+|: error :' "$LOG" | sed -E 's/ \[[^]]*\]$//' | sort -u > "$RES/warnings.txt" || true
@@ -132,14 +143,20 @@ nver=0; for p in "${PROJECTS[@]}"; do [ -f "$OUT/$p.$VERSION.nupkg" ] && nver=$(
 api="skipped"
 if [ "$APICHECK" = 1 ] && [ "$rc" = 0 ]; then
   note "api-check --feed $OUT"
-  if "$HERE/api-check.sh" --feed "$OUT" --report "$RES/api-check" >> "$LOG" 2>&1; then api="ok"; else api="failed"; fi
+  check=(--feed "$OUT" --report "$RES/api-check")
+  if [ -n "$BASELINE" ]; then
+    upgrade="patch"
+    if [ "${VERSION##*.}" = 0 ]; then upgrade="minor"; fi
+    check+=(--upgrade-from "$BASELINE" "$upgrade")
+  fi
+  if "$HERE/api-check.sh" "${check[@]}" >> "$LOG" 2>&1; then api="ok"; else api="failed"; fi
   note "api-check: $api ($RES/api-check/report.txt)"
 fi
 secs=$(( $(date +%s) - t0 ))
 {
   echo "{"
   echo " \"stamp\": \"$STAMP\", \"version\": \"$VERSION\", \"release\": $([ "$RELEASE" = 1 ] && echo true || echo false), \"exit\": $rc, \"packages\": $count, \"expected\": ${#PROJECTS[@]}, \"at_version\": $nver,"
-  echo " \"warnings\": $nwarn, \"errors\": $nerr, \"seconds\": $secs, \"api_check\": \"$api\","
+  echo " \"warnings\": $nwarn, \"errors\": $nerr, \"seconds\": $secs, \"api_check\": \"$api\", \"prior_stable\": \"$BASELINE\","
   echo " \"feed\": \"$OUT\", \"wgpu_tag\": \"$WGPU_TAG\","
   echo " \"sha256\": {"
   sed -E 's/^([0-9a-f]+)  (.*)$/  "\2": "\1",/' "$OUT/SHA256SUMS" | sed '$ s/,$//'

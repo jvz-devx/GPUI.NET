@@ -37,8 +37,9 @@ Same settings for both (bench/compare/Directory.Build.props): net11.0, Release, 
 `OptimizationPreference=Speed`, `InvariantGlobalization=true`, symbols split off (`.dbg` files are not counted).
 
 Renderers:
-- Gpx: wgpu (wgpu-native 29.0.1.1) on Vulkan (Linux), DX12 (Windows), Metal (macOS), as the Workbench launchers register it. Every
-  run must log `GPX_DIAG renderer=wgpu software=false`.
+- Gpx: use the [pinned wgpu-native revision](../../native/wgpu/revision) on Vulkan (Linux), DX12 or Vulkan (Windows),
+  Metal (macOS). Record the actual backend and version. Keep forced-backend results separate from the default.
+  Every run must log `GPX_DIAG renderer=wgpu software=false`.
 - Avalonia: its documented default GPU backend with the `Software` fallback removed, so a GPU failure stops the run: X11 `Glx`,
   Win32 `AngleEgl`, macOS `Metal`. On Linux the early-stage Wayland backend (`UseWayland()`, EGL, opt-in per Avalonia's docs) is
   built separately (`-p:CmpWayland=true`) and run only when `CMP_AVALONIA_WAYLAND=1`.

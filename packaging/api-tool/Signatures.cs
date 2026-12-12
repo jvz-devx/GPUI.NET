@@ -10,14 +10,33 @@ sealed record GenericContext(ImmutableArray<string> TypeParameters, ImmutableArr
     public static readonly GenericContext Empty = new(ImmutableArray<string>.Empty, ImmutableArray<string>.Empty);
 }
 
+// The signature decoder builds types inside out, but Roslyn encodes nullable flags outside in.
+// Defer formatting until the caller supplies the flags for the whole field, parameter or return.
+// https://github.com/dotnet/roslyn/blob/main/docs/features/nullable-metadata.md
+sealed class NullableFlags(byte context, byte[]? flags = null)
+{
+    int _index;
+    public byte Next() => flags == null ? context : flags[_index++];
+    public string Suffix() => Next() switch { 2 => "?", 0 => "~", _ => "" };
+}
+
+sealed record TypeUse(Func<NullableFlags?, string> Render, bool ValueType = false)
+{
+    public static TypeUse Named(string name, bool valueType) =>
+        new(flags => valueType ? name : name + flags?.Suffix(), valueType);
+
+    public static TypeUse Parameter(string name) =>
+        new(flags => flags?.Next() == 2 ? name + "?" : name);
+}
+
 /// <summary>Decodes metadata signatures to C#-like display strings with fully qualified type names.</summary>
-sealed class TypeNameProvider : ISignatureTypeProvider<string, GenericContext>
+sealed class TypeNameProvider : ISignatureTypeProvider<TypeUse, GenericContext>
 {
     public const string InMarker = " modreq(System.Runtime.InteropServices.InAttribute)";
     public const string InitMarker = " modreq(System.Runtime.CompilerServices.IsExternalInit)";
     public const string UnmanagedMarker = " modreq(System.Runtime.InteropServices.UnmanagedType)";
 
-    public string GetPrimitiveType(PrimitiveTypeCode typeCode) => typeCode switch
+    public TypeUse GetPrimitiveType(PrimitiveTypeCode typeCode) => TypeUse.Named(typeCode switch
     {
         PrimitiveTypeCode.Boolean => "bool",
         PrimitiveTypeCode.Byte => "byte",
@@ -38,33 +57,41 @@ sealed class TypeNameProvider : ISignatureTypeProvider<string, GenericContext>
         PrimitiveTypeCode.TypedReference => "System.TypedReference",
         PrimitiveTypeCode.Void => "void",
         _ => typeCode.ToString(),
-    };
+    }, typeCode is not (PrimitiveTypeCode.String or PrimitiveTypeCode.Object));
 
     // Raw names keep arity markers and join nested types with '/': Ns.Outer`1/Inner`2. GetGenericInstantiation and Pretty render them.
-    public string GetTypeFromDefinition(MetadataReader reader, TypeDefinitionHandle handle, byte rawTypeKind) => RawName(reader, handle);
+    public TypeUse GetTypeFromDefinition(MetadataReader reader, TypeDefinitionHandle handle, byte rawTypeKind) =>
+        TypeUse.Named(RawName(reader, handle), rawTypeKind == (byte)SignatureTypeKind.ValueType);
 
-    public string GetTypeFromReference(MetadataReader reader, TypeReferenceHandle handle, byte rawTypeKind) => RawName(reader, handle);
+    public TypeUse GetTypeFromReference(MetadataReader reader, TypeReferenceHandle handle, byte rawTypeKind) =>
+        TypeUse.Named(RawName(reader, handle), rawTypeKind == (byte)SignatureTypeKind.ValueType);
 
-    public string GetTypeFromSpecification(MetadataReader reader, GenericContext genericContext, TypeSpecificationHandle handle, byte rawTypeKind) =>
+    public TypeUse GetTypeFromSpecification(MetadataReader reader, GenericContext genericContext, TypeSpecificationHandle handle, byte rawTypeKind) =>
         reader.GetTypeSpecification(handle).DecodeSignature(this, genericContext);
 
-    public string GetSZArrayType(string elementType) => elementType + "[]";
+    public TypeUse GetSZArrayType(TypeUse elementType) => ArrayType(elementType, "[]");
 
-    public string GetArrayType(string elementType, ArrayShape shape) => elementType + "[" + new string(',', Math.Max(0, shape.Rank - 1)) + "]";
+    public TypeUse GetArrayType(TypeUse elementType, ArrayShape shape) => ArrayType(elementType, "[" + new string(',', Math.Max(0, shape.Rank - 1)) + "]");
 
-    public string GetByReferenceType(string elementType) => "ref " + elementType;
+    static TypeUse ArrayType(TypeUse element, string brackets) => new(flags =>
+    {
+        var suffix = flags?.Suffix();
+        return element.Render(flags) + brackets + suffix;
+    });
 
-    public string GetPointerType(string elementType) => elementType + "*";
+    public TypeUse GetByReferenceType(TypeUse elementType) => new(flags => "ref " + elementType.Render(flags));
 
-    public string GetPinnedType(string elementType) => elementType;
+    public TypeUse GetPointerType(TypeUse elementType) => new(flags => elementType.Render(flags) + "*");
 
-    public string GetGenericTypeParameter(GenericContext genericContext, int index) =>
-        index < genericContext.TypeParameters.Length ? genericContext.TypeParameters[index] : "!" + index;
+    public TypeUse GetPinnedType(TypeUse elementType) => elementType;
 
-    public string GetGenericMethodParameter(GenericContext genericContext, int index) =>
-        index < genericContext.MethodParameters.Length ? genericContext.MethodParameters[index] : "!!" + index;
+    public TypeUse GetGenericTypeParameter(GenericContext genericContext, int index) =>
+        TypeUse.Parameter(index < genericContext.TypeParameters.Length ? genericContext.TypeParameters[index] : "!" + index);
 
-    public string GetFunctionPointerType(MethodSignature<string> signature)
+    public TypeUse GetGenericMethodParameter(GenericContext genericContext, int index) =>
+        TypeUse.Parameter(index < genericContext.MethodParameters.Length ? genericContext.MethodParameters[index] : "!!" + index);
+
+    public TypeUse GetFunctionPointerType(MethodSignature<TypeUse> signature)
     {
         var conv = signature.Header.CallingConvention switch
         {
@@ -76,18 +103,31 @@ sealed class TypeNameProvider : ISignatureTypeProvider<string, GenericContext>
             SignatureCallingConvention.FastCall => " unmanaged[Fastcall]",
             var c => " " + c,
         };
-        return "delegate*" + conv + "<" + string.Join(", ", signature.ParameterTypes.Add(signature.ReturnType)) + ">";
+        return new(flags =>
+        {
+            var result = signature.ReturnType.Render(flags);
+            return "delegate*" + conv + "<" + string.Join(", ", signature.ParameterTypes.Select(p => p.Render(flags)).Append(result)) + ">";
+        });
     }
 
-    public string GetModifiedType(string modifier, string unmodifiedType, bool isRequired)
+    public TypeUse GetModifiedType(TypeUse modifier, TypeUse unmodifiedType, bool isRequired)
     {
         // modopt (IsVolatile, IsLong, calling-convention hints) is not part of the C# surface tracked here; modreq is kept and
         // rendered by the member formatter (in / ref readonly / init / unmanaged).
         if (!isRequired) return unmodifiedType;
-        return unmodifiedType + " modreq(" + modifier + ")";
+        return new(flags => unmodifiedType.Render(flags) + " modreq(" + modifier.Render(null) + ")");
     }
 
-    public string GetGenericInstantiation(string genericType, ImmutableArray<string> typeArguments) => Instantiate(genericType, typeArguments);
+    public TypeUse GetGenericInstantiation(TypeUse genericType, ImmutableArray<TypeUse> typeArguments) => new(flags =>
+    {
+        var name = genericType.Render(null);
+        string? suffix = "";
+        if (!genericType.ValueType) suffix = flags?.Suffix();
+        else if (name != "System.Nullable`1") flags?.Next();
+        return Instantiate(name, typeArguments.Select(t => t.Render(flags)).ToArray()) + suffix;
+    });
+
+    public static string Final(TypeUse type, NullableFlags? flags = null) => Final(type.Render(flags));
 
     /// <summary>Turns a decoded string that may still hold raw names (nesting '/', arity markers) into its display form.</summary>
     public static string Final(string decoded) => System.Text.RegularExpressions.Regex.Replace(decoded.Replace('/', '.'), "`[0-9]+", "");

@@ -72,9 +72,11 @@ static class WorkbenchAutomation
         {
             for (int i = 0; i < 20 && NativeFacts.DrawCount(w) == 0; i++) await Settle(1);
             var ri = w.RendererInfo;
-            // D3D12, or Vulkan when the GPU is render-only behind the basic display adapter (WgpuBackendChoice).
-            d.Add("renderer", "backend-dx12-or-vulkan", ri.Backend is "Dx12" or "Vulkan", WorkbenchDiagnostics.Describe(ri));
-            d.Add("renderer", "no-fallback", WindowsWindowSimulation.GetRendererFallbackReason(w) is null, WindowsWindowSimulation.GetRendererFallbackReason(w) ?? "wgpu renderer in use");
+            bool d3d11 = string.Equals(Renderers.EnvironmentOverride?.Trim(), "d3d11", StringComparison.OrdinalIgnoreCase);
+            d.Add("renderer", d3d11 ? "backend-d3d11" : "backend-dx12-or-vulkan",
+                d3d11 ? ri is { Renderer: "d3d11", Backend: "Dx11", IsSoftware: false } : ri.Backend is "Dx12" or "Vulkan",
+                WorkbenchDiagnostics.Describe(ri));
+            d.Add("renderer", "no-fallback", WindowsWindowSimulation.GetRendererFallbackReason(w) is null, WindowsWindowSimulation.GetRendererFallbackReason(w) ?? ri.Renderer + " renderer in use");
             d.Add("renderer", "hardware-adapter", !WorkbenchDiagnostics.SoftwareOrWarp(ri), WorkbenchDiagnostics.Describe(ri) + " (informational: a WARP/CPU adapter is labelled, not failed)", informational: true);
             long draws = NativeFacts.DrawCount(w);
             d.Add("renderer", "frames-drawn", draws > 0, $"DrawCount={draws}");

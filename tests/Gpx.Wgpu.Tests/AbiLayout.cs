@@ -140,6 +140,13 @@ static unsafe class AbiLayout
           d["WGPUQueueDescriptor.nextInChain"] = (byte*)&v.NextInChain - b;
           d["WGPUQueueDescriptor.label"] = (byte*)&v.Label - b;
         }
+        { WGPUDeviceExtras v = default; byte* b = (byte*)&v; d["WGPUDeviceExtras size"] = Unsafe.SizeOf<WGPUDeviceExtras>();
+          d["WGPUDeviceExtras.chain"] = (byte*)&v.Chain - b;
+          d["WGPUDeviceExtras.tracePath"] = (byte*)&v.TracePath - b;
+          d["WGPUDeviceExtras.memoryHints"] = (byte*)&v.MemoryHints - b;
+          d["WGPUDeviceExtras.suballocatedDeviceMemoryBlockSizeStart"] = (byte*)&v.SuballocatedDeviceMemoryBlockSizeStart - b;
+          d["WGPUDeviceExtras.suballocatedDeviceMemoryBlockSizeEnd"] = (byte*)&v.SuballocatedDeviceMemoryBlockSizeEnd - b;
+        }
         { WGPUDeviceDescriptor v = default; byte* b = (byte*)&v; d["WGPUDeviceDescriptor size"] = Unsafe.SizeOf<WGPUDeviceDescriptor>();
           d["WGPUDeviceDescriptor.nextInChain"] = (byte*)&v.NextInChain - b;
           d["WGPUDeviceDescriptor.label"] = (byte*)&v.Label - b;
@@ -466,6 +473,8 @@ static unsafe class AbiLayout
         d["enum WGPUTextureFormat_RGBA8Unorm"] = (long)WGPUTextureFormat.RGBA8Unorm;
         d["enum WGPUTextureFormat_R8Unorm"] = (long)WGPUTextureFormat.R8Unorm;
         d["enum WGPUTextureFormat_R16Float"] = (long)WGPUTextureFormat.R16Float;
+        d["enum WGPUSType_DeviceExtras"] = SType.DeviceExtras;
+        d["enum WGPUMemoryHints_MemoryUsage"] = (uint)WGPUMemoryHints.MemoryUsage;
         d["enum WGPUSType_InstanceExtras"] = SType.InstanceExtras;
         d["enum WGPUSType_SurfaceSourceMetalLayer"] = SType.SurfaceSourceMetalLayer;
         d["enum WGPUSurfaceGetCurrentTextureStatus_Occluded"] = (long)WGPUSurfaceGetCurrentTextureStatus.Occluded;

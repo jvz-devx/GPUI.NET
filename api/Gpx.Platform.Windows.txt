@@ -5,7 +5,7 @@ Gpx.Platform.Windows.Testing.WindowsWindowSimulation
   decl public static class
   method public static System.ValueTuple<long, Gpx.IntSize> GetFrameMetrics(Gpx.Window window)
   method public static nint GetHwnd(Gpx.Window window)
-  method public static string GetRendererFallbackReason(Gpx.Window window)
+  method public static string? GetRendererFallbackReason(Gpx.Window window)
   method public static void SimulateClick(this Gpx.Window window, Gpx.Point logical)
   method public static void SimulateImeCommit(this Gpx.Window window, string text)
   method public static void SimulateImeComposition(this Gpx.Window window, string composing, int cursor)
@@ -17,7 +17,7 @@ Gpx.Platform.Windows.WindowsApiException
   property public string Operation { get; }
 Gpx.Platform.Windows.WindowsEnvironment
   decl public static class
-  method public static string Json(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string, string>> extra = default)
+  method public static string Json(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string, string>>? extra = null)
 Gpx.Platform.Windows.WindowsPlatform
   decl public sealed class : Gpx.IPlatform
   ctor public WindowsPlatform()

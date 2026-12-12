@@ -66,6 +66,26 @@ percentage paddings and margins as zero. Those percentages then resolve against 
 `WFull()` on a child there makes it as wide as the box's widest other content, and `W(Length.Fraction(0.5f))` makes it
 half of that; neither widens the box.
 
+## Aspect ratio in a flex column
+
+`AspectRatio(2)` means twice as wide as tall. The ratio applies to the border box, after sizing the known
+dimension. For example, `H(60).MaxH(40).AspectRatio(2)` gives an empty, start-aligned item a width of 80 px.
+Content can raise the automatic minimum. Set `MinW0()` to let a long word overflow the ratio width.
+
+An auto-width column measures its items before they grow or shrink vertically. An empty `FlexGrow().AspectSquare()`
+with no specified size adds nothing to that width. With `ItemsStart()` it can still grow into a square wider
+than the column. With the default stretch alignment it takes the column's width instead.
+
+In a start-aligned row, a 100 px wide square column gives a 50% child 50 px of height. Add an 80 px
+sibling and the column grows to 130 px, but the first child stays 50 px tall. Use `MinH0()` or
+`OverflowYHidden()` on the column to keep the square and let its children shrink or overflow.
+
+## Absolute positioning between two vertical insets
+
+With both `Top(...)` and `Bottom(...)`, an auto-height absolute child normally fills the space between them.
+Add `SelfCenter()` or `SelfEnd()` to keep its content height and place its margin box in the middle or at the bottom.
+This alignment stays vertical even in a column or under `FlexWrapReverse()`. Auto margins take precedence.
+
 ## Columns without a height grow with their content
 
 A `FlexCol()` without a definite height is as tall as its content, as in CSS and Taffy, even where less height is available:
@@ -74,12 +94,25 @@ heights and overflow that space; they do not shrink to fit it, and a wrapping co
 row stretches (the default `align-items`), that sits in a column of definite height, or that has `.H(..)`, `SizeFull()` or
 `.MaxH(..)` is bounded as before, and its items shrink to fit.
 
+With `FlexWrap()`, a column can form several lines. Each line uses the same height, but a wide item can
+make its own line wider than the container. Text on that line can then gain width without losing the
+height it needed when measured at the narrower width.
+
 ```csharp
 // A panel that should scroll when it is taller than the window: bound the column, then let the list take the rest.
 Ui.Div().Flex().FlexCol().SizeFull().Child(header).Child(Ui.Div().Flex1().MinH0().OverflowYScroll().Child(list));
 ```
 
 Without `SizeFull()` (or `.H(..)` or `.MaxH(..)`) that column grows to the list's height and nothing scrolls.
+
+## Checking layout against Chromium
+
+The Core suite compares every box in the saved hand-written, flex and grid cases. To test fresh trees without
+rewriting those fixtures, run `node tests/Gpx.Core.Tests/LayoutConformance/generate.mjs --seed 12122026` with
+Chromium on PATH. Set `GPX_LAYOUT_HOLDOUT` to the directory printed on the last line, then run
+`dotnet run --file scripts/gx.cs -- test --suite Gpx.Core.Tests --filter "layout conformance"`.
+This adds 400 flex and 300 grid trees to the normal checks. Use a different positive seed for another sample.
+Set `GPX_LAYOUT_CONFORMANCE_REPORT=1` for the first differing node and largest error in each tree.
 
 ## Parity matrix
 

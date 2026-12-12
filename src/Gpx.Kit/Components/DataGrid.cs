@@ -58,9 +58,9 @@ public sealed class DataGridColumn<TKey> where TKey : notnull
 public sealed class DataGridState<TKey> where TKey : notnull
 {
     internal readonly UniformListScrollHandle Scroll = new();
+    internal readonly ScrollHandle Columns = new();
     internal readonly Dictionary<int, float> Widths = [];
     internal GridCell<TKey>? Editing;
-    internal Entity<TextInput>? Editor;
     internal (int Column, float StartX, float StartWidth)? Resizing;
     internal IGridRows<TKey>? LastRows;
     internal FocusHandle? GridFocus;
@@ -158,6 +158,74 @@ public sealed class DataGrid<TKey> : IRenderOnce where TKey : notnull
     /// <returns>This grid, for chaining.</returns>
     public DataGrid<TKey> OnActivate(Action<GridCell<TKey>, Window, App> handler) { _onActivate = handler; return this; }
 
+    // Measure against the grid's inner width during layout, including the first frame after resize.
+    // A fixed gutter would clip the last row even when all columns fit.
+    sealed class ColumnGutter(float width) : Element<bool, bool>
+    {
+        public override (LayoutId LayoutId, bool State) RequestLayout(GlobalElementId? id, Window window, App cx) =>
+            (window.RequestMeasuredLayout(new Style { Width = Length.Full, FlexShrink = 0 }, cx,
+                (known, available, _, _) => new Size(0, (known.Width ?? available.Width.AsDefinite) < width ? 9 : 0)), true);
+        public override bool Prepaint(GlobalElementId? id, Bounds bounds, ref bool layout, Window window, App cx) => true;
+        public override void Paint(GlobalElementId? id, Bounds bounds, ref bool layout, ref bool prepaint, Window window, App cx) { }
+    }
+
+    // Keep only the header's element tree. It still goes through layout and paint, and each render still claims
+    // the grid's focus handle, reconciles selection and builds the list with the current row and edit callbacks.
+    sealed class HeaderCache
+    {
+        KitTheme? _theme;
+        DataGridState<TKey>? _state;
+        (string Label, float Width, bool Right)[] _columns = [];
+        Div? _header;
+
+        public Div Get(KitTheme theme, DataGridState<TKey> state, DataGridColumn<TKey>[] columns)
+        {
+            bool matches = ReferenceEquals(theme, _theme) && ReferenceEquals(state, _state) && columns.Length == _columns.Length;
+            for (int i = 0; matches && i < columns.Length; i++)
+                matches = _columns[i] == (columns[i].Header, state.ColumnWidth(i) ?? columns[i].InitialWidth, columns[i].AlignRight);
+            if (matches) return _header!;
+
+            var c = theme.Colors;
+            var header = Ui.Div().Id("header").Role(AccessibilityRole.Row).AriaGridPosition(row: 0).Flex().FlexRow().H(Length.Rems(2.25f)).FlexShrink0().Bg(c.Muted).BorderB(1).BorderColor(c.Border)
+                .TextColor(c.MutedForeground).FontWeight(theme.Typography.Medium);
+            var snapshot = new (string, float, bool)[columns.Length];
+            for (int i = 0; i < columns.Length; i++)
+            {
+                int colIx = i;
+                var col = columns[i];
+                float width = state.ColumnWidth(i) ?? col.InitialWidth;
+                snapshot[i] = (col.Header, width, col.AlignRight);
+                var cell = Ui.Div().Id(("header-cell", i)).Role(AccessibilityRole.ColumnHeader).AriaLabel(col.Header).AriaGridPosition(0, i)
+                    .Relative().Flex().ItemsCenter().W(width).FlexShrink0().Px(8).OverflowHidden().WhitespaceNowrap().Child(col.Header);
+                if (col.AlignRight) cell.JustifyEnd();
+                cell.Child(Ui.Div().Id(("resize", i)).Absolute().Top(0).Right(0).W(5).H(Length.Full).CursorEwResize()
+                    .OnMouseDown(MouseButton.Left, (e, _, app) => { state.Resizing = (colIx, e.Position.X, width); app.StopPropagation(); }));
+                header.Child(cell);
+            }
+            _theme = theme;
+            _state = state;
+            _columns = snapshot;
+            return _header = header;
+        }
+    }
+
+    // BeginEdit runs in an input handler, so the window doesn't own the new entity. Keep it in element
+    // state so removing the grid or closing its window also ends the edit, even if the app keeps the selection.
+    sealed class EditorSlot : IDisposable
+    {
+        public (DataGridState<TKey> State, Entity<TextInput> Input, App Owner)? Active;
+
+        public void End()
+        {
+            if (Active is not { } edit) return;
+            Active = null;
+            edit.State.Editing = null;
+            edit.Input.Release(edit.Owner);
+        }
+
+        public void Dispose() => End();
+    }
+
     /// <inheritdoc/>
     public IIntoElement Render(Window window, App cx)
     {
@@ -171,63 +239,64 @@ public sealed class DataGrid<TKey> : IRenderOnce where TKey : notnull
         st.LastRows = rows;
         var cols = _columns.ToArray();
         // The edited cell and the cursor come from an earlier render, which may have had more columns (columns are declared per render).
-        if (st.Editing is { } ed0 && (rows.IndexOf(ed0.Row) < 0 || ed0.Column >= cols.Length)) st.Editing = null;
+        var slot = KitState.Get(window, _id, static () => new EditorSlot());
+        if (slot.Active is { } edit && (edit.State != st || st.Editing is not { } ed0 ||
+            rows.IndexOf(ed0.Row) < 0 || ed0.Column >= cols.Length)) slot.End();
         float rowH = _rowHeight;
         var onActivate = _onActivate;
         var gridFocus = KitState.FocusHandle(window, cx, _id, "data grid");
         st.GridFocus = gridFocus;
         float W(int ci) => st.Widths.TryGetValue(ci, out var w) ? w : cols[ci].InitialWidth;
+        float columnsWidth = 0;
+        for (int i = 0; i < cols.Length; i++) columnsWidth += W(i);
         var cursor = sel.Cursor;
 
         void ScrollToCursor()
         {
-            if (sel.Cursor is { } cur && rows.IndexOf(cur.Row) is var ix and >= 0) st.Scroll.ScrollToItem(ix, ScrollStrategy.Nearest);
+            if (sel.Cursor is not { } cur) return;
+            int ix = rows.IndexOf(cur.Row);
+            if (ix < 0) return;
+            st.Scroll.ScrollToItem(ix, ScrollStrategy.Nearest);
+            var scroll = st.Columns;
+            if (scroll.MaxOffset.Width <= 0 || (uint)cur.Column >= (uint)cols.Length) return;
+            float left = 0;
+            for (int i = 0; i < cur.Column; i++) left += W(i);
+            float viewport = Math.Max(0, scroll.Bounds.Width - 2); // one pixel of border on each side
+            float first = left - Math.Max(0, viewport - W(cur.Column));
+            scroll.Offset = new Point(-Math.Clamp(-scroll.Offset.X, first, left), 0);
         }
         void BeginEdit(Window w, App app)
         {
             if (sel.Cursor is not { } a || a.Column >= cols.Length) return;
             if (!cols[a.Column].IsEditable) { onActivate?.Invoke(a, w, app); return; }
-            st.Editor ??= TextInput.New(app);
-            var editor = st.Editor;
+            slot.End();
+            var editor = TextInput.New(app, cols[a.Column].Text(a.Row));
+            slot.Active = (st, editor, app);
             st.Editing = a;
-            var text = cols[a.Column].Text(a.Row);
-            editor.Update(app, (ti, c2) =>
+            editor.Update(app, (ti, _) => ti.SetOnSubmit((value, w2, _) =>
             {
-                ti.SetText(text, c2);
-                ti.SetOnSubmit((value, w2, app2) =>
-                {
-                    if (st.Editing is not { } e) return;
-                    st.Editing = null;
-                    cols[e.Column].Commit?.Invoke(e.Row, value, w2, app2);
-                    w2.Focus(gridFocus);
-                    w2.Refresh();
-                });
-            });
+                if (slot.Active?.Input != editor) return;
+                slot.End();
+                // The submit context belongs to the released input. Give the callback the grid event's app.
+                cols[a.Column].Commit?.Invoke(a.Row, value, w2, app);
+                if (w2.IsClosed) return;
+                w2.Focus(gridFocus);
+                w2.Refresh();
+            }));
             w.Focus(editor.Read(app).FocusHandle);
             w.Refresh();
         }
         void CancelEdit(Window w)
         {
             if (st.Editing is null) return;
-            st.Editing = null;
+            slot.End();
             w.Focus(gridFocus);
             w.Refresh();
         }
 
         // Header. Accessibility: the header is row 0 of the grid (ColumnHeader cells); data row r is grid row r + 1, and the grid
         // reports rows.Count + 1 rows in total, including the virtualized ones that have no elements.
-        var header = Ui.Div().Id("header").Role(AccessibilityRole.Row).AriaGridPosition(row: 0).Flex().FlexRow().H(Length.Rems(2.25f)).FlexShrink0().Bg(c.Muted).BorderB(1).BorderColor(c.Border)
-            .TextColor(c.MutedForeground).FontWeight(t.Typography.Medium);
-        for (int ci = 0; ci < cols.Length; ci++)
-        {
-            int colIx = ci;
-            var cell = Ui.Div().Id(("header-cell", ci)).Role(AccessibilityRole.ColumnHeader).AriaLabel(cols[ci].Header).AriaGridPosition(0, ci)
-                .Relative().Flex().ItemsCenter().W(W(ci)).FlexShrink0().Px(8).OverflowHidden().WhitespaceNowrap().Child(cols[ci].Header);
-            if (cols[ci].AlignRight) cell.JustifyEnd();
-            cell.Child(Ui.Div().Id(("resize", ci)).Absolute().Top(0).Right(0).W(5).H(Length.Full).CursorEwResize()
-                .OnMouseDown(MouseButton.Left, (e, _, app) => { st.Resizing = (colIx, e.Position.X, W(colIx)); app.StopPropagation(); }));
-            header.Child(cell);
-        }
+        var header = KitState.Get(window, _id, static () => new HeaderCache()).Get(t, st, cols).MinW(Length.Px(columnsWidth));
 
         // Body: only the visible range is turned into elements.
         var list = Ui.UniformList("rows", rows.Count, (range, w, app) =>
@@ -258,7 +327,7 @@ public sealed class DataGrid<TKey> : IRenderOnce where TKey : notnull
                         });
                     if (cellSel) cell.Bg(KitColor.Fade(c.Primary, 0.12f));
                     if (isActive) cell.BorderColor(c.Ring);
-                    if (st.Editing is { } ed && ed.Column == ci && EqualityComparer<TKey>.Default.Equals(ed.Row, key) && st.Editor is { } editor)
+                    if (st.Editing is { } ed && ed.Column == ci && EqualityComparer<TKey>.Default.Equals(ed.Row, key) && slot.Active is { Input: var editor })
                     {
                         cell.Px(4).Bg(c.Background).Child(Ui.Div().Id("editor").W(Length.Full)
                             .OnKeyDown((e, w2, a2) => { if (e.Keystroke.Key == "escape") { a2.StopPropagation(); CancelEdit(w2); } })
@@ -285,16 +354,18 @@ public sealed class DataGrid<TKey> : IRenderOnce where TKey : notnull
                 items.Add(row);
             }
             return items;
-        }).TrackScroll(st.Scroll).Flex1();
+        }).TrackScroll(st.Scroll).RestrictScrollToAxis().Flex1().MinW(Length.Px(columnsWidth));
 
         var grid = Ui.Div().Id(_id).TrackFocus(gridFocus)
             .Role(AccessibilityRole.Grid).AriaLabel(_ariaLabel ?? _id.ToString()).AriaGridSize(rows.Count + 1, cols.Length)
             // While a cell is edited the grid context is dropped, so grid bindings (arrows, page keys, cmd-a/c) go to the editor.
             .KeyContext(st.Editing is null ? GridActions.KeyContext : "KitDataGridEditing")
             .Flex().FlexCol().Border(1).BorderColor(c.Border).Rounded(t.Radius.Md).OverflowHidden()
+            // Move the header and virtualized rows together. Vertical input belongs to the list.
+            .OverflowXScroll().RestrictScrollToAxis().TrackScroll(st.Columns)
             .Bg(c.Background).TextSize(t.Typography.Sm)
             .FocusVisible(KitStyle.FocusRing(t))
-            .Child(header).Child(list)
+            .Child(header).Child(list).Child(new ColumnGutter(columnsWidth))
             .OnAnyMouseMove((e, w, _) =>
             {
                 if (st.Resizing is not { } rz) return;

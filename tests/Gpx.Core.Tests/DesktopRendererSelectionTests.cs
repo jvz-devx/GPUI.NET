@@ -126,12 +126,23 @@ static class DesktopRendererSelectionTests
             }
         });
 
-        tests.Test("desktop renderer: typed Direct3D11 rejects every desktop before factory lookup", () =>
+        tests.Test("desktop renderer: Direct3D11 is built into Windows and rejected on other surfaces before factory lookup", () =>
         {
-            var request = DesktopRendererRequest.Parse(null, RendererPreference.Direct3D11);
-            foreach (var surface in Surfaces)
-                Assert.Throws<PlatformNotSupportedException>(() => request.Select(surface, null,
-                    find: _ => throw new Exception("queried factory"), preflight: () => throw new Exception("probed surface")));
+            foreach (var request in new[] { DesktopRendererRequest.Parse(null, RendererPreference.Direct3D11),
+                DesktopRendererRequest.Parse(" D3D11 ", RendererPreference.Wgpu) })
+            {
+                Assert.True(request.UsesDirect3D11);
+                foreach (var surface in Enum.GetValues<SurfaceKind>())
+                {
+                    if (surface == SurfaceKind.Win32Hwnd) continue;
+                    Assert.Throws<PlatformNotSupportedException>(() => request.Select(surface, null,
+                        find: _ => throw new Exception("queried factory"), preflight: () => throw new Exception("probed surface")));
+                }
+                var selection = request.Select(SurfaceKind.Win32Hwnd, null, find: _ => throw new Exception("queried factory"),
+                    preflight: () => "blocked");
+                Assert.Null(selection.Factory);
+                Assert.Equal("blocked", selection.Reason);
+            }
         });
     }
 

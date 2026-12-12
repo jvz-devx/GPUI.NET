@@ -7,17 +7,15 @@ namespace Gpx.Wgpu.Tests;
 /// <summary>Binding ABI checks: C# struct sizes/offsets equal clang's for the pinned headers; the loaded library is the pinned release.</summary>
 static class AbiTests
 {
-    public static void Register(TestRegistry t) => t.Group("abi", t =>
+    public static unsafe void Register(TestRegistry t) => t.Group("abi", t =>
     {
-        // The probe is compiled by clang on a macOS build host only (GpxWgpuAbiProbe); a Windows/Linux build has no probe of its own,
-        // and a Mac probe says nothing about another target's layout. Off macOS the check stays unverified instead of failing as "missing".
-        // On macOS the build skips the probe (with a build message) when the wgpu-native headers are not fetched or GpxWgpu=false.
+        // Only compare with a probe compiled on the target host, never with a copied probe from another OS.
         const string abiName = "struct sizes and field offsets match clang probe of pinned headers";
         var path = Path.Combine(AppContext.BaseDirectory, "abi_probe.txt");
-        if (!OperatingSystem.IsMacOS())
-            t.Skip(abiName, "probe is built with clang on macOS hosts only; layout on this OS is unverified");
+        if (!OperatingSystem.IsMacOS() && !OperatingSystem.IsLinux())
+            t.Skip(abiName, "probe is built with clang on macOS and Linux only; layout on this OS is unverified");
         else if (!File.Exists(path))
-            t.Skip(abiName, $"abi_probe.txt was not built: fetch the headers with native/wgpu/fetch.sh osx-{System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant()} and build without -p:GpxWgpu=false");
+            t.Skip(abiName, "abi_probe.txt was not built: run native/wgpu/fetch.sh and build without -p:GpxWgpu=false");
         else t.Test(abiName, () =>
         {
             var probe = new Dictionary<string, long>();
@@ -42,6 +40,25 @@ static class AbiTests
             Console.WriteLine($"    checked {probe.Count} sizes/offsets/enum values");
         });
 
+        t.Test("device requests favor memory without replacing limits or extensions", () =>
+        {
+            WGPULimits limits = default;
+            WGPUChainedStruct tail = default;
+            foreach (bool chained in new[] { false, true })
+            {
+                var desc = new WGPUDeviceDescriptor { RequiredLimits = &limits, NextInChain = chained ? &tail : null };
+                WGPUDeviceExtras extras;
+                WgpuContext.SetMemoryHint(ref desc, &extras);
+                Assert.True(desc.NextInChain == &extras.Chain);
+                Assert.Equal(0x00030001u, extras.Chain.SType);
+                Assert.Equal(2u, (uint)extras.MemoryHints);
+                Assert.True(extras.Chain.Next == (chained ? &tail : null) && desc.RequiredLimits == &limits);
+                Assert.True(extras.TracePath.Data == null && extras.TracePath.Length == WGPUStringView.Strlen);
+                Assert.Equal(0ul, extras.SuballocatedDeviceMemoryBlockSizeStart);
+                Assert.Equal(0ul, extras.SuballocatedDeviceMemoryBlockSizeEnd);
+            }
+        });
+
         t.Test("scene primitive sizes match the WGSL storage layouts", () =>
         {
             // gpx.wgsl declares these as structs of 4-byte scalars; strides must equal the C# contract structs.
@@ -52,6 +69,14 @@ static class AbiTests
             Assert.Equal(96, System.Runtime.CompilerServices.Unsafe.SizeOf<PolychromeSpriteData>());
             Assert.Equal(80, System.Runtime.CompilerServices.Unsafe.SizeOf<SurfaceSprite>());   // GSurface in gpx.wgsl: 20 scalars
             Assert.Equal(104, System.Runtime.CompilerServices.Unsafe.SizeOf<InsetShadow>());    // GInsetShadow in gpx.wgsl: 26 scalars
+            Assert.Equal(112, System.Runtime.CompilerServices.Unsafe.SizeOf<PathCoveragePlan.GPath>());
+            // Both renderers read these layouts. A WGSL change also needs new SM5 bytecode.
+            using var source = typeof(WgpuContext).Assembly.GetManifestResourceStream("Gpx.Renderer.Wgpu.gpx.wgsl")!;
+            using var binary = typeof(Gpx.Platform.Windows.WindowsApiException).Assembly.GetManifestResourceStream("Gpx.Platform.Windows.gpx.dxbc")!;
+            Span<byte> expected = stackalloc byte[32];
+            binary.ReadExactly(expected);
+            Assert.True(expected.SequenceEqual(System.Security.Cryptography.SHA256.HashData(source)),
+                "The D3D11 shaders are stale. Run scripts/windows/d3d11-shaders.sh and d3d11-compile.ps1.");
         });
     });
 

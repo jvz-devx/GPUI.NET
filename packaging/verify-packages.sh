@@ -7,14 +7,13 @@
 # Per package: nuspec (id, lockstep version, MIT expression, authors, copyright, project and repository url without a commit, readme,
 # description, net11.0 dependency group), lib/net11.0/<id>.dll + .xml, README.md, LICENSE.txt, THIRD_PARTY_NOTICES.md, its native
 # assets, buildTransitive targets and notices (and the GPX analyzers in Gpx), and a leak scan of every file (binaries too) for this
-# machine's checkout, home, temp dirs and host name. wgpu-native libraries must equal the pinned upstream files in .tools/wgpu-native/<tag>/ when present; a forbidden
-# string inside such an identical upstream file is info only (upstream builds on hosted runners, whose /Users/runner/ is $HOME there).
+# machine's checkout, home, temp dirs and host name. Native builds must also match the staged libraries when available.
 # Gpx.Desktop must depend on the three platforms and Gpx.Renderer.Wgpu without excluding assets (their buildTransitive targets and
 # natives reach the app through it). Gpx.Templates instead of lib/: packageType Template, the gpx-app files, template.json defaulting
 # to the package version, no bin/ or obj/, no dependencies and no API baseline.
 # Set-wide: the expected package set is complete; no package depends on or bundles Gpx.Testing or Gpx.DevTools; Gpx.Testing depends on
 # exactly Gpx + Gpx.Platform.Headless and names no test framework or backend in its metadata; when api/ is present, api/<Id>.txt
-# exists for every package.
+# exists for every package. Build a matching and a mixed consumer offline with the .NET SDK and zip.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
@@ -59,7 +58,7 @@ FORBID+=(${EXTRA[@]+"${EXTRA[@]}"})
 
 expect_files() {  # id -> extra files beyond lib/README
   case "$1" in
-    Gpx) echo "analyzers/dotnet/cs/Gpx.Analyzers.dll analyzers/dotnet/cs/Gpx.Analyzers.CodeFixes.dll" ;;
+    Gpx) echo "buildTransitive/Gpx.targets analyzers/dotnet/cs/Gpx.Analyzers.dll analyzers/dotnet/cs/Gpx.Analyzers.CodeFixes.dll" ;;
     Gpx.Platform.Mac) echo "runtimes/osx-arm64/native/libgpx_native.dylib staticlib/osx-arm64/libgpx_native.a buildTransitive/Gpx.Platform.Mac.targets THIRD-PARTY-NOTICES.md" ;;
     Gpx.Renderer.Wgpu) echo "runtimes/osx-arm64/native/libwgpu_native.dylib staticlib/osx-arm64/libwgpu_native.a runtimes/win-x64/native/wgpu_native.dll runtimes/linux-x64/native/libwgpu_native.so buildTransitive/Gpx.Renderer.Wgpu.targets THIRD-PARTY-NOTICES.md licenses/wgpu-native/LICENSE.MIT licenses/wgpu-native/LICENSE.APACHE licenses/wgpu-native/CRATES-INVENTORY.md licenses/webgpu-headers/LICENSE.webgpu-headers" ;;
     *) echo "" ;;
@@ -73,8 +72,8 @@ WANT_PROJECT_URL="https://github.com/jvz-devx/GPUI.NET"
 WANT_REPO_URL="https://github.com/jvz-devx/GPUI.NET.git"
 nuspec_value() { sed -n "s:.*<$2>\(.*\)</$2>.*:\1:p" "$1" | head -n1; }
 
-# Pinned upstream wgpu-native files (native/wgpu/fetch.sh extracts them after checking the release archive's SHA-256).
-WGPU_TAG="$(sed -n 's/^TAG="\(.*\)"$/\1/p' "$ROOT/native/wgpu/fetch.sh" 2>/dev/null | head -n1 || true)"
+# Local builds of the pinned upstream sources.
+WGPU_TAG="$(cat "$ROOT/native/wgpu/revision")"
 WGPU_UP="$ROOT/.tools/wgpu-native/${WGPU_TAG:-none}"
 upstream_copy() {  # id path-in-package -> the verified upstream file this entry must equal (prints nothing if there is none here)
   local r=""
@@ -200,14 +199,9 @@ for nupkg in "${pkgs[@]}"; do
   # Leak scan (binary-safe fixed-string grep over every file in the package).
   leak=0
   while IFS= read -r -d '' f; do
-    up="$(upstream_copy "$id" "${f#$d/}")"
     for s in "${FORBID[@]}"; do
       if LC_ALL=C grep -a -q -F -- "$s" "$f"; then
-        if [ -n "$up" ] && [ "$s" != "$ROOT" ] && cmp -s "$f" "$up"; then
-          info "'${s}' in ${f#$d/}: byte-identical to the pinned upstream ${up#$ROOT/} (upstream build path, not this machine)"
-        else
-          bad "leak: '${s}' in ${f#$d/}"; leak=1
-        fi
+        bad "leak: '${s}' in ${f#$d/}"; leak=1
       fi
     done
     # Any other absolute user/home path (e.g. upstream CI build paths inside third-party binaries): reported, not failed.
@@ -223,6 +217,45 @@ set -- $versions
 [ $# = 1 ] && ok "lockstep: every package is version $1" || bad "lockstep: the feed mixes versions:$versions"
 for e in "${EXPECTED[@]}"; do case "$seen" in *" $e "*) ok "package $e present" ;; *) bad "package $e missing from the feed" ;; esac; done
 for s in $seen; do case " ${EXPECTED[*]} " in *" $s "*) ;; *) bad "unexpected package $s" ;; esac; done
+
+# Exercise NuGet's direct-dependency-wins rule without rebuilding the libraries or touching the feed.
+# Repack the extracted core with just its package version bumped. Suppress NU1608 in this probe so
+# only our own diagnostic can pass the negative test, even when the consumer ignores NuGet warnings.
+check_lockstep() (
+  local version="$1" base="${1%%-*}" later root="$WORK/consumer" leaf=Gpx.Platform.Linux
+  later="${base%.*}.$((${base##*.} + 1))"
+  mkdir -p "$root" "$WORK/feed" || return 1
+  sed "s|<version>.*</version>|<version>$later</version>|" "$WORK/Gpx.$version/Gpx.nuspec" > "$root/Gpx.nuspec" || return 1
+  mv "$root/Gpx.nuspec" "$WORK/Gpx.$version/Gpx.nuspec" || return 1
+  (cd "$WORK/Gpx.$version" && zip -qr "$WORK/feed/Gpx.$later.nupkg" .) || return 1
+  if [ "$MANAGED_DESKTOP" = 0 ]; then leaf=Gpx.Kit; fi
+  cat > "$root/Probe.csproj" <<EOF
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <NoWarn>NU1608</NoWarn>
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="$leaf" Version="[$version]" />
+    <PackageReference Include="Gpx.Desktop" Version="[$version]" Condition="'$MANAGED_DESKTOP' == '0'" />
+    <PackageReference Include="Gpx" Version="[$later]" Condition="'\$(MixVersions)' == 'true'" />
+  </ItemGroup>
+</Project>
+EOF
+  export NUGET_PACKAGES="$WORK/packages"
+  local sdk="${GPX_SDK_ROOT:-$ROOT/.tools/dotnet-sdk-11.0.100}/dotnet"
+  [ -x "$sdk" ] || sdk=dotnet
+  local build=("$sdk" build "$root/Probe.csproj" -m:2 --disable-build-servers --source "$FEED" --source "$WORK/feed")
+  "${build[@]}" || return 1
+  if "${build[@]}" -p:MixVersions=true 2>&1 | tee "$root/mixed.log"; then return 1; fi
+  # In the full graph the Linux platform arrives only through Desktop.
+  grep -F 'GPXPKG001' "$root/mixed.log" | grep -F "Gpx $later" | grep -F "$leaf $version" | grep -F "Gpx.Platform.Linux $version" >/dev/null
+)
+if [ "$fails" = 0 ]; then
+  if check_lockstep "$1" > "$OUTDIR/lockstep.log" 2>&1; then ok "lockstep: matching graph builds, mixed graph fails with GPXPKG001"
+  else bad "lockstep consumer check failed (see $OUTDIR/lockstep.log)"; fi
+fi
 echo "" >> "$REPORT"; echo "checks: $checks, failures: $fails" >> "$REPORT"
 printf '{"stamp":"%s","feed":"%s","packages":[%s],"checks":%d,"failures":%d}\n' "$STAMP" "$FEED" "${json_pk%,}" "$checks" "$fails" > "$OUTDIR/summary.json"
 cat "$REPORT"

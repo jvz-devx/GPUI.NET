@@ -91,7 +91,7 @@ static class DatePickerTests
                 Assert.True(Has(cx, AccessibilityRole.Grid, "2026 January"), "the grid is named after the shown month");
                 var chosen = Node(cx, AccessibilityRole.Cell, Name(new DateOnly(2026, 1, 31)));
                 Assert.Equal(true, chosen.Selected, "the value is selected");
-                Assert.Equal(6, chosen.ColumnIndex, "Monday first: Saturday is the sixth column");
+                Assert.Equal(5, chosen.ColumnIndex, "Monday first: Saturday is the sixth column");
 
                 cx.SimulateKeystrokes("tab tab tab");
                 Assert.Equal(new DateOnly(2026, 1, 31), Cursor(cx), "the cursor starts on the value");
@@ -218,7 +218,13 @@ static class DatePickerTests
                         var at = Cursor(cx);
                         Assert.Equal(expected, at, $"after {key}");
                         var tree = Ax(cx);
-                        Assert.Equal(at.ToString("yyyy MMMM", CultureInfo.InvariantCulture), tree.Nodes.Single(n => n.Role == AccessibilityRole.Grid).Label, "the cursor's month shows");
+                        var grid = tree.Nodes.Single(n => n.Role == AccessibilityRole.Grid);
+                        Assert.Equal(at.ToString("yyyy MMMM", CultureInfo.InvariantCulture), grid.Label, "the cursor's month shows");
+                        var rows = tree.Nodes.Where(n => n.Parent == grid.Index && n.Role == AccessibilityRole.Row).ToArray();
+                        Assert.Equal(grid.RowCount, rows.Length, "every calendar row is reachable from the grid");
+                        Assert.SequenceEqual(Enumerable.Range(0, 7), rows.Select(r => r.RowIndex!.Value), "header and six weeks");
+                        Assert.SequenceEqual(Enumerable.Range(0, 7), tree.Nodes.Where(n => n.Parent == rows[0].Index &&
+                            n.Role == AccessibilityRole.ColumnHeader).Select(n => n.ColumnIndex!.Value), "weekday columns");
                         var cells = tree.Nodes.Where(n => n.Role == AccessibilityRole.Cell).ToList();
                         var days = cells.Select(n => Parse(n.Label!)).ToList();
                         int inMonth = DateTime.DaysInMonth(at.Year, at.Month);
@@ -226,8 +232,10 @@ static class DatePickerTests
                         int lead = ((int)new DateOnly(at.Year, at.Month, 1).DayOfWeek - (int)first + 7) % 7;
                         foreach (var (n, d) in cells.Zip(days))
                         {
-                            Assert.Equal(((int)d.DayOfWeek - (int)first + 7) % 7 + 1, n.ColumnIndex, $"column of {d:O}");
-                            Assert.Equal((lead + d.Day - 1) / 7 + 2, n.RowIndex, $"row of {d:O}");
+                            int row = (lead + d.Day - 1) / 7 + 1;
+                            Assert.Equal(((int)d.DayOfWeek - (int)first + 7) % 7, n.ColumnIndex, $"column of {d:O}");
+                            Assert.Equal(row, n.RowIndex, $"row of {d:O}");
+                            Assert.Equal(rows[row].Index, n.Parent, $"week parent of {d:O}");
                             Assert.Equal(d < min || d > max, n.Disabled, $"{d:O} is disabled only outside the range");
                         }
                     }

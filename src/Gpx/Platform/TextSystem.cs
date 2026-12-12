@@ -1,6 +1,8 @@
 // Platform text services: font lookup, shaping and rasterization (GPUI: PlatformTextSystem).
 // All text indices are UTF-16 code-unit offsets into the shaped string.
+using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Gpx;
@@ -47,7 +49,7 @@ public enum FontStyle { /** <summary>Upright.</summary> */ Normal, /** <summary>
 /// </summary>
 public sealed class FontFeatures : IEquatable<FontFeatures>
 {
-    readonly (string Tag, uint Value)[] _settings;
+    readonly ImmutableArray<(string Tag, uint Value)> _settings;
     /// <summary>No feature overrides (font defaults).</summary>
     public static readonly FontFeatures Empty = new();
 
@@ -61,11 +63,12 @@ public sealed class FontFeatures : IEquatable<FontFeatures>
                 throw new ArgumentException($"OpenType feature tag '{tag}' must be 4 printable ASCII characters (e.g. \"calt\", \"ss01\").", nameof(settings));
             map[tag] = value;
         }
-        _settings = map.Select(kv => (kv.Key, kv.Value)).ToArray();
+        _settings = map.Select(kv => (kv.Key, kv.Value)).ToImmutableArray();
+        Settings = _settings;
     }
 
     /// <summary>The settings sorted by tag.</summary>
-    public IReadOnlyList<(string Tag, uint Value)> Settings => _settings;
+    public IReadOnlyList<(string Tag, uint Value)> Settings { get; }
     /// <summary>True when there are no settings.</summary>
     public bool IsEmpty => _settings.Length == 0;
     /// <summary>The value set for tag, or null when the font default applies.</summary>
@@ -76,7 +79,7 @@ public sealed class FontFeatures : IEquatable<FontFeatures>
     public FontFeatures With(string tag, uint value) => new([.. _settings, (tag, value)]);
 
     /// <inheritdoc/>
-    public bool Equals(FontFeatures? other) => other is not null && _settings.AsSpan().SequenceEqual(other._settings);
+    public bool Equals(FontFeatures? other) => other is not null && _settings.AsSpan().SequenceEqual(other._settings.AsSpan());
     /// <inheritdoc/>
     public override bool Equals(object? obj) => Equals(obj as FontFeatures);
     /// <inheritdoc/>
@@ -91,15 +94,19 @@ public sealed class FontFeatures : IEquatable<FontFeatures>
 /// </summary>
 public sealed class FontFallbacks : IEquatable<FontFallbacks>
 {
-    readonly string[] _families;
+    readonly ImmutableArray<string> _families;
     /// <summary>Fallbacks from family names, in priority order.</summary>
-    public FontFallbacks(params string[] families) => _families = families.Where(f => !string.IsNullOrEmpty(f)).ToArray();
+    public FontFallbacks(params string[] families)
+    {
+        _families = families.Where(f => !string.IsNullOrEmpty(f)).ToImmutableArray();
+        Families = _families;
+    }
     /// <summary>Fallbacks from family names (GPUI: FontFallbacks::from_fonts).</summary>
     public static FontFallbacks FromFonts(params string[] families) => new(families);
     /// <summary>The family names in priority order.</summary>
-    public IReadOnlyList<string> Families => _families;
+    public IReadOnlyList<string> Families { get; }
     /// <inheritdoc/>
-    public bool Equals(FontFallbacks? other) => other is not null && _families.AsSpan().SequenceEqual(other._families);
+    public bool Equals(FontFallbacks? other) => other is not null && _families.AsSpan().SequenceEqual(other._families.AsSpan());
     /// <inheritdoc/>
     public override bool Equals(object? obj) => Equals(obj as FontFallbacks);
     /// <inheritdoc/>
@@ -145,12 +152,22 @@ public readonly record struct ShapedGlyph(GlyphId Id, Point Position, int Index,
 
 /// <summary>Glyphs that share one (actual, post-fallback) font.</summary>
 [Experimental("GPXRENDER")]
-public sealed record ShapedRun(FontId FontId, ShapedGlyph[] Glyphs);
+public sealed record ShapedRun(FontId FontId, ImmutableArray<ShapedGlyph> Glyphs)
+{
+    /// <summary>Snapshots the supplied glyphs so the caller can reuse its array.</summary>
+    [OverloadResolutionPriority(-1)]
+    public ShapedRun(FontId FontId, ShapedGlyph[] Glyphs) : this(FontId, Glyphs.ToImmutableArray()) { }
+}
 
 /// <summary>A shaped single line (no wrapping). Width/Ascent/Descent in logical pixels at FontSize.</summary>
 [Experimental("GPXRENDER")]
-public sealed record LineLayout(float FontSize, float Width, float Ascent, float Descent, ShapedRun[] Runs, int Length)
+public sealed record LineLayout(float FontSize, float Width, float Ascent, float Descent, ImmutableArray<ShapedRun> Runs, int Length)
 {
+    /// <summary>Snapshots the supplied runs so the caller can reuse its array.</summary>
+    [OverloadResolutionPriority(-1)]
+    public LineLayout(float FontSize, float Width, float Ascent, float Descent, ShapedRun[] Runs, int Length)
+        : this(FontSize, Width, Ascent, Descent, Runs.ToImmutableArray(), Length) { }
+
     /// <summary>A line with no glyphs.</summary>
     public static LineLayout Empty(float fontSize, float ascent, float descent) => new(fontSize, 0, ascent, descent, [], 0);
 }

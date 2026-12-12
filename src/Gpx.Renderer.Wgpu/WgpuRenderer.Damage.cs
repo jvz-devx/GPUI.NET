@@ -333,6 +333,7 @@ internal sealed unsafe partial class WgpuRenderer
             rp.TimestampWrites = &tw;
         }
         var pass = wgpuCommandEncoderBeginRenderPass(encoder, &rp);
+        SetClientViewport(pass);
         wgpuRenderPassEncoderSetPipeline(pass, _ctx.BlitPipeline(_viewFormat));
         wgpuRenderPassEncoderSetBindGroup(pass, 0, _retainedGroup, 0, null);
         wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);

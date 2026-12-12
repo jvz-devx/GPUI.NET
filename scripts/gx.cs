@@ -1,10 +1,9 @@
+#!/usr/bin/env dotnet
 #:property PublishAot=false
 #:include gx/Policy.cs
 // Cross-platform developer commands. Run from the checkout root, or use gx.cmd on Windows.
 using System.Diagnostics;
-using System.IO.Compression;
 using System.Runtime.InteropServices;
-using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
@@ -15,8 +14,7 @@ return await DevLoop.Run(args);
 internal static class DevLoop
 {
     const string ManagedSolution = "scripts/gx/managed.slnx";
-    const string WgpuTag = "v29.0.1.1";
-    const string WindowsWgpuHash = "7e67d7445c42aeb85e30f88930fd8d7d83ee769e3390aeb1ada75ebf3cf78132";
+    static string WgpuTag => File.ReadAllText("native/wgpu/revision").Trim();
     static readonly string Root = Directory.GetCurrentDirectory();
     static readonly string Artifacts = Path.GetFullPath(Environment.GetEnvironmentVariable("GPX_ARTIFACTS_PATH") ?? "artifacts");
     static readonly string Rid = RuntimeInformation.RuntimeIdentifier;
@@ -100,8 +98,8 @@ internal static class DevLoop
                 case "bootstrap":
                     if (!o.SkipWgpu)
                     {
-                        if (OperatingSystem.IsWindows()) await FetchWindowsWgpu(nativeLib);
-                        else if ((await Execute([Rid], "native/wgpu/fetch.sh")).Code != 0) return 1;
+                        string bash = OperatingSystem.IsWindows() ? GitBash() : "bash";
+                        if ((await Execute(["native/wgpu/fetch.sh", Rid], bash)).Code != 0) return 1;
                     }
                     string project = $"examples/{gallery}/{gallery}.csproj";
                     if ((await Execute(["restore", project, "-r", Rid, .. BuildFlags])).Code != 0) return 1;
@@ -198,11 +196,15 @@ internal static class DevLoop
         Directory.CreateDirectory(output);
         var compilerDiagnostic = new Regex(@"^(.+)\(\d+,\d+\): error CS0619: (.+)$");
         int failed = missing.Length;
+        // The case only selects the probe's source file. Restore and rebuild its three
+        // references once, but force a fresh compiler invocation for each bad call.
+        string[] reuse = [];
         foreach (var (name, file) in files.OrderBy(entry => entry.Key, StringComparer.Ordinal))
         {
             string source = Path.GetFullPath(file);
-            var build = await Execute(["build", project, "-c", "Release", "--no-incremental", $"-p:NegativeCompileCase={name}",
+            var build = await Execute(["build", project, "-c", "Release", "--no-incremental", .. reuse, $"-p:NegativeCompileCase={name}",
                 "-p:PreferredUILang=en-US", .. PrBuildProperties, CheckBuildWorkers, .. SharedBuildFlags], capture: true, captureErrors: true);
+            reuse = ["--no-dependencies", "--no-restore"];
             string log = Path.Combine(output, name + ".log");
             await File.WriteAllTextAsync(log, build.Output);
             var errors = build.Output.Split('\n').Select(line => line.Trim()).Where(line =>
@@ -419,32 +421,15 @@ internal static class DevLoop
         catch (IOException ex) { throw new IOException("Cannot lock this checkout for gx. Check for another gx build or test and retry.", ex); }
     }
 
-    static async Task FetchWindowsWgpu(string library)
+    // Avoid System32/bash.exe (WSL): wgpu needs the Windows Rust toolchain.
+    static string GitBash()
     {
-        if (Rid != "win-x64") throw new PlatformNotSupportedException("The Windows wgpu archive is pinned for win-x64.");
-        string parent = Path.Combine(".tools", "wgpu-native", WgpuTag);
-        string dest = Path.Combine(parent, Rid);
-        string receipt = Path.Combine(dest, ".verified");
-        if (File.Exists(library) && File.Exists(receipt) && File.ReadAllText(receipt).Trim() == WindowsWgpuHash) return;
-        if (Directory.Exists(dest)) throw new IOException($"Incomplete wgpu files in {dest}. Move them aside and rerun bootstrap.");
-        string stage = Path.Combine(parent, $"stage-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(stage);
-        try
+        foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
         {
-            using var http = new HttpClient();
-            string url = $"https://github.com/gfx-rs/wgpu-native/releases/download/{WgpuTag}/wgpu-windows-x86_64-msvc-release.zip";
-            string zip = Path.Combine(stage, "wgpu.zip");
-            await using (var input = await http.GetStreamAsync(url))
-            await using (var file = File.Create(zip)) await input.CopyToAsync(file);
-            using (var file = File.OpenRead(zip))
-                if (Convert.ToHexStringLower(await SHA256.HashDataAsync(file)) != WindowsWgpuHash)
-                    throw new InvalidDataException("wgpu archive SHA-256 mismatch.");
-            string extracted = Path.Combine(stage, "expanded");
-            ZipFile.ExtractToDirectory(zip, extracted);
-            if (!File.Exists(Path.Combine(extracted, "lib", "wgpu_native.dll"))) throw new InvalidDataException("wgpu_native.dll missing from archive.");
-            File.WriteAllText(Path.Combine(extracted, ".verified"), WindowsWgpuHash);
-            Directory.Move(extracted, dest);
+            if (!File.Exists(Path.Combine(dir, "git.exe"))) continue;
+            string bash = Path.GetFullPath(Path.Combine(dir, "..", "bin", "bash.exe"));
+            if (File.Exists(bash)) return bash;
         }
-        finally { Directory.Delete(stage, recursive: true); }
+        throw new FileNotFoundException("Install Git for Windows with git.exe on PATH, or use --no-wgpu.");
     }
 }

@@ -1,5 +1,4 @@
 using System.Collections;
-using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Gpx.Headless;
@@ -26,28 +25,35 @@ static class WindowLifecycleTests
         group.Test("state cleanup preserves the callback exception after close", StateCloseThrow);
     });
 
-    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Managed cache retention regression probes inspect private fields.")]
-    static object? Field(object value, string name) => value.GetType().GetField(name,
-        BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)?.GetValue(value);
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_nextState")]
+    static extern ref Dictionary<(GlobalElementId, Type), object?> NextState(Window window);
 
-    static int RetainedLines(TextSystem text) => ((IDictionary)Field(text, "_current")!).Count +
-        ((IDictionary)Field(text, "_previous")!).Count;
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_a11yActions")]
+    static extern ref Dictionary<(string, AccessibilityAction), Action<Window, App>> Actions(Window window);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_a11yActionsNext")]
+    static extern ref Dictionary<(string, AccessibilityAction), Action<Window, App>> NextActions(Window window);
+
+    const BindingFlags PrivateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
+    static int RetainedLines(TextSystem text) =>
+        ((IDictionary)typeof(TextSystem).GetField("_current", PrivateInstance)!.GetValue(text)!).Count +
+        ((IDictionary)typeof(TextSystem).GetField("_previous", PrivateInstance)!.GetValue(text)!).Count;
 
     static int CountCapturedLines(Window window)
     {
-        var visited = new HashSet<object>(ReferenceEqualityComparer.Instance);
-        int Count(object? capture)
+        var visited = new HashSet<TextSystem.LineCapture>(ReferenceEqualityComparer.Instance);
+        int Count(TextSystem.LineCapture? capture)
         {
             if (capture is null || !visited.Add(capture)) return 0;
-            if (capture is IList flat) return flat.Count;
-            var distinctKeys = Field(capture, "Keys") as IEnumerable;
-            var children = Field(capture, "Children") as IEnumerable;
-            return (distinctKeys?.Cast<object>().Count() ?? 0) + (children?.Cast<object>().Sum(Count) ?? 0);
+            return (capture.Keys?.Count ?? 0) + (capture.Children?.Sum(Count) ?? 0);
         }
 
-        var states = (IDictionary)Field(window, "_renderedState")!;
-        return states.Values.Cast<object>().Sum(state => Count(Field(state, "RenderLines")) +
-            Count(Field(state, "TextLines")) + Count(Field(state, "PaintLines")));
+        return H.RenderedState(window).Values.OfType<Window.IViewCacheState>().Sum(state => state switch
+        {
+            CachedViewElement<FnView>.CacheState cached => Count(cached.RenderLines) + Count(cached.TextLines) + Count(cached.PaintLines),
+            ViewElement<FnView>.ReuseState plain => Count(plain.RenderLines) + Count(plain.PrepaintLines) + Count(plain.PaintLines),
+            _ => throw new InvalidOperationException($"Unexpected view state: {state.GetType()}")
+        });
     }
 
     static void CachedLabels()
@@ -235,8 +241,8 @@ static class WindowLifecycleTests
             if (mode == "inactive") window.AccessibilityActive = false;
             else window.Close();
             Assert.False(window.PerformAccessibilityAction(id, AccessibilityAction.Click, cx.App));
-            Assert.Equal(0, ((IDictionary)Field(window, "_a11yActions")!).Count);
-            Assert.Equal(0, ((IDictionary)Field(window, "_a11yActionsNext")!).Count);
+            Assert.Equal(0, Actions(window).Count);
+            Assert.Equal(0, NextActions(window).Count);
         }
         Assert.Equal(0, actions);
     }
@@ -285,8 +291,8 @@ static class WindowLifecycleTests
             return (true, borrowed!);
         });
         Assert.Equal(1, state.Disposals);
-        Assert.Equal(0, ((IDictionary)Field(window, "_renderedState")!).Count);
-        Assert.Equal(0, ((IDictionary)Field(window, "_nextState")!).Count);
+        Assert.Equal(0, H.RenderedState(window).Count);
+        Assert.Equal(0, NextState(window).Count);
     }
 
     static void StateCloseThrow()

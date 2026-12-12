@@ -10,6 +10,15 @@ static class PipelineTests
 {
     public static void Register(TestRegistry t) => t.Group("pipelines", t =>
     {
+        t.Test("shader validation rejects setup before an invalid pipeline can reach the queue", () =>
+        {
+            var context = WR.Context;
+            var error = Assert.Throws<InvalidOperationException>(() => context.ValidateSetup(() => InvalidShader(context)));
+            Assert.True(error.Message.Contains("wgpu initialization failed"), error.Message);
+            Assert.Equal(0, WgpuContext.DrainErrors().Length, "setup errors must not poison a later attempt");
+            context.ValidateSetup(static () => { });
+        });
+
         t.Test("the first frame creates only the kinds it draws; prewarm starts after its present and creates the rest", () =>
         {
             ResetWgpu();
@@ -57,4 +66,16 @@ static class PipelineTests
             Assert.Equal(WgpuContext.NonSamplerBindingCap, context.MaxNonSamplerBindings, "max_non_sampler_bindings the device was granted");
         });
     });
+
+    static unsafe void InvalidShader(WgpuContext context)
+    {
+        var src = "@vertex fn bad() -> @builtin(position) vec4f { return unknown; }"u8;
+        fixed (byte* code = src)
+        {
+            var wgsl = new WGPUShaderSourceWGSL { Chain = new WGPUChainedStruct { SType = SType.ShaderSourceWGSL }, Code = WGPUStringView.From(code, src.Length) };
+            var desc = new WGPUShaderModuleDescriptor { NextInChain = &wgsl.Chain, Label = WGPUStringView.Null };
+            var module = Gpx.Renderer.Wgpu.Native.Wgpu.wgpuDeviceCreateShaderModule(context.Device, &desc);
+            if (module != 0) Gpx.Renderer.Wgpu.Native.Wgpu.wgpuShaderModuleRelease(module);
+        }
+    }
 }

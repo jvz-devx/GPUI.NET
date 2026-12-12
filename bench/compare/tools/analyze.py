@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Summarises run_linux.py output (DIR/runs/*.json) into DIR/summary.json and DIR/summary.md.
+"""Summarises run_bench.py and run_win.ps1 output into DIR/summary.json and DIR/summary.md.
 
 Definitions (SPEC.md):
   startup_ms       spawn -> first present seen by the hook (first frame handed to the display server); Linux only
@@ -36,28 +36,45 @@ def window(rec):
 
 def metrics(rec):
     out = dict(app=rec["app"], kind=rec["kind"], idx=rec["idx"], rc=rec["rc"])
+    if rec["rc"] != 0:
+        return dict(out, error=f"process exit: {rec['rc']}")
+    markers = rec["markers"]
+    ff = markers.get("CMP_FIRST_FRAME", [{}])[0]
+    if "t_ns" not in ff:
+        return dict(out, error="no first-frame marker")
+    if ff.get("framework") == "gpx":
+        diag = markers.get("GPX_DIAG", [{}])[-1]
+        # A device may open successfully before surface creation falls back to software.
+        if (diag.get("renderer") != "wgpu" or diag.get("software") is not False
+                or not ff.get("renderer", "").endswith("-wgpu")):
+            return dict(out, error="hardware wgpu was not confirmed for the window")
+        out.update(backend=diag.get("backend"), adapter=diag.get("adapter"), wgpu_version=diag.get("wgpu_version"))
     pres = [p[0] for p in rec["presents"]]
+    hooked = rec.get("present_source", "hook" if pres else "in-app") == "hook"
     if rec["kind"].startswith("startup"):
-        hooked = rec.get("present_source", "hook" if pres else "in-app") == "hook"
+        if hooked and not pres:
+            return dict(out, error="no startup present from hook")
         out["startup_ms"] = (pres[0] - rec["spawn_ns"]) / 1e6 if pres and hooked else None
-        ff = rec["markers"].get("CMP_FIRST_FRAME", [{}])[0]
-        out["marker_ms"] = (ff["t_ns"] - rec["spawn_ns"]) / 1e6 if "t_ns" in ff else None
+        out["marker_ms"] = (ff["t_ns"] - rec["spawn_ns"]) / 1e6
         out["first_frame_ms"] = out["startup_ms"] if hooked else out["marker_ms"]
         rss = [s[1] for s in rec["proc"] if s[1] is not None]
         out["rss_mb"] = rss[-1] / 2**20 if rss else None
         return out
     start, done = window(rec)
-    if start is None or done is None:
-        out["error"] = "no workload window"
-        return out
+    if start is None or done is None or done <= start:
+        return dict(out, error="invalid workload window")
     inside = [t for t in pres if start <= t <= done]
+    if hooked and rec["kind"] != "idle-static" and len(inside) < 2:
+        return dict(out, error="not enough workload presents from hook")
+    if any(b < a for a, b in zip(inside, inside[1:])) or len(inside) >= 2 and inside[-1] == inside[0]:
+        return dict(out, error="invalid presentation clock")
     iv = sorted((b - a) / 1e6 for a, b in zip(inside, inside[1:]))
-    elapsed = (done - start) / 1e9
     out["presents"] = len(inside)
-    out["fps"] = (len(inside) - 1) / ((inside[-1] - inside[0]) / 1e9) if len(inside) > 2 else 0
-    if len(inside) > 2:
+    if len(inside) >= 2:
+        out["fps"] = (len(inside) - 1) / ((inside[-1] - inside[0]) / 1e9)
         slot_ns = 1e9 / 60
-        out["slot_fps"] = len({int((t - inside[0]) / slot_ns) for t in inside}) / ((inside[-1] - inside[0]) / 1e9)
+        slots = {int((t - inside[0]) / slot_ns) for t in inside}
+        out["slot_fps"] = 60 * len(slots) / (max(slots) + 1)
     if iv:
         out.update(p50=pct(iv, .5), p95=pct(iv, .95), p99=pct(iv, .99), max=iv[-1],
                    over_budget=sum(1 for x in iv if x > 1.5 * REFRESH_MS),
@@ -70,7 +87,10 @@ def metrics(rec):
         out["rss_mb"] = b[1] / 2**20
     d = rec["markers"].get("CMP_DONE", [{}])[-1]
     out["cpu_pct_inapp"] = d.get("cpu_pct")
-    out["alloc_mb"] = d.get("allocated", 0) / 2**20
+    if "allocated" in d:
+        out["alloc_mb"] = d["allocated"] / 2**20
+        if inside:
+            out["alloc_bytes_per_present"] = d["allocated"] / len(inside)
     out["gc0"], out["gc2"] = d.get("gc0"), d.get("gc2")
     out["first_visible_row"], out["rows"] = d.get("first_visible_row"), d.get("rows")
     freq = [f[1] for f in rec["freq"] if start <= f[0] <= done]
@@ -93,22 +113,34 @@ def fmt(a, digits=1):
     return f"{a['median']:.{digits}f} [{a['min']:.{digits}f}-{a['max']:.{digits}f}] n={a['n']}"
 
 
-def main(d):
-    runs = [metrics(json.load(open(f))) for f in sorted(glob.glob(os.path.join(d, "runs", "*.json")))]
+def summarize(runs):
     groups = {}
     for r in runs:
         groups.setdefault((r["kind"], r["app"]), []).append(r)
     summary = {}
     for (kind, app), rs in sorted(groups.items()):
-        keys = sorted({k for r in rs for k, v in r.items() if isinstance(v, (int, float)) and k not in ("idx",)})
-        summary.setdefault(kind, {})[app] = {k: agg([r.get(k) for r in rs]) for k in keys}
+        valid = [r for r in rs if r["rc"] == 0 and not r.get("error")]
+        keys = sorted({k for r in valid for k, v in r.items() if isinstance(v, (int, float)) and k not in ("idx", "rc")})
+        summary.setdefault(kind, {})[app] = {k: agg([r.get(k) for r in valid]) for k in keys}
         summary[kind][app]["failed_runs"] = [r["idx"] for r in rs if r["rc"] != 0 or r.get("error")]
-    json.dump(dict(runs=runs, summary=summary), open(os.path.join(d, "summary.json"), "w"), indent=1)
+    return summary
+
+
+def main(d):
+    runs = []
+    for f in sorted(glob.glob(os.path.join(d, "runs", "*.json"))):
+        with open(f) as stream:
+            runs.append(metrics(json.load(stream)))
+    if not runs:
+        sys.exit("No runs/*.json files. Extract archived runs into a new directory first.")
+    summary = summarize(runs)
+    with open(os.path.join(d, "summary.json"), "w") as stream:
+        json.dump(dict(runs=runs, summary=summary), stream, indent=1)
     lines = [f"# Summary of {os.path.basename(os.path.abspath(d))}", "", "Median [min-max] n=repetitions. Definitions: bench/compare/tools/analyze.py.", ""]
     cols = {
         "startup": ["first_frame_ms", "startup_ms", "marker_ms", "rss_mb"],
-        "idle": ["cpu_pct", "rss_mb", "presents", "cpu_mhz"],
-        "frames": ["fps", "slot_fps", "p50", "p95", "p99", "max", "over_budget", "missed", "cpu_pct", "rss_mb", "alloc_mb", "gc0", "cpu_mhz", "first_visible_row"],
+        "idle": ["cpu_pct", "rss_mb", "presents", "alloc_bytes_per_present", "cpu_mhz"],
+        "frames": ["fps", "slot_fps", "p50", "p95", "p99", "max", "over_budget", "missed", "cpu_pct", "rss_mb", "alloc_mb", "alloc_bytes_per_present", "gc0", "cpu_mhz", "first_visible_row"],
     }
     for kind in sorted(summary):
         c = cols["startup"] if kind.startswith("startup") else cols["idle"] if kind.startswith("idle") else cols["frames"]
@@ -119,7 +151,8 @@ def main(d):
         lines.append("")
     open(os.path.join(d, "summary.md"), "w").write("\n".join(lines))
     print("\n".join(lines))
+    return int(any(r.get("error") for r in runs))
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    sys.exit(main(sys.argv[1]))

@@ -451,9 +451,13 @@ internal static class WaylandIntegrationTests
         using var p = new LinuxPlatform();
         using var parent = Paint(p);
         using var dialog = Paint(p, new() { Kind = WindowKind.Dialog, Bounds = new(0, 0, 160, 120) });
-        Assert.True(p.Wayland!.Connection.Globals.HasXdgDialog);
+        // Sway need not advertise xdg_wm_dialog_v1. Gpx still blocks the parent locally.
+        Assert.Equal(p.Wayland!.Connection.Globals.HasXdgDialog, dialog.HasDialogRole);
+        Assert.False(parent.HasDialogRole);
         Assert.True(parent.IsBlockedByModal);
+        Assert.Equal(DispatchEventResult.Handled, parent.DispatchInput(new ModifiersChangedEvent(default)));
         dialog.Close();
+        Assert.False(dialog.HasDialogRole);
         Assert.False(parent.IsBlockedByModal);
     }
 

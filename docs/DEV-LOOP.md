@@ -13,10 +13,10 @@ python3 scripts/qa/doc-links.py
 ```
 
 The managed build compiles every library, including the Mac C# projects, without the native shim. `api-check.sh --build`
-should report that all ten public assemblies match `api/*.txt`. These checks need no display. They do not cover native
+should report that all eleven public assemblies match `api/*.txt`. These checks need no display. They do not cover native
 desktop behavior, assistive technology or GPU hardware; see [Platforms](PLATFORMS.md) for desktop testing.
 
-GitHub Actions runs `pr-check` and the portable suites on Ubuntu for pull requests and uploads the logs and test JSON as
+GitHub Actions runs `pr-check` and the portable suites on Ubuntu for pushes to `main` and pull requests and uploads the logs and test JSON as
 `headless-checks`. The [CI workflow](PACKAGING.md#ci-and-release-workflow) also builds and tests on macOS and Windows.
 
 ## Tests and pr-check
@@ -32,7 +32,11 @@ Groups:
 - `portable`: Core, Input, Kit, Testing, Testing.Validation, CounterTests and the managed Style and DevTools suites.
 - `desktop`: the full Style and DevTools suites, renderer suites and the host's desktop backend. It needs a configured
   desktop with the platform libraries and pinned wgpu-native; on macOS also Xcode with the Metal Toolchain.
-- `soak`: the reliability suite on the host RID. `QA_SCALE` sets its cycle counts.
+- `soak`: the reliability suite on the host RID. Set `QA_SCALE=5` for 20,000 grid actions, 2,000 headless window cycles
+  and 200 cases per thread-race test. With wgpu installed it also checks 15,000 texture updates with periodic
+  readbacks and 40,960 occluded draws without a readback until recovery. The latter uses a simulated surface
+  and a real GPU queue. Check the skips and `QA-BOUND` lines: memory growth compares the second and last quarters of samples
+  after forced collections. These checks do not measure display throughput.
 - With no `--group` or `--suite`, `test` runs both `portable` and `desktop`, so the managed Style and DevTools checks run twice.
 
 `test --list-suites --group desktop --host windows` (or `--host macos`) previews another host without building.
@@ -42,7 +46,7 @@ The driver writes a build log, runner log and JSON results per suite plus `summa
 redirects MSBuild output.
 
 **pr-check.** It rebuilds the managed libraries in Release with `-warnaserror` and the AOT and trim analyzers, compares
-ten public assemblies with `api/*.txt`, then builds and runs the required suites for the host and checks their exact
+eleven public assemblies with `api/*.txt`, then builds and runs the required suites for the host and checks their exact
 case IDs. It does not update baselines or build native shims. API differences are in `artifacts/pr-check/report.txt`
 (`GPX_ARTIFACTS_PATH` overrides `artifacts`). Packaging checks the assemblies in the finished packages separately. Test
 builds also fail on warnings.
@@ -131,8 +135,8 @@ From the root of an x64 Windows checkout:
 policy allows local scripts. Both run `scripts/gx.cs`. On a small VM, set `$env:GPX_MIN_FREE_GIB = '10'` first.
 
 - `bootstrap` looks for the exact `global.json` SDK under `.tools`, then on PATH. If both are missing it downloads the
-  Microsoft win-x64 SDK ZIP, verifies its SHA-512 and extracts it under `.tools`. It fetches the pinned wgpu-native
-  Windows release (SHA-256 checked), then restores and builds KitGalleryWin, and stops. `--no-wgpu` skips the renderer.
+  Microsoft win-x64 SDK ZIP, verifies its SHA-512 and extracts it under `.tools`. It builds [pinned wgpu-native](WGPU.md#2-pin-and-provenance)
+  with Git Bash, rustup, MSVC and LLVM, then restores and builds KitGalleryWin, and stops. `--no-wgpu` skips the renderer.
   NuGet and CLI caches stay under `.cache`. With the SDK on PATH and the renderer staged you can start at `doctor`.
   Offline builds need their NuGet packages in the cache or a local feed (and
   `-p:DisableTransitiveFrameworkReferenceDownloads=true` on the offline test VM).
@@ -234,7 +238,7 @@ wgpu is the default when wgpu-native is present (`native/wgpu/fetch.sh`); withou
 ## macOS helper (`scripts/dev.sh`)
 
 `scripts/dev.sh` uses the `dotnet` on `PATH` instead of a bootstrapped SDK (`DOTNET=/path/to/dotnet` overrides). It
-calls only `dotnet`, Xcode's command-line tools and `native/wgpu/fetch.sh`, installs nothing, and writes to
+uses `dotnet`, Xcode and, for wgpu, rustup and Cargo. Project outputs go to
 `artifacts/`, `out/` and `.tools/`. It needs Xcode with the Metal Toolchain.
 
 ```sh
@@ -354,6 +358,8 @@ separate run because the inspector allocates), `--sample-ms N`, `--sha`, `--labe
   memory on Windows. Runs over 30 s also get 10 s windows to show drift.
 - Present intervals come from Metal's presentedTime when the Metal renderer reports it. wgpu has no presentation feedback, so
   its intervals are present-call times (the hand-off to the compositor), and `perf.json` names the source.
+- A non-idle wgpu or Metal workload with no renderer frames fails even if the app completed all its steps.
+  The driver keeps the log and memory samples so you can diagnose a covered window separately.
 
 ## Input recordings (`./gx replay`, `./gx record`)
 

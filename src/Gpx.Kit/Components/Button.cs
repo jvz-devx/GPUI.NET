@@ -177,7 +177,8 @@ public sealed class Button : IRenderOnce
         var div = Ui.Div()
             .Pressable(window, cx, EffectiveId, _onClick, _disabled, _tabIndex)
             .Flex().FlexRow().ItemsCenter().JustifyCenter().Gap(Length.Rems(0.5f)).FlexShrink0()
-            .H(KitStyle.Height(_size)).Px(_variant == ButtonVariant.Link ? Length.Px(0) : KitStyle.PaddingX(_size))
+            .H(_size == KitSize.Medium && t.ControlHeight is { } h ? h : KitStyle.Height(_size))
+            .Px(_variant == ButtonVariant.Link ? Length.Px(0) : _size == KitSize.Medium ? t.Spacing.Md : KitStyle.PaddingX(_size))
             .Rounded(t.Radius.Md).Border(1).BorderColor(border).Bg(bg).TextColor(fg)
             .TextSize(t.Typography.Sm).FontWeight(t.Typography.Medium).WhitespaceNowrap()
             .Role(AccessibilityRole.Button).AriaLabel(_ariaLabel ?? _label).AriaDisabled(_disabled);

@@ -1,3 +1,4 @@
+#!/usr/bin/env dotnet
 #:property PublishAot=false
 #:property InvariantGlobalization=true
 #:include VersionRules.cs
@@ -268,11 +269,14 @@ static class Verifier
     static int RunOne(int i)
     {
         string W = Path.Combine(work, $"consumer-{stamp}-r{i}"), R = Path.Combine(results, "r" + i), L = Path.Combine(W, "logs");
-        foreach (var d in new[] { R, L, Path.Combine(W, "feed"), Path.Combine(W, "home"), Path.Combine(W, "tmp"), Path.Combine(W, "nuget"), Path.Combine(W, "nuget-http") })
+        // A container may mount its source feed at /feed. Don't give the private copy the
+        // same suffix: the binary leak check would then flag NuGet's legitimate restore path.
+        string feedDir = Path.Combine(W, PathComparer.Equals(Path.GetFileName(feed), "feed") ? "packages" : "feed");
+        foreach (var d in new[] { R, L, feedDir, Path.Combine(W, "home"), Path.Combine(W, "tmp"), Path.Combine(W, "nuget"), Path.Combine(W, "nuget-http") })
             Directory.CreateDirectory(d);
         var run = new Run(i, W, R, L);
 
-        foreach (var p in Directory.GetFiles(feed, "Gpx*.nupkg")) File.Copy(p, Path.Combine(W, "feed", Path.GetFileName(p)), true);
+        foreach (var p in Directory.GetFiles(feed, "Gpx*.nupkg")) File.Copy(p, Path.Combine(feedDir, Path.GetFileName(p)), true);
 
         // The SDK must not live under a forbidden path (its own files would point back there): macOS always uses an APFS clone (no extra
         // disk); elsewhere it is copied only when it sits under a forbidden path.
@@ -284,7 +288,6 @@ static class Verifier
             else CopyDir(sdk, Path.Combine(W, "sdk"));
             DN = Path.Combine(W, "sdk");
         }
-        string feedDir = Path.Combine(W, "feed");
         File.WriteAllText(Path.Combine(W, "nuget.config"), $"""
             <?xml version="1.0" encoding="utf-8"?>
             <configuration>
@@ -496,7 +499,12 @@ static class Verifier
     {
         run.Step($"{label} self-test headless", Exec(exePath, ["--self-test", "--headless", "--out", Path.Combine(run.W, $"selftest-{label}-headless.json")], run.W, env,
             Path.Combine(run.L, $"run-{label}-headless.log"), false, appTimeoutS));
-        string[] renderers = os == "mac" ? ["metal", "wgpu"] : ["wgpu", "software"];
+        string[] renderers = os switch
+        {
+            "mac" => ["metal", "wgpu"],
+            "windows" when Environment.GetEnvironmentVariable("GPX_TEST_D3D11") == "1" => ["wgpu", "d3d11", "software"],
+            _ => ["wgpu", "software"],
+        };
         string? noDesktop = window == "off" ? "--no-window" : window == "on" ? null : NoDesktopReason();
         foreach (var rr in renderers)
         {

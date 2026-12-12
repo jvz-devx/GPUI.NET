@@ -97,7 +97,8 @@ public sealed class Expander : IRenderOnce
         if (_description is not null) text.Child(KitStyle.Muted(Ui.Div(), t).Child(_description));
         if (_rtl) text.ItemsEnd();
 
-        var header = Ui.Div().Pressable(window, cx, new ElementId(_id.ToString() + ":trigger"), (_, w, app) => Set(!open, w, app), _disabled)
+        var prefix = GlobalElementId.FromPath(_id).ToString();
+        var header = Ui.Div().Pressable(window, cx, new ElementId(prefix + ":trigger"), (_, w, app) => Set(!open, w, app), _disabled)
             .Flex().ItemsCenter().Gap(Length.Rems(0.5f)).Px(Length.Rems(0.75f)).Py(Length.Rems(0.5f)).Rounded(t.Radius.Md)
             .Role(AccessibilityRole.Button).AriaLabel(_title).AriaExpanded(open).AriaDisabled(_disabled);
         if (_rtl) header.FlexRowReverse(); else header.FlexRow();
@@ -114,7 +115,7 @@ public sealed class Expander : IRenderOnce
 
         var root = Ui.Div().Flex().FlexCol().Border(1).BorderColor(c.Border).Rounded(t.Radius.Lg).Child(header);
         if (open && _content is { } content)
-            root.Child(Ui.Div().Id(new ElementId(_id.ToString() + ":content")).Role(AccessibilityRole.Group).AriaLabel(_title)
+            root.Child(Ui.Div().Id(new ElementId(prefix + ":content")).Role(AccessibilityRole.Group).AriaLabel(_title)
                 .BorderT(1).BorderColor(c.Border).P(Length.Rems(0.75f)).Child(content()));
         return root;
     }

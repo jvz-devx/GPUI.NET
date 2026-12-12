@@ -31,6 +31,7 @@ static class PortableKitSelfTest
         AccessibilityRole.List => "List", AccessibilityRole.ListItem => "ListItem", AccessibilityRole.Group => "Group",
         AccessibilityRole.Row or AccessibilityRole.Cell => "DataItem", AccessibilityRole.ColumnHeader => "HeaderItem",
         AccessibilityRole.Menu => "Menu", AccessibilityRole.MenuItem => "MenuItem", AccessibilityRole.Dialog => "Window",
+        AccessibilityRole.SpinButton => "Spinner",
         _ => r.ToString(),
     };
 
@@ -82,7 +83,7 @@ static class PortableKitSelfTest
             var offscreen = probes.Where(p => p is not ("sort" or "grid") &&
                 !(p == "dark-switch" ? viewport : bodyViewport).Contains(B(p).Center)).ToList();
 
-            var light = KitTheme.Light.Colors;
+            var light = KitTheme.Neutral(KitTheme.Light).Colors;
             t.Capture("light", window,
                 At("primary-fill", "btn-primary", 5, -1, light.Primary),
                 At("destructive-fill", "btn-destructive", 5, -1, light.Destructive));
@@ -152,7 +153,7 @@ static class PortableKitSelfTest
             if (body.Offset != initialOffset) { body.Offset = initialOffset; await Frames(); }
             var before = probes.ToDictionary(p => p, B);
             d.Click(B("dark-switch").Center); await Frames(3);
-            var dark = KitTheme.Dark.Colors;
+            var dark = KitTheme.Neutral(KitTheme.Dark).Colors;
             t.Check("theme:dark", view.Dark && cx.KitTheme().Appearance == Gpx.Styling.ThemeAppearance.Dark, cx.KitTheme().Name);
             var moved = probes.Where(p => B(p) != before[p]).ToList();
             t.Check("theme:geometry-unchanged", moved.Count == 0, moved.Count == 0 ? "probe bounds identical" : "moved: " + string.Join(", ", moved));

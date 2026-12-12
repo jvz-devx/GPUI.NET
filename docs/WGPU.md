@@ -4,7 +4,7 @@ This renderer draws the same scene primitives as Gpx's Metal renderer, verified 
 Windows and Linux). It is not a port of GPUI's renderers and claims no parity with Zed beyond the tests below.
 
 ## 1. What it is
-`src/Gpx.Renderer.Wgpu` renders a Gpx `Scene` with wgpu through a hand-written C binding to the official **wgpu-native** release. It
+`src/Gpx.Renderer.Wgpu` renders a Gpx `Scene` with wgpu through a hand-written C binding to a pinned **wgpu-native** build. It
 runs under Native AOT: no reflection, no runtime marshalling. After `Renderers.Register(new WgpuRendererFactory())` it is the
 **default** window renderer on macOS (`MacWindow` picks a registered, supported "wgpu" factory for `RendererPreference.Auto`).
 `GPX_RENDERER=metal` (or `cg`) still selects the built-in lanes; if wgpu fails to start under Auto, MacWindow falls back to Metal with
@@ -12,37 +12,31 @@ a stderr line. Public types: `WgpuRendererFactory` and `WgpuSurfaceTarget` (sect
 `ISurfaceHost`, `INativeSurfaceHost`, `IPresentGatedRenderer`) are internal; apps read the result through `Window.RendererInfo`.
 
 ## 2. Pin and provenance
-- **wgpu-native v29.0.1.1**: https://github.com/gfx-rs/wgpu-native, tag `v29.0.1.1`, commit `6aed50955d934ac36049ba8d002034841633ae02`.
-- Assets are official GitHub release zips. The SHA-256 values are the digests GitHub publishes; `native/wgpu/fetch.sh` recomputes them
-  and refuses on a mismatch:
+Gpx builds [wgpu-native b83eb64](https://github.com/gfx-rs/wgpu-native/commit/b83eb6454f908f179a06e149ba212d57a1468ad0) without patches.
+This revision exposes [device memory hints](https://github.com/gfx-rs/wgpu-native/pull/619). Every device request chains
+`WGPUDeviceExtras` with `MemoryUsage`, including backend retries. This requests smaller initial allocations, not a memory cap.
+The private build ID `29.184.62.182` encodes the ABI major and first three revision bytes. Gpx rejects mismatched binaries.
 
-| rid | asset | sha256 |
-|---|---|---|
-| osx-arm64 | wgpu-macos-aarch64-release.zip | a5797a37b1adf720bcd5dcffb291edbbd5b7b14be0a3874c28e6393a655a7a3e |
-| osx-x64 | wgpu-macos-x86_64-release.zip | 8e2f7378548ddd0e2cf21e7d864dda46e953f0af724855a33778b85ead206d41 |
-| win-x64 | wgpu-windows-x86_64-msvc-release.zip | 7e67d7445c42aeb85e30f88930fd8d7d83ee769e3390aeb1ada75ebf3cf78132 |
-| win-arm64 | wgpu-windows-aarch64-msvc-release.zip | 4a876421a8c1e5fe72f849b3722214280fe485cb1c56f77f8b0c82414be5b29f |
-| linux-x64 | wgpu-linux-x86_64-release.zip | 95a4d90c071005a98d03eab348beaa6b07e16eb00d1dcdb9f8348f75eb97ec5a |
-
-- `native/wgpu/fetch.sh [rid…]` (default: host rid): disk guard (`GPX_MIN_FREE_GIB`, default 30 GiB free, minimum 10),
-  `curl --proto =https --tlsv1.2`, SHA-256 check, unzip into `.tools/wgpu-native/v29.0.1.1/<rid>/`, a check for
-  `include/webgpu/{webgpu.h,wgpu.h}`, and a `.verified` marker. The checkout has no copy of the headers; the zip's SHA-256 pins them.
-  `./gx bootstrap` runs it and `./gx doctor` reports it.
-- macOS arm64 files: `libwgpu_native.a` (34,356,312 B, sha256 7d8b688a…; statically linked into AOT apps) and `libwgpu_native.dylib`
-  (6,933,424 B, sha256 e72e8f17…; JIT/dev runs only). Not built from source: by rule there is no Rust toolchain on this machine.
+Run `native/wgpu/fetch.sh` on each target host. It requires Bash, curl, tar, rustup with Cargo, a native linker and libclang
+(on Windows use Git Bash, MSVC and LLVM; on macOS use Xcode). The pinned project selects Rust 1.93. The script checks
+SHA-256 for the source archive and its webgpu-headers submodule before extraction and builds with `cargo build --locked --release`.
+The disk guard requires 30 GiB free by default, configurable down to 10 via `GPX_MIN_FREE_GIB`.
+The resulting headers and libraries live under `.tools/wgpu-native/<commit>/<rid>/`. Their hashes, revision, RID and build ID
+are checked against the local `.verified` receipt on reuse. This detects accidental changes, not a forged receipt.
+For cross-target packages, see [packaging](PACKAGING.md#feed-portability-pack-on-macos-verify-anywhere).
 
 ## 3. Licenses
 wgpu-native is MIT OR Apache-2.0 (texts in `native/wgpu/licenses/`). webgpu.h is BSD-3-Clause. The Rust crates linked into the static
 library are all permissive (MIT, Apache-2.0, BSD-2/3, ISC, Zlib, CC0, Unlicense, Unicode-3.0); the per-crate inventory is
-`native/wgpu/LICENSES-inventory.md` (139 crates from the tag's Cargo.lock, a superset of what is linked). See also
+`native/wgpu/LICENSES-inventory.md` (139 crates from the pinned Cargo.lock, a superset of what is linked). See also
 [Third-party notices](../THIRD_PARTY_NOTICES.md).
 
 ## 4. ABI validation
 `native/wgpu/abi_probe.c` prints the size and alignment of about 60 C structs, every field offset and the enum values the binding uses,
-compiled with `xcrun clang -std=c11 -Wall -Werror` against the pinned headers in `.tools/wgpu-native/<tag>/<rid>/include`. On macOS the
-test project builds and runs it (target `GpxWgpuAbiProbe`; without fetched headers the build stops with a `native/wgpu/fetch.sh <rid>`
+compiled with clang against the pinned headers in `.tools/wgpu-native/<commit>/<rid>/include`. On macOS and Linux the
+test project builds and runs it (target `GpxWgpuAbiProbe`; without headers the layout test skips with a `native/wgpu/fetch.sh`
 hint; `GpxWgpuAbiProbePublish` copies the output into AOT publish dirs). Test `abi/struct sizes and field offsets match clang probe`
-compares all **393** values with the C# layouts. `wgpuGetVersion()` must equal the pin (29.0.1.1), and scene primitive sizes must match
+compares all probe values with the C# layouts. `wgpuGetVersion()` must equal the pin (29.184.62.182), and scene primitive sizes must match
 the WGSL storage layouts (Quad 136 B, Shadow 72, Underline 64, Mono 88, Poly 96, Surface 80, InsetShadow 104; the renderer-built GPath
 is 112). The raw binding (`Gpx.Renderer.Wgpu.Native`) is `internal` (visible to Gpx.Wgpu.Tests only); the project builds with CS1591
 enabled and 0 warnings.
@@ -97,9 +91,15 @@ Fifo) and the macOS window server composites it. wgpu-native has no `presentsWit
 Resize and then a synchronous Draw inside the AppKit resize callback; when the presented size differs from the previous present, the
 renderer waits after `wgpuSurfacePresent` until the GPU finished the frame (`wgpuDevicePoll(wait)`, ≈1.2 ms at 1024²,
 `SyncResizePresents`, `LastSyncPresentWaitMs`), so the new-size frame is on the layer before AppKit continues. Normal frames never wait.
-The same wait runs for HWND and Wayland surfaces but not for an Xlib window (`SyncResizePresent`): the X11 backend has no resize
+The same wait runs for direct HWND and Wayland surfaces but not for an Xlib window (`SyncResizePresent`): the X11 backend has no resize
 handshake (`_NET_WM_SYNC_REQUEST`) for it to order, and on the R14 Linux desktop (UHD 630, XWayland) dropping it raised the refresh
 slots per second that got a new frame during continuous resize from 46.5 to 52.4 (bench/compare/REPORT.md).
+
+On Windows, DX12 can present through a DirectComposition visual. The first buffer matches the client. On resize,
+the renderer grows in 256 by 192 pixel steps and shrinks when there are more than two steps of spare room on either
+axis. A viewport keeps one device pixel per rendered pixel, including retained blits and captures. The window clips
+the excess. These frames do not wait for GPU completion after presenting. Lost or blocked surfaces still require a
+fresh configure. Set `GPX_WGPU_DX12_PRESENTATION=hwnd` before creating the first context for the exact-size path.
 
 **Readback:** texture → buffer copy with 256-byte-aligned rows, map, swizzle BGRA→RGBA, un-premultiply with the Metal renderer's
 rounding. `Capture()` on a window re-encodes the last frame into a fresh swapchain texture and copies it before presenting
@@ -111,7 +111,7 @@ surface target holds its own reference until disposal. A context's final release
 instance. Tests compare wgpu's registry counts (`wgpuGenerateReport`) before and after cycles.
 
 ## 5a. Surface configuration safety
-**Problem.** wgpu-native v29.0.1.1 handles every surface configuration error with `handle_error_fatal` (src/lib.rs,
+**Problem.** The pinned wgpu-native build handles every surface configuration error with `handle_error_fatal` (src/lib.rs,
 `wgpuSurfaceConfigure`): a Rust panic inside an `extern "C"` function, which cannot unwind into .NET, so the process aborts. There is no
 error-returning configure, and the error never reaches the device's error sink, so error scopes (`wgpuDevicePushErrorScope`/
 `PopErrorScope`) do not cover it. `wgpuSurfaceGetCurrentTexture` also aborts on an unconfigured surface or invalid device, and
@@ -144,11 +144,19 @@ Windows swaps to software-gdi, X11 and Wayland to their software renderers, macO
 that refuses the swap chain without a visible session change); device loss that wgpu has not yet reported to the device-loss callback;
 and the `SURFACE_VIEW_FORMATS` downlevel flag when a surface offers only sRGB formats. Fixing these needs an error-returning configure.
 
-**Tests.** `gate/*` (11, portable) use a fake surface (tests/Gpx.Wgpu.Tests/FakeSurface.cs) that applies wgpu-core's configure rules
+When a draw cannot acquire a surface texture, the renderer submits queued uploads without a draw or a GPU wait.
+Otherwise each skipped frame can retain staging buffers until the next successful submission. The latest frame
+remains available for capture and retry.
+
+**Tests.** `gate/*` use a fake surface (tests/Gpx.Wgpu.Tests/FakeSurface.cs) that applies wgpu-core's configure rules
 and asserts no call would have aborted; `window/gate…` and `window/occlusion…` cover real macOS windows.
 
 ## 6. Adapter and backend selection
 - Backends: macOS Metal, Windows DX12, Linux Vulkan + GL. Override with `GPX_WGPU_BACKEND=metal|vulkan|dx12|gl|all`.
+- Finding an adapter does not prove that it can draw a Gpx scene. The shaders use vertex storage buffers
+  and per-sample interpolation for path coverage. If wgpu reports a shader or layout error while building
+  the shared objects, Gpx rejects that context before the first submission. A desktop window can then use
+  its platform fallback. An offscreen caller receives the initialization error instead.
 - Windows render-only rule (`WgpuBackendChoice`): when no hardware GPU owns a DXGI output and only Microsoft's basic adapters
   (Basic Render/Display, WARP) do, as on a VM with a GPU virtual function, the context tries Vulkan first. It keeps Vulkan only if
   wgpu's Vulkan adapter is one of those hardware GPUs (same vendor and device id) and the device and shared objects are created;
@@ -173,10 +181,10 @@ and asserts no call would have aborted; `window/gate…` and `window/occlusion�
   compile.
 - Device limits: `max_non_sampler_bindings` is requested at 65,536 instead of wgpu's 1,000,000. D3D12 sizes its shader-visible
   descriptor heap from it; the other backends ignore it. `GPX_WGPU_NON_SAMPLER_BINDINGS=<n>|default` overrides it.
-- `RendererInfo`: renderer "wgpu", backend (Metal/Vulkan/Dx12/Dx11/Gl), adapter name, device type, and IsSoftware (adapter type CPU, or
+- `RendererInfo`: renderer "wgpu", backend (Metal/Vulkan/Dx12/Gl), adapter name, device type, and IsSoftware (adapter type CPU, or
   a name containing llvmpipe/lavapipe/SwiftShader/"Basic Render Driver"/softpipe → DeviceType Cpu, IsSoftware = true; this covers WARP,
-  llvmpipe and lavapipe on Windows and Linux), plus the driver string "wgpu-native 29.0.1.1 (…)".
-- Startup log on stderr (`GPX_QUIET=1` hides it): `[gpx] renderer: wgpu (Metal, Apple M5 Pro, IntegratedGpu, wgpu-native 29.0.1.1) — context ready in N ms`.
+  llvmpipe and lavapipe on Windows and Linux), plus the driver string "wgpu-native 29.184.62.182 (…)".
+- Startup log on stderr (`GPX_QUIET=1` hides it): `[gpx] renderer: wgpu (Metal, Apple M5 Pro, IntegratedGpu, wgpu-native 29.184.62.182) — context ready in N ms`.
   `GPX_DIAG=1`: one JSON line `GPX_DIAG {"renderer":"wgpu","backend":"metal",…,"startup_ms":…,"gpu_timestamps":true,"timestamp_period_ns":1,
   "presented_ns":"unavailable: …"}` (with `GPX_WGPU_TIMESTAMPS=1`; by default `"gpu_timestamps":false,"gpu_timestamps_reason":"…"`)
   plus one line per capture (source, presented and skipped frames). `GPX_TRACE_STARTUP=1` / `GPX_TRACE_FRAMES=1`: `GPX_FIRST_PRESENT` /

@@ -149,7 +149,7 @@ public sealed class Calendar : IRenderOnce
         bool disabled = _disabled, rtl = _rtl;
         var value = _value;
         var onChange = _onChange;
-        string id = _id.ToString();
+        string id = GlobalElementId.FromPath(_id).ToString();
         var focus = _focus ?? KitState.FocusHandle(window, cx, new ElementId(id + ":grid"), "calendar grid");
         if (_focus is not null) KitState.RegisterFocusable(focus);
         focus.TabStop(!disabled);
@@ -182,15 +182,19 @@ public sealed class Calendar : IRenderOnce
         var header = Ui.Div().Flex().ItemsCenter().JustifyBetween().Child(prev).Child(title).Child(next);
         if (rtl) header.FlexRowReverse(); else header.FlexRow();
 
-        Div Row() { var r = Ui.Div().Flex().Role(AccessibilityRole.Row); return rtl ? r.FlexRowReverse() : r.FlexRow(); }
+        Div Row(int index)
+        {
+            var r = Ui.Div().Id(index).Flex().Role(AccessibilityRole.Row).AriaGridPosition(row: index);
+            return rtl ? r.FlexRowReverse() : r.FlexRow();
+        }
         var cell = Length.Rems(2.25f);
 
-        var weekdays = Row().AriaGridPosition(row: 1);
+        var weekdays = Row(0);
         for (int col = 0; col < 7; col++)
         {
             var day = (DayOfWeek)(((int)firstDay + col) % 7);
             weekdays.Child(Ui.Div().Id(new ElementId(id + ":wd", col)).Role(AccessibilityRole.ColumnHeader).AriaLabel(fmt.GetDayName(day))
-                .AriaGridPosition(row: 1, column: col + 1).W(cell).H(Length.Rems(1.75f)).Flex().ItemsCenter().JustifyCenter()
+                .AriaGridPosition(row: 0, column: col).W(cell).H(Length.Rems(1.75f)).Flex().ItemsCenter().JustifyCenter()
                 .TextSize(t.Typography.Xs).TextColor(c.MutedForeground).Child(fmt.GetShortestDayName(day)));
         }
 
@@ -200,7 +204,7 @@ public sealed class Calendar : IRenderOnce
         int lead = CalendarMath.Column(first, firstDay);
         for (int week = 0; week < 6; week++)
         {
-            var row = Row().AriaGridPosition(row: week + 2);
+            var row = Row(week + 1);
             for (int col = 0; col < 7; col++)
             {
                 int dayOfMonth = week * 7 + col - lead + 1;
@@ -211,7 +215,7 @@ public sealed class Calendar : IRenderOnce
                 bool chosen = value == d, isCursor = d == cursor;
                 box.Id(new ElementId(id + ":day", d.DayNumber)).Role(AccessibilityRole.Cell).AriaLabel(d.ToString(fmt.LongDatePattern, fmt))
                     .AriaSelected(chosen).AriaDisabled(disabled || !inRange).AriaActiveDescendantFor(focus, isCursor)
-                    .AriaGridPosition(row: week + 2, column: col + 1).Rounded(t.Radius.Md).TextSize(t.Typography.Sm)
+                    .AriaGridPosition(row: week + 1, column: col).Rounded(t.Radius.Md).TextSize(t.Typography.Sm)
                     .Border(2).BorderColor(Rgba.Transparent).Child(dayOfMonth.ToString(fmt));
                 if (chosen) box.Bg(c.Primary).TextColor(c.PrimaryForeground);
                 else if (d == today) box.Bg(c.Accent).TextColor(c.AccentForeground);
@@ -363,8 +367,8 @@ public sealed class DatePicker : IRenderOnce
         if (disabled) st.Open = false;
         void Set(bool open, Window w) { st.Open = open; w.Refresh(); }
 
-        var trigger = Ui.Div().Pressable(window, cx, new ElementId(_id.ToString() + ":trigger"), (_, w, _) => Set(!st.Open, w), disabled)
-            .Flex().ItemsCenter().JustifyBetween().Gap(8).H(KitStyle.Height(KitSize.Medium)).Px(Length.Rems(0.75f))
+        var trigger = Ui.Div().Pressable(window, cx, new ElementId(GlobalElementId.FromPath(_id) + ":trigger"), (_, w, _) => Set(!st.Open, w), disabled)
+            .Flex().ItemsCenter().JustifyBetween().Gap(8).H(t.ControlHeight ?? KitStyle.Height(KitSize.Medium)).Px(Length.Rems(0.75f))
             .Rounded(t.Radius.Md).Border(1).BorderColor(c.Input).TextSize(t.Typography.Sm).WhitespaceNowrap().OverflowHidden()
             .TextColor(text is null ? c.MutedForeground : c.Foreground)
             .Child(Ui.Div().MinW(Length.Px(0)).OverflowHidden().Child(text ?? _placeholder))

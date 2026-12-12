@@ -8,29 +8,29 @@ Gpx.Platform.Mac.MacActivationPolicy
   value Regular = 0
 Gpx.Platform.Mac.MacPlatform
   decl public sealed class : Gpx.IPlatform
-  ctor public MacPlatform(Gpx.Platform.Mac.MacPlatformOptions options = default)
+  ctor public MacPlatform(Gpx.Platform.Mac.MacPlatformOptions? options = null)
   method public void PumpEvents()
   method public void SetAppearanceOverride(Gpx.WindowAppearance? appearance)
   property public bool NoActivate { get; }
-  property public static string FindPasteboardName { get; }
-  property public static string PasteboardName { get; }
+  property public static string? FindPasteboardName { get; }
+  property public static string? PasteboardName { get; }
   property public string Name { get; }
 Gpx.Platform.Mac.MacPlatformOptions
   decl public sealed class : System.IEquatable<Gpx.Platform.Mac.MacPlatformOptions>
   ctor public MacPlatformOptions()
-  method public bool Equals(Gpx.Platform.Mac.MacPlatformOptions other)
-  method public override bool Equals(object obj)
+  method public bool Equals(Gpx.Platform.Mac.MacPlatformOptions? other)
+  method public override bool Equals(object? obj)
   method public override int GetHashCode()
   method public override string ToString()
-  method public static bool op_Equality(Gpx.Platform.Mac.MacPlatformOptions left, Gpx.Platform.Mac.MacPlatformOptions right)
-  method public static bool op_Inequality(Gpx.Platform.Mac.MacPlatformOptions left, Gpx.Platform.Mac.MacPlatformOptions right)
+  method public static bool op_Equality(Gpx.Platform.Mac.MacPlatformOptions? left, Gpx.Platform.Mac.MacPlatformOptions? right)
+  method public static bool op_Inequality(Gpx.Platform.Mac.MacPlatformOptions? left, Gpx.Platform.Mac.MacPlatformOptions? right)
   property public Gpx.Platform.Mac.MacActivationPolicy ActivationPolicy { get; init; }
   property public bool InstallDefaultMenus { get; init; }
   property public bool? Background { get; init; }
-  property public string AppName { get; init; }
-  property public string FindPasteboardName { get; init; }
-  property public string PasteboardName { get; init; }
-  property public string Renderer { get; init; }
+  property public string? AppName { get; init; }
+  property public string? FindPasteboardName { get; init; }
+  property public string? PasteboardName { get; init; }
+  property public string? Renderer { get; init; }
 Gpx.Platform.Mac.MetalSurfaceTarget
   decl public sealed class : Gpx.INativeSurfaceTarget, System.IDisposable
   method public bool Present(ulong generation)
@@ -85,7 +85,7 @@ Gpx.Platform.Mac.Testing.MacTestDiagnostics
 Gpx.Platform.Mac.Testing.MacWindowSimulation
   decl public static class
   method public static bool IsAccessibilityRequested(this Gpx.Window window)
-  method public static bool SimulateFileDrop(this Gpx.Window window, Gpx.FileDropPhase phase, Gpx.Point position, System.Collections.Generic.IReadOnlyList<string> paths = default, string pasteboardName = null)
+  method public static bool SimulateFileDrop(this Gpx.Window window, Gpx.FileDropPhase phase, Gpx.Point position, System.Collections.Generic.IReadOnlyList<string>? paths = null, string? pasteboardName = null)
   method public static bool SimulateMagnify(this Gpx.Window window, Gpx.Point position, float magnification, int nsEventPhase, Gpx.Modifiers modifiers = default)
   method public static bool SimulatePressure(this Gpx.Window window, Gpx.Point position, float pressure, int stage, Gpx.Modifiers modifiers = default)
   method public static int AccessibilityPerform(this Gpx.Window window, string label, Gpx.AccessibilityAction action)

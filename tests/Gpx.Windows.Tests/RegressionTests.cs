@@ -276,7 +276,7 @@ static unsafe class RegressionTests
         });
 
         // bed8a8e: an explicit CPU renderer was reported as a fallback reason. 1fff5cb: a Direct3D11 request fell through to wgpu or GDI.
-        t.Test("renderer: CPU and Direct3D11 requests in any spelling start no GPU path; CPU reports no fallback, Direct3D11 throws", () => Cases(
+        t.Test("renderer: CPU and Direct3D11 bypass registered factories; only Direct3D11 probes and starts its built-in renderer", () => Cases(
             [(Name: "d3d11", Upper: false, Pad: "", Factory: 0, Preference: RendererPreference.Direct3D11)],
             g => (Name: g.Pick("software", "cpu", "cg", "coregraphics", "d3d11"), Upper: g.Bool(), Pad: g.Pick("", " ", "\t"),
                 Factory: g.Pick(0, 1, 2), Preference: g.Pick(RendererPreference.Auto, RendererPreference.Wgpu, RendererPreference.Software)),
@@ -285,18 +285,24 @@ static unsafe class RegressionTests
                 string? spelled = x.Preference == RendererPreference.Direct3D11 ? null : x.Pad + (x.Upper ? x.Name.ToUpperInvariant() : x.Name) + x.Pad;
                 var request = RendererSelection.Choice(spelled, x.Preference);
                 var factory = x.Factory switch { 0 => null, 1 => new StubFactory(SurfaceKind.WaylandSurface), _ => (IRendererFactoryBackend)new StubFactory(SurfaceKind.Win32Hwnd) };
-                int preflights = 0, creates = 0;
-                IRenderer? Try(out string? reason) => RendererSelection.TryCreateWgpu(request, factory, () => { preflights++; return SurfacePreflight.Passed(); },
-                    _ => { creates++; return new StubRenderer(); }, out reason);
+                int preflights = 0, creates = 0, lookups = 0;
+                var startup = new RendererSelection.Startup(request, () => { preflights++; return SurfacePreflight.Passed(); },
+                    _ => throw new Exception("unexpected registered renderer"), () => { creates++; return new StubRenderer("d3d11"); },
+                    _ => { lookups++; return factory; });
+                using var renderer = startup.TryCreateGpu(out var reason);
+                Assert.Null(reason);
+                Assert.Equal(0, lookups);
                 if (x.Name == "d3d11")
-                    Assert.True(Assert.Throws<PlatformNotSupportedException>(() => Try(out _)).Message.Contains("Direct3D11", StringComparison.Ordinal));
+                {
+                    Assert.Equal("d3d11", renderer?.Info.Renderer);
+                    Assert.Equal((1, 1), (preflights, creates));
+                }
                 else
                 {
                     Assert.True(request.UsesCpu, spelled);
-                    Assert.Null(Try(out var reason));
-                    Assert.Null(reason, "explicit CPU choice is not a fallback");
+                    Assert.Null(renderer);
+                    Assert.Equal((0, 0), (preflights, creates));
                 }
-                Assert.Equal((0, 0), (preflights, creates));
             }));
 
         // 9cddd45: due timers ran in alarm-delivery order, and a timer whose alarm fired early ran early.

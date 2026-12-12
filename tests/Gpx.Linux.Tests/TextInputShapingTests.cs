@@ -110,8 +110,9 @@ static class TextInputShapingTests
     static (float X, float Advance, FontId Font) GlyphAt(ShapedLine line, int index)
     {
         var glyphs = line.Glyphs;
-        int k = Array.FindIndex(glyphs, g => g.Index == index);
-        if (k < 0) throw new AssertionException($"no glyph for index {index}");
+        int k = 0;
+        while (k < glyphs.Length && glyphs[k].Index != index) k++;
+        if (k == glyphs.Length) throw new AssertionException($"no glyph for index {index}");
         return (glyphs[k].X, (k + 1 < glyphs.Length ? glyphs[k + 1].X : line.Width) - glyphs[k].X, glyphs[k].FontId);
     }
 

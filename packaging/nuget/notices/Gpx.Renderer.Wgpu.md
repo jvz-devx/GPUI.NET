@@ -2,15 +2,14 @@
 
 ## wgpu-native (bundled native libraries)
 
-- Project: https://github.com/gfx-rs/wgpu-native, release `v29.0.1.1` (commit `6aed50955d934ac36049ba8d002034841633ae02`).
-- Bundled files, unmodified official release assets (SHA-256 of each release zip is pinned in the GPUI.NET source tree,
-  `native/wgpu/fetch.sh`):
-  - `runtimes/osx-arm64/native/libwgpu_native.dylib`, `staticlib/osx-arm64/libwgpu_native.a` (wgpu-macos-aarch64-release.zip)
-  - `runtimes/win-x64/native/wgpu_native.dll` (wgpu-windows-x86_64-msvc-release.zip)
-  - `runtimes/linux-x64/native/libwgpu_native.so` (wgpu-linux-x86_64-release.zip)
+- Project: https://github.com/gfx-rs/wgpu-native, commit `b83eb6454f908f179a06e149ba212d57a1468ad0`.
+- Bundled builds from unmodified upstream sources, pinned by SHA-256 in `native/wgpu/fetch.sh`:
+  - `runtimes/osx-arm64/native/libwgpu_native.dylib`, `staticlib/osx-arm64/libwgpu_native.a`
+  - `runtimes/win-x64/native/wgpu_native.dll`
+  - `runtimes/linux-x64/native/libwgpu_native.so`
 - License: MIT OR Apache-2.0, Copyright (c) 2021 The gfx-rs developers. Texts: `licenses/wgpu-native/LICENSE.MIT`,
   `licenses/wgpu-native/LICENSE.APACHE`.
-- The libraries contain the Rust crates wgpu-native is built from. A per-crate licence list taken from that release's `Cargo.lock`
+- The libraries contain the Rust crates wgpu-native is built from. A per-crate licence list taken from that commit's `Cargo.lock`
   is in `licenses/wgpu-native/CRATES-INVENTORY.md` (a superset of what each platform library links; all permissive). If you
   distribute a binary that contains wgpu-native, include these notices.
 

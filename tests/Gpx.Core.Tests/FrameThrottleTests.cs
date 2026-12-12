@@ -71,6 +71,19 @@ static class FrameThrottleTests
             Assert.False(r.IsHighRate(T(2450)), "slow input never counts");
         });
 
+        t.Test("input rate: a burst at one timestamp uses bounded storage and expires normally", () =>
+        {
+            var tracker = new InputRateTracker();
+            for (int i = 0; i < 10; i++) tracker.RecordInput(TimeSpan.Zero);
+            long allocated = Alloc.Measure(() =>
+            {
+                for (int i = 0; i < 100_000; i++) tracker.RecordInput(TimeSpan.Zero);
+            });
+            Assert.True(allocated < 1024, $"a sustained burst allocated {allocated} bytes");
+            Assert.True(tracker.IsHighRate(TimeSpan.FromMilliseconds(999)));
+            Assert.False(tracker.IsHighRate(TimeSpan.FromSeconds(1)));
+        });
+
         t.Test("headless default: no throttling (upstream test mode), inactive windows draw at once", () =>
         {
             using var r = new Rig(throttle: false);

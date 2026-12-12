@@ -62,11 +62,11 @@ if [ -f "$lib" ]; then
 else chk WARN native-shim "not built yet (artifacts/native/libgpx_native.a; built by the first ./gx build)"; fi
 
 # wgpu-native (native/wgpu/fetch.sh -> .tools/wgpu-native/<tag>/osx-arm64/.verified)
-wtag="$(grep -m1 '^TAG=' "$ROOT/native/wgpu/fetch.sh" 2>/dev/null | cut -d'"' -f2)"
+wtag="$(cat "$ROOT/native/wgpu/revision")"
 wdir="$ROOT/.tools/wgpu-native/$wtag/osx-arm64"
 if [ -z "$wtag" ]; then chk WARN wgpu-native "native/wgpu/fetch.sh not found"
 elif [ -f "$wdir/.verified" ] && wa="$(find "$wdir" -name libwgpu_native.a -type f | head -n1)" && [ -n "$wa" ]; then
-  chk OK wgpu-native "$wtag osx-arm64, sha256 $(cut -c1-16 "$wdir/.verified")…, $(stat -f %z "$wa") B static lib"
+  chk OK wgpu-native "$wtag osx-arm64, $(stat -f %z "$wa") B static lib"
 else chk WARN wgpu-native "$wtag not fetched: examples build Metal-only (GPX_RENDERER=wgpu unavailable). Fix: native/wgpu/fetch.sh osx-arm64"; fi
 
 # Disk

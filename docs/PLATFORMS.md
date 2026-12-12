@@ -9,7 +9,7 @@ under the [MIT License](../LICENSE).
 | Platform | Backend | Renderers | Runtime prerequisites | Tested on |
 |---|---|---|---|---|
 | macOS arm64 (`osx-arm64`) | AppKit, CoreText | Metal (built in), wgpu on Metal (optional), CoreGraphics software fallback | Apple silicon, macOS 14 or newer. The native shim uses Cocoa/AppKit, Foundation, CoreText, CoreGraphics, QuartzCore, Metal, ImageIO, UniformTypeIdentifiers and Carbon. | Apple silicon, macOS 26 |
-| Windows x64 (`win-x64`) | Win32, DirectWrite, UI Automation | wgpu on Direct3D 12, GDI software renderer | For wgpu, the pinned `wgpu_native.dll`, which imports `VCRUNTIME140.dll` from the x64 Visual C++ runtime | Windows 11 x64 VM with a hardware Direct3D 12 adapter |
+| Windows x64 (`win-x64`) | Win32, DirectWrite, UI Automation | wgpu on Direct3D 12 or Vulkan, opt-in Direct3D 11, GDI software renderer | For wgpu, the pinned `wgpu_native.dll`, which imports `VCRUNTIME140.dll` from the x64 Visual C++ runtime. For D3D11, a hardware device at feature level 11_0 or higher. | Windows 11 x64 VM with Direct3D 12; x64 JIT on Windows 11 ARM64 with VMware SVGA 3D |
 | Linux x64 (`linux-x64`) | Native Wayland or X11 | wgpu on Vulkan, software renderer | A Wayland compositor and `libwayland-client`, or an X server and Xlib. Both need Fontconfig, FreeType and installed fonts. wgpu needs a Vulkan driver. | GNOME Mutter 50.5 (native Wayland and XWayland) on Intel UHD 630 Vulkan, headless Sway 1.12, Xvfb |
 
 Each platform was tested under both JIT and Native AOT. A result applies to the configuration it ran on; it does not establish
@@ -19,7 +19,8 @@ through XWayland exercises the X11 backend, not the native Wayland backend.
 ## macOS
 
 Tested: the full test suites under JIT and Native AOT, the desktop examples on Metal and wgpu in both runtimes, two package builds with
-identical output, and fresh projects that consume the packages.
+identical output, and fresh projects that consume the packages. A separate AX client read the password mask,
+changed a checkbox and invoked a button. The Mac had one physical 2× display.
 
 Known limitations:
 
@@ -36,14 +37,23 @@ caption dragging) and fresh package consumers. The `gx.cmd` developer commands r
 Restricted PowerShell policy. On the interactive desktop, Open and Save dialogs returned the selected path or null on cancel, a live
 US IMM32 input context detached and restored, and the UI Automation tree answered requests while Narrator ran.
 
+On Windows 11 x64 with a passed-through Intel N100 GPU and an HDMI display emulator at 1920×1080, 60 Hz,
+Auto selected hardware DX12. Workbench and KitGallery passed their self-tests. Vulkan and Direct3D 11 also
+rendered the scroll and resize workloads on that GPU. The measurements cover application frame submission,
+not the time a frame became visible on a monitor. A separate UI Automation client read masked values, edited text
+and moved focus. Synthetic `WM_DPICHANGED` tests checked hit coordinates and resize callbacks under DX12 and GDI.
+A clean package consumer on Intel UHD read back the background and button colours and exercised three controls
+under JIT and Native AOT with DX12, D3D11 and software GDI.
+
 Known limitations:
 
 - The items that [Windows backend](WINDOWS-BACKEND.md) marks "not yet confirmed on a Windows host" have no recorded Windows
-  run. CI on `windows-latest` builds `Gpx.Windows.Tests` but runs only the portable suites.
-- The only desktop tested was 640×480. WorkbenchWin, KitGalleryWin and the Windows tests still need a run on a larger GPU-backed
-  desktop.
+  run. CI on `windows-latest` runs the Windows desktop suite with software rendering and wgpu offscreen tests.
+  Neither measures hardware presentation or pacing.
+- The [Direct3D 11](WINDOWS-BACKEND.md#direct3d-11) checks included a real HWND, resizing and both galleries on a
+  200% scale VMware desktop. These results do not validate physical display pacing or Windows ARM64 packages.
 - CJK IME editing is covered by synthetic tests only; the test VM had no CJK input packages.
-- Narrator speech and which client read which UI Automation property have not been verified.
+- Narrator speech has not been verified.
 - Physical keyboard and mouse input and live DPI changes have not been verified.
 
 ## Linux
@@ -53,7 +63,8 @@ XWayland: the Linux and portable test suites, WorkbenchLinux, KitGalleryLinux an
 
 - software rendering on both backends, under Xvfb and headless Sway;
 - IME composition with IBus/Anthy on X11 and Fcitx5 on native Wayland, including candidate placement that follows the caret;
-- AT-SPI export inspected by Orca;
+- AT-SPI export inspected by Orca, plus a separate libatspi client checking password masking and, under headless
+  Sway, bounds notifications and hit testing at 1×, 1.5× and 2×;
 - CLIPBOARD and PRIMARY exchanged with independent clients in both directions;
 - portal file dialogs and file drops from Nautilus;
 - `WM_CLASS` and Motif decoration hints read back by a second X11 client; fullscreen and maximize honored by Mutter on both backends,
@@ -68,14 +79,15 @@ Known limitations:
 - On Mutter, Alt+Tab alone or an unsolicited activation request does not restore a minimized window, on either backend.
 - On native Wayland, rendering SVG maps `libX11.so.6`, because the distribution's librsvg loads libcairo, which links it. The window
   still uses no X11 connection.
-- Under Linux Native AOT, six Core tests about retention and lifecycle fail: they read window state, accessibility actions and cached
-  replay buffers through private reflection metadata that AOT trims. The JIT suite passes.
+- The two API-tool checks need the managed assemblies in `testdata/api-tool/` alongside the Native AOT test executable.
+  With those fixtures and wgpu disabled, all 997 Core tests passed on Linux x64, including the six checks for window state,
+  accessibility actions, cached labels and replay buffer retention. None were skipped.
 - The live Wayland cursor test skips unless a person moves the pointer into its window. See the
   [operator check](WAYLAND-BACKEND.md#operator-check-for-the-live-wayland-cursor).
 - On Sway, a standalone Floating window stays tiled; a Floating child of a Normal window stays above its parent.
 - Mesa maps `libX11-xcb.so.1` while discovering the Vulkan driver, even on native Wayland.
 - The KitGalleryLinux self-test skips desktop clipboard and native accessibility export.
-- Without a running input-method daemon, the live IME tests skip, and two of them report a pass without reaching an editor.
+- The live IBus and XIM checks skip when their input service is absent. They test a key round trip, not composition in an editor.
 - Under XWayland, the Linux suite passed only after retries of its focus fixture.
 - The stock package verifier runs with a clean `PATH`, which hides NixOS clang and gcc. Native AOT consumer checks on NixOS need the
   installed tools exposed under the verifier's scratch SDK path.

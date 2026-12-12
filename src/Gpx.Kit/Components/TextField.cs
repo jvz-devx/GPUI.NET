@@ -79,9 +79,7 @@ public sealed class TextField : IRenderOnce
         var c = t.Colors;
         var input = _input.Read(cx);
         var handle = input.FocusHandle;
-        // Accessibility: the label, help/error text and disabled state go on the TextInput node itself ("Name, text field"), through
-        // TextInput.AccessibleLabel/AccessibleDescription/AccessibleDisabled. The input entity renders after this component in the same
-        // frame, so plain assignment is enough.
+        // The input itself owns the accessible name, description and disabled state.
         input.AccessibleLabel = _label;
         input.AccessibleDescription = _error ?? _description;
         input.AccessibleDisabled = _disabled;
@@ -93,8 +91,8 @@ public sealed class TextField : IRenderOnce
         if (!_disabled) KitState.RegisterFocusable(handle);
         bool focused = handle.IsFocused(window);
         var box = Ui.Div().Relative().Flex().FlexRow().ItemsCenter()
-            .H(KitStyle.Height(_size)).Px(Length.Rems(0.75f)).W(Length.Full)
-            .Rounded(t.Radius.Md).Border(1).BorderColor(_error is not null ? c.Destructive : c.Input).Bg(Rgba.Transparent)
+            .H(_size == KitSize.Medium && t.ControlHeight is { } h ? h : KitStyle.Height(_size)).Px(Length.Rems(0.75f)).W(Length.Full)
+            .Rounded(t.Radius.Md).Border(1).BorderColor(_error is not null ? c.Destructive : c.Input).Bg(c.Card)
             .TextColor(c.Foreground).TextSize(t.Typography.Sm)
             .Child(_input);
         if (focused) box.Apply(KitStyle.FocusRing(t));
@@ -104,6 +102,9 @@ public sealed class TextField : IRenderOnce
         else
             box.Id(("kit-textfield", (int)_input.Id.Value)).OnMouseDown(MouseButton.Left, (_, w, _) => handle.Focus(w));
         var col = Ui.Div().Flex().FlexCol().Gap(Length.Rems(0.375f));
+        // A Notify during layout only invalidates a later frame. Give secure inputs a separate view path so this
+        // frame cannot reuse the other mode's accessibility node, input handlers or paint, even when disabled.
+        if (input.Secure) col.Id(new ElementId("kit-textfield-secure", (long)_input.Id.Value));
         if (_width is { } wd) col.W(wd); else col.W(Length.Full);
         if (_label is not null) col.Child(Ui.Div().FontWeight(t.Typography.Medium).TextSize(t.Typography.Sm).Child(_label));
         col.Child(box);

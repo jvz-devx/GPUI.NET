@@ -58,6 +58,48 @@ static class AccessibilityTests
     {
         t.Group("a11y", t =>
         {
+            t.Test("structured ids keep independent slider, number field and splitter state", () =>
+            {
+                double slider = 10, number = 20;
+                using var cx = H.Open((_, _) => Div().Flex().FlexCol().W(400)
+                    .Child(Kit.Slider(("row", 7), slider).AriaLabel("First slider").OnChange((v, w, _) => { slider = v; w.Refresh(); }))
+                    .Child(Kit.Slider("row-7", 80).AriaLabel("Second slider"))
+                    .Child(Kit.NumericUpDown(7, number).AriaLabel("First number").OnChange((v, w, _) => { number = v; w.Refresh(); }))
+                    .Child(Kit.NumericUpDown("7", 90).AriaLabel("Second number"))
+                    .Child(Kit.Splitter(("pane", 7), Div(), Div()).DefaultSplit(0.25).Height(Length.Px(80)).KeyStep(20).AriaLabel("First split"))
+                    .Child(Kit.Splitter("pane-7", Div(), Div()).DefaultSplit(0.75).Height(Length.Px(80)).AriaLabel("Second split")));
+                var tree = Ax(cx);
+                tree = Do(cx, Node(tree, AccessibilityRole.Slider, "First slider"), AccessibilityAction.Increment);
+                Assert.Equal(11.0, slider);
+                Assert.Equal(80.0, Node(tree, AccessibilityRole.Slider, "Second slider").NumericValue);
+                tree = Do(cx, Node(tree, AccessibilityRole.SpinButton, "First number"), AccessibilityAction.Increment);
+                Assert.Equal(21.0, number);
+                Assert.Equal("21", Node(tree, AccessibilityRole.TextInput, "First number").Value);
+                Assert.Equal("90", Node(tree, AccessibilityRole.TextInput, "Second number").Value);
+                tree = Do(cx, Node(tree, AccessibilityRole.Separator, "First split"), AccessibilityAction.Increment);
+                Assert.Equal(30.0, Node(tree, AccessibilityRole.Separator, "First split").NumericValue);
+                Assert.Equal(75.0, Node(tree, AccessibilityRole.Separator, "Second split").NumericValue);
+            });
+
+            t.Test("derived triggers and roving items keep distinct focus ids", () =>
+            {
+                using var cx = H.Open((_, _) => Div().Flex().FlexCol().W(400)
+                    .Child(Kit.Expander(("row", 7), "First"))
+                    .Child(Kit.Expander("row-7", "Second"))
+                    .Child(Kit.Tabs(7, "a").Tab("a", "Number"))
+                    .Child(Kit.Tabs("7", "a").Tab("a", "String"))
+                    .Child(Kit.RadioGroup("r", "x:radio:y").Option("x:radio:y", "Left"))
+                    .Child(Kit.RadioGroup("r:radio:x", "y").Option("y", "Right")));
+                var tree = Ax(cx);
+                foreach (string label in new[] { "First", "Second", "Number", "String", "Left", "Right" })
+                {
+                    var target = tree.Nodes.Single(n => n.Label == label);
+                    tree = Do(cx, target, AccessibilityAction.Focus);
+                    Assert.Equal(label, Focused(tree)?.Label);
+                    Assert.Equal(target.Id, cx.Window!.FocusedElementId);
+                }
+            });
+
             t.Test("button-checkbox-switch: roles, labels, toggled state, disabled, Click reaches app state", () =>
             {
                 int saves = 0; bool terms = false, wifi = true;

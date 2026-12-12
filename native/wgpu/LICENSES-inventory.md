@@ -1,20 +1,15 @@
-# wgpu-native v29.0.1.1 — Rust crate license inventory
+# wgpu-native b83eb64: Rust crate license inventory
 
-Source: `Cargo.lock` of gfx-rs/wgpu-native at tag v29.0.1.1 (commit 6aed50955d934ac36049ba8d002034841633ae02), fetched from
-raw.githubusercontent.com on 2026-12-05; license field of each exact crate version from the crates.io API (`/api/v1/crates/<name>/<version>`).
-
-This list is a **superset** of what is linked into the macOS arm64 static library: Cargo.lock covers every target (Windows DX12, Linux
-Vulkan/GL, Android) and build-time-only crates (bindgen, clang-sys, cexpr, gl_generator, khronos_api, … run at build time and are not
-linked). It was not reduced with `cargo tree --target aarch64-apple-darwin -e normal` because no Rust toolchain is installed here
-(by rule). Every license in the list is permissive (MIT, Apache-2.0, BSD-2/3-Clause, ISC, Zlib, CC0-1.0, Unlicense, Unicode-3.0);
-none is copyleft.
+Source: the Cargo.lock at gfx-rs/wgpu-native commit b83eb6454f908f179a06e149ba212d57a1468ad0.
+The license identifiers come from crates.io metadata for the exact locked versions.
+This list covers all targets and build dependencies, so it is a superset of what each native library links.
 
 | crate | version | license |
 |---|---|---|
 | aho-corasick | 1.1.4 | Unlicense OR MIT |
 | allocator-api2 | 0.2.21 | MIT OR Apache-2.0 |
 | android_system_properties | 0.1.5 | MIT/Apache-2.0 |
-| arrayvec | 0.7.7 | MIT OR Apache-2.0 |
+| arrayvec | 0.7.8 | MIT OR Apache-2.0 |
 | ash | 0.38.0+1.3.281 | MIT OR Apache-2.0 |
 | autocfg | 1.5.1 | Apache-2.0 OR MIT |
 | bindgen | 0.72.1 | BSD-3-Clause |
@@ -23,8 +18,8 @@ none is copyleft.
 | bitflags | 2.13.0 | MIT OR Apache-2.0 |
 | block2 | 0.6.2 | MIT |
 | bumpalo | 3.20.3 | MIT OR Apache-2.0 |
-| bytemuck | 1.25.0 | Zlib OR Apache-2.0 OR MIT |
-| bytemuck_derive | 1.10.2 | Zlib OR Apache-2.0 OR MIT |
+| bytemuck | 1.25.1 | Zlib OR Apache-2.0 OR MIT |
+| bytemuck_derive | 1.11.0 | Zlib OR Apache-2.0 OR MIT |
 | cexpr | 0.6.0 | Apache-2.0/MIT |
 | cfg_aliases | 0.2.1 | MIT |
 | cfg-if | 1.0.4 | MIT OR Apache-2.0 |
@@ -59,7 +54,7 @@ none is copyleft.
 | jni-sys | 0.3.1 | MIT OR Apache-2.0 |
 | jni-sys | 0.4.1 | MIT OR Apache-2.0 |
 | jni-sys-macros | 0.4.1 | MIT OR Apache-2.0 |
-| js-sys | 0.3.102 | MIT OR Apache-2.0 |
+| js-sys | 0.3.103 | MIT OR Apache-2.0 |
 | khronos_api | 3.1.0 | Apache-2.0 |
 | khronos-egl | 6.0.0 | MIT/Apache-2.0 |
 | libc | 0.2.186 | MIT OR Apache-2.0 |
@@ -70,9 +65,9 @@ none is copyleft.
 | log | 0.4.33 | MIT OR Apache-2.0 |
 | macro_rules_attribute | 0.2.2 | Apache-2.0 OR MIT OR Zlib |
 | macro_rules_attribute-proc_macro | 0.2.2 | Apache-2.0 OR MIT OR Zlib |
-| memchr | 2.8.2 | Unlicense OR MIT |
+| memchr | 2.8.3 | Unlicense OR MIT |
 | minimal-lexical | 0.2.1 | MIT/Apache-2.0 |
-| naga | 29.0.3 | MIT OR Apache-2.0 |
+| naga | 29.0.4 | MIT OR Apache-2.0 |
 | ndk-sys | 0.6.0+11769913 | MIT OR Apache-2.0 |
 | nom | 7.1.3 | MIT |
 | num-traits | 0.2.19 | MIT OR Apache-2.0 |
@@ -95,18 +90,18 @@ none is copyleft.
 | prettyplease | 0.2.37 | MIT OR Apache-2.0 |
 | proc-macro2 | 1.0.106 | MIT OR Apache-2.0 |
 | profiling | 1.0.18 | MIT OR Apache-2.0 |
-| quote | 1.0.45 | MIT OR Apache-2.0 |
+| quote | 1.0.46 | MIT OR Apache-2.0 |
 | range-alloc | 0.1.5 | MIT OR Apache-2.0 |
 | raw-window-handle | 0.6.2 | MIT OR Apache-2.0 OR Zlib |
 | raw-window-metal | 1.1.0 | MIT OR Apache-2.0 |
 | redox_syscall | 0.5.18 | MIT |
-| regex | 1.12.4 | MIT OR Apache-2.0 |
-| regex-automata | 0.4.14 | MIT OR Apache-2.0 |
+| regex | 1.13.0 | MIT OR Apache-2.0 |
+| regex-automata | 0.4.15 | MIT OR Apache-2.0 |
 | regex-syntax | 0.8.11 | MIT OR Apache-2.0 |
 | renderdoc-sys | 1.1.0 | MIT OR Apache-2.0 |
 | rustc-hash | 1.1.0 | Apache-2.0/MIT |
-| rustc-hash | 2.1.2 | Apache-2.0 OR MIT |
-| rustversion | 1.0.22 | MIT OR Apache-2.0 |
+| rustc-hash | 2.1.3 | Apache-2.0 OR MIT |
+| rustversion | 1.0.23 | MIT OR Apache-2.0 |
 | scopeguard | 1.2.0 | MIT OR Apache-2.0 |
 | serde | 1.0.228 | MIT OR Apache-2.0 |
 | serde_core | 1.0.228 | MIT OR Apache-2.0 |
@@ -123,19 +118,19 @@ none is copyleft.
 | unicode-width | 0.2.2 | MIT OR Apache-2.0 |
 | unicode-xid | 0.2.6 | MIT OR Apache-2.0 |
 | version_check | 0.9.5 | MIT/Apache-2.0 |
-| wasm-bindgen | 0.2.125 | MIT OR Apache-2.0 |
-| wasm-bindgen-macro | 0.2.125 | MIT OR Apache-2.0 |
-| wasm-bindgen-macro-support | 0.2.125 | MIT OR Apache-2.0 |
-| wasm-bindgen-shared | 0.2.125 | MIT OR Apache-2.0 |
+| wasm-bindgen | 0.2.126 | MIT OR Apache-2.0 |
+| wasm-bindgen-macro | 0.2.126 | MIT OR Apache-2.0 |
+| wasm-bindgen-macro-support | 0.2.126 | MIT OR Apache-2.0 |
+| wasm-bindgen-shared | 0.2.126 | MIT OR Apache-2.0 |
 | wayland-sys | 0.31.11 | MIT |
-| web-sys | 0.3.102 | MIT OR Apache-2.0 |
-| wgpu-core | 29.0.3 | MIT OR Apache-2.0 |
-| wgpu-core-deps-apple | 29.0.3 | MIT OR Apache-2.0 |
-| wgpu-core-deps-emscripten | 29.0.3 | MIT OR Apache-2.0 |
-| wgpu-core-deps-windows-linux-android | 29.0.3 | MIT OR Apache-2.0 |
-| wgpu-hal | 29.0.3 | MIT OR Apache-2.0 |
-| wgpu-naga-bridge | 29.0.3 | MIT OR Apache-2.0 |
-| wgpu-types | 29.0.3 | MIT OR Apache-2.0 |
+| web-sys | 0.3.103 | MIT OR Apache-2.0 |
+| wgpu-core | 29.0.4 | MIT OR Apache-2.0 |
+| wgpu-core-deps-apple | 29.0.4 | MIT OR Apache-2.0 |
+| wgpu-core-deps-emscripten | 29.0.4 | MIT OR Apache-2.0 |
+| wgpu-core-deps-windows-linux-android | 29.0.4 | MIT OR Apache-2.0 |
+| wgpu-hal | 29.0.4 | MIT OR Apache-2.0 |
+| wgpu-naga-bridge | 29.0.4 | MIT OR Apache-2.0 |
+| wgpu-types | 29.0.4 | MIT OR Apache-2.0 |
 | windows | 0.62.2 | MIT OR Apache-2.0 |
 | windows-collections | 0.3.2 | MIT OR Apache-2.0 |
 | windows-core | 0.62.2 | MIT OR Apache-2.0 |
@@ -148,5 +143,5 @@ none is copyleft.
 | windows-strings | 0.5.1 | MIT OR Apache-2.0 |
 | windows-threading | 0.2.1 | MIT OR Apache-2.0 |
 | xml-rs | 0.8.28 | MIT |
-| zerocopy | 0.8.52 | BSD-2-Clause OR Apache-2.0 OR MIT |
-| zerocopy-derive | 0.8.52 | BSD-2-Clause OR Apache-2.0 OR MIT |
+| zerocopy | 0.8.54 | BSD-2-Clause OR Apache-2.0 OR MIT |
+| zerocopy-derive | 0.8.54 | BSD-2-Clause OR Apache-2.0 OR MIT |

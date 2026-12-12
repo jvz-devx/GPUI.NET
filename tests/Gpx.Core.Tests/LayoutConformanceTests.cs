@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 using System.Text.Json;
 using Gpx.Testing;
 
@@ -7,8 +6,7 @@ namespace Gpx.Core.Tests;
 
 // Layout conformance against Chromium, in the manner of Taffy's fixtures. LayoutConformance/generate.mjs writes flexbox and grid
 // trees with the boxes headless Chromium gives them (regenerating needs Chromium; this test does not). Each test lays one set out
-// with LayoutEngine and compares every box. Cases that fail today are listed in LayoutConformance/known-failures.txt with the
-// finding they belong to; the list only shrinks: an unlisted failure fails the test, and so does a listed case that now passes.
+// with LayoutEngine and compares every box. Every case must match.
 static class LayoutConformanceTests
 {
     const string Folder = "tests/Gpx.Core.Tests/LayoutConformance";
@@ -21,52 +19,38 @@ static class LayoutConformanceTests
 
     public static void Register(TestRegistry t) => t.Group("layout conformance", t =>
     {
-        t.Test("hand-written flexbox, absolute and grid cases match Chromium, except the listed known failures", () => Check("hand"));
-        t.Test("random flexbox trees match Chromium, except the listed known failures", () => Check("flex"));
-        t.Test("random grids match Chromium, except the listed known failures", () => Check("grid"));
+        t.Test("hand-written flexbox, absolute and grid cases match Chromium", () => Check("hand", 153));
+        t.Test("random flexbox trees match Chromium", () => Check("flex", 400));
+        t.Test("random grids match Chromium", () => Check("grid", 300));
     });
 
-    static void Check(string set)
+    static void Check(string set, int minimum)
+    {
+        CheckFile(set, minimum, TestFiles.Find($"{Folder}/{set}.json"));
+        // Never let an optional comparison replace the checked-in cases.
+        if (set != "hand" && Environment.GetEnvironmentVariable("GPX_LAYOUT_HOLDOUT") is { Length: > 0 } dir)
+            CheckFile("holdout/" + set, minimum, Path.Combine(dir, set + ".json"));
+    }
+
+    static void CheckFile(string set, int minimum, string path)
     {
         // GPX_LAYOUT_CONFORMANCE_REPORT=1 prints every case's largest difference, to review a regenerated corpus.
         bool report = Environment.GetEnvironmentVariable("GPX_LAYOUT_CONFORMANCE_REPORT") == "1";
-        var known = KnownFailures().Where(k => k.Key.StartsWith(set + "/", StringComparison.Ordinal)).ToDictionary();
-        using var doc = JsonDocument.Parse(File.ReadAllText(TestFiles.Find($"{Folder}/{set}.json")));
+        using var doc = JsonDocument.Parse(File.ReadAllText(path));
         var unexpected = new List<string>();
-        var fixedNow = new List<string>();
-        int cases = 0, passing = 0;
+        var names = new HashSet<string>();
         foreach (var c in doc.RootElement.GetProperty("cases").EnumerateArray())
         {
-            cases++;
             string id = set + "/" + c.GetProperty("name").GetString();
+            Assert.True(names.Add(id), $"Duplicate layout case: {id}");
             var (largest, diff) = Compare(c.GetProperty("tree"), c.GetProperty("boxes"));
             if (report) Console.WriteLine($"conformance-report\t{id}\t{largest.ToString("0.###", CultureInfo.InvariantCulture)}\t{diff}");
-            if (diff is null) passing++;
-            if (diff is not null && !known.ContainsKey(id)) unexpected.Add($"{id}: {diff}");
-            if (diff is null && known.TryGetValue(id, out var finding)) fixedNow.Add($"{id} ({finding})");
+            if (diff is not null) unexpected.Add($"{id}: {diff}");
         }
-        Console.WriteLine($"layout conformance {set}: {passing}/{cases} cases match Chromium ({known.Count} listed as known failures)");
-        var message = new StringBuilder();
+        Assert.True(names.Count >= minimum, $"{set}: expected at least {minimum} distinct cases, got {names.Count}");
+        Console.WriteLine($"layout conformance {set}: {names.Count - unexpected.Count}/{names.Count} cases match Chromium");
         if (unexpected.Count > 0)
-            message.Append($"{unexpected.Count} case(s) differ from Chromium and are not in known-failures.txt:\n  ").AppendJoin("\n  ", unexpected.Take(40)).Append('\n');
-        if (fixedNow.Count > 0)
-            message.Append($"{fixedNow.Count} known failure(s) now match Chromium; remove them from known-failures.txt:\n  ").AppendJoin("\n  ", fixedNow).Append('\n');
-        Assert.True(message.Length == 0, message.ToString());
-    }
-
-    /// <summary>Case id ("set/name") to the finding it is listed under. Lines: "F&lt;n&gt; set/name", # starts a comment.</summary>
-    static Dictionary<string, string> KnownFailures()
-    {
-        var map = new Dictionary<string, string>();
-        foreach (var raw in File.ReadAllLines(TestFiles.Find($"{Folder}/known-failures.txt")))
-        {
-            var line = raw.Trim();
-            if (line.Length == 0 || line[0] == '#') continue;
-            int space = line.IndexOf(' ');
-            Assert.True(space > 0, $"known-failures.txt: '{raw}' is not 'F<n> set/name'");
-            Assert.True(map.TryAdd(line[(space + 1)..], line[..space]), $"known-failures.txt lists {line[(space + 1)..]} twice");
-        }
-        return map;
+            Assert.Fail($"{unexpected.Count} case(s) differ from Chromium:\n  " + string.Join("\n  ", unexpected.Take(40)));
     }
 
     /// <summary>Lays the tree out; returns the largest difference from Chromium's boxes and the first one past the tolerance (or null).</summary>
@@ -76,6 +60,7 @@ static class LayoutConformanceTests
         engine.Clear();
         var order = new List<LayoutId>();
         var root = Build(engine, tree, order);
+        Assert.Equal(order.Count, boxes.GetArrayLength(), "Chromium must give one box per node");
         engine.ComputeLayout(root, AvailableSize.Definite(new Size(2000, 2000)), Scale);
         var origin = engine.LayoutBounds(root);
         int i = 0;
@@ -90,7 +75,7 @@ static class LayoutConformanceTests
             {
                 float d = MathF.Abs(got[k] - want[k]);
                 largest = MathF.Max(largest, d);
-                if (d > Tolerance) diff ??= $"node {i} (pre-order): Chromium [{Show(want)}], Gpx [{Show(got)}]";
+                if (!float.IsFinite(d) || d > Tolerance) diff ??= $"node {i} (pre-order): Chromium [{Show(want)}], Gpx [{Show(got)}]";
             }
             i++;
         }

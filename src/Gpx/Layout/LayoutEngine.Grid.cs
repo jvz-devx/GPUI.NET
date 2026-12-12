@@ -2,7 +2,7 @@
 // max-content, fr and minmax() tracks, including GPUI's repeat(n, minmax(zero|min-content|max-content, 1fr)); line/span
 // placement, row-major sparse auto placement, implicit auto rows/columns, gaps, stretch/start/center/end item alignment.
 // Tracks are sized by CSS Grid 1 §11 (base sizes and growth limits, spanning items by §11.5.1, maximize, fr, stretch auto
-// tracks), except that flexible tracks spanned by an item are filled smallest first, as Chromium does. Absolutely positioned
+// tracks). Items crossing flexible tracks contribute together, including single-track items. Absolutely positioned
 // children of flex and grid containers are placed here too (PlaceAbsolutes).
 // Known limits: justify-self is not modeled (items stretch horizontally unless they have a width); dense packing,
 // fit-content() and named lines are not supported; a percentage track in an axis without a definite size acts as auto (CSS
@@ -49,7 +49,7 @@ internal sealed partial class LayoutEngine
         public float[] ColW = new float[4], RowH = new float[4], ItemW = new float[8];
         public TrackDef[] ColDefs = new TrackDef[4], RowDefs = new TrackDef[4];
         // Per-track working arrays of the axis being sized (SizeTracks), shared by columns and rows.
-        public float[] Growth = new float[4], FrContent = new float[4], Weight = new float[4], Increase = new float[4];
+        public float[] Growth = new float[4], Weight = new float[4], Increase = new float[4];
         public bool[] Frozen = new bool[4], InfinitelyGrowable = new bool[4];
         public float[] Base = new float[4];   // track base sizes kept for a redo against min/max size (FitIndefinite)
         public float[] Planned = new float[4]; // per-track increases planned for spanning items (SizeSpanningItems)
@@ -81,7 +81,7 @@ internal sealed partial class LayoutEngine
             if (ColW.Length > reserve) { ColW = new float[reserve]; ColDefs = new TrackDef[reserve]; }
             if (RowH.Length > reserve) { RowH = new float[reserve]; RowDefs = new TrackDef[reserve]; }
             if (ItemW.Length > reserve) ItemW = new float[reserve];
-            if (Growth.Length > reserve) { Growth = new float[reserve]; FrContent = new float[reserve]; Weight = new float[reserve]; Increase = new float[reserve]; }
+            if (Growth.Length > reserve) { Growth = new float[reserve]; Weight = new float[reserve]; Increase = new float[reserve]; }
             if (Frozen.Length > reserve) Frozen = new bool[reserve];
             if (InfinitelyGrowable.Length > reserve) InfinitelyGrowable = new bool[reserve];
             if (Base.Length > reserve) Base = new float[reserve];
@@ -329,7 +329,6 @@ internal sealed partial class LayoutEngine
         int tracks = size.Length;
         bool indefinite = inner is null;
         var growth = Zeroed(ref g.Growth, tracks);
-        var frContent = Zeroed(ref g.FrContent, tracks); // under indefinite space: the fr each flexible track's items need
         for (int t = 0; t < tracks; t++)
         {
             var d = defs[t];
@@ -339,15 +338,17 @@ internal sealed partial class LayoutEngine
 
         // §11.5 step 2: items in one track.
         var items = g.Items;
-        int count = g.Count;
+        int count = g.Count, maxSpan = 1;
+        for (int i = 0; i < count; i++) maxSpan = Math.Max(maxSpan, columns ? items[i].ColSpan : items[i].RowSpan);
         for (int i = 0; i < count; i++)
         {
             var it = items[i];
             if ((columns ? it.ColSpan : it.RowSpan) != 1) continue;
             int t = columns ? it.Col : it.Row;
             var d = defs[t];
+            if (maxSpan > 1 && d.Flexible && d.Min is TrackKind.MinContent or TrackKind.MaxContent) continue;
             bool wantMin = d.Min == TrackKind.MinContent || d.Max == TrackKind.MinContent || (d.Min == TrackKind.Auto && indefinite);
-            bool wantMax = d.Min == TrackKind.MaxContent || d.Max is TrackKind.Auto or TrackKind.MaxContent || (d.Flexible && indefinite);
+            bool wantMax = d.Min == TrackKind.MaxContent || d.Max is TrackKind.Auto or TrackKind.MaxContent;
             if (!wantMin && !wantMax && d.Min != TrackKind.Auto) continue;
             // A row's contributions are all the item's height at its width.
             float minc = 0, maxc = 0;
@@ -371,11 +372,10 @@ internal sealed partial class LayoutEngine
             }
             float limit = d.Max switch { TrackKind.MinContent => minc, TrackKind.Auto or TrackKind.MaxContent => maxc, _ => float.NaN };
             if (!float.IsNaN(limit)) growth[t] = float.IsPositiveInfinity(growth[t]) ? limit : MathF.Max(growth[t], limit);
-            if (d.Flexible && indefinite) frContent[t] = MathF.Max(frContent[t], maxc / MathF.Max(1, d.Fr));
         }
         for (int t = 0; t < tracks; t++) if (growth[t] < size[t]) growth[t] = size[t];
 
-        SizeSpanningItems(g, columns, size, growth, defs, gap, indefinite, indefinite && !minContent, innerW, innerH, colW, gapX, itemW);
+        if (maxSpan > 1) SizeSpanningItems(g, columns, size, growth, defs, gap, indefinite, indefinite && !minContent, innerW, innerH, colW, gapX, itemW, maxSpan);
 
         // §11.5 step 5: a growth limit still infinite (no items, or a flexible track) becomes the base size.
         for (int t = 0; t < tracks; t++) if (float.IsPositiveInfinity(growth[t]) || defs[t].Flexible) growth[t] = size[t];
@@ -387,13 +387,13 @@ internal sealed partial class LayoutEngine
         else if (!minContent) growth.CopyTo(size);
         // §11.7: under a min-content constraint the flex fraction is zero, so flexible tracks keep their base sizes.
         if (indefinite && minContent) return;
-        if (indefinite) SpanningFr(g, columns, size, defs, frContent, gap, innerW, innerH, colW, gapX, itemW);
+        float content = indefinite ? ContentFr(g, columns, size, defs, gap, innerW, innerH, colW, gapX, itemW) : 0;
 
         // §11.7 flexible tracks, §11.8 auto tracks.
         size.CopyTo(Zeroed(ref g.Base, tracks));
-        SizeFlexTracks(size, defs, inner is { } i0 ? i0 - gaps : null, frContent, Zeroed(ref g.Frozen, tracks));
+        SizeFlexTracks(size, defs, inner is { } i0 ? i0 - gaps : null, content);
         if (inner is { } i1) StretchAutoTracks(size, defs, i1 - gaps);
-        else FitIndefinite(size, g.Base.AsSpan(0, tracks), defs, gaps, minInner, maxInner, Zeroed(ref g.Frozen, tracks));
+        else FitIndefinite(size, g.Base.AsSpan(0, tracks), defs, gaps, minInner, maxInner);
     }
 
     /// <summary>Shares free space equally among the tracks below their growth limits, each stopping at its limit (§11.6).</summary>
@@ -419,17 +419,15 @@ internal sealed partial class LayoutEngine
     /// Step 3, spans that cross no flexible track, shortest first: base sizes grow for the items' minimum, min-content and
     /// max-content contributions, then growth limits for their min-content and max-content contributions, each as §11.5.1
     /// distributes extra space (equal shares up to the limits, then beyond them). Step 4, spans that cross flexible tracks: only
-    /// the flexible tracks with a min-content or max-content minimum grow, filling the smallest first as Chromium does (the spec's
-    /// equal split would leave them uneven). indefinite: the axis has no definite size, so intrinsic minimums use limited
+    /// the flexible tracks grow, sharing each item's deficit in proportion to their flex factors.
+    /// indefinite: the axis has no definite size, so intrinsic minimums use limited
     /// min-content contributions. maxContent: the container is sized under a max-content constraint, so auto minimums also take
     /// max-content contributions.
     /// </summary>
     void SizeSpanningItems(GridScratch g, bool columns, Span<float> size, Span<float> growth, ReadOnlySpan<TrackDef> defs,
-        float gap, bool indefinite, bool maxContent, float? innerW, float? innerH, ReadOnlySpan<float> colW, float gapX, ReadOnlySpan<float> itemW)
+        float gap, bool indefinite, bool maxContent, float? innerW, float? innerH, ReadOnlySpan<float> colW, float gapX, ReadOnlySpan<float> itemW, int maxSpan)
     {
-        var items = g.Items; int count = g.Count, maxSpan = 1, tracks = size.Length;
-        for (int i = 0; i < count; i++) maxSpan = Math.Max(maxSpan, columns ? items[i].ColSpan : items[i].RowSpan);
-        if (maxSpan == 1) return;
+        var items = g.Items; int count = g.Count, tracks = size.Length;
         var planned = Zeroed(ref g.Planned, tracks);
         var increase = Zeroed(ref g.Increase, tracks);
         var infinitelyGrowable = Zeroed(ref g.InfinitelyGrowable, tracks);
@@ -482,11 +480,10 @@ internal sealed partial class LayoutEngine
             }
         }
 
-        // Step 4: spans crossing flexible tracks, all together; first min-content contributions for flexible tracks with a
-        // min-content or max-content minimum, then max-content contributions for those with a max-content minimum (or auto, under
-        // a max-content constraint).
+        // Step 4: single and spanning items plan increases against the same bases in each phase.
+        // A wide single item must not absorb another track's share of a spanning item's minimum.
         var weight = Zeroed(ref g.Weight, tracks);
-        for (int step = 1; step <= 2; step++)
+        for (int step = 0; step <= 2; step++)
         {
             bool any = false;
             for (int t = 0; t < tracks; t++) { weight[t] = defs[t].Flexible && Affected(defs[t], step, maxContent) ? MathF.Max(defs[t].Fr, 0) : 0; any |= weight[t] > 0; }
@@ -495,37 +492,32 @@ internal sealed partial class LayoutEngine
             {
                 var it = items[i];
                 int start = columns ? it.Col : it.Row, span = columns ? it.ColSpan : it.RowSpan;
-                if (span == 1 || !Crosses(defs, start, span)) continue;
-                bool affects = false;
-                for (int t = start; t < start + span; t++) affects |= weight[t] > 0;
-                if (!affects) continue;
-                float fr = ItemFr(size, weight, start, span, gap, Contribution(it, i, columns, step == 1, innerW, innerH, colW, gapX, itemW));
-                for (int t = start; t < start + span; t++) if (weight[t] > 0) planned[t] = MathF.Max(planned[t], fr * weight[t]);
+                float factors = Sum(weight.Slice(start, span));
+                if (factors <= 0) continue;
+                float contribution = step == 0
+                    ? MinimumContribution(it, i, columns, innerW, innerH, colW, gapX, itemW, flexible: true)
+                    : Contribution(it, i, columns, step == 1, innerW, innerH, colW, gapX, itemW);
+                float extra = (contribution - Span(size, start, span, gap)) / factors;
+                for (int t = start; t < start + span; t++) planned[t] = MathF.Max(planned[t], extra * weight[t]);
             }
-            for (int t = 0; t < tracks; t++) { size[t] = MathF.Max(size[t], planned[t]); planned[t] = 0; }
+            for (int t = 0; t < tracks; t++) { size[t] += planned[t]; planned[t] = 0; }
         }
     }
 
-    /// <summary>§11.7 with indefinite free space: the fr is at least what each item spanning a flexible track needs to fit its
-    /// max-content contribution across its span, against the tracks' sizes after §11.6. Raises frContent of the flexible tracks.</summary>
-    void SpanningFr(GridScratch g, bool columns, ReadOnlySpan<float> size, ReadOnlySpan<TrackDef> defs, Span<float> frContent, float gap,
+    // Under indefinite space the largest max-content fraction needed by any item applies to the whole axis.
+    float ContentFr(GridScratch g, bool columns, ReadOnlySpan<float> size, ReadOnlySpan<TrackDef> defs, float gap,
         float? innerW, float? innerH, ReadOnlySpan<float> colW, float gapX, ReadOnlySpan<float> itemW)
     {
-        var items = g.Items; int count = g.Count;
-        Span<float> weight = default;
-        for (int i = 0; i < count; i++)
+        float fr = 0;
+        for (int i = 0; i < g.Count; i++)
         {
-            var it = items[i];
+            var it = g.Items[i];
             int start = columns ? it.Col : it.Row, span = columns ? it.ColSpan : it.RowSpan;
-            if (span == 1 || !Crosses(defs, start, span)) continue;
-            if (weight.IsEmpty)
-            {
-                weight = Zeroed(ref g.Weight, size.Length);
-                for (int t = 0; t < size.Length; t++) weight[t] = defs[t].Flexible ? MathF.Max(defs[t].Fr, 0) : 0;
-            }
-            float fr = ItemFr(size, weight, start, span, gap, Contribution(it, i, columns, false, innerW, innerH, colW, gapX, itemW));
-            for (int t = start; t < start + span; t++) if (defs[t].Flexible) frContent[t] = MathF.Max(frContent[t], fr);
+            if (!Crosses(defs, start, span)) continue;
+            float max = Contribution(it, i, columns, false, innerW, innerH, colW, gapX, itemW);
+            fr = MathF.Max(fr, FindFr(size, defs, start, span, gap, max));
         }
+        return fr;
     }
 
     /// <summary>Whether a track's size changes in a §11.5 step: 0 intrinsic minimums, 1 content-based minimums, 2 max-content
@@ -608,33 +600,35 @@ internal sealed partial class LayoutEngine
     /// scroll container and its min-content contribution (the automatic minimum size) for everything else. minContent: that
     /// contribution when the caller already measured it.</summary>
     float MinimumContribution(GridItem it, int index, bool columns, float? innerW, float? innerH, ReadOnlySpan<float> colW, float gapX, ReadOnlySpan<float> itemW,
-        float minContent = float.NaN)
+        float minContent = float.NaN, bool flexible = false)
     {
         var st = it.Node.Style; float crem = it.Node.Rem;
         float margins = columns
             ? (st.MarginLeft.Resolve(crem, innerW) ?? 0) + (st.MarginRight.Resolve(crem, innerW) ?? 0)
             : (st.MarginTop.Resolve(crem, Span(colW, it.Col, it.ColSpan, gapX)) ?? 0) + (st.MarginBottom.Resolve(crem, Span(colW, it.Col, it.ColSpan, gapX)) ?? 0);
+        if (flexible && (columns ? st.Width : st.Height).Resolve(crem, null) is not null)
+            return Contribution(it, index, columns, true, innerW, innerH, colW, gapX, itemW);
         if ((columns ? st.MinWidth : st.MinHeight).Resolve(crem, columns ? innerW : innerH) is { } min) return min + margins;
+        if (flexible) return margins;
         if ((columns ? st.OverflowX : st.OverflowY) != Overflow.Visible) return margins;
         return float.IsNaN(minContent) ? Contribution(it, index, columns, true, innerW, innerH, colW, gapX, itemW) : minContent;
     }
 
-    /// <summary>"Find the size of an fr" (CSS Grid 1 §11.7.1) over the tracks one item spans, with its contribution as the space to
-    /// fill. weight: the flex factor of each track that may grow, 0 for a track that keeps its size; flexible tracks already larger
-    /// than their share are treated as inflexible, and a flex factor sum below 1 counts as 1.</summary>
-    static float ItemFr(ReadOnlySpan<float> size, ReadOnlySpan<float> weight, int start, int span, float gap, float contribution)
+    /// <summary>"Find the size of an fr" (CSS Grid 1 §11.7.1) over the tracks an item or grid spans, with its contribution as the space to
+    /// fill. Tracks larger than their share are treated as inflexible, and a flex factor sum below 1 counts as 1.</summary>
+    static float FindFr(ReadOnlySpan<float> size, ReadOnlySpan<TrackDef> defs, int start, int span, float gap, float contribution)
     {
         float leftover = contribution - gap * (span - 1);
-        for (int t = start; t < start + span; t++) if (weight[t] <= 0) leftover -= size[t];
+        for (int t = start; t < start + span; t++) if (defs[t].Fr <= 0) leftover -= size[t];
         // The fr only falls as tracks turn inflexible, so "larger than the current share" marks them without a separate set.
         float fr = float.PositiveInfinity;
         while (true)
         {
             float rest = leftover, factors = 0;
-            for (int t = start; t < start + span; t++) if (weight[t] > 0) { if (size[t] > fr * weight[t]) rest -= size[t]; else factors += weight[t]; }
+            for (int t = start; t < start + span; t++) if (defs[t].Fr > 0) { if (size[t] > fr * defs[t].Fr) rest -= size[t]; else factors += defs[t].Fr; }
             float next = factors == 0 ? 0 : MathF.Max(0, rest / MathF.Max(1, factors));
             bool changed = false;
-            for (int t = start; t < start + span; t++) if (weight[t] > 0 && size[t] <= fr * weight[t] && size[t] > next * weight[t]) changed = true;
+            for (int t = start; t < start + span; t++) if (defs[t].Fr > 0 && size[t] <= fr * defs[t].Fr && size[t] > next * defs[t].Fr) changed = true;
             fr = next;
             if (!changed) return fr;
         }
@@ -677,15 +671,15 @@ internal sealed partial class LayoutEngine
     /// the grid container's max-width/height), then redo this step, treating the free space as definite"; min wins, as in Taffy),
     /// and auto tracks stretched to a definite min size (§11.8: "If the free space is indefinite, but the grid container has a
     /// definite min-width/height, use that size to calculate the free space for this step instead"). bases: the sizes before the
-    /// first SizeFlexTracks pass. frozen: zeroed, size.Length long.</summary>
-    static void FitIndefinite(Span<float> size, ReadOnlySpan<float> bases, ReadOnlySpan<TrackDef> defs, float gaps, float min, float max, Span<bool> frozen)
+    /// first SizeFlexTracks pass.</summary>
+    static void FitIndefinite(Span<float> size, ReadOnlySpan<float> bases, ReadOnlySpan<TrackDef> defs, float gaps, float min, float max)
     {
         float grid = Sum(size) + gaps;
         float? space = grid < min ? min : grid > max ? max : null;
         if (space is { } fill)
         {
             bases.CopyTo(size);
-            SizeFlexTracks(size, defs, fill - gaps, default, frozen);
+            SizeFlexTracks(size, defs, fill - gaps);
         }
         StretchAutoTracks(size, defs, min - gaps);
     }
@@ -698,39 +692,17 @@ internal sealed partial class LayoutEngine
         return w + gap * Math.Max(0, end - start - 1);
     }
 
-    /// <summary>Sizes flexible tracks (CSS Grid 1 §11.7): with definite space, "find the size of an fr" over what the other
-    /// tracks leave, each flexible track getting fr × its flex factor (tracks whose base exceeds that keep their base and drop out);
-    /// with indefinite space, the fr is the largest of each flexible track's base per factor (base itself for a factor up to 1) and
-    /// the fr its items need (content). A flex factor sum below 1 counts as 1. frozen: zeroed, size.Length long.</summary>
-    static void SizeFlexTracks(Span<float> size, ReadOnlySpan<TrackDef> defs, float? space, ReadOnlySpan<float> content, Span<bool> frozen)
+    // §11.7: in definite space, use the whole grid's fraction. Otherwise honor the largest
+    // item fraction and each flexible track's own base (divided by its factor if above one).
+    static void SizeFlexTracks(Span<float> size, ReadOnlySpan<TrackDef> defs, float? space, float content = 0)
     {
-        int nflex = 0; for (int i = 0; i < defs.Length; i++) if (defs[i].Flexible) nflex++;
-        if (nflex == 0) return;
-        if (space is not { } avail)
-        {
-            float fr = 0;
+        float fr = content;
+        if (space is { } avail) fr = FindFr(size, defs, 0, size.Length, 0, avail);
+        else
             for (int i = 0; i < size.Length; i++)
-                if (defs[i].Flexible) fr = MathF.Max(fr, MathF.Max(defs[i].Fr > 1 ? size[i] / defs[i].Fr : size[i], content.IsEmpty ? 0 : content[i]));
-            for (int i = 0; i < size.Length; i++) if (defs[i].Flexible) size[i] = MathF.Max(size[i], fr * defs[i].Fr);
-            return;
-        }
-        float fixedSum = 0; for (int i = 0; i < size.Length; i++) if (!defs[i].Flexible) fixedSum += size[i];
-        while (true)
-        {
-            float rest = avail - fixedSum, factors = 0; int count = 0;
-            for (int i = 0; i < size.Length; i++)
-            {
-                if (!defs[i].Flexible) continue;
-                if (frozen[i]) rest -= size[i]; else { factors += defs[i].Fr; count++; }
-            }
-            if (count == 0) break;
-            float fr = MathF.Max(0, rest / MathF.Max(1, factors));
-            bool changed = false;
-            for (int i = 0; i < size.Length; i++) if (defs[i].Flexible && !frozen[i] && size[i] > fr * defs[i].Fr) { frozen[i] = true; changed = true; }
-            if (changed) continue;
-            for (int i = 0; i < size.Length; i++) if (defs[i].Flexible && !frozen[i]) size[i] = fr * defs[i].Fr;
-            break;
-        }
+                if (defs[i].Flexible) fr = MathF.Max(fr, size[i] / MathF.Max(1, defs[i].Fr));
+        for (int i = 0; i < size.Length; i++)
+            if (defs[i].Flexible) size[i] = MathF.Max(size[i], fr * defs[i].Fr);
     }
 
     /// <summary>
@@ -756,14 +728,51 @@ internal sealed partial class LayoutEngine
             float mt = cs.MarginTop.Resolve(crem, cbw) ?? 0, mb = cs.MarginBottom.Resolve(crem, cbw) ?? 0;
             float? w = cs.Width.Resolve(crem, cbw), h = cs.Height.Resolve(crem, cbh);
             float ar = cs.AspectRatio is { } a && a > 0 ? a : 0;
-            if (ar > 0 && w is null && h is { } h0) w = h0 * ar;
-            else if (ar > 0 && h is null && w is { } w0) h = w0 / ar;
+            // A specified dimension wins over opposite insets. Leave the dependent dimension
+            // auto for Compute so the ratio uses the clamped size and the content minimum.
+            bool inlineInsets = l is not null && r is not null;
+            // With both pairs of insets, normal alignment stretches the inline axis
+            // and lets the ratio determine the block size. Explicit stretch overrides it.
+            if (ar > 0 && h is null && cs.AlignSelf == AlignItems.Stretch && t is { } top && b is { } bottom)
+            {
+                h = MathF.Max(0, cbh - top - bottom - mt - mb);
+                float min = MathF.Max(cs.MinHeight.Resolve(crem, cbh) ?? 0, MainPaddingBorder(cs, crem, cbw, false));
+                w ??= Clamp(h.Value, min, cs.MaxHeight.Resolve(crem, cbh) ?? float.PositiveInfinity) * ar;
+            }
+            bool ratioWidth = ar > 0 && h is not null && w is null;
+            bool ratioHeight = ar > 0 && (w is not null || inlineInsets) && h is null;
+            // A definite block size (including the space between block insets) protects
+            // the content's inline minimum when the inline axis isn't stretched.
+            bool blockSized = h is not null || t is not null && b is not null && !inlineInsets && cs.AlignSelf is null;
+            if (ar > 0 && w is { } specified && blockSized && cs.MinWidth.IsAuto && cs.OverflowX == Overflow.Visible
+                && (c.Children.Length > 0 || c.Measure is not null))
+                w = MathF.Max(specified, Compute(c, null, h, AvailableSpace.MinContent, AvailableSpace.MaxContent, cbw, cbh, false, mode: MeasureMode.ContentWidth).Width);
             // Auto margins share the leftover only on an axis whose size is not auto: set, from the aspect ratio, or moved by min/max.
-            bool wSet = w is not null, hSet = h is not null;
-            if (w is null && l is { } l0 && r is { } r0) w = MathF.Max(0, cbw - l0 - r0 - ml - mr);
-            if (h is null && t is { } t0 && b is { } b0) h = MathF.Max(0, cbh - t0 - b0 - mt - mb);
-            if (ar > 0 && h is null && w is { } w1) { h = w1 / ar; hSet = true; }
-            else if (ar > 0 && w is null && h is { } h1) { w = h1 * ar; wSet = true; }
+            // With both vertical insets, align-self works on the physical block axis, even in a column or
+            // wrap-reverse flexbox. Only auto/stretch fills the interval; an explicit alignment fits content.
+            bool fitHeight = cs.AlignSelf is not (null or AlignItems.Stretch);
+            bool wSet = w is not null || ratioWidth, hSet = h is not null || ratioHeight || fitHeight;
+            if (!wSet && l is { } l0 && r is { } r0) w = MathF.Max(0, cbw - l0 - r0 - ml - mr);
+            if (!hSet && t is { } t0 && b is { } b0) h = MathF.Max(0, cbh - t0 - b0 - mt - mb);
+            if (ar > 0 && !wSet && w is { } insetWidth && h is null)
+            {
+                // With only horizontal insets, min/max-height transfer back to the available width.
+                float min = MathF.Max(cs.MinHeight.Resolve(crem, cbh) ?? 0, MainPaddingBorder(cs, crem, cbw, false));
+                w = Clamp(insetWidth, min * ar, (cs.MaxHeight.Resolve(crem, cbh) ?? float.PositiveInfinity) * ar);
+                wSet = w != insetWidth;
+                hSet = true;
+            }
+            else if (ar > 0 && !hSet && h is { } insetHeight && w is null)
+            {
+                // With only vertical insets, a min-content floor can widen the box. Recompute
+                // height from that width (90px available at 1:2 around a 50px word gives 50x100).
+                float min = MathF.Max(cs.MinHeight.Resolve(crem, cbh) ?? 0, MainPaddingBorder(cs, crem, cbw, false));
+                w = Clamp(insetHeight, min, cs.MaxHeight.Resolve(crem, cbh) ?? float.PositiveInfinity) * ar;
+                if (cs.MinWidth.IsAuto && cs.OverflowX == Overflow.Visible && (c.Children.Length > 0 || c.Measure is not null))
+                    w = MathF.Max(w.Value, Compute(c, null, null, AvailableSpace.MinContent, AvailableSpace.MaxContent, cbw, cbh, false, mode: MeasureMode.WithoutRatio).Width);
+                h = null;
+                wSet = hSet = true;
+            }
             if (w is { } wc)
             {
                 w = Clamp(wc, cs.MinWidth.Resolve(crem, cbw) ?? 0, cs.MaxWidth.Resolve(crem, cbw) ?? float.PositiveInfinity);
@@ -774,20 +783,40 @@ internal sealed partial class LayoutEngine
                 h = Clamp(hc, cs.MinHeight.Resolve(crem, cbh) ?? 0, cs.MaxHeight.Resolve(crem, cbh) ?? float.PositiveInfinity);
                 hSet |= h != hc;
             }
-            var aW = AvailableSpace.Definite(w ?? MathF.Max(0, cbw - (l ?? 0) - (r ?? 0) - ml - mr));
+            // With no horizontal inset, fit from the static anchor in the content box to
+            // the opposite padding edge. A centered box gets equal space on both sides.
+            float fitW = cbw - (l ?? 0) - (r ?? 0);
+            if (w is null && l is null && r is null && s.Display == Display.Flex)
+            {
+                float pr = cbw - (width - pbw) - pl;
+                fitW -= FlexStaticAlignment(s, cs).X switch { 0 => pl, 1 => pr, _ => MathF.Abs(pl - pr) };
+            }
+            var aW = AvailableSpace.Definite(w ?? MathF.Max(0, fitW - ml - mr));
             var aH = AvailableSpace.Definite(h ?? MathF.Max(0, cbh - (t ?? 0) - (b ?? 0) - mt - mb));
             var size = Compute(c, w, h, aW, aH, cbw, cbh, true);
             if (wSet && l is { } lx && r is { } rx)
             {
-                float free = cbw - lx - rx - size.Width - ml - mr;
+                float free = MathF.Max(0, cbw - lx - rx) - size.Width - ml - mr;
                 if (cs.MarginLeft.IsAuto && cs.MarginRight.IsAuto) ml = MathF.Max(0, free / 2);
                 else if (cs.MarginLeft.IsAuto) ml = free;
             }
-            if (hSet && t is { } ty && b is { } by)
+            if (t is { } ty && b is { } by && (hSet || cs.AlignSelf is not null))
             {
-                float free = cbh - ty - by - size.Height - mt - mb;
-                if (cs.MarginTop.IsAuto && cs.MarginBottom.IsAuto) mt = free / 2;
-                else if (cs.MarginTop.IsAuto) mt = free;
+                float interval = cbh - ty - by;
+                float outer = size.Height + mt + mb;
+                // Crossing insets leave a zero-sized alignment area, not negative space.
+                float free = MathF.Max(0, interval) - outer;
+                if (cs.MarginTop.IsAuto || cs.MarginBottom.IsAuto)
+                {
+                    if (hSet && cs.MarginTop.IsAuto) mt = cs.MarginBottom.IsAuto ? free / 2 : free;
+                }
+                else if (cs.AlignSelf is { } align)
+                {
+                    // Overflow may consume the insets before it spills past the containing block. Negative
+                    // insets already extend the alignment area. If the box cannot fit, preserve its start.
+                    float offset = align switch { AlignItems.End or AlignItems.FlexEnd => free, AlignItems.Center => free / 2, _ => 0 };
+                    mt += free >= 0 ? offset : Clamp(offset, -MathF.Max(0, ty), MathF.Max(0, MathF.Max(cbh - ty, interval)) - outer);
+                }
             }
             float x = l is { } lx2 ? bl + lx2 + ml : r is { } rx2 ? bl + cbw - rx2 - size.Width - mr : float.NaN;
             float y = t is { } ty2 ? bt + ty2 + mt : b is { } by2 ? bt + cbh - by2 - size.Height - mb : float.NaN;
@@ -808,6 +837,12 @@ internal sealed partial class LayoutEngine
     /// stretch and baseline align like flex-start.</summary>
     static (float X, float Y) FlexStaticPosition(Style s, Style cs, Size size, float contentW, float contentH, float originX, float originY,
         float ml, float mr, float mt, float mb)
+    {
+        var (fx, fy) = FlexStaticAlignment(s, cs);
+        return (originX + (contentW - size.Width - ml - mr) * fx + ml, originY + (contentH - size.Height - mt - mb) * fy + mt);
+    }
+
+    static (float X, float Y) FlexStaticAlignment(Style s, Style cs)
     {
         bool block = s.Display == Display.Block;
         var dir = block ? FlexDirection.Column : s.FlexDirection;
@@ -832,8 +867,7 @@ internal sealed partial class LayoutEngine
             AlignItems.FlexEnd => wrapReverse ? 0 : 1,
             _ => wrapReverse ? 1 : 0, // flex-start, stretch, baseline
         };
-        float fx = row ? main : cross, fy = row ? cross : main;
-        return (originX + (contentW - size.Width - ml - mr) * fx + ml, originY + (contentH - size.Height - mt - mb) * fy + mt);
+        return row ? (main, cross) : (cross, main);
     }
 
     /// <summary>Where an absolutely positioned box without insets sits in a grid: in a grid area that is the padding box, at its

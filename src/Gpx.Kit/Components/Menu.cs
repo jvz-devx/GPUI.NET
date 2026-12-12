@@ -368,7 +368,7 @@ public sealed class DropdownMenu : IRenderOnce
         var st = KitState.Get(window, _id, () => new MenuState());
         var items = _items.ToArray();
         var label = _label;
-        var trigger = Kit.Button(_label).Id(new ElementId(_id.ToString() + ":trigger")).Variant(_variant).Size(_size).Disabled(_disabled)
+        var trigger = Kit.Button(_label).Id(new ElementId(GlobalElementId.FromPath(_id) + ":trigger")).Variant(_variant).Size(_size).Disabled(_disabled)
             .Pressed(st.Open).Expanded(st.Open).Trailing(Ui.Div().TextSize(Length.Rems(0.625f)).Child("▾"))
             .OnClick((e, w, app) =>
             {

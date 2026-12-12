@@ -3,22 +3,22 @@
 # Review changes with docs/VERSIONING.md. Format: a type's display name, then indented 'decl' + member lines.
 Gpx.Platform.Linux.LinuxEnvironment
   decl public static class
-  method public static string Json(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string, string>> extra = default)
+  method public static string Json(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string, string>>? extra = null)
 Gpx.Platform.Linux.LinuxPlatform
   decl public sealed class : Gpx.IPlatform, System.IDisposable
-  ctor public LinuxPlatform(string displayName = null)
+  ctor public LinuxPlatform(string? displayName = null)
   method public System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string, string>> DesktopFacts()
   method public void Dispose()
   method public void PumpEvents()
   property public string Name { get; }
 Gpx.Platform.Linux.PortalNotFoundException
   decl public sealed class : System.Exception
-  ctor public PortalNotFoundException(string message, System.Exception inner = default)
+  ctor public PortalNotFoundException(string message, System.Exception? inner = null)
 Gpx.Platform.Linux.Testing.LinuxWindowSimulation
   decl public static class
   method public static Gpx.DispatchEventResult DispatchSyntheticInput(Gpx.Window window, Gpx.PlatformInput input)
-  method public static Gpx.RgbaImage CaptureFromServer(Gpx.Window window)
+  method public static Gpx.RgbaImage? CaptureFromServer(Gpx.Window window)
   method public static System.ValueTuple<long, Gpx.IntSize> GetFrameMetrics(Gpx.Window window)
   method public static nint GetX11Display(Gpx.Window window)
-  method public static string GetRendererFallbackReason(Gpx.Window window)
+  method public static string? GetRendererFallbackReason(Gpx.Window window)
   method public static void InsertSyntheticText(Gpx.Window window, string text)

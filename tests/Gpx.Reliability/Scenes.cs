@@ -10,7 +10,7 @@ static class Scenes
         BorderWidths = Edges.All(1), BorderColor = Rgba.Black,
     };
 
-    /// <summary>A small scene with quads, a shadow and a surface sprite slot; i varies colors and positions.</summary>
+    /// <summary>A small scene with quads and a shadow; i varies colors and positions.</summary>
     public static Scene Make(int w, int h, int i, float scale = 1)
     {
         var s = new Scene { ViewportSize = new IntSize(w, h), ClearColor = Rgba.White, ScaleFactor = scale };

@@ -200,6 +200,73 @@ static class DifferentialViewReuseTests
         finally { reused.Cx.Dispose(); plain.Cx.Dispose(); }
     }
 
+    // A trapped Kit focus scope in a child view. A kept view tree renders the same scope again on every layout.
+    sealed class ScopePane : IRender<ScopePane>
+    {
+        public Div? Content;
+        public IIntoElement Render(Window window, Context<ScopePane> cx)
+        {
+            Content = Ui.Div().FlexRow().Child(Gpx.ComponentKit.Kit.Button("a").Id("a")).Child(Gpx.ComponentKit.Kit.Button("b").Id("b"));
+            return Ui.Div().W(160).H(60).Child(new Gpx.ComponentKit.Base.FocusScope("scope", Content).Trap());
+        }
+    }
+
+    sealed class ScopeRootView(Entity<ScopePane> pane, Entity<Ticker> ticker) : IRender<ScopeRootView>
+    {
+        public IIntoElement Render(Window window, Context<ScopeRootView> cx) =>
+            Gpx.ComponentKit.Kit.Root(Ui.Div().Flex().FlexRow().Child(pane).Child(ticker));
+    }
+
+    // The scope's content Div is the same object on every kept layout: the Tab listeners it gets must not pile up, and Tab
+    // must cycle the scope's stops as it does when every view renders every frame.
+    static void KitFocusScope()
+    {
+        (TestAppContext Cx, Window Window, Entity<ScopePane> Pane, Entity<Ticker> Ticker) Open(bool reuse)
+        {
+            var cx = TestAppContext.New(new Size(400, 300));
+            Entity<ScopePane>? pane = null; Entity<Ticker>? ticker = null;
+            var handle = cx.OpenWindow((window, app) =>
+            {
+                window.ViewReuse = reuse;
+                pane = app.New(() => new ScopePane());
+                ticker = app.New(() => new Ticker());
+                return app.New(() => new ScopeRootView(pane, ticker));
+            });
+            cx.RunUntilParked();
+            return (cx, handle.Window, pane!, ticker!);
+        }
+        var reused = Open(true);
+        var plain = Open(false);
+        try
+        {
+            int Listeners((TestAppContext Cx, Window Window, Entity<ScopePane> Pane, Entity<Ticker> Ticker) s) => s.Cx.Update(app =>
+            {
+                var i = s.Pane.Read(app).Content!.Interactivity;
+                return i.KeyDownListeners.Count + i.ActionListeners.Count;
+            });
+            static string FocusSlot(Window w)
+            {
+                var s = w.InputSnapshot();
+                return $"{(s.Focused is { } f ? s.TabOrder.ToList().IndexOf(f) : -2)} of {s.TabOrder.Count()}";
+            }
+            int first = Listeners(reused);
+            for (int i = 0; i < 12; i++)
+            {
+                foreach (var s in new[] { reused, plain })
+                {
+                    s.Cx.Update(app => s.Ticker.Update(app, (t, c) => { t.Count++; c.Notify(); }));
+                    if (i % 3 == 2) s.Cx.SimulateKeystrokes("tab");
+                    s.Cx.RunUntilParked();
+                }
+                Assert.Equal(first, Listeners(reused), $"frame {i}: listeners on the kept scope's content");
+                Assert.Equal(FocusSlot(plain.Window), FocusSlot(reused.Window), $"frame {i}: focus after Tab");
+                Assert.Equal(string.Join("\n", Rows(plain.Cx.Scene(plain.Window)!)), string.Join("\n", Rows(reused.Cx.Scene(reused.Window)!)), $"frame {i}: scene");
+            }
+            Assert.True(reused.Window.ViewReuseHits > 0, "the scope pane was kept while the ticker notified");
+        }
+        finally { reused.Cx.Dispose(); plain.Cx.Dispose(); }
+    }
+
     const int RenderModels = 3, PrepaintModel = 3, PaintModel = 4, Models = 5, PaneCount = 4;
     static readonly Rgba[] Palette = [Rgba.FromRgb(0x1f77b4), Rgba.FromRgb(0xff7f0e), Rgba.FromRgb(0x2ca02c), Rgba.FromRgb(0xd62728),
         Rgba.FromRgb(0x9467bd), Rgba.FromRgb(0x8c564b), Rgba.FromRgb(0xe377c2)];
@@ -328,6 +395,7 @@ static class DifferentialViewReuseTests
             Run([new SetModel(2, 5), new SetModel(2, 6), new SetRem(20, 0), new SetModel(2, 2), new SetRem(12, 2), new SetModel(2, 3)]));
 
         tests.Test("plain view reuse: a Kit dialog in a kept child view stays up while a sibling view notifies every frame", KitOverlays);
+        tests.Test("plain view reuse: a trapped Kit focus scope in a kept view adds its Tab listeners once and cycles as without reuse", KitFocusScope);
 
         tests.Test("plain view reuse: while one pane changes every frame, the others replay", () =>
         {

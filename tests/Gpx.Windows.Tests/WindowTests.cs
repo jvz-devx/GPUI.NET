@@ -164,11 +164,19 @@ static unsafe class WindowTests
             var r = new RECT { left = 100, top = 100, right = 100 + (int)(320 * s), bottom = 100 + (int)(260 * s) };
             h.Window.SendMessage(0x02E0, (nuint)(newDpi | (newDpi << 16)), (nint)(&r));
             Assert.Near(s, h.Window.ScaleFactor, 0.001f);
-            Assert.True(h.Resizes.Count > 0 && MathF.Abs(h.Resizes[^1].Scale - s) < 0.001f, "OnResize with new scale");
+            Assert.Equal(1, h.Resizes.Count, "the suggested rectangle's WM_SIZE must not duplicate OnResize");
+            Assert.Equal((h.Window.ContentSize, s), h.Resizes[0]);
             h.Window.SendMessage(0x0201, 1, WindowsWindow.MakeLParam(150, 75));
             var down = h.Last<MouseDownEvent>();
             Assert.Near(150 / s, down.Position.X, 0.01f); Assert.Near(75 / s, down.Position.Y, 0.01f);
             h.Window.SendMessage(0x0202, 0, WindowsWindow.MakeLParam(150, 75));
+
+            // Same device rectangle: no WM_SIZE is needed, but the logical size and scale still change.
+            RECT same;
+            Assert.True(User32.GetWindowRect(h.Window.Hwnd, &same) != 0);
+            h.Window.SendMessage(WM.DPICHANGED, 120 | (120 << 16), (nint)(&same));
+            Assert.Equal(2, h.Resizes.Count);
+            Assert.Equal((h.Window.ContentSize, 1.25f), h.Resizes[1]);
         });
         W(t, "resize/Resize sets the logical content size and reports it", () =>
         {

@@ -117,16 +117,16 @@ internal sealed class FramePacer
 internal sealed class InputRateTracker
 {
     static readonly TimeSpan Window = TimeSpan.FromMilliseconds(100), Sustain = TimeSpan.FromSeconds(1);
-    const int InputsPerSecond = 60;
-    readonly Queue<TimeSpan> _times = new();
+    const int BurstSize = 6;
+    readonly Queue<TimeSpan> _times = new(BurstSize);
     TimeSpan? _sustainUntil;
 
     public void RecordInput(TimeSpan now)
     {
+        // Only the six newest events can establish a burst, even when the clock hasn't advanced.
+        if (_times.Count == BurstSize) _times.Dequeue();
         _times.Enqueue(now);
-        while (_times.Count > 0 && now - _times.Peek() > Window) _times.Dequeue();
-        long minEvents = InputsPerSecond * (long)Window.TotalMilliseconds / 1000;
-        if (_times.Count >= minEvents) _sustainUntil = now + Sustain;
+        if (_times.Count == BurstSize && now - _times.Peek() <= Window) _sustainUntil = now + Sustain;
     }
 
     public bool IsHighRate(TimeSpan now) => _sustainUntil is { } until && now < until;

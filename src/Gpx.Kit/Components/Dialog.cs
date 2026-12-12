@@ -186,7 +186,7 @@ public sealed class Popover : IRenderOnce
         bool open = _controlledOpen ?? st.Open;
         var onOpenChange = _onOpenChange; bool controlled = _controlledOpen is not null;
         void Set(bool v, Window w, App app) { if (!controlled) { st.Open = v; w.Refresh(); } onOpenChange?.Invoke(v, w, app); }
-        var trigger = Kit.Button(_label).Id(new ElementId(_id.ToString() + ":trigger")).Variant(_variant).Pressed(open).Expanded(open)
+        var trigger = Kit.Button(_label).Id(new ElementId(GlobalElementId.FromPath(_id) + ":trigger")).Variant(_variant).Pressed(open).Expanded(open)
             .OnClick((_, w, app) => Set(!open, w, app));
         if (open && _content is { } content)
         {

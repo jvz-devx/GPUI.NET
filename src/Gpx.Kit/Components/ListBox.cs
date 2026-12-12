@@ -318,6 +318,7 @@ public sealed class ListBox<TKey> : IRenderOnce where TKey : notnull
         var nav = st.Typeahead;
         var root = Ui.Div().Id(_id).TrackFocus(focus).KeyContext("KitListBox")
             .Role(AccessibilityRole.List).AriaLabel(_ariaLabel ?? _id.ToString()).AriaDisabled(disabled)
+            .AriaMultiSelectable(mode == ListBoxSelectionMode.Multiple)
             .Flex().FlexCol().P(4).Rounded(t.Radius.Md).Border(1).BorderColor(c.Border).Bg(c.Background).TextSize(t.Typography.Sm)
             .Child(list);
         if (_fill) root.Flex1().MinH(Length.Px(0)); else root.H(_height);

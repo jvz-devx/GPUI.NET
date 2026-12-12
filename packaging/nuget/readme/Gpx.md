@@ -2,7 +2,7 @@
 
 Core of GPUI.NET, an unofficial C# port of the GPUI UI framework: entities and views, the element tree (`Ui.Div()` and friends), Taffy-style layout, styling, the window frame loop, actions/key bindings, focus and input dispatch, and the scene that renderers draw. It has no platform code; add a platform package to open windows.
 
-**Status:** pre-1.0. Versions ending in `-local` are local test builds that were never published; `-preview.N` and `-rc.N` versions are public prereleases. The API can change between 0.x releases (`docs/VERSIONING.md` in the source tree).
+Use the same version of all Gpx packages. Local builds are unpublished. The API can change during 0.x and prereleases. Starting with 1.0, breaking changes to the supported API require a new major version. See `docs/VERSIONING.md` for exclusions.
 
 **License:** MIT, Copyright (c) 2026 jvz-devx. The licence text is `LICENSE.txt` in this package and third-party notices are in `THIRD_PARTY_NOTICES.md`.
 

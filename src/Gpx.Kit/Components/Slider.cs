@@ -151,7 +151,7 @@ public sealed class Slider : IRenderOnce
         double min = _min, max = _max, step = _step;
         bool vertical = _vertical, rtl = _rtl && !_vertical, disabled = _disabled;
         double value = Normalize(_value, min, max, step);
-        var st = KitState.Get(window, new ElementId(_id.ToString() + ":slider"), () => new SliderState());
+        var st = KitState.Get(window, _id, static () => new SliderState());
         st.Value = value;
         var focus = KitState.FocusHandle(window, cx, _id, "slider");
         focus.TabStop(!disabled);
@@ -182,6 +182,7 @@ public sealed class Slider : IRenderOnce
         bool fillFromStart = !vertical && !rtl;
         var root = Ui.Div().Id(_id).TrackFocus(focus).Relative().FlexShrink0()
             .Role(AccessibilityRole.Slider).AriaNumericValue(value, min, max, step > 0 ? step : null)
+            .AriaOrientation(vertical ? AccessibilityOrientation.Vertical : AccessibilityOrientation.Horizontal)
             .AriaValue(_valueText?.Invoke(value) ?? value.ToString("0.###", CultureInfo.CurrentCulture)).AriaDisabled(disabled);
         if (_ariaLabel is not null) root.AriaLabel(_ariaLabel);
         if (vertical) root.W(Thumb + 4).H(_length ?? Length.Rems(10)); else root.H(Thumb + 4).W(_length ?? Length.Full);

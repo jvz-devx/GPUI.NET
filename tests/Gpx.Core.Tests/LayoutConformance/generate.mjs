@@ -3,6 +3,7 @@
 // LayoutEngine and compares every box. Regenerating needs Chromium and Node; the test does not:
 //
 //   nix shell nixpkgs#chromium nixpkgs#nodejs --command node tests/Gpx.Core.Tests/LayoutConformance/generate.mjs
+// Pass --seed N to generate a separate, temporary holdout instead of updating the checked-in cases.
 //
 // The trees, this script and the boxes are this repository's own work (Chromium only computes them). Each node is
 // { direction, children, ...CSS properties }; lengths are CSS strings ('12px', '50%', 'auto'). A node with `words` is a leaf of
@@ -15,7 +16,12 @@ import path from 'path';
 import { execFileSync } from 'child_process';
 import { fileURLToPath } from 'url';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
+const args = process.argv.slice(2);
+const seed = args.length ? Number(args[1]) : 1;
+if (args.length && (args.length !== 2 || args[0] !== '--seed' || !Number.isSafeInteger(seed + 2) || seed < 1))
+  throw new Error('usage: node generate.mjs [--seed POSITIVE_INTEGER]');
+const here = args.length ? fs.mkdtempSync(path.join(os.tmpdir(), 'gpx-layout-holdout-'))
+                         : path.dirname(fileURLToPath(import.meta.url));
 
 function rng(seed) {
   let s = BigInt(seed);
@@ -74,7 +80,7 @@ function flexNode(r, opts, depth, isRoot) {
 function flexSet() {
   const cases = [];
   // Deeper trees with text, then shallow trees where reverse directions, absolute items and aspect ratios are more common.
-  const a = rng(1), b = rng(2);
+  const a = rng(seed), b = rng(seed + 1);
   for (let i = 0; i < 200; i++) cases.push({ name: `deep-${i}`, tree: flexNode(a, {}, 0, true) });
   for (let i = 0; i < 200; i++) cases.push({ name: `shallow-${i}`, tree: flexNode(b, { depth: 2, abs: 0.2, aspect: 0.1 }, 0, true) });
   return cases;
@@ -82,7 +88,7 @@ function flexSet() {
 
 // ---- random grids (equal columns: repeat(n, minmax(0 | min-content | max-content, 1fr)); track lists are covered by the hand cases) ----
 function gridSet() {
-  const r = rng(3);
+  const r = rng(seed + 2);
   const placement = tracks => {
     const x = r.next();
     if (x < 0.45) return null;
@@ -368,3 +374,4 @@ for (const [set, make] of [['hand', handSet], ['flex', flexSet], ['grid', gridSe
   fs.writeFileSync(path.join(here, set + '.json'), `{"chrome": ${JSON.stringify(chrome)}, "cases": [\n${lines.join(',\n')}\n]}\n`);
   console.log(`${set}: ${cases.length} cases`);
 }
+if (args.length) console.log(`GPX_LAYOUT_HOLDOUT=${here}`);

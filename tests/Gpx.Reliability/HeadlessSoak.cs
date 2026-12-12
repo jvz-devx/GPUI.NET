@@ -36,7 +36,7 @@ static class HeadlessSoak
     static IIntoElement Grid(string id, DataGridState<int> state, int rows, KitAnchor a) =>
         Kit.DataGrid(id, state, new IndexRows(rows))
             .Column("Id", k => k.ToString())
-            .Column("Name", k => "Row " + k)
+            .Column("Name", k => "Row " + k, c => c.Editable(static (_, _, _, _) => { }))
             .Column("Value", k => (k * 7 % 1000).ToString(), c => c.RightAligned())
             .AnchoredBy(a);
 
@@ -89,8 +89,17 @@ static class HeadlessSoak
                 cx.RunUntilParked();
                 cx.SimulateScroll(new Point(100, 100), new Point(0, -300));
                 cx.RunUntilParked();
+                // Exercise the real editor, including closing a window with an edit still in progress.
+                cx.SimulateWindowActivation(true);
+                var b = a.Bounds ?? throw new AssertionException("grid not laid out");
+                cx.SimulateClick(new Point(b.Left + 210, b.Top + 60));
+                cx.SimulateKeystrokes("f2");
+                Assert.True(state.EditingCell is { Column: 1 }, "grid editor opened");
+                if (i % 3 != 0) cx.SimulateKeystrokes(i % 3 == 1 ? "enter" : "escape");
                 h.Window.Close();
                 cx.RunUntilParked();
+                Assert.Null(state.EditingCell);
+                Assert.Equal(entities0, cx.App.EntityCount, "closing the grid released its editor");
                 if (i % Math.Max(1, cycles / 32) == 0) series.Sample(i);
             }
             series.Sample(cycles);

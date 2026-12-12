@@ -103,7 +103,7 @@ public sealed class ProgressBar : IRenderOnce
         if (cx.ReduceMotion)
             return track.Child(Ui.Div().Absolute().Inset(0).RoundedFull().Bg(KitColor.Fade(c.Primary, 0.4f)));
 
-        var st = KitState.Get(window, new ElementId(_id.ToString() + ":sweep"), () => new SweepState());
+        var st = KitState.Get(window, _id, static () => new SweepState());
         var color = c.Primary;
         var sweep = Ui.Canvas<bool>((_, _, _) => true, (b, _, w, app) =>
         {

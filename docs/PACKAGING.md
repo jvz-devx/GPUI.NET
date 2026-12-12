@@ -14,7 +14,7 @@ limits: [support policy](PLATFORMS.md#support-policy).
 | `Gpx.Components` | TextInput, grid primitives | Gpx | apps, Gpx.Kit |
 | `Gpx.Kit` | component kit (namespace `Gpx.ComponentKit`) | Gpx, Gpx.Components | apps |
 | `Gpx.Platform.Mac` | AppKit/CoreText/Metal platform + native shim for **osx-arm64** (dylib for JIT, static lib for Native AOT) + `buildTransitive` targets | Gpx | macOS apps |
-| `Gpx.Renderer.Wgpu` | wgpu renderer + official wgpu-native v29.0.1.1 for osx-arm64 (dylib + static lib), win-x64 (dll), linux-x64 (so) + notices/licences + `buildTransitive` targets | Gpx | apps that want the wgpu renderer |
+| `Gpx.Renderer.Wgpu` | wgpu renderer + wgpu-native b83eb64 builds for osx-arm64 (dylib + static lib), win-x64 (dll), linux-x64 (so) + notices/licences + `buildTransitive` targets | Gpx | apps that want the wgpu renderer |
 | `Gpx.Platform.Windows` | Win32/DirectWrite/UIA platform, managed only | Gpx | Windows apps (verified from the package on win-x64, see [Per-RID claims](#per-rid-claims)) |
 | `Gpx.Platform.Linux` | X11/Wayland/fontconfig/FreeType platform, managed only | Gpx | Linux apps (verified from the package on linux-x64 without a desktop only, see [Per-RID claims](#per-rid-claims)) |
 | `Gpx.Desktop` | `DesktopApp.Run`: picks the Windows, macOS or Linux backend at startup and registers wgpu; no assets of its own | Gpx, Gpx.Platform.Windows, Gpx.Platform.Mac, Gpx.Platform.Linux, Gpx.Renderer.Wgpu | apps for all three desktops from one project |
@@ -79,7 +79,7 @@ Gpx.Platform.Mac stops with an error (no x64 shim ships).
 | **osx-arm64** | managed + Mac shim (dylib + static) + wgpu-native (dylib + static) | **Yes**: JIT and Native AOT, headless self-test, real background window with Metal and wgpu, input + pixel checks, 0 coded warnings, system libraries only, no checkout paths; twice from scratch |
 | osx-x64 | managed only; Mac shim **not** shipped | No. Native AOT with Gpx.Platform.Mac fails on purpose |
 | win-x64 | managed (Gpx.Platform.Windows) + `wgpu_native.dll` | **Yes**, on the Windows 11 test VM: both clean consumers passed all checks |
-| linux-x64 | managed (Gpx.Platform.Linux) + `libwgpu_native.so` | **Yes, headless only** with `verify-consumer.cs`. The [first-hour walkthrough](#first-hour-walkthrough) opens the template app's window under Xvfb (JIT and Native AOT) in Linux CI. A separate packages-only Native AOT consumer also ran on native Wayland and XWayland ([Platforms](PLATFORMS.md#linux)) |
+| linux-x64 | managed (Gpx.Platform.Linux) + `libwgpu_native.so` | **Yes** on Ubuntu 24.04 under Xvfb. The clean consumer ran headless and opened wgpu and software X11 windows under JIT and Native AOT. The [first-hour walkthrough](#first-hour-walkthrough) drew three wgpu frames in each runtime. These checks do not measure display timing. |
 | win-arm64, linux-arm64 | managed only, no wgpu-native | No |
 
 "Verified" means the clean-consumer check below passed on that host. Re-run `packaging/verify-consumer.cs` on each host
@@ -111,14 +111,13 @@ released package." for `-local`, "Prerelease: the API can change before 1.0." fo
 1. Builds the native shim into `artifacts/packbuild/native` from `native/Makefile` with
    `-ffile-prefix-map=<checkout>/=/_/gpx/`, the shader by relative path, `ZERO_AR_DATE=1` and `strip -S` on the dylib.
    `artifacts/native` is untouched.
-2. Fetches the official wgpu-native assets for osx-arm64, win-x64 and linux-x64 with `native/wgpu/fetch.sh` (SHA-256
-   pinned; same `GPX_MIN_FREE_GIB`, default 30, minimum 10). `--no-fetch` skips this when they are in `.tools/wgpu-native/`.
+2. Builds wgpu-native for macOS unless `--no-fetch` is set and checks the receipts of all three staged builds.
 3. Runs `dotnet pack` on the src/ libraries with `-p:GpxPack=true` and its own MSBuild artifacts dir
    (`artifacts/packbuild/msbuild`). Only `GpxPack=true` imports
    [`packaging/nuget/Gpx.Packaging.props`](../packaging/nuget/Gpx.Packaging.props), so normal `./gx` builds keep their
    versions, PDBs and binaries. The props set version, metadata, README, licence and notices, native items, an embedded
    PDB and `PathMap`. No SourceLink or commit id, so git state never changes the bytes. SDK package validation
-   (`EnablePackageValidation`, no baseline) runs here; a prerelease `PackageValidationBaselineVersion` is refused before
+   (`EnablePackageValidation`, against the preceding stable packages for 1.x updates) runs here; a prerelease baseline is refused before
    restore ([VERSIONING.md](VERSIONING.md#sdk-package-validation)). Any compiler, NuGet or validation warning fails it.
 4. Re-zips every `.nupkg` with sorted entries and a fixed timestamp, because SDK 11.0.100's pack writes file mtimes and
    the current time. Content is unchanged.
@@ -145,9 +144,9 @@ Gpx.DevTools, Gpx.Testing depending on exactly Gpx + Gpx.Platform.Headless, Gpx.
 platforms and wgpu with their build assets, Gpx.Templates being a template package with a stamped version and no
 `bin/` or `obj/`, and an `api/<Id>.txt` per package except Gpx.Templates; `Gpx`
 carries both analyzer DLLs and no Gpx dependency excludes `Analyzers`. When
-`.tools/wgpu-native/<tag>/` holds the verified upstream files, packed wgpu-native libraries must be byte-identical to
-them; upstream build paths inside them (`/Users/runner/…`) are info, not failures. Upstream builds them on GitHub-hosted
-macOS runners, whose `$HOME` is `/Users/runner/`, so on such a runner a scan for the home directory matches them too.
+`.tools/wgpu-native/<commit>/` holds the staged files, packed wgpu-native libraries must be byte-identical to
+them. Matching a staged binary never exempts it from the path scan. Each build host checks its own paths before
+upload. macOS also checks that the dylib's install name is `@rpath/libwgpu_native.dylib`.
 
 ## Clean-consumer check
 
@@ -181,6 +180,9 @@ describes the steps:
   `wgpu` on macOS, `wgpu` and `software` on Windows and Linux; the app checks the requested renderer drew and reports
   `renderer:wgpu` / `renderer:software`). Without a desktop (Windows session 0, Linux without `DISPLAY`) window tests
   are **recorded as skipped with the reason**. `--window on` forces them, `--no-window` skips them.
+  On an interactive Windows host with hardware Direct3D 11, set `GPX_TEST_D3D11=1` and use `--window on`
+  to require that path too. The window checks require all three frame callbacks, inspect the background and
+  button fill in a renderer capture and exercise Button, Switch and Checkbox with synthetic input.
 - Compile checks of the other two OS branches, then a Native AOT publish for the RID with the same self-tests (each run
   must report the expected `nativeAot` value).
 - Checks: 0 coded warnings (CS/IL/AOT/NU/MSB); the publish output is the executable (with its `.dSYM`, `.pdb` or
@@ -213,12 +215,15 @@ Microsoft's NativeAOT runtime archive is reported, not failed. Path matching is 
 ### Feed portability: pack on macOS, verify anywhere
 
 `packaging/pack.sh` runs on macOS only, because it builds the Mac shim with `xcrun clang` and the Metal shader. The
-other natives are official prebuilt wgpu-native assets, so the macOS feed is complete for osx-arm64, win-x64 and
+[native workflow](../.github/workflows/wgpu.yml) builds each RID on its own OS. To assemble the feed manually, run
+`native/wgpu/fetch.sh` on each host with the [native prerequisites](WGPU.md#2-pin-and-provenance). Copy each entire
+`.tools/wgpu-native/<commit>/<rid>/` directory, including `.verified`, into the same path on the Mac before packing.
+`native/wgpu/fetch.sh --verify osx-arm64 win-x64 linux-x64` checks the staged files. The feed covers osx-arm64, win-x64 and
 linux-x64 (contents in the [native layout](#package-set) table and each run's `feed-inventory.txt`). osx-x64, win-arm64
 and linux-arm64 have no natives; the verifier stops with exit 2 for them.
 
 The consumer app references Gpx.Platform.Mac on every OS; its `buildTransitive` targets act only for osx RIDs, so it
-restores and compiles on Windows and Linux. The official `wgpu_native.dll` imports `VCRUNTIME140.dll`, so a win-x64 app
+restores and compiles on Windows and Linux. The MSVC `wgpu_native.dll` imports `VCRUNTIME140.dll`, so a win-x64 app
 using wgpu needs the Visual C++ 2015-2022 runtime; the Windows run checks it ("wgpu-native DLL imports resolve on this
 host").
 
@@ -290,9 +295,9 @@ Linux pr-check in [`headless.yml`](../.github/workflows/headless.yml):
 
 | Job | Checks |
 |---|---|
-| Linux x64 (`ubuntu-latest`) | `scripts/gx/linux.slnf` Release `-warnaserror`; `gx.cs api-check` (builds `managed.slnx` Release `-warnaserror`); `tools/stylegen/test_generate.py`; portable suites; `kit-add-check.sh --pack`; `first-hour.cs --pack --aot` under Xvfb; doc links |
-| macOS arm64 (`macos-15`) | wgpu-native fetch; `Gpx.slnx` Release `-warnaserror`; `api-check`; portable suites; `Gpx.Render.Tests`; `kit-add-check.sh` (project); `pack.sh` (`0.1.0-local`); `verify-packages.sh`; `kit-add-check.sh --feed` |
-| Windows x64 (`windows-latest`) | `Gpx.Windows.Tests`, `Gpx.Core.Tests`, `Gpx.Kit.Tests`, `Gpx.Input.Tests` Release `-warnaserror` for `win-x64` without wgpu; portable suites; desktop and wgpu suites; `first-hour.cs --pack --aot` (continue-on-error) |
+| Linux x64 (`ubuntu-latest`) | wgpu ABI probe and offscreen draw; `scripts/gx/linux.slnf` Release `-warnaserror`; `gx.cs api-check` (builds `managed.slnx` Release `-warnaserror`); `tools/stylegen/test_generate.py`; portable suites; `kit-add-check.sh --pack`; `first-hour.cs --pack --aot --window on` under Xvfb; doc links |
+| macOS arm64 (`macos-15`) | verify staged wgpu-native builds; `Gpx.slnx` Release `-warnaserror`; `api-check`; portable suites; `Gpx.Render.Tests`; `kit-add-check.sh` (project); `pack.sh` (`0.1.0-local`); `verify-packages.sh`; `kit-add-check.sh --feed` |
+| Windows x64 (`windows-latest`) | `Gpx.Windows.Tests`, `Gpx.Core.Tests`, `Gpx.Kit.Tests`, `Gpx.Input.Tests` Release `-warnaserror` for `win-x64` without wgpu; portable suites; desktop and wgpu suites; `first-hour.cs --pack --aot --window on` |
 
 The macOS jobs use `actions/setup-dotnet` with `global.json` and link that SDK to `.tools/dotnet-sdk-11.0.100`, where
 `scripts/env.sh` expects it. They pass `--min-free-gib 10` to `pack.sh` and set `GPX_MIN_FREE_GIB=10` for `fetch.sh`.
@@ -303,16 +308,22 @@ The macOS jobs use `actions/setup-dotnet` with `global.json` and link that SDK t
 
 1. Push a tag `v<version>` (`git tag v0.1.0-preview.1 && git push origin v0.1.0-preview.1`), or start the workflow by
    hand with `version` and `dry_run` (default: dry run). With `dry_run` off it tags the selected commit and refuses an
-   existing tag.
-2. On `macos-15` it validates the version (`packaging/version.sh`: releasable, not local), fetches wgpu-native, and runs
-   `pack.sh --release --version <version>`, `verify-packages.sh --release --version <version>`, `kit-add-check.sh --feed`
-   and the clean-consumer check (`verify-consumer.cs --release`, one osx-arm64 run, headless, no window).
-3. It uploads the `.nupkg` files and `SHA256SUMS` as a workflow artifact and writes release notes: package list, checks,
-   commits since the previous `v*` tag and SHA-256 sums.
-4. Unless dry run, it creates the GitHub Release with the packages, marked prerelease for `-preview.N` and `-rc.N`. A
-   re-run leaves an existing release unchanged.
-5. Unless dry run, it pushes each package to nuget.org with `--skip-duplicate` if the repository secret `NUGET_API_KEY`
-   is set. Without it the step logs a warning and the packages stay on the GitHub Release.
+   existing tag. Stable versions require `docs/releases/<version>.md`. A dry run may use the
+   [draft for 1.0.0](releases/1.0.0.md). Before tagging, the maintainer must finalize the support policy in
+   SECURITY.md and PLATFORMS.md, review migrations and mark the notes with `<!-- gpx-release: approved -->`.
+2. Both CI and the headless checks must pass on the selected commit, including for manual runs and tags.
+   The release reuses CI's three native builds. On `macos-15` it validates the version
+   (`packaging/version.sh`: releasable, not local), checks the staged wgpu-native builds, and runs
+   `pack.sh --release --version <version>`, `verify-packages.sh --release --version <version>` and `kit-add-check.sh --feed`.
+3. The Mac job uploads one artifact with the packages, SHA-256 manifest and release notes. The Windows, Linux and
+   macOS jobs download that exact artifact by ID, verify the checksums, then run the template walkthrough and
+   a clean headless consumer with JIT and Native AOT. Linux also requires the template window and the
+   wgpu and software window checks under Xvfb. None of the consumer jobs repacks the sources.
+4. A dry run ends before publication. Otherwise a separate job verifies the same artifact and tested commit.
+   An existing release, a manual tag collision or any package version already on NuGet stops publication.
+5. After creating the GitHub Release, the job pushes the packages only if `NUGET_API_KEY` is configured.
+   Never retry a partial publication with newly built packages. Verify the original tag, the release manifest
+   and all asset checksums before manually recovering any missing packages from those exact assets.
 
 ## Using the packages in an app
 

@@ -126,7 +126,7 @@ public sealed class Splitter : IRenderOnce
         bool vertical = _vertical, rtl = _rtl && !_vertical, disabled = _disabled, controlled = _split is not null;
         float minFirst = _minFirst, minSecond = _minSecond, keyStep = _keyStep;
         var defaultSplit = Clamp01(_defaultSplit);
-        var st = KitState.Get(window, new ElementId(_id.ToString() + ":splitter"), () => new SplitterState { Split = defaultSplit });
+        var st = KitState.Get(window, _id, () => new SplitterState { Split = defaultSplit });
         // st.Split is the split last shown or reported, so input that arrives before the next frame steps from it.
         if (controlled) st.Split = Clamp01(_split!.Value);
         double split = st.Split;
@@ -176,7 +176,10 @@ public sealed class Splitter : IRenderOnce
             pct = 100 * Drawn(tot) / tot; loPct = 100 * lo / tot; hiPct = 100 * hi / tot;
         }
         pct = Math.Round(pct, 1);
-        handle.Role(AccessibilityRole.Slider).AriaLabel(_ariaLabel ?? "Resize")
+        // WAI-ARIA window splitter: a focusable separator with a value. Its orientation is the handle's: between side-by-side
+        // panes it is a vertical line, between stacked (Vertical) panes a horizontal one.
+        handle.Role(AccessibilityRole.Separator).AriaLabel(_ariaLabel ?? "Resize")
+            .AriaOrientation(vertical ? AccessibilityOrientation.Horizontal : AccessibilityOrientation.Vertical)
             .AriaNumericValue(pct, Math.Round(loPct, 1), Math.Round(hiPct, 1), null)
             .AriaValue(pct.ToString("0.#", CultureInfo.CurrentCulture) + "%").AriaDisabled(disabled);
 

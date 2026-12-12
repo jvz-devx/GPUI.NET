@@ -244,6 +244,6 @@ static class DifferentialTextTests
         return sb.ToString();
     }
 
-    static string Describe(WrappedLine[] lines) =>
+    static string Describe(IReadOnlyList<WrappedLine> lines) =>
         string.Join("\n", lines.Select(w => $"[{string.Join(",", w.WrapBoundaries)}] {Describe(w.Unwrapped)}"));
 }

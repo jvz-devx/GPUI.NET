@@ -137,36 +137,42 @@ static class RecorderSecureFocusTests
             Assert.True(json.Contains("\"secure\": true", StringComparison.Ordinal), json);
         });
 
+        // 35c29e0: exercise registration during paint so the outside-frame guard cannot mask a missing ownership check.
         t.Test("cross-app SetFocusHandle, HandleInput and DispatchKeystroke reject a foreign handle or App", () =>
-        {
-            using var foreign = TestAppContext.New();
-
-            // SetFocusHandle during paint with another app's handle.
-            var foreignHandle = foreign.New<FocusHandle>(ctx => ctx.FocusHandle().TabStop(true)).Read(foreign.App);
-            bool register = false;
-            var (painter, _) = Harness.Open((_, _) => Canvas((_, _, _) => false, (_, _, painting, app) =>
+            Prop.ForAll(g => g.List(1, 10, g => (Field: g.Int(0, 1), Key: g.Pick("x", "y", "z"))), steps =>
             {
-                if (register) painting.SetFocusHandle(foreignHandle, app);
-            }).SizeFull());
-            using (painter)
-            {
-                register = true;
-                Assert.Throws<InvalidOperationException>(() => painter.Draw());
-                Assert.False(painter.Window!.TabOrder.Contains(foreignHandle));
-            }
+                using var foreign = TestAppContext.New();
+                using var owner = TestAppContext.New(new Size(100, 100));
+                var other = foreign.App.FocusHandle().TabStop(true);
+                var handles = new[] { owner.App.FocusHandle().TabStop(true), owner.App.FocusHandle().TabStop(true) };
+                var pins = new[] { new PinHandler(), new PinHandler() };
+                var rejected = new PinHandler();
+                var window = owner.OpenWindow(() => new TestView((_, _) =>
+                    Div().Children(handles.Select((handle, i) => Div().TrackFocus(handle).Size(30)
+                        .Child(Canvas((_, _, _) => 0, (_, _, w, app) =>
+                        {
+                            w.HandleInput(handle, pins[i], app);
+                            Assert.Throws<InvalidOperationException>(() => w.SetFocusHandle(other, app));
+                            Assert.Throws<InvalidOperationException>(() => w.SetFocusHandle(handle, foreign.App));
+                            Assert.Throws<InvalidOperationException>(() => w.HandleInput(other, rejected, app));
+                            Assert.Throws<InvalidOperationException>(() => w.HandleInput(handle, rejected, foreign.App));
+                        }).SizeFull()))))).Window;
 
-            // HandleInput with an explicit foreign App, and DispatchKeystroke with one.
-            var pin = new PinHandler();
-            FocusHandle? handle = null;
-            var (owner, _) = Harness.Open((_, ctx) => Div().TrackFocus(handle ??= ctx.FocusHandle()).SizeFull());
-            using var lifetime = owner;
-            var window = owner.Window!;
-            handle!.Focus(window);
-            owner.RunUntilParked();
-            Assert.True(handle.IsFocused(window));
-            Assert.Throws<InvalidOperationException>(() => window.HandleInput(handle, pin, foreign.App));
-            Assert.Throws<InvalidOperationException>(() => window.DispatchKeystroke(Keystroke.Parse("x"), foreign.App));
-        });
+                string[] expected = ["", ""];
+                foreach (var (field, key) in steps)
+                {
+                    handles[field].Focus(window);
+                    owner.RunUntilParked();
+                    Assert.SequenceEqual(handles, window.TabOrder);
+                    Assert.True(handles[field].IsFocused(window));
+                    var stroke = Keystroke.Parse(key) with { KeyChar = key };
+                    Assert.Throws<InvalidOperationException>(() => window.DispatchKeystroke(stroke, foreign.App));
+                    Assert.True(window.DispatchKeystroke(stroke, owner.App));
+                    expected[field] += key;
+                    Assert.SequenceEqual(expected, pins.Select(p => p.Text.ToString()));
+                    Assert.Equal(0, rejected.Text.Length);
+                }
+            }, cases: 60));
 
         t.Test("secure/a plain field reports IsSecure = false and records verbatim with IncludeText", () =>
         {

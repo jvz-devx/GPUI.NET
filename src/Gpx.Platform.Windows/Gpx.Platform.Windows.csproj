@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Windows platform: Win32 window/input/IME, DirectWrite text system, UI Automation, file dialogs, drag and drop; rendering is
-       wgpu/DX12 through the HWND surface, with a labelled GDI software fallback.
+       wgpu through the HWND surface or opt-in D3D11, with a labelled GDI software fallback.
        Compiles on every OS (plain net11.0); all Windows code is [SupportedOSPlatform("windows")] and only runs
        when OperatingSystem.IsWindows(). COM is called through hand-written vtable function pointers (no built-in COM marshalling,
        no reflection), so the library is trim/AOT-safe. Design: docs/WINDOWS-BACKEND.md. -->
@@ -13,6 +13,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Gpx/Gpx.csproj" />
+    <EmbeddedResource Include="Rendering/D3D11/gpx.dxbc" LogicalName="Gpx.Platform.Windows.gpx.dxbc" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Gpx.Windows.Tests" Condition="'$(GpxPack)' != 'true'" />

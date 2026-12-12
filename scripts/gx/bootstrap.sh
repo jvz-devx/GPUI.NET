@@ -5,11 +5,11 @@
 # Disk guard: refuses to start with < 30 GiB free. An already-downloaded tarball is used ONLY when given explicitly via
 # GPX_SDK_TARBALL=<path> (it is SHA-512-verified like a download). Heavy steps (build, app launch) run under scripts/locked.sh;
 # in a fresh copy, set GPX_LOCK_FILE=<main checkout>/.locks/heavy.lock to share the main project's lock.
-# wgpu: unless --no-wgpu (or GPX_BOOTSTRAP_WGPU=0), runs native/wgpu/fetch.sh (pinned official wgpu-native release,
+# wgpu: unless --no-wgpu (or GPX_BOOTSTRAP_WGPU=0), runs native/wgpu/fetch.sh (pinned wgpu-native sources,
 # SHA-256-checked, into .tools/wgpu-native/). With --no-wgpu the examples build Metal-only (examples/Directory.Build.targets).
 # Arguments after -- go to dotnet build (e.g. -- -p:GpxWgpu=false).
 # Needs: macOS arm64, Xcode (clang + Metal toolchain for the native shim), curl, network access to builds.dotnet.microsoft.com,
-# api.nuget.org and (wgpu) github.com / objects.githubusercontent.com. Changes nothing outside this checkout (SDK, NuGet caches and dotnet home all live inside it).
+# api.nuget.org and (wgpu) rustup, libclang, codeload.github.com and crates.io. Rust tools use their normal caches.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 source "$ROOT/scripts/sdk-pin.env"
@@ -101,11 +101,11 @@ source "$ROOT/scripts/env.sh"
 "$DOTNET_ROOT/dotnet" --version || fail "dotnet does not run"
 
 if [ "$wgpu" = 1 ]; then
-  step "wgpu-native (native/wgpu/fetch.sh: pinned official release, SHA-256 checked)"
+  step "wgpu-native (native/wgpu/fetch.sh: pinned upstream source, SHA-256 checked)"
   t=$(now)
   "$ROOT/native/wgpu/fetch.sh" || fail "wgpu-native fetch failed (re-run with --no-wgpu for a Metal-only build)"
   wgpu_s=$(secs "$t" "$(now)")
-  wgpu_how="$(grep -m1 '^TAG=' "$ROOT/native/wgpu/fetch.sh" | cut -d'"' -f2) osx-arm64, .verified sha256 $(cat "$ROOT"/.tools/wgpu-native/*/osx-arm64/.verified 2>/dev/null | head -n1)"
+  wgpu_how="$(cat "$ROOT/native/wgpu/revision") osx-arm64, verified source build"
   echo "wgpu-native: $wgpu_how ($wgpu_s s)"
 fi
 

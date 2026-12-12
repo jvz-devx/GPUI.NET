@@ -125,6 +125,16 @@ static class SliderTests
                 Assert.Equal(0.2, v);
             });
 
+            t.Test("a11y: a slider is horizontal by default and vertical with .Vertical()", () =>
+            {
+                var cx = H.Open((w, app) => Div().P(10).W(300).Flex().Gap(8)
+                    .Child(Kit.Slider("h", 1).AriaLabel("H").OnChange((_, _, _) => { }))
+                    .Child(Kit.Slider("v", 1).Vertical().AriaLabel("V").OnChange((_, _, _) => { })));
+                var tree = Ax(cx);
+                Assert.Equal<AccessibilityOrientation?>(AccessibilityOrientation.Horizontal, tree.Nodes.Single(n => n.Label == "H").Orientation);
+                Assert.Equal<AccessibilityOrientation?>(AccessibilityOrientation.Vertical, tree.Nodes.Single(n => n.Label == "V").Orientation);
+            });
+
             t.Test("invalid range and step throw; a value outside the range shows clamped", () =>
             {
                 Assert.Throws<ArgumentOutOfRangeException>(() => Kit.Slider("s", 0).Range(5, 1));
@@ -188,6 +198,9 @@ static class SliderTests
                         }
                         else cx.SimulateKeystrokes(parts[0]);
                     }
+                    var node = Ax(cx).Nodes.Single(n => n.Role == AccessibilityRole.Slider);
+                    Assert.Equal<AccessibilityOrientation?>(x.vertical ? AccessibilityOrientation.Vertical : AccessibilityOrientation.Horizontal, node.Orientation);
+                    Assert.Equal<double?>(v, node.NumericValue, "the accessible value follows the last interaction");
                     foreach (var r in reported)
                     {
                         Assert.True(r >= x.min && r <= x.max, $"reported {r} outside [{x.min}, {x.max}]");

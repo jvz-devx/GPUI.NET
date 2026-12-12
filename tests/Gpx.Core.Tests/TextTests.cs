@@ -74,7 +74,7 @@ static class TextTests
         {
             var ts = Ts();
             var w = ts.ShapeText("aaaa bbbb cccc", 16, [Run(14)], 80);
-            Assert.Equal(1, w.Length);
+            Assert.Equal(1, w.Count);
             Assert.SequenceEqual(["aaaa bbbb ", "cccc"], Lines(w[0]));
             Assert.Near(72, w[0].Width);
         });
@@ -104,7 +104,7 @@ static class TextTests
             var ts = Ts();
             var runs = new[] { new TextRun(3, new Font(Font.SystemUi), Rgba.Black), new TextRun(4, new Font(Font.SystemUi), Rgba.White) };
             var w = ts.ShapeText("ab\ncde", 10, runs, null);
-            Assert.Equal(2, w.Length);
+            Assert.Equal(2, w.Count);
             Assert.Equal("ab", w[0].Text); Assert.Equal("cde", w[1].Text);
             Assert.Equal(Rgba.White, w[1].Unwrapped.Decorations[0].Color);
         });
@@ -113,6 +113,25 @@ static class TextTests
             var ts = Ts();
             var w = ts.ShapeText("aa bb cc dd", 10, [Run(11)], 15, maxLines: 2);
             Assert.Equal(2, w.Sum(l => l.LineCount));
+            // Stopping the line breaker early must preserve the same breaks as truncating a full wrap,
+            // including when the preceding paragraph consumed part of the budget.
+            Prop.ForAll(g => (Value: string.Concat(g.List(1, 60, x => x.Pick("word ", "字", "e\u0301", "\n", "🙂"))),
+                Width: g.Int(1, 120), Limit: g.Int(1, 12)), x =>
+            {
+                TextRun[] runs = [Run(x.Value.Length)];
+                var full = ts.ShapeText(x.Value, 10, runs, x.Width);
+                var limited = ts.ShapeText(x.Value, 10, runs, x.Width, x.Limit);
+                int left = x.Limit, index = 0;
+                foreach (var paragraph in full)
+                {
+                    if (left <= 0) break;
+                    var actual = limited[index++];
+                    Assert.Equal(paragraph.Text, actual.Text);
+                    Assert.SequenceEqual(paragraph.WrapBoundaries.Take(left - 1), actual.WrapBoundaries);
+                    left -= paragraph.LineCount;
+                }
+                Assert.Equal(index, limited.Count);
+            });
         });
         t.Test("truncate with ellipsis at grapheme boundary", () =>
         {

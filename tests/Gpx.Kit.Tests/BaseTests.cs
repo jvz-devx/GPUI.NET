@@ -1,6 +1,7 @@
 using Gpx;
 using Gpx.ComponentKit;
 using Gpx.ComponentKit.Base;
+using Gpx.Headless;
 using Gpx.Styling;
 using Gpx.Testing;
 using static Gpx.Ui;
@@ -9,6 +10,11 @@ namespace Gpx.ComponentKit.Tests;
 
 static class BaseTests
 {
+    sealed class CountLayout(Action count, IIntoElement child) : IRenderOnce
+    {
+        public IIntoElement Render(Window window, App cx) { count(); return child; }
+    }
+
     public static void Register(TestRegistry t)
     {
         t.Group("base", t =>
@@ -110,6 +116,122 @@ static class BaseTests
                 Assert.False(show, "Shift-Tab from One wrapped to Close");
                 cx.SimulateKeystrokes("enter");
                 Assert.True(show, "focus returned to Outside, Enter reopened");
+            });
+
+            t.Test("focusscope/reusing a scope toggles Tab and both focus actions", () =>
+            {
+                var scope = new FocusScope("scope", Div().Child(Kit.Button("Inside"))).Trap().AutoFocus();
+                using var cx = H.Open((_, _) => Div().Child(Kit.Button("Before")).Child(scope).Child(Kit.Button("After")));
+                var w = cx.Window!;
+                var order = w.TabOrder.ToArray();
+                void Trap(bool enabled)
+                {
+                    scope.Trap(enabled);
+                    cx.Update(_ => w.Refresh());
+                    cx.RunUntilParked();
+                }
+
+                Assert.Equal(order[1], w.FocusedHandle);
+                cx.SimulateKeystrokes("tab");
+                Assert.Equal(order[1], w.FocusedHandle);
+                Trap(false);
+                cx.SimulateKeystrokes("tab");
+                Assert.Equal(order[2], w.FocusedHandle);
+                cx.SimulateKeystrokes("shift-tab");
+                cx.DispatchAction(new WindowActions.FocusPrev());
+                Assert.Equal(order[0], w.FocusedHandle);
+                cx.SimulateKeystrokes("tab");
+                cx.DispatchAction(new WindowActions.FocusNext());
+                Assert.Equal(order[2], w.FocusedHandle);
+                cx.SimulateKeystrokes("shift-tab");
+                Trap(true);
+                cx.DispatchAction(new WindowActions.FocusNext());
+                Assert.Equal(order[1], w.FocusedHandle);
+                cx.DispatchAction(new WindowActions.FocusPrev());
+                Assert.Equal(order[1], w.FocusedHandle);
+                cx.SimulateKeystrokes("shift-tab");
+                Assert.Equal(order[1], w.FocusedHandle);
+            });
+
+            t.Test("focusscope/Tab includes cached child controls on first layout and replay", () =>
+            {
+                using var cx = TestAppContext.New();
+                int layouts = 0;
+                bool inside = true;
+                var pane = cx.New(() => new KitView((_, _) => new CountLayout(() => layouts++, Kit.Button("Cached"))));
+                var root = cx.OpenWindow(() => new KitView((_, _) =>
+                {
+                    var cached = pane.ToAnyView().Cached(s => s.W(120).H(40));
+                    var body = Div().Flex().FlexCol().Child(Kit.Button("First"));
+                    if (inside) body.Child(cached);
+                    body.Child(Kit.Button("Last"));
+                    var page = Div().Child(new FocusScope("scope", body).Trap().AutoFocus());
+                    if (!inside) page.Child(cached);
+                    return Kit.Root(page.Child(Kit.Button("Outside")));
+                }));
+                var w = root.Window;
+                var order = w.TabOrder.ToArray();
+                Assert.Equal(4, order.Length);
+                Assert.Equal(order[0], w.FocusedHandle);
+                cx.SimulateKeystrokes("tab");
+                Assert.Equal(order[1], w.FocusedHandle, "first layout registers the cached button during prepaint");
+
+                void Replay()
+                {
+                    int before = layouts;
+                    root.RootView.Notify(cx.App);
+                    cx.RunUntilParked();
+                    Assert.Equal(before, layouts, "the cached child skipped layout");
+                }
+
+                cx.SimulateKeystrokes("tab");
+                Assert.Equal(order[2], w.FocusedHandle);
+                Replay();
+                cx.SimulateKeystrokes("shift-tab");
+                Assert.Equal(order[1], w.FocusedHandle, "reverse traversal reaches the replayed button");
+                Replay();
+                cx.SimulateKeystrokes("tab");
+                Assert.Equal(order[2], w.FocusedHandle, "forward traversal continues from the replayed button");
+                cx.SimulateKeystrokes("tab");
+                Assert.Equal(order[0], w.FocusedHandle, "wraps before Outside");
+
+                inside = false;
+                root.RootView.Notify(cx.App);
+                cx.RunUntilParked();
+                Assert.Equal(order[1], w.TabOrder[2], "the same cached button is now outside the scope");
+                cx.SimulateKeystrokes("shift-tab");
+                Assert.Equal(order[2], w.FocusedHandle, "the old registration no longer participates");
+            });
+
+            t.Test("focusscope/containment checks both owners and traversal skips unregistered or disabled stops", () =>
+            {
+                using var other = TestAppContext.New();
+                var foreign = other.App.FocusHandle();
+                FocusHandle raw = null!;
+                KitFocusScopeState state = null!;
+                using var cx = H.Open((_, app) =>
+                {
+                    raw ??= app.FocusHandle().TabStop(true);
+                    return Div().Child(new FocusScope("scope", Div()
+                        .Child(Kit.Button("First"))
+                        .Child(Div().TrackFocus(raw))
+                        .Child(Kit.Button("Last"))).Trap().AutoFocus().OnState((s, _, _) => state = s))
+                        .Child(Kit.Button("Outside"));
+                });
+                var w = cx.Window!;
+                var parent = state.ContainerHandle;
+                var order = w.TabOrder.ToArray();
+                Assert.Equal(4, order.Length);
+                Assert.True(parent.Contains(parent, w));
+                Assert.True(parent.Contains(raw, w));
+                Assert.False(raw.Contains(parent, w));
+                Assert.False(parent.Contains(order[3], w));
+                Assert.Throws<InvalidOperationException>(() => parent.Contains(foreign, w));
+                Assert.Throws<InvalidOperationException>(() => foreign.Contains(parent, w));
+                Assert.SequenceEqual(new[] { order[0], order[2] }, state.TabStops(w));
+                order[2].TabStop(false);
+                cx.SimulateKeystrokes("tab");
+                Assert.Equal(order[0], w.FocusedHandle, "a stop disabled since the last frame is skipped");
             });
 
             t.Test("errors/an overlay without Kit.Root and duplicate ids in one view throw with the fix", () =>

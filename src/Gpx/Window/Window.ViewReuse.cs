@@ -65,7 +65,7 @@ public sealed partial class Window
 /// <see cref="Window.ViewReuse"/> on, it keeps its element tree and records across frames (see there).</summary>
 internal sealed class ViewElement<T>(Entity<T> entity) : Element<AnyElement, bool> where T : class
 {
-    sealed class ReuseState : Window.IViewCacheState
+    internal sealed class ReuseState : Window.IViewCacheState
     {
         /// <summary>The kept element tree, what Render read and the text style it rendered under.</summary>
         public AnyElement? Element;
@@ -81,13 +81,23 @@ internal sealed class ViewElement<T>(Entity<T> entity) : Element<AnyElement, boo
         public ulong Globals;
         public int NodeStart = -1, NodeEnd = -1;
         public Bounds[] Nodes = [];
-        public Window.AccessCapture LayoutAccess = new(), PrepaintAccess = new(), PaintAccess = new();
+        public Window.AccessCapture? LayoutAccess, PrepaintAccess, PaintAccess;
         public TextSystem.LineCapture? PrepaintLines, PaintLines;
         public PrepaintRecord? Prepaint;
         public PaintRecord? Paint;
         /// <summary>Records in a row that could not be replayed, and the first frame that may record again (see Prepaint).</summary>
         public int Misses;
         public ulong NextRecord;
+
+        public void DropRecording()
+        {
+            // A parent record can share these buffers and captures. Drop our references without
+            // mutating them: a view that keeps rendering may never record over the old callbacks.
+            Prepaint = null;
+            Paint = null;
+            LayoutAccess = PrepaintAccess = PaintAccess = null;
+            PrepaintLines = PaintLines = null;
+        }
     }
 
     enum Mode : byte { Plain, Replay, Record }
@@ -145,7 +155,7 @@ internal sealed class ViewElement<T>(Entity<T> entity) : Element<AnyElement, boo
         else
         {
             st.RenderAccess = new();
-            st.Prepaint = null;
+            st.DropRecording();
             w.AttachAccess(st.RenderAccess);
             var outer = w.SetAccessScope(new(st.RenderAccess, null));
             var lines = cx.Core.TextSystem.BeginLineCapture();
@@ -194,7 +204,7 @@ internal sealed class ViewElement<T>(Entity<T> entity) : Element<AnyElement, boo
             bool hadRecords = st.Prepaint is not null;
             if (CanReplay(st, bounds, mask, op, window))
             {
-                window.RetainAccess(st.PrepaintAccess);
+                window.RetainAccess(st.PrepaintAccess!);
                 cx.Core.TextSystem.RetainLines(st.PrepaintLines);
                 window.ReplayPrepaint(st.Prepaint!);
                 window.CountViewReuse(replay: true);
@@ -232,9 +242,9 @@ internal sealed class ViewElement<T>(Entity<T> entity) : Element<AnyElement, boo
         && BitConverter.SingleToInt32Bits(st.Opacity) == BitConverter.SingleToInt32Bits(op)
         && st.Scale == w.ScaleFactor && st.Rem == w.RemSize && st.Globals == w.GlobalRevision
         && st.NodeStart == _nodeStart && st.NodeEnd == _nodeEnd && w.SameLayoutBounds(_nodeStart, _nodeEnd, st.Nodes)
-        && st.LayoutAccess.IsValid(w) && st.LayoutAccess.PaintInputsAreCurrent()
-        && st.PrepaintAccess.IsValid(w) && st.PrepaintAccess.PaintInputsAreCurrent()
-        && st.PaintAccess.IsValid(w) && st.PaintAccess.PaintInputsAreCurrent()
+        && st.LayoutAccess!.IsValid(w) && st.LayoutAccess.PaintInputsAreCurrent()
+        && st.PrepaintAccess!.IsValid(w) && st.PrepaintAccess.PaintInputsAreCurrent()
+        && st.PaintAccess!.IsValid(w) && st.PaintAccess.PaintInputsAreCurrent()
         && w.CanReplayPrepaint(pre, paint) && w.CanReplayRecord(paint);
 
     // Prepaints the kept tree, recording what it registers for later replay; Paint records the rest.
@@ -275,7 +285,7 @@ internal sealed class ViewElement<T>(Entity<T> entity) : Element<AnyElement, boo
             switch (_mode)
             {
                 case Mode.Replay:
-                    window.RetainAccess(st!.PaintAccess);
+                    window.RetainAccess(st!.PaintAccess!);
                     cx.Core.TextSystem.RetainLines(st.PaintLines);
                     window.ReplayPaint(st.Paint!);
                     return;
@@ -283,7 +293,7 @@ internal sealed class ViewElement<T>(Entity<T> entity) : Element<AnyElement, boo
                     var storage = st!.Paint;
                     st.Paint = null;
                     var mark = window.MarkPaint(storage);
-                    window.AttachAccess(st.PaintAccess);
+                    window.AttachAccess(st.PaintAccess!);
                     var access = window.SetAccessScope(new(st.PaintAccess, null));
                     var lines = cx.Core.TextSystem.BeginLineCapture();
                     try

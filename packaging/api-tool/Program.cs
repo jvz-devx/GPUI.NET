@@ -1,10 +1,12 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using GpxApiTool;
 
 // GpxApiTool — public API baselines for the packaged Gpx assemblies (lane N2). Usage:
 //   GpxApiTool dump  <assembly.dll> [--out FILE]
 //   GpxApiTool check --baselines DIR --report DIR [--update] <assembly.dll>...
+//   GpxApiTool upgrade patch|minor <nuget-cache> <previous-version> <assembly.dll>...
 // check: compares each assembly's current surface with DIR/<AssemblyName>.txt. Exit 0 = identical for every assembly;
 // exit 1 = at least one difference or a missing baseline (report.txt lists breaking/changed lines apart from additions);
 // --update rewrites the baselines (the reviewer then reviews the api/*.txt diff) and exits 0.
@@ -15,6 +17,7 @@ try
     {
         "dump" => Dump(args[1..]),
         "check" => Check(args[1..]),
+        "upgrade" => Upgrade(args[1..]),
         _ => Usage(),
     };
 }
@@ -26,8 +29,41 @@ catch (Exception e)
 
 static int Usage()
 {
-    Console.Error.WriteLine("usage: GpxApiTool dump <assembly.dll> [--out FILE] | check --baselines DIR --report DIR [--update] <assembly.dll>...");
+    Console.Error.WriteLine("usage: GpxApiTool dump <assembly.dll> [--out FILE] | check --baselines DIR --report DIR [--update] <assembly.dll>... | upgrade patch|minor CACHE VERSION <assembly.dll>...");
     return 2;
+}
+
+// Check the actual restored libraries with the same decoder on both sides. A contributor
+// updating the text snapshots must not be able to hide a source break from a stable release.
+static int Upgrade(string[] args)
+{
+    if (args.Length < 4 || args[0] is not ("patch" or "minor")) return Usage();
+    var current = args[3..];
+    var previous = current.Select(path =>
+    {
+        var id = Path.GetFileNameWithoutExtension(path);
+        return Path.Combine(args[1], id.ToLowerInvariant(), args[2], "lib", "net11.0", id + ".dll");
+    }).ToArray();
+    bool failed = false;
+    for (int i = 0; i < current.Length; i++)
+    {
+        if (!File.Exists(previous[i]))
+        {
+            Console.Error.WriteLine($"Missing restored {Path.GetFileNameWithoutExtension(current[i])} {args[2]} library: {previous[i]}. Restore the previous release before comparing.");
+            return 2;
+        }
+        var old = ApiDump.Load(previous[i], previous);
+        var next = ApiDump.Load(current[i], current);
+        if (old.AssemblyName != next.AssemblyName) throw new InvalidDataException($"Assembly identity changed: {old.AssemblyName} to {next.AssemblyName}.");
+        var diff = Diff.Compare(ApiText.Parse(old.ToText()), next, allowDeprecations: args[0] == "minor");
+        if (diff.IsEmpty || (args[0] == "minor" && diff.Breaking.Count == 0)) continue;
+        failed = true;
+        var report = new StringBuilder();
+        report.AppendLine($"Incompatible {args[0]} upgrade: {old.AssemblyName} compared with {args[2]}");
+        diff.Write(report);
+        Console.Error.Write(report);
+    }
+    return failed ? 1 : 0;
 }
 
 static int Dump(string[] a)
@@ -95,3 +131,8 @@ static int Check(string[] a)
     Console.Write(sb.ToString());
     return failing == 0 ? 0 : 1;
 }
+
+[JsonSerializable(typeof(List<Dictionary<string, object>>))]
+[JsonSerializable(typeof(int))]
+[JsonSerializable(typeof(string))]
+partial class SummaryJson : JsonSerializerContext;

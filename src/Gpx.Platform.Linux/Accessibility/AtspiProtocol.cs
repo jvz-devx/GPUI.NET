@@ -48,7 +48,7 @@ internal enum AtspiRole : uint
 {
     Invalid = 0, Alert = 2, Canvas = 6, CheckBox = 7, CheckMenuItem = 8, ColumnHeader = 10, ComboBox = 11, Dialog = 16, Frame = 23, Image = 27,
     Label = 29, List = 31, ListItem = 32, Menu = 33, MenuBar = 34, MenuItem = 35, PageTab = 37, PageTabList = 38, Panel = 39, ProgressBar = 42,
-    PushButton = 43, RadioButton = 44, ScrollPane = 49, Slider = 51, Table = 55, TableCell = 56, ToggleButton = 62, ToolBar = 63, ToolTip = 64,
+    PushButton = 43, RadioButton = 44, ScrollPane = 49, Separator = 50, Slider = 51, SpinButton = 52, Table = 55, TableCell = 56, ToggleButton = 62, ToolBar = 63, ToolTip = 64,
     PasswordText = 40, Application = 75, Entry = 79, Heading = 83, Link = 88, TableRow = 90,
 }
 
@@ -113,6 +113,8 @@ internal static class AtspiMap
         AccessibilityRole.Tooltip => AtspiRole.ToolTip,
         AccessibilityRole.ComboBox => AtspiRole.ComboBox,
         AccessibilityRole.Canvas => AtspiRole.Canvas,
+        AccessibilityRole.SpinButton => AtspiRole.SpinButton,
+        AccessibilityRole.Separator => AtspiRole.Separator,
         _ => AtspiRole.Panel,
     };
 
@@ -124,7 +126,7 @@ internal static class AtspiMap
         AtspiRole.Image => "image", AtspiRole.Label => "label", AtspiRole.List => "list", AtspiRole.ListItem => "list item", AtspiRole.Menu => "menu",
         AtspiRole.MenuBar => "menu bar", AtspiRole.MenuItem => "menu item", AtspiRole.PageTab => "page tab", AtspiRole.PageTabList => "page tab list",
         AtspiRole.Panel => "panel", AtspiRole.ProgressBar => "progress bar", AtspiRole.PushButton => "push button", AtspiRole.RadioButton => "radio button",
-        AtspiRole.ScrollPane => "scroll pane", AtspiRole.Slider => "slider", AtspiRole.Table => "table", AtspiRole.TableCell => "table cell",
+        AtspiRole.ScrollPane => "scroll pane", AtspiRole.Separator => "separator", AtspiRole.Slider => "slider", AtspiRole.SpinButton => "spin button", AtspiRole.Table => "table", AtspiRole.TableCell => "table cell",
         AtspiRole.ToggleButton => "toggle button", AtspiRole.ToolBar => "tool bar", AtspiRole.ToolTip => "tool tip", AtspiRole.Application => "application",
         AtspiRole.Entry => "entry", AtspiRole.PasswordText => "password text", AtspiRole.Heading => "heading", AtspiRole.Link => "link", AtspiRole.TableRow => "table row",
         _ => "invalid",
@@ -162,11 +164,17 @@ internal static class AtspiMap
         }
         if (n.Role is AccessibilityRole.Label or AccessibilityRole.StaticText or AccessibilityRole.Heading) s = s.With(AtspiState.SelectableText);
         if (n.Role is AccessibilityRole.Grid or AccessibilityRole.Table && n.RowCount is { } rc && rc > 0) s = s.With(AtspiState.ManagesDescendants);
-        if (n.Role is AccessibilityRole.Slider or AccessibilityRole.ProgressIndicator) s = s.With(AtspiState.Horizontal);
+        if (Orientation(n) is { } o) s = s.With(o == AccessibilityOrientation.Vertical ? AtspiState.Vertical : AtspiState.Horizontal);
+        if (n.MultiSelectable) s = s.With(AtspiState.Multiselectable);
         if (n.Role is AccessibilityRole.Dialog or AccessibilityRole.AlertDialog) s = s.With(AtspiState.Modal);
         if (n.Role == AccessibilityRole.ComboBox) s = s.With(AtspiState.HasPopup);
         return s;
     }
+
+    /// <summary>The orientation a node reports: its own, else horizontal for a slider, progress bar or separator (as ARIA's
+    /// defaults for slider and separator); null for any other node without one.</summary>
+    public static AccessibilityOrientation? Orientation(AccessibilityNode n) => n.Orientation
+        ?? (n.Role is AccessibilityRole.Slider or AccessibilityRole.ProgressIndicator or AccessibilityRole.Separator ? AccessibilityOrientation.Horizontal : null);
 
     /// <summary>Actions exposed through org.a11y.atspi.Action, in a fixed order, with their AT-SPI names.</summary>
     public static readonly (AccessibilityAction Action, AccessibilityActions Flag, string Name, string Description)[] ActionTable =

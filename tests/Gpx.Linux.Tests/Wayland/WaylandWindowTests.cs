@@ -457,6 +457,7 @@ internal static class WaylandWindowTests
         uint role = Created(server, "xdg_wm_dialog_v1", XdgWmDialogV1Op.GetXdgDialog);
         Assert.Equal(parent.XdgToplevelProxy!.ObjectId, Word(Last(server, top, XdgToplevelOp.SetParent)));
         Last(server, role, XdgDialogV1Op.SetModal);
+        Assert.True(dialog.HasDialogRole);
         Assert.True(parent.IsBlockedByModal);
         Assert.Equal(DispatchEventResult.Handled, parent.DispatchInput(new ModifiersChangedEvent(default)));
         uint frac = Created(server, "wp_fractional_scale_manager_v1", WpFractionalScaleManagerV1Op.GetFractionalScale);

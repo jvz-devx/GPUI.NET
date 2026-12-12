@@ -59,7 +59,7 @@ def gpu_cases():
 
     no_export = stub('no-version', 'unsigned not_wgpu_version(void) { return 1; }')
     wrong_version = stub('wrong-version', 'unsigned wgpuGetVersion(void) { return 1; }')
-    version_only = stub('version-only', 'unsigned wgpuGetVersion(void) { return 0x1d000101; }')
+    version_only = stub('version-only', 'unsigned wgpuGetVersion(void) { return 0x1db83eb6; }')
 
     def stable_ids():
         missing = run([wgpu, '--list'], GPX_SKIP_WINDOW='1', **required)
@@ -91,7 +91,7 @@ def gpu_cases():
     expect('missing version export is incompatible',
            lambda: selected('Wgpu', version, 'fail', 'wgpuGetVersion', **no_export))
     expect('wrong library version is incompatible',
-           lambda: selected('Linux', 'wgpu/library loads', 'fail', '29.0.1.1', **required, **wrong_version))
+           lambda: selected('Linux', 'wgpu/library loads', 'fail', '29.184.62.182', **required, **wrong_version))
     expect('version-only stub fails offscreen preflight',
            lambda: selected('Linux', 'wgpu/library loads', 'fail', 'wgpuSetLogCallback', **required, **version_only))
     expect('version-only stub fails Style preflight',

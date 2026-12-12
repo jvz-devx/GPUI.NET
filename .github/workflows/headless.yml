@@ -1,6 +1,9 @@
 name: Headless checks
 
 on:
+  workflow_call:
+  push:
+    branches: [main]
   pull_request:
 
 permissions:
@@ -18,6 +21,10 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      # pr-check runs proofs/check.sh and proofs/selftest.sh with the flake's Dafny.
+      - uses: cachix/install-nix-action@bb0495a1086c46893eee56f32fd192dfe4a15bb9 # v32.0.0
       - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
         id: sdk
         with:

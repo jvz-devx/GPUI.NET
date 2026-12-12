@@ -116,6 +116,7 @@ internal sealed unsafe partial class WaylandWindow : IPlatformWindow, IWaylandIn
     internal nint WlSurfaceHandle { get; }
     internal WaylandProxy XdgSurfaceProxy => _xdg;
     internal WaylandProxy? XdgToplevelProxy => _top;
+    internal bool HasDialogRole => _dialog is { IsAlive: true };
     internal bool IsConfigured { get; private set; }
     internal bool Disposed => _closed;
     internal bool IsBlockedByModal => _children.Blocked;

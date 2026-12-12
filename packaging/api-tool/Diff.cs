@@ -1,13 +1,7 @@
 using System.Text;
-using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
 namespace GpxApiTool;
-
-[JsonSerializable(typeof(List<Dictionary<string, object>>))]
-[JsonSerializable(typeof(int))]
-[JsonSerializable(typeof(string))]
-partial class SummaryJson : JsonSerializerContext;
 
 /// <summary>A parsed baseline file: type name -&gt; (declaration, member lines).</summary>
 sealed class ApiText
@@ -34,8 +28,8 @@ sealed class ApiText
 
 /// <summary>
 /// Baseline vs current. Breaking (or needing review): a removed type or member, a changed type declaration (kind, modifiers, base
-/// type, interfaces, constraints), and additions that break existing implementers or derived types: a new non-static member of an
-/// interface without a default body, a new abstract member of a public class. A changed member signature shows as the old line
+/// type, interfaces, constraints), and new abstract members (including static abstract interface members) or required
+/// fields and properties on existing types. A changed member signature shows as the old line
 /// removed and the new line added; both are listed under breaking. All other additions are listed apart.
 /// </summary>
 sealed class Diff
@@ -44,7 +38,7 @@ sealed class Diff
     public List<(string Type, string Line)> Additions { get; } = [];
     public bool IsEmpty => Breaking.Count == 0 && Additions.Count == 0;
 
-    static readonly Regex NameRx = new(@"^(?<kind>ctor|method|property|field|event|value)\s.*?(?<name>[A-Za-z_][A-Za-z0-9_]*|this)(?:<[^()]*>)?\s*(?:\(|\[|\s\{|\s=|$)", RegexOptions.Compiled);
+    static readonly Regex NameRx = new(@"^(?<kind>ctor|method|property|field|event|value)\s(?:\[[^\]]+\] )*.*?(?<name>[A-Za-z_][A-Za-z0-9_]*|this)(?:<[^()]*>)?\s*(?:\(|\[|\s\{|\s=|$)", RegexOptions.Compiled);
 
     static string MemberKey(string line)
     {
@@ -53,7 +47,7 @@ sealed class Diff
         return m.Success ? m.Groups["kind"].Value + ":" + m.Groups["name"].Value : line;
     }
 
-    public static Diff Compare(ApiText baseline, ApiDump current)
+    public static Diff Compare(ApiText baseline, ApiDump current, bool allowDeprecations = false)
     {
         var d = new Diff();
         foreach (var (name, (decl, members)) in baseline.Types)
@@ -63,19 +57,25 @@ sealed class Diff
                 d.Breaking.Add((name, "- type removed: decl " + decl));
                 continue;
             }
-            if (now.Declaration != decl)
+            if (now.Declaration != decl && !(allowDeprecations && now.Declaration == "[Obsolete(warning)] " + decl))
             {
                 d.Breaking.Add((name, "- decl " + decl));
                 d.Breaking.Add((name, "+ decl " + now.Declaration));
             }
             var removed = members.Where(m => !now.Members.Contains(m)).ToList();
             var added = now.Members.Where(m => !members.Contains(m)).ToList();
+            if (allowDeprecations)
+            {
+                // A minor may warn about an old member, but may not turn a warning into an error.
+                removed.RemoveAll(m => added.Remove(m.Insert(m.IndexOf(' ') + 1, "[Obsolete(warning)] ")));
+            }
             var removedKeys = removed.Select(MemberKey).ToHashSet(StringComparer.Ordinal);
             foreach (var m in removed) d.Breaking.Add((name, "- " + m));
             foreach (var m in added)
             {
                 if (removedKeys.Contains(MemberKey(m))) d.Breaking.Add((name, "+ " + m + "    (replaces a removed member of the same name)"));
-                else if (BreaksImplementers(now, m)) d.Breaking.Add((name, "+ " + m + "    (new abstract member: breaks existing implementations/derived types)"));
+                else if (now.AbstractMembers.Contains(m)) d.Breaking.Add((name, "+ " + m + "    (new abstract member: breaks existing implementations/derived types)"));
+                else if (now.RequiredMembers.Contains(m)) d.Breaking.Add((name, "+ " + m + "    (new required member: review existing object initializers)"));
                 else d.Additions.Add((name, "+ " + m));
             }
         }
@@ -85,13 +85,6 @@ sealed class Diff
             d.Additions.Add((name, "+ new type: decl " + t.Declaration + " (" + t.Members.Count + " members)"));
         }
         return d;
-    }
-
-    static bool BreaksImplementers(ApiType t, string member)
-    {
-        if (t.IsInterface) return member.Contains(" abstract ", StringComparison.Ordinal) && !member.Contains(" static ", StringComparison.Ordinal);
-        if (t.IsSealed) return false;
-        return member.Contains(" abstract ", StringComparison.Ordinal);
     }
 
     public void Write(StringBuilder sb)

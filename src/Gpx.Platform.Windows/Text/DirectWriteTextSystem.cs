@@ -1,6 +1,7 @@
 // DirectWrite text system (mirrors gpui_windows direct_write.rs). Shaping, font fallback and bidi come from IDWriteTextLayout,
 // whose glyph runs we read through a hand-built IDWriteTextRenderer (TextRendererShim). Glyphs are rasterized on the CPU with
 // IDWriteGlyphRunAnalysis (grayscale, sub-pixel variants, color layers for emoji); the GPU only samples the atlas tiles.
+using System.Collections.Immutable;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Gpx.Platform.Windows.Interop;
@@ -366,7 +367,7 @@ internal sealed unsafe class DirectWriteTextSystem : IPlatformTextSystem, IDispo
                     if (!rtl) pen += adv;
                     glyphs[i] = new ShapedGlyph(new GlyphId(run->glyphIndices[i]), new Point(x, baselineY - Baseline.Value - dy), glyphIndex[i], emoji);
                 }
-                Runs.Add(new ShapedRun(fontId, glyphs));
+                Runs.Add(new ShapedRun(fontId, ImmutableCollectionsMarshal.AsImmutableArray(glyphs)));
             }
             catch (Exception e) { Error ??= e; throw; }
         }
@@ -442,7 +443,7 @@ internal sealed unsafe class DirectWriteTextSystem : IPlatformTextSystem, IDispo
                     ascent = MathF.Max(ascent, m.ascent / (float)m.designUnitsPerEm * fontSize);
                     descent = MathF.Max(descent, m.descent / (float)m.designUnitsPerEm * fontSize);
                 }
-                return new LineLayout(fontSize, tm.widthIncludingTrailingWhitespace, ascent, descent, collector.Runs.ToArray(), text.Length);
+                return new LineLayout(fontSize, tm.widthIncludingTrailingWhitespace, ascent, descent, collector.Runs.ToImmutableArray(), text.Length);
             }
             finally { Com.Release(layout); Com.Release(format); }
         }

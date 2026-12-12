@@ -6,6 +6,7 @@ namespace Gpx.ComponentKit.Base;
 /// <summary>Retained state of a <see cref="FocusScope"/>.</summary>
 public sealed class KitFocusScopeState
 {
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<FocusHandle, object> s_focusable = new();
     readonly List<FocusHandle> _members = [];
     internal FocusHandle Handle = null!;
     internal bool Mounted;
@@ -20,6 +21,9 @@ public sealed class KitFocusScopeState
     /// <summary>What was focused before the scope mounted (focus returns here on unmount when restore is on).</summary>
     public FocusHandle? FocusBeforeMount => RestoreTarget;
 
+    // A cached view can replay a registered handle without running its layout, even under a different scope.
+    // Remember only whether it opted in. The rendered dispatch tree determines which scope it belongs to now.
+    internal static void MarkFocusable(FocusHandle h) => s_focusable.GetValue(h, static _ => new object());
     internal void Register(FocusHandle h) { if (!_members.Contains(h)) _members.Add(h); }
     internal void BeginRender() => _members.Clear();
 
@@ -28,9 +32,8 @@ public sealed class KitFocusScopeState
     {
         var order = window.TabOrder;
         var list = new List<FocusHandle>();
-        foreach (var h in order) if (_members.Contains(h)) list.Add(h);
-        // Tab stops rendered for the first time this frame are not in the last frame's order yet: append in render order.
-        foreach (var h in _members) if (h.IsTabStop && !list.Contains(h) && !h.IsRendered(window)) list.Add(h);
+        foreach (var h in order)
+            if (h.IsTabStop && s_focusable.TryGetValue(h, out _) && Handle.Contains(h, window)) list.Add(h);
         return list;
     }
 
@@ -99,19 +102,46 @@ public sealed class FocusScope(ElementId id, Div content) : IRenderOnce
         }
         _onState?.Invoke(st, window, cx);
         content.TrackFocus(st.Handle);
-        if (_trap)
+        var child = content.IntoElement();
+        if (_trap) child = new TrapElement(this, st, child).IntoElement();
+        st.BeginRender();
+        return new ScopeElement(() => KitState.PushScope(st), KitState.PopScope, child);
+    }
+
+    // The content Div can outlive a render. Install capture listeners on this frame's dispatch node instead of
+    // appending them to the Div, so a later Trap(false) leaves both keys and actions to the normal dispatch path.
+    sealed class TrapElement(FocusScope scope, KitFocusScopeState state, AnyElement child) : Element<bool, bool>
+    {
+        public override (LayoutId, bool) RequestLayout(GlobalElementId? id, Window window, App cx) => (child.RequestLayout(window, cx), true);
+        public override bool Prepaint(GlobalElementId? id, Bounds bounds, ref bool layout, Window window, App cx)
         {
-            content.CaptureKeyDown((e, w, app) =>
-            {
-                var k = e.Keystroke;
-                if (k.Key != "tab" || k.Modifiers.Control || k.Modifiers.Alt || k.Modifiers.Platform || k.Modifiers.Function) return;
-                CycleFocus(st, w, backwards: k.Modifiers.Shift);
-                app.StopPropagation();
-            });
-            content.CaptureAction<WindowActions.FocusNext>((_, w, app) => { CycleFocus(st, w, false); app.StopPropagation(); });
-            content.CaptureAction<WindowActions.FocusPrev>((_, w, app) => { CycleFocus(st, w, true); app.StopPropagation(); });
+            child.Prepaint(window, cx);
+            return true;
         }
-        return new ScopeElement(() => { st.BeginRender(); KitState.PushScope(st); }, KitState.PopScope, content.IntoElement());
+
+        public override void Paint(GlobalElementId? id, Bounds bounds, ref bool layout, ref bool prepaint, Window window, App cx)
+        {
+            window.OnKeyEvent<KeyDownEvent>(OnKey);
+            window.OnActionListener(typeof(WindowActions.FocusNext), OnFocusAction);
+            window.OnActionListener(typeof(WindowActions.FocusPrev), OnFocusAction);
+            child.Paint(window, cx);
+        }
+
+        void OnKey(KeyDownEvent e, DispatchPhase phase, Window window, App app)
+        {
+            if (!scope._trap || phase != DispatchPhase.Capture) return;
+            var k = e.Keystroke;
+            if (k.Key != "tab" || k.Modifiers.Control || k.Modifiers.Alt || k.Modifiers.Platform || k.Modifiers.Function) return;
+            CycleFocus(state, window, backwards: k.Modifiers.Shift);
+            app.StopPropagation();
+        }
+
+        void OnFocusAction(IAction action, DispatchPhase phase, Window window, App app)
+        {
+            if (!scope._trap || phase != DispatchPhase.Capture) { app.Propagate(); return; }
+            CycleFocus(state, window, backwards: action is WindowActions.FocusPrev);
+            app.StopPropagation();
+        }
     }
 
     // Moves focus to the next (or previous) tab stop of the scope, wrapping around; focuses the container when it has none.

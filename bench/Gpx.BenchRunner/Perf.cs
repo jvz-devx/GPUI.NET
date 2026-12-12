@@ -120,8 +120,19 @@ static class Perf
         result["os_samples"] = osSamples;
         var lines = p.Lines();
         Summarize(lines, result);
-        if (done is null) { result["error"] = "no GPX_PERF_DONE (timeout or crash)"; return 1; }
-        return 0;
+        // An occluded app can keep ticking and print DONE without drawing a single frame.
+        // Keep its memory samples for diagnosis, but don't report a successful rendering run.
+        string? error = done is null ? "no GPX_PERF_DONE (timeout or crash)"
+            : code is null ? "app did not exit after GPX_PERF_DONE"
+            : code != 0 ? $"app exited with code {code}"
+            : result["start"] is null ? "no GPX_PERF_START"
+            : c.Opt.Workload != "idle" && result["frames"]?.L() == 0 &&
+                result["renderer"]?.ToString() is "wgpu" or "metal" or "d3d11" ? "no GPU frames recorded during workload (window occluded?)"
+            : null;
+        if (error is null) return 0;
+        result["error"] = error;
+        Ctx.Log(error);
+        return 1;
     }
 
     static void Summarize(List<OutLine> lines, JsonObject result)

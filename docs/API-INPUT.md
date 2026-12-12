@@ -127,10 +127,11 @@ height tall per line; lines do not wrap, a long line scrolls horizontally.
 
 With `SoftWrap`, a line longer than the field wraps at word boundaries (a word longer than the field breaks between
 characters), and the field is one line height tall per row. Up and down move by row and keep the caret's x; home and end
-go to the row's start and end. On a wrapped row, end stops before the space the row breaks at, or before the last
-character of a word broken in the middle, because the index at the break itself shows at the start of the next row.
-Clicks, drags, selection rectangles (one per row; a soft break gets no line-break mark) and IME bounds follow the rows,
-and IME bounds measure the current text before the next frame. `DeleteToLineStart` (cmd-backspace) still deletes to the
+go to the row's start and end. On a row that breaks at a space, end stops before that space. On a row that breaks inside
+a word, end goes after the row's last character and the caret shows at the row's end. Up, down, clicking and dragging
+can also put the caret there. Moving right or typing to the same offset puts the caret at the start of the next row.
+Selection rectangles follow the rows, with no line-break mark at a soft break. IME bounds measure the current text
+before the next frame. `DeleteToLineStart` (cmd-backspace) still deletes to the
 start of the LF-separated line. Each line is shaped on its own, so an edit reshapes only its line. A `Secure` field keeps the single-line layout
 and keys. Turning `MultiLine` off keeps line breaks already in the text. A single-line field keeps the plain `TextInput`
 context, its bindings and enter-to-submit.

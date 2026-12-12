@@ -1,4 +1,5 @@
 using Gpx.Headless;
+using System.Runtime.CompilerServices;
 
 namespace Gpx.Core.Tests;
 
@@ -20,6 +21,9 @@ sealed record CountChanged(int Value);
 
 static class H
 {
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_renderedState")]
+    internal static extern ref Dictionary<(GlobalElementId, Type), object?> RenderedState(Window window);
+
     public static (TestAppContext Cx, WindowHandle<FnView> Handle) Window(Func<FnView, Window, Context<FnView>, IIntoElement> render, float w = 400, float h = 300, float scale = 1)
     {
         var cx = TestAppContext.New(new Size(w, h), scale);

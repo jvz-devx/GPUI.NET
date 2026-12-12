@@ -112,6 +112,40 @@ public sealed record KitTheme(string Name, ThemeAppearance Appearance, KitColors
     /// <summary>Kit theme derived from built-in dark theme.</summary>
     public static KitTheme Dark { get; } = FromTheme(Theme.Dark);
 
+    /// <summary>Duration of overlay entrances and switch transitions. Zero disables them. App.ReduceMotion takes precedence.</summary>
+    public TimeSpan MotionDuration { get; init; }
+
+    /// <summary>Optional replacement for the medium control height. Small and large retain their own sizes.</summary>
+    public Length? ControlHeight { get; init; }
+
+    /// <summary>Apply a neutral, monochrome palette and rounded controls to the current appearance.
+    /// Use with SetKitThemeOverride so light/dark changes still apply. Customize the result with a with-expression.</summary>
+    public static KitTheme Neutral(KitTheme source)
+    {
+        bool dark = source.Appearance == ThemeAppearance.Dark;
+        Rgba Tone(uint light, uint night) => Rgba.FromRgb(dark ? night : light);
+        var foreground = Tone(0x0a0a0a, 0xfafafa);
+        var card = Tone(0xffffff, 0x171717);
+        var muted = Tone(0xf5f5f5, 0x262626);
+        return source with
+        {
+            Name = dark ? "Neutral dark" : "Neutral light",
+            Colors = source.Colors with
+            {
+                Background = Tone(0xffffff, 0x0a0a0a), Foreground = foreground,
+                Card = card, CardForeground = foreground, Popover = card, PopoverForeground = foreground,
+                Primary = Tone(0x171717, 0xe5e5e5), PrimaryForeground = Tone(0xfafafa, 0x171717),
+                Secondary = muted, SecondaryForeground = foreground, Muted = muted,
+                MutedForeground = Tone(0x737373, 0xa1a1a1), Accent = muted, AccentForeground = foreground,
+                Destructive = Tone(0xe7000b, 0xff6467), DestructiveForeground = Tone(0xffffff, 0x171717),
+                Border = Tone(0xe5e5e5, 0x303030), Input = Tone(0xe5e5e5, 0x3a3a3a),
+                Ring = Tone(0xa1a1a1, 0x737373), Overlay = Rgba.Black.WithAlpha(0.5f),
+            },
+            Radius = new KitRadius { Sm = Length.Px(4), Md = Length.Px(8), Lg = Length.Px(10), Xl = Length.Px(14) },
+            MotionDuration = TimeSpan.FromMilliseconds(180),
+        };
+    }
+
     /// <summary>Maps theme tokens onto Kit's semantic roles (missing fills are mixed from theme colors).</summary>
     /// <remarks>Tokens the S theme has no counterpart for keep the Kit defaults: <see cref="KitRadius.Xl"/>,
     /// <see cref="KitTypography.Xs"/> and <see cref="KitTypography.Medium"/>.</remarks>

@@ -4,14 +4,19 @@ a11y/button-checkbox-switch: roles, labels, toggled state, disabled, Click reach
 a11y/command-palette: Dialog with query TextInput and a List of commands; highlight is selected and the active descendant; Click runs
 a11y/context-menu: labelled area, ShowMenu action opens the menu
 a11y/datagrid: Grid size counts all 100k rows, only visible Row/Cell nodes, cursor cell is the active descendant, Click selects
+a11y/derived triggers and roving items keep distinct focus ids
 a11y/dialog: Dialog/AlertDialog with title and description; footer buttons inside; Click closes and focus returns
 a11y/dropdown-menu: trigger expanded, Menu/MenuItem with shortcuts and positions, highlight is the focused node, Click chooses
 a11y/popover-tooltip-toast: popover is a labelled Dialog, tooltip a Tooltip node, toasts are labelled groups (errors: AlertDialog)
 a11y/select: ComboBox (label, value, expanded) + List/ListItem (selected); Click chooses
+a11y/structured ids keep independent slider, number field and splitter state
 a11y/tabs: TabList / Tab (selected, position, disabled) / TabPanel; Click selects
 a11y/textfield: label, description/error and disabled on C's TextInput node itself (value, placeholder)
 a11y/tree: List/ListItem with level, expanded, position; Expand/Collapse/Click actions; selection is the focused node
 base/errors/an overlay without Kit.Root and duplicate ids in one view throw with the fix
+base/focusscope/Tab includes cached child controls on first layout and replay
+base/focusscope/containment checks both owners and traversal skips unregistered or disabled stops
+base/focusscope/reusing a scope toggles Tab and both focus actions
 base/focusscope/trap cycles Tab inside, autofocus first stop, restore on unmount
 base/listnav/next/prev skip disabled and wrap; home/end
 base/listnav/typeahead matches prefixes, cycles same letter, resets after timeout
@@ -21,13 +26,18 @@ button/click, Tab then Enter/Space activate; disabled is skipped and ignores cli
 button/focus-visible ring appears for keyboard focus only (paint only)
 button/variants paint their tokens (scene + pixels); sizes set heights
 datagrid/Tabs.Fill + DataGrid.Fill take the parent's height; DataGridState.Focus puts focus on the grid (D-K-workbench-gaps 1, 2)
+datagrid/a narrow grid reveals the cursor column and scrolls the header with the rows
+datagrid/a retained header follows column and theme changes and resizes only the current grid state
 datagrid/column resize by dragging the header edge (layout only, rows follow)
 datagrid/copy-tsv
 datagrid/edit-commit-cancel-focus-restore
+datagrid/editor is released on close, cancel and commit and the state can be reused
+datagrid/replacing or unmounting a grid discards its pending edit
 datagrid/row separators span the full grid width when the columns are narrower than the grid
 datagrid/selection-stable-on-refresh
 datagrid/setting ScrollHandle.Offset without Notify builds the new rows of a plain or cached pane and renders no view
 datagrid/virtualization-bounded-node-count
+datagrid/whole grid allocation budget on full refresh and scroll frames
 dialog/open moves focus in, Tab is trapped, Escape closes and focus returns to the opener
 dialog/scrim blocks clicks behind it and closes on click; alert dialogs ignore scrim clicks
 keys/Linux: upstream display (ctrl-/alt-/shift- words, super as ❖, one-character keys upper-cased, named keys as written); secondary- is ctrl-
@@ -40,6 +50,7 @@ menu/dropdown: keyboard open, arrows skip disabled, Enter chooses, focus returns
 menu/dropdown: opens below the trigger; mouse hover + click; outside click closes
 palette/non-matching keywords never rank a command (second open after running a command, D-K-palette-stale-list)
 palette/open by key binding, type, arrows, Enter runs and focus returns; Escape closes
+palette/query lifetime follows the mounted palette through dismissal and window close
 palette/ranking: prefix > word start > initials > substring > subsequence; no match is filtered out
 popover+tooltip+toast/popover toggles from its trigger; Escape closes and returns focus
 popover+tooltip+toast/toast shows bottom-right and auto-dismisses on the app clock
@@ -47,6 +58,8 @@ popover+tooltip+toast/tooltip appears after the hover delay and hides on exit
 registry/registry.json matches the component sources (files, sha256, types, requires, aliases)
 render-cost/an enabled button or checkbox allocates no state styles of its own
 render-cost/buttons of one variant and checkboxes share one hover, pressed and focus-ring style per theme
+render-cost/overlays: structured keys and owning views keep separate control, focus and entrance state
+render-cost/overlays: a cached child reaches full opacity without an explicit refresh
 render-cost/retained state: created once per id and type, nested creates work, no closure per call
 render-cost/roving: the tab stop is the focused item, else the current item, else the first enabled one
 render-cost/shared state styles repaint with the theme and stay on their own control (hover, pressed, focus ring)
@@ -63,6 +76,7 @@ tabs/click and arrow keys select (automatic activation); Home/End; one tab stop
 textfield/typing edits the app's TextInput; ring while focused; disabled is not focusable
 theme/derived from S tokens; override changes the primary fill
 theme/light/dark switch changes paint only (same geometry, different colors)
+theme/neutral overrides keep appearance, dimensions and motion preferences independent
 toggles/checkbox and switch toggle by click and Space; app owns the value
 tree/flatten follows expanded nodes depth-first
 tree/keyboard: down/up, right expands then enters, left collapses then goes to parent, typeahead, enter activates
@@ -99,6 +113,7 @@ slider/keys pressed before the next frame step from the last reported value
 slider/click on the track moves the thumb there, dragging follows; vertical and right-to-left count from the minimum end
 slider/right-to-left swaps Left and Right; vertical steps up with Up and Right
 slider/a11y: Slider node with label, value, range, step and value text; Increment and Decrement step it
+slider/a11y: a slider is horizontal by default and vertical with .Vertical()
 slider/invalid range and step throw; a value outside the range shows clamped
 slider/regress/slider: a shown value is always in [min, max], on a step from min, and showing it again keeps it
 slider/regress/slider: every value reported by keys, clicks and drags is in [min, max] and on a step
@@ -111,6 +126,7 @@ listbox/single: arrows, Page Up/Down, Home/End and typeahead move and select; En
 listbox/multiple: Shift extends, Ctrl/Cmd moves without selecting, Space toggles, Shift+Space ranges, Ctrl/Cmd+A, modifier clicks
 listbox/virtualized: 100,000 items render only the visible rows, and a frame does not walk the item list
 listbox/a11y: List with ListItem nodes (label, selected, position); the cursor item is the focused node; Click selects
+listbox/a11y: a multiple-selection list is multiselectable and an accessibility Click adds its item to the selection; a single-selection list is not
 listbox/removed items leave the selection; a single selection keeps one item; duplicate keys throw; disabled is no tab stop
 listbox/regress/listbox: selection, cursor and anchor stay inside the items, a single selection holds at most one, over random item and selection changes
 expander/header toggles with click, Enter and Space; content is built only while open; one tab stop
@@ -119,16 +135,22 @@ expander/a11y: Button with label, description and expanded; content Group only w
 expander/regress/expander: content shows exactly when open, and Expand and Collapse never invert the state
 splitter/keyboard: arrows move the handle along the split, Home/End go to the minimums, one tab stop; RTL and stacked
 splitter/drag follows the pointer without jumping, over wide pane content and past the window edge, within the minimums
-splitter/a11y: Slider node with label, percent value and reachable range; Increment and Decrement; disabled is inert
+splitter/a11y: Separator node with label, percent value, reachable range and orientation (vertical between side-by-side panes, horizontal when stacked); Increment and Decrement; disabled is inert
 splitter/after the container shrinks, the first key moves the handle; a controlled split only reports
 splitter/regress/splitter: panes and handle tile the container and keep their minimums over random drags, keys, actions and resizes
 numeric/typing and Enter commit, clamped and rounded; non-numbers and Escape go back; leaving the field commits
 numeric/Up/Down step and Page Up/Down jump, clamped; a step commits typed text first; buttons step and stop at the ends
-numeric/a11y: Group with value, labelled TextInput, Increase/Decrease buttons; disabled is no tab stop and inert
+numeric/a11y: SpinButton with value, numeric value and step (min and max only with a range); Increment and Decrement step; labelled TextInput, Increase/Decrease buttons; disabled is no tab stop and inert
 numeric/an app that keeps its value gets it shown again; a new value from the app replaces the text
 numeric/invalid range, step and decimals throw; NaN and out-of-range values show clamped
 numeric/regress/numeric: every reported value is in range and rounded, and a commit shows the value
 numeric/with nothing typed, Escape closes the enclosing dialog and popover; with typing it only reverts
+numeric/parsing: group separators count only where the culture puts them, and '.' typed in a comma-decimal culture is the decimal point (cultures built from the invariant one)
+numeric/regress/numeric: formatted and grouped values round-trip, and misplaced separators never scale a value up
+numeric/a comma-decimal culture: "1.5" typed and committed is 1.5, "1.500" is 1500, and the field shows "1,50"
+numeric/unmounting a field releases its input entity and its focus-out listener; mounted again it works, and typing it held is not reported
+numeric/Home and End go to the minimum and maximum when a range is set; without one they move the caret
+numeric/holding a step button repeats after a delay until release (inside or out), a bound, disabling, unmount or deactivation; a click steps once
 splitter/a stacked splitter nested in a pane, without a height, fills and tiles that pane
 calendar/arrows, Home/End and PageUp/PageDown (Shift: a year) move the cursor and the month; Enter and Space choose; the grid is one tab stop
 calendar/the cursor stays in the range; days outside it and a disabled calendar choose nothing; the first and last dates don't throw

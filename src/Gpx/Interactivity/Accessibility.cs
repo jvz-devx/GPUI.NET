@@ -41,6 +41,15 @@ public enum AccessibilityRole
     /** <summary>Tooltip.</summary> */ Tooltip,
     /** <summary>Combo box.</summary> */ ComboBox,
     /** <summary>Custom-drawn surface.</summary> */ Canvas,
+    /** <summary>Number field with step up and down (WAI-ARIA spinbutton; see AriaNumericValue).</summary> */ SpinButton,
+    /** <summary>Divider between sections; a splitter handle when focusable with a value (WAI-ARIA separator).</summary> */ Separator,
+}
+
+/// <summary>Which way a slider, scroll bar, separator or toolbar runs (aria-orientation).</summary>
+public enum AccessibilityOrientation
+{
+    /** <summary>Left to right.</summary> */ Horizontal,
+    /** <summary>Top to bottom.</summary> */ Vertical,
 }
 
 /// <summary>Tri-state toggle value (checkbox, switch).</summary>
@@ -108,6 +117,10 @@ internal sealed class AriaProperties
     public bool? Selected;
     public bool Disabled, ActiveDescendant;
     public int? RowIndex, ColumnIndex;
+    // Grid cells and list items usually have just one explicit action. Keep its handler
+    // inline instead of allocating a list and a backing array for every visible cell.
+    public Action<Window, App>? Click;
+    public List<(AccessibilityAction Action, Action<Window, App> Handler)>? OtherActions;
 
     sealed class RareFields
     {
@@ -118,6 +131,7 @@ internal sealed class AriaProperties
         public string? Url;
         public IReadOnlyList<string>? Controls;
         public AccessibilityLive? Live;
+        public AccessibilityOrientation? Orientation;
         public AccessibilityToggled? Toggled;
         public bool? Expanded;
         public FocusHandle? ActiveDescendantFor;
@@ -131,6 +145,7 @@ internal sealed class AriaProperties
         public int? RowCount;
         public int? ColumnCount;
         public bool Secure;
+        public bool MultiSelectable;
     }
     RareFields? _rare;
     RareFields Rare => _rare ??= new();
@@ -145,6 +160,7 @@ internal sealed class AriaProperties
     public string? Url { get => _rare?.Url; set { if (value is not null || _rare is not null) Rare.Url = value; } }
     public IReadOnlyList<string>? Controls { get => _rare?.Controls; set { if (value is not null || _rare is not null) Rare.Controls = value; } }
     public AccessibilityLive? Live { get => _rare?.Live; set { if (value is not null || _rare is not null) Rare.Live = value; } }
+    public AccessibilityOrientation? Orientation { get => _rare?.Orientation; set { if (value is not null || _rare is not null) Rare.Orientation = value; } }
     public AccessibilityToggled? Toggled { get => _rare?.Toggled; set { if (value is not null || _rare is not null) Rare.Toggled = value; } }
     public bool? Expanded { get => _rare?.Expanded; set { if (value is not null || _rare is not null) Rare.Expanded = value; } }
     public FocusHandle? ActiveDescendantFor { get => _rare?.ActiveDescendantFor; set { if (value is not null || _rare is not null) Rare.ActiveDescendantFor = value; } }
@@ -158,6 +174,7 @@ internal sealed class AriaProperties
     public int? RowCount { get => _rare?.RowCount; set { if (value is not null || _rare is not null) Rare.RowCount = value; } }
     public int? ColumnCount { get => _rare?.ColumnCount; set { if (value is not null || _rare is not null) Rare.ColumnCount = value; } }
     public bool Secure { get => _rare?.Secure ?? false; set { if (value || _rare is not null) Rare.Secure = value; } }
+    public bool MultiSelectable { get => _rare?.MultiSelectable ?? false; set { if (value || _rare is not null) Rare.MultiSelectable = value; } }
 }
 
 /// <summary>One node of the exported accessibility tree (window logical px bounds). Records compare by value, so two trees
@@ -181,6 +198,12 @@ public sealed record AccessibilityNode(
     public bool IsSecure { get; init; }
     /// <summary>Length of a secure field's value in graphemes (one masked bullet each); null when the node is not secure or has no value.</summary>
     public int? ValueLength { get; init; }
+    /// <summary>Which way the element runs, set with <c>.AriaOrientation(..)</c>; null when unset. Platform bridges report a
+    /// Slider, ProgressIndicator or Separator without one as horizontal.</summary>
+    public AccessibilityOrientation? Orientation { get; init; }
+    /// <summary>A container whose items can be selected together, set with <c>.AriaMultiSelectable()</c> (aria-multiselectable):
+    /// UIA CanSelectMultiple, the AT-SPI multiselectable state.</summary>
+    public bool MultiSelectable { get; init; }
 }
 
 /// <summary>The accessibility tree of the last frame: nodes in paint order (parents before children; Parent = -1 at the top)
@@ -300,6 +323,18 @@ public static class AccessibilityExtensions
     /// <param name="expanded">Whether the element is expanded.</param>
     /// <returns><paramref name="e"/>, for chaining.</returns>
     public static T AriaExpanded<T>(this T e, bool expanded) where T : IInteractiveElement { A(e).Expanded = expanded; return e; }
+    /// <summary>Which way the element runs (a vertical slider, a splitter handle between stacked panes).</summary>
+    /// <typeparam name="T">The element type, kept so the call chains.</typeparam>
+    /// <param name="e">The element.</param>
+    /// <param name="orientation">The orientation; replaces one set earlier.</param>
+    /// <returns><paramref name="e"/>, for chaining.</returns>
+    public static T AriaOrientation<T>(this T e, AccessibilityOrientation orientation) where T : IInteractiveElement { A(e).Orientation = orientation; return e; }
+    /// <summary>Marks a list, grid or other selection container whose items can be selected together.</summary>
+    /// <typeparam name="T">The element type, kept so the call chains.</typeparam>
+    /// <param name="e">The element.</param>
+    /// <param name="multiSelectable">True when several items can be selected at once; false clears it.</param>
+    /// <returns><paramref name="e"/>, for chaining.</returns>
+    public static T AriaMultiSelectable<T>(this T e, bool multiSelectable = true) where T : IInteractiveElement { A(e).MultiSelectable = multiSelectable; return e; }
     /// <summary>Marks the element as disabled (AXEnabled = false); also removes the Click action.</summary>
     /// <typeparam name="T">The element type, kept so the call chains.</typeparam>
     /// <param name="e">The element.</param>
@@ -374,15 +409,18 @@ public static class AccessibilityExtensions
     /// <param name="handler">Called on the UI thread when assistive technology performs the action on this element's node.</param>
     /// <returns><paramref name="e"/>, for chaining.</returns>
     public static T OnAccessibilityAction<T>(this T e, AccessibilityAction action, Action<Window, App> handler) where T : IInteractiveElement
-    { e.Interactivity.AccessibilityActionListeners.Add((action, handler)); return e; }
+    {
+        var a = A(e);
+        if (action == AccessibilityAction.Click) a.Click = handler;
+        else (a.OtherActions ??= new(1)).Add((action, handler));
+        return e;
+    }
 }
 
 public sealed partial class Interactivity
 {
-    /// <summary>Accessibility properties (null until a <c>.Role</c>/<c>.Aria*</c> builder is used).</summary>
+    /// <summary>Accessibility properties and explicit actions, allocated on first use.</summary>
     internal AriaProperties? Aria;
-    List<(AccessibilityAction Action, Action<Window, App> Handler)>? _accessibilityActionListeners;
-    internal List<(AccessibilityAction Action, Action<Window, App> Handler)> AccessibilityActionListeners => _accessibilityActionListeners ??= new(1);
 
     int RecordAccessibility(GlobalElementId? id, Bounds bounds, InteractiveElementState? state, Window window, App cx)
     {
@@ -398,7 +436,12 @@ public sealed partial class Interactivity
         int previous = window.PreviousAccessibilityIndex(id);
         var key = window.AccessibilityKey(id, previous);
         AccessibilityClickAction? click = null;
-        if (_clickListeners is { Count: > 0 } clicks && !a.Disabled)
+        if (a.Click is { } customClick)
+        {
+            actions |= AccessibilityActions.Click;
+            window.OnAccessibilityAction(key, AccessibilityAction.Click, customClick);
+        }
+        else if (_clickListeners is { Count: > 0 } clicks && !a.Disabled)
         {
             actions |= AccessibilityActions.Click;
             click = window.AccessibilityClickFor(previous, clicks, bounds);
@@ -412,7 +455,7 @@ public sealed partial class Interactivity
             focus = window.AccessibilityFocusFor(previous, fh);
             window.OnAccessibilityAction(key, AccessibilityAction.Focus, focus.Handler);
         }
-        foreach (var (act, h) in OrEmpty(_accessibilityActionListeners))
+        foreach (var (act, h) in OrEmpty(a.OtherActions))
         {
             actions |= (AccessibilityActions)(1 << (int)act);
             window.OnAccessibilityAction(key, act, h);
@@ -477,13 +520,14 @@ internal readonly struct AccessibilityValues
     readonly AccessibilityRole Role;
     readonly AccessibilityToggled? Toggled;
     readonly bool? Selected, Expanded;
-    readonly bool Disabled, Focused, IsSecure;
+    readonly bool Disabled, Focused, IsSecure, MultiSelectable;
     readonly double? NumericValue, MinValue, MaxValue, Step;
     readonly int? Level, PositionInSet, SizeOfSet, RowIndex, ColumnIndex, RowCount, ColumnCount, ValueLength;
     readonly Bounds Bounds;
     readonly AccessibilityActions Actions;
     readonly IReadOnlyList<string>? Controls;
     readonly AccessibilityLive? Live;
+    readonly AccessibilityOrientation? Orientation;
 
     internal AccessibilityValues(int index, int parent, string id, AccessibilityRole role, AriaProperties a, Bounds bounds, bool focused,
         AccessibilityActions actions)
@@ -495,7 +539,7 @@ internal readonly struct AccessibilityValues
         Disabled = a.Disabled; NumericValue = a.NumericValue; MinValue = a.MinValue; MaxValue = a.MaxValue; Step = a.Step;
         Level = a.Level; PositionInSet = a.PositionInSet; SizeOfSet = a.SizeOfSet; RowIndex = a.RowIndex; ColumnIndex = a.ColumnIndex;
         RowCount = a.RowCount; ColumnCount = a.ColumnCount; Bounds = bounds; Focused = focused; Actions = actions;
-        Url = a.Url; Controls = a.Controls; Live = a.Live; IsSecure = a.Secure;
+        Url = a.Url; Controls = a.Controls; Live = a.Live; IsSecure = a.Secure; Orientation = a.Orientation; MultiSelectable = a.MultiSelectable;
         ValueLength = a.Secure ? (a.Value is { } sv ? GraphemeCount(sv) : 0) : null;
     }
 
@@ -508,6 +552,7 @@ internal readonly struct AccessibilityValues
         Step = n.Step; Level = n.Level; PositionInSet = n.PositionInSet; SizeOfSet = n.SizeOfSet; RowIndex = n.RowIndex;
         ColumnIndex = n.ColumnIndex; RowCount = n.RowCount; ColumnCount = n.ColumnCount; Bounds = n.Bounds; Focused = focused;
         Actions = n.Actions; Url = n.Url; Controls = n.Controls; Live = n.Live; IsSecure = n.IsSecure; ValueLength = n.ValueLength;
+        Orientation = n.Orientation; MultiSelectable = n.MultiSelectable;
     }
 
     /// <summary>True when <paramref name="p"/> carries exactly these values, so it can stand in for a new node.</summary>
@@ -515,6 +560,7 @@ internal readonly struct AccessibilityValues
         p.Index == Index && p.Parent == Parent && p.Role == Role && p.Focused == Focused && p.Actions == Actions
         && p.Disabled == Disabled && p.IsSecure == IsSecure && p.ValueLength == ValueLength && SameBits(p.Bounds, Bounds)
         && p.Toggled == Toggled && p.Selected == Selected && p.Expanded == Expanded && p.Live == Live
+        && p.Orientation == Orientation && p.MultiSelectable == MultiSelectable
         && p.Level == Level && p.PositionInSet == PositionInSet && p.SizeOfSet == SizeOfSet && p.RowIndex == RowIndex
         && p.ColumnIndex == ColumnIndex && p.RowCount == RowCount && p.ColumnCount == ColumnCount
         && SameBits(p.NumericValue, NumericValue) && SameBits(p.MinValue, MinValue) && SameBits(p.MaxValue, MaxValue) && SameBits(p.Step, Step)
@@ -528,7 +574,8 @@ internal readonly struct AccessibilityValues
         Disabled: Disabled, NumericValue: NumericValue, MinValue: MinValue, MaxValue: MaxValue, Step: Step, Level: Level,
         PositionInSet: PositionInSet, SizeOfSet: SizeOfSet, RowIndex: RowIndex, ColumnIndex: ColumnIndex,
         RowCount: RowCount, ColumnCount: ColumnCount, Bounds: Bounds, Focused: Focused, Actions: Actions)
-        { IsSecure = IsSecure, ValueLength = ValueLength, Url = Url, Controls = Controls, Live = Live };
+        { IsSecure = IsSecure, ValueLength = ValueLength, Url = Url, Controls = Controls, Live = Live, Orientation = Orientation,
+          MultiSelectable = MultiSelectable };
 
     /// <summary>StringInfo.ParseCombiningCharacters(s).Length (extended grapheme clusters) without allocating the index array.</summary>
     internal static int GraphemeCount(string s)
@@ -570,10 +617,7 @@ public sealed partial class Window
     int _a11ySlotsUsed, _a11ySlotsNextUsed, _a11ySmallFrames;
     // Last frame's node index by id path, built on the first id this frame finds at another index (nodes inserted or removed).
     readonly Dictionary<GlobalElementId, int> _a11yPreviousIndex = [];
-    bool _a11yPreviousIndexBuilt, _a11yKeysReusable;
-    // _a11yKeyCulture: the culture the published keys were formatted with. _a11yFrameCulture: the culture of the frame being
-    // drawn, committed to _a11yKeyCulture only when that frame publishes (a frame that throws never reaches AccessibilityEndFrame).
-    System.Globalization.CultureInfo? _a11yKeyCulture, _a11yFrameCulture;
+    bool _a11yPreviousIndexBuilt;
     IPlatformAccessibility? _platformA11y;
     /// <summary>The adapter handed to IPlatformWindow.Accessibility (set on the first frame).</summary>
     internal IPlatformAccessibility? PlatformAccessibility => _platformA11y;
@@ -640,7 +684,6 @@ public sealed partial class Window
     /// <summary>The index of last frame's node for <paramref name="id"/>, or -1. Checks the index the next node gets first.</summary>
     internal int PreviousAccessibilityIndex(GlobalElementId id)
     {
-        if (!_a11yKeysReusable) return -1;
         int index = _a11yNext.Count, count = Math.Min(_a11yNodes.Length, _a11ySlotsUsed);
         if (index < count && _a11ySlots[index].Id is { } same && (ReferenceEquals(same, id) || same.Equals(id))) return index;
         if (count == 0) return -1;
@@ -652,7 +695,7 @@ public sealed partial class Window
         return _a11yPreviousIndex.TryGetValue(id, out int found) ? found : -1;
     }
 
-    /// <summary>The node key of <paramref name="id"/>: last frame's string for the same path, or <c>id.ToString()</c>.</summary>
+    /// <summary>Reuse the encoded path only for the same structured id. Its encoding is independent of the frame's culture.</summary>
     internal string AccessibilityKey(GlobalElementId id, int previous) => previous >= 0 ? _a11yNodes[previous].Id : id.ToString();
 
     internal AccessibilityClickAction AccessibilityClickFor(int previous, List<Action<ClickEvent, Window, App>> listeners, Bounds bounds) =>
@@ -714,7 +757,6 @@ public sealed partial class Window
         ReleaseAccessibilityStorage();
         _a11yNodes = [];
         _a11yTree = new(_a11yNodes, -1);
-        _a11yKeyCulture = _a11yFrameCulture = null;
         _accessibilityTreeChanged = null;
     }
 
@@ -726,11 +768,6 @@ public sealed partial class Window
         // A frame that never reached AccessibilityEndFrame leaves its slots and index behind.
         if (_a11ySlotsNextUsed > 0) { Array.Clear(_a11ySlotsNext, 0, _a11ySlotsNextUsed); _a11ySlotsNextUsed = 0; }
         if (_a11yPreviousIndexBuilt) { _a11yPreviousIndex.Clear(); _a11yPreviousIndexBuilt = false; }
-        // A key is GlobalElementId.ToString(), which formats numbers with the current culture: last frame's keys are reused only
-        // under the culture they were made with, which becomes the published one only when this frame publishes.
-        var culture = System.Globalization.CultureInfo.CurrentCulture;
-        _a11yKeysReusable = ReferenceEquals(culture, _a11yKeyCulture);
-        _a11yFrameCulture = culture;
     }
 
     void AccessibilityEndFrame()
@@ -739,7 +776,6 @@ public sealed partial class Window
         {
             ClearAccessibilityActions();
             if (_a11ySlots.Length > 0 || _a11ySlotsNext.Length > 0) ReleaseAccessibilityStorage();
-            _a11yKeyCulture = _a11yFrameCulture = null;
             // Switching collection off empties the tree; tell the platform bridges so they disconnect the old nodes
             // (UIA providers, NSAccessibility elements, AT-SPI objects) instead of serving stale ones.
             if (_a11yTree.Nodes.Count > 0) { _a11yNodes = []; _a11yTree = new(_a11yNodes, -1); _accessibilityTreeChanged?.Invoke(this, _a11yTree); }
@@ -779,9 +815,6 @@ public sealed partial class Window
         }
         (_a11yActions, _a11yActionsNext) = (_a11yActionsNext, _a11yActions);
         _a11yActionsNext.Clear();
-        // The published nodes now carry keys formatted under this frame's culture.
-        _a11yKeyCulture = _a11yFrameCulture;
-        _a11yFrameCulture = null;
         _a11yActiveDescForNext.Clear();
         // This frame's slots become the ones the next frame reads; the frame before's are dropped with what they hold.
         (_a11ySlots, _a11ySlotsNext) = (_a11ySlotsNext, _a11ySlots);

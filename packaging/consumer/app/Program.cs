@@ -10,6 +10,8 @@ namespace GpxConsumer;
 
 public static class Program
 {
+    // Match the published template. Windows OLE drag and drop needs an STA UI thread.
+    [STAThread]
     public static int Main(string[] args)
     {
         var result = new SelfTestResult(args);

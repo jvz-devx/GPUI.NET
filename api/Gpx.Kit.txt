@@ -6,9 +6,9 @@ Gpx.ComponentKit.Base.BehaviorExtensions
   method [Obsolete] public static Gpx.Div Pressable<TTask>(this Gpx.Div div, Gpx.Window window, Gpx.App cx, Gpx.ElementId id, System.Func<Gpx.ClickEvent, Gpx.Window, Gpx.App, TTask> onPress, bool disabled = false, int tabIndex = 0) where TTask : System.Threading.Tasks.Task
   method [Obsolete] public static Gpx.Div Pressable<TTask>(this Gpx.Div div, Gpx.Window window, Gpx.App cx, Gpx.ElementId id, System.Func<Gpx.ClickEvent, Gpx.Window, Gpx.App, TTask> onPress, out Gpx.FocusHandle focus, bool disabled = false, int tabIndex = 0) where TTask : System.Threading.Tasks.Task
   method [Obsolete] public static Gpx.Div Toggle<TTask>(this Gpx.Div div, Gpx.Window window, Gpx.App cx, Gpx.ElementId id, bool value, System.Func<bool, Gpx.Window, Gpx.App, TTask> onChange, bool disabled = false) where TTask : System.Threading.Tasks.Task
-  method public static Gpx.Div Pressable(this Gpx.Div div, Gpx.Window window, Gpx.App cx, Gpx.ElementId id, System.Action<Gpx.ClickEvent, Gpx.Window, Gpx.App> onPress, bool disabled = false, int tabIndex = 0)
-  method public static Gpx.Div Pressable(this Gpx.Div div, Gpx.Window window, Gpx.App cx, Gpx.ElementId id, System.Action<Gpx.ClickEvent, Gpx.Window, Gpx.App> onPress, out Gpx.FocusHandle focus, bool disabled = false, int tabIndex = 0)
-  method public static Gpx.Div Toggle(this Gpx.Div div, Gpx.Window window, Gpx.App cx, Gpx.ElementId id, bool value, System.Action<bool, Gpx.Window, Gpx.App> onChange, bool disabled = false)
+  method public static Gpx.Div Pressable(this Gpx.Div div, Gpx.Window window, Gpx.App cx, Gpx.ElementId id, System.Action<Gpx.ClickEvent, Gpx.Window, Gpx.App>? onPress, bool disabled = false, int tabIndex = 0)
+  method public static Gpx.Div Pressable(this Gpx.Div div, Gpx.Window window, Gpx.App cx, Gpx.ElementId id, System.Action<Gpx.ClickEvent, Gpx.Window, Gpx.App>? onPress, out Gpx.FocusHandle focus, bool disabled = false, int tabIndex = 0)
+  method public static Gpx.Div Toggle(this Gpx.Div div, Gpx.Window window, Gpx.App cx, Gpx.ElementId id, bool value, System.Action<bool, Gpx.Window, Gpx.App>? onChange, bool disabled = false)
 Gpx.ComponentKit.Base.Collapsible
   decl public static class
   method [Obsolete] public static Gpx.Div Build(Gpx.Window window, Gpx.App cx, Gpx.ElementId id, bool open, System.Func<bool, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> onOpenChange, Gpx.Div trigger, System.Func<Gpx.IIntoElement> content)
@@ -20,14 +20,14 @@ Gpx.ComponentKit.Base.DismissReason
   value OutsideClick = 1
 Gpx.ComponentKit.Base.DismissableLayerExtensions
   decl public static class
-  method [Obsolete] public static Gpx.Div DismissableLayer(this Gpx.Div layer, System.Func<Gpx.ComponentKit.Base.DismissReason, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> onDismiss, bool escape = true, bool outsideClick = true, int layerIndex = -1, System.Func<Gpx.Point, bool> ignore = default)
-  method public static Gpx.Div DismissableLayer(this Gpx.Div layer, System.Action<Gpx.ComponentKit.Base.DismissReason, Gpx.Window, Gpx.App> onDismiss, bool escape = true, bool outsideClick = true, int layerIndex = -1, System.Func<Gpx.Point, bool> ignore = default)
+  method [Obsolete] public static Gpx.Div DismissableLayer(this Gpx.Div layer, System.Func<Gpx.ComponentKit.Base.DismissReason, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> onDismiss, bool escape = true, bool outsideClick = true, int layerIndex = -1, System.Func<Gpx.Point, bool>? ignore = null)
+  method public static Gpx.Div DismissableLayer(this Gpx.Div layer, System.Action<Gpx.ComponentKit.Base.DismissReason, Gpx.Window, Gpx.App> onDismiss, bool escape = true, bool outsideClick = true, int layerIndex = -1, System.Func<Gpx.Point, bool>? ignore = null)
 Gpx.ComponentKit.Base.FocusScope
   decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
   ctor public FocusScope(Gpx.ElementId id, Gpx.Div content)
   method [Obsolete] public Gpx.ComponentKit.Base.FocusScope OnState(System.Func<Gpx.ComponentKit.Base.KitFocusScopeState, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> f)
   method public Gpx.ComponentKit.Base.FocusScope AutoFocus(bool autoFocus = true)
-  method public Gpx.ComponentKit.Base.FocusScope InitialFocus(Gpx.FocusHandle handle)
+  method public Gpx.ComponentKit.Base.FocusScope InitialFocus(Gpx.FocusHandle? handle)
   method public Gpx.ComponentKit.Base.FocusScope OnState(System.Action<Gpx.ComponentKit.Base.KitFocusScopeState, Gpx.Window, Gpx.App> f)
   method public Gpx.ComponentKit.Base.FocusScope Restore(bool restore = true)
   method public Gpx.ComponentKit.Base.FocusScope Trap(bool trap = true)
@@ -43,7 +43,7 @@ Gpx.ComponentKit.Base.KitFocusScopeState
   decl public sealed class
   method public bool ContainsFocus(Gpx.Window window)
   property public Gpx.FocusHandle ContainerHandle { get; }
-  property public Gpx.FocusHandle FocusBeforeMount { get; }
+  property public Gpx.FocusHandle? FocusBeforeMount { get; }
 Gpx.ComponentKit.Base.KitRoot
   decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
   ctor public KitRoot(Gpx.IIntoElement content)
@@ -79,7 +79,7 @@ Gpx.ComponentKit.Base.OverlayRequest
   ctor [Obsolete] public OverlayRequest()
   property public Gpx.Bounds Bounds { get; }
   property public Gpx.Bounds? AnchorBounds { get; init; }
-  property public Gpx.ComponentKit.Base.KitAnchor Anchor { get; init; }
+  property public Gpx.ComponentKit.Base.KitAnchor? Anchor { get; init; }
   property public Gpx.ComponentKit.Base.OverlayAlign Align { get; init; }
   property public Gpx.ComponentKit.Base.OverlaySide Side { get; init; }
   property public bool FullWindow { get; init; }
@@ -190,32 +190,32 @@ Gpx.ComponentKit.CommandPaletteActions
 Gpx.ComponentKit.CommandPaletteActions.Next
   decl public sealed class : Gpx.IAction, System.IEquatable<Gpx.ComponentKit.CommandPaletteActions.Next>
   ctor public Next()
-  method public bool Equals(Gpx.ComponentKit.CommandPaletteActions.Next other)
-  method public override bool Equals(object obj)
+  method public bool Equals(Gpx.ComponentKit.CommandPaletteActions.Next? other)
+  method public override bool Equals(object? obj)
   method public override int GetHashCode()
   method public override string ToString()
-  method public static bool op_Equality(Gpx.ComponentKit.CommandPaletteActions.Next left, Gpx.ComponentKit.CommandPaletteActions.Next right)
-  method public static bool op_Inequality(Gpx.ComponentKit.CommandPaletteActions.Next left, Gpx.ComponentKit.CommandPaletteActions.Next right)
+  method public static bool op_Equality(Gpx.ComponentKit.CommandPaletteActions.Next? left, Gpx.ComponentKit.CommandPaletteActions.Next? right)
+  method public static bool op_Inequality(Gpx.ComponentKit.CommandPaletteActions.Next? left, Gpx.ComponentKit.CommandPaletteActions.Next? right)
   property public string Name { get; }
 Gpx.ComponentKit.CommandPaletteActions.Prev
   decl public sealed class : Gpx.IAction, System.IEquatable<Gpx.ComponentKit.CommandPaletteActions.Prev>
   ctor public Prev()
-  method public bool Equals(Gpx.ComponentKit.CommandPaletteActions.Prev other)
-  method public override bool Equals(object obj)
+  method public bool Equals(Gpx.ComponentKit.CommandPaletteActions.Prev? other)
+  method public override bool Equals(object? obj)
   method public override int GetHashCode()
   method public override string ToString()
-  method public static bool op_Equality(Gpx.ComponentKit.CommandPaletteActions.Prev left, Gpx.ComponentKit.CommandPaletteActions.Prev right)
-  method public static bool op_Inequality(Gpx.ComponentKit.CommandPaletteActions.Prev left, Gpx.ComponentKit.CommandPaletteActions.Prev right)
+  method public static bool op_Equality(Gpx.ComponentKit.CommandPaletteActions.Prev? left, Gpx.ComponentKit.CommandPaletteActions.Prev? right)
+  method public static bool op_Inequality(Gpx.ComponentKit.CommandPaletteActions.Prev? left, Gpx.ComponentKit.CommandPaletteActions.Prev? right)
   property public string Name { get; }
 Gpx.ComponentKit.CommandPaletteActions.Run
   decl public sealed class : Gpx.IAction, System.IEquatable<Gpx.ComponentKit.CommandPaletteActions.Run>
   ctor public Run()
-  method public bool Equals(Gpx.ComponentKit.CommandPaletteActions.Run other)
-  method public override bool Equals(object obj)
+  method public bool Equals(Gpx.ComponentKit.CommandPaletteActions.Run? other)
+  method public override bool Equals(object? obj)
   method public override int GetHashCode()
   method public override string ToString()
-  method public static bool op_Equality(Gpx.ComponentKit.CommandPaletteActions.Run left, Gpx.ComponentKit.CommandPaletteActions.Run right)
-  method public static bool op_Inequality(Gpx.ComponentKit.CommandPaletteActions.Run left, Gpx.ComponentKit.CommandPaletteActions.Run right)
+  method public static bool op_Equality(Gpx.ComponentKit.CommandPaletteActions.Run? left, Gpx.ComponentKit.CommandPaletteActions.Run? right)
+  method public static bool op_Inequality(Gpx.ComponentKit.CommandPaletteActions.Run? left, Gpx.ComponentKit.CommandPaletteActions.Run? right)
   property public string Name { get; }
 Gpx.ComponentKit.ContextMenu
   decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
@@ -224,18 +224,18 @@ Gpx.ComponentKit.ContextMenu
   method public Gpx.ComponentKit.ContextMenu Items(params Gpx.ComponentKit.MenuItem[] items)
   method public Gpx.IIntoElement Render(Gpx.Window window, Gpx.App cx)
 Gpx.ComponentKit.DataGrid<TKey>
-  decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
+  decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce where TKey : notnull
   ctor public DataGrid(Gpx.ElementId id, Gpx.ComponentKit.DataGridState<TKey> state, Gpx.Components.IGridRows<TKey> rows)
   method [Obsolete] public Gpx.ComponentKit.DataGrid<TKey> OnActivate(System.Func<Gpx.Components.GridCell<TKey>, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> handler)
   method public Gpx.ComponentKit.DataGrid<TKey> AriaLabel(string label)
-  method public Gpx.ComponentKit.DataGrid<TKey> Column(string header, System.Func<TKey, string> text, System.Func<Gpx.ComponentKit.DataGridColumn<TKey>, Gpx.ComponentKit.DataGridColumn<TKey>> configure = default)
+  method public Gpx.ComponentKit.DataGrid<TKey> Column(string header, System.Func<TKey, string> text, System.Func<Gpx.ComponentKit.DataGridColumn<TKey>, Gpx.ComponentKit.DataGridColumn<TKey>>? configure = null)
   method public Gpx.ComponentKit.DataGrid<TKey> Fill(bool fill = true)
   method public Gpx.ComponentKit.DataGrid<TKey> Height(Gpx.Length height)
   method public Gpx.ComponentKit.DataGrid<TKey> OnActivate(System.Action<Gpx.Components.GridCell<TKey>, Gpx.Window, Gpx.App> handler)
   method public Gpx.ComponentKit.DataGrid<TKey> RowHeight(float px)
   method public Gpx.IIntoElement Render(Gpx.Window window, Gpx.App cx)
 Gpx.ComponentKit.DataGridColumn<TKey>
-  decl public sealed class
+  decl public sealed class where TKey : notnull
   ctor public DataGridColumn(string header, System.Func<TKey, string> text)
   method [Obsolete] public Gpx.ComponentKit.DataGridColumn<TKey> Editable(System.Func<TKey, string, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> onCommit)
   method public Gpx.ComponentKit.DataGridColumn<TKey> Editable(System.Action<TKey, string, Gpx.Window, Gpx.App> onCommit)
@@ -243,12 +243,12 @@ Gpx.ComponentKit.DataGridColumn<TKey>
   method public Gpx.ComponentKit.DataGridColumn<TKey> RightAligned(bool right = true)
   method public Gpx.ComponentKit.DataGridColumn<TKey> Width(float px)
 Gpx.ComponentKit.DataGridState<TKey>
-  decl public sealed class
+  decl public sealed class where TKey : notnull
   ctor public DataGridState()
   method public bool Focus(Gpx.Window window)
   property public Gpx.Components.GridCell<TKey>? EditingCell { get; }
   property public Gpx.Components.GridSelection<TKey> Selection { get; }
-  property public Gpx.FocusHandle FocusHandle { get; }
+  property public Gpx.FocusHandle? FocusHandle { get; }
   property public Gpx.UniformListScrollHandle ScrollHandle { get; }
 Gpx.ComponentKit.DatePicker
   decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
@@ -273,7 +273,7 @@ Gpx.ComponentKit.Dialog
   method public Gpx.ComponentKit.Dialog Child(Gpx.IIntoElement content)
   method public Gpx.ComponentKit.Dialog Description(string text)
   method public Gpx.ComponentKit.Dialog Footer(params Gpx.IIntoElement[] actions)
-  method public Gpx.ComponentKit.Dialog InitialFocus(Gpx.FocusHandle handle)
+  method public Gpx.ComponentKit.Dialog InitialFocus(Gpx.FocusHandle? handle)
   method public Gpx.ComponentKit.Dialog OnOpenChange(System.Action<bool, Gpx.Window, Gpx.App> handler)
   method public Gpx.ComponentKit.Dialog Title(string title)
   method public Gpx.ComponentKit.Dialog Width(Gpx.Length width)
@@ -301,11 +301,11 @@ Gpx.ComponentKit.Expander
   method public Gpx.IIntoElement Render(Gpx.Window window, Gpx.App cx)
 Gpx.ComponentKit.KeyDisplay
   decl public static class
-  method public static string BindingFor(Gpx.App cx, Gpx.IAction action)
-  method public static string ForAction(Gpx.App cx, Gpx.IAction action)
-  method public static string ForAction(Gpx.App cx, Gpx.IAction action, Gpx.ComponentKit.KeyDisplayOs os)
-  method public static string Format(string keystrokes)
-  method public static string Format(string keystrokes, Gpx.ComponentKit.KeyDisplayOs os)
+  method public static string Format(string? keystrokes)
+  method public static string Format(string? keystrokes, Gpx.ComponentKit.KeyDisplayOs os)
+  method public static string? BindingFor(Gpx.App cx, Gpx.IAction action)
+  method public static string? ForAction(Gpx.App cx, Gpx.IAction action)
+  method public static string? ForAction(Gpx.App cx, Gpx.IAction action, Gpx.ComponentKit.KeyDisplayOs os)
 Gpx.ComponentKit.KeyDisplayOs
   decl public enum : int
   value Linux = 2
@@ -320,27 +320,27 @@ Gpx.ComponentKit.Kit
   method public static Gpx.ComponentKit.Command Command(string title)
   method public static Gpx.ComponentKit.CommandPalette CommandPalette(Gpx.ElementId id, bool open)
   method public static Gpx.ComponentKit.ContextMenu ContextMenu(Gpx.ElementId id, Gpx.IIntoElement content)
-  method public static Gpx.ComponentKit.DataGrid<TKey> DataGrid<TKey>(Gpx.ElementId id, Gpx.ComponentKit.DataGridState<TKey> state, Gpx.Components.IGridRows<TKey> rows)
+  method public static Gpx.ComponentKit.DataGrid<TKey> DataGrid<TKey>(Gpx.ElementId id, Gpx.ComponentKit.DataGridState<TKey> state, Gpx.Components.IGridRows<TKey> rows) where TKey : notnull
   method public static Gpx.ComponentKit.DatePicker DatePicker(Gpx.ElementId id, System.DateOnly? value)
   method public static Gpx.ComponentKit.Dialog Dialog(Gpx.ElementId id, bool open)
   method public static Gpx.ComponentKit.DropdownMenu DropdownMenu(Gpx.ElementId id, string label)
   method public static Gpx.ComponentKit.Expander Expander(Gpx.ElementId id, string title)
-  method public static Gpx.ComponentKit.ListBox<TKey> ListBox<TKey>(Gpx.ElementId id, Gpx.ComponentKit.ListBoxState<TKey> state, System.Collections.Generic.IReadOnlyList<TKey> items, System.Func<TKey, string> label)
+  method public static Gpx.ComponentKit.ListBox<TKey> ListBox<TKey>(Gpx.ElementId id, Gpx.ComponentKit.ListBoxState<TKey> state, System.Collections.Generic.IReadOnlyList<TKey> items, System.Func<TKey, string> label) where TKey : notnull
   method public static Gpx.ComponentKit.MenuItem MenuItem(string label)
   method public static Gpx.ComponentKit.MenuItem MenuLabel(string text)
   method public static Gpx.ComponentKit.MenuItem MenuSeparator()
   method public static Gpx.ComponentKit.NumericUpDown NumericUpDown(Gpx.ElementId id, double value)
   method public static Gpx.ComponentKit.Popover Popover(Gpx.ElementId id, string triggerLabel)
   method public static Gpx.ComponentKit.ProgressBar ProgressBar(Gpx.ElementId id, double? value)
-  method public static Gpx.ComponentKit.RadioGroup RadioGroup(Gpx.ElementId id, string value)
-  method public static Gpx.ComponentKit.Select Select(Gpx.ElementId id, string value)
+  method public static Gpx.ComponentKit.RadioGroup RadioGroup(Gpx.ElementId id, string? value)
+  method public static Gpx.ComponentKit.Select Select(Gpx.ElementId id, string? value)
   method public static Gpx.ComponentKit.Slider Slider(Gpx.ElementId id, double value)
   method public static Gpx.ComponentKit.Splitter Splitter(Gpx.ElementId id, Gpx.IIntoElement first, Gpx.IIntoElement second)
   method public static Gpx.ComponentKit.Switch Switch(Gpx.ElementId id, bool on)
   method public static Gpx.ComponentKit.Tabs Tabs(Gpx.ElementId id, string selected)
   method public static Gpx.ComponentKit.TextField TextField(Gpx.Entity<Gpx.Components.TextInput> input)
   method public static Gpx.ComponentKit.Tooltip Tooltip(Gpx.ElementId id, Gpx.IIntoElement content, string text)
-  method public static Gpx.ComponentKit.Tree<TKey> Tree<TKey>(Gpx.ElementId id, Gpx.ComponentKit.TreeState<TKey> state, System.Collections.Generic.IReadOnlyList<TKey> roots, System.Func<TKey, System.Collections.Generic.IReadOnlyList<TKey>> children, System.Func<TKey, string> label)
+  method public static Gpx.ComponentKit.Tree<TKey> Tree<TKey>(Gpx.ElementId id, Gpx.ComponentKit.TreeState<TKey> state, System.Collections.Generic.IReadOnlyList<TKey> roots, System.Func<TKey, System.Collections.Generic.IReadOnlyList<TKey>> children, System.Func<TKey, string> label) where TKey : notnull
 Gpx.ComponentKit.KitColor
   decl public static class
   method public static Gpx.Rgba Fade(Gpx.Rgba c, float factor)
@@ -348,12 +348,12 @@ Gpx.ComponentKit.KitColor
 Gpx.ComponentKit.KitColors
   decl public sealed class : System.IEquatable<Gpx.ComponentKit.KitColors>
   ctor [Obsolete] public KitColors()
-  method public bool Equals(Gpx.ComponentKit.KitColors other)
-  method public override bool Equals(object obj)
+  method public bool Equals(Gpx.ComponentKit.KitColors? other)
+  method public override bool Equals(object? obj)
   method public override int GetHashCode()
   method public override string ToString()
-  method public static bool op_Equality(Gpx.ComponentKit.KitColors left, Gpx.ComponentKit.KitColors right)
-  method public static bool op_Inequality(Gpx.ComponentKit.KitColors left, Gpx.ComponentKit.KitColors right)
+  method public static bool op_Equality(Gpx.ComponentKit.KitColors? left, Gpx.ComponentKit.KitColors? right)
+  method public static bool op_Inequality(Gpx.ComponentKit.KitColors? left, Gpx.ComponentKit.KitColors? right)
   property public required Gpx.Rgba Accent { get; init; }
   property public required Gpx.Rgba AccentForeground { get; init; }
   property public required Gpx.Rgba Background { get; init; }
@@ -379,12 +379,12 @@ Gpx.ComponentKit.KitColors
 Gpx.ComponentKit.KitRadius
   decl public sealed class : System.IEquatable<Gpx.ComponentKit.KitRadius>
   ctor public KitRadius()
-  method public bool Equals(Gpx.ComponentKit.KitRadius other)
-  method public override bool Equals(object obj)
+  method public bool Equals(Gpx.ComponentKit.KitRadius? other)
+  method public override bool Equals(object? obj)
   method public override int GetHashCode()
   method public override string ToString()
-  method public static bool op_Equality(Gpx.ComponentKit.KitRadius left, Gpx.ComponentKit.KitRadius right)
-  method public static bool op_Inequality(Gpx.ComponentKit.KitRadius left, Gpx.ComponentKit.KitRadius right)
+  method public static bool op_Equality(Gpx.ComponentKit.KitRadius? left, Gpx.ComponentKit.KitRadius? right)
+  method public static bool op_Inequality(Gpx.ComponentKit.KitRadius? left, Gpx.ComponentKit.KitRadius? right)
   property public Gpx.Length Full { get; init; }
   property public Gpx.Length Lg { get; init; }
   property public Gpx.Length Md { get; init; }
@@ -405,19 +405,22 @@ Gpx.ComponentKit.KitStyle
 Gpx.ComponentKit.KitTheme
   decl public sealed class : System.IEquatable<Gpx.ComponentKit.KitTheme>
   ctor public KitTheme(string Name, Gpx.Styling.ThemeAppearance Appearance, Gpx.ComponentKit.KitColors Colors, Gpx.ComponentKit.KitRadius Radius, Gpx.ComponentKit.KitTypography Typography, Gpx.Styling.ThemeSpacing Spacing)
-  method public bool Equals(Gpx.ComponentKit.KitTheme other)
-  method public override bool Equals(object obj)
+  method public bool Equals(Gpx.ComponentKit.KitTheme? other)
+  method public override bool Equals(object? obj)
   method public override int GetHashCode()
   method public override string ToString()
   method public static Gpx.ComponentKit.KitTheme FromTheme(Gpx.Styling.Theme t)
-  method public static bool op_Equality(Gpx.ComponentKit.KitTheme left, Gpx.ComponentKit.KitTheme right)
-  method public static bool op_Inequality(Gpx.ComponentKit.KitTheme left, Gpx.ComponentKit.KitTheme right)
+  method public static Gpx.ComponentKit.KitTheme Neutral(Gpx.ComponentKit.KitTheme source)
+  method public static bool op_Equality(Gpx.ComponentKit.KitTheme? left, Gpx.ComponentKit.KitTheme? right)
+  method public static bool op_Inequality(Gpx.ComponentKit.KitTheme? left, Gpx.ComponentKit.KitTheme? right)
   method public void Deconstruct(out string Name, out Gpx.Styling.ThemeAppearance Appearance, out Gpx.ComponentKit.KitColors Colors, out Gpx.ComponentKit.KitRadius Radius, out Gpx.ComponentKit.KitTypography Typography, out Gpx.Styling.ThemeSpacing Spacing)
   property public Gpx.ComponentKit.KitColors Colors { get; init; }
   property public Gpx.ComponentKit.KitRadius Radius { get; init; }
   property public Gpx.ComponentKit.KitTypography Typography { get; init; }
+  property public Gpx.Length? ControlHeight { get; init; }
   property public Gpx.Styling.ThemeAppearance Appearance { get; init; }
   property public Gpx.Styling.ThemeSpacing Spacing { get; init; }
+  property public System.TimeSpan MotionDuration { get; init; }
   property public static Gpx.ComponentKit.KitTheme Dark { get; }
   property public static Gpx.ComponentKit.KitTheme Light { get; }
   property public string Name { get; init; }
@@ -425,17 +428,17 @@ Gpx.ComponentKit.KitThemeExtensions
   decl public static class
   method public static Gpx.ComponentKit.KitTheme KitTheme(this Gpx.App cx)
   method public static void SetKitAppearance(this Gpx.App cx, Gpx.Styling.ThemeAppearance appearance)
-  method public static void SetKitTheme(this Gpx.App cx, Gpx.ComponentKit.KitTheme theme)
-  method public static void SetKitThemeOverride(this Gpx.App cx, System.Func<Gpx.ComponentKit.KitTheme, Gpx.ComponentKit.KitTheme> customize)
+  method public static void SetKitTheme(this Gpx.App cx, Gpx.ComponentKit.KitTheme? theme)
+  method public static void SetKitThemeOverride(this Gpx.App cx, System.Func<Gpx.ComponentKit.KitTheme, Gpx.ComponentKit.KitTheme>? customize)
 Gpx.ComponentKit.KitTypography
   decl public sealed class : System.IEquatable<Gpx.ComponentKit.KitTypography>
   ctor public KitTypography()
-  method public bool Equals(Gpx.ComponentKit.KitTypography other)
-  method public override bool Equals(object obj)
+  method public bool Equals(Gpx.ComponentKit.KitTypography? other)
+  method public override bool Equals(object? obj)
   method public override int GetHashCode()
   method public override string ToString()
-  method public static bool op_Equality(Gpx.ComponentKit.KitTypography left, Gpx.ComponentKit.KitTypography right)
-  method public static bool op_Inequality(Gpx.ComponentKit.KitTypography left, Gpx.ComponentKit.KitTypography right)
+  method public static bool op_Equality(Gpx.ComponentKit.KitTypography? left, Gpx.ComponentKit.KitTypography? right)
+  method public static bool op_Inequality(Gpx.ComponentKit.KitTypography? left, Gpx.ComponentKit.KitTypography? right)
   property public Gpx.FontWeight Medium { get; init; }
   property public Gpx.FontWeight Normal { get; init; }
   property public Gpx.FontWeight Semibold { get; init; }
@@ -447,7 +450,7 @@ Gpx.ComponentKit.KitTypography
   property public string FontFamily { get; init; }
   property public string MonoFamily { get; init; }
 Gpx.ComponentKit.ListBox<TKey>
-  decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
+  decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce where TKey : notnull
   ctor public ListBox(Gpx.ElementId id, Gpx.ComponentKit.ListBoxState<TKey> state, System.Collections.Generic.IReadOnlyList<TKey> items, System.Func<TKey, string> label)
   method [Obsolete] public Gpx.ComponentKit.ListBox<TKey> OnActivate(System.Func<TKey, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> handler)
   method [Obsolete] public Gpx.ComponentKit.ListBox<TKey> OnSelectionChange(System.Func<System.Collections.Generic.IReadOnlyCollection<TKey>, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> handler)
@@ -466,16 +469,16 @@ Gpx.ComponentKit.ListBoxSelectionMode
   value Multiple = 1
   value Single = 0
 Gpx.ComponentKit.ListBoxState<TKey>
-  decl public sealed class
+  decl public sealed class where TKey : notnull
   ctor public ListBoxState()
   method public bool IsSelected(TKey key)
   method public void ClearSelection()
   method public void Select(TKey key)
   method public void SetSelected(System.Collections.Generic.IEnumerable<TKey> keys)
-  property public Gpx.FocusHandle FocusHandle { get; }
+  property public Gpx.FocusHandle? FocusHandle { get; }
   property public Gpx.UniformListScrollHandle ScrollHandle { get; }
   property public System.Collections.Generic.IReadOnlyCollection<TKey> Selected { get; }
-  property public TKey FocusedItem { get; }
+  property public TKey? FocusedItem { get; }
   property public bool HasFocusedItem { get; }
 Gpx.ComponentKit.MenuItem
   decl public sealed class
@@ -513,62 +516,82 @@ Gpx.ComponentKit.NumericUpDownActions
 Gpx.ComponentKit.NumericUpDownActions.Commit
   decl public sealed class : Gpx.IAction, System.IEquatable<Gpx.ComponentKit.NumericUpDownActions.Commit>
   ctor public Commit()
-  method public bool Equals(Gpx.ComponentKit.NumericUpDownActions.Commit other)
-  method public override bool Equals(object obj)
+  method public bool Equals(Gpx.ComponentKit.NumericUpDownActions.Commit? other)
+  method public override bool Equals(object? obj)
   method public override int GetHashCode()
   method public override string ToString()
-  method public static bool op_Equality(Gpx.ComponentKit.NumericUpDownActions.Commit left, Gpx.ComponentKit.NumericUpDownActions.Commit right)
-  method public static bool op_Inequality(Gpx.ComponentKit.NumericUpDownActions.Commit left, Gpx.ComponentKit.NumericUpDownActions.Commit right)
+  method public static bool op_Equality(Gpx.ComponentKit.NumericUpDownActions.Commit? left, Gpx.ComponentKit.NumericUpDownActions.Commit? right)
+  method public static bool op_Inequality(Gpx.ComponentKit.NumericUpDownActions.Commit? left, Gpx.ComponentKit.NumericUpDownActions.Commit? right)
   property public string Name { get; }
 Gpx.ComponentKit.NumericUpDownActions.Decrement
   decl public sealed class : Gpx.IAction, System.IEquatable<Gpx.ComponentKit.NumericUpDownActions.Decrement>
   ctor public Decrement()
-  method public bool Equals(Gpx.ComponentKit.NumericUpDownActions.Decrement other)
-  method public override bool Equals(object obj)
+  method public bool Equals(Gpx.ComponentKit.NumericUpDownActions.Decrement? other)
+  method public override bool Equals(object? obj)
   method public override int GetHashCode()
   method public override string ToString()
-  method public static bool op_Equality(Gpx.ComponentKit.NumericUpDownActions.Decrement left, Gpx.ComponentKit.NumericUpDownActions.Decrement right)
-  method public static bool op_Inequality(Gpx.ComponentKit.NumericUpDownActions.Decrement left, Gpx.ComponentKit.NumericUpDownActions.Decrement right)
+  method public static bool op_Equality(Gpx.ComponentKit.NumericUpDownActions.Decrement? left, Gpx.ComponentKit.NumericUpDownActions.Decrement? right)
+  method public static bool op_Inequality(Gpx.ComponentKit.NumericUpDownActions.Decrement? left, Gpx.ComponentKit.NumericUpDownActions.Decrement? right)
   property public string Name { get; }
 Gpx.ComponentKit.NumericUpDownActions.DecrementPage
   decl public sealed class : Gpx.IAction, System.IEquatable<Gpx.ComponentKit.NumericUpDownActions.DecrementPage>
   ctor public DecrementPage()
-  method public bool Equals(Gpx.ComponentKit.NumericUpDownActions.DecrementPage other)
-  method public override bool Equals(object obj)
+  method public bool Equals(Gpx.ComponentKit.NumericUpDownActions.DecrementPage? other)
+  method public override bool Equals(object? obj)
   method public override int GetHashCode()
   method public override string ToString()
-  method public static bool op_Equality(Gpx.ComponentKit.NumericUpDownActions.DecrementPage left, Gpx.ComponentKit.NumericUpDownActions.DecrementPage right)
-  method public static bool op_Inequality(Gpx.ComponentKit.NumericUpDownActions.DecrementPage left, Gpx.ComponentKit.NumericUpDownActions.DecrementPage right)
+  method public static bool op_Equality(Gpx.ComponentKit.NumericUpDownActions.DecrementPage? left, Gpx.ComponentKit.NumericUpDownActions.DecrementPage? right)
+  method public static bool op_Inequality(Gpx.ComponentKit.NumericUpDownActions.DecrementPage? left, Gpx.ComponentKit.NumericUpDownActions.DecrementPage? right)
   property public string Name { get; }
 Gpx.ComponentKit.NumericUpDownActions.Increment
   decl public sealed class : Gpx.IAction, System.IEquatable<Gpx.ComponentKit.NumericUpDownActions.Increment>
   ctor public Increment()
-  method public bool Equals(Gpx.ComponentKit.NumericUpDownActions.Increment other)
-  method public override bool Equals(object obj)
+  method public bool Equals(Gpx.ComponentKit.NumericUpDownActions.Increment? other)
+  method public override bool Equals(object? obj)
   method public override int GetHashCode()
   method public override string ToString()
-  method public static bool op_Equality(Gpx.ComponentKit.NumericUpDownActions.Increment left, Gpx.ComponentKit.NumericUpDownActions.Increment right)
-  method public static bool op_Inequality(Gpx.ComponentKit.NumericUpDownActions.Increment left, Gpx.ComponentKit.NumericUpDownActions.Increment right)
+  method public static bool op_Equality(Gpx.ComponentKit.NumericUpDownActions.Increment? left, Gpx.ComponentKit.NumericUpDownActions.Increment? right)
+  method public static bool op_Inequality(Gpx.ComponentKit.NumericUpDownActions.Increment? left, Gpx.ComponentKit.NumericUpDownActions.Increment? right)
   property public string Name { get; }
 Gpx.ComponentKit.NumericUpDownActions.IncrementPage
   decl public sealed class : Gpx.IAction, System.IEquatable<Gpx.ComponentKit.NumericUpDownActions.IncrementPage>
   ctor public IncrementPage()
-  method public bool Equals(Gpx.ComponentKit.NumericUpDownActions.IncrementPage other)
-  method public override bool Equals(object obj)
+  method public bool Equals(Gpx.ComponentKit.NumericUpDownActions.IncrementPage? other)
+  method public override bool Equals(object? obj)
   method public override int GetHashCode()
   method public override string ToString()
-  method public static bool op_Equality(Gpx.ComponentKit.NumericUpDownActions.IncrementPage left, Gpx.ComponentKit.NumericUpDownActions.IncrementPage right)
-  method public static bool op_Inequality(Gpx.ComponentKit.NumericUpDownActions.IncrementPage left, Gpx.ComponentKit.NumericUpDownActions.IncrementPage right)
+  method public static bool op_Equality(Gpx.ComponentKit.NumericUpDownActions.IncrementPage? left, Gpx.ComponentKit.NumericUpDownActions.IncrementPage? right)
+  method public static bool op_Inequality(Gpx.ComponentKit.NumericUpDownActions.IncrementPage? left, Gpx.ComponentKit.NumericUpDownActions.IncrementPage? right)
   property public string Name { get; }
 Gpx.ComponentKit.NumericUpDownActions.Revert
   decl public sealed class : Gpx.IAction, System.IEquatable<Gpx.ComponentKit.NumericUpDownActions.Revert>
   ctor public Revert()
-  method public bool Equals(Gpx.ComponentKit.NumericUpDownActions.Revert other)
-  method public override bool Equals(object obj)
+  method public bool Equals(Gpx.ComponentKit.NumericUpDownActions.Revert? other)
+  method public override bool Equals(object? obj)
   method public override int GetHashCode()
   method public override string ToString()
-  method public static bool op_Equality(Gpx.ComponentKit.NumericUpDownActions.Revert left, Gpx.ComponentKit.NumericUpDownActions.Revert right)
-  method public static bool op_Inequality(Gpx.ComponentKit.NumericUpDownActions.Revert left, Gpx.ComponentKit.NumericUpDownActions.Revert right)
+  method public static bool op_Equality(Gpx.ComponentKit.NumericUpDownActions.Revert? left, Gpx.ComponentKit.NumericUpDownActions.Revert? right)
+  method public static bool op_Inequality(Gpx.ComponentKit.NumericUpDownActions.Revert? left, Gpx.ComponentKit.NumericUpDownActions.Revert? right)
+  property public string Name { get; }
+Gpx.ComponentKit.NumericUpDownActions.ToMaximum
+  decl public sealed class : Gpx.IAction, System.IEquatable<Gpx.ComponentKit.NumericUpDownActions.ToMaximum>
+  ctor public ToMaximum()
+  method public bool Equals(Gpx.ComponentKit.NumericUpDownActions.ToMaximum? other)
+  method public override bool Equals(object? obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.ComponentKit.NumericUpDownActions.ToMaximum? left, Gpx.ComponentKit.NumericUpDownActions.ToMaximum? right)
+  method public static bool op_Inequality(Gpx.ComponentKit.NumericUpDownActions.ToMaximum? left, Gpx.ComponentKit.NumericUpDownActions.ToMaximum? right)
+  property public string Name { get; }
+Gpx.ComponentKit.NumericUpDownActions.ToMinimum
+  decl public sealed class : Gpx.IAction, System.IEquatable<Gpx.ComponentKit.NumericUpDownActions.ToMinimum>
+  ctor public ToMinimum()
+  method public bool Equals(Gpx.ComponentKit.NumericUpDownActions.ToMinimum? other)
+  method public override bool Equals(object? obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.ComponentKit.NumericUpDownActions.ToMinimum? left, Gpx.ComponentKit.NumericUpDownActions.ToMinimum? right)
+  method public static bool op_Inequality(Gpx.ComponentKit.NumericUpDownActions.ToMinimum? left, Gpx.ComponentKit.NumericUpDownActions.ToMinimum? right)
   property public string Name { get; }
 Gpx.ComponentKit.Popover
   decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
@@ -591,17 +614,17 @@ Gpx.ComponentKit.ProgressBar
   method public Gpx.IIntoElement Render(Gpx.Window window, Gpx.App cx)
 Gpx.ComponentKit.RadioGroup
   decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
-  ctor public RadioGroup(Gpx.ElementId id, string value)
+  ctor public RadioGroup(Gpx.ElementId id, string? value)
   method [Obsolete] public Gpx.ComponentKit.RadioGroup OnChange(System.Func<string, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> handler)
   method public Gpx.ComponentKit.RadioGroup AriaLabel(string label)
   method public Gpx.ComponentKit.RadioGroup Disabled(bool disabled = true)
   method public Gpx.ComponentKit.RadioGroup Horizontal(bool horizontal = true)
   method public Gpx.ComponentKit.RadioGroup OnChange(System.Action<string, Gpx.Window, Gpx.App> handler)
-  method public Gpx.ComponentKit.RadioGroup Option(string value, string label, string description = null, bool disabled = false)
+  method public Gpx.ComponentKit.RadioGroup Option(string value, string label, string? description = null, bool disabled = false)
   method public Gpx.IIntoElement Render(Gpx.Window window, Gpx.App cx)
 Gpx.ComponentKit.Select
   decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
-  ctor public Select(Gpx.ElementId id, string value)
+  ctor public Select(Gpx.ElementId id, string? value)
   method [Obsolete] public Gpx.ComponentKit.Select OnChange(System.Func<string, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> handler)
   method public Gpx.ComponentKit.Select AriaLabel(string label)
   method public Gpx.ComponentKit.Select Disabled(bool disabled = true)
@@ -668,7 +691,7 @@ Gpx.ComponentKit.TextField
   ctor public TextField(Gpx.Entity<Gpx.Components.TextInput> input)
   method public Gpx.ComponentKit.TextField Description(string text)
   method public Gpx.ComponentKit.TextField Disabled(bool disabled = true)
-  method public Gpx.ComponentKit.TextField Error(string message)
+  method public Gpx.ComponentKit.TextField Error(string? message)
   method public Gpx.ComponentKit.TextField Label(string label)
   method public Gpx.ComponentKit.TextField MaxLength(int? maxLength)
   method public Gpx.ComponentKit.TextField ReadOnly(bool readOnly = true)
@@ -678,18 +701,18 @@ Gpx.ComponentKit.TextField
   method public Gpx.IIntoElement Render(Gpx.Window window, Gpx.App cx)
 Gpx.ComponentKit.ToastItem
   decl public sealed class : System.IEquatable<Gpx.ComponentKit.ToastItem>
-  ctor public ToastItem(long Id, string Title, string Description, Gpx.ComponentKit.ToastVariant Variant)
-  method public bool Equals(Gpx.ComponentKit.ToastItem other)
-  method public override bool Equals(object obj)
+  ctor public ToastItem(long Id, string Title, string? Description, Gpx.ComponentKit.ToastVariant Variant)
+  method public bool Equals(Gpx.ComponentKit.ToastItem? other)
+  method public override bool Equals(object? obj)
   method public override int GetHashCode()
   method public override string ToString()
-  method public static bool op_Equality(Gpx.ComponentKit.ToastItem left, Gpx.ComponentKit.ToastItem right)
-  method public static bool op_Inequality(Gpx.ComponentKit.ToastItem left, Gpx.ComponentKit.ToastItem right)
-  method public void Deconstruct(out long Id, out string Title, out string Description, out Gpx.ComponentKit.ToastVariant Variant)
+  method public static bool op_Equality(Gpx.ComponentKit.ToastItem? left, Gpx.ComponentKit.ToastItem? right)
+  method public static bool op_Inequality(Gpx.ComponentKit.ToastItem? left, Gpx.ComponentKit.ToastItem? right)
+  method public void Deconstruct(out long Id, out string Title, out string? Description, out Gpx.ComponentKit.ToastVariant Variant)
   property public Gpx.ComponentKit.ToastVariant Variant { get; init; }
   property public long Id { get; init; }
-  property public string Description { get; init; }
   property public string Title { get; init; }
+  property public string? Description { get; init; }
 Gpx.ComponentKit.ToastVariant
   decl public enum : int
   value Default = 0
@@ -698,7 +721,7 @@ Gpx.ComponentKit.ToastVariant
 Gpx.ComponentKit.Toaster
   decl public static class
   method public static System.Collections.Generic.IReadOnlyList<Gpx.ComponentKit.ToastItem> Toasts(this Gpx.App cx)
-  method public static long ShowToast(this Gpx.App cx, string title, string description = null, Gpx.ComponentKit.ToastVariant variant = (Gpx.ComponentKit.ToastVariant)0, System.TimeSpan? duration = null)
+  method public static long ShowToast(this Gpx.App cx, string title, string? description = null, Gpx.ComponentKit.ToastVariant variant = (Gpx.ComponentKit.ToastVariant)0, System.TimeSpan? duration = null)
   method public static void DismissToast(this Gpx.App cx, long id)
 Gpx.ComponentKit.Tooltip
   decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
@@ -706,7 +729,7 @@ Gpx.ComponentKit.Tooltip
   method public Gpx.ComponentKit.Tooltip Delay(System.TimeSpan delay)
   method public Gpx.IIntoElement Render(Gpx.Window window, Gpx.App cx)
 Gpx.ComponentKit.Tree<TKey>
-  decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
+  decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce where TKey : notnull
   ctor public Tree(Gpx.ElementId id, Gpx.ComponentKit.TreeState<TKey> state, System.Collections.Generic.IReadOnlyList<TKey> roots, System.Func<TKey, System.Collections.Generic.IReadOnlyList<TKey>> children, System.Func<TKey, string> label)
   method [Obsolete] public Gpx.ComponentKit.Tree<TKey> OnActivate(System.Func<TKey, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> handler)
   method [Obsolete] public Gpx.ComponentKit.Tree<TKey> OnSelect(System.Func<TKey, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> handler)
@@ -717,11 +740,11 @@ Gpx.ComponentKit.Tree<TKey>
   method public Gpx.ComponentKit.Tree<TKey> RowHeight(float px)
   method public Gpx.IIntoElement Render(Gpx.Window window, Gpx.App cx)
 Gpx.ComponentKit.TreeState<TKey>
-  decl public sealed class
+  decl public sealed class where TKey : notnull
   ctor public TreeState()
   method public void ClearSelection()
   method public void Select(TKey key)
   property public Gpx.UniformListScrollHandle ScrollHandle { get; }
   property public System.Collections.Generic.HashSet<TKey> Expanded { get; }
-  property public TKey Selected { get; }
+  property public TKey? Selected { get; }
   property public bool HasSelection { get; }

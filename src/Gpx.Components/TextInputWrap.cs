@@ -1,6 +1,6 @@
 // Soft wrap for a multi-line TextInput: the text's LF-separated paragraphs wrapped at a width into visual rows. One model for
 // painting, hit testing, caret and selection geometry, Up/Down, Home/End and IME bounds, so they all agree on where a row
-// starts and ends. An index at a soft break belongs to the row after it (WrappedLine.PositionForIndex does the same).
+// starts and ends. An index at a soft break normally belongs to the next row. Upstream puts it at the previous row's end.
 namespace Gpx.Components;
 
 internal sealed class TextWrapLayout
@@ -112,18 +112,18 @@ internal sealed class TextWrapLayout
         return para.Unwrapped.XForIndex(local) - startX;
     }
 
-    /// <summary>Top-left of the caret for index, relative to the text origin.</summary>
-    public Point CaretPosition(int index)
+    /// <summary>Top-left of the caret for index, relative to the text origin; upstream: see <see cref="RowOf(int, bool)"/>.</summary>
+    public Point CaretPosition(int index, bool upstream = false)
     {
-        int row = RowOf(index);
+        int row = RowOf(index, upstream);
         return new Point(XInRow(row, index), row * LineHeight);
     }
 
     /// <summary>The caret index closest to a point relative to the text origin; past a row's end, the end of that row.</summary>
-    public int IndexAt(Point p)
+    public (int Index, bool Upstream) IndexAt(Point p)
     {
         int row = Math.Clamp((int)MathF.Floor(p.Y / LineHeight), 0, Rows.Length - 1);
-        return IndexInRow(row, p.X);
+        return IndexInRowWithEnd(row, p.X);
     }
 
     /// <summary>The caret index in row closest to x.</summary>
@@ -138,9 +138,42 @@ internal sealed class TextWrapLayout
     /// <summary>Where Home goes on row.</summary>
     public int RowStart(int row) => Rows[row].Start;
 
-    /// <summary>Where End goes on row: the paragraph's end on its last row; on a soft-wrapped row, the last cluster start
-    /// (the index at the break itself is shown on the next row).</summary>
-    public int RowEnd(int row) => Rows[row].LastOfParagraph ? Rows[row].End : IndexInRow(row, XInRow(row, Rows[row].End) + 1);
+    /// <summary>Where End goes on row: the paragraph's end on its last row. On a soft-wrapped row that ends in a space, before
+    /// that hanging space. On a row broken inside a word, the break itself, which <see cref="EndsAtBreak"/> rows show at the
+    /// row's end (Upstream: true) rather than at the next row's start.</summary>
+    public (int Index, bool Upstream) RowEnd(int row)
+    {
+        var r = Rows[row];
+        if (r.LastOfParagraph) return (r.End, false);
+        if (EndsAtBreak(row)) return (r.End, true);
+        return (LastClusterStart(row), false);
+    }
+
+    /// <summary>True when row is soft-wrapped inside a word: its last character is no space, so the caret can stand after it
+    /// at the row's end.</summary>
+    bool EndsAtBreak(int row) => !Rows[row].LastOfParagraph && Rows[row].End > Rows[row].Start && !char.IsWhiteSpace(Text[Rows[row].End - 1]);
+
+    /// <summary>The row an index shows on when upstream is true and the index is the break of a row that <see cref="EndsAtBreak"/>:
+    /// that row; else <see cref="RowOf(int)"/>.</summary>
+    public int RowOf(int index, bool upstream)
+    {
+        int row = RowOf(index);
+        return upstream && row > 0 && Rows[row].Start == index && Rows[row - 1].End == index && EndsAtBreak(row - 1) ? row - 1 : row;
+    }
+
+    /// <summary>The caret index in row closest to x, counting the break of a row that <see cref="EndsAtBreak"/> as a position
+    /// at the row's end (Upstream: true).</summary>
+    public (int Index, bool Upstream) IndexInRowWithEnd(int row, float x)
+    {
+        int index = IndexInRow(row, x);
+        if (!EndsAtBreak(row)) return (index, false);
+        // Compare the break with the closest cluster. A second hit test would scan all the paragraph's glyphs again.
+        float distance = MathF.Abs(x - XInRow(row, index));
+        return MathF.Abs(x - XInRow(row, Rows[row].End)) <= distance ? (Rows[row].End, true) : (index, false);
+    }
+
+    // The start of the row's last cluster: IndexInRow past the row's end stops there, since the break shows on the next row.
+    int LastClusterStart(int row) => IndexInRow(row, XInRow(row, Rows[row].End) + 1);
 
     /// <summary>Selection rectangles for [start, end), relative to the text origin. A selected line break shows as breakWidth
     /// past the end of its row; a soft break shows nothing extra.</summary>

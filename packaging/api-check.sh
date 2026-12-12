@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # packaging/api-check.sh — public API compatibility check of the packaged Gpx assemblies (policy: docs/VERSIONING.md).
-#   packaging/api-check.sh [--feed DIR | --build] [--update] [--report DIR] [--baselines DIR]
+#   packaging/api-check.sh [--feed DIR | --build] [--update] [--report DIR] [--baselines DIR] [--upgrade-from VERSION patch|minor]
 # Fails on ANY difference between an assembly's public + protected surface and api/<Assembly>.txt, listing breaking or changed lines
 # apart from additions. packaging/api-tool reads compiled metadata without loading it and prints sorted, fully qualified, invariant text.
 # Release builds only (Debug has #if DEBUG members). --feed DIR (default artifacts/packages) checks lib/net11.0/<Id>.dll of every
@@ -18,6 +18,7 @@ fi
 DOTNET="${DOTNET:-dotnet}"
 
 FEED="$ROOT/artifacts/packages"; MODE=""; UPDATE=0; REPORT=""; BASE="$ROOT/api"
+PRIOR=""; UPGRADE=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --feed) FEED="$2"; MODE=feed; shift ;;
@@ -25,10 +26,15 @@ while [ $# -gt 0 ]; do
     --update) UPDATE=1 ;;
     --report) REPORT="$2"; shift ;;
     --baselines) BASE="$2"; shift ;;
+    --upgrade-from) PRIOR="$2"; UPGRADE="$3"; shift 2 ;;
     *) echo "api-check: unknown option $1" >&2; exit 2 ;;
   esac; shift
 done
 if [ -z "$MODE" ]; then MODE=feed; [ "$UPDATE" = 0 ] || MODE=build; fi
+if [ -n "$PRIOR" ] && { [ "$MODE" != feed ] || [ "$UPDATE" != 0 ]; }; then
+  echo "api-check: --upgrade-from requires --feed without --update" >&2
+  exit 2
+fi
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 LANE="${GPX_AGENT:-N2}"
 REPORT="${REPORT:-$ROOT/results/$LANE/api-check-$STAMP}"
@@ -83,6 +89,11 @@ args=(check --baselines "$BASE" --report "$REPORT")
 [ "$UPDATE" = 1 ] && args+=(--update)
 set +e; "$DOTNET" "$TOOL" "${args[@]}" "${DLLS[@]}" | tee -a "$LOG"; rc=${PIPESTATUS[0]}; set -e
 if [ "$orphans" != 0 ]; then grep 'BREAKING: baseline' "$LOG" >> "$REPORT/report.txt" || true; [ "$UPDATE" = 0 ] && rc=1; fi
+if [ "$rc" = 0 ] && [ -n "$PRIOR" ]; then
+  note "Checking $UPGRADE upgrade from restored $PRIOR libraries"
+  "$DOTNET" "$TOOL" upgrade "$UPGRADE" "${NUGET_PACKAGES:?missing NuGet package cache}" "$PRIOR" "${DLLS[@]}" 2>&1 |
+    tee -a "$LOG" "$REPORT/report.txt" || rc=$?
+fi
 echo "{\"stamp\":\"$STAMP\",\"mode\":\"$MODE\",\"update\":$([ $UPDATE = 1 ] && echo true || echo false),\"assemblies\":${#DLLS[@]},\"orphan_baselines\":$orphans,\"exit\":$rc}" > "$REPORT/run.json"
 if [ "$rc" = 0 ]; then note "OK -> $REPORT"; else note "FAILED (exit $rc) -> $REPORT/report.txt"; fi
 exit "$rc"

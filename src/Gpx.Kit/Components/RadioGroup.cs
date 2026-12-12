@@ -87,12 +87,13 @@ public sealed class RadioGroup : IRenderOnce
         if (_horizontal) root.FlexRow().FlexWrap().ItemsCenter(); else root.FlexCol();
         if (_ariaLabel is not null) root.AriaLabel(_ariaLabel);
         if (groupDisabled) root.AriaDisabled();
+        var prefix = GlobalElementId.FromPath(_id).ToString();
         for (int i = 0; i < options.Length; i++)
         {
             var (value, label, description, optionDisabled) = options[i];
             bool disabled = groupDisabled || optionDisabled;
             bool on = value == _value;
-            var id = new ElementId(_id.ToString() + ":radio:" + value);
+            var id = new ElementId(prefix + ":radio:" + value.Replace("~", "~0").Replace(":", "~2"));
             var h = group.Item(id, current: on, disabled: disabled);
             var circle = Ui.Div().Size(Length.Rems(1f)).FlexShrink0().RoundedFull().Border(1).Flex().ItemsCenter().JustifyCenter()
                 .BorderColor(on ? c.Primary : c.Input).Bg(c.Background);

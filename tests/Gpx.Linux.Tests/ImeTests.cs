@@ -422,8 +422,8 @@ static class ImeTests
         Report.Add("ime.xmodifiers", Environment.GetEnvironmentVariable("XMODIFIERS") ?? "-");
         Assert.True(p.InputMethod.Length > 0);
         var ime = p.X11!.Ime!;
-        if (ime.Xim is not { } xim) { Console.WriteLine("no XIM server: " + p.InputMethod); return; }
-        var w = p.OpenX11Window(new WindowOptions { Show = false, Title = "gpx-ime-live" });
+        if (ime.Xim is not { } xim) throw new TestSkippedException("XIM is not active: " + p.InputMethod);
+        using var w = p.OpenX11Window(new WindowOptions { Show = false, Title = "gpx-ime-live" });
         ime.FocusChanged(w, true);
         Assert.True(p.RunUntil(() => xim.Client.State == XimClient.Phase.Ready && ime.ControllerOf(w)?.Context?.IsReady == true, TimeSpan.FromSeconds(5)),
             "XIM handshake + CREATE_IC: " + string.Join(" ", xim.Client.Trace));
@@ -435,7 +435,6 @@ static class ImeTests
         p.RunUntil(() => w.EventCounts.ContainsKey("ime-passthrough") || w.EventCounts.ContainsKey("ime-commit"), TimeSpan.FromSeconds(3));
         Report.Add("ime.xim.key_a", w.EventCounts.ContainsKey("ime-commit") ? "commit" : w.EventCounts.ContainsKey("ime-passthrough") ? "passthrough" : "no answer");
         Assert.True(w.EventCounts.ContainsKey("ime-passthrough") || w.EventCounts.ContainsKey("ime-commit"), "the XIM server answered the key: " + string.Join(" ", xim.Client.Trace));
-        w.Dispose();
     }
 
     static string Hex(byte[] b) => string.Join(" ", b.Select(x => x.ToString("x2")));

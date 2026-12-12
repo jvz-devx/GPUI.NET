@@ -78,7 +78,7 @@ static partial class AtspiTests
     {
         public string Title { get; set; } = "Orders — Gpx";
         public bool IsActive { get; set; } = true;
-        public float ScaleFactor => 2;
+        public float ScaleFactor { get; set; } = 2;
         public (int X, int Y) ClientOriginOnScreen() => (100, 50);
         public Size ContentSize => new(400, 600);
         public IPlatformInputHandler? InputHandler { get; set; }
@@ -300,6 +300,7 @@ static partial class AtspiTests
                 [AccessibilityRole.TabList] = (38, "page tab list"), [AccessibilityRole.TabPanel] = (39, "panel"), [AccessibilityRole.Slider] = (51, "slider"),
                 [AccessibilityRole.ProgressIndicator] = (42, "progress bar"), [AccessibilityRole.ScrollArea] = (49, "scroll pane"), [AccessibilityRole.Toolbar] = (63, "tool bar"),
                 [AccessibilityRole.Tooltip] = (64, "tool tip"), [AccessibilityRole.ComboBox] = (11, "combo box"), [AccessibilityRole.Canvas] = (6, "canvas"),
+                [AccessibilityRole.SpinButton] = (52, "spin button"), [AccessibilityRole.Separator] = (50, "separator"),
             };
             foreach (var role in Enum.GetValues<AccessibilityRole>())
             {
@@ -311,6 +312,35 @@ static partial class AtspiTests
             Assert.Equal(AtspiRole.CheckMenuItem, AtspiMap.Role(b with { Role = AccessibilityRole.MenuItem, Toggled = AccessibilityToggled.True }), "toggled menu item");
             Assert.SequenceEqual(new uint[] { 1124075792, 512 }, AtspiMap.States(Nodes()[2]).ToWire(), "checked checkbox: visible showing enabled sensitive focusable | checkable checked");
             Assert.Equal("multi-line", AtspiMap.StateName(AtspiState.MultiLine)); Assert.Equal("defunct", AtspiMap.StateName(AtspiState.Defunct));
+        });
+
+        t.Test("map/orientation: a node's own sets horizontal or vertical; a slider, progress bar or separator without one is horizontal, other roles neither; multiselectable is a state; an orientation change alone sends both state events", () =>
+        {
+            var b = N(0, -1, "x", AccessibilityRole.Slider, "X", new(0, 0, 10, 10));
+            bool Has(AccessibilityNode n, AtspiState st) => AtspiMap.States(n).Has(st);
+            foreach (var role in new[] { AccessibilityRole.Slider, AccessibilityRole.ProgressIndicator, AccessibilityRole.Separator })
+            {
+                Assert.True(Has(b with { Role = role }, AtspiState.Horizontal) && !Has(b with { Role = role }, AtspiState.Vertical), $"{role} defaults to horizontal");
+                var v = b with { Role = role, Orientation = AccessibilityOrientation.Vertical };
+                Assert.True(Has(v, AtspiState.Vertical) && !Has(v, AtspiState.Horizontal), $"vertical {role}");
+            }
+            foreach (var role in new[] { AccessibilityRole.SpinButton, AccessibilityRole.Group, AccessibilityRole.List })
+                Assert.False(Has(b with { Role = role }, AtspiState.Horizontal) || Has(b with { Role = role }, AtspiState.Vertical), $"{role} has no orientation");
+            Assert.True(Has(b with { Role = AccessibilityRole.Toolbar, Orientation = AccessibilityOrientation.Vertical }, AtspiState.Vertical), "any role takes an explicit one");
+            Assert.True(Has(b with { Role = AccessibilityRole.List, MultiSelectable = true }, AtspiState.Multiselectable));
+            Assert.False(Has(b with { Role = AccessibilityRole.List }, AtspiState.Multiselectable));
+
+            using var rig = new Rig();
+            var n = Nodes();
+            n[4] = n[4] with { Orientation = AccessibilityOrientation.Vertical };
+            n[5] = n[5] with { MultiSelectable = true };
+            rig.Source.Set(new AccessibilityTree(n, 1));
+            Assert.SequenceEqual(new[]
+            {
+                $"{P(4)} Object:StateChanged horizontal 0 0 0",
+                $"{P(4)} Object:StateChanged vertical 1 0 0",
+                $"{P(5)} Object:StateChanged multiselectable 1 0 0",
+            }, rig.A11y.TakeEvents());
         });
 
         t.Test("text/offsets count code points; word, line and sentence boundaries; edit diff", () =>
@@ -473,6 +503,23 @@ static partial class AtspiTests
             Assert.True(((string)b.Call(save, Atspi.Introspectable, "Introspect")[0]).Contains("<interface name=\"org.a11y.atspi.Action\"/>", StringComparison.Ordinal));
         });
 
+        t.Test("component/scale changes notify device bounds once even when the logical tree is reused", () =>
+        {
+            using var rig = new Rig(withTree: false);
+            var button = N(0, -1, "save", AccessibilityRole.Button, "Save", new(20, 20, 120, 40));
+            rig.Source.Set(new([button], -1));
+            rig.A11y.TakeEvents();
+            rig.Host.ScaleFactor = 1.5f;
+            rig.Window.AfterFrame();
+            rig.Window.AfterFrame();
+            Assert.SequenceEqual(new[] { $"{P(0)} Object:BoundsChanged  0 0 (130,80,180,60)" }, rig.A11y.TakeEvents());
+
+            rig.Host.ScaleFactor = 1;
+            rig.Source.Set(new([button with { Bounds = new(20, 20, 100, 40) }], -1));
+            rig.Window.AfterFrame();
+            Assert.SequenceEqual(new[] { $"{P(0)} Object:BoundsChanged  0 0 (120,70,100,40)" }, rig.A11y.TakeEvents());
+        });
+
         t.Test("component/extents in screen, window and parent coordinates (scale 2, origin 100,50); hit testing", () =>
         {
             using var rig = new Rig();
@@ -548,6 +595,44 @@ static partial class AtspiTests
             Assert.SequenceEqual(new[] { $"{e} Object:TextCaretMoved  1 0 0", $"{e} Object:TextSelectionChanged  0 0 0" }, b.TakeEvents());
             Assert.Equal(0, (int)b.Call(e, Atspi.IText, "GetNSelections")[0]);
             Assert.Equal(-1, (int)b.Get(P(0), Atspi.IAccessible, "ChildCount") - 5, "form has 4 children");
+        });
+
+        t.Test("secure/masking a focused entry refreshes cached interfaces and drops its old selection", () =>
+        {
+            using var rig = new Rig();
+            var b = rig.A11y;
+            rig.Host.InputHandler = new FakeInput("previous", new(new(1, 8), false));
+            rig.Window.AfterFrame();
+            Assert.Equal(1, (int)b.Call(P(1), Atspi.IText, "GetNSelections")[0]);
+            b.TakeEvents();
+            var nodes = Nodes();
+            nodes[1] = nodes[1] with { IsSecure = true, Value = null, ValueLength = 3 };
+            rig.Source.Set(new(nodes, 1));
+            Assert.Equal("•••", (string)b.Call(P(1), Atspi.IText, "GetText", "ii", 0, -1)[0]);
+            Assert.Equal(0, (int)b.Call(P(1), Atspi.IText, "GetNSelections")[0]);
+            Assert.Equal(0, (int)b.Get(P(1), Atspi.IText, "CaretOffset"));
+            CheckCache(false);
+            rig.Window.AfterFrame();
+            var stale = (AccessibilityNode[])nodes.Clone();
+            stale[1] = stale[1] with { Value = "stale", NumericValue = 1, ValueLength = 2 };
+            rig.Source.Set(new(stale, 1));
+            Assert.Equal("••", (string)b.Call(P(1), Atspi.IText, "GetText", "ii", 0, -1)[0]);
+            Assert.Equal("••", (string)b.Get(P(1), Atspi.IValue, "Text"));
+            rig.Source.Set(Tree());
+            CheckCache(true);
+
+            void CheckCache(bool editable)
+            {
+                b.Sync();
+                DBusMessage signal;
+                lock (b.Signals) signal = b.Signals.Single(m => m.Interface == Atspi.ICache);
+                Assert.Equal("AddAccessible", signal.Member);
+                var item = (object[])signal.ReadBody()[0];
+                Assert.Equal(Ref(1), R(item[0]));
+                Assert.Equal(editable, ((object[])item[5]).Contains(Atspi.IEditableText));
+                Assert.Equal(editable ? 79u : 40u, (uint)item[7]);
+                Assert.False(b.TakeEvents().Any(e => e.Contains("TextChanged", StringComparison.Ordinal)));
+            }
         });
 
         t.Test("secure/a secure text input is password text: ValueLength bullets; the input handler's text is never read; events carry bullets", () =>

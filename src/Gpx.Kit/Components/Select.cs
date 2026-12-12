@@ -94,11 +94,11 @@ public sealed class Select : IRenderOnce
             st.Nav.Highlighted = selectedIx >= 0 ? selectedIx : (byKeyboard ? st.Nav.First() : -1);
             w.Refresh();
         }
-        var trigger = Ui.Div().Pressable(window, cx, new ElementId(_id.ToString() + ":trigger"), (e, w, app) =>
+        var trigger = Ui.Div().Pressable(window, cx, new ElementId(GlobalElementId.FromPath(_id) + ":trigger"), (e, w, app) =>
             {
                 if (st.Open) { st.Open = false; w.Refresh(); } else Open(w, e.IsKeyboard || e.IsAccessibility);
             }, _disabled)
-            .Flex().FlexRow().ItemsCenter().JustifyBetween().Gap(8).H(KitStyle.Height(KitSize.Medium)).W(_width).Px(Length.Rems(0.75f))
+            .Flex().FlexRow().ItemsCenter().JustifyBetween().Gap(8).H(t.ControlHeight ?? KitStyle.Height(KitSize.Medium)).W(_width).Px(Length.Rems(0.75f))
             .Rounded(t.Radius.Md).Border(1).BorderColor(c.Input).TextSize(t.Typography.Sm).WhitespaceNowrap()
             .TextColor(selectedIx >= 0 ? c.Foreground : c.MutedForeground)
             .Child(Ui.Div().Child(label))

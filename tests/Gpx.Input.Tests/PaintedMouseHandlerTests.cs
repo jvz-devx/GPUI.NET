@@ -121,12 +121,9 @@ static class PaintedMouseHandlerTests
         void Move() => cx.SimulateMouseMove(centers[(step++ * 37) % centers.Length], window: window);
         for (int index = 0; index < 20; index++) Move();
 
-        var scene = cx.Scene(window)!;
-        long cloneBytes = Alloc.Measure(() => { for (int index = 0; index < moves; index++) scene.Clone(); });
-
         long paintFrames = 0;
         long moveBytes = Alloc.Measure(() => { for (int index = 0; index < moves; index++) Move(); }, setup: () => paintFrames = window.Diagnostics.PaintOnlyFrames);
-        double perDiv = (moveBytes - cloneBytes) / (double)(moves * count);
+        double perDiv = moveBytes / (double)(moves * count);
         Assert.Equal(paintFrames + moves, window.Diagnostics.PaintOnlyFrames);
         Console.WriteLine($"hover allocations ({(click ? "hover-click" : "hover")}): {perDiv:F1} B/div");
         Assert.True(perDiv <= limit, $"allocated {perDiv:F1} B/div; budget {limit} B/div");

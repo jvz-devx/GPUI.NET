@@ -1,8 +1,9 @@
 name: CI
 
 # Release builds with -warnaserror and the portable suites on the three desktop hosts. headless.yml keeps running the Linux
-# pr-check (exact headless test ids, negative compile, examples) on pull requests; this workflow complements it.
+# pr-check (exact headless test ids, negative compile, examples) on main and pull requests.
 on:
+  workflow_call:
   push:
     branches: [main]
   pull_request:
@@ -20,8 +21,12 @@ env:
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: '1'
 
 jobs:
+  wgpu:
+    uses: ./.github/workflows/wgpu.yml
+
   linux:
     name: Linux x64
+    needs: wgpu
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -43,8 +48,21 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwayland-client0 libwayland-server0 libwayland-cursor0 libxkbcommon0 \
             libfontconfig1 libfreetype6 libharfbuzz0b libfribidi0 librsvg2-2 libwebp7 libwebpdemux2 \
-            fonts-dejavu fonts-noto-cjk fonts-noto-color-emoji
+            fonts-dejavu fonts-noto-cjk fonts-noto-color-emoji clang libvulkan1 mesa-vulkan-drivers
           mkdir -p test-evidence
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: wgpu-linux-x64
+          path: .tools/wgpu-native/
+      - name: Require matching native headers and an offscreen Vulkan draw
+        env:
+          GPX_REQUIRE_WGPU: '1'
+        run: |
+          native/wgpu/fetch.sh --verify linux-x64
+          dotnet build tests/Gpx.Wgpu.Tests -c Release -r linux-x64 -warnaserror -m:2 -p:GpxWgpu=true
+          exe=artifacts/bin/Gpx.Wgpu.Tests/release_linux-x64/Gpx.Wgpu.Tests
+          "$exe" --filter "abi/struct sizes" 2>&1 | tee test-evidence/wgpu-abi.log
+          "$exe" --filter "abi/loaded wgpu-native" 2>&1 | tee test-evidence/wgpu-draw.log
       - name: Build linux.slnf (Release, -warnaserror)
         run: |
           dotnet build scripts/gx/linux.slnf -c Release -warnaserror -m:2 -nodeReuse:false -p:UseSharedCompilation=false \
@@ -52,9 +70,14 @@ jobs:
       - name: Build managed.slnx (Release, -warnaserror) and check the public API
         if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
         run: dotnet run --file scripts/gx.cs -- api-check --report test-evidence/api-check 2>&1 | tee test-evidence/api-check.log
+      - name: Check upgrade compatibility against a previous stable package
+        run: bash packaging/upgrade-test/check.sh
       - name: Style generator tests
         if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
         run: python3 tools/stylegen/test_generate.py 2>&1 | tee test-evidence/stylegen.log
+      - name: Benchmark evidence checks
+        if: ${{ !cancelled() }}
+        run: python3 bench/compare/tools/test_analyze.py -v
       - name: Portable test suites
         if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
         run: dotnet run --file scripts/gx.cs -- test --group portable --results test-evidence/portable 2>&1 | tee test-evidence/portable.log
@@ -73,9 +96,9 @@ jobs:
       - name: First-hour walkthrough (gpx-app template from the packages)
         if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
         run: |
-          sudo apt-get install -y xvfb libx11-6 libxi6 libxrandr2 clang zlib1g-dev
+          sudo apt-get install -y xvfb libx11-6 libxi6 libxrandr2 zlib1g-dev
           set +e
-          xvfb-run -a dotnet run --file packaging/first-hour.cs -- --pack --aot --work "$RUNNER_TEMP/first-hour" 2>&1 | tee test-evidence/first-hour.log
+          xvfb-run -a dotnet run --file packaging/first-hour.cs -- --pack --aot --window on --work "$RUNNER_TEMP/first-hour" 2>&1 | tee test-evidence/first-hour.log
           rc=${PIPESTATUS[0]}
           cp "$RUNNER_TEMP"/first-hour/first-hour.* test-evidence/
           cp -r "$RUNNER_TEMP/first-hour/logs" test-evidence/first-hour-logs
@@ -91,6 +114,7 @@ jobs:
           path: test-evidence/
 
   macos:
+    needs: wgpu
     name: macOS arm64
     runs-on: macos-15
     timeout-minutes: 120
@@ -126,8 +150,13 @@ jobs:
           xcrun clang --version | head -n1
           xcrun -sdk macosx metal --version 2>&1 | head -n1
           df -h "$GITHUB_WORKSPACE"
-      - name: Fetch wgpu-native (pinned, SHA-256 checked)
-        run: native/wgpu/fetch.sh osx-arm64 win-x64 linux-x64 2>&1 | tee test-evidence/wgpu-fetch.log
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: wgpu-*
+          merge-multiple: true
+          path: .tools/wgpu-native/
+      - name: Verify native builds for packaging
+        run: native/wgpu/fetch.sh --verify osx-arm64 win-x64 linux-x64 2>&1 | tee test-evidence/wgpu-fetch.log
       - name: Build Gpx.slnx (Release, -warnaserror)
         run: |
           dotnet build Gpx.slnx -c Release -warnaserror -m:3 -nodeReuse:false -p:UseSharedCompilation=false \
@@ -150,7 +179,7 @@ jobs:
           sysctl hw.memsize hw.ncpu kern.hv_vmm_present > "$d/sysctl.txt" 2>&1 || true
           vm_stat > "$d/vm_stat.txt" 2>&1 || true
           system_profiler SPDisplaysDataType > "$d/displays.txt" 2>&1 || true
-          sudo log show --last 30m --style compact --predicate 'process == "kernel" AND (eventMessage CONTAINS[c] "Gpx.Render" OR eventMessage CONTAINS[c] "memorystatus" OR eventMessage CONTAINS[c] "jetsam" OR eventMessage CONTAINS[c] "kill")' > "$d/kernel.log" 2>&1 || true
+          sudo log show --last 30m --style compact --predicate 'process == "kernel" AND (eventMessage CONTAINS[c] "Gpx.Render" OR eventMessage CONTAINS[c] "memorystatus" OR eventMessage CONTAINS[c] "jetsam" OR eventMessage CONTAINS[c] "kill")' 2>&1 | tee "$d/kernel.log" >/dev/null || true
           sudo log show --last 30m --style compact --predicate 'eventMessage CONTAINS "Gpx.Render.Tests" OR process == "Gpx.Render.Tests"' 2>&1 | tail -n 3000 > "$d/process.log" || true
           for dir in "$HOME/Library/Logs/DiagnosticReports" /Library/Logs/DiagnosticReports; do
             sudo find "$dir" -maxdepth 1 \( -name '*Gpx.Render*' -o -name 'JetsamEvent*' \) -mmin -60 -exec cp {} "$d/" \; 2>/dev/null || true
@@ -181,6 +210,7 @@ jobs:
             artifacts/packages/
 
   windows:
+    needs: wgpu
     name: Windows x64
     runs-on: windows-latest
     timeout-minutes: 90
@@ -208,8 +238,10 @@ jobs:
       - name: Portable test suites
         if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
         run: dotnet run --file scripts/gx.cs -- test --group portable --results test-evidence/portable 2>&1 | tee test-evidence/portable.log
-      # The desktop suites (R13-REVIEW5 finding 5). Bootstrap fetches the pinned, hash-checked wgpu_native.dll: without it the
-      # Windows wgpu tests fail, by design.
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: wgpu-win-x64
+          path: .tools/wgpu-native/
       - name: Bootstrap (pinned wgpu-native, gallery build)
         id: bootstrap
         if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
@@ -247,13 +279,11 @@ jobs:
         run: dotnet run --file scripts/gx.cs -- test --suite Gpx.Wgpu.Tests --results test-evidence/wgpu 2>&1 | tee test-evidence/wgpu.log
       # The new-user path on Windows, timed: packages packed from the checkout (with the wgpu_native.dll bootstrap fetched), the
       # gpx-app template, build -warnaserror, dotnet test, the window, then Native AOT with only the Win32 backend in the exe.
-      # continue-on-error until it has passed on this runner; the result is in first-hour.txt in the uploaded logs.
       - name: First-hour walkthrough (gpx-app template from the packages)
         if: ${{ !cancelled() && steps.bootstrap.outcome == 'success' }}
-        continue-on-error: true
         run: |
           set +e
-          dotnet run --file packaging/first-hour.cs -- --pack --aot --work "$RUNNER_TEMP/first-hour" 2>&1 | tee test-evidence/first-hour.log
+          dotnet run --file packaging/first-hour.cs -- --pack --aot --window on --work "$RUNNER_TEMP/first-hour" 2>&1 | tee test-evidence/first-hour.log
           rc=${PIPESTATUS[0]}
           cp "$RUNNER_TEMP"/first-hour/first-hour.* test-evidence/ 2>/dev/null
           cp -r "$RUNNER_TEMP/first-hour/logs" test-evidence/first-hour-logs 2>/dev/null

@@ -118,13 +118,16 @@ Guid? GuidFromAttributes(CustomAttributeHandleCollection attrs)
     return null;
 }
 
-// (2b) call signatures: every "(delegate* unmanaged[Stdcall]<...>)V(p)[Vt.I.M]" in the Interop sources must have
-// metadata's parameter count (+1 for this) and a matching return kind (HRESULT -> int, void -> void).
-foreach (var f in Directory.GetFiles(srcDir, "*.cs"))
-    foreach (Match m in Regex.Matches(File.ReadAllText(f), @"delegate\* unmanaged\[Stdcall\]<([^>]*)>\)V\(\w+\)\[Vt\.(\w+)\.(\w+)\]"))
+// (2b) V(p)[Vt.I.M] and Slot(p, Vt.I.M) must match metadata's parameter count (+1 for this) and return kind.
+// Check every Vt reference in the slot expression: shader creation selects between two methods with the same signature.
+var d3dDir = Path.Combine(srcDir, "..", "Rendering", "D3D11");
+foreach (var f in Directory.GetFiles(srcDir, "*.cs").Concat(Directory.GetFiles(d3dDir, "*.cs")))
+    foreach (Match call in Regex.Matches(File.ReadAllText(f),
+        @"delegate\* unmanaged\[Stdcall\]<([^>]*)>\)\s*(?:V\(\w+\)\[(?<slot>[^\]]+)\]|Slot\([\w.]+,\s*(?<slot>[^)]+)\))"))
+    foreach (Match m in Regex.Matches(call.Groups["slot"].Value, @"Vt\.(\w+)\.(\w+)"))
     {
-        var parts = m.Groups[1].Value.Split(',').Select(s => s.Trim()).ToArray();
-        var iface = m.Groups[2].Value; var method = m.Groups[3].Value;
+        var parts = call.Groups[1].Value.Split(',').Select(s => s.Trim()).ToArray();
+        var iface = m.Groups[1].Value; var method = m.Groups[2].Value;
         if (!byName.TryGetValue(iface, out var ih)) { Report("signature", $"{iface}.{method}", false, "interface not in metadata"); continue; }
         if (FindMethod(ih, method) is not { } found) { Report("signature", $"{iface}.{method}", false, "method not found"); continue; }
         var sig = found.DecodeSignature(new RetKind(), null);

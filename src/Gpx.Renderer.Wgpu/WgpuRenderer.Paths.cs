@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using Gpx.Renderer.Wgpu.Native;
 using static Gpx.Renderer.Wgpu.Native.Wgpu;
 
@@ -10,16 +9,7 @@ namespace Gpx.Renderer.Wgpu;
 // with non-zero winding, times its Background. Separate regions keep separate paths' windings apart.
 internal sealed unsafe partial class WgpuRenderer
 {
-    [StructLayout(LayoutKind.Sequential)]
-    struct GPath   // gpx.wgsl GPath (112 bytes)
-    {
-        public Bounds Bounds; public Bounds Mask; public Background Bg;
-        public float Tx, Ty, Rw, Rh, Dx, Dy, Pad0, Pad1;
-    }
-
-    GPath[] _pathInfos = new GPath[16];
-    int[] _pathVStart = new int[16], _pathVCount = new int[16];
-    int _pathCount;
+    readonly PathCoveragePlan _pathPlan = new();
     bool _pathsReady;
     nint _pathVerts; ulong _pathVertsCap;
     nint _pathUniform;
@@ -28,46 +18,15 @@ internal sealed unsafe partial class WgpuRenderer
     int _covW, _covH;
 
     /// <summary>Paths that got no coverage region (more than the texture's maximum height of regions in one frame), summed over frames.</summary>
-    internal long PathsSkipped { get; private set; }
+    internal long PathsSkipped => _pathPlan.Skipped;
 
     void PreparePaths(Scene scene)
     {
         _pathsReady = false;
-        var ps = scene.Paths.AsSpan();
-        _pathCount = ps.Length;
-        if (ps.Length == 0) return;
-        if (_pathInfos.Length < ps.Length)
-        {
-            int n = Math.Max(ps.Length, _pathInfos.Length * 2);
-            _pathInfos = new GPath[n]; _pathVStart = new int[n]; _pathVCount = new int[n];
-        }
         int maxDim = (int)Math.Max(_ctx.Limits.MaxTextureDimension2D, 2048u);
-        int texW = Math.Clamp(_size.Width, 1, maxDim);
-        int x = 0, y = 0, rowH = 0;
-        for (int i = 0; i < ps.Length; i++)
-        {
-            var p = ps[i];
-            var g = new GPath { Bounds = p.Bounds, Mask = p.ContentMask, Bg = p.Color };
-            float l = Math.Max(Math.Max(p.Bounds.Origin.X, p.ContentMask.Origin.X), 0);
-            float t = Math.Max(Math.Max(p.Bounds.Origin.Y, p.ContentMask.Origin.Y), 0);
-            float r = Math.Min(Math.Min(p.Bounds.Origin.X + p.Bounds.Size.Width, p.ContentMask.Origin.X + p.ContentMask.Size.Width), _size.Width);
-            float b = Math.Min(Math.Min(p.Bounds.Origin.Y + p.Bounds.Size.Height, p.ContentMask.Origin.Y + p.ContentMask.Size.Height), _size.Height);
-            int il = (int)MathF.Floor(l), it = (int)MathF.Floor(t), w = (int)MathF.Ceiling(r) - il, h = (int)MathF.Ceiling(b) - it;
-            if (w > 0 && h > 0 && p.VertexCount >= 3)
-            {
-                if (x + w > texW) { x = 0; y += rowH; rowH = 0; }
-                if (w > texW || y + h > maxDim) PathsSkipped++;
-                else
-                {
-                    g.Tx = x; g.Ty = y; g.Rw = w; g.Rh = h; g.Dx = il; g.Dy = it;
-                    x += w; rowH = Math.Max(rowH, h);
-                }
-            }
-            _pathInfos[i] = g;
-            _pathVStart[i] = p.VertexStart; _pathVCount[i] = p.VertexCount;
-        }
-        int texH = y + rowH;
-        UploadKind(PrimitiveKind.Path, _pathInfos.AsSpan(0, ps.Length));
+        var (texW, texH) = _pathPlan.Pack(scene, _size, maxDim);
+        if (_pathPlan.Count == 0) return;
+        UploadKind(PrimitiveKind.Path, _pathPlan.Entries);
         if (texH <= 0) return;   // nothing visible: composite quads are empty (Rw = 0)
         if (!EnsureCoverageTexture(texW, texH, maxDim)) return;
 
@@ -142,12 +101,12 @@ internal sealed unsafe partial class WgpuRenderer
         var pass = wgpuCommandEncoderBeginRenderPass(encoder, &rp);
         wgpuRenderPassEncoderSetPipeline(pass, _ctx.CoveragePipeline());
         wgpuRenderPassEncoderSetBindGroup(pass, 0, _covPassGroup, 0, null);
-        for (int i = 0; i < _pathCount; i++)
+        for (int i = 0; i < _pathPlan.Count; i++)
         {
-            ref var g = ref _pathInfos[i];
+            ref var g = ref _pathPlan.Entries[i];
             if (g.Rw <= 0) continue;
             wgpuRenderPassEncoderSetScissorRect(pass, (uint)g.Tx, (uint)g.Ty, (uint)g.Rw, (uint)g.Rh);
-            wgpuRenderPassEncoderDraw(pass, (uint)_pathVCount[i], 1, (uint)_pathVStart[i], (uint)i);
+            wgpuRenderPassEncoderDraw(pass, (uint)_pathPlan.VertexCount(i), 1, (uint)_pathPlan.VertexStart(i), (uint)i);
         }
         wgpuRenderPassEncoderEnd(pass);
         wgpuRenderPassEncoderRelease(pass);

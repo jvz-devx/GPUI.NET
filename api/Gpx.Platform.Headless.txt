@@ -7,7 +7,7 @@ Gpx.Headless.HeadlessDispatcher
   method public bool AdvanceToNextTimer()
   method public int RunQueued()
   method public void AdvanceClock(System.TimeSpan by)
-  property public System.Random Random { get; }
+  property public System.Random? Random { get; }
   property public int PendingTimers { get; }
   property public int QueuedCount { get; }
   property public int? Seed { get; }
@@ -15,7 +15,7 @@ Gpx.Headless.HeadlessPlatform
   decl public sealed class : Gpx.IPlatform
   ctor public HeadlessPlatform(Gpx.Size? defaultWindowSize = null, float scaleFactor = 1, int? seed = null)
   method public bool SimulateValidateMenuAction(Gpx.IAction action)
-  method public int RunUntilParked(Gpx.BackgroundExecutor background = default)
+  method public int RunUntilParked(Gpx.BackgroundExecutor? background = null)
   method public void SimulateAppearanceChange(Gpx.WindowAppearance appearance)
   method public void SimulateDisplayAdded(Gpx.PlatformDisplay display)
   method public void SimulateDisplayChanged(Gpx.PlatformDisplay display)
@@ -26,7 +26,7 @@ Gpx.Headless.HeadlessPlatform
   method public void SimulatePowerModeChange(Gpx.PowerMode mode)
   method public void SimulateReopen()
   method public void SimulateThermalStateChange(Gpx.ThermalState state)
-  property public Gpx.ClipboardReadException SimulatedClipboardReadError { get; set; }
+  property public Gpx.ClipboardReadException? SimulatedClipboardReadError { get; set; }
   property public Gpx.CursorStyle CursorStyle { get; }
   property public Gpx.Headless.HeadlessDispatcher HeadlessDispatcher { get; }
   property public System.Collections.Generic.IReadOnlyList<Gpx.Headless.HeadlessWindow> OpenWindows { get; }
@@ -36,16 +36,16 @@ Gpx.Headless.HeadlessPlatform
   property public System.Collections.Generic.IReadOnlyList<string> OpenedUrls { get; }
   property public System.Collections.Generic.IReadOnlyList<string> OpenedWithSystem { get; }
   property public System.Collections.Generic.IReadOnlyList<string> RevealedPaths { get; }
-  property public System.Func<Gpx.PathPromptOptions, System.Collections.Generic.IReadOnlyList<string>> PathPromptResponder { get; set; }
-  property public System.Func<byte[], Gpx.DecodedImage> ImageDecoder { get; set; }
-  property public System.Func<byte[], Gpx.IntSize, Gpx.RgbaImage> SvgRasterizer { get; set; }
-  property public System.Func<string, string, string> NewPathPromptResponder { get; set; }
+  property public System.Func<Gpx.PathPromptOptions, System.Collections.Generic.IReadOnlyList<string>?>? PathPromptResponder { get; set; }
+  property public System.Func<byte[], Gpx.DecodedImage?>? ImageDecoder { get; set; }
+  property public System.Func<byte[], Gpx.IntSize, Gpx.RgbaImage?>? SvgRasterizer { get; set; }
+  property public System.Func<string, string?, string?>? NewPathPromptResponder { get; set; }
   property public bool IsQuit { get; }
   property public int? SimulatedClipboardReadDelayMs { get; set; }
   property public string Name { get; }
 Gpx.Headless.HeadlessPng
   decl public static class
-  method public static Gpx.DecodedImage Decode(System.ReadOnlySpan<byte> data)
+  method public static Gpx.DecodedImage? Decode(System.ReadOnlySpan<byte> data)
   method public static byte[] Encode(Gpx.RgbaImage image)
 Gpx.Headless.HeadlessTextSystem
   decl public sealed class : Gpx.IPlatformTextSystem
@@ -57,7 +57,7 @@ Gpx.Headless.HeadlessTextSystem
   method public Gpx.IntBounds GlyphRasterBounds(in Gpx.RenderGlyphParams p)
   method public Gpx.LineLayout LayoutLine(string text, float fontSize, System.ReadOnlySpan<Gpx.FontRun> runs)
   method public System.Collections.Generic.IReadOnlyList<string> AllFontNames()
-  method public byte[] RasterizeGlyph(in Gpx.RenderGlyphParams p, Gpx.IntBounds rasterBounds)
+  method public byte[]? RasterizeGlyph(in Gpx.RenderGlyphParams p, Gpx.IntBounds rasterBounds)
   method public float Advance(Gpx.FontId font, Gpx.GlyphId glyph, float fontSize)
   method public void AddFonts(System.Collections.Generic.IEnumerable<byte[]> fonts)
 Gpx.Headless.HeadlessWindow
@@ -74,10 +74,10 @@ Gpx.Headless.HeadlessWindow
   method public void SimulateVisibility(Gpx.WindowVisibility visibility)
   property public Gpx.Headless.HeadlessWindow SelectedTab { get; }
   property public Gpx.Point? TrafficLightPosition { get; }
-  property public Gpx.Scene LastScene { get; }
+  property public Gpx.Scene? LastScene { get; }
   property public Gpx.WindowBackgroundAppearance BackgroundAppearance { get; }
   property public Gpx.WindowOptions Options { get; }
-  property public System.Func<Gpx.PromptLevel, string, string, System.Collections.Generic.IReadOnlyList<Gpx.PromptButton>, System.Threading.Tasks.Task<int>> PromptResponder { get; set; }
+  property public System.Func<Gpx.PromptLevel, string, string?, System.Collections.Generic.IReadOnlyList<Gpx.PromptButton>, System.Threading.Tasks.Task<int>?>? PromptResponder { get; set; }
   property public System.TimeSpan FrameInterval { get; set; }
   property public bool FrameRequested { get; }
   property public bool IsClosed { get; }
@@ -105,67 +105,67 @@ Gpx.Headless.SeedFailedException
 Gpx.Headless.TestAppContext
   decl public sealed class : System.IDisposable
   method [Obsolete] public void Update(System.Func<Gpx.App, System.Threading.Tasks.ValueTask> f)
-  method public Gpx.DispatchEventResult SimulateKeystroke(Gpx.Keystroke keystroke, Gpx.Window window = default)
-  method public Gpx.DispatchEventResult SimulateMouseDown(Gpx.Point position, Gpx.MouseButton button = (Gpx.MouseButton)0, Gpx.Modifiers modifiers = default, int? clickCount = null, Gpx.Window window = default)
-  method public Gpx.DispatchEventResult SimulateMouseMove(Gpx.Point position, Gpx.MouseButton? pressed = null, Gpx.Modifiers modifiers = default, Gpx.Window window = default)
-  method public Gpx.DispatchEventResult SimulateMousePressure(Gpx.Point position, float pressure, Gpx.PressureStage stage, Gpx.Modifiers modifiers = default, Gpx.Window window = default)
-  method public Gpx.DispatchEventResult SimulateMouseUp(Gpx.Point position, Gpx.MouseButton button = (Gpx.MouseButton)0, Gpx.Modifiers modifiers = default, Gpx.Window window = default)
-  method public Gpx.DispatchEventResult SimulatePinch(Gpx.Point position, float delta, Gpx.TouchPhase phase = (Gpx.TouchPhase)1, Gpx.Modifiers modifiers = default, Gpx.Window window = default)
-  method public Gpx.DispatchEventResult SimulateScroll(Gpx.Point position, Gpx.Point pixelDelta, Gpx.Modifiers modifiers = default, Gpx.Window window = default)
+  method public Gpx.DispatchEventResult SimulateKeystroke(Gpx.Keystroke keystroke, Gpx.Window? window = null)
+  method public Gpx.DispatchEventResult SimulateMouseDown(Gpx.Point position, Gpx.MouseButton button = (Gpx.MouseButton)0, Gpx.Modifiers modifiers = default, int? clickCount = null, Gpx.Window? window = null)
+  method public Gpx.DispatchEventResult SimulateMouseMove(Gpx.Point position, Gpx.MouseButton? pressed = null, Gpx.Modifiers modifiers = default, Gpx.Window? window = null)
+  method public Gpx.DispatchEventResult SimulateMousePressure(Gpx.Point position, float pressure, Gpx.PressureStage stage, Gpx.Modifiers modifiers = default, Gpx.Window? window = null)
+  method public Gpx.DispatchEventResult SimulateMouseUp(Gpx.Point position, Gpx.MouseButton button = (Gpx.MouseButton)0, Gpx.Modifiers modifiers = default, Gpx.Window? window = null)
+  method public Gpx.DispatchEventResult SimulatePinch(Gpx.Point position, float delta, Gpx.TouchPhase phase = (Gpx.TouchPhase)1, Gpx.Modifiers modifiers = default, Gpx.Window? window = null)
+  method public Gpx.DispatchEventResult SimulateScroll(Gpx.Point position, Gpx.Point pixelDelta, Gpx.Modifiers modifiers = default, Gpx.Window? window = null)
   method public Gpx.Entity<T> New<T>(System.Func<Gpx.Context<T>, T> build) where T : class
   method public Gpx.Entity<T> New<T>(System.Func<T> build) where T : class
-  method public Gpx.Headless.HeadlessWindow PlatformWindow(Gpx.Window window = default)
-  method public Gpx.Headless.VisualTestContext AddEmptyWindow(Gpx.WindowOptions options = default)
+  method public Gpx.Headless.HeadlessWindow PlatformWindow(Gpx.Window? window = null)
+  method public Gpx.Headless.VisualTestContext AddEmptyWindow(Gpx.WindowOptions? options = null)
   method public Gpx.Headless.VisualTestContext ForWindow(Gpx.Window window)
-  method public Gpx.InputRecorder StartRecording(bool includeText = false, Gpx.Window window = default)
-  method public Gpx.RgbaImage Capture(Gpx.Window window = default)
-  method public Gpx.Scene Scene(Gpx.Window window = default)
-  method public Gpx.WindowHandle<V> OpenWindow<V>(System.Func<Gpx.Window, Gpx.App, Gpx.Entity<V>> build, Gpx.WindowOptions options = default) where V : class, Gpx.IRender<V>
-  method public Gpx.WindowHandle<V> OpenWindow<V>(System.Func<V> build, Gpx.WindowOptions options = default) where V : class, Gpx.IRender<V>
+  method public Gpx.InputRecorder StartRecording(bool includeText = false, Gpx.Window? window = null)
+  method public Gpx.RgbaImage? Capture(Gpx.Window? window = null)
+  method public Gpx.Scene? Scene(Gpx.Window? window = null)
+  method public Gpx.WindowHandle<V> OpenWindow<V>(System.Func<Gpx.Window, Gpx.App, Gpx.Entity<V>> build, Gpx.WindowOptions? options = null) where V : class, Gpx.IRender<V>
+  method public Gpx.WindowHandle<V> OpenWindow<V>(System.Func<V> build, Gpx.WindowOptions? options = null) where V : class, Gpx.IRender<V>
   method public R Read<T, R>(Gpx.Entity<T> entity, System.Func<T, Gpx.App, R> f) where T : class
   method public R Update<R>(System.Func<Gpx.App, R> f)
-  method public System.ValueTuple<Gpx.Entity<V>, Gpx.Headless.VisualTestContext> AddWindowView<V>(System.Func<Gpx.Window, Gpx.Context<V>, V> build, Gpx.WindowOptions options = default) where V : class, Gpx.IRender<V>
+  method public System.ValueTuple<Gpx.Entity<V>, Gpx.Headless.VisualTestContext> AddWindowView<V>(System.Func<Gpx.Window, Gpx.Context<V>, V> build, Gpx.WindowOptions? options = null) where V : class, Gpx.IRender<V>
   method public T Read<T>(Gpx.Entity<T> entity) where T : class
-  method public bool DispatchAction(Gpx.IAction action, Gpx.Window window = default)
-  method public bool SimulateFileDrop(Gpx.Point position, System.Collections.Generic.IReadOnlyList<string> paths, Gpx.Window window = default)
+  method public bool DispatchAction(Gpx.IAction action, Gpx.Window? window = null)
+  method public bool SimulateFileDrop(Gpx.Point position, System.Collections.Generic.IReadOnlyList<string> paths, Gpx.Window? window = null)
   method public static Gpx.Headless.TestAppContext New(Gpx.Size? windowSize = null, float scaleFactor = 1, int? seed = null)
   method public static void Iterations(int count, System.Action<Gpx.Headless.TestAppContext> body, int firstSeed = 0, Gpx.Size? windowSize = null, float scaleFactor = 1)
-  method public string Replay(Gpx.InputRecording recording, Gpx.ReplayOptions options, Gpx.Window window = default)
-  method public string Replay(Gpx.InputRecording recording, Gpx.Window window = default)
+  method public string? Replay(Gpx.InputRecording recording, Gpx.ReplayOptions options, Gpx.Window? window = null)
+  method public string? Replay(Gpx.InputRecording recording, Gpx.Window? window = null)
   method public void AdvanceClock(System.TimeSpan by)
   method public void Dispose()
-  method public void Draw(Gpx.Window window = default)
+  method public void Draw(Gpx.Window? window = null)
   method public void Quit()
   method public void ReportUnobservedSpawnFaults()
   method public void RunUntilParked()
-  method public void SimulateClick(Gpx.Point position, Gpx.Modifiers modifiers = default, Gpx.MouseButton button = (Gpx.MouseButton)0, Gpx.Window window = default)
-  method public void SimulateDrag(Gpx.Point from, Gpx.Point to, int steps = 4, Gpx.Window window = default)
-  method public void SimulateFileDragExit(Gpx.Window window = default)
-  method public void SimulateFileDragOver(Gpx.Point position, System.Collections.Generic.IReadOnlyList<string> paths, Gpx.Window window = default)
-  method public void SimulateImeCommit(string text, Gpx.Window window = default)
-  method public void SimulateImeCompose(string markedText, Gpx.Utf16Range? selectedRange = null, Gpx.Window window = default)
-  method public void SimulateInput(string text, Gpx.Window window = default)
-  method public void SimulateKeystrokes(string keystrokes, Gpx.Window window = default)
+  method public void SimulateClick(Gpx.Point position, Gpx.Modifiers modifiers = default, Gpx.MouseButton button = (Gpx.MouseButton)0, Gpx.Window? window = null)
+  method public void SimulateDrag(Gpx.Point from, Gpx.Point to, int steps = 4, Gpx.Window? window = null)
+  method public void SimulateFileDragExit(Gpx.Window? window = null)
+  method public void SimulateFileDragOver(Gpx.Point position, System.Collections.Generic.IReadOnlyList<string> paths, Gpx.Window? window = null)
+  method public void SimulateImeCommit(string text, Gpx.Window? window = null)
+  method public void SimulateImeCompose(string markedText, Gpx.Utf16Range? selectedRange = null, Gpx.Window? window = null)
+  method public void SimulateInput(string text, Gpx.Window? window = null)
+  method public void SimulateKeystrokes(string keystrokes, Gpx.Window? window = null)
   method public void SimulateMenuAction(Gpx.IAction action)
-  method public void SimulateModifiersChanged(Gpx.Modifiers modifiers, Gpx.Window window = default)
-  method public void SimulateWindowActivation(bool active, Gpx.Window window = default)
+  method public void SimulateModifiersChanged(Gpx.Modifiers modifiers, Gpx.Window? window = null)
+  method public void SimulateWindowActivation(bool active, Gpx.Window? window = null)
   method public void Update(System.Action<Gpx.App> f)
   property public Gpx.App App { get; }
   property public Gpx.Application Application { get; }
   property public Gpx.Headless.HeadlessDispatcher Dispatcher { get; }
   property public Gpx.Headless.HeadlessPlatform Platform { get; }
-  property public Gpx.Window Window { get; }
+  property public Gpx.Window? Window { get; }
   property public System.TimeSpan DoubleClickInterval { get; set; }
   property public bool FailOnSpawnFault { get; set; }
   property public int PendingSpawnCount { get; }
-  property public string ClipboardText { get; set; }
+  property public string? ClipboardText { get; set; }
 Gpx.Headless.VisualTestContext
   decl public sealed class
   method [Obsolete] public void Update(System.Func<Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> f)
   method public Gpx.Bounds Draw(Gpx.Point origin, Gpx.AvailableSize space, System.Func<Gpx.Window, Gpx.App, Gpx.IIntoElement> build)
   method public Gpx.Bounds Draw(System.Func<Gpx.Window, Gpx.App, Gpx.IIntoElement> build)
   method public Gpx.Bounds? BoundsOf(Gpx.ElementId id)
-  method public Gpx.RgbaImage CaptureScreenshot()
+  method public Gpx.RgbaImage? CaptureScreenshot()
   method public R Update<R>(System.Func<Gpx.Window, Gpx.App, R> f)
   method public R Update<T, R>(Gpx.Entity<T> entity, System.Func<T, Gpx.Context<T>, R> f) where T : class
   method public System.Collections.Generic.IReadOnlyList<Gpx.Bounds> AllBoundsOf(Gpx.ElementId id)
@@ -183,5 +183,5 @@ Gpx.Headless.VisualTestContext
   property public Gpx.App App { get; }
   property public Gpx.Headless.HeadlessWindow PlatformWindow { get; }
   property public Gpx.Headless.TestAppContext Cx { get; }
-  property public Gpx.Scene Scene { get; }
+  property public Gpx.Scene? Scene { get; }
   property public Gpx.Window Window { get; }

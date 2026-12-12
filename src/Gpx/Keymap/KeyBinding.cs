@@ -22,7 +22,7 @@ public sealed class KeyBinding
 {
     readonly Keystroke[] _keystrokes;
     /// <summary>The keystrokes, one per step ("cmd-k cmd-s" has two).</summary>
-    public IReadOnlyList<Keystroke> Keystrokes => _keystrokes;
+    public IReadOnlyList<Keystroke> Keystrokes { get; }
     /// <summary>The action dispatched when the keystrokes match.</summary>
     public IAction Action { get; }
     /// <summary>The predicate source text, or null for a global binding.</summary>
@@ -67,6 +67,7 @@ public sealed class KeyBinding
         var list = new Keystroke[parts.Length];
         for (int i = 0; i < parts.Length; i++) list[i] = Keystroke.Parse(parts[i], secondaryIsPlatform);
         _keystrokes = list;
+        Keystrokes = Array.AsReadOnly(list);
         Action = action;
         Context = KeymapSyntax.BindingContext(context);
         Predicate = Context is null ? null : KeyBindingContextPredicate.Parse(Context);

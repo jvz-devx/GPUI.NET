@@ -1,4 +1,4 @@
-// Portable (no P/Invoke) so tests can run it. If presenting stays blocked the window switches from wgpu to software-gdi, then
+// Portable (no P/Invoke) so tests can run it. On device loss or persistent blocking the window switches to software-gdi, then
 // polls the present gate on a timer (outside Draw) and switches back once it stayed open for a while (hysteresis), with
 // exponential backoff and bounded attempts so a flapping desktop cannot make the window flip between renderers.
 using System.Collections.Concurrent;
@@ -14,7 +14,7 @@ internal sealed record SwitchBackOptions
     // The gate must stay open this long, without a single closed check, before the first switch back.
     public TimeSpan StableFor { get; init; } = TimeSpan.FromSeconds(2);
     public TimeSpan MaxStableFor { get; init; } = TimeSpan.FromSeconds(60);
-    // Failed attempts in a row (wgpu creation failed, or fell back again within FailWindow) before staying on software-gdi.
+    // Failed attempts in a row (GPU creation failed, or fell back again within FailWindow) before staying on software-gdi.
     public int MaxFailedAttempts { get; init; } = 3;
     public int MaxSwitchBacks { get; init; } = 10;
     // A fallback this soon after a switch back is a failed attempt (flapping); a later one starts a new incident.
@@ -130,6 +130,7 @@ internal sealed class RendererSwitcher
     readonly GatedRendererLifetime _rendering;
     readonly Func<long> _clockMs;
     readonly ConcurrentQueue<Action> _fallbacks = new();
+    string _gpuName = "";
     long _fellBackAtMs;
 
     public RendererSwitcher(IRendererSwitchHost host, GatedRendererLifetime rendering, Func<string?> gate,
@@ -149,15 +150,17 @@ internal sealed class RendererSwitcher
     public void Attach()
     {
         if (_rendering.Current is not IPresentGatedRenderer gated) return;
+        _gpuName = _rendering.Current.Info.Renderer;
+        string prefix = _gpuName == "wgpu" ? "wgpu presenting stayed blocked: " : _gpuName + ": ";
         gated.PresentPrecondition = Gate;
         _rendering.Watch(PostFallback, why =>
         {
-            var reason = "wgpu presenting stayed blocked: " + why;
+            var reason = prefix + why;
             _host.FallbackReason = reason;
             return _host.CreateSoftware(reason);
         }, _ => AfterFallback(), (why, error) =>
         {
-            _host.FallbackReason ??= "wgpu presenting stayed blocked: " + why;
+            _host.FallbackReason ??= prefix + why;
             _host.ReportException($"renderer fallback ({why}); closing window", error);
         }, _host.Close);
     }
@@ -181,7 +184,7 @@ internal sealed class RendererSwitcher
         Policy.OnFallback(_fellBackAtMs);
         if (Policy.State == SwitchBackState.Waiting)
         {
-            _host.Log($"will switch back to wgpu once the present gate stays open for {Policy.RequiredStable.TotalMilliseconds:0} ms");
+            _host.Log($"will switch back to {_gpuName} once the present gate stays open for {Policy.RequiredStable.TotalMilliseconds:0} ms");
             StartPolling();
         }
         else _host.Log("staying on software-gdi: " + Policy.LastProblem);
@@ -206,7 +209,7 @@ internal sealed class RendererSwitcher
             Policy.OnSwitchBackFailed(now, reason ?? "unknown");
             if (Policy.State == SwitchBackState.Waiting)
             {
-                _host.Log($"switch back to wgpu failed ({reason}); retrying after the gate stays open for {Policy.RequiredStable.TotalMilliseconds:0} ms");
+                _host.Log($"switch back to {_gpuName} failed ({reason}); retrying after the gate stays open for {Policy.RequiredStable.TotalMilliseconds:0} ms");
                 StartPolling();
             }
             else _host.Log("staying on software-gdi: " + Policy.LastProblem);
@@ -219,7 +222,7 @@ internal sealed class RendererSwitcher
         _host.FallbackReason = null;
         Switches++;
         Policy.OnSwitchedBack(now);
-        _host.Log($"renderer switched back to wgpu: the present gate stayed open for {openFor} ms ({now - _fellBackAtMs} ms on software-gdi)");
+        _host.Log($"renderer switched back to {_gpuName}: the present gate stayed open for {openFor} ms ({now - _fellBackAtMs} ms on software-gdi)");
         _host.AfterSwitch();
     }
 

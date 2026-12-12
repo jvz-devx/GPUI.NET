@@ -6,6 +6,7 @@ internal readonly record struct DesktopRendererRequest(string Choice)
 
     public bool IsAutomatic => Choice == "auto";
     public bool UsesWgpu => Choice is "auto" or "wgpu";
+    public bool UsesDirect3D11 => Choice == Direct3D11;
     public bool UsesCpu => Choice is "cg" or "software" or "cpu";
     public string FactoryName => IsAutomatic ? "wgpu" : Choice;
 
@@ -31,8 +32,13 @@ internal readonly record struct DesktopRendererRequest(string Choice)
         IRendererFactoryBackend? preferredFactory = null, Func<string, IRendererFactoryBackend?>? find = null,
         bool autoUsesBuiltIn = false, Func<string?>? preflight = null)
     {
-        if (Choice == Direct3D11)
-            throw new PlatformNotSupportedException("Direct3D11 is not implemented. Use Wgpu for Direct3D 12 on Windows or Auto for the platform default.");
+        if (UsesDirect3D11)
+        {
+            if (surface != SurfaceKind.Win32Hwnd)
+                throw new PlatformNotSupportedException("Direct3D11 requires a Windows HWND.");
+            // Built into the Windows backend. Never consult the factory registry for this choice.
+            return new(this, null, preflight?.Invoke());
+        }
         if (UsesCpu) return new(this, null, null);
         if (Choice == "metal") return new(this, null, metalFallbackReason);
         if (IsAutomatic && autoUsesBuiltIn) return new(this, null, null);

@@ -69,17 +69,26 @@ static class KeymapProperties
         t.Test("regress/keymap: Version grows on every change, and bindings added after a lookup are found", () =>
         {
             var keymap = new Keymap();
+            var exported = keymap.Bindings;
             int v = keymap.Version;
             var typed = new List<Keystroke> { Keystroke.Parse("ctrl-a") };
             Assert.Equal(0, keymap.BindingsForInput(typed, Ctx("A")).Bindings.Count);
             keymap.Add(new KeyBinding("ctrl-a", new Alpha()));
             Assert.True(keymap.Version > v, "Add(binding)"); v = keymap.Version;
             Assert.Equal(1, keymap.BindingsForInput(typed, Ctx("A")).Bindings.Count);
+            // A downcast used to let callers invalidate the first-key index without changing Version.
+            if (exported is IList<KeyBinding> bindings)
+                Assert.Throws<NotSupportedException>(() => bindings.Clear());
+            if (exported[0].Keystrokes is IList<Keystroke> strokes)
+                Assert.Throws<NotSupportedException>(() => strokes[0] = Keystroke.Parse("ctrl-b"));
+            Assert.Equal(v, keymap.Version);
+            Assert.SequenceEqual(exported, keymap.BindingsForInput(typed, Ctx("A")).Bindings);
             keymap.Add([new KeyBinding("ctrl-a", new Beta())]);
             Assert.True(keymap.Version > v, "Add(bindings)"); v = keymap.Version;
             Assert.Equal(2, keymap.BindingsForInput(typed, Ctx("A")).Bindings.Count);
             keymap.Clear();
             Assert.True(keymap.Version > v, "Clear");
+            Assert.Equal(0, exported.Count);
             Assert.Equal(0, keymap.BindingsForInput(typed, Ctx("A")).Bindings.Count);
         });
 

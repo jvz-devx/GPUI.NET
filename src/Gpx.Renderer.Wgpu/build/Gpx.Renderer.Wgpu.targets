@@ -1,13 +1,13 @@
 <Project>
   <!--
-    Native assets for projects that reference Gpx.Renderer.Wgpu. Binaries come from the pinned wgpu-native release fetched by
+    Native assets for projects that reference Gpx.Renderer.Wgpu. Binaries come from the pinned wgpu-native source built by
     native/wgpu/fetch.sh [rid] (SHA-256 checked) into .tools/wgpu-native/$(GpxWgpuTag)/<rid>/lib.
     GpxWgpu=false: do not link/copy wgpu-native (WgpuRendererFactory.Supports returns false and the platform falls back to its
     built-in renderer; gx uses it to measure size). Native AOT: macOS links libwgpu_native.a statically (DirectPInvoke);
     Windows ships wgpu_native.dll (GpxWgpuStaticWindows=true tries the untested static .lib). JIT copies the shared library.
   -->
   <PropertyGroup>
-    <GpxWgpuTag Condition="'$(GpxWgpuTag)' == ''">v29.0.1.1</GpxWgpuTag>
+    <GpxWgpuTag Condition="'$(GpxWgpuTag)' == ''">$([System.IO.File]::ReadAllText('$(GpxRoot)native/wgpu/revision').Trim())</GpxWgpuTag>
     <_GpxWgpuRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../../.tools/wgpu-native/$(GpxWgpuTag)/'))</_GpxWgpuRoot>
     <_GpxWgpuRid Condition="'$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</_GpxWgpuRid>
     <_GpxWgpuRid Condition="'$(_GpxWgpuRid)' == '' and $([MSBuild]::IsOSPlatform('OSX')) and '$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)' == 'Arm64'">osx-arm64</_GpxWgpuRid>

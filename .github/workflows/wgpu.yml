@@ -1,0 +1,38 @@
+name: Build pinned wgpu-native
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    strategy:
+      matrix:
+        include:
+          - { os: ubuntu-22.04, rid: linux-x64 }
+          - { os: windows-latest, rid: win-x64 }
+          - { os: macos-15, rid: osx-arm64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Install bindgen prerequisites
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libclang-dev
+      - name: Build from verified source and check the receipt
+        shell: bash
+        env:
+          GPX_MIN_FREE_GIB: '10'
+        run: |
+          native/wgpu/fetch.sh ${{ matrix.rid }}
+          native/wgpu/fetch.sh --verify ${{ matrix.rid }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wgpu-${{ matrix.rid }}
+          path: .tools/wgpu-native/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 2

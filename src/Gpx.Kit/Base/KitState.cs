@@ -24,17 +24,18 @@ public static class KitState
     /// <summary>The state key for id in the current view/overlay scope.</summary>
     internal static GlobalElementId Key(Window window, ElementId id)
     {
-        // Every Kit control builds at least one key per frame, so the path goes straight into one exact-size array.
+        // Every Kit control builds at least one key per frame. Use inline arguments for the common cases.
         var prefix = t_prefix;
         int prefixCount = prefix?.Count ?? 0;
         var view = window.CurrentView;
-        var parts = new ElementId[(view is null ? 2 : 3) + prefixCount];
-        int n = 0;
-        parts[n++] = s_root;
-        if (view is { } v) parts[n++] = new ElementId("view", (long)v.Value);
-        for (int i = 0; i < prefixCount; i++) parts[n++] = prefix![i];
-        parts[n] = id;
-        return new GlobalElementId(parts);
+        if (prefixCount == 0)
+            return view is { } owner ? GlobalElementId.FromPath(s_root, new ElementId("view", (long)owner.Value), id)
+                : GlobalElementId.FromPath(s_root, id);
+        // The overlay token is unique in this window and was allocated under its parent's key.
+        // Keeping the innermost token is sufficient even for nested overlays.
+        var scope = prefix![^1];
+        return view is { } v ? GlobalElementId.FromPath(s_root, new ElementId("view", (long)v.Value), scope, id)
+            : GlobalElementId.FromPath(s_root, scope, id);
     }
 
     // Get and Claim run once or more per control per frame. The public Window.WithElementState takes no argument, so a
@@ -58,7 +59,8 @@ public static class KitState
         }
     }
 
-    /// <summary>Returns the retained state of type S for id, creating it with create on first use.</summary>
+    /// <summary>Returns the retained state of type S for id, creating it with create on first use. The state type is
+    /// part of the key, so pass the original structured id even when the control also retains a focus handle.</summary>
     public static S Get<S>(Window window, ElementId id, Func<S> create) where S : class
         => Slot<S>.Resolve(window, Key(window, id), create);
 
@@ -98,24 +100,30 @@ public static class KitState
     /// </summary>
     public static void RegisterFocusable(FocusHandle handle)
     {
+        KitFocusScopeState.MarkFocusable(handle);
         if (t_scopes is null) return;
         foreach (var s in t_scopes) s.Register(handle);
     }
 }
 
 /// <summary>
-/// An element that runs enter/exit around its child's request-layout phase (where components render), then forwards the other
-/// phases unchanged. Kit uses it to give components an id prefix or a focus scope.
+/// Scope ordinary child layout and deferred layout inside cached views. Always unwind the current scope on failure.
 /// </summary>
-internal sealed class ScopeElement(Action enter, Action exit, AnyElement child) : Element<bool, bool>
+internal sealed class ScopeElement(Action enter, Action exit, AnyElement child, ElementId? scopeId = null) : Element<bool, bool>
 {
+    public override ElementId? ElementId => scopeId;
     public override (LayoutId LayoutId, bool State) RequestLayout(GlobalElementId? id, Window window, App cx)
     {
         enter();
         try { return (child.RequestLayout(window, cx), true); }
         finally { exit(); }
     }
-    public override bool Prepaint(GlobalElementId? id, Bounds bounds, ref bool layout, Window window, App cx) { child.Prepaint(window, cx); return true; }
+    public override bool Prepaint(GlobalElementId? id, Bounds bounds, ref bool layout, Window window, App cx)
+    {
+        enter();
+        try { child.Prepaint(window, cx); return true; }
+        finally { exit(); }
+    }
     public override void Paint(GlobalElementId? id, Bounds bounds, ref bool layout, ref bool prepaint, Window window, App cx) => child.Paint(window, cx);
 }
 

@@ -172,6 +172,8 @@ internal static class Artifacts
         if (n.Toggled is { } tg) sb.Append(" toggled=").Append(tg);
         if (n.Selected is { } sel) sb.Append(" selected=").Append(sel ? "true" : "false");
         if (n.Expanded is { } ex) sb.Append(" expanded=").Append(ex ? "true" : "false");
+        if (n.Orientation is { } o) sb.Append(" orientation=").Append(o);
+        if (n.MultiSelectable) sb.Append(" multiselectable");
         if (n.Disabled) sb.Append(" disabled");
         if (n.NumericValue is { } nv) sb.Append(" numeric=").Append(F(nv));
         if (n.Level is { } lv) sb.Append(" level=").Append(lv);
@@ -217,6 +219,8 @@ internal static class Artifacts
                 if (n.Toggled is { } t) w.WriteString("toggled", t.ToString());
                 if (n.Selected is { } sel) w.WriteBoolean("selected", sel);
                 if (n.Expanded is { } ex) w.WriteBoolean("expanded", ex);
+                if (n.Orientation is { } o) w.WriteString("orientation", o.ToString());
+                if (n.MultiSelectable) w.WriteBoolean("multiSelectable", true);
                 if (n.Disabled) w.WriteBoolean("disabled", true);
                 if (n.NumericValue is { } nv) w.WriteNumber("numericValue", nv);
                 if (n.Level is { } lv) w.WriteNumber("level", lv);

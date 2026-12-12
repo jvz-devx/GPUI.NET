@@ -309,6 +309,44 @@ static unsafe class AccessibilityBoundaryTests
                 Assert.Equal("\u2022\u2022", UiaElement.ExposedValue(Node("ab", true, 2)));
             });
 
+            t.Test("roles and patterns: SpinButton is a Spinner, Separator a Separator; a radio button's checked state is SelectionItem, never Toggle; orientation defaults; radio and orientation changes raise events", () =>
+            {
+                AccessibilityNode Node(AccessibilityRole role) => new(0, -1, "n", null, role, "N", null, null, null, null, null, null, null, false,
+                    null, null, null, null, null, null, null, null, null, null, null, new Bounds(0, 0, 10, 10), false, AccessibilityActions.Click);
+                Assert.Equal(UiaIds.UIA_SpinnerControlTypeId, UiaElement.ControlType(AccessibilityRole.SpinButton));
+                Assert.Equal(UiaIds.UIA_SeparatorControlTypeId, UiaElement.ControlType(AccessibilityRole.Separator));
+                Assert.Equal(UiaIds.UIA_RadioButtonControlTypeId, UiaElement.ControlType(AccessibilityRole.RadioButton));
+                foreach (var role in Enum.GetValues<AccessibilityRole>())
+                    Assert.True(role is AccessibilityRole.Canvas
+                        || UiaElement.ControlType(role) != UiaIds.UIA_CustomControlTypeId, $"{role} has a UIA control type");
+
+                var radio = Node(AccessibilityRole.RadioButton);
+                var on = radio with { Toggled = AccessibilityToggled.True };
+                var off = radio with { Toggled = AccessibilityToggled.False };
+                Assert.False(UiaElement.HasToggle(on) || UiaElement.HasToggle(off), "radio buttons have no Toggle pattern");
+                Assert.Equal<bool?>(true, UiaElement.SelectedState(on), "checked radio: IsSelected");
+                Assert.Equal<bool?>(false, UiaElement.SelectedState(off), "unchecked radio: SelectionItem, not selected");
+                Assert.Equal<bool?>(null, UiaElement.SelectedState(radio), "a radio with no state has no SelectionItem");
+                Assert.Equal<bool?>(true, UiaElement.SelectedState(radio with { Selected = true }), "a radio marked selected instead");
+                var box = Node(AccessibilityRole.CheckBox) with { Toggled = AccessibilityToggled.True };
+                Assert.True(UiaElement.HasToggle(box), "check boxes keep Toggle");
+                Assert.Equal<bool?>(null, UiaElement.SelectedState(box), "and have no SelectionItem");
+                Assert.Equal<bool?>(true, UiaElement.SelectedState(Node(AccessibilityRole.ListItem) with { Selected = true }), "list items: Selected");
+                Assert.True(WindowsAccessibility.RaisesPropertyChange(off, on), "checking a radio raises IsSelected");
+                var list = Node(AccessibilityRole.List);
+                Assert.True(WindowsAccessibility.RaisesPropertyChange(list, list with { MultiSelectable = true }), "selection mode raises CanSelectMultiple");
+
+                Assert.Equal(UiaIds.OrientationType_Horizontal, UiaElement.OrientationType(Node(AccessibilityRole.Slider)));
+                Assert.Equal(UiaIds.OrientationType_Horizontal, UiaElement.OrientationType(Node(AccessibilityRole.Separator)));
+                Assert.Equal(UiaIds.OrientationType_Horizontal, UiaElement.OrientationType(Node(AccessibilityRole.ProgressIndicator)));
+                Assert.Equal(UiaIds.OrientationType_None, UiaElement.OrientationType(Node(AccessibilityRole.SpinButton)));
+                var vertical = Node(AccessibilityRole.Slider) with { Orientation = AccessibilityOrientation.Vertical };
+                Assert.Equal(UiaIds.OrientationType_Vertical, UiaElement.OrientationType(vertical));
+                Assert.True(WindowsAccessibility.RaisesPropertyChange(Node(AccessibilityRole.Slider), vertical), "an orientation change alone raises Orientation");
+                Assert.False(WindowsAccessibility.RaisesPropertyChange(Node(AccessibilityRole.Slider),
+                    Node(AccessibilityRole.Slider) with { Orientation = AccessibilityOrientation.Horizontal }), "the default made explicit changes nothing");
+            });
+
             t.Test("HRESULT policy: element gone → UIA_E_ELEMENTNOTAVAILABLE, ArgumentException → E_INVALIDARG, out of memory → E_OUTOFMEMORY, anything else → E_FAIL", () =>
             {
                 Assert.Equal(UiaIds.UIA_E_ELEMENTNOTAVAILABLE, UiaBoundary.HResultFor(new NullReferenceException(), elementGone: true));

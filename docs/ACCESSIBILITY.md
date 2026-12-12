@@ -9,8 +9,8 @@ compares with upstream GPUI (zed main @ 7c643f45).
 
 | Area | Gpx (macOS arm64) | Upstream GPUI |
 |---|---|---|
-| Accessibility tree exposed to the OS (NSAccessibility / VoiceOver) | **Yes, verified in-process; VoiceOver not tried.** Elements with a role become `NSAccessibilityElement`s under the content view (native/src/gpx_ax.m); collection stays off until an assistive client first asks. Tree changes post layout/value/focus/destroyed notifications. | Yes, via AccessKit (`accesskit`, `accesskit_macos`): nodes built per frame from elements with an `id` and a `role` (`gpui/src/window/a11y.rs`, `gpui/src/_accessibility.rs`). |
-| Roles, labels, values (`.role()`, `.aria_label()`, `.aria_*()`, `on_a11y_action`) | **Yes** (src/Gpx/Interactivity/Accessibility.cs): `.Role(..)`, `.AriaLabel/Description/Value/Placeholder(..)`, `.AriaToggled/Selected/Expanded/Disabled(..)`, `.AriaNumericValue(..)`, `.AriaPositionInSet(..)`, `.AriaGridPosition/Size(..)`, `.AriaActiveDescendant(..)`, `.OnAccessibilityAction(..)`. Gpx.Components TextInput sets its role. Gpx.Kit sets roles on Button, Switch, Checkbox, Tabs (TabList/Tab/TabPanel), Dialog, Select (ComboBox), lists, Tooltip and DataGrid (Grid/Row/Cell/ColumnHeader with grid positions, selection and the cursor cell as active descendant). | On `div` (`gpui/src/elements/div.rs`), demo in `gpui/examples/a11y.rs`. |
+| Accessibility tree exposed to the OS (NSAccessibility / VoiceOver) | **Yes, verified in-process and with a separate AX client; VoiceOver not tried.** Elements with a role become `NSAccessibilityElement`s under the content view (native/src/gpx_ax.m); collection stays off until an assistive client first asks. Tree changes post layout/value/focus/destroyed notifications. | Yes, via AccessKit (`accesskit`, `accesskit_macos`): nodes built per frame from elements with an `id` and a `role` (`gpui/src/window/a11y.rs`, `gpui/src/_accessibility.rs`). |
+| Roles, labels, values (`.role()`, `.aria_label()`, `.aria_*()`, `on_a11y_action`) | **Yes** (src/Gpx/Interactivity/Accessibility.cs): `.Role(..)`, `.AriaLabel/Description/Value/Placeholder(..)`, `.AriaToggled/Selected/Expanded/Disabled(..)`, `.AriaOrientation(..)`, `.AriaMultiSelectable(..)`, `.AriaNumericValue(..)`, `.AriaPositionInSet(..)`, `.AriaGridPosition/Size(..)`, `.AriaActiveDescendant(..)`, `.OnAccessibilityAction(..)`. Gpx.Components TextInput sets its role. Gpx.Kit sets roles on Button, Switch, Checkbox, Tabs (TabList/Tab/TabPanel), Dialog, Select (ComboBox), lists, Tooltip and DataGrid (Grid/Row/Cell/ColumnHeader with grid positions, selection and the cursor cell as active descendant). | On `div` (`gpui/src/elements/div.rs`), demo in `gpui/examples/a11y.rs`. |
 | Focus model, Tab traversal (`TabIndex`, `TabStop`), actions + key bindings, focus-visible styling | See "Keyboard access" | Yes (`gpui/src/tab_stop.rs`) |
 | Text input with IME (marked text, NSTextInputClient) | See "Text input and IME" | Yes |
 | System settings: Increase Contrast, Reduce Motion, Reduce Transparency, Dynamic Type | **Not read**; apps must query them. | Partially (window appearance) |
@@ -100,8 +100,9 @@ passes the app's value through, so upstream apps mask text themselves.
 
 Gpx serves UI Automation itself (`src/Gpx.Platform.Windows/Accessibility/`); upstream uses AccessKit's Windows adapter. The HWND
 answers `WM_GETOBJECT(UiaRootObjectId)` with a fragment root; every tree node is a fragment backed by a hand-built COM object
-(`UiaCom`, `UiaTextRange`; native vtables of `[UnmanagedCallersOnly]` functions, AOT-safe). Narrator speech, physical input and DPI
-changes are unverified; see [Platforms](PLATFORMS.md#windows).
+(`UiaCom`, `UiaTextRange`; native vtables of `[UnmanagedCallersOnly]` functions, AOT-safe). A separate UI Automation client
+verified names, roles, focus, editing, toggle and invoke actions and secure values. Narrator speech, physical input and moves
+between monitors with different DPI settings are unverified; see [Platforms](PLATFORMS.md#windows).
 
 ### The COM boundary (crash fix)
 - Every entry point (121 vtable slots over 16 interfaces, 79 `[UnmanagedCallersOnly]` methods) runs inside one guard (`UiaCom.Call/Out`,
@@ -150,19 +151,25 @@ Other differences:
   RangeValue, ScrollItem, SelectionItem, Selection, Text, ExpandCollapse and Window ("TODO: tables (#29)"). With them Narrator can read
   "Score, 7" for a cell.
 - **Missing in Gpx:** ScrollItem and Window patterns; properties LocalizedControlType, AriaRole, AriaProperties, Culture, LiveSetting,
-  Orientation, IsRequiredForForm, ControllerFor and ProviderDescription. Gpx maps the description to HelpText; upstream maps the
+  IsRequiredForForm, ControllerFor and ProviderDescription. Gpx maps the description to HelpText; upstream maps the
   placeholder to HelpText and the description to FullDescription. Upstream computes SizeOfSet from the container when unset; Gpx
   reports it only when set.
-- **Selection:** upstream's `IsSelectionRequired` follows aria-required and `CanSelectMultiple` aria-multiselectable. Gpx answers true
-  for tab lists only, and `CanSelectMultiple` is always false (no multiselect flag). Upstream maps radio buttons to SelectionItem via
-  their toggled state; Gpx exposes radios with the Toggle pattern.
+- **Selection:** upstream's `IsSelectionRequired` follows aria-required and `CanSelectMultiple` aria-multiselectable. Gpx answers
+  `IsSelectionRequired` true for tab lists only; `CanSelectMultiple` is the node's `MultiSelectable` (`.AriaMultiSelectable()`, set by
+  a Kit ListBox with multiple selection). As upstream, a radio button has SelectionItem with IsSelected = its toggled state, and no
+  Toggle pattern.
+- **Orientation:** `UIA_OrientationPropertyId` is the node's `.AriaOrientation(..)`; a slider, progress bar or separator without one
+  is horizontal, any other node none. The AT-SPI bridge uses the same defaults for its horizontal and vertical states.
+- **Spin buttons and separators:** `SpinButton` is a Spinner, `Separator` a Separator (with RangeValue when it has a value, as the
+  Kit Splitter handle).
 - **Removed nodes:** upstream resolves the node id against the current tree on every call, so an id that reappears revives the old
   provider, and never calls `UiaDisconnectProvider`. Gpx disconnects for good and hands out a new element.
 - **Errors:** a Rust panic inside an upstream COM method (e.g. util.rs `panic!("SAFEARRAY allocation failed")`) cannot unwind through
   `extern "system"` and aborts. Gpx returns `E_OUTOFMEMORY` there and catches every managed exception at the boundary.
 - **Secure text (`IsSecure`):** `UIA_IsPasswordPropertyId` = TRUE (as AccessKit 0.34 for `Role::PasswordInput`).
-  `ValuePattern.get_Value`, `UIA_ValueValuePropertyId`, value-change events and TextPattern text are one U+2022 per grapheme
-  (`ValueLength`); the TextPattern snapshot stores only bullets. `SetValue` replaces the text without the old value passing through UIA.
+  `ValuePattern.get_Value` and `UIA_ValueValuePropertyId` return one U+2022 per grapheme (`ValueLength`). The focused
+  TextPattern snapshot uses bullets in the handler's UTF-16 units. Switching to secure mode invalidates the previous
+  text snapshot before sending notifications and omits the previous plaintext from the value-change event.
   Upstream gpui has no secure node at the pin; the masking matches Win32 `ES_PASSWORD` edits. Tests
   `a11y/boundary/secure (password) nodes…` (portable) and `a11y/secure/a secure TextInput…` (Windows).
 
@@ -216,6 +223,8 @@ the state as text, for example `on (IsEnabled=True, ScreenReaderEnabled=False): 
 On X11, screen positions include the window's client origin. Wayland does not expose that origin, so screen-coordinate positions are
 window-relative there. Secure text inputs (`IsSecure`) have role password text (40); their Text interface returns `ValueLength`
 bullets (U+2022). The bridge never asks the input handler for a secure field's text, and no event carries it.
+Switching a focused field to secure mode drops the old selection and updates the interface cache so retained clients
+stop offering EditableText. A change in scale sends updated device bounds even when the logical tree is unchanged.
 
 ### Events
 After each tree change the bridge diffs the trees and emits, in this order: `ChildrenChanged` remove/add on the parent (or frame);

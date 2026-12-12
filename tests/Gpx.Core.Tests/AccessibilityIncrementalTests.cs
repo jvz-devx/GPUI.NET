@@ -27,6 +27,8 @@ static class AccessibilityIncrementalTests
         public List<string>? Controls;      // caller-owned: some steps mutate it in place
         public string[]? FrozenControls;    // through .AriaControls(...)
         public AccessibilityLive? Live;
+        public AccessibilityOrientation? Orientation;
+        public bool MultiSelectable;
         public float Width = 30;
         public int? NumericId;
         public List<Item> Children = [];
@@ -107,6 +109,8 @@ static class AccessibilityIncrementalTests
             if (it.Row is { } row) d.AriaGridPosition(row, row + 1);
             if (it.InSet is { } set) d.AriaPositionInSet(set.Position, set.Size);
             if (it.Live is { } live) d.AriaLive(live);
+            if (it.Orientation is { } orientation) d.AriaOrientation(orientation);
+            if (it.MultiSelectable) d.AriaMultiSelectable();
             if (it.FrozenControls is { } frozen) d.AriaControls(frozen);
             if (it.Controls is { } controls) (d.Interactivity.Aria ??= new AriaProperties()).Controls = controls;
             if (it.ActiveDescendant) d.AriaActiveDescendant();
@@ -189,9 +193,7 @@ static class AccessibilityIncrementalTests
 
     public static void Register(TestRegistry tests)
     {
-        // 8acdc24: a frame recorded its culture as the key culture before it rendered; when it threw, the next good frame reused the
-        // old keys under the new culture's latch and announced nothing. The fourth culture's sign is non-ASCII (U+2212).
-        tests.Test("regress/a11y: node keys follow the culture of the last published frame, whatever frames threw before", () =>
+        tests.Test("regress/a11y: node keys survive culture changes and aborted frames", () =>
         {
             var cultures = new[] { CultureInfo.InvariantCulture, (CultureInfo)CultureInfo.InvariantCulture.Clone(), (CultureInfo)CultureInfo.InvariantCulture.Clone(),
                 (CultureInfo)CultureInfo.InvariantCulture.Clone() };
@@ -227,12 +229,9 @@ static class AccessibilityIncrementalTests
                             continue;
                         }
                         Frame(cx, w);
-                        string expected = "view-1/root/" + (-5).ToString(cultures[culture]);
-                        Assert.Equal(expected, w.AccessibilityTree.Nodes.Single().Id, "the key is formatted under the frame's culture");
-                        Assert.True(w.AccessibilityTree.Find(expected) is not null, "the node is found by its key");
-                        Assert.Equal(before + (expected == published ? 0 : 1), events.Count, "TreeChanged fires once per re-keyed tree");
-                        if (expected != published) Assert.True(ReferenceEquals(events[^1], w.AccessibilityTree), "the announced tree is the published one");
-                        published = expected;
+                        Assert.Equal(published, w.AccessibilityTree.Nodes.Single().Id, "the key is culture-independent");
+                        Assert.True(w.AccessibilityTree.Find(published) is not null, "the node is found by its key");
+                        Assert.Equal(before, events.Count, "a change of culture alone does not replace a node");
                     }
                 }, cases: 100);
             }
@@ -243,6 +242,44 @@ static class AccessibilityIncrementalTests
 
     static void RegisterIncremental(TestRegistry tests) => tests.Group("a11y incremental", tests =>
     {
+        tests.Test("structured ids keep their actions through reorder and removal", () =>
+        {
+            ElementId[] ids = [("row", 7), "row-7", 7, "7", "a/b", "a~1b", "~s7", ("a", -1), ("a-", 1),
+                default, "?", "", new ElementId("", 7), -7, new ElementId("a/b", long.MinValue)];
+            bool reverse = false, remove = false;
+            int clicked = -1;
+            Div ButtonAt(ElementId id, int index) => Ui.Div().Id(id).W(30).H(10).Role(AccessibilityRole.Button)
+                .AriaLabel($"item {index}").OnClick((_, _, _) => clicked = index);
+            using var cx = TestAppContext.New(new Size(400, 400));
+            var w = cx.OpenWindow(() => new FnView((_, _, _) =>
+            {
+                var root = Ui.Div().Id("root").Flex().FlexCol();
+                for (int i = 0; i < ids.Length; i++)
+                {
+                    int index = reverse ? ids.Length - 1 - i : i;
+                    if (!remove || index != 0) root.Child(ButtonAt(ids[index], index));
+                }
+                return root.Child(Ui.Div().Id("a").Child(ButtonAt("b", ids.Length)));
+            })).Window;
+            w.AccessibilityActive = true;
+            var keys = Frame(cx, w).Nodes.Select(n => n.Id).ToArray();
+            Assert.Equal(ids.Length + 1, keys.Distinct().Count());
+            Assert.Equal("view-1/root/a/b", keys[^1]);
+            reverse = true;
+            var tree = Frame(cx, w);
+            for (int i = 0; i < keys.Length; i++)
+            {
+                Assert.Equal($"item {i}", tree.Find(keys[i])?.Label);
+                Assert.True(cx.Update(app => w.PerformAccessibilityAction(keys[i], AccessibilityAction.Click, app)));
+                Assert.Equal(i, clicked);
+            }
+            remove = true;
+            Frame(cx, w);
+            Assert.False(cx.Update(app => w.PerformAccessibilityAction(keys[0], AccessibilityAction.Click, app)));
+            Assert.True(cx.Update(app => w.PerformAccessibilityAction(keys[1], AccessibilityAction.Click, app)));
+            Assert.Equal(1, clicked);
+        });
+
         tests.Test("a long-lived window exports exactly what a fresh window exports after every kind of change", () =>
         {
             var model = Sample();
@@ -272,6 +309,11 @@ static class AccessibilityIncrementalTests
                 ("grid position", false, () => Find(model, "plum").Row = 4),
                 ("position in set", false, () => Find(model, "apple").InSet = (1, 3)),
                 ("live", false, () => Find(model, "nolabel").Live = AccessibilityLive.Polite),
+                ("orientation", false, () => Find(model, "slider").Orientation = AccessibilityOrientation.Vertical),
+                ("orientation horizontal", false, () => Find(model, "slider").Orientation = AccessibilityOrientation.Horizontal),
+                ("multiselectable", false, () => Find(model, "list").MultiSelectable = true),
+                ("multiselectable off", false, () => Find(model, "list").MultiSelectable = false),
+                ("spin button and separator roles", false, () => { Find(model, "b4").Role = AccessibilityRole.SpinButton; Find(model, "b2").Role = AccessibilityRole.Separator; }),
                 ("role", false, () => Find(model, "b5").Role = AccessibilityRole.Link),
                 ("bounds", false, () => Find(model, "b2").Width = 55.5f),
                 ("secure value of the same length", false, () => Find(model, "pw").Value = "hunter3"),
@@ -623,7 +665,7 @@ static class AccessibilityIncrementalTests
         {
             const BindingFlags All = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
             int node = typeof(AccessibilityNode).GetFields(All).Length, values = typeof(AccessibilityValues).GetFields(All).Length;
-            Assert.Equal(33, node, "AccessibilityNode gained or lost a field: update AccessibilityValues (both constructors, Matches, ToNode)");
+            Assert.Equal(35, node, "AccessibilityNode gained or lost a field: update AccessibilityValues (both constructors, Matches, ToNode)");
             Assert.Equal(node, values, "AccessibilityValues must carry one field per AccessibilityNode field");
         });
     });

@@ -14,6 +14,7 @@ native-lifetime/atlas frame photos release native pages with retained scenes
 native-lifetime/atlas frame photo churn above the emergency ceiling does not collect
 native-lifetime/atlas admits fitted images at a 4096 device limit
 native-lifetime/closed atlas diagnostics and maintenance do not drain pending retirements
+abi/device requests favor memory without replacing limits or extensions
 abi/scene primitive sizes match the WGSL storage layouts
 atlas/skyline packing: tiles never overlap
 atlas/skyline packing: the shared packer places tiles exactly as the Metal copy did and never overlaps

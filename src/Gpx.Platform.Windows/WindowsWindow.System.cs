@@ -44,13 +44,15 @@ internal sealed unsafe partial class WindowsWindow
     // Size without Bounds: 1024x700 logical, shrunk so the whole frame fits the work area of the target monitor (DisplayId's, else
     // the primary), since it is centered there; upstream clips its default to the display too. Explicit Bounds are never clamped.
     // Keeps the window fully visible on small desktops (a test VM: 640x480, work area 640x432).
-    internal static Size DefaultClientSize(WindowOptions options, uint style, uint exStyle, uint dpi)
+    internal static Size DefaultClientSize(WindowOptions options, uint style, uint exStyle, uint systemDpi)
     {
         var preferred = new Size(1024, 700);
         nint monitor = options.DisplayId is { } id ? WindowsPlatform.MonitorById(id) : 0;
         if (monitor == 0) monitor = User32.MonitorFromWindow(0, User32.MONITOR_DEFAULTTOPRIMARY);
         var info = new MONITORINFOEXW { cbSize = (uint)sizeof(MONITORINFOEXW) };
         if (monitor == 0 || User32.GetMonitorInfoW(monitor, &info) == 0) return preferred;
+        // rcWork is in target device pixels. Both the frame and the client must fit at that monitor's scale.
+        uint dpi = WindowsPlatform.MonitorDpi(monitor, systemDpi);
         var frame = new RECT();
         User32.AdjustWindowRectExForDpi(&frame, style, 0, exStyle, dpi); // decoration around an empty client area
         return FitDefault(preferred, info.rcWork, frame, dpi / 96f);

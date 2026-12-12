@@ -3,6 +3,7 @@
 // distinct FontId per feature set) but do not change shaping. Family fallback is simulated when KnownFamilies is set.
 using System.Buffers;
 using System.Globalization;
+using System.Collections.Immutable;
 using System.Runtime.InteropServices;
 
 namespace Gpx.Headless;
@@ -107,7 +108,8 @@ public sealed class HeadlessTextSystem : IPlatformTextSystem
                     x += emoji ? advance * 2 : advance;
                     idx = end;
                 }
-                if (count > 0) result[shaped++] = new ShapedRun(run.FontId, glyphs[..count].ToArray());
+                // Glyphs are rented or stack-backed, so snapshot the filled portion exactly once.
+                if (count > 0) result[shaped++] = new ShapedRun(run.FontId, ImmutableArray.Create<ShapedGlyph>(glyphs[..count]));
                 runStart = runEnd;
             }
         }
@@ -116,7 +118,7 @@ public sealed class HeadlessTextSystem : IPlatformTextSystem
             if (rented is not null) ArrayPool<ShapedGlyph>.Shared.Return(rented);
         }
         if (shaped < result.Length) result = result.AsSpan(0, shaped).ToArray();   // runs past the text end have no glyphs
-        return new LineLayout(fontSize, x, asc, desc, result, text.Length);
+        return new LineLayout(fontSize, x, asc, desc, ImmutableCollectionsMarshal.AsImmutableArray(result), text.Length);
     }
 
     // Length of the first grapheme cluster. Two ASCII code units in a row always break, except CR LF.

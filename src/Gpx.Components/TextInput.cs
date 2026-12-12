@@ -5,6 +5,7 @@
 // MultiLine: LF-separated lines, painted by TextInputMultiLineElement; with SoftWrap they wrap at the field's width into visual
 // rows (TextWrapLayout). The single-line path is unchanged.
 // ReadOnly and MaxLength live in TextEditModel.
+using System.Collections.Immutable;
 using System.Globalization;
 using static Gpx.Components.TextInputActions;
 
@@ -652,8 +653,11 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
     {
         if (WrapLayout && CurrentWrap(window) is { } wrap)
         {
-            int row = wrap.RowOf(Model.Caret);
-            Move(m => m.MoveTo(end ? wrap.RowEnd(row) : wrap.RowStart(row), extend), cx);
+            int row = wrap.RowOf(Model.Caret, Model.CaretUpstream);
+            var (target, upstream) = end ? wrap.RowEnd(row) : (wrap.RowStart(row), false);
+            Model.MoveTo(target, extend);
+            Model.CaretUpstream = upstream;
+            Moved(cx);
         }
         else if (end) Move(m => m.MoveLineEnd(extend), cx);
         else Move(m => m.MoveLineStart(extend), cx);
@@ -667,11 +671,12 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
         var m = Model;
         var sel = m.Selection;
         int from = !extend && !sel.IsEmpty ? (dir < 0 ? sel.Start : sel.End) : m.Caret;
-        int row = wrap.RowOf(from);
+        int row = wrap.RowOf(from, from == m.Caret && m.CaretUpstream);
         float x = _goalX ?? wrap.XInRow(row, from);
         int next = row + dir;
-        int target = next < 0 ? 0 : next >= wrap.Rows.Length ? m.Text.Length : wrap.IndexInRow(next, x);
+        var (target, upstream) = next < 0 ? (0, false) : next >= wrap.Rows.Length ? (m.Text.Length, false) : wrap.IndexInRowWithEnd(next, x);
         m.MoveTo(target, extend);
+        m.CaretUpstream = upstream;
         Moved(cx);
         _goalX = x;
         return true;
@@ -702,10 +707,16 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
         if (line is not null) _goalX = x;
     }
 
-    int IndexForPosition(Point p)
+    int IndexForPosition(Point p, out bool upstream)
     {
+        upstream = false;
         if (WrapLayout && LastWrap is { } wrapped && LastBounds is { } wb)
-            return Model.Text.Length == 0 ? 0 : Math.Clamp(wrapped.IndexAt(new Point(p.X - wb.Left, p.Y - wb.Top)), 0, Model.Text.Length);
+        {
+            if (Model.Text.Length == 0) return 0;
+            var hit = wrapped.IndexAt(new Point(p.X - wb.Left, p.Y - wb.Top));
+            upstream = hit.Upstream && wrapped.Text == Model.Text;
+            return Math.Clamp(hit.Index, 0, Model.Text.Length);
+        }
         if (MultiLineLayout)
         {
             if (LastLines is not { Length: > 0 } lines || LastLineStarts is not { } starts || LastBounds is not { } mb) return Model.Caret;
@@ -722,7 +733,7 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
     void MouseDown(MouseDownEvent e, Window window, Context<TextInput> cx)
     {
         FocusHandle.Focus(window);
-        int ix = IndexForPosition(e.Position);
+        int ix = IndexForPosition(e.Position, out bool upstream);
         switch (e.ClickCount)
         {
             case 2 when Secure: Model.SelectAll(); break;
@@ -731,6 +742,7 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
             default: Model.MoveTo(ix, e.Modifiers.Shift); break;
         }
         _selecting = e.ClickCount == 1;
+        if (_selecting) Model.CaretUpstream = upstream;
         Moved(cx);
     }
 
@@ -738,7 +750,8 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
     {
         if (!_selecting) return;
         if (e.PressedButton != MouseButton.Left) { _selecting = false; return; }
-        Model.MoveTo(IndexForPosition(e.Position), true);
+        Model.MoveTo(IndexForPosition(e.Position, out bool upstream), true);
+        Model.CaretUpstream = upstream;
         Moved(cx);
     }
 
@@ -875,7 +888,8 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
         var b = LastBounds ?? elementBounds;
         int len = Model.Text.Length;
         int s = Math.Clamp(range.Start, 0, len), e = Math.Clamp(range.End, s, len);
-        int row = wrap.RowOf(s);
+        // The caret itself, at the end of a row broken inside a word, is where it is painted.
+        int row = wrap.RowOf(s, e == s && s == Model.Caret && Model.CaretUpstream);
         var r = wrap.Rows[row];
         float x0 = wrap.XInRow(row, s), x1 = wrap.XInRow(row, Math.Min(e, r.End));
         if (e > r.End && !r.LastOfParagraph) x1 = wrap.XInRow(row, r.End);
@@ -887,7 +901,7 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
         bool laidOut = WrapLayout && LastWrap is not null || (MultiLineLayout ? LastLines is not null : LastLine is not null);
         if (!laidOut || LastBounds is not { } b || !b.Contains(point)) return null;
         // The point maps through the last frame, which after an edit can put the offset inside a cluster of the current text.
-        return Model.SnapToBoundary(IndexForPosition(point));
+        return Model.SnapToBoundary(IndexForPosition(point, out _));
     }
 }
 
@@ -1055,7 +1069,7 @@ internal sealed class TextInputMultiLineElement(Entity<TextInput> input) : Eleme
             if (!wsel.IsEmpty)
                 foreach (var r in wrap.SelectionRects(wsel.Start, wsel.End, fontSize * 0.25f))
                     wf.Selection.Add(new Bounds(bounds.Left + r.Left, bounds.Top + r.Top, r.Width, r.Height));
-            var cp = wrap.CaretPosition(m.Caret);
+            var cp = wrap.CaretPosition(m.Caret, m.CaretUpstream);
             wf.Caret = new Bounds(bounds.Left + cp.X, bounds.Top + cp.Y, TextInput.CaretWidth, lh);
             return wf;
         }
@@ -1148,11 +1162,11 @@ internal sealed class TextInputLine
     readonly ShapedLine[] _lines;     // the whole line, or the chunks in logical order
     readonly int[] _starts;           // UTF-16 start of each chunk
     readonly float[] _xs;             // x of each chunk's origin within the whole line (exact)
-    readonly DecorationRun[] _decorations;
+    readonly ImmutableArray<DecorationRun> _decorations;
     readonly bool _chunked, _monotone;
     readonly float _reach;            // widest glyph advance (x to the next glyph, or to the width for the last), at least 0
 
-    TextInputLine(ShapedLine[] lines, int[] starts, float[] xs, DecorationRun[] decorations, bool chunked, bool monotone, float reach, int length,
+    TextInputLine(ShapedLine[] lines, int[] starts, float[] xs, ImmutableArray<DecorationRun> decorations, bool chunked, bool monotone, float reach, int length,
         float width)
     {
         _lines = lines; _starts = starts; _xs = xs; _decorations = decorations; _chunked = chunked; _monotone = monotone; _reach = reach;
@@ -1173,7 +1187,7 @@ internal sealed class TextInputLine
     }
 
     /// <summary>A line of chunks; <paramref name="reach"/> is the widest glyph advance over all chunks.</summary>
-    internal static TextInputLine Chunked(ShapedLine[] lines, int[] starts, float[] xs, DecorationRun[] decorations, float reach, int length,
+    internal static TextInputLine Chunked(ShapedLine[] lines, int[] starts, float[] xs, ImmutableArray<DecorationRun> decorations, float reach, int length,
         float width)
         => new(lines, starts, xs, decorations, true, true, reach, length, width);
 
@@ -1430,13 +1444,13 @@ internal sealed class TextInputShaper
                 return null;
             }
         }
-        var decorations = new DecorationRun[_runs.Length];
+        var decorations = ImmutableArray.CreateBuilder<DecorationRun>(_runs.Length);
         for (int i = 0; i < _runs.Length; i++)
         {
             var r = _runs[i];
-            decorations[i] = new DecorationRun(r.Length, r.Color, r.BackgroundColor, r.Underline, r.Strikethrough);
+            decorations.Add(new DecorationRun(r.Length, r.Color, r.BackgroundColor, r.Underline, r.Strikethrough));
         }
-        _line = TextInputLine.Chunked(lines, starts, xs, decorations, reach, text.Length, x);
+        _line = TextInputLine.Chunked(lines, starts, xs, decorations.MoveToImmutable(), reach, text.Length, x);
         return _line;
     }
 

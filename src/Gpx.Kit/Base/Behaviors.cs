@@ -83,7 +83,7 @@ public static class Collapsible
     /// </summary>
     public static Div Build(Window window, App cx, ElementId id, bool open, Action<bool, Window, App> onOpenChange, Div trigger, Func<IIntoElement> content)
     {
-        trigger.Toggle(window, cx, (id.ToString() + ":trigger"), open, onOpenChange);
+        trigger.Toggle(window, cx, GlobalElementId.FromPath(id) + ":trigger", open, onOpenChange);
         var root = Ui.Div().Flex().FlexCol().Child(trigger);
         if (open) root.Child(content());
         return root;

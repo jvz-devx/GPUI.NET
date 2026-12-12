@@ -7,6 +7,7 @@ a11y incremental/a secure field exports StringInfo.ParseCombiningCharacters' gra
 a11y incremental/an unchanged frame keeps the tree, its nodes and handlers, and a changed node replaces only itself
 a11y incremental/built-in handlers follow their listeners, bounds and focus handle, and a custom Click handler still wins
 a11y incremental/paint-only and unchanged full frames allocate nothing for accessibility
+a11y incremental/structured ids keep their actions through reorder and removal
 a11y incremental/switching collection off or closing the window releases nodes, keys and handlers
 align/flex-wrap: stretched items fill their line, not the container (S #15)
 align/items_baseline in a row aligns item bottoms (no text baselines, Taffy semantics); column acts as start
@@ -97,6 +98,7 @@ cached-replay/a large unchanged cached subtree (1600 cells) replays every cell's
 cached-replay/a view nested in a replayed subtree still re-renders the cached view when notified
 cached-replay/cache hit replays hit testing, listeners, cursor, focus/tab stops, key dispatch and the scene with no Render, layout, prepaint or paint of the subtree
 cached-replay/replay is skipped (kept tree laid out and painted again) in paint-only frames, after RefreshPaint, or when turned off; a11y on still replays
+cached-replay/invalidated plain views release old listeners even when they render every frame
 cached-replay/rework: replayed children don't retain the buffers from 24 bulky sibling generations
 cached-replay/rework: replaying a child outside its old capture group releases the old group
 cached-replay/rework: warm replay preserves live path identity and evicts an unmounted path
@@ -126,6 +128,7 @@ regress/uniform list handle: LogicalScrollTop is the first row the offset reache
 regress/uniform list: padding and border inset the rows, the measured row sets the row height, and a deferred scroll lands where its strategy puts it
 regress/flex reverse: a row-reverse or column-reverse layout is the mirror of the forward one with each item's main margins swapped
 regress/absolute: insets, size, min/max and auto margins solve the way CSS 2.1 10.3.7 and 10.6.4 say
+regress/absolute: explicit self alignment positions the margin box between vertical insets
 regress/absolute: a box without insets in a flex container sits where it would as the container's only flex item
 regress/aspect-ratio: a box with both sizes auto is as wide as its content and as tall as the ratio says, never shorter than its content; a column item's width then follows its height
 regress/space-around: space-around and space-evenly share out free space, and pack at the start edge when the items or lines overflow, also in reverse directions and wrap-reverse
@@ -133,7 +136,22 @@ regress/percentage basis: a percentage flex-basis is content while its column's 
 regress/content-sized row: its width sums the items' max-content contributions, which a definite flex-basis caps when the item cannot grow and floors when it cannot shrink
 regress/content-height column: a column without a definite height is as tall as its items, which keep their heights and one line, in a shorter row, absolutely positioned or as the root
 regress/content-height column: max-height shrinks its items into the clamped height and min-height grows them (Chromium 159)
+regress/absolute: fit width extends from the static anchor to the opposite padding edge
+regress/wrapping column: an overflowing sibling widens text on its line without changing the flex base height
+regress/wrapping column: intrinsic lines use fixed heights but not percentage limits
+regress/aspect-ratio: an unresolved height and a transferred maximum bound a column item's content minimum
+regress/aspect-ratio: a nested row contributes its own height before a column flexes it
+regress/aspect-ratio: a stretched row retains measurements only for unchanged inline sizes
+regress/absolute: opposing insets select the sizing axis for a preferred ratio
+regress/aspect-ratio: content can raise a column's height without changing its children's percentage basis
+regress/aspect-ratio: stretching to a content-height row does not feed its height back into the flex basis
+regress/content-height column: root and absolute items flex into a min or max height
+regress/fit-content row: wrapping keeps the available width between the widest item and the sum
 regress/fit-content box: its children's percentage widths and margins count as zero for its width, then resolve against it, absolutely positioned or in a start-aligned column
+regress/aspect-ratio in an auto-width column: an item that flexes to its height adds nothing to the column's width, yet takes its own width from that height when aligned start
+regress/aspect-ratio from a height: the height is clamped by min/max-height before the ratio converts it, never below padding + border, and the width is at least the content's min-content width when the height property is set
+regress/aspect-ratio between insets: the inset size converts through the ratio, the other axis' min-height or content floors it, and the inset axis then follows the ratio
+regress/aspect-ratio automatic minimum: a column item with flex-basis 0 is at least its min-content width converted, or its stretched width converted; max-height converted caps a row item that is not stretched
 regress/percentage height: a percentage height inside a row item resolves only when the item's height is definite (set or stretched), else it acts as auto; a stretched child of such an item is definite
 regress/percentage height: in a column an item's height is definite when the column's height or the item's flex-basis is; a block's auto-height child never is
 regress/leaf padding floor: a leaf whose max-width or max-height is below its padding + border is that big, in flow or absolutely positioned
@@ -211,7 +229,7 @@ desktop renderer matrix: explicit Metal fallback reports the renderer
 desktop renderer matrix: explicit failures report the actual fallback
 desktop renderer matrix: missing explicit wgpu falls back
 desktop renderer matrix: supported factory starts; unsupported and broken factories fall back
-desktop renderer: typed Direct3D11 rejects every desktop before factory lookup
+desktop renderer: Direct3D11 is built into Windows and rejected on other surfaces before factory lookup
 disk-assets/App.LoadAsset prefers its provider and falls back to disk on a miss
 disk-assets/FileAssetSource reads bytes and lists sorted root-relative paths
 dispatch node pool/a closed window releases its dispatch nodes and their pools
@@ -235,8 +253,8 @@ div frame style/hover and unhover on paint-only frames show a base color changed
 div frame style/outside a frame every base style lookup checks the refinement again
 div frame style/press and release show a base color changed while active
 div frame style/rem-sized divs follow rem size and refinement changes across full and paint-only frames
-div style sharing/4000 distinct div styles stay within 2000 bytes per div on full frames
-div style sharing/4000 distinct div styles stay within 250 bytes per div on paint-only frames
+div style sharing/4000 distinct div styles stay within the full frame budget
+div style sharing/4000 distinct div styles stay within the paint-only frame budget
 div style sharing/a shadow preset adds no style allocation per div on full and paint-only frames
 div style sharing/a state style set again edits a copy, so a refinement shared with other divs keeps its values
 div style sharing/div style refinements do not leak to siblings sharing a base style
@@ -316,6 +334,7 @@ frame-throttle/headless default: no throttling (upstream test mode), inactive wi
 frame-throttle/inactive window with a high-rate input burst: not throttled while input is high-rate, throttled again 1 s after it stops
 frame-throttle/inactive window: frames on a steady 33.333 ms cadence under continuous demand (30 in 1 s), deferred frames wait on one timer
 frame-throttle/input rate: 6 inputs within 100 ms make it high-rate, which lasts 1 s after the last burst
+frame-throttle/input rate: a burst at one timestamp uses bounded storage and expires normally
 frame-throttle/pacer: 1 ms tolerance, cadence kept for frames up to a quarter interval late, restarted after a stall, reset by a mandatory frame
 frame-throttle/thermal: Serious and Critical limit to 16.667 ms, Fair does not; Critical + Low Power takes the longer 33.333 ms
 frames/first frame drawn on open; idle = no frames
@@ -349,6 +368,7 @@ grid/row_start places on a later row; auto items fill before it
 grid/regress/track lists: a 200 px sidebar, labels beside fields, weighted fr, fixed tracks that do not stretch
 grid/regress/track lists: auto tracks grow toward their content only while free space lasts
 grid/regress/track lists: a 1fr track does not grow for a scroll container's content
+grid Chrome properties/flexible spans share intrinsic contributions before single-track floors
 grid-template/Parse reads CSS and WPF-style track lists
 grid-template/Parse rejects what is not a track list, naming the place
 grid-template/Of copies its tracks, rejects a flexible minimum, and templates compare by value
@@ -389,9 +409,9 @@ inspector/per-node bounds, clip, layout style and root constraints
 inspector/refresh during input is reported as Input with the event type
 inspector/total frame time includes next-frame callbacks
 interactive-text/click inside a range calls the listener with the range index; outside does nothing
-layout conformance/hand-written flexbox, absolute and grid cases match Chromium, except the listed known failures
-layout conformance/random flexbox trees match Chromium, except the listed known failures
-layout conformance/random grids match Chromium, except the listed known failures
+layout conformance/hand-written flexbox, absolute and grid cases match Chromium
+layout conformance/random flexbox trees match Chromium
+layout conformance/random grids match Chromium
 layout id/out-of-range ids report the supplied id and active pass range
 layout incremental/a child laid out again as its own root
 layout incremental/a child listed by two parents
@@ -519,7 +539,7 @@ quitmode/Explicit on Windows: App.Quit still quits, closing windows does not
 quitmode/a new headless App is Default on Headless; closing the last of two windows follows the policy for every mode and platform family
 quitmode/a vetoed close (OnShouldClose = false) never quits, even in LastWindowClosed
 quitmode/policy table: Explicit never, LastWindowClosed always, Default quits on Windows/Linux only
-regress/a11y: node keys follow the culture of the last published frame, whatever frames threw before
+regress/a11y: node keys survive culture changes and aborted frames
 regress/animation chain: a chain that shrinks under its running index keeps rendering its last animation
 regress/animation steps: at time T a stepped animation shows floor(T * steps / duration) / steps
 regress/animation synced phase: the shown phase is uptime mod duration, also after months of uptime
@@ -533,6 +553,7 @@ regress/cached-scroll-readout: a cached view reading a scroll offset before its 
 regress/coalescer budget: a scene that got layers inserted no more grid cells than its work budget
 regress/cull: a clipped list paints the same primitives with and without culling for huge, infinite and negative children
 regress/effects: a failing notify observer runs once per flush and never stops the observers after it
+regress/element-id: caller mutations cannot change retained dictionary keys
 regress/element-app: every element phase rejects the App of another application
 regress/assets: FileAssetSource never loads or lists outside its root
 regress/background: awaiting Run(async work) resumes after the work finishes
@@ -574,6 +595,7 @@ regress/renderer: a CPU choice never looks up a factory or probes wgpu and repor
 regress/replace-root: only the current replacement and the typed root stay alive and close releases both
 regress/replay capture: reused storage equals a fresh capture and keeps no lease past its count
 regress/run direction: a one-glyph run takes the direction of its scalar, and a lone surrogate is left to right
+regress/scroll extent: trailing padding only scrolls when the padded content overflows
 regress/scroll-thread: a worker write to a scroll handle throws and changes nothing
 regress/software atlas: tiles of the presented scene survive a GC before the next frame
 regress/text-wrap: content-sized text in flex rows stays on one line on measured and layout-reusing frames
@@ -723,7 +745,7 @@ text edit model/grapheme boundaries match a walk from the start of the text
 text element allocations/equal refinements of one style share an immutable result
 text element allocations/inspected text leaves get private layout styles
 text element allocations/min-content width walks the same grapheme clusters as ParseCombiningCharacters
-text element allocations/plain text elements allocate little per full frame and only their dispatch node per paint-only frame
+text element allocations/plain text stays within its full and paint-only frame allocation budgets
 text element allocations/truncation that fits keeps the caller's runs
 text input long line/40-character field keeps whole-line parity
 text input long line/IME composition in Latin and CJK keeps whole-line parity
@@ -759,10 +781,11 @@ text run paint/text follows a color change across full and paint-only frames
 text run paint/the min content width of a line is computed once and matches the wrapper
 text shaping cache: full frame reuses shaped text after three paint-only frames
 text shaping cache: paint-only frames do not reshape after layout reuse or notify
+text shaping cache: public results reject writes and snapshot constructor arrays
 text shaping cache: shaped line and wrapped text cache hits allocate at most 64 bytes
 text shaping cache: shaped results honor style, wrap and clamp and age out with their frame
 text shaping cache: standalone shaped and wrapped caches evict without frame boundaries
-text shaping cache: unchanged wrapped paragraphs allocate at most 10 KB on notify
+text shaping cache: unchanged wrapped paragraphs stay within the notify allocation budget
 text/CJK breaks between any characters
 text/bidi: caret x and hit test are direction-aware for right-to-left runs (L2-bidi-caret-for-B)
 text/combining marks and ZWJ sequences are single clusters
@@ -918,6 +941,7 @@ differential/plain view reuse: a changed global shows in views that read it whil
 differential/plain view reuse: a rem size change repaints rem-sized paint in boxes that stay in place
 differential/plain view reuse: an offset read while laying out or prepainting shows in views whose boxes stay in place
 differential/plain view reuse: a Kit dialog in a kept child view stays up while a sibling view notifies every frame
+differential/plain view reuse: a trapped Kit focus scope in a kept view adds its Tab listeners once and cycles as without reuse
 differential/plain view reuse: while one pane changes every frame, the others replay
 differential/atlas residency: random remember, lookup, collect, budget and shed sequences keep the warm set a scan of the entries keeps
 regress/threads: Send from seeded background work runs on the main thread and never deadlocks

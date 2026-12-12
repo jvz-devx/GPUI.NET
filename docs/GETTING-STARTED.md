@@ -203,11 +203,11 @@ The check prints two `PASS:` lines and exits 0; a failure throws and exits nonze
 
 On Linux, build [WorkbenchLinux](../examples/WorkbenchLinux) or [KitGalleryLinux](../examples/KitGalleryLinux) with the
 [Linux launch instructions](../README.md#run-on-linux-x64) (CPU rendering or Vulkan, required libraries,
-`GPX_LINUX_BACKEND`). Only launching needs a desktop session. To cross-publish Workbench from an Apple silicon Mac:
+`GPX_LINUX_BACKEND`). Only launching needs a desktop session. To cross-publish from an Apple silicon Mac, stage the [Linux build](PACKAGING.md#feed-portability-pack-on-macos-verify-anywhere) first:
 
 ```sh
 ./gx bootstrap --no-run
-native/wgpu/fetch.sh linux-x64
+native/wgpu/fetch.sh --verify linux-x64
 ./gx dotnet publish examples/WorkbenchLinux -c Release -r linux-x64 --self-contained -p:PublishAot=false -o out/linux-jit
 ```
 
@@ -218,7 +218,7 @@ hardware Vulkan adapter and records frames without sending input) in that direct
 ## Workbench on Windows x64
 
 Install the SDK pinned in `global.json` and the Visual C++ 2015–2022 runtime; Native AOT also needs the MSVC build
-tools. For wgpu on Direct3D 12, run `bash native/wgpu/fetch.sh win-x64` from the checkout root. Then, in PowerShell:
+tools. Building wgpu needs Git Bash, MSVC, LLVM and rustup. For Direct3D 12, run `bash native/wgpu/fetch.sh win-x64` from the checkout root. Then, in PowerShell:
 
 ```powershell
 dotnet publish examples/WorkbenchWin -c Release -r win-x64 --self-contained -p:PublishAot=false -o out/win-jit
@@ -238,10 +238,10 @@ unattended self-test, writes `workbench-diag.json` there and exits nonzero if a 
 | Xcode | with its command-line tools selected (`xcode-select -p`) | Builds the Objective-C shim with `clang`. |
 | Metal Toolchain | the Xcode component | Compiles the Metal shaders. Install it in Xcode (Settings > Components) or with `xcodebuild -downloadComponent MetalToolchain`. |
 | .NET SDK | exactly 11.0.100 | Pinned in `global.json` with roll-forward disabled. `./gx bootstrap` downloads it into `.tools/`. |
-| Disk and network | 30 GiB free; network on the first build | Restore downloads NuGet packages from nuget.org (the only source in `nuget.config`), including the Native AOT compiler. The wgpu step downloads from GitHub. |
+| Disk and network | 30 GiB free; network on the first build | Restore downloads NuGet packages from nuget.org (the only source in `nuget.config`), including the Native AOT compiler. The wgpu build uses rustup, Cargo, libclang, GitHub and crates.io. |
 
 From the checkout root, build and launch Workbench with AppKit and wgpu on Metal (bootstrap downloads the pinned SDK and
-wgpu into `.tools/`):
+builds wgpu into `.tools/`):
 
 ```sh
 ./gx bootstrap --example Workbench
@@ -255,9 +255,8 @@ GPX_RENDERER=metal ./gx run Workbench
 ./gx smoke Workbench
 ```
 
-wgpu is optional on macOS. `native/wgpu/fetch.sh osx-arm64` downloads the official `wgpu-macos-aarch64-release.zip` of
-wgpu-native `v29.0.1.1` from its GitHub releases, checks the SHA-256 pinned in the script and unpacks it into
-`.tools/wgpu-native/v29.0.1.1/osx-arm64/`; a second run does nothing once that copy is verified. With it, examples render
+wgpu is optional on macOS. `native/wgpu/fetch.sh osx-arm64` builds the [pinned source](WGPU.md#2-pin-and-provenance)
+with rustup and Xcode or verifies a previously staged build. With it, examples render
 with wgpu on Metal and `GPX_RENDERER=metal` selects the built-in Metal renderer. Without it, every build is Metal-only and
 prints a one-line note on enabling wgpu. `-p:GpxWgpu=false` forces a Metal-only build. A Native AOT build with wgpu links
 `libwgpu_native.a`, so include the notices in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) when you distribute it.

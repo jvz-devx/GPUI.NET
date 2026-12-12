@@ -8,8 +8,9 @@ static class TextShapingCacheTests
     public static void Register(TestRegistry tests)
     {
         tests.Test("text shaping cache: paint-only frames do not reshape after layout reuse or notify", PaintOnlyReuse);
+        tests.Test("text shaping cache: public results reject writes and snapshot constructor arrays", ReadOnlyResults);
         tests.Test("text shaping cache: shaped line and wrapped text cache hits allocate at most 64 bytes", ShapeAllocations);
-        tests.Test("text shaping cache: unchanged wrapped paragraphs allocate at most 10 KB on notify", ParagraphAllocations);
+        tests.Test("text shaping cache: unchanged wrapped paragraphs stay within the notify allocation budget", ParagraphAllocations);
         tests.Test("text shaping cache: shaped results honor style, wrap and clamp and age out with their frame", ShapeCacheLifetime);
         tests.Test("text shaping cache: standalone shaped and wrapped caches evict without frame boundaries", StandaloneEviction);
         tests.Test("text shaping cache: full frame reuses shaped text after three paint-only frames", PaintOnlyCacheLifetime);
@@ -106,18 +107,64 @@ static class TextShapingCacheTests
         Assert.True(wrapBytes <= 64, $"ShapeText cache hit allocated {wrapBytes} B/op");
     }
 
+    static void ReadOnlyResults()
+    {
+        const string value = "abc def";
+        var text = new TextSystem(new HeadlessTextSystem());
+        var font = new Font(Font.SystemUi);
+        TextRun[] runs = [new(value.Length, font, Rgba.Black)];
+        var paragraphs = text.ShapeText(value, 16, runs, 26);
+        var wrapped = paragraphs[0];
+        var line = text.ShapeLine(value, 16, runs);
+        var layout = text.LayoutLine(value, 16, [new FontRun(value.Length, text.ResolveFont(font))]);
+        Assert.True(ReferenceEquals(line, wrapped.Unwrapped));
+        Assert.True(ReferenceEquals(layout, line.Layout));
+        RejectWrite(paragraphs);
+        RejectWrite(wrapped.WrapBoundaries);
+        RejectWrite(line.Glyphs);
+        RejectWrite(line.Decorations);
+        RejectWrite(layout.Runs);
+        RejectWrite(layout.Runs[0].Glyphs);
+        RejectWrite(new FontFeatures(("calt", 1)).Settings);
+        RejectWrite(new FontFallbacks("first", "second").Families);
+        Assert.True(ReferenceEquals(paragraphs, text.ShapeText(value, 16, runs, 26)));
+        Assert.Equal(4, wrapped.Segment(1).Start);
+        Assert.Equal(Rgba.Black, line.Decorations[0].Color);
+
+        var glyphs = layout.Runs[0].Glyphs.ToArray();
+        ShapedRun[] shaped = [new(layout.Runs[0].FontId, glyphs)];
+        var copy = new LineLayout(16, line.Width, line.Ascent, line.Descent, shaped, value.Length);
+        var decorations = line.Decorations.ToArray();
+        var boundaries = wrapped.WrapBoundaries.ToArray();
+        var snapshot = new WrappedLine(new ShapedLine(value, copy, decorations), boundaries);
+        glyphs[0] = default;
+        shaped[0] = null!;
+        decorations[0] = default;
+        boundaries[0] = 0;
+        Assert.Equal(layout.Runs[0].Glyphs[0], copy.Runs[0].Glyphs[0]);
+        Assert.Equal(line.Decorations[0], snapshot.Unwrapped.Decorations[0]);
+        Assert.Equal(wrapped.Segment(1), snapshot.Segment(1));
+
+        static void RejectWrite<T>(IReadOnlyList<T> items)
+        {
+            Assert.True(items.Count > 0);
+            Assert.False(items is T[]);
+            if (items is IList<T> list) Assert.Throws<NotSupportedException>(() => list[0] = default!);
+        }
+    }
+
     static void ShapeCacheLifetime()
     {
         const string value = "abc def\nghi";
         var text = new TextSystem(new HeadlessTextSystem());
         TextRun[] runs = [new(value.Length, new Font(Font.SystemUi), Rgba.Black)];
         var initial = text.ShapeText(value, 16, runs, 26);
-        Assert.Equal(2, initial.Length);
+        Assert.Equal(2, initial.Count);
         Assert.Equal(2, initial[0].LineCount);
         var wide = text.ShapeText(value, 16, runs, 100);
         Assert.Equal(1, wide[0].LineCount);
         var clamped = text.ShapeText(value, 16, runs, 100, maxLines: 1);
-        Assert.Equal(1, clamped.Length);
+        Assert.Equal(1, clamped.Count);
 
         runs[0] = runs[0] with { Color = Rgba.White, Underline = new UnderlineStyle(2) };
         var recolored = text.ShapeText(value, 16, runs, 26);
@@ -161,7 +208,7 @@ static class TextShapingCacheTests
     {
         const string Paragraph = "The quick brown fox jumps over the lazy dog and keeps running.";
         static readonly TextRun[] Runs = [new(Paragraph.Length, new Font(Font.SystemUi), Rgba.Black)];
-        public WrappedLine[] Wrapped = [];
+        public IReadOnlyList<WrappedLine> Wrapped = [];
         public ShapedLine? Shaped;
 
         public IIntoElement Render(Window window, Context<PaintOnlyParagraph> cx)
@@ -230,14 +277,12 @@ static class TextShapingCacheTests
         }
 
         for (int warmup = 0; warmup < 20; warmup++) Notify();
-        var scene = app.Scene()!;
-        long cloneBytes = Alloc.Measure(() => scene.Clone());
         const int frames = 60;
         long renders = 0;
         long bytes = Alloc.Measure(() => { for (int frame = 0; frame < frames; frame++) Notify(); }, setup: () => renders = view.Window.Diagnostics.RenderPasses);
         Assert.Equal(renders + frames, view.Window.Diagnostics.RenderPasses);
-        long perParagraph = (bytes / frames - cloneBytes) / Paragraphs.Count;
-        Console.WriteLine($"text shaping cache notify: {perParagraph} B/paragraph, excluding {cloneBytes} B/frame headless scene clone");
-        Assert.True(perParagraph <= 10_000, $"notify frame allocated {perParagraph} B/paragraph");
+        long perParagraph = bytes / frames / Paragraphs.Count;
+        Console.WriteLine($"text shaping cache notify: {perParagraph} B/paragraph");
+        Assert.True(perParagraph <= 2_000, $"notify frame allocated {perParagraph} B/paragraph");
     }
 }

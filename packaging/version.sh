@@ -38,3 +38,29 @@ gpx_default_package_version() {
   v="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "$1/Directory.Build.props" | head -n1)"
   echo "${v:-0.1.0}-local"
 }
+
+# The release checkout includes all tags. Never silently validate a follow-up release against
+# itself. A patch must have a predecessor in its own minor, not an arbitrary earlier minor.
+gpx_previous_stable() {
+  local root=$1 version=$2 major minor patch tags tag previous
+  [ "$(gpx_version_kind "$version")" = stable ] || return 1
+  IFS=. read -r major minor patch <<< "$version"
+  if [ "$major" = 0 ] || [ "$version" = "$major.0.0" ]; then return 0; fi
+  [ "$(git -C "$root" rev-parse --is-shallow-repository)" = false ] || return 1
+  tags=$(git -C "$root" tag --list "v$major.*" --sort=-version:refname) || return 1
+  while IFS= read -r tag; do
+    previous=${tag#v}
+    [ "$(gpx_version_kind "$previous")" = stable ] || continue
+    [ "$previous" != "$version" ] || continue
+    local prior_minor prior_patch
+    IFS=. read -r _ prior_minor prior_patch <<< "$previous"
+    if (( patch > 0 )); then
+      (( prior_minor == minor && prior_patch < patch )) || continue
+    else
+      (( prior_minor < minor )) || continue
+    fi
+    echo "$previous"
+    return 0
+  done <<< "$tags"
+  return 1
+}

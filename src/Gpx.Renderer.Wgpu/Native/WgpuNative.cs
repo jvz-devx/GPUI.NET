@@ -1,4 +1,4 @@
-// AOT-safe binding for the subset of the wgpu-native v29.0.1.1 C ABI (webgpu.h, wgpu.h; pinned by native/wgpu/fetch.sh) Gpx uses.
+// AOT-safe binding for the subset of the wgpu-native C ABI (webgpu.h, wgpu.h; pinned by native/wgpu/fetch.sh) Gpx uses.
 // Structs are blittable; tests/Gpx.Wgpu.Tests checks every size and field offset against native/wgpu/abi_probe.c.
 // "wgpu_native" resolves to the shared library under JIT, or to the static libwgpu_native.a under Native AOT (DirectPInvoke).
 using System.Runtime.CompilerServices;
@@ -42,7 +42,8 @@ internal static class SType
     public const uint SurfaceSourceWindowsHWND = 0x00000005;
     public const uint SurfaceSourceXlibWindow = 0x00000006;
     public const uint SurfaceSourceWaylandSurface = 0x00000007;
-    public const uint NativeLimits = 0x00030002;            // wgpu.h WGPUNativeSType
+    public const uint DeviceExtras = 0x00030001;            // wgpu.h WGPUNativeSType
+    public const uint NativeLimits = 0x00030002;
     public const uint InstanceExtras = 0x00030004;
 }
 
@@ -226,6 +227,18 @@ internal unsafe struct WGPUQueueDescriptor
 {
     public WGPUChainedStruct* NextInChain;
     public WGPUStringView Label;
+}
+
+internal enum WGPUMemoryHints : uint { MemoryUsage = 2 }
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct WGPUDeviceExtras
+{
+    public WGPUChainedStruct Chain;
+    public WGPUStringView TracePath;
+    public WGPUMemoryHints MemoryHints;
+    public ulong SuballocatedDeviceMemoryBlockSizeStart;
+    public ulong SuballocatedDeviceMemoryBlockSizeEnd;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -639,6 +652,7 @@ internal static unsafe partial class Wgpu
 
     [LibraryImport(Lib)] public static partial void wgpuRenderPassEncoderSetPipeline(nint pass, nint pipeline);
     [LibraryImport(Lib)] public static partial void wgpuRenderPassEncoderSetBindGroup(nint pass, uint groupIndex, nint group, nuint dynamicOffsetCount, uint* dynamicOffsets);
+    [LibraryImport(Lib)] public static partial void wgpuRenderPassEncoderSetViewport(nint pass, float x, float y, float width, float height, float minDepth, float maxDepth);
     [LibraryImport(Lib)] public static partial void wgpuRenderPassEncoderSetScissorRect(nint pass, uint x, uint y, uint width, uint height);
     [LibraryImport(Lib)] public static partial void wgpuRenderPassEncoderDraw(nint pass, uint vertexCount, uint instanceCount, uint firstVertex, uint firstInstance);
     [LibraryImport(Lib)] public static partial void wgpuRenderPassEncoderEnd(nint pass);

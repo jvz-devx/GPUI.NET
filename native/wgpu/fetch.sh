@@ -1,40 +1,57 @@
 #!/usr/bin/env bash
-# native/wgpu/fetch.sh — download the pinned official wgpu-native release assets.
-# Source: https://github.com/gfx-rs/wgpu-native/releases/tag/$TAG (official GitHub release assets only).
-# Usage: native/wgpu/fetch.sh [rid ...]   rids: osx-arm64 (default on macOS arm64), win-x64, linux-x64, osx-x64, win-arm64
-# Result: .tools/wgpu-native/<tag>/<rid>/{lib,include}/... ; refuses on SHA-256 mismatch; refuses with less than GPX_MIN_FREE_GIB
-# (default 30, at least 10, as in scripts/gx.cs) GiB free on the project volume.
-# No install scripts, no package managers, no cargo. Idempotent: a verified, already-extracted asset is not downloaded again.
+# Build the unmodified upstream revision containing gfx-rs/wgpu-native#619.
+# One native build per host. A packaging host can also verify staged builds from CI.
 set -euo pipefail
-HERE="$(cd "$(dirname "$0")" && pwd)"
-ROOT="$(cd "$HERE/../.." && pwd)"
-TAG="v29.0.1.1"
-# Tag commit (refs/tags/v29.0.1.1 -> commit, from the GitHub API on 2026-12-05).
-COMMIT="6aed50955d934ac36049ba8d002034841633ae02"
-BASE="https://github.com/gfx-rs/wgpu-native/releases/download/$TAG"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+TAG="$(tr -d '\r\n' < "$ROOT/native/wgpu/revision")"
+[[ "$TAG" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid wgpu-native revision" >&2; exit 2; }
+HEADERS=673658bc2bd70ec39fc55ebe6bb0173cf6d0a603
+SOURCE_SHA=6f5769e474f92be3a301a7fbd4bd5ae9a5ad3775c39c47fdb002c4bd005c85c1
+HEADERS_SHA=6754c6c2465c79a954f7c04c7890c9f00b7ecce8addbe01b5056e860ba3933e6
+# Private build ID: ABI major and first three bytes of the commit, not an upstream release.
+export WGPU_NATIVE_VERSION=29.184.62.182
 DEST="$ROOT/.tools/wgpu-native/$TAG"
 
-# rid -> asset name and SHA-256. The SHA-256 values are the digests GitHub publishes for these release assets
-# (API field "digest"); fetch.sh recomputes them locally with shasum -a 256 and refuses on mismatch.
-asset_for() {
-  case "$1" in
-    osx-arm64) echo "wgpu-macos-aarch64-release.zip a5797a37b1adf720bcd5dcffb291edbbd5b7b14be0a3874c28e6393a655a7a3e" ;;
-    osx-x64)   echo "wgpu-macos-x86_64-release.zip 8e2f7378548ddd0e2cf21e7d864dda46e953f0af724855a33778b85ead206d41" ;;
-    win-x64)   echo "wgpu-windows-x86_64-msvc-release.zip 7e67d7445c42aeb85e30f88930fd8d7d83ee769e3390aeb1ada75ebf3cf78132" ;;
-    win-arm64) echo "wgpu-windows-aarch64-msvc-release.zip 4a876421a8c1e5fe72f849b3722214280fe485cb1c56f77f8b0c82414be5b29f" ;;
-    linux-x64) echo "wgpu-linux-x86_64-release.zip 95a4d90c071005a98d03eab348beaa6b07e16eb00d1dcdb9f8348f75eb97ec5a" ;;
-    *) echo "fetch.sh: unknown rid '$1' (known: osx-arm64 osx-x64 win-x64 win-arm64 linux-x64)" >&2; return 2 ;;
-  esac
+sha256_of() { if command -v shasum >/dev/null; then shasum -a 256 "$1" | cut -d' ' -f1; else sha256sum "$1" | cut -d' ' -f1; fi; }
+
+extract() {
+  local archive="$stage/$1.tar.gz"
+  curl --proto =https --tlsv1.2 -fsSL --retry 3 "https://codeload.github.com/$2/tar.gz/$3" -o "$archive"
+  [ "$(sha256_of "$archive")" = "$4" ] || { echo "SHA-256 mismatch: $2 at $3" >&2; exit 4; }
+  mkdir -p "$5"
+  tar -xzf "$archive" --strip-components=1 -C "$5"
 }
 
-sha256_of() { if command -v shasum >/dev/null 2>&1; then shasum -a 256 "$1" | cut -d' ' -f1; else sha256sum "$1" | cut -d' ' -f1; fi; }
+# Hash the expected files, not paths supplied by the receipt.
+receipt() {
+  local file digest
+  echo "$TAG $rid $WGPU_NATIVE_VERSION"
+  for file in include/webgpu/{webgpu,wgpu}.h "${libs[@]}"; do
+    [ -s "$1/$file" ] || return 1
+    digest="$(sha256_of "$1/$file")" || return 1
+    echo "$digest  $file"
+  done
+}
 
-host_rid() {
-  case "$(uname -s)-$(uname -m)" in
-    Darwin-arm64) echo osx-arm64 ;; Darwin-x86_64) echo osx-x64 ;;
-    Linux-x86_64) echo linux-x64 ;; MINGW*|MSYS*|CYGWIN*) echo win-x64 ;;
-    *) echo "fetch.sh: cannot infer rid for $(uname -s)-$(uname -m); pass one" >&2; return 2 ;;
-  esac
+# Check paths on the host that built the libraries. The packaging host may have a different home and checkout.
+check_paths() {
+  local file prefix
+  local roots=("$ROOT" "$HOME/" "${RUNNER_TEMP:-}")
+  if [[ "$host" == win-* ]]; then roots+=("$(cygpath -w "$ROOT")" "$(cygpath -w "$HOME")\\"); fi
+  for file in "${libs[@]}"; do
+    for prefix in "${roots[@]}"; do
+      [ -n "$prefix" ] || continue
+      if LC_ALL=C grep -aFq -- "$prefix" "$1/$file"; then
+        echo "Build path leaked into $rid/$file" >&2; return 4
+      elif [ "$?" != 1 ]; then
+        echo "Could not scan $rid/$file" >&2; return 4
+      fi
+    done
+  done
+  if [[ "$host" == osx-* && "$rid" == osx-* ]]; then
+    otool -D "$1/lib/libwgpu_native.dylib" | grep -Fx '@rpath/libwgpu_native.dylib' >/dev/null ||
+      { echo "Unexpected wgpu-native install name for $rid" >&2; return 4; }
+  fi
 }
 
 # Disk guard: refuse below GPX_MIN_FREE_GIB (default 30, minimum 10) GiB free on the project volume.
@@ -51,31 +68,73 @@ if [ "$free_kb" -lt $((min_free_gib * 1024 * 1024)) ]; then
   echo "fetch.sh: refusing, only $((free_kb / 1024 / 1024)) GiB free on the project volume (need >= $min_free_gib GiB; set GPX_MIN_FREE_GIB to lower it)" >&2; exit 3
 fi
 
-rids=("$@"); [ ${#rids[@]} -eq 0 ] && rids=("$(host_rid)")
-mkdir -p "$DEST"
-for rid in "${rids[@]}"; do
-  read -r name sha < <(asset_for "$rid")
-  zip="$DEST/$name"
+case "$(uname -s)-$(uname -m)" in
+  Darwin-arm64) host=osx-arm64 ;;
+  Darwin-x86_64) host=osx-x64 ;;
+  Linux-x86_64) host=linux-x64 ;;
+  MINGW*-x86_64|MSYS*-x86_64) host=win-x64 ;;
+  MINGW*-aarch64|MSYS*-aarch64) host=win-arm64 ;;
+  *) echo "Unsupported wgpu-native build host" >&2; exit 2 ;;
+esac
+verify=false
+if [ "${1:-}" = --verify ]; then verify=true; shift; fi
+if [ "$#" = 0 ]; then set -- "$host"; fi
+for rid in "$@"; do
+  case "$rid" in
+    osx-arm64|osx-x64) libs=(lib/libwgpu_native.dylib lib/libwgpu_native.a) ;;
+    linux-x64) libs=(lib/libwgpu_native.so) ;;
+    win-x64|win-arm64) libs=(lib/wgpu_native.dll lib/wgpu_native.lib) ;;
+    *) echo "Unknown wgpu-native RID: $rid" >&2; exit 2 ;;
+  esac
   out="$DEST/$rid"
-  if [ -f "$out/.verified" ] && [ "$(cat "$out/.verified")" = "$sha" ]; then echo "fetch.sh: $rid already present ($out)"; continue; fi
-  if [ ! -f "$zip" ] || [ "$(sha256_of "$zip")" != "$sha" ]; then
-    echo "fetch.sh: downloading $BASE/$name"
-    curl --proto =https --tlsv1.2 -fL --retry 3 -sS -o "$zip.part" "$BASE/$name"
-    got="$(sha256_of "$zip.part")"
-    if [ "$got" != "$sha" ]; then
-      rm -f "$zip.part"
-      echo "fetch.sh: SHA-256 MISMATCH for $name: expected $sha, got $got — refusing" >&2; exit 4
+  if [ -e "$out" ]; then
+    if receipt "$out" | cmp -s - "$out/.verified"; then
+      check_paths "$out"
+      echo "Verified wgpu-native $TAG $rid"
+      continue
     fi
-    mv "$zip.part" "$zip"
+    echo "Incomplete or changed wgpu-native files: move $out aside and rebuild" >&2
+    exit 4
   fi
-  echo "fetch.sh: $name sha256 $sha OK"
-  rm -rf "$out.tmp"; mkdir -p "$out.tmp"
-  (cd "$out.tmp" && unzip -q "$zip")
-  # The release's C headers (pinned by the zip's SHA-256) are what abi_probe.c compiles against: include/webgpu/{webgpu.h,wgpu.h}.
-  for h in webgpu.h wgpu.h; do
-    if [ ! -f "$out.tmp/include/webgpu/$h" ]; then echo "fetch.sh: include/webgpu/$h missing from $name" >&2; exit 5; fi
-  done
-  rm -rf "$out"; mv "$out.tmp" "$out"
-  echo "$sha" > "$out/.verified"
-  echo "fetch.sh: $rid -> $out"; find "$out" -type f ! -name .verified | sed "s|$out/|  |"
+  if $verify || [ "$rid" != "$host" ]; then
+    echo "Missing $out. Run native/wgpu/fetch.sh on $rid and stage that directory here." >&2
+    exit 2
+  fi
+  # The macOS launcher deliberately narrows PATH. Restore just the rustup tools for this build.
+  if ! command -v cargo >/dev/null; then
+    export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
+    command -v cargo >/dev/null || { echo "Building wgpu-native needs rustup and Cargo. See docs/WGPU.md." >&2; exit 2; }
+  fi
+  mkdir -p "$DEST"
+  stage="$(mktemp -d "$DEST/build.XXXXXXXX")"
+  trap 'rm -rf -- "$stage"' EXIT
+  extract native gfx-rs/wgpu-native "$TAG" "$SOURCE_SHA" "$stage/src"
+  extract headers webgpu-native/webgpu-headers "$HEADERS" "$HEADERS_SHA" "$stage/src/ffi/webgpu-headers"
+  (
+    cd "$stage/src"
+    unset CARGO_TARGET_DIR
+    # Keep workspace and Cargo registry paths out of panic strings in the packaged libraries.
+    # Use Cargo's unit separator so paths containing spaces stay intact.
+    source_dir="$PWD"
+    cargo_dir="${CARGO_HOME:-$HOME/.cargo}"
+    if [[ "$host" == win-* ]]; then
+      source_dir="$(cygpath -w "$source_dir")"
+      cargo_dir="$(cygpath -w "$cargo_dir")"
+    fi
+    CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$source_dir=wgpu-native"$'\x1f'"--remap-path-prefix=$cargo_dir=cargo"
+    export CARGO_ENCODED_RUSTFLAGS
+    if [[ "$host" == osx-* ]]; then
+      # Only set the install name for the final library, not bindgen's build scripts or proc macros.
+      cargo rustc --locked --release --lib -- -C link-arg=-Wl,-install_name,@rpath/libwgpu_native.dylib
+    else
+      cargo build --locked --release
+    fi
+  )
+  mkdir -p "$stage/out/lib" "$stage/out/include/webgpu"
+  cp "$stage/src/ffi/"{wgpu.h,webgpu-headers/webgpu.h} "$stage/out/include/webgpu/"
+  for file in "${libs[@]}"; do cp "$stage/src/target/release/${file#lib/}" "$stage/out/$file"; done
+  check_paths "$stage/out"
+  receipt "$stage/out" > "$stage/out/.verified"
+  mv "$stage/out" "$out"
+  echo "Built wgpu-native $TAG $rid"
 done

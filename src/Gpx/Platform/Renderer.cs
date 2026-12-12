@@ -10,8 +10,8 @@ public enum RendererPreference
     /** <summary>wgpu renderer (Gpx.Renderer.Wgpu).</summary> */ Wgpu,
     /** <summary>Native Metal renderer (macOS).</summary> */ Metal,
     /** <summary>CPU CoreGraphics fallback (macOS).</summary> */ CoreGraphics,
-    /// <summary>Reserved. Desktop backends throw <see cref="PlatformNotSupportedException"/> if Direct3D 11 is requested.
-    /// Use <see cref="Wgpu"/> for Direct3D 12 on Windows.</summary>
+    /// <summary>Built-in Direct3D 11 renderer on Windows, with a software fallback if unavailable.
+    /// Other desktop backends throw <see cref="PlatformNotSupportedException"/>.</summary>
     Direct3D11,
     /** <summary>Use the platform's CPU renderer without attempting to start wgpu.</summary> */ Software
 }
@@ -129,7 +129,7 @@ internal interface IPresentGatedRenderer
     Func<string?>? PresentPrecondition { get; set; }
     /// <summary>Why frames are currently not presented (the precondition's reason or a renderer-side check), null while presenting.</summary>
     string? PresentBlockedReason { get; }
-    /// <summary>Raised once per blocked period, from inside Draw on the drawing thread, when presenting stayed blocked past the
-    /// renderer's threshold. Handlers must not dispose the renderer synchronously; defer the switch (for example post a message).</summary>
+    /// <summary>Raised on the drawing thread if the device is lost or presentation stays blocked past the renderer's threshold.
+    /// Handlers must not dispose the renderer synchronously; defer the switch (for example post a message).</summary>
     event Action<string>? FallbackRequested;
 }
