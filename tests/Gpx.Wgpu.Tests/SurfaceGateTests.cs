@@ -149,6 +149,12 @@ static partial class SurfaceGateTests
             // The shared queue may also receive submissions from another renderer's timing worker.
             ulong submissions = SubmitMarker(queue, 0, 0) - start - 1;
             Assert.True(submissions >= skips, $"only {submissions} submissions for {skips} skipped draws");
+            // Either queue state is valid, but the native boolean must not include stale register bits.
+            unsafe
+            {
+                uint empty = Gpx.Renderer.Wgpu.Native.Wgpu.wgpuDevicePoll(r.Context.Device, 0, null);
+                Assert.True(empty is 0 or 1, $"invalid wgpuDevicePoll result: 0x{empty:X8}");
+            }
             Assert.Equal((long)skips, r.SkippedFrames);
             Assert.Equal(skips / 2L, r.BlockedFrames);
             Assert.Equal(skips / 2, s.Acquires);

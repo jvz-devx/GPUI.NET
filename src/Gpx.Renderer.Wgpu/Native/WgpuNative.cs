@@ -673,7 +673,9 @@ internal static unsafe partial class Wgpu
     [LibraryImport(Lib)] public static partial void wgpuSurfaceRelease(nint surface);
 
     // wgpu.h (wgpu-native extensions)
-    [LibraryImport(Lib)] public static partial uint wgpuDevicePoll(nint device, uint wait, ulong* submissionIndex);
+    // Despite the WGPUBool declaration in wgpu.h, the pinned Rust export takes and returns bool.
+    // On Windows x64 only AL is defined on return. Reading EAX can report a busy queue as empty.
+    [LibraryImport(Lib)] public static partial byte wgpuDevicePoll(nint device, byte wait, ulong* submissionIndex);
     [LibraryImport(Lib)] public static partial void wgpuGenerateReport(nint instance, WGPUGlobalReport* report);
     [LibraryImport(Lib)] public static partial void wgpuSetLogCallback(void* callback, void* userdata);
     [LibraryImport(Lib)] public static partial void wgpuSetLogLevel(WGPULogLevel level);
