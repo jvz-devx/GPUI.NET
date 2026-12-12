@@ -17,7 +17,8 @@ should report that all eleven public assemblies match `api/*.txt`. These checks 
 desktop behavior, assistive technology or GPU hardware; see [Platforms](PLATFORMS.md) for desktop testing.
 
 GitHub Actions runs `pr-check` and the portable suites on Ubuntu for pushes to `main` and pull requests and uploads the logs and test JSON as
-`headless-checks`. The [CI workflow](PACKAGING.md#ci-and-release-workflow) also builds and tests on macOS and Windows.
+`headless-checks`. The parallel wrapper and prerequisite checks upload `headless-wrappers`.
+The [CI workflow](PACKAGING.md#ci-and-release-workflow) also builds and tests on macOS and Windows.
 
 ## Tests and pr-check
 

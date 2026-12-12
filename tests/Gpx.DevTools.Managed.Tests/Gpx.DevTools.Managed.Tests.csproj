@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Gpx.DevTools.Tests/*.cs" Exclude="../Gpx.DevTools.Tests/MacRecordingTests.cs" />
+    <Compile Include="../Shared/DialogScene.cs" Link="Shared/DialogScene.cs" />
     <ProjectReference Include="../../src/Gpx/Gpx.csproj" />
     <ProjectReference Include="../../src/Gpx.Platform.Headless/Gpx.Platform.Headless.csproj" />
     <ProjectReference Include="../../src/Gpx.DevTools/Gpx.DevTools.csproj" />

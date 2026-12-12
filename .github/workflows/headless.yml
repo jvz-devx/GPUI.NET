@@ -11,6 +11,10 @@ permissions:
 
 jobs:
   headless:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [checks, wrappers]
     runs-on: >-
       ${{ vars.GPX_BOAT_CI == 'true' && github.event_name != 'pull_request' &&
           github.actor == github.repository_owner && github.triggering_actor == github.repository_owner &&
@@ -44,20 +48,21 @@ jobs:
             libfontconfig1 libfreetype6 libharfbuzz0b libfribidi0 librsvg2-2 libwebp7 libwebpdemux2 \
             fonts-dejavu fonts-noto-cjk fonts-noto-color-emoji dbus jq libdigest-sha-perl
       - name: Check API, compile test projects, and run headless tests
+        if: matrix.lane == 'checks'
         run: |
           mkdir -p test-evidence
           dotnet run --file scripts/gx.cs -- pr-check 2>&1 | tee test-evidence/pr-check.log
       - name: Build examples and run headless UI self-tests
-        if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.sdk.outcome == 'success' && matrix.lane == 'checks' }}
         run: bash scripts/gx/examples-check.sh "$PWD/test-evidence"
       - name: Check shell wrappers
-        if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.sdk.outcome == 'success' && matrix.lane == 'wrappers' }}
         run: |
           mkdir -p test-evidence
           TMPDIR="$PWD/test-evidence" scripts/gx/wrapper-check.sh 2>&1 | tee test-evidence/wrapper-check.log
           TMPDIR="$PWD/test-evidence" scripts/gx/filter-check.sh 2>&1 | tee test-evidence/filter-check.log
       - name: Check missing wgpu prerequisites and suite options
-        if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.sdk.outcome == 'success' && matrix.lane == 'wrappers' }}
         run: |
           mkdir -p test-evidence
           export GPX_ARTIFACTS_PATH="$PWD/artifacts"
@@ -71,7 +76,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: headless-checks
+          name: headless-${{ matrix.lane }}
           path: |
             test-evidence/
             artifacts/pr-check/

@@ -19,7 +19,8 @@ extract() {
   curl --proto =https --tlsv1.2 -fsSL --retry 3 "https://codeload.github.com/$2/tar.gz/$3" -o "$archive"
   [ "$(sha256_of "$archive")" = "$4" ] || { echo "SHA-256 mismatch: $2 at $3" >&2; exit 4; }
   mkdir -p "$5"
-  tar -xzf "$archive" --strip-components=1 -C "$5"
+  # GNU tar treats a Windows drive letter in an archive name as a remote host.
+  tar -xzf - --strip-components=1 -C "$5" < "$archive"
 }
 
 # Hash the expected files, not paths supplied by the receipt.
