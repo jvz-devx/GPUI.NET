@@ -8,7 +8,7 @@ static class SurfaceInputTests
         {
             SurfaceSource? src = null; FocusHandle? fh = null;
             var evs = new List<SurfacePointerEvent>();
-            var (cx, h) = Harness.Open((w, c) => Div().Size(Length.Full).Flex().FlexCol()
+            using var cx = Harness.Open((w, c) => Div().Size(Length.Full).Flex().FlexCol()
                 .Child(Div().H(20).W(10).FlexNone())
                 .Child(Ui.Surface(src ??= SurfaceSource.Create(c)).Id("chart").W(100).H(50).FlexNone().TrackFocus(fh ??= c.FocusHandle())
                     .OnSurfacePointer((e, _, _) => evs.Add(e))));
@@ -41,7 +41,7 @@ static class SurfaceInputTests
         {
             SurfaceSource? src = null; FocusHandle? fh = null, other = null;
             var keys = new List<string>(); int downs = 0; bool overlay = false;
-            var (cx, h) = Harness.Open((w, c) => Div().Size(Length.Full).Relative()
+            using var cx = Harness.Open((w, c) => Div().Size(Length.Full).Relative()
                 .Child(Div().Id("other").W(30).H(20).TrackFocus(other ??= c.FocusHandle().TabStop(true)))
                 .Child(Ui.Surface(src ??= SurfaceSource.Create(c)).Id("chart").Absolute().Left(0).Top(40).W(100).H(50)
                     .TrackFocus(fh ??= c.FocusHandle().TabStop(true)).KeyContext("Chart")

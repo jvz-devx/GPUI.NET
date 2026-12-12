@@ -9,7 +9,7 @@ static class KeyListenerTests
         {
             var log = new List<string>();
             bool stopInChild = false, stopInCapture = false;
-            var cx = FocusKeyboardTests.OpenFocused(field => Div().Id("root").SizeFull()
+            using var cx = FocusKeyboardTests.OpenFocused(field => Div().Id("root").SizeFull()
                     .CaptureKeyDown((e, _, app) => { log.Add("root capture down " + e.Keystroke.Key); if (stopInCapture) app.StopPropagation(); })
                     .OnKeyDown((e, _, _) => log.Add("root down " + e.Keystroke.Key))
                     .CaptureKeyUp((e, _, _) => log.Add("root capture up " + e.Keystroke.Key))
@@ -34,7 +34,7 @@ static class KeyListenerTests
         t.Test("modifiers changed reaches OnModifiersChanged listeners on the focus path with the new modifiers", () =>
         {
             var seen = new List<string>();
-            var cx = FocusKeyboardTests.OpenFocused(field => Div().Id("root").SizeFull().OnModifiersChanged((e, _, _) => seen.Add("root " + e.Modifiers.Shift + "/" + e.Modifiers.Platform))
+            using var cx = FocusKeyboardTests.OpenFocused(field => Div().Id("root").SizeFull().OnModifiersChanged((e, _, _) => seen.Add("root " + e.Modifiers.Shift + "/" + e.Modifiers.Platform))
                     .Child(Div().Id("field").W(20).H(20).TrackFocus(field).OnModifiersChanged((e, _, _) => seen.Add("field " + e.Modifiers.Shift + "/" + e.Modifiers.Platform))));
             cx.SimulateModifiersChanged(new Modifiers(Shift: true));
             cx.SimulateModifiersChanged(new Modifiers(Shift: true, Platform: true));

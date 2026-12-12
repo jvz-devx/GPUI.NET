@@ -14,7 +14,7 @@ static class PaletteRegressionTests
             Assert.SequenceEqual(new[] { "Show orders" }, CommandPalette.Filter(cmds, "orders").Select(c => c.Title));
             // Window level, the Workbench sequence: cmd-k, "live surface", Enter, click a switch twice, cmd-k, "dark theme", Enter.
             bool open = false, on = false; var ran = new List<string>();
-            var cx = H.Open((w, app) => Div().Id("root").KeyContext("Repro").P(10)
+            using var cx = H.Open((w, app) => Div().Id("root").KeyContext("Repro").P(10)
                 .OnAction<Open>((_, w2, _) => { open = true; w2.Refresh(); })
                 .Child(Kit.Switch("animate", on).Label("Animate").OnChange((v, w2, _) => { on = v; w2.Refresh(); }))
                 .Child(Kit.CommandPalette("palette", open).Commands(

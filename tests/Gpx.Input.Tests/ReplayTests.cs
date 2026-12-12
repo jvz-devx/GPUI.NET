@@ -80,7 +80,7 @@ static class ReplayTests
         t.Test("redaction/typed text is stored as lengths unless IncludeText; replay types placeholders", () =>
         {
             static Div Form() => Div().Id("form").W(200).H(30);
-            var (cx, first) = Harness.OpenInput(container: Form);
+            using var cx = Harness.OpenInput(out var first, container: Form);
             cx.StartRecording();
             cx.SimulateInput("hunter2");
             cx.SimulateKeystrokes("secondary-a backspace");   // cmd-a on macOS, ctrl-a on Windows/Linux (TextInputActions.DefaultBindings)
@@ -92,7 +92,7 @@ static class ReplayTests
             Assert.True(rec.Events.Any(e => e.Redacted && e.Kind == RecordedKind.Text && e.TextLength == 2), "IME text stored as its length");
             Assert.True(rec.Events.Any(e => e.Keystroke == Keystroke.Parse("secondary-a").ToString()), "shortcuts (ctrl/cmd) are not text and stay readable");
 
-            var (cx2, second) = Harness.OpenInput(container: Form);
+            using var cx2 = Harness.OpenInput(out var second, container: Form);
             cx2.Replay(InputRecording.Parse(json));
             Assert.Equal("xx", cx2.Read(second).Text, "redacted text replays as placeholders of the same length");
         });

@@ -61,7 +61,7 @@ static class BaseTests
             {
                 var pressed = new List<string>();
                 string[] names = ["a", "b", "c", "d"];
-                var cx = H.Open((w, app) =>
+                using var cx = H.Open((w, app) =>
                 {
                     var row = Div().Flex().FlexRow().Gap(4);
                     var group = RovingFocusGroup.Begin(w, app, "grp");
@@ -88,7 +88,7 @@ static class BaseTests
             t.Test("focusscope/trap cycles Tab inside, autofocus first stop, restore on unmount", () =>
             {
                 bool show = false; var log = new List<string>();
-                var cx = H.Open((w, app) =>
+                using var cx = H.Open((w, app) =>
                 {
                     var page = Div().Flex().FlexCol()
                         .Child(Kit.Button("Outside").OnClick((_, w2, _) => { show = true; w2.Refresh(); }));
@@ -100,7 +100,7 @@ static class BaseTests
                             .Trap().AutoFocus().Restore());
                     return page;
                 });
-                var expectVisible = H.AfterKeys(cx, () => show);
+                var expectVisible = TestView.AfterKeys(cx, () => show);
                 expectVisible("tab enter", true, "Outside opened the scope");
                 cx.SimulateKeystrokes("enter");
                 Assert.SequenceEqual(new[] { "one" }, log, "autofocus moved to the first stop");
@@ -124,7 +124,7 @@ static class BaseTests
                 }
 
                 Assert.Equal(order[1], w.FocusedHandle);
-                var expectFocus = H.AfterKeys(cx, () => w.FocusedHandle);
+                var expectFocus = TestView.AfterKeys(cx, () => w.FocusedHandle);
                 expectFocus("tab", order[1]);
                 Trap(false);
                 expectFocus("tab", order[2]);
@@ -148,8 +148,8 @@ static class BaseTests
                 using var cx = TestAppContext.New();
                 int layouts = 0;
                 bool inside = true;
-                var pane = cx.New(() => new KitView((_, _) => new CountLayout(() => layouts++, Kit.Button("Cached"))));
-                var root = cx.OpenWindow(() => new KitView((_, _) =>
+                var pane = cx.New(() => new TestView((_, _) => new CountLayout(() => layouts++, Kit.Button("Cached"))));
+                var root = cx.OpenWindow(() => new TestView((_, _) =>
                 {
                     var cached = pane.ToAnyView().Cached(s => s.W(120).H(40));
                     var body = Div().Flex().FlexCol().Child(Kit.Button("First"));
@@ -163,7 +163,7 @@ static class BaseTests
                 var order = w.TabOrder.ToArray();
                 Assert.Equal(4, order.Length);
                 Assert.Equal(order[0], w.FocusedHandle);
-                var expectFocus = H.AfterKeys(cx, () => w.FocusedHandle);
+                var expectFocus = TestView.AfterKeys(cx, () => w.FocusedHandle);
                 expectFocus("tab", order[1], "first layout registers the cached button during prepaint");
 
                 void Replay()
@@ -232,7 +232,7 @@ static class BaseTests
         {
             t.Test("derived from S tokens; override changes the primary fill", () =>
             {
-                var cx = H.Open((w, app) => Div().P(10).Child(Kit.Button("Go")));
+                using var cx = H.Open((w, app) => Div().P(10).Child(Kit.Button("Go")));
                 var kt = cx.App.KitTheme();
                 Assert.Equal(Theme.Light.Colors.Accent, kt.Colors.Primary, "primary = S accent");
                 Assert.True(H.Quads(cx).Any(q => H.Near(q.Background.Color0, kt.Colors.Primary)), "button painted with primary");
@@ -244,7 +244,7 @@ static class BaseTests
 
             t.Test("light/dark switch changes paint only (same geometry, different colors)", () =>
             {
-                var cx = H.Open((w, app) => Div().P(10).Flex().FlexCol().Gap(8)
+                using var cx = H.Open((w, app) => Div().P(10).Flex().FlexCol().Gap(8)
                     .Child(Kit.Button("Primary")).Child(Kit.Button("Outline").Outline())
                     .Child(Kit.Checkbox("c", true).Label("Check")).Child(Kit.Switch("s", false).Label("Switch"))
                     .Child(Kit.Tabs("tabs", "a").Tab("a", "Alpha").Tab("b", "Beta")));

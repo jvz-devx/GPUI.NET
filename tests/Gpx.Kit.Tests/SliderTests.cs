@@ -21,11 +21,11 @@ static class SliderTests
             {
                 double v = 50;
                 var log = new List<double>();
-                var cx = H.Open((w, app) => Div().P(10).W(300).Flex().FlexCol().Gap(8)
+                using var cx = H.Open((w, app) => Div().P(10).W(300).Flex().FlexCol().Gap(8)
                     .Child(Kit.Slider("volume", v).Range(0, 100).Step(5).AriaLabel("Volume").OnChange((x, w2, _) => { log.Add(x); v = x; w2.Refresh(); }))
                     .Child(Kit.Slider("off", 10).Disabled().OnChange((x, _, _) => log.Add(-1))));
                 Assert.Equal(1, cx.Window!.TabOrder.Count, "the disabled slider is no tab stop");
-                var expectValue = H.AfterKeys(cx, () => v);
+                var expectValue = TestView.AfterKeys(cx, () => v);
                 expectValue("tab right up", 60.0);
                 expectValue("left down down", 45.0);
                 expectValue("pageup", 55.0, "Page Up jumps a tenth of the range");
@@ -39,7 +39,7 @@ static class SliderTests
             t.Test("keys pressed before the next frame step from the last reported value", () =>
             {
                 double v = 0;
-                var cx = H.Open((w, app) => Div().P(10).W(300).Child(Kit.Slider("s", v).OnChange((x, w2, _) => { v = x; w2.Refresh(); })));
+                using var cx = H.Open((w, app) => Div().P(10).W(300).Child(Kit.Slider("s", v).OnChange((x, w2, _) => { v = x; w2.Refresh(); })));
                 cx.SimulateKeystrokes("tab");
                 var pw = cx.PlatformWindow();
                 for (int i = 0; i < 3; i++) pw.SimulateInput(new KeyDownEvent(Keystroke.Parse("right")));
@@ -51,7 +51,7 @@ static class SliderTests
             {
                 double h = 0, r = 0, vert = 0;
                 var ah = new KitAnchor(); var ar = new KitAnchor(); var av = new KitAnchor();
-                var cx = H.Open((w, app) => Div().P(10).Flex().FlexCol().Gap(12)
+                using var cx = H.Open((w, app) => Div().P(10).Flex().FlexCol().Gap(12)
                     .Child(Kit.Slider("h", h).TrackLength(Length.Px(216)).OnChange((x, w2, _) => { h = x; w2.Refresh(); }).AnchoredBy(ah))
                     .Child(Kit.Slider("r", r).TrackLength(Length.Px(216)).RightToLeft().OnChange((x, w2, _) => { r = x; w2.Refresh(); }).AnchoredBy(ar))
                     .Child(Kit.Slider("v", vert).Vertical().TrackLength(Length.Px(216)).OnChange((x, w2, _) => { vert = x; w2.Refresh(); }).AnchoredBy(av)), new Size(640, 480));
@@ -83,7 +83,7 @@ static class SliderTests
             t.Test("right-to-left swaps Left and Right; vertical steps up with Up and Right", () =>
             {
                 double r = 50, v = 50;
-                var cx = H.Open((w, app) => Div().P(10).W(300).Flex().FlexCol().Gap(8)
+                using var cx = H.Open((w, app) => Div().P(10).W(300).Flex().FlexCol().Gap(8)
                     .Child(Kit.Slider("r", r).RightToLeft().OnChange((x, w2, _) => { r = x; w2.Refresh(); }))
                     .Child(Kit.Slider("v", v).Vertical().OnChange((x, w2, _) => { v = x; w2.Refresh(); })));
                 cx.SimulateKeystrokes("tab left left right");
@@ -95,7 +95,7 @@ static class SliderTests
             t.Test("a11y: Slider node with label, value, range, step and value text; Increment and Decrement step it", () =>
             {
                 double v = 0.3;
-                var cx = H.Open((w, app) => Div().P(10).W(300).Child(Kit.Slider("opacity", v).Range(0, 1).Step(0.1).AriaLabel("Opacity")
+                using var cx = H.Open((w, app) => Div().P(10).W(300).Child(Kit.Slider("opacity", v).Range(0, 1).Step(0.1).AriaLabel("Opacity")
                     .ValueText(x => $"{x * 100:0} %").OnChange((x, w2, _) => { v = x; w2.Refresh(); })));
                 var tree = H.Ax(cx);
                 var n = tree.Nodes.Single(n => n.Role == AccessibilityRole.Slider);
@@ -115,7 +115,7 @@ static class SliderTests
 
             t.Test("a11y: a slider is horizontal by default and vertical with .Vertical()", () =>
             {
-                var cx = H.Open((w, app) => Div().P(10).W(300).Flex().Gap(8)
+                using var cx = H.Open((w, app) => Div().P(10).W(300).Flex().Gap(8)
                     .Child(Kit.Slider("h", 1).AriaLabel("H").OnChange((_, _, _) => { }))
                     .Child(Kit.Slider("v", 1).Vertical().AriaLabel("V").OnChange((_, _, _) => { })));
                 var tree = H.Ax(cx);
@@ -129,7 +129,7 @@ static class SliderTests
                 Assert.Throws<ArgumentOutOfRangeException>(() => Kit.Slider("s", 0).Range(double.NaN, 1));
                 Assert.Throws<ArgumentOutOfRangeException>(() => Kit.Slider("s", 0).Step(-1));
                 Assert.Throws<ArgumentOutOfRangeException>(() => Kit.Slider("s", 0).PageStep(0));
-                var cx = H.Open((w, app) => Div().P(10).W(300).Child(Kit.Slider("s", 250).Range(0, 100)));
+                using var cx = H.Open((w, app) => Div().P(10).W(300).Child(Kit.Slider("s", 250).Range(0, 100)));
                 Assert.Equal(100.0, H.Ax(cx).Nodes.Single(n => n.Role == AccessibilityRole.Slider).NumericValue);
             });
 
@@ -165,7 +165,7 @@ static class SliderTests
                     double v = x.min;
                     var reported = new List<double>();
                     var a = new KitAnchor();
-                    var cx = H.Open((w, app) => Div().P(30).Child(Kit.Slider("s", v).Range(x.min, x.max).Step(x.step).Vertical(x.vertical).RightToLeft(x.rtl)
+                    using var cx = H.Open((w, app) => Div().P(30).Child(Kit.Slider("s", v).Range(x.min, x.max).Step(x.step).Vertical(x.vertical).RightToLeft(x.rtl)
                         .TrackLength(Length.Px(180)).OnChange((nv, w2, _) => { reported.Add(nv); v = nv; w2.Refresh(); }).AnchoredBy(a)), new Size(400, 400));
                     cx.SimulateKeystrokes("tab");
                     foreach (var (op, f) in x.ops)

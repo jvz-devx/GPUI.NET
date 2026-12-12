@@ -7,14 +7,15 @@ namespace Gpx.Input.Tests;
 static class RecorderSecureFocusTests
 {
     /// <summary>Two TextInputs: "user" (plain) and "pw" (TextInput.Secure). Recreated per call so a replay gets a fresh app.</summary>
-    sealed class Form
+    sealed class Form : IDisposable
     {
+        public void Dispose() => Cx.Dispose();
         public Entity<TextInput> User = null!, Pw = null!;
         public TestAppContext Cx = null!;
         public static Form Open(bool secure = true)
         {
             var f = new Form();
-            var (cx, _) = Harness.Open((w, ctx) =>
+            var cx = Harness.Open((w, ctx) =>
             {
                 if (f.User is null)
                 {
@@ -60,7 +61,7 @@ static class RecorderSecureFocusTests
     {
         t.Test("secure/IncludeText = true still redacts a secure field: KeyDown/KeyUp text keys, IME marked + commit, paste and direct commits", () =>
         {
-            var f = Form.Open();
+            using var f = Form.Open();
             var w = f.Cx.Window!;
             f.Focus(f.User);
             var rec = w.StartRecording(Opts(f.Cx, includeText: true));
@@ -96,7 +97,7 @@ static class RecorderSecureFocusTests
 
         t.Test("secure/default recording (IncludeText off) marks secure-field text as secure too; plain-field text stays a plain redaction", () =>
         {
-            var f = Form.Open();
+            using var f = Form.Open();
             var w = f.Cx.Window!;
             f.Focus(f.User);
             w.StartRecording(Opts(f.Cx, includeText: false));
@@ -111,7 +112,7 @@ static class RecorderSecureFocusTests
         t.Test("secure/an input handler that reports IsSecure counts without .AriaSecure(); IPlatformInputHandler.IsSecure says so", () =>
         {
             var pin = new PinHandler();
-            var cx = FocusKeyboardTests.OpenFocused(h => Div().Id("pin").W(100).H(30).TrackFocus(h)
+            using var cx = FocusKeyboardTests.OpenFocused(h => Div().Id("pin").W(100).H(30).TrackFocus(h)
                 .Child(Canvas((b, w2, a) => 0, (b, s, w2, a) => w2.HandleInput(h, pin, a)).W(100).H(30)), tabStop: true);
             var w = cx.Window!;
             Assert.True(w.CurrentInputHandler!.IsSecure, "platform handler forwards IElementInputHandler.IsSecure");
@@ -163,7 +164,7 @@ static class RecorderSecureFocusTests
 
         t.Test("secure/a plain field reports IsSecure = false and records verbatim with IncludeText", () =>
         {
-            var f = Form.Open(secure: false);
+            using var f = Form.Open(secure: false);
             var w = f.Cx.Window!;
             f.Focus(f.Pw);
             Assert.False(w.FocusIsSecure, "FocusIsSecure");
@@ -178,7 +179,7 @@ static class RecorderSecureFocusTests
 
         t.Test("replay/a recording with secure-redacted text is refused before any event is sent; SecureTextPlaceholder types placeholders", () =>
         {
-            var f = Form.Open();
+            using var f = Form.Open();
             var w = f.Cx.Window!;
             w.StartRecording(Opts(f.Cx, includeText: true));
             f.Focus(f.User);                               // recorded as a focus event: the replay focuses the same field
@@ -187,12 +188,12 @@ static class RecorderSecureFocusTests
             f.Cx.SimulateInput("pw1");
             var json = w.StopRecording()!.ToJson();
 
-            var g = Form.Open();
+            using var g = Form.Open();
             var ex = Assert.Throws<InvalidOperationException>(() => g.Cx.Replay(InputRecording.Parse(json)));
             Assert.True(ex.Message.Contains("secure field", StringComparison.Ordinal) && ex.Message.Contains("SecureTextPlaceholder", StringComparison.Ordinal), ex.Message);
             Assert.Equal("", g.Text(g.User), "refused before any event: the plain field is untouched");
 
-            var h = Form.Open();
+            using var h = Form.Open();
             h.Cx.Replay(InputRecording.Parse(json), new ReplayOptions { SecureTextPlaceholder = '*' });
             Assert.Equal("ada", h.Text(h.User), "plain text replays verbatim");
             Assert.Equal("***", h.Text(h.Pw), "secure text replays as placeholders of the recorded length, into the right field");
@@ -200,7 +201,7 @@ static class RecorderSecureFocusTests
 
         t.Test("focus/a focus change outside input is a focus event; replay restores focus without a click", () =>
         {
-            var f = Form.Open(secure: false);
+            using var f = Form.Open(secure: false);
             var w = f.Cx.Window!;
             string pwId = f.IdOf(f.Pw)!, userId = f.IdOf(f.User)!;
             w.StartRecording(Opts(f.Cx, includeText: true));
@@ -216,7 +217,7 @@ static class RecorderSecureFocusTests
             var json = rec.ToJson();
             Assert.True(json.Contains("\"type\": \"focus\"", StringComparison.Ordinal) && json.Contains("\"version\": 2", StringComparison.Ordinal), json);
 
-            var g = Form.Open(secure: false);
+            using var g = Form.Open(secure: false);
             Assert.Null(g.Cx.Window!.FocusedElementId, "fresh app starts unfocused");
             var final = g.Cx.Replay(InputRecording.Parse(json));
             Assert.Equal("x1", g.Text(g.Pw));
@@ -227,7 +228,7 @@ static class RecorderSecureFocusTests
 
         t.Test("focus/Window.Blur outside input is a blur event and replays; focus changes caused by recorded input are not recorded", () =>
         {
-            var f = Form.Open(secure: false);
+            using var f = Form.Open(secure: false);
             var w = f.Cx.Window!;
             f.Focus(f.User);
             w.StartRecording(Opts(f.Cx, includeText: true));
@@ -242,14 +243,14 @@ static class RecorderSecureFocusTests
             Assert.Equal(2, rec.Events.Count(e => e.Kind == RecordedKind.Blur), "two blurs");
             Assert.Equal(1, rec.Events.Count(e => e.Kind == RecordedKind.Focus), "only the code-made focus; the click's focus is not a focus event");
 
-            var g = Form.Open(secure: false);
+            using var g = Form.Open(secure: false);
             g.Focus(g.User);
             Assert.Equal(rec.FinalFocus, g.Cx.Replay(InputRecording.Parse(rec.ToJson())));
         });
 
         t.Test("focus/a focus event whose element is missing in the replayed window fails loudly", () =>
         {
-            var f = Form.Open(secure: false);
+            using var f = Form.Open(secure: false);
             const string json = "{\"format\":\"gpx-input-recording\",\"version\":2,\"window\":{\"width\":400,\"height\":300},\"events\":[{\"t\":0,\"type\":\"focus\",\"target\":\"view-1/nope\"}]}";
             var ex = Assert.Throws<InvalidOperationException>(() => f.Cx.Replay(InputRecording.Parse(json)));
             Assert.True(ex.Message.Contains("view-1/nope", StringComparison.Ordinal) && ex.Message.Contains("focus", StringComparison.Ordinal), ex.Message);
@@ -257,7 +258,7 @@ static class RecorderSecureFocusTests
 
         t.Test("version/version-1 recordings still load and replay; versions newer than CurrentVersion are refused", () =>
         {
-            var f = Form.Open(secure: false);
+            using var f = Form.Open(secure: false);
             f.Focus(f.User);
             const string v1 = "{\"format\":\"gpx-input-recording\",\"version\":1,\"window\":{\"width\":400,\"height\":300},\"includeText\":true,\"events\":[{\"t\":0,\"type\":\"text\",\"text\":\"old\"}]}";
             var rec = InputRecording.Parse(v1);

@@ -73,7 +73,7 @@ static class PaletteTests
                 bool open = false;
                 var ran = new List<string>();
                 var opener = new KitAnchor();
-                var cx = H.Open((w, app) => Div().Id("app").KeyContext("PaletteApp").P(10)
+                using var cx = H.Open((w, app) => Div().Id("app").KeyContext("PaletteApp").P(10)
                     .OnAction<OpenPaletteAction>((_, w2, _) => { open = true; w2.Refresh(); })
                     .Child(Kit.Button("Start").AnchoredBy(opener))
                     .Child(Kit.CommandPalette("palette", open)
@@ -84,7 +84,7 @@ static class PaletteTests
                 cx.Update(app => app.BindKeys(new KeyBinding("cmd-k", new OpenPaletteAction(), "PaletteApp")));
                 cx.SimulateClick(H.Center(opener));
                 var start = cx.Window!.FocusedHandle;
-                var expectOpen = H.AfterKeys(cx, () => open);
+                var expectOpen = TestView.AfterKeys(cx, () => open);
                 expectOpen("cmd-k", true, "cmd-k opens");
                 Assert.True(H.HasOverlay(cx, "palette"));
                 Assert.False(Equals(start, cx.Window!.FocusedHandle), "query field has focus");

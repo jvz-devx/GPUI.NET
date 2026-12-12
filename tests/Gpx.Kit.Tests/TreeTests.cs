@@ -27,13 +27,13 @@ static class TreeTests
                 var state = new TreeState<string>();
                 var activated = new List<string>();
                 var a = new KitAnchor();
-                var cx = H.Open((w, app) => Div().P(10).Child(Kit.Tree("files", state, s_roots, Kids, n => n)
+                using var cx = H.Open((w, app) => Div().P(10).Child(Kit.Tree("files", state, s_roots, Kids, n => n)
                     .OnActivate((n, _, _) => activated.Add(n)).AnchoredBy(a)));
                 cx.SimulateClick(new Point(H.B(a).Left + 40, H.B(a).Top + 4 + 14));
                 Assert.Equal("src", state.Selected);
                 cx.SimulateKeystrokes("right");
                 Assert.True(state.Expanded.Contains("src"), "right expands");
-                var expectSelection = H.AfterKeys(cx, () => state.Selected);
+                var expectSelection = TestView.AfterKeys(cx, () => state.Selected);
                 expectSelection("right", "app.cs");
                 expectSelection("down right right", "a.cs");
                 expectSelection("left", "lib");
@@ -56,7 +56,7 @@ static class TreeTests
             {
                 var state = new TreeState<string>();
                 var a = new KitAnchor();
-                var cx = H.Open((w, app) => Div().P(10).Child(Kit.Tree("files", state, s_roots, Kids, n => n).AnchoredBy(a)));
+                using var cx = H.Open((w, app) => Div().P(10).Child(Kit.Tree("files", state, s_roots, Kids, n => n).AnchoredBy(a)));
                 cx.SimulateClick(new Point(H.B(a).Left + 40, H.B(a).Top + 4 + 14));
                 Assert.Equal("src", state.Selected);
                 // Two key-downs with no frame in between (a batch of AppKit key events): "right" expands src, "down" must then
@@ -81,7 +81,7 @@ static class TreeTests
                 var state = new TreeState<string>();
                 state.Expanded.Add("big");
                 int labels = 0;
-                var cx = H.Open((w, app) => Div().P(10).Child(Kit.Tree("big", state, ["big"], n => n == "big" ? kids : [], n => { labels++; return n; })));
+                using var cx = H.Open((w, app) => Div().P(10).Child(Kit.Tree("big", state, ["big"], n => n == "big" ? kids : [], n => { labels++; return n; })));
                 Assert.True(cx.Window!.Diagnostics.LayoutNodes < 200, $"nodes {cx.Window!.Diagnostics.LayoutNodes}");
                 Assert.True(labels < 100, $"labels built {labels}");
             });

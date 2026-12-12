@@ -7,8 +7,8 @@ static class SecureTextTests
 {
     const string Secret = "ab\u0301c d\U0001F44D\U0001F3FD";   // 6 graphemes: a, b+combining acute, c, space, d, thumbs-up+skin tone (10 UTF-16 units)
 
-    static (TestAppContext cx, Entity<TextInput> input) OpenSecure(string text = "", string placeholder = "Password") =>
-        Harness.OpenInput(text, placeholder, () => Div().Id("form").W(300).H(30), field => field.Secure = true, accessibility: true);
+    static TestAppContext OpenSecure(out Entity<TextInput> fieldEntity, string text = "", string placeholder = "Password") =>
+        Harness.OpenInput(out fieldEntity, text, placeholder, () => Div().Id("form").W(300).H(30), field => field.Secure = true, accessibility: true);
 
     static AccessibilityNode InputNode(TestAppContext cx) => cx.Window!.AccessibilityTree.Nodes.Single(n => n.Role == AccessibilityRole.TextInput);
 
@@ -23,7 +23,7 @@ static class SecureTextTests
     {
         t.Test("core/AriaSecure exports IsSecure and the grapheme length, never the value; AriaSecure(false) exports the value; an empty secure value has length 0", () =>
         {
-            var (cx, _) = Harness.Open((w, c) => Div().Id("form")
+            using var cx = Harness.Open((w, c) => Div().Id("form")
                 .Child(Div().Id("pw").Role(AccessibilityRole.TextInput).AriaLabel("Unlock").AriaValue(Secret).AriaSecure())
                 .Child(Div().Id("plain").Role(AccessibilityRole.TextInput).AriaLabel("Name").AriaValue("Ada"))
                 .Child(Div().Id("a").Role(AccessibilityRole.TextInput).AriaLabel("A").AriaValue("x").AriaSecure(false))
@@ -46,7 +46,7 @@ static class SecureTextTests
 
         t.Test("textinput/typed text reaches the app but the node shows only length and placeholder", () =>
         {
-            var (cx, input) = OpenSecure();
+            using var cx = OpenSecure(out var input);
             var node = InputNode(cx);
             Assert.True(node.IsSecure); Assert.Equal(0, node.ValueLength); Assert.Equal("Password", node.Placeholder);
             cx.SimulateKeystrokes("h u n t e r");
@@ -60,7 +60,7 @@ static class SecureTextTests
 
         t.Test("textinput/display is one mask per grapheme: IME geometry follows the bullets and clicks map back to grapheme offsets", () =>
         {
-            var (cx, input) = OpenSecure(Secret);
+            using var cx = OpenSecure(out var input, Secret);
             var h = cx.PlatformWindow().InputHandler!;
             int len = Secret.Length;
             // Headless glyph advance is 0.5em = 8 px at 16 px: six bullets are 48 px wide, whatever the UTF-16 length (10).
@@ -80,7 +80,7 @@ static class SecureTextTests
 
         t.Test("textinput/the painted line is one bullet per grapheme; turning Secure off paints the real letters and exports the value again", () =>
         {
-            var (cx, input) = OpenSecure("abcdef");
+            using var cx = OpenSecure(out var input, "abcdef");
             Assert.Equal(6, cx.Scene()!.MonochromeSprites.Count, "one glyph per grapheme");
             Assert.Equal("\u2022\u2022\u2022\u2022\u2022\u2022", cx.Read(input).DisplayText, "the painted line is six bullets");
             cx.Update(app => input.Read(app).Secure = false);
@@ -92,13 +92,13 @@ static class SecureTextTests
             Assert.False(node.IsSecure);
             Assert.Equal("abcdef", node.Value);
             Assert.Equal("abcdef", cx.PlatformWindow().InputHandler!.TextForRange(new Utf16Range(0, 6), out _));
-            var (cx2, input2) = OpenSecure(Secret);
+            using var cx2 = OpenSecure(out var input2, Secret);
             Assert.Equal(new string(TextInput.MaskChar, 6), cx2.Read(input2).DisplayText, "graphemes, not UTF-16 units");
         });
 
         t.Test("textinput/copy and cut never reach the clipboard; paste still works", () =>
         {
-            var (cx, input) = OpenSecure("s3cret");
+            using var cx = OpenSecure(out var input, "s3cret");
             cx.ClipboardText = "clip";
             cx.SimulateKeystrokes("secondary-a secondary-c");
             Assert.Equal("clip", cx.ClipboardText, "copy is a no-op");
@@ -110,7 +110,7 @@ static class SecureTextTests
 
         t.Test("textinput/word movement and word deletion jump to the ends; double click selects everything", () =>
         {
-            var (cx, input) = OpenSecure("correct horse battery");
+            using var cx = OpenSecure(out var input, "correct horse battery");
             cx.SimulateKeystrokes(Harness.Word + "-left");
             Assert.Equal(0, cx.Read(input).Model.Caret, Harness.Word + "-left goes to the start, not the previous word");
             cx.SimulateKeystrokes(Harness.Word + "-right");
@@ -127,7 +127,7 @@ static class SecureTextTests
 
         t.Test("textinput/IME composition still works; the input method reads back only its own marked text", () =>
         {
-            var (cx, input) = OpenSecure("pw");
+            using var cx = OpenSecure(out var input, "pw");
             cx.SimulateImeCompose("に");
             cx.SimulateImeCompose("にほ");
             var m = cx.Read(input).Model;

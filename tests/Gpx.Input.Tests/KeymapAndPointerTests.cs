@@ -95,7 +95,7 @@ static class KeymapAndPointerTests
         t.Test("dispatch/a window dispatches the remaining binding after an Unbind (end to end)", () =>
         {
             var log = new List<string>();
-            var (cx, h) = Harness.Open((w, c) => Div().Id("ed").KeyContext("Editor").TabIndex(0).Size(Length.Full)
+            using var cx = Harness.Open((w, c) => Div().Id("ed").KeyContext("Editor").TabIndex(0).Size(Length.Full)
                 .OnAction<Alpha>((_, _, _) => log.Add("alpha")).OnAction<Beta>((_, _, _) => log.Add("beta")));
             cx.App.Keymap.Add([new KeyBinding("ctrl-j", new Beta(), "Editor"), new KeyBinding("ctrl-j", new Alpha(), "Editor"), new KeyBinding("ctrl-j", new Unbind(N(new Alpha())), "Editor")]);
             cx.SimulateClick(new Point(5, 5));
@@ -104,12 +104,13 @@ static class KeymapAndPointerTests
         });
     }
 
-    static (TestAppContext cx, ScrollHandle h) ScrollBox(bool restrict)
+    static TestAppContext ScrollBox(bool restrict, out ScrollHandle scroll)
     {
         var handle = new ScrollHandle();
-        var (cx, _) = Harness.Open((w, c) => Div().Id("box").W(100).H(100).OverflowScroll().TrackScroll(handle).When(restrict, d => d.RestrictScrollToAxis())
+        var cx = Harness.Open((w, c) => Div().Id("box").W(100).H(100).OverflowScroll().TrackScroll(handle).When(restrict, d => d.RestrictScrollToAxis())
             .Child(Div().W(300).H(300).FlexNone()));
-        return (cx, handle);
+        scroll = handle;
+        return cx;
     }
 
     static void Gesture(TestAppContext cx, float dx, float dy, TouchPhase phase)
@@ -124,7 +125,7 @@ static class KeymapAndPointerTests
         {
             bool restrict = false;
             var row = new ScrollHandle(); var outer = new ScrollHandle();
-            var (cx, h) = Harness.Open((w, c) => Div().Id("list").W(100).H(100).OverflowYScroll().TrackScroll(outer).Flex().FlexCol()
+            using var cx = Harness.Open((w, c) => Div().Id("list").W(100).H(100).OverflowYScroll().TrackScroll(outer).Flex().FlexCol()
                 .Child(Div().Id("row").W(100).H(50).FlexNone().OverflowXScroll().TrackScroll(row).When(restrict, d => d.RestrictScrollToAxis()).Flex().FlexRow()
                     .Child(Div().W(300).H(50).FlexNone()))
                 .Child(Div().W(100).H(300).FlexNone()));
@@ -139,7 +140,7 @@ static class KeymapAndPointerTests
         });
         t.Test("gesture/a trackpad gesture keeps its starting axis, unlocks on a clear turn; Ended or a 28 ms pause starts a new gesture; unrestricted, each delta goes to its larger axis", () =>
         {
-            var (cx, h) = ScrollBox(true);
+            using var cx = ScrollBox(true, out var h);
             void Check(Point delta, Point expected, string why, TouchPhase phase = TouchPhase.Moved)
             {
                 Gesture(cx, delta.X, delta.Y, phase);
@@ -157,7 +158,7 @@ static class KeymapAndPointerTests
             Check(new(-3, -5), new(-29, -24), "after a 50 ms pause a new gesture starts: vertical");
 
             // Control: the same first two deltas without RestrictScrollToAxis.
-            var (plainCx, plain) = ScrollBox(false);
+            using var plainCx = ScrollBox(false, out var plain);
             Gesture(plainCx, 0, -10, TouchPhase.Started);
             Gesture(plainCx, -6, -5, TouchPhase.Moved);
             Assert.Equal(new Point(-6, -10), plain.Offset, "unrestricted: each delta goes to its larger axis");
@@ -171,7 +172,7 @@ static class KeymapAndPointerTests
         t.Test("hoverable/stays while the mouse moves into the tooltip, survives a click inside it, hides 500 ms after the mouse left both", () =>
         {
             int clicks = 0;
-            var (cx, h) = Harness.Open((w, c) => Div().Flex().FlexCol()
+            using var cx = Harness.Open((w, c) => Div().Flex().FlexCol()
                 .Child(Div().Id("info").W(60).H(30).HoverableTooltip((w2, app) => Tip(app, () => clicks++))));
             var w = cx.Window!;
             cx.SimulateMouseMove(new Point(10, 10));
@@ -197,7 +198,7 @@ static class KeymapAndPointerTests
         });
         t.Test("plain/a plain tooltip hides as soon as the mouse leaves the element, even into the tooltip; TooltipShowDelay sets the element's delay", () =>
         {
-            var (cx, h) = Harness.Open((w, c) => Div().Flex().FlexCol()
+            using var cx = Harness.Open((w, c) => Div().Flex().FlexCol()
                 .Child(Div().Id("info").W(60).H(30).TooltipShowDelay(TimeSpan.FromMilliseconds(100)).Tooltip((w2, app) => Tip(app, () => { }))));
             var w = cx.Window!;
             cx.SimulateMouseMove(new Point(10, 10));
@@ -215,7 +216,7 @@ static class KeymapAndPointerTests
         t.Test("fires on every move during a drag of exactly that type, inside or outside the element, with its bounds and the value; not for other types or after the drop", () =>
         {
             var moves = new List<(Point P, Bounds B, string V)>(); int other = 0;
-            var (cx, h) = Harness.Open((w, c) => Div().Flex().FlexRow().Gap(20)
+            using var cx = Harness.Open((w, c) => Div().Flex().FlexRow().Gap(20)
                 .Child(Div().Id("src").W(50).H(50).OnDrag(new DragItem("a"), (v, off, w2, app) => app.New<DragPreview>(_ => new DragPreview(v.Name))))
                 .Child(Div().Id("resizer").W(50).H(50).OnDragMove<DragItem>((e, _, _) => moves.Add((e.Event.Position, e.Bounds, e.Drag.Name))))
                 .Child(Div().W(50).H(50).OnDragMove<OtherDragItem>((_, _, _) => other++)));
@@ -245,7 +246,7 @@ static class KeymapAndPointerTests
         t.Test("fires for presses outside the element with any button, not inside, and not while an in-window prompt shows (upstream has_active_prompt)", () =>
         {
             var outs = new List<MouseButton>();
-            var (cx, h) = Harness.Open((w, c) => Div().Size(Length.Full)
+            using var cx = Harness.Open((w, c) => Div().Size(Length.Full)
                 .Child(Div().Id("popover").W(100).H(50).OnMouseDownOut((e, _, _) => outs.Add(e.Button))));
             var w = cx.Window!;
             cx.SimulateClick(new Point(20, 20));

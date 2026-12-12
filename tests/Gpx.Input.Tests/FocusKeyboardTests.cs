@@ -5,7 +5,7 @@ static class FocusKeyboardTests
     internal static TestAppContext OpenFocused(Func<FocusHandle, IIntoElement> render, Action<App>? setup = null, bool tabStop = false)
     {
         FocusHandle? focus = null;
-        var (cx, _) = Harness.Open((_, ctx) => render(focus ??= tabStop ? ctx.FocusHandle().TabStop(true) : ctx.FocusHandle()));
+        var cx = Harness.Open((_, ctx) => render(focus ??= tabStop ? ctx.FocusHandle().TabStop(true) : ctx.FocusHandle()));
         if (setup != null) cx.Update(setup);
         cx.Update(_ => focus!.Focus(cx.Window!));
         cx.RunUntilParked();
@@ -19,7 +19,7 @@ static class FocusKeyboardTests
             t.Test("tab/traversal follows tab index then document order, wraps, shift-tab reverses", () =>
             {
                 FocusHandle a = null!, b = null!, c = null!;
-                var (cx, h) = Harness.Open((w, ctx) =>
+                using var cx = Harness.Open((w, ctx) =>
                 {
                     // Like GPUI, TabIndex alone does not make a tab stop.
                     a ??= ctx.FocusHandle().TabIndex(2).TabStop(true); b ??= ctx.FocusHandle().TabIndex(1).TabStop(true); c ??= ctx.FocusHandle().TabIndex(1).TabStop(true);
@@ -39,7 +39,7 @@ static class FocusKeyboardTests
             t.Test("focus-visible/only after keyboard input; click focuses without the ring", () =>
             {
                 var ring = Rgba.FromRgb(0x123456);
-                var (cx, h) = Harness.Open((w, ctx) => Div().Id("f").W(50).H(50).TabIndex(0).FocusVisible(s => s.Bg(ring)));
+                using var cx = Harness.Open((w, ctx) => Div().Id("f").W(50).H(50).TabIndex(0).FocusVisible(s => s.Bg(ring)));
                 cx.SimulateClick(new Point(10, 10));
                 Assert.NotNull(cx.Window!.FocusedHandle, "click focused the element");
                 Assert.False(InteractionTests.HasQuad(cx, ring), "no ring after mouse focus");
@@ -50,7 +50,7 @@ static class FocusKeyboardTests
             {
                 var log = new List<string>();
                 FocusHandle a = null!, b = null!;
-                var (cx, h) = Harness.Open((w, ctx) =>
+                using var cx = Harness.Open((w, ctx) =>
                 {
                     a ??= ctx.FocusHandle(); b ??= ctx.FocusHandle();
                     return Div().Child(Div().W(10).H(10).TrackFocus(a)).Child(Div().W(10).H(10).TrackFocus(b));
@@ -72,7 +72,7 @@ static class FocusKeyboardTests
             t.Test("binding/dispatches to focused element, bubbles to ancestors, context predicate", () =>
             {
                 var log = new List<string>();
-                var cx = OpenFocused(fh => Div().KeyContext("Workspace").OnAction<Save>((_, _, _) => log.Add("workspace-save"))
+                using var cx = OpenFocused(fh => Div().KeyContext("Workspace").OnAction<Save>((_, _, _) => log.Add("workspace-save"))
                         .Child(Div().KeyContext("Editor mode=full").TrackFocus(fh).W(50).H(50)
                             .OnAction<Increment>((_, _, _) => log.Add("editor-inc"))),
                     app => app.BindKeys(new KeyBinding("cmd-s", new Save()), new KeyBinding("up", new Increment(), "Editor && mode == full"),
@@ -83,7 +83,7 @@ static class FocusKeyboardTests
             t.Test("multi-stroke/pending state then completion, timeout replays the prefix", () =>
             {
                 var log = new List<string>();
-                var cx = OpenFocused(fh => Div().TrackFocus(fh).W(50).H(50)
+                using var cx = OpenFocused(fh => Div().TrackFocus(fh).W(50).H(50)
                         .OnAction<Save>((_, _, _) => log.Add("save")).OnAction<Increment>((_, _, _) => log.Add("inc")),
                     app => app.BindKeys(new KeyBinding("g", new Increment()), new KeyBinding("g s", new Save())));
                 cx.SimulateKeystrokes("g");
@@ -98,7 +98,7 @@ static class FocusKeyboardTests
             });
             t.Test("dispatch/unhandled key returns Unhandled; handled returns Handled", () =>
             {
-                var cx = OpenFocused(fh => Div().TrackFocus(fh).W(10).H(10).OnAction<Save>((_, _, _) => { }),
+                using var cx = OpenFocused(fh => Div().TrackFocus(fh).W(10).H(10).OnAction<Save>((_, _, _) => { }),
                     app => app.BindKeys(new KeyBinding("cmd-s", new Save())));
                 Assert.True(cx.SimulateKeystroke(Keystroke.Parse("cmd-k")).Propagate, "no binding: platform gets it (interpretKeyEvents)");
                 Assert.False(cx.SimulateKeystroke(Keystroke.Parse("cmd-s")).Propagate);
@@ -106,7 +106,7 @@ static class FocusKeyboardTests
             t.Test("app-level/global OnAction is the fallback; menu actions route through the focused path", () =>
             {
                 var log = new List<string>();
-                var (cx, h) = Harness.Open((w, ctx) => Div().W(10).H(10).OnAction<Save>((_, _, _) => log.Add("root-save")));
+                using var cx = Harness.Open((w, ctx) => Div().W(10).H(10).OnAction<Save>((_, _, _) => log.Add("root-save")));
                 cx.Update(app => app.OnAction<Quit2>((_, _) => log.Add("app-quit")));
                 cx.SimulateMenuAction(new Quit2());
                 cx.SimulateMenuAction(new Save());
@@ -119,7 +119,7 @@ static class FocusKeyboardTests
                 Window.DebugInput = true; Window.DebugInputSink = lines.Add;
                 try
                 {
-                    var (cx, h) = Harness.Open((w, ctx) => Div().KeyContext("Workspace").W(10).H(10));
+                    using var cx = Harness.Open((w, ctx) => Div().KeyContext("Workspace").W(10).H(10));
                     Assert.False(cx.DispatchAction(new Save()));
                     Assert.Equal(1, lines.Count);
                     Assert.True(lines[0].Contains("Save") && lines[0].Contains("Workspace") && lines[0].Contains(".OnAction<Save>"), lines[0]);
@@ -133,7 +133,7 @@ static class FocusKeyboardTests
             {
                 var log = new List<string>();
                 FocusHandle fh = null!;
-                var (cx, h) = Harness.Open((w, ctx) => { fh ??= ctx.FocusHandle(); return Div().KeyContext("Pane").TrackFocus(fh).W(10).H(10).OnAction<Save>((_, _, _) => log.Add("save")); });
+                using var cx = Harness.Open((w, ctx) => { fh ??= ctx.FocusHandle(); return Div().KeyContext("Pane").TrackFocus(fh).W(10).H(10).OnAction<Save>((_, _, _) => log.Add("save")); });
                 var errors = cx.Update(app =>
                 {
                     app.ActionRegistry.Register("pane::Save", () => new Save());
@@ -152,7 +152,7 @@ static class FocusKeyboardTests
             t.Test("wheel/scrolls overflow container, clamps at both ends", () =>
             {
                 var handle = new ScrollHandle();
-                var (cx, h) = Harness.Open((w, ctx) => Div().Id("list").W(100).H(100).OverflowYScroll().TrackScroll(handle).Flex().FlexCol()
+                using var cx = Harness.Open((w, ctx) => Div().Id("list").W(100).H(100).OverflowYScroll().TrackScroll(handle).Flex().FlexCol()
                     .Children(Enumerable.Range(0, 10).Select(i => (IIntoElement)Div().H(30).W(100).FlexNone())));
                 cx.SimulateScroll(new Point(50, 50), new Point(0, -50));
                 Assert.Near(-50, handle.Offset.Y);
@@ -164,7 +164,7 @@ static class FocusKeyboardTests
             t.Test("wheel/inner container consumes delta, outer gets it once inner is at its limit", () =>
             {
                 var inner = new ScrollHandle(); var outer = new ScrollHandle();
-                var (cx, h) = Harness.Open((w, ctx) => Div().Id("outer").W(100).H(100).OverflowYScroll().TrackScroll(outer).Flex().FlexCol()
+                using var cx = Harness.Open((w, ctx) => Div().Id("outer").W(100).H(100).OverflowYScroll().TrackScroll(outer).Flex().FlexCol()
                     .Child(Div().Id("inner").W(100).H(50).FlexNone().OverflowYScroll().TrackScroll(inner).Flex().FlexCol().Child(Div().H(80).W(100).FlexNone()))
                     .Child(Div().H(200).W(100).FlexNone()));
                 cx.SimulateScroll(new Point(50, 20), new Point(0, -20));

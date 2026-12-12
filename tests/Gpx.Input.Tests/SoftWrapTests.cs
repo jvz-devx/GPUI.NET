@@ -9,8 +9,9 @@ static class SoftWrapTests
     // "one two three four five " (24, the space hangs) then "six seven eight nine ten" (24).
     const string Long = "one two three four five six seven eight nine ten";
 
-    sealed class Rig
+    sealed class Rig : IDisposable
     {
+        public void Dispose() => Cx.Dispose();
         public TestAppContext Cx = null!;
         public Entity<TextInput> Input = null!;
         public float Width = 200;
@@ -27,7 +28,7 @@ static class SoftWrapTests
     static Rig Open(string text, bool wrap = true, float width = 200)
     {
         var r = new Rig { Width = width };
-        (r.Cx, r.Input) = Harness.OpenInput(container: () => Div().W(r.Width), configure: field =>
+        r.Cx = Harness.OpenInput(out r.Input, container: () => Div().W(r.Width), configure: field =>
         {
             field.MultiLine = true;
             field.SoftWrap = wrap;
@@ -65,10 +66,10 @@ static class SoftWrapTests
         {
             // 32 letters, no space: the first row holds 24 of them and breaks inside the word.
             const string Word = "abcdefghijklmnopqrstuvwxyzABCDEF";
-            var r = Open(Word + "\nend");
+            using var r = Open(Word + "\nend");
             var o = r.B.Origin;
             r.Cx.Update(app => r.T.Model.MoveTo(3, false));
-            var expectCaret = Harness.CaretAfterKeys(r.Cx, r.Input);
+            var expectCaret = TestView.AfterKeys(r.Cx, () => r.Caret);
             expectCaret("end", 24, "end: after the 24th letter, not before it");
             var c = CaretQuad(r);
             Assert.Near(o.Y, c.Top, 0.01f, "the caret shows at the end of the first row");
@@ -113,7 +114,7 @@ static class SoftWrapTests
             }, input =>
             {
                 var (text, width) = input;
-                var r = Open(text, width: width);
+                using var r = Open(text, width: width);
                 var rows = r.T.LastWrap!.Rows;
                 var o = r.B.Origin;
                 for (int i = 0; i < rows.Length; i++)
@@ -136,10 +137,10 @@ static class SoftWrapTests
 
         t.Test("a long line wraps at the field width; up/down move by row with a kept x; home/end stay on the row", () =>
         {
-            var r = Open(Long + "\nend");
+            using var r = Open(Long + "\nend");
             Assert.Near(3 * r.Lh, r.B.Height, 0.01f, "two rows for the long line, one for \"end\"");
             r.Cx.Update(app => r.T.Model.MoveTo(0, false));
-            var expectCaret = Harness.CaretAfterKeys(r.Cx, r.Input);
+            var expectCaret = TestView.AfterKeys(r.Cx, () => r.Caret);
             expectCaret("down", 24, "down: the start of the second row");
             Assert.Near(r.B.Top + r.Lh, r.Ime(24, 24).Top, 0.01f, "the index at the soft break shows on the second row");
             Assert.Near(r.B.Left, r.Ime(24, 24).Left, 0.01f);
@@ -160,7 +161,7 @@ static class SoftWrapTests
 
         t.Test("clicks, drags, selection quads and IME bounds follow the rows; a soft break adds no line-break mark", () =>
         {
-            var r = Open(Long + "\nend");
+            using var r = Open(Long + "\nend");
             var o = r.B.Origin;
             r.Cx.SimulateClick(new Point(o.X + 8 * 2 + 1, o.Y + r.Lh * 1.5f));
             Assert.Equal(26, r.Caret, "row 2, column 2");
@@ -211,8 +212,8 @@ static class SoftWrapTests
             g => g.List(1, 4, g2 => g2.String(0, 20, "ab cé́")), lines =>
             {
                 string text = string.Join("\n", lines);
-                var wrapped = Open(text, wrap: true, width: 400);
-                var plain = Open(text, wrap: false, width: 400);
+                using var wrapped = Open(text, wrap: true, width: 400);
+                using var plain = Open(text, wrap: false, width: 400);
                 Assert.Near(plain.B.Height, wrapped.B.Height, 0.01f, "same height");
                 var (ow, op) = (wrapped.B.Origin, plain.B.Origin);
                 for (int i = 0; i <= text.Length; i++)
@@ -232,7 +233,7 @@ static class SoftWrapTests
             g => g.List(1, 12, g2 => (g2.Pick("type", "newline", "delete", "mark", "width"), g2.Int(0, 1000), g2.Pick("ab ", "verylongword ", "x\ny ", "é́"))),
             ops =>
             {
-                var r = Open("one two three\nfour five six seven eight nine\nten", width: 120);
+                using var r = Open("one two three\nfour five six seven eight nine\nten", width: 120);
                 foreach (var (op, at, text) in ops)
                 {
                     int len = r.T.Text.Length;
@@ -265,7 +266,7 @@ static class SoftWrapTests
             }, input =>
             {
                 var (text, width) = input;
-                var r = Open(text, width: width);
+                using var r = Open(text, width: width);
                 var layout = r.T.LastWrap!;
                 int rows = layout.Rows.Length;
                 Assert.Near(rows * r.Lh, r.B.Height, 0.01f, $"height for {rows} rows of '{text}' at {width}");

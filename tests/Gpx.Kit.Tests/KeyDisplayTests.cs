@@ -76,7 +76,7 @@ static class KeyDisplayTests
                 WithOs(os, () =>
                 {
                     bool bound = false;
-                    var cx = H.Open((w, app) =>
+                    using var cx = H.Open((w, app) =>
                     {
                         if (!bound) { bound = true; app.BindKeys(new KeyBinding("secondary-k", new OpenPalette(), null, secondaryIsPlatform: os == KeyDisplayOs.MacOS)); }
                         var label = KeyDisplay.ForAction(app, new OpenPalette()) is { } k ? "Commands  " + k : "Commands";

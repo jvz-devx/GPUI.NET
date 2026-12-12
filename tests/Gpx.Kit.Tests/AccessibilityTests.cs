@@ -87,7 +87,7 @@ static class AccessibilityTests
             t.Test("button-checkbox-switch: roles, labels, toggled state, disabled, Click reaches app state", () =>
             {
                 int saves = 0; bool terms = false, wifi = true;
-                var cx = H.Open((w, app) => Div().Flex().FlexCol().Gap(8).P(10)
+                using var cx = H.Open((w, app) => Div().Flex().FlexCol().Gap(8).P(10)
                     .Child(Kit.Button("Save").OnClick((_, _, _) => saves++))
                     .Child(Kit.Button("×").Id("close").AriaLabel("Close panel").Ghost())
                     .Child(Kit.Button("Archive").Disabled().OnClick((_, _, _) => saves += 100))
@@ -132,7 +132,7 @@ static class AccessibilityTests
             {
                 Entity<TextInput>? name = null, email = null;
                 string? error = null;
-                var cx = H.Open((w, app) =>
+                using var cx = H.Open((w, app) =>
                 {
                     name ??= TextInput.New(app, "Ada", "Your name");
                     email ??= TextInput.New(app, "", "you@example.com");
@@ -163,7 +163,7 @@ static class AccessibilityTests
             t.Test("tabs: TabList / Tab (selected, position, disabled) / TabPanel; Click selects", () =>
             {
                 string tab = "account";
-                var cx = H.Open((w, app) => Div().P(10).Child(Kit.Tabs("settings", tab).AriaLabel("Settings")
+                using var cx = H.Open((w, app) => Div().P(10).Child(Kit.Tabs("settings", tab).AriaLabel("Settings")
                     .Tab("account", "Account").Tab("password", "Password").Tab("billing", "Billing", disabled: true)
                     .OnChange((v, w2, _) => { tab = v; w2.Refresh(); })
                     .Content(v => Div().Child("Panel " + v))));
@@ -186,7 +186,7 @@ static class AccessibilityTests
             t.Test("dropdown-menu: trigger expanded, Menu/MenuItem with shortcuts and positions, highlight is the focused node, Click chooses", () =>
             {
                 var chosen = new List<string>();
-                var cx = H.Open((w, app) =>
+                using var cx = H.Open((w, app) =>
                 {
                     app.BindKeys(new KeyBinding("cmd-shift-d", new Duplicate()));
                     return Div().P(10).Child(Kit.DropdownMenu("file", "File").Items(
@@ -229,7 +229,7 @@ static class AccessibilityTests
             t.Test("context-menu: labelled area, ShowMenu action opens the menu", () =>
             {
                 var chosen = new List<string>();
-                var cx = H.Open((w, app) => Div().P(20).Child(Kit.ContextMenu("ctx", Div().W(200).H(60).Child("Canvas")).AriaLabel("Canvas")
+                using var cx = H.Open((w, app) => Div().P(20).Child(Kit.ContextMenu("ctx", Div().W(200).H(60).Child("Canvas")).AriaLabel("Canvas")
                     .Items(Kit.MenuItem("Back").OnSelect((_, _) => chosen.Add("back")), Kit.MenuItem("Reload").OnSelect((_, _) => chosen.Add("reload")))));
                 var tree = H.Ax(cx);
                 var area = Node(tree, AccessibilityRole.Group, "Canvas");
@@ -248,7 +248,7 @@ static class AccessibilityTests
             t.Test("select: ComboBox (label, value, expanded) + List/ListItem (selected); Click chooses", () =>
             {
                 string? plan = "pro";
-                var cx = H.Open((w, app) => Div().P(10).Child(Kit.Select("plan", plan).AriaLabel("Plan")
+                using var cx = H.Open((w, app) => Div().P(10).Child(Kit.Select("plan", plan).AriaLabel("Plan")
                     .Option("free", "Free").Option("pro", "Pro").Option("team", "Team").Option("ent", "Enterprise", disabled: true)
                     .OnChange((v, w2, _) => { plan = v; w2.Refresh(); })));
                 var tree = H.Ax(cx);
@@ -275,7 +275,7 @@ static class AccessibilityTests
             t.Test("dialog: Dialog/AlertDialog with title and description; footer buttons inside; Click closes and focus returns", () =>
             {
                 bool open = false, alert = false;
-                var cx = H.Open((w, app) => Div().P(10)
+                using var cx = H.Open((w, app) => Div().P(10)
                     .Child(Kit.Button("Delete project").OnClick((_, w2, _) => { open = true; w2.Refresh(); }))
                     .Child(Kit.Dialog("confirm", open).Title("Delete project?").Description("This cannot be undone.").Alert(alert)
                         .Footer(Kit.Button("Cancel").Outline().OnClick((_, w2, _) => { open = false; w2.Refresh(); }), Kit.Button("Delete").Destructive())
@@ -302,7 +302,7 @@ static class AccessibilityTests
             t.Test("popover-tooltip-toast: popover is a labelled Dialog, tooltip a Tooltip node, toasts are labelled groups (errors: AlertDialog)", () =>
             {
                 var a = new KitAnchor();
-                var cx = H.Open((w, app) => Div().P(80).Flex().FlexRow().Gap(16)
+                using var cx = H.Open((w, app) => Div().P(80).Flex().FlexRow().Gap(16)
                     .Child(Kit.Popover("filters", "Filters").Content(() => Div().Child(Kit.Checkbox("only-open", true).Label("Only open"))))
                     .Child(Kit.Tooltip("tip", Kit.Button("Save").AnchoredBy(a), "Save (⌘S)")));
                 var tree = H.Ax(cx);
@@ -343,7 +343,7 @@ static class AccessibilityTests
             t.Test("command-palette: Dialog with query TextInput and a List of commands; highlight is selected and the active descendant; Click runs", () =>
             {
                 bool open = true; var ran = new List<string>();
-                var cx = H.Open((w, app) => Div().P(10).Child(Kit.CommandPalette("palette", open)
+                using var cx = H.Open((w, app) => Div().P(10).Child(Kit.CommandPalette("palette", open)
                     .Commands(Kit.Command("Open file").Group("File").Shortcut("cmd-o").OnRun((_, _) => ran.Add("open")),
                               Kit.Command("Toggle dark theme").Group("View").OnRun((_, _) => ran.Add("dark")),
                               Kit.Command("Sort rows").Group("Data").OnRun((_, _) => ran.Add("sort")))
@@ -380,7 +380,7 @@ static class AccessibilityTests
                 const int N = 100_000;
                 var state = new DataGridState<int>();
                 var a = new KitAnchor();
-                var cx = H.Open((w, app) => Div().P(10).Child(Kit.DataGrid("people", state, new IndexRows(N)).AriaLabel("People")
+                using var cx = H.Open((w, app) => Div().P(10).Child(Kit.DataGrid("people", state, new IndexRows(N)).AriaLabel("People")
                     .Column("Id", k => k.ToString()).Column("Name", k => "Row " + k).Column("Value", k => (k * 7 % 1000).ToString(), c => c.RightAligned())
                     .AnchoredBy(a)));
                 var tree = H.Ax(cx);
@@ -426,7 +426,7 @@ static class AccessibilityTests
                 var children = new Dictionary<string, string[]> { ["src"] = ["app.cs", "lib"], ["lib"] = ["a.cs"] };
                 IReadOnlyList<string> Kids(string n) => children.TryGetValue(n, out var k) ? k : [];
                 var state = new TreeState<string>();
-                var cx = H.Open((w, app) => Div().P(10).Child(Kit.Tree("files", state, ["src", "README.md"], Kids, n => n).AriaLabel("Files")));
+                using var cx = H.Open((w, app) => Div().P(10).Child(Kit.Tree("files", state, ["src", "README.md"], Kids, n => n).AriaLabel("Files")));
                 var tree = H.Ax(cx);
                 var list = Node(tree, AccessibilityRole.List, "Files");
                 var src = Node(tree, AccessibilityRole.ListItem, "src");

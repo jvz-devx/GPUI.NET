@@ -11,8 +11,9 @@ static class SplitterTests
     static IIntoElement Pane(KitAnchor a, bool wide = false) =>
         Div().FlexGrow(1).FlexBasis(0).MinW(0).MinH(0).OverflowHidden().Child(wide ? Div().W(2000).H(2000) : Div()).AnchoredBy(a);
 
-    sealed class Rig
+    sealed class Rig : IDisposable
     {
+        public void Dispose() => Cx.Dispose();
         public float Width = 600, Height = 300;
         public readonly KitAnchor Root = new(), A = new(), B = new();
         public TestAppContext Cx = null!;
@@ -71,7 +72,7 @@ static class SplitterTests
             t.Test("keyboard: arrows move the handle along the split, Home/End go to the minimums, one tab stop; RTL and stacked", () =>
             {
                 var log = new List<double>();
-                var r = Rig.Open(r => new Splitter("s", Pane(r.A), Pane(r.B)).DefaultSplit(0.5).MinSizes(100, 150).OnSplitChange((v, _, _) => log.Add(v)));
+                using var r = Rig.Open(r => new Splitter("s", Pane(r.A), Pane(r.B)).DefaultSplit(0.5).MinSizes(100, 150).OnSplitChange((v, _, _) => log.Add(v)));
                 Assert.Equal(1, r.Cx.Window!.TabOrder.Count, "the handle is the one tab stop");
                 r.AssertTiles(100, 150, "start");
                 float start = r.SizeA;
@@ -88,13 +89,13 @@ static class SplitterTests
                 Assert.Equal(reported, log.Count, "a key that cannot move the handle reports nothing");
                 Assert.True(log.All(v => v >= 0 && v <= 1), "reported splits are fractions");
 
-                var rtl = Rig.Open(r => new Splitter("s", Pane(r.A), Pane(r.B)).RightToLeft(), rtl: true);
+                using var rtl = Rig.Open(r => new Splitter("s", Pane(r.A), Pane(r.B)).RightToLeft(), rtl: true);
                 rtl.AssertTiles(0, 0, "rtl start");
                 rtl.CheckKeys("tab left", 310, "right-to-left: Left grows the first pane, which is on the right");
                 Assert.True(H.B(rtl.A).Left > H.B(rtl.B).Left, "the first pane is on the right");
                 rtl.AssertTiles(0, 0, "rtl after Left");
 
-                var col = Rig.Open(r => new Splitter("s", Pane(r.A), Pane(r.B)).Vertical().DefaultSplit(0.25), vertical: true);
+                using var col = Rig.Open(r => new Splitter("s", Pane(r.A), Pane(r.B)).Vertical().DefaultSplit(0.25), vertical: true);
                 col.AssertTiles(0, 0, "stacked start");
                 Assert.True(Math.Abs(col.SizeA - 75) <= Eps, $"a quarter of 300: {col.SizeA}");
                 col.CheckKeys("tab down", 85, "Down grows the top pane");
@@ -103,7 +104,7 @@ static class SplitterTests
 
             t.Test("drag follows the pointer without jumping, over wide pane content and past the window edge, within the minimums", () =>
             {
-                var r = Rig.Open(r => new Splitter("s", Pane(r.A, wide: true), Pane(r.B, wide: true)).DefaultSplit(0.4).MinSizes(80, 120));
+                using var r = Rig.Open(r => new Splitter("s", Pane(r.A, wide: true), Pane(r.B, wide: true)).DefaultSplit(0.4).MinSizes(80, 120));
                 r.AssertTiles(80, 120, "wide content");
                 float start = r.SizeA;
                 var h = r.HandleBounds;
@@ -126,14 +127,14 @@ static class SplitterTests
 
             t.Test("a11y: Separator node with label, percent value, reachable range and orientation (vertical between side-by-side panes, horizontal when stacked); Increment and Decrement; disabled is inert", () =>
             {
-                var r = Rig.Open(r => new Splitter("s", Pane(r.A), Pane(r.B)).AriaLabel("Resize sidebar").DefaultSplit(0.25).MinSizes(60, 114));
+                using var r = Rig.Open(r => new Splitter("s", Pane(r.A), Pane(r.B)).AriaLabel("Resize sidebar").DefaultSplit(0.25).MinSizes(60, 114));
                 var n = Handle(r.Cx, "Resize sidebar");
                 Assert.Equal(25.0, n.NumericValue!.Value, "value = the first pane's share in percent");
                 Assert.Equal(10.0, n.MinValue!.Value, "min = the first pane's minimum (60 of 600)");
                 Assert.Equal(80.0, n.MaxValue!.Value, "max leaves the handle and the second pane's minimum (600 - 6 - 114 = 480)");
                 Assert.Equal("25%", n.Value);
                 Assert.Equal<AccessibilityOrientation?>(AccessibilityOrientation.Vertical, n.Orientation, "a handle between side-by-side panes is a vertical line");
-                var stacked = Rig.Open(r => new Splitter("v", Pane(r.A), Pane(r.B)).Vertical(), vertical: true);
+                using var stacked = Rig.Open(r => new Splitter("v", Pane(r.A), Pane(r.B)).Vertical(), vertical: true);
                 Assert.Equal<AccessibilityOrientation?>(AccessibilityOrientation.Horizontal, Handle(stacked.Cx).Orientation, "between stacked panes, a horizontal one");
                 Assert.True(n.Actions.HasFlag(AccessibilityActions.Increment) && n.Actions.HasFlag(AccessibilityActions.Decrement));
                 Assert.True(r.Cx.Update(app => r.Cx.Window!.PerformAccessibilityAction(n.Id, AccessibilityAction.Increment, app)));
@@ -147,7 +148,7 @@ static class SplitterTests
                 Assert.True(Math.Abs(r.SizeA - 140) <= Eps, "Decrement shrinks it");
 
                 double? reported = null;
-                var d = Rig.Open(r => new Splitter("d", Pane(r.A), Pane(r.B)).Disabled().OnSplitChange((v, _, _) => reported = v));
+                using var d = Rig.Open(r => new Splitter("d", Pane(r.A), Pane(r.B)).Disabled().OnSplitChange((v, _, _) => reported = v));
                 Assert.Equal(0, d.Cx.Window!.TabOrder.Count, "a disabled handle is no tab stop");
                 var dn = Handle(d.Cx);
                 Assert.True(dn.Disabled && !dn.Actions.HasFlag(AccessibilityActions.Increment), "disabled, no actions");
@@ -158,7 +159,7 @@ static class SplitterTests
 
             t.Test("after the container shrinks, the first key moves the handle; a controlled split only reports", () =>
             {
-                var r = Rig.Open(r => new Splitter("s", Pane(r.A), Pane(r.B)).DefaultSplit(0.9).MinSizes(50, 100));
+                using var r = Rig.Open(r => new Splitter("s", Pane(r.A), Pane(r.B)).DefaultSplit(0.9).MinSizes(50, 100));
                 r.Cx.SimulateKeystrokes("tab");
                 r.Width = 400;
                 r.Refresh();
@@ -169,7 +170,7 @@ static class SplitterTests
 
                 double split = 0.5;
                 var log = new List<double>();
-                var c = Rig.Open(r => new Splitter("c", Pane(r.A), Pane(r.B)).Split(split).OnSplitChange((v, _, _) => log.Add(v)));
+                using var c = Rig.Open(r => new Splitter("c", Pane(r.A), Pane(r.B)).Split(split).OnSplitChange((v, _, _) => log.Add(v)));
                 c.Cx.SimulateKeystrokes("tab right");
                 Assert.Equal(1, log.Count, "the key reports");
                 Assert.True(Math.Abs(log[0] - 310.0 / 600) < 1e-6, $"the split for 310 of 600: {log[0]}");
@@ -184,7 +185,7 @@ static class SplitterTests
             t.Test("a stacked splitter nested in a pane, without a height, fills and tiles that pane", () =>
             {
                 KitAnchor left = new(), top = new(), bottom = new(), outer = new(), inner = new();
-                var cx = H.Open((w, app) => Div().P(10).Child(Div().FlexShrink0().W(600).H(300).Child(
+                using var cx = H.Open((w, app) => Div().P(10).Child(Div().FlexShrink0().W(600).H(300).Child(
                     new Splitter("o", Pane(left), new Splitter("i", Pane(top), Pane(bottom)).Vertical().DefaultSplit(0.25).AnchoredBy(inner))
                         .AnchoredBy(outer))));
                 Bounds o = H.B(outer), tp = H.B(top), bt = H.B(bottom), inn = H.B(inner);
@@ -209,7 +210,7 @@ static class SplitterTests
                 }, input =>
                 {
                     var (vertical, rtl, minA, minB, split, wide, ops) = input;
-                    var r = Rig.Open(r => new Splitter("p", Pane(r.A, wide), Pane(r.B)).Vertical(vertical).RightToLeft(rtl)
+                    using var r = Rig.Open(r => new Splitter("p", Pane(r.A, wide), Pane(r.B)).Vertical(vertical).RightToLeft(rtl)
                         .DefaultSplit(split).MinSizes(minA, minB), vertical, rtl);
                     if (vertical) r.Height = 400;
                     r.Refresh();

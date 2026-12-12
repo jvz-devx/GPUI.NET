@@ -13,7 +13,7 @@ static class MoreInteractionTests
     {
         var black = Rgba.FromRgb(0x000000);
         var red = Rgba.FromRgb(0xff0000);
-        var (cx, _) = Harness.Open((_, _) => group
+        using var cx = Harness.Open((_, _) => group
             ? Div().Id("row").Group("row").W(200).H(30).Flex().FlexRow().Child(Div().W(100).H(30))
                 .Child(Div().Id("label").W(100).H(30).TextColor(black).GroupHover("row", s => s.TextColor(red)).Child("ab"))
             : Div().Id("b").W(100).H(30).TextColor(black).Hover(s => s.TextColor(red)).Child("ab"));
@@ -36,7 +36,7 @@ static class MoreInteractionTests
         {
             t.Test("shows after the hover delay, hides when the mouse leaves", () =>
             {
-                var (cx, h) = Harness.Open((w, c) => Div().Flex().FlexRow()
+                using var cx = Harness.Open((w, c) => Div().Flex().FlexRow()
                     .Child(Div().Id("save").W(60).H(30).Tooltip("Save file"))
                     .Child(Div().W(60).H(30)));
                 var w = cx.Window!;
@@ -63,7 +63,7 @@ static class MoreInteractionTests
             {
                 var dropped = new List<string>();
                 var over = Rgba.FromRgb(0x00aa00);
-                var (cx, h) = Harness.Open((w, c) => Div().Flex().FlexRow().Gap(20)
+                using var cx = Harness.Open((w, c) => Div().Flex().FlexRow().Gap(20)
                     .Child(Div().Id("src").W(50).H(50).Bg(Rgba.White)
                         .OnDrag(new DragItem("file.txt"), (v, off, w2, app) => app.New<DragPreview>(_ => new DragPreview(v.Name))))
                     .Child(Div().Id("dst").W(50).H(50).Bg(Rgba.White)
@@ -87,7 +87,7 @@ static class MoreInteractionTests
             t.Test("drop outside any target cancels the drag; click does not fire after a drag", () =>
             {
                 int clicks = 0;
-                var (cx, h) = Harness.Open((w, c) => Div().Size(Length.Full)
+                using var cx = Harness.Open((w, c) => Div().Size(Length.Full)
                     .Child(Div().Id("src").W(50).H(50).OnClick((_, _, _) => clicks++)
                         .OnDrag(new DragItem("x"), (v, off, w2, app) => app.New<DragPreview>(_ => new DragPreview(v.Name)))));
                 cx.SimulateDrag(new Point(10, 10), new Point(200, 200));
@@ -101,7 +101,7 @@ static class MoreInteractionTests
             t.Test("line deltas use the line height; precise deltas are pixels; horizontal container takes vertical wheel", () =>
             {
                 var v = new ScrollHandle(); var hz = new ScrollHandle();
-                var (cx, h) = Harness.Open((w, c) => Div().Flex().FlexCol()
+                using var cx = Harness.Open((w, c) => Div().Flex().FlexCol()
                     .Child(Div().Id("v").W(100).H(100).OverflowYScroll().TrackScroll(v).Flex().FlexCol()
                         .Children(Enumerable.Range(0, 20).Select(i => (IIntoElement)Div().H(30).W(100).FlexNone())))
                     .Child(Div().Id("h").W(100).H(30).OverflowXScroll().TrackScroll(hz).Flex().FlexRow()
@@ -116,7 +116,7 @@ static class MoreInteractionTests
             t.Test("scrollbar thumb is painted for a scrollable container and hidden with ScrollbarHidden", () =>
             {
                 bool hide = false;
-                var (cx, h) = Harness.Open((w, c) => Div().Id("v").W(100).H(100).OverflowYScroll().When(hide, d => d.ScrollbarHidden()).Flex().FlexCol()
+                using var cx = Harness.Open((w, c) => Div().Id("v").W(100).H(100).OverflowYScroll().When(hide, d => d.ScrollbarHidden()).Flex().FlexCol()
                     .Children(Enumerable.Range(0, 20).Select(i => (IIntoElement)Div().H(30).W(100).FlexNone())));
                 Assert.True(HasThumb(cx), "thumb painted");
                 hide = true; cx.Window!.Refresh(); cx.RunUntilParked();
@@ -129,7 +129,7 @@ static class MoreInteractionTests
             t.Test("InputSnapshot reports per-node hover/active/focus/focus-visible, key context and listeners", () =>
             {
                 FocusHandle fh = null!;
-                var (cx, h) = Harness.Open((w, c) =>
+                using var cx = Harness.Open((w, c) =>
                 {
                     fh ??= c.FocusHandle().TabStop(true);
                     return Div().KeyContext("Workspace").Flex().FlexCol()
@@ -186,7 +186,7 @@ static class MoreInteractionTests
             t.Test("FocusPath lists ids and key contexts root to focus; InputInterceptor consumes events (pick mode)", () =>
             {
                 int clicks = 0;
-                var cx = FocusKeyboardTests.OpenFocused(f => Div().Id("ws").KeyContext("Workspace").Size(Length.Full)
+                using var cx = FocusKeyboardTests.OpenFocused(f => Div().Id("ws").KeyContext("Workspace").Size(Length.Full)
                         .Child(Div().Id("pane").KeyContext("Pane").Child(Div().Id("ed").KeyContext("Editor").W(50).H(50).TrackFocus(f)
                             .OnClick((_, _, _) => clicks++))), tabStop: true);
                 var w = cx.Window!;
@@ -211,7 +211,7 @@ static class MoreInteractionTests
             t.Test("B-C deferred/popover key context chains to its opener; its actions bubble to the opener", () =>
             {
                 var log = new List<string>();
-                var cx = FocusKeyboardTests.OpenFocused(menuFocus => Div().Id("panel").KeyContext("Panel").Size(Length.Full)
+                using var cx = FocusKeyboardTests.OpenFocused(menuFocus => Div().Id("panel").KeyContext("Panel").Size(Length.Full)
                     .OnAction<Alpha>((_, _, _) => log.Add("panel"))
                     .Child(new Deferred(Div().Id("menu").KeyContext("Menu").W(50).H(50).TrackFocus(menuFocus))));
                 Assert.Equal("Panel > Menu", cx.Window!.KeyContextPath());
@@ -225,7 +225,7 @@ static class MoreInteractionTests
             t.Test("items/ScrollToItem scrolls the minimum distance; TopItem/BottomItem; ScrollToBottomAfterLayout", () =>
             {
                 var sh = new ScrollHandle();
-                var (cx, h) = Harness.Open((w, c) => Div().Id("list").W(100).H(100).OverflowYScroll().TrackScroll(sh).Flex().FlexCol()
+                using var cx = Harness.Open((w, c) => Div().Id("list").W(100).H(100).OverflowYScroll().TrackScroll(sh).Flex().FlexCol()
                     .Children(Enumerable.Range(0, 20).Select(i => (IIntoElement)Div().H(30).W(100).FlexNone())));
                 Assert.Equal(20, sh.ChildrenCount);
                 Assert.Equal(0, sh.TopItem); Assert.Equal(3, sh.BottomItem);
@@ -247,7 +247,7 @@ static class MoreInteractionTests
             t.Test("phases/started, moved and ended (momentum) scroll events all apply their deltas", () =>
             {
                 var sh = new ScrollHandle();
-                var (cx, h) = Harness.Open((w, c) => Div().Id("list").W(100).H(100).OverflowYScroll().TrackScroll(sh).Flex().FlexCol()
+                using var cx = Harness.Open((w, c) => Div().Id("list").W(100).H(100).OverflowYScroll().TrackScroll(sh).Flex().FlexCol()
                     .Children(Enumerable.Range(0, 20).Select(i => (IIntoElement)Div().H(30).W(100).FlexNone())));
                 var pw = cx.PlatformWindow();
                 foreach (var phase in new[] { TouchPhase.Started, TouchPhase.Moved, TouchPhase.Moved, TouchPhase.Ended })
@@ -263,7 +263,7 @@ static class MoreInteractionTests
             t.Test("group-drag-over/style applies while a matching value is dragged over the group; wrong type does nothing", () =>
             {
                 var hit = Rgba.FromRgb(0x00aa00);
-                var (cx, h) = Harness.Open((w, c) => Div().Flex().FlexRow().Gap(20)
+                using var cx = Harness.Open((w, c) => Div().Flex().FlexRow().Gap(20)
                     .Child(Div().Id("src").W(50).H(50).OnDrag(new DragItem("a"), (v, off, w2, app) => app.New<DragPreview>(_ => new DragPreview(v.Name))))
                     .Child(Div().Id("folder").Group("folder").W(100).H(50).Flex().FlexRow()
                         .Child(Div().W(50).H(50))
@@ -286,7 +286,7 @@ static class MoreInteractionTests
             t.Test("tab groups/TabGroup keeps its children together in tab order", () =>
             {
                 FocusHandle a = null!, g1 = null!, g2 = null!, b = null!;
-                var (cx, h) = Harness.Open((w, c) =>
+                using var cx = Harness.Open((w, c) =>
                 {
                     a ??= c.FocusHandle().TabStop(true).TabIndex(0); b ??= c.FocusHandle().TabStop(true).TabIndex(1);
                     g1 ??= c.FocusHandle().TabStop(true).TabIndex(1); g2 ??= c.FocusHandle().TabStop(true).TabIndex(0);
@@ -302,7 +302,7 @@ static class MoreInteractionTests
             });
             t.Test("menus/key equivalent text for an action comes from the keymap (last binding wins)", () =>
             {
-                var (cx, h) = Harness.Open((w, c) => Div().KeyContext("Editor").W(10).H(10));
+                using var cx = Harness.Open((w, c) => Div().KeyContext("Editor").W(10).H(10));
                 cx.Update(app => app.BindKeys(new KeyBinding("ctrl-s", new Save()), new KeyBinding("cmd-s", new Save())));
                 Assert.Equal("cmd-s", cx.Update(app => cx.Window!.KeystrokeTextFor(new Save(), app)));
                 Assert.Equal("cmd-s", cx.Update(app => app.KeyEquivalentFor(new Save())?.ToString()));

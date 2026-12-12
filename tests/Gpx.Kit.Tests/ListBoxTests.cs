@@ -38,9 +38,9 @@ static class ListBoxTests
                 var st = new ListBoxState<string>();
                 var changes = new List<string>(); var activated = new List<string>();
                 var a = new KitAnchor();
-                var cx = H.Open((w, app) => Div().P(10).Child(Kit.ListBox("fruit", st, s_fruit, f => f).Height(Length.Px(4 * 32 + 10))
+                using var cx = H.Open((w, app) => Div().P(10).Child(Kit.ListBox("fruit", st, s_fruit, f => f).Height(Length.Px(4 * 32 + 10))
                     .OnSelectionChange((sel, _, _) => changes.Add(string.Join(",", sel))).OnActivate((f, _, _) => activated.Add(f)).AnchoredBy(a)));
-                var expectSelection = H.AfterKeys(cx, () => Sel(st, s_fruit));
+                var expectSelection = TestView.AfterKeys(cx, () => Sel(st, s_fruit));
                 expectSelection("tab down", "Apple", "Down with no cursor selects the first item");
                 expectSelection("down down", "Cherry");
                 expectSelection("shift-down", "Date", "Shift does not extend a single selection");
@@ -69,9 +69,9 @@ static class ListBoxTests
                 var st = new ListBoxState<string>();
                 int changes = 0;
                 var a = new KitAnchor();
-                var cx = H.Open((w, app) => Div().P(10).Child(Kit.ListBox("fruit", st, s_fruit, f => f).SelectionMode(ListBoxSelectionMode.Multiple)
+                using var cx = H.Open((w, app) => Div().P(10).Child(Kit.ListBox("fruit", st, s_fruit, f => f).SelectionMode(ListBoxSelectionMode.Multiple)
                     .Height(Length.Px(7 * 32 + 10)).OnSelectionChange((_, _, _) => changes++).AnchoredBy(a)));
-                var expectSelection = H.AfterKeys(cx, () => Sel(st, s_fruit));
+                var expectSelection = TestView.AfterKeys(cx, () => Sel(st, s_fruit));
                 expectSelection("tab down shift-down shift-down", "Apple,Banana,Cherry");
                 expectSelection("shift-up", "Apple,Banana", "Shift+Up shrinks the range back toward the anchor");
                 expectSelection("secondary-down secondary-down secondary-down", "Apple,Banana", "Ctrl/Cmd+arrows move the cursor only");
@@ -99,7 +99,7 @@ static class ListBoxTests
                 var items = new CountingList(100_000);
                 var st = new ListBoxState<int>();
                 int labels = 0;
-                var cx = H.Open((w, app) => Div().P(10).Child(Kit.ListBox("big", st, items, i => { labels++; return "Item " + i; }).Height(Length.Px(320))));
+                using var cx = H.Open((w, app) => Div().P(10).Child(Kit.ListBox("big", st, items, i => { labels++; return "Item " + i; }).Height(Length.Px(320))));
                 Assert.True(cx.Window!.Diagnostics.LayoutNodes < 200, $"nodes {cx.Window!.Diagnostics.LayoutNodes}");
                 Assert.True(labels < 40, $"labels built {labels}");
                 items.Reads = 0; labels = 0;
@@ -117,7 +117,7 @@ static class ListBoxTests
             t.Test("a11y: List with ListItem nodes (label, selected, position); the cursor item is the focused node; Click selects", () =>
             {
                 var st = new ListBoxState<string>();
-                var cx = H.Open((w, app) => Div().P(10).Child(Kit.ListBox("fruit", st, s_fruit, f => f).AriaLabel("Fruit").Height(Length.Px(300))));
+                using var cx = H.Open((w, app) => Div().P(10).Child(Kit.ListBox("fruit", st, s_fruit, f => f).AriaLabel("Fruit").Height(Length.Px(300))));
                 var tree = H.Ax(cx);
                 var list = tree.Nodes.Single(n => n.Role == AccessibilityRole.List && n.Label == "Fruit");
                 var items = tree.Nodes.Where(n => n.Role == AccessibilityRole.ListItem).ToList();
@@ -137,7 +137,7 @@ static class ListBoxTests
                 var multi = new ListBoxState<string>();
                 var single = new ListBoxState<string>();
                 multi.SetSelected(["Apple"]);
-                var cx = H.Open((w, app) => Div().P(10).Flex().Gap(8)
+                using var cx = H.Open((w, app) => Div().P(10).Flex().Gap(8)
                     .Child(Kit.ListBox("m", multi, s_fruit, f => f).AriaLabel("Many").SelectionMode(ListBoxSelectionMode.Multiple).Height(Length.Px(300)))
                     .Child(Kit.ListBox("s", single, s_fruit, f => f).AriaLabel("One").Height(Length.Px(300))));
                 var tree = H.Ax(cx);
@@ -156,7 +156,7 @@ static class ListBoxTests
                 var st = new ListBoxState<string>();
                 st.SetSelected(["Banana", "Date", "Fig"]);
                 var mode = ListBoxSelectionMode.Multiple;
-                var cx = H.Open((w, app) => Div().P(10).Child(Kit.ListBox("fruit", st, items, f => f).SelectionMode(mode)));
+                using var cx = H.Open((w, app) => Div().P(10).Child(Kit.ListBox("fruit", st, items, f => f).SelectionMode(mode)));
                 Assert.Equal(3, st.Selected.Count);
                 items = s_fruit.Where(f => f != "Date").ToArray();
                 H.Refresh(cx);
@@ -166,7 +166,7 @@ static class ListBoxTests
                 Assert.Equal("Banana", Sel(st, items), "single mode keeps the first selected item");
                 var dup = new ListBoxState<string>();
                 Assert.Throws<ArgumentException>(() => dup.Sync(["a", "b", "a"], ListBoxSelectionMode.Single));
-                var cx2 = H.Open((w, app) => Div().P(10).Child(Kit.ListBox("off", new ListBoxState<string>(), s_fruit, f => f).Disabled()));
+                using var cx2 = H.Open((w, app) => Div().P(10).Child(Kit.ListBox("off", new ListBoxState<string>(), s_fruit, f => f).Disabled()));
                 Assert.Equal(0, cx2.Window!.TabOrder.Count);
             });
 

@@ -50,7 +50,7 @@ static class RegressKitTests
             t.Test("KitTheme returns one instance per change and runs the override at most once per change", () =>
                 Prop.ForAll(g => g.List(1, 10, g => g.Int(0, 5)), ops =>
                 {
-                    var cx = H.Open((w, app) => Div());
+                    using var cx = H.Open((w, app) => Div());
                     int calls = 0;
                     // Model: the explicit theme's name, the override's tag (it paints Primary with a red that encodes the tag) and
                     // the appearance. Every op gets its own name or tag, so a cache that survives a change serves visibly stale content.
@@ -122,7 +122,7 @@ static class RegressKitTests
                     {
                         var state = new TreeState<string>();
                         var a = new KitAnchor();
-                        var cx = H.Open((w, app) => Div().P(10).Child(Kit.Tree("t", state, c.Roots,
+                        using var cx = H.Open((w, app) => Div().P(10).Child(Kit.Tree("t", state, c.Roots,
                             n => c.Kids.TryGetValue(n, out var k) ? k : [], n => n).AnchoredBy(a)));
                         cx.SimulateClick(new Point(H.B(a).Left + 40, H.B(a).Top + 4 + 14));
                         var pw = cx.PlatformWindow();
@@ -147,7 +147,7 @@ static class RegressKitTests
                     int row = Math.Min(c.Row, c.Rows - 1);
                     var state = new DataGridState<int>();
                     var a = new KitAnchor();
-                    var cx = H.Open((w, app) => Div().P(10).Child(Kit.DataGrid("g", state, new IndexRows(c.Rows))
+                    using var cx = H.Open((w, app) => Div().P(10).Child(Kit.DataGrid("g", state, new IndexRows(c.Rows))
                         .Column("A", k => "a" + k, col => col.Editable((_, _, _, _) => { }))
                         .Column("B", k => "b" + k, col => col.Editable((_, _, _, _) => { }))
                         .AnchoredBy(a)));
@@ -169,7 +169,7 @@ static class RegressKitTests
                     int columns = c.Before, after = Math.Min(c.After, c.Before);
                     var state = new DataGridState<int>();
                     var activated = new List<int>();
-                    var cx = H.Open((w, app) =>
+                    using var cx = H.Open((w, app) =>
                     {
                         var grid = Kit.DataGrid("g", state, new IndexRows(4)).OnActivate((cell, _, _) => activated.Add(cell.Column));
                         for (int i = 0; i < columns; i++)
@@ -211,7 +211,7 @@ static class RegressKitTests
                     int columns = c.Before, after = Math.Min(c.After, c.Before), col = Math.Min(c.Col, c.Before - 1);
                     var state = new DataGridState<int>();
                     var a = new KitAnchor();
-                    var cx = H.Open((w, app) =>
+                    using var cx = H.Open((w, app) =>
                     {
                         var grid = Kit.DataGrid("g", state, new IndexRows(3));
                         for (int i = 0; i < columns; i++) { int k = i; grid.Column("C" + k, r => $"{r}:{k}"); }
@@ -238,7 +238,7 @@ static class RegressKitTests
                 Prop.ForAll(g => g.List(1, 5, g => g.Bool()), throws =>
                 {
                     var payloads = new List<WeakReference>();
-                    var cx = H.Open((w, app) =>
+                    using var cx = H.Open((w, app) =>
                     {
                         for (int i = 0; i < throws.Count; i++) payloads.Add(GetWithPayload(w, "s" + i, throws[i]));
                         return Div();

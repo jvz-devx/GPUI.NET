@@ -90,7 +90,7 @@ static class SecureTextFieldTests
         t.Test("TextField without .Secure() leaves the input's own Secure setting alone", () =>
         {
             Entity<TextInput>? pw = null;
-            var cx = H.Open((w, app) =>
+            using var cx = H.Open((w, app) =>
             {
                 if (pw is null) { pw = TextInput.New(app, "x", ""); pw.Read(app).Secure = true; }
                 return Div().P(10).W(300).Child(Kit.TextField(pw).Label("PIN"));
@@ -105,7 +105,7 @@ static class SecureTextFieldTests
         {
             Entity<TextInput>? code = null, other = null;
             bool readOnly = true;
-            var cx = H.Open((w, app) =>
+            using var cx = H.Open((w, app) =>
             {
                 code ??= TextInput.New(app, "abc", "");
                 if (other is null) { other = TextInput.New(app, "", ""); other.Read(app).ReadOnly = true; other.Read(app).MaxLength = 2; }

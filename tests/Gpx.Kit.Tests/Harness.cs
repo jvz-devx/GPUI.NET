@@ -2,23 +2,11 @@ using System.Globalization;
 
 namespace Gpx.ComponentKit.Tests;
 
-sealed class KitView(Func<Window, Context<KitView>, IIntoElement> render) : IRender<KitView>
-{
-    public Func<Window, Context<KitView>, IIntoElement> RenderFn = render;
-    public IIntoElement Render(Window window, Context<KitView> cx) => RenderFn(window, cx);
-}
-
 static class H
 {
     /// <summary>Opens a headless window whose root view renders Kit.Root(body).</summary>
-    public static TestAppContext Open(Func<Window, App, IIntoElement> body, Size? size = null, bool root = true)
-    {
-        TextInput.DefaultBlinkInterval = null;
-        var cx = TestAppContext.New(size ?? new Size(640, 480));
-        cx.OpenWindow(() => new KitView((w, c) => root ? Kit.Root(body(w, c)) : body(w, c)));
-        cx.SimulateWindowActivation(true);
-        return cx;
-    }
+    public static TestAppContext Open(Func<Window, App, IIntoElement> body, Size? size = null, bool root = true) =>
+        TestView.Open((w, c) => root ? Kit.Root(body(w, c)) : body(w, c), size ?? new Size(640, 480));
 
     // Like an assistive client, enable collection and wait for the tree from the next frame.
     public static AccessibilityTree Ax(TestAppContext cx)
@@ -40,14 +28,6 @@ static class H
         cx.RunUntilParked();
         return handled;
     }
-
-    public delegate void KeyCheck<T>(string keys, T expected, string? message = null);
-
-    public static KeyCheck<T> AfterKeys<T>(TestAppContext cx, Func<T> read) => (keys, expected, message) =>
-    {
-        cx.SimulateKeystrokes(keys);
-        Assert.Equal(expected, read(), message ?? $"after {keys}");
-    };
 
     public static void Refresh(TestAppContext cx)
     {

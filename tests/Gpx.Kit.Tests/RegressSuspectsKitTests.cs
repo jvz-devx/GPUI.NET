@@ -31,7 +31,7 @@ static class RegressSuspectsKitTests
                     var state = new TreeState<string>();
                     state.Expanded.UnionWith(c.Open);
                     var a = new KitAnchor();
-                    var cx = H.Open((w, app) => Div().P(10).Child(Kit.Tree("t", state, c.Roots, Children, n => n)
+                    using var cx = H.Open((w, app) => Div().P(10).Child(Kit.Tree("t", state, c.Roots, Children, n => n)
                         .Height(Length.Px(1200)).AnchoredBy(a)), new Size(640, 1300));
                     cx.SimulateClick(new Point(H.B(a).Left + 9, H.B(a).Top + 5 + 14));
                     cx.RunUntilParked();

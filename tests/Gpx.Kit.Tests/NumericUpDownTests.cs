@@ -56,7 +56,7 @@ static class NumericUpDownTests
             {
                 double v = 5;
                 var log = new List<double>();
-                var cx = H.Open((w, app) => Div().P(10).Flex().FlexCol().Gap(8)
+                using var cx = H.Open((w, app) => Div().P(10).Flex().FlexCol().Gap(8)
                     .Child(Kit.NumericUpDown("n", v).Range(0, 10).Step(0.5).AriaLabel("Amount")
                         .OnChange((x, w2, _) => { log.Add(x); v = x; w2.Refresh(); }))
                     .Child(Kit.Button("After")));
@@ -88,9 +88,9 @@ static class NumericUpDownTests
             t.Test("Up/Down step and Page Up/Down jump, clamped; a step commits typed text first; buttons step and stop at the ends", () => H.Invariant(() =>
             {
                 double v = 3;
-                var cx = H.Open((w, app) => Div().P(10).Child(Kit.NumericUpDown("n", v).Range(-5, 20).AriaLabel("Count")
+                using var cx = H.Open((w, app) => Div().P(10).Child(Kit.NumericUpDown("n", v).Range(-5, 20).AriaLabel("Count")
                     .OnChange((x, w2, _) => { v = x; w2.Refresh(); })));
-                var expectValue = H.AfterKeys(cx, () => v);
+                var expectValue = TestView.AfterKeys(cx, () => v);
                 expectValue("tab up up", 5.0, "Up adds a step");
                 expectValue("down", 4.0);
                 expectValue("pageup", 14.0, "Page Up adds ten steps");
@@ -110,7 +110,7 @@ static class NumericUpDownTests
             t.Test("a11y: SpinButton with value, numeric value and step (min and max only with a range); Increment and Decrement step; labelled TextInput, Increase/Decrease buttons; disabled is no tab stop and inert", () => H.Invariant(() =>
             {
                 double v = 2;
-                var cx = H.Open((w, app) => Div().P(10).Flex().FlexCol().Gap(8)
+                using var cx = H.Open((w, app) => Div().P(10).Flex().FlexCol().Gap(8)
                     .Child(Kit.NumericUpDown("n", v).Range(0, 5).Step(0.25).AriaLabel("Ratio").OnChange((x, w2, _) => { v = x; w2.Refresh(); }))
                     .Child(Kit.NumericUpDown("d", 1).AriaLabel("Off").Disabled().OnChange((x, _, _) => v = -1))
                     .Child(Kit.NumericUpDown("u", 7).AriaLabel("Unbounded").OnChange((_, _, _) => { })));
@@ -145,7 +145,7 @@ static class NumericUpDownTests
             {
                 double v = 1;
                 int calls = 0;
-                var cx = H.Open((w, app) => Div().P(10).Child(Kit.NumericUpDown("n", v).AriaLabel("Fixed")
+                using var cx = H.Open((w, app) => Div().P(10).Child(Kit.NumericUpDown("n", v).AriaLabel("Fixed")
                     .OnChange((_, w2, _) => { calls++; w2.Refresh(); })));
                 cx.SimulateKeystrokes("tab up");
                 Assert.Equal(1, calls);
@@ -162,7 +162,7 @@ static class NumericUpDownTests
             {
                 bool open = true;
                 double v = 1;
-                var cx = H.Open((w, app) => Div().P(10).Child(Kit.Dialog("d", open).Title("T")
+                using var cx = H.Open((w, app) => Div().P(10).Child(Kit.Dialog("d", open).Title("T")
                     .Child(Kit.NumericUpDown("n", v).AriaLabel("N").OnChange((x, w2, _) => { v = x; w2.Refresh(); }))
                     .OnOpenChange((x, w2, _) => { open = x; w2.Refresh(); })));
                 Assert.Equal("N", H.FocusedLabel(cx), "the dialog focuses the field");
@@ -173,7 +173,7 @@ static class NumericUpDownTests
                 Assert.False(open, "the second Escape closes the dialog");
 
                 bool asked = false;
-                var px = H.Open((w, app) => Div().P(10).Child(Kit.Popover("p", "Open").Open(true)
+                using var px = H.Open((w, app) => Div().P(10).Child(Kit.Popover("p", "Open").Open(true)
                     .Content(() => Kit.NumericUpDown("n", 1).AriaLabel("N"))
                     .OnOpenChange((x, _, _) => asked = !x)));
                 px.SimulateKeystrokes("escape");
@@ -187,7 +187,7 @@ static class NumericUpDownTests
                 Assert.Throws<ArgumentOutOfRangeException>(() => Kit.NumericUpDown("x", 0).Step(0));
                 Assert.Throws<ArgumentOutOfRangeException>(() => Kit.NumericUpDown("x", 0).PageStep(double.PositiveInfinity));
                 Assert.Throws<ArgumentOutOfRangeException>(() => Kit.NumericUpDown("x", 0).Decimals(11));
-                var cx = H.Open((w, app) => Div().P(10).Flex().FlexCol()
+                using var cx = H.Open((w, app) => Div().P(10).Flex().FlexCol()
                     .Child(Kit.NumericUpDown("a", 500).Range(0, 9).AriaLabel("A"))
                     .Child(Kit.NumericUpDown("b", double.NaN).Range(3, 9).AriaLabel("B"))
                     .Child(Kit.NumericUpDown("c", 0.123456).Decimals(3).AriaLabel("C"))
@@ -245,7 +245,7 @@ static class NumericUpDownTests
             t.Test("a comma-decimal culture: \"1.5\" typed and committed is 1.5, \"1.500\" is 1500, and the field shows \"1,50\"", () =>
             {
                 double v = 0;
-                var cx = H.Open((w, app) => Div().P(10).Child(Kit.NumericUpDown("n", v).Range(0, 100000).Decimals(2).AriaLabel("Price")
+                using var cx = H.Open((w, app) => Div().P(10).Child(Kit.NumericUpDown("n", v).Range(0, 100000).Decimals(2).AriaLabel("Price")
                     .OnChange((x, w2, _) => { v = x; w2.Refresh(); })));
                 H.WithCulture(DeLike, () =>
                 {
@@ -264,7 +264,7 @@ static class NumericUpDownTests
                 bool show = true;
                 double v = 1;
                 var log = new List<double>();
-                var cx = H.Open((w, app) => Div().P(10).Flex().FlexCol()
+                using var cx = H.Open((w, app) => Div().P(10).Flex().FlexCol()
                     .Child(show ? Kit.NumericUpDown("n", v).AriaLabel("N").OnChange((x, w2, _) => { log.Add(x); v = x; w2.Refresh(); }) : Div().Id("gone"))
                     .Child(Kit.Button("Other")));
                 int listeners = FocusListeners(cx), entities = cx.App.EntityCount;
@@ -290,10 +290,10 @@ static class NumericUpDownTests
             t.Test("Home and End go to the minimum and maximum when a range is set; without one they move the caret", () => H.Invariant(() =>
             {
                 double v = 5, w2v = 7;
-                var cx = H.Open((w, app) => Div().P(10).Flex().FlexCol().Gap(8)
+                using var cx = H.Open((w, app) => Div().P(10).Flex().FlexCol().Gap(8)
                     .Child(Kit.NumericUpDown("n", v).Range(-3, 12).AriaLabel("Ranged").OnChange((x, w2, _) => { v = x; w2.Refresh(); }))
                     .Child(Kit.NumericUpDown("m", w2v).AriaLabel("Free").OnChange((x, w2, _) => { w2v = x; w2.Refresh(); })));
-                var expectValue = H.AfterKeys(cx, () => v);
+                var expectValue = TestView.AfterKeys(cx, () => v);
                 expectValue("tab home", -3.0, "Home: the minimum");
                 expectValue("end", 12.0, "End: the maximum");
                 Type(cx, "4");
@@ -313,7 +313,7 @@ static class NumericUpDownTests
             {
                 double v = 0, max = 1000;
                 bool show = true, disabled = false;
-                var cx = H.Open((w, app) => Div().P(10).Child(show
+                using var cx = H.Open((w, app) => Div().P(10).Child(show
                     ? Kit.NumericUpDown("n", v).Range(0, max).Decimals(0).AriaLabel("N").Disabled(disabled).OnChange((x, w2, _) => { v = x; w2.Refresh(); })
                     : Div().Id("gone")));
                 Point Inc() => Button(cx, "Increase N").Bounds.Center;
@@ -403,7 +403,7 @@ static class NumericUpDownTests
                     // A range narrower than the shown precision (such as 1.5..1.5 with no decimals) holds no rounded value.
                     double p = Math.Pow(10, decimals);
                     bool representable = Math.Ceiling(Math.Round(min * p, 6)) <= Math.Floor(Math.Round(max * p, 6));
-                    var cx = H.Open((w, app) => Div().P(10).Flex().FlexCol().Gap(8)
+                    using var cx = H.Open((w, app) => Div().P(10).Flex().FlexCol().Gap(8)
                         .Child(Kit.NumericUpDown("p", v).Range(min, max).Step(step).Decimals(decimals).AriaLabel("P")
                             .OnChange((x, w2, _) => { reported.Add(x); v = x; w2.Refresh(); }))
                         .Child(Kit.Button("Other")));

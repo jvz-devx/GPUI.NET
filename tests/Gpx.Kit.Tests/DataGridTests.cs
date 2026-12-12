@@ -99,7 +99,7 @@ static class DataGridTests
                 var state = new DataGridState<int>();
                 int textCalls = 0;
                 var a = new KitAnchor();
-                var cx = H.Open((w, app) => Div().P(10).Child(Kit.DataGrid("big", state, new IndexRows(N))
+                using var cx = H.Open((w, app) => Div().P(10).Child(Kit.DataGrid("big", state, new IndexRows(N))
                     .Column("Id", k => { textCalls++; return k.ToString(); })
                     .Column("Name", k => { textCalls++; return "Row " + k; })
                     .Column("Value", k => { textCalls++; return (k * 7 % 1000).ToString(); }, c => c.RightAligned())
@@ -140,7 +140,7 @@ static class DataGridTests
                 IGridRows<string> rows = GridRows.From(keys);
                 var state = new DataGridState<string>();
                 var a = new KitAnchor();
-                var cx = H.Open((w, app) => Div().P(10).Child(Kit.DataGrid("g", state, rows)
+                using var cx = H.Open((w, app) => Div().P(10).Child(Kit.DataGrid("g", state, rows)
                     .Column("Key", k => k).Column("Len", k => k.Length.ToString()).AnchoredBy(a)));
                 cx.SimulateClick(Cell(H.B(a), 5, 0));
                 cx.SimulateKeystrokes("shift-down shift-down shift-right");
@@ -180,7 +180,7 @@ static class DataGridTests
                 var names = new List<string> { "Ada", "Grace", "Linus" };
                 var state = new DataGridState<int>();
                 var a = new KitAnchor();
-                var cx = H.Open((w, app) => Div().P(10).Child(Kit.DataGrid("people", state, new IndexRows(names.Count))
+                using var cx = H.Open((w, app) => Div().P(10).Child(Kit.DataGrid("people", state, new IndexRows(names.Count))
                     .Column("Name", k => names[k], c => c.Editable((k, text, _, _) => names[k] = text))
                     .Column("Length", k => names[k].Length.ToString())
                     .AnchoredBy(a)));
@@ -220,7 +220,7 @@ static class DataGridTests
                 foreach (string end in new[] { "close", "cancel", "commit", "close on commit" })
                 {
                     string name = "Ada";
-                    var window = cx.OpenWindow(() => new KitView((_, _) => Kit.Root(
+                    var window = cx.OpenWindow(() => new TestView((_, _) => Kit.Root(
                         Kit.DataGrid("people", state, new IndexRows(1))
                             .Column("Name", _ => name, c => c.Editable((_, text, w, _) =>
                             {
@@ -277,7 +277,7 @@ static class DataGridTests
                 string[][] data = [["a", "b\tc", "plain"], ["say \"hi\"", "x\ny", "z"], ["1", "2", "3"]];
                 var state = new DataGridState<int>();
                 var a = new KitAnchor();
-                var cx = H.Open((w, app) => Div().P(10).Child(Kit.DataGrid("tsv", state, new IndexRows(data.Length))
+                using var cx = H.Open((w, app) => Div().P(10).Child(Kit.DataGrid("tsv", state, new IndexRows(data.Length))
                     .Column("A", k => data[k][0]).Column("B", k => data[k][1]).Column("C", k => data[k][2]).AnchoredBy(a)));
                 cx.SimulateClick(Cell(H.B(a), 0, 0));
                 cx.SimulateKeystrokes("shift-right shift-down secondary-c");   // cmd-c on macOS, ctrl-c on Windows/Linux
@@ -296,7 +296,7 @@ static class DataGridTests
                 var state = new DataGridState<int>();
                 var a = new KitAnchor();
                 Assert.False(state.Focus(null!), "no handle before the first render");
-                var cx = H.Open((w, app) => Div().Flex().FlexCol().H(400).W(500).P(10)
+                using var cx = H.Open((w, app) => Div().Flex().FlexCol().H(400).W(500).P(10)
                     .Child(Kit.Tabs("t", "grid").Tab("grid", "Grid").Fill()
                         .Content(_ => Kit.DataGrid("g", state, new IndexRows(1000)).Column("A", k => "a" + k).Fill().AnchoredBy(a))));
                 var g = H.B(a);
@@ -315,7 +315,7 @@ static class DataGridTests
             {
                 var state = new DataGridState<int>();
                 var a = new KitAnchor();
-                var cx = H.Open((w, app) => Div().P(10).W(520).Child(Kit.DataGrid("narrow", state, new IndexRows(5))
+                using var cx = H.Open((w, app) => Div().P(10).W(520).Child(Kit.DataGrid("narrow", state, new IndexRows(5))
                     .Column("A", k => "a" + k, c => c.Width(80)).Column("B", k => "b" + k, c => c.Width(80)).AnchoredBy(a)));
                 var g = H.B(a);
                 float s = cx.Window!.ScaleFactor;
@@ -378,7 +378,7 @@ static class DataGridTests
             {
                 var state = new DataGridState<int>();
                 var a = new KitAnchor();
-                var cx = H.Open((w, app) => Div().P(10).Child(Kit.DataGrid("rz", state, new IndexRows(5))
+                using var cx = H.Open((w, app) => Div().P(10).Child(Kit.DataGrid("rz", state, new IndexRows(5))
                     .Column("A", k => "a" + k).Column("B", k => "b" + k).AnchoredBy(a)));
                 var g = H.B(a);
                 var edge = new Point(g.Left + 1 + ColW - 2, g.Top + 1 + Header / 2);
@@ -400,10 +400,10 @@ static class DataGridTests
                     TextInput.DefaultBlinkInterval = null;
                     using var cx = TestAppContext.New(new Size(640, 480));
                     // The layout of bench/compare/gpx/CompareView.cs: a flex column whose flex-1 body holds the grid pane.
-                    var pane = cx.New(() => new KitView((_, _) => Div().SizeFull().Flex().FlexCol().MinH(Length.Px(0))
+                    var pane = cx.New(() => new TestView((_, _) => Div().SizeFull().Flex().FlexCol().MinH(Length.Px(0))
                         .Child(Kit.DataGrid("big", state, new IndexRows(N)).Fill().Column("Id", k => { built.Add(k); return k.ToString(); }))));
                     IIntoElement Grid() => cached ? pane.ToAnyView().Cached(s => s.Flex1().MinH(Length.Px(0))) : pane;
-                    cx.OpenWindow(() => new KitView((_, _) => Kit.Root(Div().SizeFull().Flex().FlexCol()
+                    cx.OpenWindow(() => new TestView((_, _) => Kit.Root(Div().SizeFull().Flex().FlexCol()
                         .Child(Div().Flex1().Flex().FlexCol().MinH(Length.Px(0)).Child(Grid())))));
                     var window = cx.Window!;
                     Assert.True(state.ScrollHandle.VisibleRange.Count > 5, $"cached={cached}: first frame shows rows {state.ScrollHandle.VisibleRange}");

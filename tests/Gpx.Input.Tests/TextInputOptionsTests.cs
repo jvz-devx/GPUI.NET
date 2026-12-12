@@ -142,7 +142,7 @@ static class TextInputOptionsTests
 
         t.Test("readonly/typing, paste, cut, deletion, undo and IME change nothing and fire no event; caret, selection and copy work", () =>
         {
-            var (cx, input) = Harness.OpenEditor("hello world", t => t.ReadOnly = true);
+            using var cx = Harness.OpenEditor(out var input, "hello world", t => t.ReadOnly = true);
             int changes = 0;
             cx.Update(app => app.Subscribe<TextInput, TextInputChanged>(input, (_, _, _) => changes++));
             cx.SimulateKeystrokes("x backspace");
@@ -171,7 +171,7 @@ static class TextInputOptionsTests
 
         t.Test("maxlength/typing, paste and IME commits stop at the limit", () =>
         {
-            var (cx, input) = Harness.OpenEditor("", t => t.MaxLength = 4);
+            using var cx = Harness.OpenEditor(out var input, "", t => t.MaxLength = 4);
             cx.SimulateInput("abcdef");
             Assert.Equal("abcd", cx.Read(input).Text);
             cx.ExpectTextAfterKeys(input, "x", "abcd");
@@ -190,7 +190,7 @@ static class TextInputOptionsTests
         t.Test("selection color/the classic blue by default and with the light theme, SelectionColor overrides, a dark theme uses its accent", () =>
         {
             var classic = new Rgba(0.2f, 0.5f, 1f, 0.35f);
-            var (cx, input) = Harness.OpenEditor("hello");
+            using var cx = Harness.OpenEditor(out var input, "hello");
             cx.SimulateKeystrokes("secondary-a");
             Assert.True(QuadColors(cx).Contains(classic), "no theme: the classic blue");
 
@@ -217,7 +217,7 @@ static class TextInputOptionsTests
 
         t.Test("multiline/enter inserts a line break and secondary-enter submits; up/down keep the x; home/end stay on the line", () =>
         {
-            var (cx, input) = Harness.OpenEditor("", t => t.MultiLine = true, height: 200);
+            using var cx = Harness.OpenEditor(out var input, "", t => t.MultiLine = true, height: 200);
             string? submitted = null;
             cx.Update(app => app.Subscribe<TextInput, TextInputSubmitted>(input, (_, e, _) => submitted = e.Text));
             cx.SimulateInput("first line");
@@ -232,7 +232,7 @@ static class TextInputOptionsTests
             Assert.Equal(text, submitted);
 
             // Headless glyphs advance 8 px, so the caret at the end of "third row" (column 9) is at x 72.
-            var expectCaret = Harness.CaretAfterKeys(cx, input);
+            var expectCaret = TestView.AfterKeys(cx, () => cx.Read(input).Model.Caret);
             Assert.Equal(23, cx.Read(input).Model.Caret);
             expectCaret("up", 13, "the short line: its end");
             expectCaret("up", 9, "back at x 72 on the first line");
@@ -251,7 +251,7 @@ static class TextInputOptionsTests
         t.Test("multiline/the field grows a line height per line; clicks, drags, selection quads and IME bounds follow the lines", () =>
         {
             const string text = "first line\nab\nthird row";
-            var (cx, input) = Harness.OpenEditor(text, t => t.MultiLine = true, height: 200);
+            using var cx = Harness.OpenEditor(out var input, text, t => t.MultiLine = true, height: 200);
             var t0 = cx.Read(input);
             float lh = t0.LastLineHeight;
             var b = t0.LastBounds!.Value;
@@ -285,7 +285,7 @@ static class TextInputOptionsTests
 
         t.Test("multiline/single-line fields keep their keys: enter submits, up and down go to the ends, line breaks become spaces", () =>
         {
-            var (cx, input) = Harness.OpenEditor("alpha beta");
+            using var cx = Harness.OpenEditor(out var input, "alpha beta");
             string? submitted = null;
             cx.Update(app => app.Subscribe<TextInput, TextInputSubmitted>(input, (_, e, _) => submitted = e.Text));
             cx.SimulateKeystrokes("up");

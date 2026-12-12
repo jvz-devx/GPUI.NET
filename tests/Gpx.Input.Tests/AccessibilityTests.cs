@@ -16,7 +16,7 @@ static class AccessibilityTests
         t.Test("metadata/url controls and live survive recording without exporting secure values", () =>
         {
             string[] targets = ["a b", "view/form/child"];
-            var (cx, _) = Harness.Open((_, _) =>
+            using var cx = Harness.Open((_, _) =>
             {
                 var field = Div().Id("input").Role(AccessibilityRole.TextInput)
                     .AriaValue("🔐x").AriaSecure().AriaControls(targets).AriaLive(AccessibilityLive.Assertive);
@@ -47,7 +47,7 @@ static class AccessibilityTests
         {
             bool agreed = false; int saves = 0;
             Entity<TextInput>? name = null;
-            var (cx, h) = Harness.Open((w, c) =>
+            using var cx = Harness.Open((w, c) =>
             {
                 name ??= TextInput.New(c, "Ada", "Your name");
                 return Div().Id("form").Role(AccessibilityRole.Group).AriaLabel("Profile").Flex().FlexCol().Gap(4)
@@ -89,7 +89,7 @@ static class AccessibilityTests
 
         t.Test("tree/switching collection off empties the tree and raises TreeChanged once with the empty tree", () =>
         {
-            var (cx, _) = Harness.Open((w, c) => Div().Id("form").Role(AccessibilityRole.Group).AriaLabel("Profile")
+            using var cx = Harness.Open((w, c) => Div().Id("form").Role(AccessibilityRole.Group).AriaLabel("Profile")
                 .Child(Kit.Button("Save").Id("save")));
             var w = cx.Window!;
             var seen = new List<int>();
@@ -108,7 +108,7 @@ static class AccessibilityTests
         {
             FocusHandle? list = null;
             int selected = 1;
-            var (cx, h) = Harness.Open((w, c) =>
+            using var cx = Harness.Open((w, c) =>
             {
                 list ??= c.FocusHandle().TabStop(true);
                 return Div().Id("root").Flex().FlexCol()
@@ -133,7 +133,7 @@ static class AccessibilityTests
         t.Test("textinput/AccessibleLabel, AccessibleDescription and AccessibleDisabled land on the TextInput node; null clears (C2)", () =>
         {
             Entity<TextInput>? name = null, plain = null;
-            var (cx, h) = Harness.Open((w, c) =>
+            using var cx = Harness.Open((w, c) =>
             {
                 if (name is null)
                 {
@@ -168,7 +168,7 @@ static class AccessibilityTests
         {
             Entity<TextInput>? query = null;
             int highlight = 0; bool claim = true;
-            var (cx, h) = Harness.Open((w, c) =>
+            using var cx = Harness.Open((w, c) =>
             {
                 query ??= TextInput.New(c, "", "Search");
                 var owner = query.Read(c).FocusHandle;
@@ -209,7 +209,7 @@ static class AccessibilityTests
 
         t.Test("tree/a role on an element without an id is reported in AccessibilityWarnings once (C2, D-B-list-a11y)", () =>
         {
-            var (cx, h) = Harness.Open((w, c) => Div().Child(Div().Role(AccessibilityRole.List).AriaLabel("Messages").Child("no id"))
+            using var cx = Harness.Open((w, c) => Div().Child(Div().Role(AccessibilityRole.List).AriaLabel("Messages").Child("no id"))
                 .Child(Div().Id("ok").Role(AccessibilityRole.Button).AriaLabel("Fine")));
             var w = cx.Window!;
             Assert.Equal(0, w.AccessibilityWarnings.Count, "nothing collected while accessibility is off");
@@ -225,7 +225,7 @@ static class AccessibilityTests
         t.Test("actions/custom actions (Increment/Decrement) on a slider", () =>
         {
             double value = 5;
-            var (cx, h) = Harness.Open((w, c) => Div().Id("vol").Role(AccessibilityRole.Slider).AriaLabel("Volume")
+            using var cx = Harness.Open((w, c) => Div().Id("vol").Role(AccessibilityRole.Slider).AriaLabel("Volume")
                 .AriaNumericValue(value, 0, 10, 1)
                 .OnAccessibilityAction(AccessibilityAction.Increment, (_, _) => value++)
                 .OnAccessibilityAction(AccessibilityAction.Decrement, (_, _) => value--));

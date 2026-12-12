@@ -13,7 +13,7 @@ static class ExternalInputTests
             {
                 var over = Rgba.FromRgb(0x00aa00);
                 var dropped = new List<string>();
-                var (cx, h) = Harness.Open((w, c) => Div().Flex().FlexRow()
+                using var cx = Harness.Open((w, c) => Div().Flex().FlexRow()
                     .Child(Div().Id("elsewhere").W(100).H(100))
                     .Child(Div().Id("target").W(100).H(100).Bg(Rgba.White)
                         .DragOver<ExternalPaths>(s => s.Bg(over))
@@ -43,7 +43,7 @@ static class ExternalInputTests
             t.Test("pressure+pinch/reach the hovered element (capture before bubble); pinch capture sees every pinch", () =>
             {
                 var log = new List<string>();
-                var (cx, h) = Harness.Open((w, c) => Div().Id("outer").Size(300)
+                using var cx = Harness.Open((w, c) => Div().Id("outer").Size(300)
                     .CapturePinch((e, _, _) => log.Add($"capture-pinch {e.Delta}"))
                     .CaptureMousePressure((e, _, _) => log.Add("capture-pressure"))
                     .Child(Div().Id("inner").W(100).H(100)
@@ -66,7 +66,7 @@ static class ExternalInputTests
             t.Test("adapter/IPlatformWindow.Accessibility gets an adapter: Active, Tree, TreeChanged and Perform map to the window", () =>
             {
                 int saves = 0;
-                var (cx, h) = Harness.Open((w, c) => Div().Id("root").Child(Kit.Button("Save").Id("save").OnClick((_, _, _) => saves++)));
+                using var cx = Harness.Open((w, c) => Div().Id("root").Child(Kit.Button("Save").Id("save").OnClick((_, _, _) => saves++)));
                 var w = cx.Window!;
                 var ax = w.PlatformAccessibility;
                 Assert.True(ax is not null, "adapter created on the first frame");

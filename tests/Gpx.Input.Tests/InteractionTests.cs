@@ -1,11 +1,5 @@
 namespace Gpx.Input.Tests;
 
-sealed class TestView(Func<Window, Context<TestView>, IIntoElement> render) : IRender<TestView>
-{
-    public Func<Window, Context<TestView>, IIntoElement> RenderFn = render;
-    public IIntoElement Render(Window window, Context<TestView> cx) => RenderFn(window, cx);
-}
-
 sealed record Increment : IAction;
 sealed record Quit2 : IAction;
 
@@ -17,7 +11,7 @@ static class InteractionTests
         {
             var log = new List<string>();
             bool occlude = false;
-            var (cx, h) = Harness.Open((w, c) => Div().Size(Length.Full).Relative()
+            using var cx = Harness.Open((w, c) => Div().Size(Length.Full).Relative()
                 .Child(Div().Id("under").Absolute().Left(0).Top(0).W(100).H(100).OnClick((e, _, _) => log.Add("under" + e.ClickCount)))
                 .Child(Div().Id("over").Absolute().Left(50).Top(50).W(100).H(100).When(occlude, d => d.Occlude()).OnClick((e, _, _) => log.Add("over" + e.ClickCount))));
             cx.SimulateClick(new Point(75, 75));
@@ -32,7 +26,7 @@ static class InteractionTests
         t.Test("click/down and up on different hitboxes is not a click", () =>
         {
             int clicks = 0;
-            var (cx, _) = Harness.Open((w, c) => Div().Flex().FlexRow()
+            using var cx = Harness.Open((w, c) => Div().Flex().FlexRow()
                 .Child(Div().Id("a").W(50).H(50).OnClick((_, _, _) => clicks++))
                 .Child(Div().Id("b").W(50).H(50).OnClick((_, _, _) => clicks++)));
             cx.SimulateMouseDown(new Point(10, 10));
@@ -45,7 +39,7 @@ static class InteractionTests
         {
             var log = new List<string>();
             bool stopInner = false;
-            var (cx, _) = Harness.Open((w, c) => Div().Id("outer").W(200).H(200)
+            using var cx = Harness.Open((w, c) => Div().Id("outer").W(200).H(200)
                 .CaptureAnyMouseDown((e, _, _) => log.Add("outer-capture"))
                 .OnAnyMouseDown((e, _, _) => log.Add("outer-bubble"))
                 .Child(Div().Id("inner").W(100).H(100)
@@ -62,7 +56,7 @@ static class InteractionTests
         {
             var red = Rgba.FromRgb(0xff0000); var blue = Rgba.FromRgb(0x0000ff);
             bool? hovered = null;
-            var (cx, h) = Harness.Open((w, c) => Div().Size(Length.Full).Relative()
+            using var cx = Harness.Open((w, c) => Div().Size(Length.Full).Relative()
                 .Child(Div().Id("target").Absolute().Left(0).Top(0).W(100).H(100).Bg(blue).Hover(s => s.Bg(red)).OnHover((v, _, _) => hovered = v))
                 .Child(Div().Id("cover").Absolute().Left(60).Top(0).W(100).H(100).Occlude()));
             cx.SimulateMouseMove(new Point(20, 20));
@@ -75,19 +69,16 @@ static class InteractionTests
         t.Test("hover/style paints without an Id", () =>
         {
             var color = Rgba.FromRgb(0x00ff00);
-            var (context, _) = Harness.Open((_, _) => Div().W(40).H(40).Hover(style => style.Bg(color)));
-            using (context)
-            {
-                context.SimulateMouseMove(new Point(80, 80));
-                context.SimulateMouseMove(new Point(10, 10));
-                context.Draw();
-                Assert.True(HasQuad(context, color));
-            }
+            using var context = Harness.Open((_, _) => Div().W(40).H(40).Hover(style => style.Bg(color)));
+            context.SimulateMouseMove(new Point(80, 80));
+            context.SimulateMouseMove(new Point(10, 10));
+            context.Draw();
+            Assert.True(HasQuad(context, color));
         });
         t.Test("active/pressed style while mouse is down", () =>
         {
             var green = Rgba.FromRgb(0x00ff00);
-            var (cx, _) = Harness.Open((w, c) => Div().Id("btn").W(80).H(40).Bg(Rgba.White).Active(s => s.Bg(green)));
+            using var cx = Harness.Open((w, c) => Div().Id("btn").W(80).H(40).Bg(Rgba.White).Active(s => s.Bg(green)));
             cx.SimulateMouseDown(new Point(10, 10));
             Assert.True(HasQuad(cx, green), "active color while pressed");
             cx.SimulateMouseUp(new Point(10, 10));
@@ -95,7 +86,7 @@ static class InteractionTests
         });
         t.Test("cursor/per-hitbox cursor style reaches the platform", () =>
         {
-            var (cx, _) = Harness.Open((w, c) => Div().Flex().FlexRow()
+            using var cx = Harness.Open((w, c) => Div().Flex().FlexRow()
                 .Child(Div().W(50).H(50).CursorPointer())
                 .Child(Div().W(50).H(50).CursorText()));
             cx.SimulateMouseMove(new Point(10, 10));
@@ -127,13 +118,10 @@ static class InteractionTests
 #pragma warning restore GPX6006
             Assert.True(ex.Message.Contains(".OnHover") && ex.Message.Contains(".Id(\""), ex.Message);
             var seen = new List<bool>();
-            var (cx, _) = Harness.Open((_, _) => Div().Size(100).Child(Div().Id("hover").W(10).H(10).OnHover((on, _, _) => seen.Add(on))));
-            using (cx)
-            {
-                cx.SimulateMouseMove(new Point(5, 5));
-                cx.SimulateMouseMove(new Point(50, 50));
-                Assert.SequenceEqual(new[] { true, false }, seen, "enter then leave");
-            }
+            using var cx = Harness.Open((_, _) => Div().Size(100).Child(Div().Id("hover").W(10).H(10).OnHover((on, _, _) => seen.Add(on))));
+            cx.SimulateMouseMove(new Point(5, 5));
+            cx.SimulateMouseMove(new Point(50, 50));
+            Assert.SequenceEqual(new[] { true, false }, seen, "enter then leave");
         });
     });
 

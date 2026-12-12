@@ -9,8 +9,8 @@ static class CoverageGapInputTests
         ["pageup"] = GridMove.PageUp, ["pagedown"] = GridMove.PageDown, ["home"] = GridMove.RowStart, ["end"] = GridMove.RowEnd,
     };
 
-    static (TestAppContext cx, Entity<TextInput> input) OpenField(string text) =>
-        Harness.OpenEditor(text, field => field.MultiLine = true, height: 120);
+    static TestAppContext OpenField(out Entity<TextInput> fieldEntity, string text) =>
+        Harness.OpenEditor(out fieldEntity, text, field => field.MultiLine = true, height: 120);
 
     public static void Register(TestRegistry t) => t.Group("cover", t =>
     {
@@ -52,8 +52,8 @@ static class CoverageGapInputTests
             {
                 string text = string.Join("\n", c.Lines.Select((n, i) => new string((char)('a' + i), n)));
                 int back = Math.Min(c.Back, text.Length);
-                var (plain, a) = OpenField(text);
-                var (shifted, b) = OpenField(text);
+                using var plain = OpenField(out var a, text);
+                using var shifted = OpenField(out var b, text);
                 using var _p = plain; using var _s = shifted;
                 string prefix = string.Join(" ", Enumerable.Repeat("left", back));
                 if (back > 0) { plain.SimulateKeystrokes(prefix); shifted.SimulateKeystrokes(prefix); }

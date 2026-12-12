@@ -8,7 +8,7 @@ static class ComponentTests
         {
             var anchor = new KitAnchor();
             bool open = false;
-            var cx = H.Open((w, app) => Div().P(10)
+            using var cx = H.Open((w, app) => Div().P(10)
                 .Child(Kit.Button("Open").AnchoredBy(anchor))
                 .Child(Kit.Dialog("preview", open).Title("Preview")));
             var custom = Rgba.FromRgb(0x125599);
@@ -40,7 +40,7 @@ static class ComponentTests
             {
                 int ok = 0, off = 0;
                 var a = new KitAnchor(); var b = new KitAnchor();
-                var cx = H.Open((w, app) => Div().P(10).Flex().FlexCol().Gap(8)
+                using var cx = H.Open((w, app) => Div().P(10).Flex().FlexCol().Gap(8)
                     .Child(Kit.Button("OK").OnClick((_, _, _) => ok++).AnchoredBy(a))
                     .Child(Kit.Button("Off").Disabled().OnClick((_, _, _) => off++).AnchoredBy(b)));
                 cx.SimulateClick(H.Center(a));
@@ -55,7 +55,7 @@ static class ComponentTests
             t.Test("variants paint their tokens (scene + pixels); sizes set heights", () =>
             {
                 var p = new KitAnchor(); var d = new KitAnchor(); var o = new KitAnchor(); var s = new KitAnchor(); var l = new KitAnchor();
-                var cx = H.Open((w, app) => Div().P(10).Flex().FlexCol().Gap(8)
+                using var cx = H.Open((w, app) => Div().P(10).Flex().FlexCol().Gap(8)
                     .Child(Kit.Button("Primary").AnchoredBy(p))
                     .Child(Kit.Button("Delete").Destructive().AnchoredBy(d))
                     .Child(Kit.Button("Outline").Outline().AnchoredBy(o))
@@ -72,7 +72,7 @@ static class ComponentTests
             t.Test("focus-visible ring appears for keyboard focus only (paint only)", () =>
             {
                 var a = new KitAnchor();
-                var cx = H.Open((w, app) => Div().P(20).Child(Kit.Button("Ring").Outline().AnchoredBy(a)));
+                using var cx = H.Open((w, app) => Div().P(20).Child(Kit.Button("Ring").Outline().AnchoredBy(a)));
                 var ring = cx.App.KitTheme().Colors.Ring;
                 bool HasRing() => H.Shadows(cx).Any(sh => sh.Color.R == KitColor.Fade(ring, 0.45f).R && sh.Bounds.Width > H.B(a).Width);
                 cx.SimulateClick(H.Center(a));
@@ -91,7 +91,7 @@ static class ComponentTests
             {
                 bool check = false, sw = true;
                 var c = new KitAnchor(); var s = new KitAnchor();
-                var cx = H.Open((w, app) => Div().P(10).Flex().FlexCol().Gap(8)
+                using var cx = H.Open((w, app) => Div().P(10).Flex().FlexCol().Gap(8)
                     .Child(Kit.Checkbox("terms", check).Label("Accept").OnChange((v, w2, _) => { check = v; w2.Refresh(); }).AnchoredBy(c))
                     .Child(Kit.Switch("wifi", sw).Label("Wi-Fi").OnChange((v, w2, _) => { sw = v; w2.Refresh(); }).AnchoredBy(s)));
                 cx.SimulateClick(H.Center(c));
@@ -111,12 +111,12 @@ static class ComponentTests
             t.Test("click and arrow keys select (automatic activation); Home/End; one tab stop", () =>
             {
                 string sel = "a";
-                var cx = H.Open((w, app) => Div().P(10).Child(Kit.Tabs("tabs", sel)
+                using var cx = H.Open((w, app) => Div().P(10).Child(Kit.Tabs("tabs", sel)
                     .Tab("a", "Alpha").Tab("b", "Beta").Tab("c", "Gamma", disabled: true).Tab("d", "Delta")
                     .OnChange((v, w2, _) => { sel = v; w2.Refresh(); })
                     .Content(v => Div().Child("Panel " + v))));
                 cx.SimulateKeystrokes("tab");
-                var expectSelection = H.AfterKeys(cx, () => sel);
+                var expectSelection = TestView.AfterKeys(cx, () => sel);
                 expectSelection("right", "b");
                 expectSelection("right", "d", "disabled tab skipped");
                 expectSelection("home", "a");
@@ -131,14 +131,14 @@ static class ComponentTests
             {
                 bool open = false; var log = new List<string>();
                 var opener = new KitAnchor();
-                var cx = H.Open((w, app) => Div().P(10).Flex().FlexCol().Gap(8)
+                using var cx = H.Open((w, app) => Div().P(10).Flex().FlexCol().Gap(8)
                     .Child(Kit.Button("Before").OnClick((_, _, _) => log.Add("before")))
                     .Child(Kit.Button("Open dialog").OnClick((_, w2, _) => { open = true; w2.Refresh(); }).AnchoredBy(opener))
                     .Child(Kit.Dialog("confirm", open).Title("Delete?").Description("Cannot be undone.")
                         .Footer(Kit.Button("Cancel").Outline().OnClick((_, w2, _) => { log.Add("cancel"); open = false; w2.Refresh(); }),
                                 Kit.Button("Delete").Destructive().OnClick((_, w2, _) => { log.Add("delete"); open = false; w2.Refresh(); }))
                         .OnOpenChange((v, w2, _) => { open = v; w2.Refresh(); })));
-                var expectOpen = H.AfterKeys(cx, () => open);
+                var expectOpen = TestView.AfterKeys(cx, () => open);
                 expectOpen("tab tab enter", true, "opened from the keyboard");
                 Assert.True(H.HasOverlay(cx, "confirm"));
                 cx.SimulateKeystrokes("tab tab");
@@ -155,7 +155,7 @@ static class ComponentTests
             {
                 bool open = true, alert = false; int behind = 0;
                 var b = new KitAnchor();
-                var cx = H.Open((w, app) => Div().P(10)
+                using var cx = H.Open((w, app) => Div().P(10)
                     .Child(Kit.Button("Behind").OnClick((_, _, _) => behind++).AnchoredBy(b))
                     .Child(Kit.Dialog("d", open).Alert(alert).Title("Hi").OnOpenChange((v, w2, _) => { open = v; w2.Refresh(); })));
                 cx.SimulateClick(H.Center(b));
@@ -184,8 +184,8 @@ static class ComponentTests
             t.Test("dropdown: keyboard open, arrows skip disabled, Enter chooses, focus returns", () =>
             {
                 var log = new List<string>();
-                var cx = H.Open((w, app) => Div().P(10).Child(Kit.DropdownMenu("file", "File").Items(Items(log))));
-                var expectOpen = H.AfterKeys(cx, () => H.HasOverlay(cx, "file"));
+                using var cx = H.Open((w, app) => Div().P(10).Child(Kit.DropdownMenu("file", "File").Items(Items(log))));
+                var expectOpen = TestView.AfterKeys(cx, () => H.HasOverlay(cx, "file"));
                 expectOpen("tab enter", true, "Enter on the trigger opens the menu");
                 cx.SimulateKeystrokes("down down enter");
                 Assert.SequenceEqual(new[] { "quit" }, log, "New -> Open -> (Print disabled) Quit");
@@ -200,7 +200,7 @@ static class ComponentTests
             {
                 var log = new List<string>();
                 var outside = new KitAnchor();
-                var cx = H.Open((w, app) => Div().P(10).Flex().FlexCol().Gap(200)
+                using var cx = H.Open((w, app) => Div().P(10).Flex().FlexCol().Gap(200)
                     .Child(Kit.DropdownMenu("file", "File").Items(Items(log)))
                     .Child(Div().Id("outside").W(50).H(20).AnchoredBy(outside)));
                 cx.SimulateClick(new Point(20, 20));
@@ -218,7 +218,7 @@ static class ComponentTests
             t.Test("context menu opens at the mouse on right click", () =>
             {
                 var log = new List<string>();
-                var cx = H.Open((w, app) => Div().P(10).Child(Kit.ContextMenu("ctx", Div().W(300).H(200).Child("Right-click me")).Items(Items(log))));
+                using var cx = H.Open((w, app) => Div().P(10).Child(Kit.ContextMenu("ctx", Div().W(300).H(200).Child("Right-click me")).Items(Items(log))));
                 cx.SimulateMouseDown(new Point(120, 80), MouseButton.Right);
                 cx.SimulateMouseUp(new Point(120, 80), MouseButton.Right);
                 var m = H.Overlay(cx, "ctx").Bounds;
@@ -233,12 +233,12 @@ static class ComponentTests
             t.Test("keyboard open highlights the value; typeahead + Enter changes; Escape keeps", () =>
             {
                 string? value = "b";
-                var cx = H.Open((w, app) => Div().P(10).Child(Kit.Select("fruit", value)
+                using var cx = H.Open((w, app) => Div().P(10).Child(Kit.Select("fruit", value)
                     .Option("a", "Apple").Option("b", "Banana").Option("c", "Cherry")
                     .OnChange((v, w2, _) => { value = v; w2.Refresh(); })));
                 cx.SimulateKeystrokes("tab enter");
                 Assert.True(H.HasOverlay(cx, "fruit"));
-                var expectValue = H.AfterKeys(cx, () => value);
+                var expectValue = TestView.AfterKeys(cx, () => value);
                 expectValue("down enter", "c", "Down from Banana -> Cherry");
                 expectValue("space a enter", "a", "typeahead");
                 expectValue("space down escape", "a", "Escape does not change the value");
@@ -250,7 +250,7 @@ static class ComponentTests
         {
             t.Test("popover toggles from its trigger; Escape closes and returns focus", () =>
             {
-                var cx = H.Open((w, app) => Div().P(10).Child(Kit.Popover("filters", "Filters").Content(() => Div().Flex().FlexCol().Gap(8)
+                using var cx = H.Open((w, app) => Div().P(10).Child(Kit.Popover("filters", "Filters").Content(() => Div().Flex().FlexCol().Gap(8)
                     .Child("Show archived").Child(Kit.Button("Apply")))));
                 cx.SimulateKeystrokes("tab enter");
                 Assert.True(H.HasOverlay(cx, "filters"));
@@ -263,7 +263,7 @@ static class ComponentTests
             t.Test("tooltip appears after the hover delay and hides on exit", () =>
             {
                 var a = new KitAnchor();
-                var cx = H.Open((w, app) => Div().P(80).Child(Kit.Tooltip("tip", Kit.Button("Save").AnchoredBy(a), "Save (⌘S)")));
+                using var cx = H.Open((w, app) => Div().P(80).Child(Kit.Tooltip("tip", Kit.Button("Save").AnchoredBy(a), "Save (⌘S)")));
                 cx.SimulateMouseMove(H.Center(a));
                 Assert.False(H.HasOverlay(cx, "tip"), "not before the delay");
                 cx.AdvanceClock(TimeSpan.FromMilliseconds(600));
@@ -275,7 +275,7 @@ static class ComponentTests
 
             t.Test("toast shows bottom-right and auto-dismisses on the app clock", () =>
             {
-                var cx = H.Open((w, app) => Div().P(10).Child("App"));
+                using var cx = H.Open((w, app) => Div().P(10).Child("App"));
                 cx.Update(app => app.ShowToast("Saved", "All changes stored."));
                 cx.RunUntilParked();
                 var b = H.Overlay(cx, "kit-toasts").Bounds;
@@ -291,7 +291,7 @@ static class ComponentTests
             {
                 Entity<TextInput>? input = null; bool disabled = false;
                 var box = new KitAnchor();
-                var cx = H.Open((w, app) =>
+                using var cx = H.Open((w, app) =>
                 {
                     input ??= TextInput.New(app, "", "Name");
                     return Div().P(10).W(300).Child(Kit.Button("First")).Child(Kit.TextField(input).Label("Name").Disabled(disabled).AnchoredBy(box));

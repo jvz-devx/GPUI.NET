@@ -14,7 +14,7 @@ static class ComponentTests
         {
             t.Test("typing/keystrokes and SimulateInput insert at the caret; events fire", () =>
             {
-                var (cx, input) = Harness.OpenInput();
+                using var cx = Harness.OpenInput(out var input);
                 var changes = new List<string>();
                 cx.Update(app => app.Subscribe<TextInput, TextInputChanged>(input, (_, e, _) => changes.Add(e.Text)));
                 cx.SimulateKeystrokes("h shift-i space");
@@ -25,14 +25,14 @@ static class ComponentTests
             });
             t.Test("editing/backspace removes whole emoji and combining clusters; alt-backspace deletes a word", () =>
             {
-                var (cx, input) = Harness.OpenInput("go \U0001F468\u200D\U0001F469\u200D\U0001F467 cafe\u0301");
+                using var cx = Harness.OpenInput(out var input, "go \U0001F468\u200D\U0001F469\u200D\U0001F467 cafe\u0301");
                 cx.ExpectTextAfterKeys(input, "backspace", "go \U0001F468\u200D\U0001F469\u200D\U0001F467 caf");
                 cx.ExpectTextAfterKeys(input, Harness.Word + "-backspace", "go \U0001F468\u200D\U0001F469\u200D\U0001F467 ");
                 cx.ExpectTextAfterKeys(input, "backspace backspace", "go ");
             });
             t.Test("selection/shift-arrows, cmd-a and typing over the selection; undo/redo", () =>
             {
-                var (cx, input) = Harness.OpenInput("hello world");
+                using var cx = Harness.OpenInput(out var input, "hello world");
                 cx.SimulateKeystrokes(Harness.Word + "-shift-left");
                 Assert.Equal("world", cx.Read(input).Model.SelectedText);
                 cx.SimulateInput("there");
@@ -43,7 +43,7 @@ static class ComponentTests
             });
             t.Test("clipboard/cut, copy and paste use the (headless) clipboard", () =>
             {
-                var (cx, input) = Harness.OpenInput("abc def");
+                using var cx = Harness.OpenInput(out var input, "abc def");
                 cx.SimulateKeystrokes(Harness.Word + "-shift-left secondary-x");
                 Assert.Equal("def", cx.ClipboardText);
                 Assert.Equal("abc ", cx.Read(input).Text);
@@ -53,7 +53,7 @@ static class ComponentTests
             });
             t.Test("ime/marked text is underlined, replaced while composing and committed once", () =>
             {
-                var (cx, input) = Harness.OpenInput("x");
+                using var cx = Harness.OpenInput(out var input, "x");
                 cx.SimulateImeCompose("に");
                 cx.SimulateImeCompose("にほ");
                 var m = cx.Read(input).Model;
@@ -72,7 +72,7 @@ static class ComponentTests
             });
             t.Test("mouse/click places caret, double click selects a word, drag selects", () =>
             {
-                var (cx, input) = Harness.OpenInput("alpha beta");
+                using var cx = Harness.OpenInput(out var input, "alpha beta");
                 // Headless glyph advance is 0.5em = 8 px at 16 px font: "alpha " ends at 48 px.
                 var origin = cx.Read(input).LastBounds!.Value.Origin;
                 cx.SimulateClick(new Point(origin.X + 8 * 2 + 1, origin.Y + 5));
@@ -86,7 +86,7 @@ static class ComponentTests
             });
             t.Test("submit/enter emits TextInputSubmitted and OnSubmit; placeholder shows when empty", () =>
             {
-                var (cx, input) = Harness.OpenInput("", "Search…");
+                using var cx = Harness.OpenInput(out var input, "", "Search…");
                 string? submitted = null; string? cb = null;
                 cx.Update(app => app.Subscribe<TextInput, TextInputSubmitted>(input, (_, e, _) => submitted = e.Text));
                 cx.Update(app => input.Update(app, (t, _) => t.SetOnSubmit((s, _, _) => cb = s)));
@@ -98,7 +98,7 @@ static class ComponentTests
             });
             t.Test("scroll/long text scrolls horizontally to keep the caret visible", () =>
             {
-                var (cx, input) = Harness.OpenInput(new string('w', 100));
+                using var cx = Harness.OpenInput(out var input, new string('w', 100));
                 cx.SimulateKeystrokes("end");
                 var t1 = cx.Read(input);
                 Assert.True(t1.ScrollX < 0, "scrolled left to show the caret at the end");

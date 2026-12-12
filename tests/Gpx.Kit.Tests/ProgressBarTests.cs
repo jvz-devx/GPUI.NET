@@ -21,7 +21,7 @@ static class ProgressBarTests
             {
                 double v = 25;
                 var a = new KitAnchor(); var r = new KitAnchor();
-                var cx = H.Open((w, app) => Div().P(10).Flex().FlexCol().Gap(8)
+                using var cx = H.Open((w, app) => Div().P(10).Flex().FlexCol().Gap(8)
                     .Child(Kit.ProgressBar("p", v).Width(Length.Px(200)).AnchoredBy(a))
                     .Child(Kit.ProgressBar("r", v).Width(Length.Px(200)).RightToLeft().AnchoredBy(r)));
                 var b = H.B(a); var br = H.B(r);
@@ -40,7 +40,7 @@ static class ProgressBarTests
             t.Test("a11y: ProgressIndicator with label, numeric value, range and percent text; indeterminate has no value; not focusable", () =>
             {
                 double? v = 3;
-                var cx = H.Open((w, app) => Div().P(10).W(300).Flex().FlexCol().Gap(8)
+                using var cx = H.Open((w, app) => Div().P(10).W(300).Flex().FlexCol().Gap(8)
                     .Child(Kit.ProgressBar("files", v).Range(0, 8).AriaLabel("Copying files").ValueText(x => $"{x} of 8 files"))
                     .Child(Kit.ProgressBar("upload", 40).AriaLabel("Uploading"))
                     .Child(Kit.ProgressBar("sync", null).AriaLabel("Syncing")));
@@ -60,7 +60,7 @@ static class ProgressBarTests
             {
                 bool busy = true;
                 var a = new KitAnchor();
-                var cx = H.Open((w, app) => Div().P(10).Flex().FlexCol().Gap(8)
+                using var cx = H.Open((w, app) => Div().P(10).Flex().FlexCol().Gap(8)
                     .Child(Div().Child("Header text that does not change"))
                     .Child(Kit.ProgressBar("sync", busy ? null : 100).Width(Length.Px(300)).AnchoredBy(a)));
                 var d = cx.Window!.Diagnostics;
@@ -89,12 +89,12 @@ static class ProgressBarTests
             t.Test("indeterminate sweep: right-to-left runs the other way; reduce motion shows a still bar and requests no frames", () =>
             {
                 var a = new KitAnchor();
-                var cx = H.Open((w, app) => Div().P(10).Child(Kit.ProgressBar("sync", null).RightToLeft().Width(Length.Px(300)).AnchoredBy(a)));
+                using var cx = H.Open((w, app) => Div().P(10).Child(Kit.ProgressBar("sync", null).RightToLeft().Width(Length.Px(300)).AnchoredBy(a)));
                 var xs = new List<float>();
                 for (int i = 0; i < 5; i++) { cx.AdvanceClock(ProgressBar.FrameInterval); cx.RunUntilParked(); xs.Add(Fills(cx, a).Single().Left); }
                 Assert.True(xs.Zip(xs.Skip(1)).Count(p => p.Second < p.First) >= xs.Count - 2, "right-to-left moves right to left (one wrap allowed): " + string.Join(", ", xs));
 
-                var cx2 = H.Open((w, app) => Div().P(10).Child(Kit.ProgressBar("sync", null).Width(Length.Px(300))));
+                using var cx2 = H.Open((w, app) => Div().P(10).Child(Kit.ProgressBar("sync", null).Width(Length.Px(300))));
                 cx2.Update(app => app.ReduceMotion = true);
                 cx2.Update(_ => cx2.Window!.Refresh()); cx2.RunUntilParked();
                 cx2.AdvanceClock(ProgressBar.FrameInterval); cx2.RunUntilParked();

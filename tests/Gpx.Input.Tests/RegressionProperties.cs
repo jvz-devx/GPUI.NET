@@ -122,7 +122,7 @@ static class RegressionProperties
                     Points: g.List(1, 8, g => (X: g.Float(0, 120), Y: g.Float(0, 80))));
             }, x =>
             {
-                var (cx, input) = Harness.OpenEditor(x.Text, field => field.MultiLine = x.MultiLine, height: 120);
+                using var cx = Harness.OpenEditor(out var input, x.Text, field => field.MultiLine = x.MultiLine, height: 120);
                 var h = cx.PlatformWindow().InputHandler!;
                 int len = cx.Read(input).Text.Length, start = Math.Min(x.Start, len);
                 h.ReplaceTextInRange(new Utf16Range(start, Math.Min(start + x.Length, len)), x.Insert);
@@ -139,7 +139,7 @@ static class RegressionProperties
         tests.Test("ime bounds: the marked range's bounds right after an edit match the bounds after the next frame", () =>
             Prop.ForAll(g => (MultiLine: g.Bool(), Text: g.String(0, 8, "ab\n"), Insert: g.String(1, 6, "xy\n"), Mark: g.String(1, 3, "kq")), x =>
             {
-                var (cx, input) = Harness.OpenEditor(x.Text, field => field.MultiLine = x.MultiLine, height: 120);
+                using var cx = Harness.OpenEditor(out var input, x.Text, field => field.MultiLine = x.MultiLine, height: 120);
                 var h = cx.PlatformWindow().InputHandler!;
                 h.ReplaceTextInRange(null, x.Insert);
                 h.ReplaceAndMarkTextInRange(null, x.Mark, null);
@@ -315,7 +315,7 @@ static class RegressionProperties
             Prop.ForAll(g => g.List(1, 10, g => g.Int(0, 3)), ops =>
             {
                 int clicks = 0;
-                var (cx, _) = Harness.Open((_, _) => Ui.Div().Id("button").Role(AccessibilityRole.Button).OnClick((_, _, _) => clicks++));
+                using var cx = Harness.Open((_, _) => Ui.Div().Id("button").Role(AccessibilityRole.Button).OnClick((_, _, _) => clicks++));
                 using var dispose = cx;
                 var window = cx.Window!;
                 cx.RunUntilParked();
@@ -354,7 +354,7 @@ static class RegressionProperties
                 Entity<TestView>? shared = null, cached = null;
                 var built = new List<Entity<TestView>>();
                 int drops = 0;
-                var (cx, _) = Harness.Open((_, _) => Ui.Div().Flex()
+                using var cx = Harness.Open((_, _) => Ui.Div().Flex()
                     .Child(Ui.Div().Id("source").W(60).H(30).OnDrag("payload", (_, _, _, app) => input.Mode switch
                     {
                         0 => Track(app.New<TestView>(Preview)),
@@ -414,7 +414,7 @@ static class RegressionProperties
             {
                 const int Delay = 100;
                 bool visible = true;
-                var (cx, _) = Harness.Open((_, _) => visible
+                using var cx = Harness.Open((_, _) => visible
                     ? Ui.Div().Id("owner").W(60).H(30).TooltipShowDelay(TimeSpan.FromMilliseconds(Delay)).Tooltip("tip")
                     : Ui.Div());
                 using var dispose = cx;
@@ -459,7 +459,7 @@ static class RegressionProperties
         tests.Test("input handler faults: every platform IME call that throws is reported once through CallbackDiagnostics and returns its fallback", () =>
             Prop.ForAll(g => g.List(1, 24, g => (Method: g.Int(0, 9), Throws: g.Chance(0.5))), calls =>
             {
-                var (cx, _) = Harness.Open((_, _) => Ui.Div());
+                using var cx = Harness.Open((_, _) => Ui.Div());
                 using var dispose = cx;
                 var handler = new FaultyInputHandler();
                 var focus = cx.Update(app => app.FocusHandle());
@@ -504,7 +504,7 @@ static class RegressionProperties
             {
                 var downs = new List<int>();
                 var ups = new List<int>();
-                var (cx, _) = Harness.Open((_, _) => Ui.Div().Id("pad").W(300).H(300)
+                using var cx = Harness.Open((_, _) => Ui.Div().Id("pad").W(300).H(300)
                     .OnAnyMouseDown((e, _, _) => downs.Add(e.ClickCount)).OnAnyMouseUp((e, _, _) => ups.Add(e.ClickCount)));
                 using var dispose = cx;
                 cx.DoubleClickInterval = TimeSpan.FromMilliseconds(500);

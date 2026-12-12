@@ -28,7 +28,7 @@ static class RenderCostTests
     {
         t.Test("theme: an explicit theme with an override resolves once and stays one instance until either changes", () =>
         {
-            var cx = H.Open((w, app) => Div());
+            using var cx = H.Open((w, app) => Div());
             int calls = 0;
             var red = new Rgba(1, 0, 0, 1);
             cx.Update(app =>
@@ -74,7 +74,7 @@ static class RenderCostTests
             GlobalElementId? plain = null, numbered = null, scoped = null;
             EntityId? view = null;
             long perKey = 0;
-            var cx = H.Open((w, app) =>
+            using var cx = H.Open((w, app) =>
             {
                 view = w.CurrentView;
                 plain = KitState.Key(w, "probe");
@@ -119,16 +119,16 @@ static class RenderCostTests
                 },
             });
             // Register from components, as Dialog and Select do. A retained view may skip its own Render.
-            var first = cx.New(() => new KitView((_, _) => new RenderProbe(w =>
+            var first = cx.New(() => new TestView((_, _) => new RenderProbe(w =>
             {
                 Show(w, ("row", 7), 0);
                 Show(w, "row-7", 1);
             })));
-            var second = cx.New(() => new KitView((_, _) => new RenderProbe(w =>
+            var second = cx.New(() => new TestView((_, _) => new RenderProbe(w =>
             {
                 if (showLast) Show(w, ("row", 7), 2);
             })));
-            cx.OpenWindow(() => new KitView((_, _) => Kit.Root(reverse
+            cx.OpenWindow(() => new TestView((_, _) => Kit.Root(reverse
                 ? Div().Child(second).Child(first) : Div().Child(first).Child(second))));
             H.Refresh(cx);
             var original = handles.ToArray();
@@ -158,8 +158,8 @@ static class RenderCostTests
         {
             using var cx = TestAppContext.New(new Size(100, 100));
             cx.Update(app => app.SetKitThemeOverride(KitTheme.Neutral));
-            var pane = cx.New(() => new KitView((_, _) => Div().SizeFull().Bg(Rgba.Black)));
-            cx.OpenWindow(() => new KitView((_, _) => Kit.Root(new RenderProbe(w => Overlays.Request(w,
+            var pane = cx.New(() => new TestView((_, _) => Div().SizeFull().Bg(Rgba.Black)));
+            cx.OpenWindow(() => new TestView((_, _) => Kit.Root(new RenderProbe(w => Overlays.Request(w,
                 new OverlayRequest
                 {
                     Key = "fade",
@@ -185,7 +185,7 @@ static class RenderCostTests
             long kitBytes = 0, rawBytes = 0;
             string? duplicate = null;
             bool firstClaimThrew = false;
-            var cx = H.Open((w, app) =>
+            using var cx = H.Open((w, app) =>
             {
                 // The outer create asks for another state of the same type while it runs.
                 outer = KitState.Get(w, "outer", () =>
@@ -220,7 +220,7 @@ static class RenderCostTests
         t.Test("buttons of one variant and checkboxes share one hover, pressed and focus-ring style per theme", () =>
         {
             (Div A, Div B, Div Secondary, Div Link, Div Off, Div Check1, Div Check2)? frame = null;
-            var cx = H.Open((w, app) =>
+            using var cx = H.Open((w, app) =>
             {
                 var f = (A: (Div)new Button("A").Render(w, app), B: (Div)new Button("B").Render(w, app),
                     Secondary: (Div)new Button("Secondary").Secondary().Render(w, app), Link: (Div)new Button("Link").Link().Render(w, app),
@@ -257,7 +257,7 @@ static class RenderCostTests
         t.Test("shared state styles repaint with the theme and stay on their own control (hover, pressed, focus ring)", () =>
         {
             var go = new KitAnchor(); var other = new KitAnchor(); var check = new KitAnchor();
-            var cx = H.Open((w, app) => Div().P(20).Flex().FlexCol().ItemsStart().Gap(12)
+            using var cx = H.Open((w, app) => Div().P(20).Flex().FlexCol().ItemsStart().Gap(12)
                 .Child(Kit.Button("Go").AnchoredBy(go))
                 .Child(Kit.Button("Other").AnchoredBy(other))
                 .Child(Kit.Checkbox("check", false).Label("Check").AnchoredBy(check)));
@@ -303,7 +303,7 @@ static class RenderCostTests
         {
             const int Count = 32;
             long button = long.MaxValue, checkbox = long.MaxValue;
-            var cx = H.Open((w, app) =>
+            using var cx = H.Open((w, app) =>
             {
                 // An id can be claimed once per frame, so every measured render has its own. A disabled control skips the state
                 // styles, which makes it the reference: the difference is what hover, pressed and focus ring cost per control.
@@ -335,7 +335,7 @@ static class RenderCostTests
             int stop = -9;
             string current = "b";
             bool disableB = false;
-            var cx = H.Open((w, app) =>
+            using var cx = H.Open((w, app) =>
             {
                 var row = Div().Flex().FlexRow().Gap(4);
                 var group = RovingFocusGroup.Begin(w, app, "group");

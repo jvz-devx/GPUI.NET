@@ -22,7 +22,7 @@ static class ExpanderTests
                 int built = 0;
                 var log = new List<bool>();
                 var a = new KitAnchor();
-                var cx = H.Open((w, app) => Div().P(10).Flex().FlexCol().Gap(8)
+                using var cx = H.Open((w, app) => Div().P(10).Flex().FlexCol().Gap(8)
                     .Child(Kit.Expander("adv", "Advanced").Description("Rarely needed")
                         .Content(() => { built++; return Div().Child("Body"); })
                         .OnOpenChange((v, _, _) => log.Add(v)).AnchoredBy(a))
@@ -57,7 +57,7 @@ static class ExpanderTests
                 var b = new KitAnchor();
                 var d = new KitAnchor();
                 bool disabledOpen = true;
-                var cx = H.Open((w, app) => Div().P(10).Flex().FlexCol().Gap(8)
+                using var cx = H.Open((w, app) => Div().P(10).Flex().FlexCol().Gap(8)
                     .Child(Kit.Expander("c", "Controlled").Open(open).DefaultOpen().Content(() => Div().Child("C"))
                         .OnOpenChange((v, _, _) => log.Add(v)).AnchoredBy(a))
                     .Child(Kit.Expander("u", "Uncontrolled").DefaultOpen().Content(() => Div().Child("U")).AnchoredBy(b))
@@ -86,7 +86,7 @@ static class ExpanderTests
 
             t.Test("a11y: Button with label, description and expanded; content Group only while open; Expand, Collapse and Click", () =>
             {
-                var cx = H.Open((w, app) => Div().P(10)
+                using var cx = H.Open((w, app) => Div().P(10)
                     .Child(Kit.Expander("net", "Network").Description("Proxy and DNS").Content(() => Kit.Button("Inside"))));
                 var tree = H.Ax(cx);
                 var header = Header(tree, "Network");
@@ -125,7 +125,7 @@ static class ExpanderTests
                     var (controlled, start, ops) = input;
                     bool appOpen = start;
                     var a = new KitAnchor();
-                    var cx = H.Open((w, app) =>
+                    using var cx = H.Open((w, app) =>
                     {
                         var x = Kit.Expander("x", "Section").Content(() => Div().Child("Body"));
                         if (controlled) x.Open(appOpen).OnOpenChange((v, w2, _) => { appOpen = v; w2.Refresh(); });

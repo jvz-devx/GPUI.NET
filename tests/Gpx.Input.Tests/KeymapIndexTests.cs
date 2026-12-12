@@ -242,7 +242,7 @@ static class KeymapIndexTests
         tests.Test("a chord that stops matching replays its bound prefix, sends the unbound stroke to key listeners, then matches the rest", () =>
         {
             var log = new List<string>();
-            var cx = FocusKeyboardTests.OpenFocused(fh => Div().KeyContext("Workspace").Child(Div().KeyContext("Editor").TrackFocus(fh).W(50).H(50)
+            using var cx = FocusKeyboardTests.OpenFocused(fh => Div().KeyContext("Workspace").Child(Div().KeyContext("Editor").TrackFocus(fh).W(50).H(50)
                     .OnKeyDown((e, _, _) => log.Add("key " + e.Keystroke))
                     .OnAction<Alpha>((_, _, _) => log.Add("alpha")).OnAction<Beta>((_, _, _) => log.Add("beta"))
                     .OnAction<Gamma>((_, _, _) => log.Add("gamma")).OnAction<MoveBy>((m, _, _) => log.Add("move " + m.Lines))),

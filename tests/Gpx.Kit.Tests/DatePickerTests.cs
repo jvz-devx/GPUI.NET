@@ -50,7 +50,7 @@ static class DatePickerTests
             {
                 DateOnly? value = new DateOnly(2026, 1, 31);
                 var log = new List<DateOnly>();
-                var cx = H.Open((w, app) => Div().P(10).Flex().FlexCol().Gap(8)
+                using var cx = H.Open((w, app) => Div().P(10).Flex().FlexCol().Gap(8)
                     .Child(Kit.Calendar("cal", value).Today(Today).FirstDayOfWeek(DayOfWeek.Monday).AriaLabel("Due")
                         .OnChange((d, w2, _) => { log.Add(d); value = d; w2.Refresh(); }))
                     .Child(Kit.Button("After")));
@@ -61,7 +61,7 @@ static class DatePickerTests
                 Assert.Equal(true, chosen.Selected, "the value is selected");
                 Assert.Equal(5, chosen.ColumnIndex, "Monday first: Saturday is the sixth column");
 
-                var expectCursor = H.AfterKeys(cx, () => Cursor(cx));
+                var expectCursor = TestView.AfterKeys(cx, () => Cursor(cx));
                 expectCursor("tab tab tab", new DateOnly(2026, 1, 31), "the cursor starts on the value");
                 expectCursor("pagedown", new DateOnly(2026, 2, 28), "a month on from the 31st: February's last day");
                 Assert.True(Has(cx, AccessibilityRole.Grid, "2026 February"), "the month follows the cursor");
@@ -102,10 +102,10 @@ static class DatePickerTests
                 var log = new List<DateOnly>();
                 var min = new DateOnly(2026, 1, 10);
                 var max = new DateOnly(2026, 3, 20);
-                var cx = H.Open((w, app) => Div().P(10).Child(Kit.Calendar("cal", null).Today(new DateOnly(2026, 1, 5)).Range(min, max)
+                using var cx = H.Open((w, app) => Div().P(10).Child(Kit.Calendar("cal", null).Today(new DateOnly(2026, 1, 5)).Range(min, max)
                     .OnChange((d, _, _) => log.Add(d))));
                 Assert.True(Node(cx, AccessibilityRole.Button, "Previous month").Disabled, "no month before the range");
-                var expectCursor = H.AfterKeys(cx, () => Cursor(cx));
+                var expectCursor = TestView.AfterKeys(cx, () => Cursor(cx));
                 expectCursor("tab tab", min, "without a value the cursor starts on today, moved into the range");
                 expectCursor("left pageup shift-pageup home", min, "nothing moves before the first day");
                 var early = Node(cx, AccessibilityRole.Cell, Name(new DateOnly(2026, 1, 5)));
@@ -119,14 +119,14 @@ static class DatePickerTests
 
                 foreach (var (edge, keys) in new[] { (DateOnly.MinValue, "left up home pageup shift-pageup"), (DateOnly.MaxValue, "right down end pagedown shift-pagedown") })
                 {
-                    var ex = H.Open((w, app) => Div().P(10).Child(Kit.Calendar("cal", edge).Today(Today)));
+                    using var ex = H.Open((w, app) => Div().P(10).Child(Kit.Calendar("cal", edge).Today(Today)));
                     ex.Update(app => ex.Window!.Focus(ex.Window!.TabOrder[^1]));
                     ex.SimulateKeystrokes(keys);
                     Assert.Equal(edge, Cursor(ex), $"keys past {edge:O} stop there without throwing");
                 }
 
                 bool disabled = true;
-                var dx = H.Open((w, app) => Div().P(10).Child(Kit.Calendar("cal", Today).Today(Today).Disabled(disabled)
+                using var dx = H.Open((w, app) => Div().P(10).Child(Kit.Calendar("cal", Today).Today(Today).Disabled(disabled)
                     .OnChange((d, _, _) => log.Add(d))));
                 Assert.Equal(0, dx.Window!.TabOrder.Count, "a disabled calendar has no tab stops");
                 H.Act(dx, Node(dx, AccessibilityRole.Cell, Name(Today.AddDays(1))));
@@ -136,7 +136,7 @@ static class DatePickerTests
 
             t.Test("right to left: the week runs from the right, Left moves forward, the month buttons swap; Home/End stay the week's ends", () => H.Invariant(() =>
             {
-                var cx = H.Open((w, app) => Div().P(10).Child(Kit.Calendar("cal", Today).Today(Today).RightToLeft()));
+                using var cx = H.Open((w, app) => Div().P(10).Child(Kit.Calendar("cal", Today).Today(Today).RightToLeft()));
                 var tree = H.Ax(cx);
                 var sunday = tree.Nodes.Single(n => n.Role == AccessibilityRole.ColumnHeader && n.Label == "Sunday");
                 var monday = tree.Nodes.Single(n => n.Role == AccessibilityRole.ColumnHeader && n.Label == "Monday");
@@ -144,7 +144,7 @@ static class DatePickerTests
                 Assert.True(Node(cx, AccessibilityRole.Button, "Previous month").Bounds.Left > Node(cx, AccessibilityRole.Button, "Next month").Bounds.Left,
                     "the previous month is on the right");
                 cx.SimulateKeystrokes("tab tab tab");
-                var expectCursor = H.AfterKeys(cx, () => Cursor(cx));
+                var expectCursor = TestView.AfterKeys(cx, () => Cursor(cx));
                 expectCursor("left", Today.AddDays(1), "Left: the next day");
                 expectCursor("right right", Today.AddDays(-1));
                 expectCursor("home", new DateOnly(2026, 12, 6), "Home: the Sunday");
@@ -163,7 +163,7 @@ static class DatePickerTests
                 }, input =>
                 {
                     var (min, max, value, first, seq) = input;
-                    var cx = H.Open((w, app) => Div().P(10).Child(Kit.Calendar("cal", value).Today(Today).Range(min, max).FirstDayOfWeek(first)));
+                    using var cx = H.Open((w, app) => Div().P(10).Child(Kit.Calendar("cal", value).Today(Today).Range(min, max).FirstDayOfWeek(first)));
                     cx.Update(app => cx.Window!.Focus(cx.Window!.TabOrder[^1]));
                     cx.RunUntilParked();
                     var expected = value < min ? min : value > max ? max : value;
@@ -205,7 +205,7 @@ static class DatePickerTests
             {
                 DateOnly? value = new DateOnly(2026, 3, 15);
                 var log = new List<DateOnly>();
-                var cx = H.Open((w, app) => Div().P(10).Flex().FlexCol().Gap(8)
+                using var cx = H.Open((w, app) => Div().P(10).Flex().FlexCol().Gap(8)
                     .Child(Kit.DatePicker("due", value).Today(Today).AriaLabel("Due").OnChange((d, w2, _) => { log.Add(d); value = d; w2.Refresh(); }))
                     .Child(Kit.Button("After")));
                 var trigger = Node(cx, AccessibilityRole.Button, "Due");
@@ -235,7 +235,7 @@ static class DatePickerTests
                 Assert.False(Has(cx, AccessibilityRole.Dialog, "Due"), "a click outside closes it");
 
                 DateOnly? none = null;
-                var nx = H.Open((w, app) => Div().P(10).Child(Kit.DatePicker("due", none).Today(Today).Placeholder("When?").Disabled()));
+                using var nx = H.Open((w, app) => Div().P(10).Child(Kit.DatePicker("due", none).Today(Today).Placeholder("When?").Disabled()));
                 var off = Node(nx, AccessibilityRole.Button, "Date");
                 Assert.Equal("When?", off.Placeholder);
                 Assert.True(off.Disabled);
@@ -248,7 +248,7 @@ static class DatePickerTests
             {
                 DateOnly? value = new DateOnly(2026, 9, 30);
                 var log = new List<DateOnly>();
-                var cx = H.Open((w, app) => Div().P(10).Flex().FlexCol().Gap(8)
+                using var cx = H.Open((w, app) => Div().P(10).Flex().FlexCol().Gap(8)
                     .Child(Kit.DatePicker("long", value).Today(Today).AriaLabel("Long").OnChange((d, w2, _) => { log.Add(d); value = d; w2.Refresh(); }))
                     .Child(Kit.DatePicker("short", new DateOnly(2026, 6, 1)).Today(Today).AriaLabel("Short").Format("d"))
                     .Child(Kit.DatePicker("fixed", value).Today(Today).AriaLabel("Fixed").Width(Length.Rems(8))), size: new Size(640, 640));
@@ -270,7 +270,7 @@ static class DatePickerTests
             t.Test("Escape in a picker inside a dialog closes only the picker", () => H.Invariant(() =>
             {
                 bool open = true;
-                var cx = H.Open((w, app) => Div().P(10).Child(Kit.Dialog("d", open).Title("T")
+                using var cx = H.Open((w, app) => Div().P(10).Child(Kit.Dialog("d", open).Title("T")
                     .Child(Kit.DatePicker("due", Today).Today(Today).AriaLabel("Due"))
                     .OnOpenChange((x, w2, _) => { open = x; w2.Refresh(); })));
                 H.Act(cx, Node(cx, AccessibilityRole.Button, "Due"));

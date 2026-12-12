@@ -14,7 +14,7 @@ static class RadioGroupTests
                 string? plan = "pro";
                 var log = new List<string>();
                 var free = new KitAnchor();
-                var cx = H.Open((w, app) => Div().P(10).Flex().FlexCol().Gap(8)
+                using var cx = H.Open((w, app) => Div().P(10).Flex().FlexCol().Gap(8)
                     .Child(Kit.Button("Before"))
                     .Child(Kit.RadioGroup("plan", plan).AriaLabel("Plan")
                         .Option("free", "Free").Option("pro", "Pro").Option("team", "Team", disabled: true).Option("ent", "Enterprise")
@@ -22,7 +22,7 @@ static class RadioGroupTests
                 Assert.Equal(2, cx.Window!.TabOrder.Count, "the button and one stop for the whole group");
                 cx.SimulateKeystrokes("tab tab");
                 Assert.Equal("Pro", H.FocusedLabel(cx), "Tab enters on the checked radio");
-                var expectPlan = H.AfterKeys(cx, () => plan);
+                var expectPlan = TestView.AfterKeys(cx, () => plan);
                 expectPlan("down", "ent", "Down skips the disabled option and checks the next one");
                 expectPlan("right", "free", "arrows wrap from the last to the first");
                 expectPlan("up", "ent", "Up wraps from the first to the last");
@@ -47,7 +47,7 @@ static class RadioGroupTests
             {
                 string? v = "a";
                 var a = new KitAnchor();
-                var cx = H.Open((w, app) => Div().P(10).Child(Kit.RadioGroup("g", v).Disabled().Option("a", "A").Option("b", "B")
+                using var cx = H.Open((w, app) => Div().P(10).Child(Kit.RadioGroup("g", v).Disabled().Option("a", "A").Option("b", "B")
                     .OnChange((x, w2, _) => { v = x; w2.Refresh(); }).AnchoredBy(a)));
                 Assert.Equal(0, cx.Window!.TabOrder.Count);
                 cx.SimulateClick(new Point(H.B(a).Left + 6, H.B(a).Bottom - 6));
@@ -60,7 +60,7 @@ static class RadioGroupTests
             t.Test("a11y: Group with RadioButton nodes (checked, position, description, disabled); Click checks and focuses", () =>
             {
                 string? size = "m";
-                var cx = H.Open((w, app) => Div().P(10).Child(Kit.RadioGroup("size", size).AriaLabel("Size").Horizontal()
+                using var cx = H.Open((w, app) => Div().P(10).Child(Kit.RadioGroup("size", size).AriaLabel("Size").Horizontal()
                     .Option("s", "Small", "Fits one").Option("m", "Medium").Option("l", "Large", disabled: true)
                     .OnChange((v, w2, _) => { size = v; w2.Refresh(); })));
                 var tree = H.Ax(cx);
@@ -95,7 +95,7 @@ static class RadioGroupTests
                     var (disabled, start, keys) = input;
                     int n = disabled.Length;
                     string? value = start >= 0 && !disabled[start] ? "o" + start : null;
-                    var cx = H.Open((w, app) =>
+                    using var cx = H.Open((w, app) =>
                     {
                         var g = Kit.RadioGroup("p", value).OnChange((v, w2, _) => { value = v; w2.Refresh(); });
                         for (int i = 0; i < n; i++) g.Option("o" + i, "Option " + i, disabled: disabled[i]);
