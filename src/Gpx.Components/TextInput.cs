@@ -107,123 +107,87 @@ public static class TextInputActions
     public static IReadOnlyList<KeyBinding> DefaultBindings => OperatingSystem.IsMacOS() ? MacBindings : WindowsLinuxBindings;
 
     /// <summary>macOS conventions: cmd for clipboard/undo/select-all, alt for words, emacs-style ctrl-a/e/b/f/d.</summary>
-    public static IReadOnlyList<KeyBinding> MacBindings { get; } =
-    [
-        new("backspace", new Backspace(), KeyContext),
-        new("shift-backspace", new Backspace(), KeyContext),
-        new("delete", new Delete(), KeyContext),
-        new("ctrl-d", new Delete(), KeyContext),
-        new("alt-backspace", new DeleteWordLeft(), KeyContext),
-        new("alt-delete", new DeleteWordRight(), KeyContext),
-        new("cmd-backspace", new DeleteToLineStart(), KeyContext),
-        new("left", new Left(), KeyContext),
-        new("right", new Right(), KeyContext),
-        new("ctrl-b", new Left(), KeyContext),
-        new("ctrl-f", new Right(), KeyContext),
-        new("shift-left", new SelectLeft(), KeyContext),
-        new("shift-right", new SelectRight(), KeyContext),
-        new("alt-left", new WordLeft(), KeyContext),
-        new("alt-right", new WordRight(), KeyContext),
-        new("alt-shift-left", new SelectWordLeft(), KeyContext),
-        new("alt-shift-right", new SelectWordRight(), KeyContext),
-        new("cmd-left", new Home(), KeyContext),
-        new("home", new Home(), KeyContext),
-        new("ctrl-a", new Home(), KeyContext),
-        new("up", new Home(), KeyContext),
-        new("cmd-right", new End(), KeyContext),
-        new("end", new End(), KeyContext),
-        new("ctrl-e", new End(), KeyContext),
-        new("down", new End(), KeyContext),
-        new("cmd-shift-left", new SelectToHome(), KeyContext),
-        new("shift-home", new SelectToHome(), KeyContext),
-        new("cmd-shift-right", new SelectToEnd(), KeyContext),
-        new("shift-end", new SelectToEnd(), KeyContext),
-        new("cmd-a", new SelectAll(), KeyContext),
-        new("cmd-c", new Copy(), KeyContext),
-        new("cmd-x", new Cut(), KeyContext),
-        new("cmd-v", new Paste(), KeyContext),
-        new("cmd-z", new Undo(), KeyContext),
-        new("cmd-shift-z", new Redo(), KeyContext),
-        new("enter", new Submit(), KeyContext),
-        // Multi-line fields: arrows move between lines, home/end and cmd-left/right stay on the line, cmd-up/down go to the ends,
-        // enter inserts a line break and cmd-enter submits.
-        new("up", new Up(), MultiLineKeyContext),
-        new("down", new Down(), MultiLineKeyContext),
-        new("ctrl-p", new Up(), MultiLineKeyContext),
-        new("ctrl-n", new Down(), MultiLineKeyContext),
-        new("shift-up", new SelectUp(), MultiLineKeyContext),
-        new("shift-down", new SelectDown(), MultiLineKeyContext),
-        new("home", new LineStart(), MultiLineKeyContext),
-        new("cmd-left", new LineStart(), MultiLineKeyContext),
-        new("ctrl-a", new LineStart(), MultiLineKeyContext),
-        new("end", new LineEnd(), MultiLineKeyContext),
-        new("cmd-right", new LineEnd(), MultiLineKeyContext),
-        new("ctrl-e", new LineEnd(), MultiLineKeyContext),
-        new("shift-home", new SelectToLineStart(), MultiLineKeyContext),
-        new("cmd-shift-left", new SelectToLineStart(), MultiLineKeyContext),
-        new("shift-end", new SelectToLineEnd(), MultiLineKeyContext),
-        new("cmd-shift-right", new SelectToLineEnd(), MultiLineKeyContext),
-        new("cmd-up", new Home(), MultiLineKeyContext),
-        new("cmd-down", new End(), MultiLineKeyContext),
-        new("cmd-shift-up", new SelectToHome(), MultiLineKeyContext),
-        new("cmd-shift-down", new SelectToEnd(), MultiLineKeyContext),
-        new("enter", new Newline(), MultiLineKeyContext),
-        new("shift-enter", new Newline(), MultiLineKeyContext),
-        new("cmd-enter", new Submit(), MultiLineKeyContext),
-    ];
+    public static IReadOnlyList<KeyBinding> MacBindings { get; } = Bindings(mac: true);
 
     /// <summary>Windows and Linux conventions: ctrl-a/c/x/v/z/y, ctrl-shift-z, ctrl-insert/shift-insert/shift-delete,
     /// ctrl-arrows for words, ctrl-backspace/ctrl-delete for word deletion, home/end for line start/end.</summary>
-    public static IReadOnlyList<KeyBinding> WindowsLinuxBindings { get; } =
-    [
-        new("backspace", new Backspace(), KeyContext),
-        new("shift-backspace", new Backspace(), KeyContext),
-        new("delete", new Delete(), KeyContext),
-        new("ctrl-backspace", new DeleteWordLeft(), KeyContext),
-        new("ctrl-delete", new DeleteWordRight(), KeyContext),
-        new("left", new Left(), KeyContext),
-        new("right", new Right(), KeyContext),
-        new("shift-left", new SelectLeft(), KeyContext),
-        new("shift-right", new SelectRight(), KeyContext),
-        new("ctrl-left", new WordLeft(), KeyContext),
-        new("ctrl-right", new WordRight(), KeyContext),
-        new("ctrl-shift-left", new SelectWordLeft(), KeyContext),
-        new("ctrl-shift-right", new SelectWordRight(), KeyContext),
-        new("home", new Home(), KeyContext),
-        new("up", new Home(), KeyContext),
-        new("end", new End(), KeyContext),
-        new("down", new End(), KeyContext),
-        new("shift-home", new SelectToHome(), KeyContext),
-        new("shift-end", new SelectToEnd(), KeyContext),
-        new("ctrl-a", new SelectAll(), KeyContext),
-        new("ctrl-c", new Copy(), KeyContext),
-        new("ctrl-insert", new Copy(), KeyContext),
-        new("ctrl-x", new Cut(), KeyContext),
-        new("shift-delete", new Cut(), KeyContext),
-        new("ctrl-v", new Paste(), KeyContext),
-        new("shift-insert", new Paste(), KeyContext),
-        new("ctrl-z", new Undo(), KeyContext),
-        new("ctrl-y", new Redo(), KeyContext),
-        new("ctrl-shift-z", new Redo(), KeyContext),
-        new("enter", new Submit(), KeyContext),
-        // Multi-line fields: arrows move between lines, home/end stay on the line, ctrl-home/end go to the ends, enter inserts a
-        // line break and ctrl-enter submits.
-        new("up", new Up(), MultiLineKeyContext),
-        new("down", new Down(), MultiLineKeyContext),
-        new("shift-up", new SelectUp(), MultiLineKeyContext),
-        new("shift-down", new SelectDown(), MultiLineKeyContext),
-        new("home", new LineStart(), MultiLineKeyContext),
-        new("end", new LineEnd(), MultiLineKeyContext),
-        new("shift-home", new SelectToLineStart(), MultiLineKeyContext),
-        new("shift-end", new SelectToLineEnd(), MultiLineKeyContext),
-        new("ctrl-home", new Home(), MultiLineKeyContext),
-        new("ctrl-end", new End(), MultiLineKeyContext),
-        new("ctrl-shift-home", new SelectToHome(), MultiLineKeyContext),
-        new("ctrl-shift-end", new SelectToEnd(), MultiLineKeyContext),
-        new("enter", new Newline(), MultiLineKeyContext),
-        new("shift-enter", new Newline(), MultiLineKeyContext),
-        new("ctrl-enter", new Submit(), MultiLineKeyContext),
-    ];
+    public static IReadOnlyList<KeyBinding> WindowsLinuxBindings { get; } = Bindings(mac: false);
+
+    // Registration order determines precedence. Resolve secondary explicitly so both maps
+    // are usable on every host, including when a recording is replayed on another OS.
+    static IReadOnlyList<KeyBinding> Bindings(bool mac)
+    {
+        var keys = new List<KeyBinding>(mac ? 59 : 45);
+        void Bind(string key, IAction action) => keys.Add(new(key, action, KeyContext, mac));
+        void Multi(string key, IAction action) => keys.Add(new(key, action, MultiLineKeyContext, mac));
+
+        Bind("backspace", new Backspace());
+        Bind("shift-backspace", new Backspace());
+        Bind("delete", new Delete());
+        if (mac) Bind("ctrl-d", new Delete());
+        Bind(mac ? "alt-backspace" : "ctrl-backspace", new DeleteWordLeft());
+        Bind(mac ? "alt-delete" : "ctrl-delete", new DeleteWordRight());
+        if (mac) Bind("cmd-backspace", new DeleteToLineStart());
+        Bind("left", new Left());
+        Bind("right", new Right());
+        if (mac) Bind("ctrl-b", new Left());
+        if (mac) Bind("ctrl-f", new Right());
+        Bind("shift-left", new SelectLeft());
+        Bind("shift-right", new SelectRight());
+        Bind(mac ? "alt-left" : "ctrl-left", new WordLeft());
+        Bind(mac ? "alt-right" : "ctrl-right", new WordRight());
+        Bind(mac ? "alt-shift-left" : "ctrl-shift-left", new SelectWordLeft());
+        Bind(mac ? "alt-shift-right" : "ctrl-shift-right", new SelectWordRight());
+        if (mac) Bind("cmd-left", new Home());
+        Bind("home", new Home());
+        if (mac) Bind("ctrl-a", new Home());
+        Bind("up", new Home());
+        if (mac) Bind("cmd-right", new End());
+        Bind("end", new End());
+        if (mac) Bind("ctrl-e", new End());
+        Bind("down", new End());
+        if (mac) Bind("cmd-shift-left", new SelectToHome());
+        Bind("shift-home", new SelectToHome());
+        if (mac) Bind("cmd-shift-right", new SelectToEnd());
+        Bind("shift-end", new SelectToEnd());
+        Bind("secondary-a", new SelectAll());
+        Bind("secondary-c", new Copy());
+        if (!mac) Bind("ctrl-insert", new Copy());
+        Bind("secondary-x", new Cut());
+        if (!mac) Bind("shift-delete", new Cut());
+        Bind("secondary-v", new Paste());
+        if (!mac) Bind("shift-insert", new Paste());
+        Bind("secondary-z", new Undo());
+        if (!mac) Bind("ctrl-y", new Redo());
+        Bind("secondary-shift-z", new Redo());
+        Bind("enter", new Submit());
+
+        // Multi-line overrides: navigate rows, insert a newline and submit with the platform modifier.
+        Multi("up", new Up());
+        Multi("down", new Down());
+        if (mac) Multi("ctrl-p", new Up());
+        if (mac) Multi("ctrl-n", new Down());
+        Multi("shift-up", new SelectUp());
+        Multi("shift-down", new SelectDown());
+        Multi("home", new LineStart());
+        if (mac) Multi("cmd-left", new LineStart());
+        if (mac) Multi("ctrl-a", new LineStart());
+        Multi("end", new LineEnd());
+        if (mac) Multi("cmd-right", new LineEnd());
+        if (mac) Multi("ctrl-e", new LineEnd());
+        Multi("shift-home", new SelectToLineStart());
+        if (mac) Multi("cmd-shift-left", new SelectToLineStart());
+        Multi("shift-end", new SelectToLineEnd());
+        if (mac) Multi("cmd-shift-right", new SelectToLineEnd());
+        Multi(mac ? "cmd-up" : "ctrl-home", new Home());
+        Multi(mac ? "cmd-down" : "ctrl-end", new End());
+        Multi(mac ? "cmd-shift-up" : "ctrl-shift-home", new SelectToHome());
+        Multi(mac ? "cmd-shift-down" : "ctrl-shift-end", new SelectToEnd());
+        Multi("enter", new Newline());
+        Multi("shift-enter", new Newline());
+        Multi("secondary-enter", new Submit());
+        return keys.AsReadOnly();
+    }
 
     /// <summary>Always binds <paramref name="bindings"/> (e.g. <see cref="WindowsLinuxBindings"/> to test them on macOS) and marks the
     /// defaults as installed, so <see cref="EnsureBindings"/> and <see cref="TextInput.New"/> do not add the OS defaults on top.</summary>
