@@ -17,7 +17,7 @@ static class WorkbenchSelfTest
         t.Start(cx, async cx =>
         {
             // The expected theme is passed explicitly, so a capture labelled "dark" fails when the app did not switch.
-            SelfTestRunner.PixelProbe[] ChromeProbes(Gpx.ComponentKit.KitTheme theme)
+            PixelProbe[] ChromeProbes(Gpx.ComponentKit.KitTheme theme)
             {
                 float sc = native.ScaleFactor;
                 var vp = handle.Window.ViewportSize;
@@ -32,7 +32,7 @@ static class WorkbenchSelfTest
             WorkbenchView V() => handle.Read(cx);
             WorkbenchState S() => state.Read(cx);
             DataGridStateView G() => new(V().Grid, S().Rows);
-            async Task Settle(int n = 2) => await SelfTestRunner.Frames(w, n);
+            async Task Settle(int n = 2) => await Probe.Frames(w, n);
             Bounds B(string probe) => Probe.BoundsOf(probe) ?? throw new InvalidOperationException($"probe '{probe}' was not painted");
             Point Cell(int visibleRow, int col)
             {

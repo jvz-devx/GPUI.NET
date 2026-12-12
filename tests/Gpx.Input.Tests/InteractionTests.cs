@@ -13,7 +13,6 @@ sealed class TestView(Func<Window, Context<TestView>, IIntoElement> render) : IR
 }
 
 sealed record Increment : IAction;
-sealed record Save : IAction;
 sealed record Quit2 : IAction;
 
 static class Harness

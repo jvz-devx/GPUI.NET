@@ -15,7 +15,7 @@ static class CanvasSelfTest
         {
             var window = handle.Window;
             CanvasView V() => handle.Read(cx);
-            async Task F(int n = 2) => await SelfTestRunner.Frames(window, n);
+            async Task F(int n = 2) => await Probe.Frames(window, n);
             await F(3);
             t.Renderer(native);
             for (int i = 0; i < 40 && cx.ImageState(ImageSource.Image(new RgbaImage(1, 1, new byte[4]), "checker-4x4")) == ImageLoadState.Loading; i++) await F(1);

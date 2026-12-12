@@ -16,7 +16,7 @@
     <ProjectReference Include="$(GpxRoot)src/Gpx.Renderer.Wgpu/Gpx.Renderer.Wgpu.csproj" />
     <ProjectReference Include="$(GpxRoot)tests/Gpx.TestKit/Gpx.TestKit.csproj" />
     <Compile Include="../KitGallery/GalleryView.cs" LinkBase="KitGallery" />
-    <Compile Include="../Shared/Probe.cs;../Shared/PngWriter.cs" LinkBase="Shared" />
+    <Compile Include="../Shared/Probe.cs;../Shared/PngWriter.cs;../Shared/CaptureRecord.cs" LinkBase="Shared" />
     <Compile Include="../KitGalleryWin/Portable/*.cs" LinkBase="Portable" />
   </ItemGroup>
   <Import Project="$(GpxRoot)src/Gpx.Renderer.Wgpu/build/Gpx.Renderer.Wgpu.targets" />

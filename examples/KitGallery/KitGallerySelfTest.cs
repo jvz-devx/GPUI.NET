@@ -18,12 +18,12 @@ static class KitGallerySelfTest
         {
             var window = handle.Window;
             float s = native.ScaleFactor;
-            SelfTestRunner.PixelProbe At(string name, string probe, float dx, float dy, Rgba expect, int tol = 8)
+            PixelProbe At(string name, string probe, float dx, float dy, Rgba expect, int tol = 8)
             {
                 var b = B(probe);
                 return new(name, (int)((b.Left + dx) * s), (int)((dy < 0 ? b.Center.Y : b.Top + dy) * s), Rgb(expect), tol);
             }
-            async Task Frames(int n = 2) => await SelfTestRunner.Frames(window, n);
+            async Task Frames(int n = 2) => await Probe.Frames(window, n);
             var view = GalleryView.Current!;
 
             await Frames(3);

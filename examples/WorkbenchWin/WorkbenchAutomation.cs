@@ -36,16 +36,6 @@ static class WorkbenchAutomation
         });
     }
 
-    static async Task Frames(Window window, int n)
-    {
-        for (int i = 0; i < n; i++)
-        {
-            var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            window.OnNextFrame((_, _) => tcs.TrySetResult());
-            await Task.WhenAny(tcs.Task, Task.Delay(1000));
-        }
-    }
-
     static async Task Step(WorkbenchDiagnostics d, string name, Func<Task> body)
     {
         d.Phase("step: " + name);
@@ -58,7 +48,7 @@ static class WorkbenchAutomation
         var w = handle.Window;   // public Gpx.Window; Win32 specifics come from WindowsWindowSimulation
         WorkbenchView V() => handle.Read(cx);
         WorkbenchState S() => state.Read(cx);
-        Task Settle(int n = 2) => Frames(w, n);
+        Task Settle(int n = 2) => Probe.Frames(w, n);
         string Sz() { var c = NativeFacts.ClientLogicalSize(w); var p = NativeFacts.DevicePixelSize(w); return $"{c.Width}x{c.Height} logical = {p.Width}x{p.Height} device px, scale {w.ScaleFactor}, dpi {NativeFacts.Dpi(w)}, maximized {w.IsMaximized}"; }
         void Key(int vk, char? ch, Modifiers mods) => w.SimulateVirtualKey(vk, ch, mods);
         void Ctrl(int vk, char? ch) => Key(vk, ch, new Modifiers(Control: true));

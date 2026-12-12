@@ -105,7 +105,6 @@ internal static class DBusNames
     /// <summary>Error: the destination name has no owner and cannot be activated.</summary>
     public const string ErrorServiceUnknown = "org.freedesktop.DBus.Error.ServiceUnknown";
     /// <summary>Error: the destination left the bus before replying.</summary>
-    public const string ErrorNoReply = "org.freedesktop.DBus.Error.NoReply";
     /// <summary>Error: unknown method.</summary>
     public const string ErrorUnknownMethod = "org.freedesktop.DBus.Error.UnknownMethod";
     /// <summary>Error: unknown object.</summary>

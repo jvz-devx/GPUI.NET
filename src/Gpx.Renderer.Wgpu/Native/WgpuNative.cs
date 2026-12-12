@@ -607,7 +607,6 @@ internal static unsafe partial class Wgpu
     [LibraryImport(Lib)] public static partial uint wgpuAdapterHasFeature(nint adapter, WGPUFeatureName feature);
     [LibraryImport(Lib)] public static partial uint wgpuDeviceHasFeature(nint device, WGPUFeatureName feature);
     [LibraryImport(Lib)] public static partial nint wgpuDeviceCreateQuerySet(nint device, WGPUQuerySetDescriptor* descriptor);
-    [LibraryImport(Lib)] public static partial void wgpuQuerySetDestroy(nint querySet);
     [LibraryImport(Lib)] public static partial void wgpuQuerySetRelease(nint querySet);
     [LibraryImport(Lib)] public static partial void wgpuCommandEncoderResolveQuerySet(nint encoder, nint querySet, uint firstQuery, uint queryCount, nint destination, ulong destinationOffset);
     [LibraryImport(Lib)] public static partial WGPUFuture wgpuQueueOnSubmittedWorkDone(nint queue, WGPUCallbackInfo callbackInfo);

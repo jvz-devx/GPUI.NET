@@ -8,6 +8,9 @@
     <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Shared/ClickSequence.cs" Link="Shared/ClickSequence.cs" />
+    <Compile Include="../Shared/DispatcherReleaseChecks.cs" Link="Shared/DispatcherReleaseChecks.cs" />
+    <Compile Include="../Shared/LongLineRig.cs" Link="Shared/LongLineRig.cs" />
     <Compile Remove="BusFixture/**/*.cs" />
     <Compile Include="../Gpx.Wgpu.Tests/FakeSurface.cs" Link="Wayland/FakeSurface.cs" />
     <Compile Include="../Gpx.Wgpu.Tests/PresentedResize.cs" Link="PresentedResize.cs" />

@@ -3,6 +3,7 @@ using System.Runtime.Versioning;
 using Gpx.Platform.Linux;
 using Gpx.Platform.Linux.Interop;
 using Gpx.Testing;
+using Gpx.TestShared;
 
 namespace Gpx.Linux.Tests;
 
@@ -17,7 +18,6 @@ static class X2Tests
 {
     static LinuxPlatform? s_p;
     [SupportedOSPlatform("linux")] static LinuxPlatform P => s_p ??= new LinuxPlatform();
-    sealed class Holder { }
 
     public static void Register(TestRegistry t) => t.Group("x2", t =>
     {
@@ -217,35 +217,7 @@ static class X2Tests
     static void ReleaseCancels()
     {
         var app = NewApp();
-        var e = app.New(() => new Holder());
-        using var gate = new ManualResetEventSlim(false);
-        using var started = new ManualResetEventSlim(false);
-        bool resumed = false, sawCancel = false, bgFinished = false;
-        Task? task = null; CancellationToken token = default;
-        e.Update(app, (h, cx) =>
-        {
-            token = cx.SpawnToken;
-            task = cx.Spawn(async (weak, a) =>
-            {
-                await a.BackgroundExecutor.Run(() => { started.Set(); gate.Wait(TimeSpan.FromSeconds(20)); bgFinished = true; });
-                resumed = true; // must never run: the entity was released while the work was in flight
-            });
-        });
-        var watcher = app.BackgroundExecutor.Run(() =>
-        {
-            var sw = Stopwatch.StartNew();
-            while (!token.IsCancellationRequested && sw.Elapsed < TimeSpan.FromSeconds(20)) Thread.Sleep(1);
-            sawCancel = token.IsCancellationRequested;
-        });
-        PumpUntil(() => started.IsSet, 10, "background work to start");
-        e.Release(app);
-        Assert.True(task!.IsCanceled, "task completes as cancelled at release (GPUI: dropping the Task cancels it)");
-        Assert.True(watcher.Wait(TimeSpan.FromSeconds(20)) && sawCancel, "a running background thread observed the cancellation");
-        gate.Set();
-        P.RunUntil(() => bgFinished, TimeSpan.FromSeconds(10));
-        P.RunUntil(() => false, TimeSpan.FromMilliseconds(100)); // give a (wrong) continuation every chance to run
-        Assert.True(bgFinished, "the in-flight work itself finished (threads are not killed)");
-        Assert.False(resumed, "continuation after release never ran");
+        DispatcherReleaseChecks.ReleaseCancels(app, PumpUntil, () => P.RunUntil(() => false, TimeSpan.FromMilliseconds(100)));
     }
 
     [SupportedOSPlatform("linux")]

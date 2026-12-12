@@ -20,18 +20,3 @@ public readonly record struct Summary(int Count, double Mean, double P50, double
         return sorted[Math.Clamp(rank - 1, 0, sorted.Length - 1)];
     }
 }
-
-/// <summary>Fixed-size ring of recent frame times for the on-screen stats panel.</summary>
-public sealed class FrameRing(int capacity = 120)
-{
-    readonly double[] _v = new double[capacity];
-    int _n, _i;
-    public long Total { get; private set; }
-    public void Add(double ms) { _v[_i] = ms; _i = (_i + 1) % _v.Length; if (_n < _v.Length) _n++; Total++; }
-    public int Count => _n;
-    public double Last => _n == 0 ? 0 : _v[(_i - 1 + _v.Length) % _v.Length];
-    public double Mean { get { if (_n == 0) return 0; double s = 0; for (int k = 0; k < _n; k++) s += _v[k]; return s / _n; } }
-    public double Max { get { double m = 0; for (int k = 0; k < _n; k++) m = Math.Max(m, _v[k]); return m; } }
-    /// <summary>Oldest → newest.</summary>
-    public IEnumerable<double> Values { get { for (int k = 0; k < _n; k++) yield return _v[(_i - _n + k + _v.Length) % _v.Length]; } }
-}

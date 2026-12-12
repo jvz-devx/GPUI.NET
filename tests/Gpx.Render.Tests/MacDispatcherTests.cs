@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Gpx.Platform.Mac;
 using Gpx.Platform.Mac.Native;
 using Gpx.Testing;
+using Gpx.TestShared;
 
 namespace Gpx.Render.Tests;
 
@@ -15,7 +16,6 @@ static class MacDispatcherTests
 {
     static MacPlatform P => WindowTests.P;
     const string DarwinBgChildEnv = "GPX_RENDER_DARWIN_BG_CHILD";
-    sealed class Holder { }
 
     static void PumpUntil(Func<bool> done, double seconds, string what)
     {
@@ -135,36 +135,10 @@ static class MacDispatcherTests
         t.Test("X2: releasing the owning entity cancels the task; the continuation never runs; the token reaches running background work", () =>
         {
             var app = Gpx.Application.New(P).App;
-            var e = app.New(() => new Holder());
-            using var gate = new ManualResetEventSlim(false);
-            using var started = new ManualResetEventSlim(false);
-            bool resumed = false, sawCancel = false, bgFinished = false;
-            Task? task = null; CancellationToken token = default;
-            e.Update(app, (h, cx) =>
+            DispatcherReleaseChecks.ReleaseCancels(app, PumpUntil, () =>
             {
-                token = cx.SpawnToken;
-                task = cx.Spawn(async (weak, a) =>
-                {
-                    await a.BackgroundExecutor.Run(() => { started.Set(); gate.Wait(TimeSpan.FromSeconds(20)); bgFinished = true; });
-                    resumed = true;   // must never run: the entity was released while the work was in flight
-                });
+                for (int i = 0; i < 20; i++) P.PumpEvents(0.005);
             });
-            var watcher = app.BackgroundExecutor.Run(() =>
-            {
-                var sw = Stopwatch.StartNew();
-                while (!token.IsCancellationRequested && sw.Elapsed < TimeSpan.FromSeconds(20)) Thread.Sleep(1);
-                sawCancel = token.IsCancellationRequested;
-            });
-            PumpUntil(() => started.IsSet, 10, "background work to start");
-            e.Release(app);
-            Assert.True(task!.IsCanceled, "task completes as cancelled at release (GPUI: dropping the Task cancels it)");
-            Assert.True(watcher.Wait(TimeSpan.FromSeconds(20)) && sawCancel, "a running background thread observed the cancellation");
-            gate.Set();
-            var sw = Stopwatch.StartNew();
-            while (!bgFinished && sw.Elapsed < TimeSpan.FromSeconds(10)) P.PumpEvents(0.005);
-            for (int i = 0; i < 20; i++) P.PumpEvents(0.005);   // give a (wrong) continuation every chance to run
-            Assert.True(bgFinished, "the in-flight work itself finished (threads are not killed)");
-            Assert.False(resumed, "continuation after release never ran");
         });
 
         t.Test("X2: timers use the real clock: not early, within bounds, in order, on the main thread; Now advances", () =>

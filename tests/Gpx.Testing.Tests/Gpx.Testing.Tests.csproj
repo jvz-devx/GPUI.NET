@@ -10,6 +10,7 @@
     <SelfContained>true</SelfContained>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Shared/DispatcherStopChecks.cs" Link="Shared/DispatcherStopChecks.cs" />
     <ProjectReference Include="../../src/Gpx/Gpx.csproj" />
     <ProjectReference Include="../../src/Gpx.Platform.Headless/Gpx.Platform.Headless.csproj" />
     <ProjectReference Include="../../src/Gpx.Components/Gpx.Components.csproj" />

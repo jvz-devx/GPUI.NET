@@ -53,13 +53,13 @@ static class PortableKitSelfTest
         t.Start(cx, async cx =>
         {
             var window = handle.Window;
-            Task Frames(int n = 2) => KitSelfTestRunner.Frames(window, n);
+            Task Frames(int n = 2) => Probe.Frames(window, n);
             var view = GalleryView.Current!;
 
             await Frames(3);
             for (int i = 0; i < 20 && Probe.BoundsOf("grid") is null; i++) await Frames(1);
             float s = window.ScaleFactor;
-            KitSelfTestRunner.PixelProbe At(string name, string probe, float dx, float dy, Rgba expect, int tol = 8)
+            PixelProbe At(string name, string probe, float dx, float dy, Rgba expect, int tol = 8)
             {
                 var b = B(probe);
                 return new(name, (int)((b.Left + dx) * s), (int)((dy < 0 ? b.Center.Y : b.Top + dy) * s), Rgb(expect), tol);

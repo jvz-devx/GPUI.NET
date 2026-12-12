@@ -144,7 +144,6 @@ internal static unsafe partial class X11Xcb
 internal static unsafe partial class Xkb
 {
     const string Lib = "libxkbcommon.so.0", LibX11 = "libxkbcommon-x11.so.0";
-    public const int XKB_STATE_MODS_EFFECTIVE = 1 << 3;
     [LibraryImport(Lib)] public static partial nint xkb_context_new(int flags);
     [LibraryImport(Lib)] public static partial void xkb_context_unref(nint ctx);
     [LibraryImport(Lib)] public static partial void xkb_keymap_unref(nint keymap);

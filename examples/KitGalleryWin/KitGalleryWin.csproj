@@ -10,7 +10,7 @@
     <ProjectReference Include="$(GpxRoot)src/Gpx.Renderer.Wgpu/Gpx.Renderer.Wgpu.csproj" />
     <ProjectReference Include="$(GpxRoot)tests/Gpx.TestKit/Gpx.TestKit.csproj" />
     <Compile Include="../KitGallery/GalleryView.cs" LinkBase="KitGallery" />
-    <Compile Include="../Shared/Probe.cs;../Shared/PngWriter.cs" LinkBase="Shared" />
+    <Compile Include="../Shared/Probe.cs;../Shared/PngWriter.cs;../Shared/CaptureRecord.cs" LinkBase="Shared" />
     <Compile Remove="Headless/**/*.cs" />
     <Compile Include="../WorkbenchWin/UiaSummary.cs" LinkBase="Windows" />
   </ItemGroup>

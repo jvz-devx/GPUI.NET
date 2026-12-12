@@ -7,6 +7,9 @@
     <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Shared/ClickSequence.cs" Link="Shared/ClickSequence.cs" />
+    <Compile Include="../Shared/DispatcherReleaseChecks.cs" Link="Shared/DispatcherReleaseChecks.cs" />
+    <Compile Include="../Shared/DispatcherStopChecks.cs" Link="Shared/DispatcherStopChecks.cs" />
     <!-- Provenance for results/windows/*.json: the OS that compiled this exe (the VM lane runs binaries cross-built on macOS). -->
     <AssemblyMetadata Include="GpxBuildHost" Value="$([System.Runtime.InteropServices.RuntimeInformation]::OSDescription) $([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)" />  </ItemGroup>
   <ItemGroup>

@@ -15,7 +15,7 @@ static class TodoSelfTest
             var mw = main.Window;
             TodoListView L() => main.Read(cx);
             TodoStore S() => store.Read(cx);
-            async Task Settle() { await SelfTestRunner.Frames(mw); await SelfTestRunner.Frames(summary.Window); }
+            async Task Settle() { await Probe.Frames(mw); await Probe.Frames(summary.Window); }
             await Settle();
             t.Renderer(mainNative);
 
@@ -66,7 +66,7 @@ static class TodoSelfTest
             t.Fact("summaryWindowsAfterButton", SummaryView.OpenCount);
             t.Check("window:open-second-summary", SummaryView.OpenCount == 2 && cx.Windows.Count == 3,
                 $"summary views={SummaryView.OpenCount}, windows={cx.Windows.Count}");
-            await SelfTestRunner.Frames(mw);
+            await Probe.Frames(mw);
             await SelfTestRunner.Delay(150);
             native3.SimulateClick(Probe.CenterOf("all-done-2"));
             await Settle();
@@ -94,9 +94,9 @@ static class TodoSelfTest
 
             float s = mainNative.ScaleFactor;
             t.Capture("todo-main", mainNative,
-                new SelfTestRunner.PixelProbe("background", 3, 3, 0xfafafa, 3));
+                new PixelProbe("background", 3, 3, 0xfafafa, 3));
             t.Capture("todo-summary", summaryNative,
-                new SelfTestRunner.PixelProbe("background", 3, 3, 0xf6f8fa, 3));
+                new PixelProbe("background", 3, 3, 0xf6f8fa, 3));
         }, TimeSpan.FromSeconds(40));
     }
 

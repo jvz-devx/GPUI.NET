@@ -24,13 +24,13 @@ static class StyleGallerySelfTest
             var window = handle.Window;
             float s = native.ScaleFactor;
             // A pixel probe at (dx, dy) logical px from the probe's top-left; dy < 0 means the vertical center.
-            SelfTestRunner.PixelProbe At(string name, string probe, float dx, float dy, Rgba expect, int tol = 8)
+            PixelProbe At(string name, string probe, float dx, float dy, Rgba expect, int tol = 8)
             {
                 var b = B(probe);
                 float y = dy < 0 ? b.Center.Y : b.Top + dy;
                 return new(name, (int)((b.Left + dx) * s), (int)(y * s), Rgb(expect), tol);
             }
-            async Task Frames(int n = 2) => await SelfTestRunner.Frames(window, n);
+            async Task Frames(int n = 2) => await Probe.Frames(window, n);
 
             await Frames(3);
             t.Renderer(native);

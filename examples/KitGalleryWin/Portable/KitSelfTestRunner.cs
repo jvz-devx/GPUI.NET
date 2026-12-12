@@ -3,6 +3,7 @@
 // Exit codes: 0 every check passed; 1 a check failed or the soft deadline hit; 3 fatal error (platform or window could not start);
 // 4 hard watchdog (the UI thread stopped responding: partial evidence written, process exited).
 using System.Diagnostics;
+using static Gpx.Examples.CaptureRecord;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Gpx;
@@ -13,9 +14,6 @@ namespace KitGalleryExample;
 sealed class KitSelfTestRunner
 {
     public sealed record Step(string Name, bool Ok, string Detail, double AtMs);
-    public sealed record PixelProbe(string Name, int X, int Y, uint ExpectRgb, int Tolerance)
-    { public Rgba Actual { get; set; } public bool Ok { get; set; } }
-    sealed record CaptureRecord(string Name, string File, int Width, int Height, int DistinctColors, IReadOnlyList<PixelProbe> Probes);
 
     readonly object _gate = new();
     readonly string _app, _platform;
@@ -116,51 +114,14 @@ sealed class KitSelfTestRunner
         });
     }
 
-    // Or ~1 s per frame passes: an unfocused window may not tick.
-    public static async Task Frames(Window window, int n = 1)
-    {
-        for (int i = 0; i < n; i++)
-        {
-            var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            window.OnNextFrame((_, _) => tcs.TrySetResult());
-            await Task.WhenAny(tcs.Task, Task.Delay(1000));
-        }
-    }
-
     // Writes a PNG and evaluates pixel probes (device px).
     public void Capture(string name, Window window, params PixelProbe[] probes)
     {
         var img = window.CaptureFrame();
         if (img is null) { Check($"capture:{name}", false, "CaptureFrame returned null (renderer without read-back)"); return; }
-        var file = $"{name}.png";
-        PngWriter.Write(Path.Combine(OutDir, file), img);
-        foreach (var p in probes)
-        {
-            if (p.X < 0 || p.Y < 0 || p.X >= img.Width || p.Y >= img.Height) { p.Ok = false; continue; }
-            p.Actual = img.GetPixel(p.X, p.Y);
-            p.Ok = Near(p.Actual, p.ExpectRgb, p.Tolerance);
-        }
-        var rec = new CaptureRecord(name, file, img.Width, img.Height, DistinctColors(img), probes);
+        var rec = CaptureRecord.Write(OutDir, name, img, probes);
         lock (_gate) _captures.Add(rec);
-        Check($"capture:{name}", probes.All(p => p.Ok) && rec.DistinctColors > 1, $"{img.Width}x{img.Height}, {rec.DistinctColors} distinct colours (sampled); probes: " +
-            string.Join(", ", probes.Select(p => $"{p.Name}@{p.X},{p.Y} want {Hex(p.ExpectRgb)} got {Hex(p.Actual)} {(p.Ok ? "ok" : "FAIL")}")));
-    }
-
-    public static bool Near(Rgba c, uint rgb, int tol)
-    {
-        int r = (int)MathF.Round(c.R * 255), g = (int)MathF.Round(c.G * 255), b = (int)MathF.Round(c.B * 255);
-        return Math.Abs(r - (int)((rgb >> 16) & 0xFF)) <= tol && Math.Abs(g - (int)((rgb >> 8) & 0xFF)) <= tol && Math.Abs(b - (int)(rgb & 0xFF)) <= tol;
-    }
-    static string Hex(uint rgb) => $"#{rgb:x6}";
-    static string Hex(Rgba c) => $"#{(int)MathF.Round(c.R * 255):x2}{(int)MathF.Round(c.G * 255):x2}{(int)MathF.Round(c.B * 255):x2}";
-
-    static int DistinctColors(RgbaImage img)
-    {
-        var set = new HashSet<uint>();
-        int step = Math.Max(1, img.Width * img.Height / 20000);
-        for (int i = 0; i < img.Width * img.Height && set.Count < 4096; i += step)
-            set.Add((uint)(img.Pixels[i * 4] << 16 | img.Pixels[i * 4 + 1] << 8 | img.Pixels[i * 4 + 2]));
-        return set.Count;
+        Check($"capture:{name}", rec.Passed, rec.Detail);
     }
 
     void Finish(App cx)

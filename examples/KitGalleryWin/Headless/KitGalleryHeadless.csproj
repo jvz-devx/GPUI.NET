@@ -18,6 +18,6 @@
   <ItemGroup>
     <Compile Include="../../KitGallery/GalleryView.cs" LinkBase="KitGallery" />
     <Compile Include="../Portable/*.cs" Exclude="../Portable/DesktopGallery.cs" LinkBase="Portable" />
-    <Compile Include="../../Shared/Probe.cs;../../Shared/PngWriter.cs" LinkBase="Shared" />
+    <Compile Include="../../Shared/Probe.cs;../../Shared/PngWriter.cs;../../Shared/CaptureRecord.cs" LinkBase="Shared" />
   </ItemGroup>
 </Project>

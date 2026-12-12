@@ -221,7 +221,7 @@ public sealed partial class Interactivity
                 else if (owner.TabStop is { } ts) h.TabStop(ts);
             }
             owner._layoutState = state;
-            var style = owner.ComputeStyleInternal(null, state, w, app, shareStyle, frame);
+            var style = owner.ComputeStyle(null, state, w, app, shareStyle, frame);
             return callback(style, w, app, args);
         });
     }
@@ -241,7 +241,7 @@ public sealed partial class Interactivity
         WithState(id, window, (Owner: this, id, bounds, App: cx, args, f, shareStyle, frame), static (state, w, call) =>
         {
             var (owner, elementId, bounds, app, args, callback, shareStyle, frame) = call;
-            var style = owner.ComputeStyleInternal(null, state, w, app, shareStyle, frame);
+            var style = owner.ComputeStyle(null, state, w, app, shareStyle, frame);
             using var text = w.PushTextStyleScope(style.Text);
             using var mask = w.PushContentMaskScope(style.OverflowMask(bounds));
             Hitbox? hitbox = owner.ShouldInsertHitbox(style) ? w.InsertHitbox(bounds, owner.HitboxBehavior) : null;
@@ -294,15 +294,10 @@ public sealed partial class Interactivity
     // ------------------------------------------------------------------------------------------------ style
 
     /// <summary>The style after state refinements (hover, active, focus, group, drag-over), in upstream precedence order.</summary>
-    internal Style ComputeStyle(GlobalElementId? id, Hitbox? hitbox, Window window, App cx)
-        => id is null ? ComputeStyleInternal(hitbox, null, window, cx)
-                      : WithState(id, window, (Owner: this, hitbox, App: cx), static (state, w, call) =>
-                          call.Owner.ComputeStyleInternal(call.hitbox, state, w, call.App));
-
     // shareStyle: while no state refinement applies, the element may use the base style shared with other divs
     // (Window.ResolveDivBaseStyle); frame, when given, keeps the div's base style checked once per frame. Hover, active, focus,
     // group and drag state is decided per call, in upstream order, and a private Style is made only for the first layer that applies.
-    Style ComputeStyleInternal(Hitbox? hitbox, InteractiveElementState? state, Window window, App cx, bool shareStyle = false, DivFrameState? frame = null)
+    Style ComputeStyle(Hitbox? hitbox, InteractiveElementState? state, Window window, App cx, bool shareStyle, DivFrameState? frame)
     {
         // Most interactive elements have no state layer but hover; they skip the walk below.
         if (shareStyle && ActiveStyle is null && GroupHoverStyle is null && GroupActiveStyle is null
@@ -373,7 +368,7 @@ public sealed partial class Interactivity
         WithState(id, window, (Owner: this, id, bounds, hitbox, App: cx, args, paintChildren, shareStyle, frame), static (state, w, call) =>
         {
             var (owner, elementId, bounds, hitbox, app, args, callback, shareStyle, frame) = call;
-            var style = owner.ComputeStyleInternal(hitbox, state, w, app, shareStyle, frame);
+            var style = owner.ComputeStyle(hitbox, state, w, app, shareStyle, frame);
             owner.WatchHover(hitbox, state, w);
             owner.PaintSurfacePointerListeners(hitbox, state, w);
             if (w.CollectInputNodes) w.RecordInputNode(owner.DescribeNode(elementId, bounds, hitbox, state, style, w));

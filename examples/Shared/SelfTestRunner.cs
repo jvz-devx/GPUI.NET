@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using static Gpx.Examples.CaptureRecord;
 using System.Text;
 using System.Text.Json;
 using Gpx.Platform.Mac;
@@ -16,12 +17,6 @@ namespace Gpx.Examples;
 public sealed class SelfTestRunner
 {
     public sealed record Step(string Name, bool Ok, string Detail, double AtMs);
-    public sealed record PixelProbe(string Name, int X, int Y, uint ExpectRgb, int Tolerance)
-    {
-        public Rgba Actual { get; set; }
-        public bool Ok { get; set; }
-    }
-    public sealed record CaptureRecord(string Name, string File, int Width, int Height, int DistinctColors, IReadOnlyList<PixelProbe> Probes);
 
     readonly string _app;
     readonly Stopwatch _clock = Stopwatch.StartNew();
@@ -111,17 +106,6 @@ public sealed class SelfTestRunner
         });
     }
 
-    /// <summary>Waits until the window has drawn n more frames (or ~1 s per frame passes: hidden windows may not tick).</summary>
-    public static async Task Frames(Window window, int n = 1)
-    {
-        for (int i = 0; i < n; i++)
-        {
-            var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            window.OnNextFrame((_, _) => tcs.TrySetResult());
-            await Task.WhenAny(tcs.Task, Task.Delay(1000));
-        }
-    }
-
     /// <summary>Simple delay that resumes on the main thread.</summary>
     public static Task Delay(int ms) => Task.Delay(ms);
 
@@ -130,40 +114,10 @@ public sealed class SelfTestRunner
     {
         var img = window.CaptureFrame();
         if (img is null) { Check($"capture:{name}", false, "CaptureFrame returned null"); return null; }
-        var file = $"{name}.png";
-        PngWriter.Write(Path.Combine(OutDir, file), img);
-        foreach (var p in probes)
-        {
-            if (p.X < 0 || p.Y < 0 || p.X >= img.Width || p.Y >= img.Height) { p.Ok = false; continue; }
-            p.Actual = img.GetPixel(p.X, p.Y);
-            p.Ok = Near(p.Actual, p.ExpectRgb, p.Tolerance);
-        }
-        var rec = new CaptureRecord(name, file, img.Width, img.Height, DistinctColors(img), probes);
+        var rec = CaptureRecord.Write(OutDir, name, img, probes);
         _captures.Add(rec);
-        bool ok = probes.All(p => p.Ok) && rec.DistinctColors > 1;
-        Check($"capture:{name}", ok, $"{img.Width}x{img.Height}, {rec.DistinctColors} distinct colours (sampled); probes: " +
-            string.Join(", ", probes.Select(p => $"{p.Name}@{p.X},{p.Y} want {Hex(p.ExpectRgb)} got {Hex(p.Actual)} {(p.Ok ? "ok" : "FAIL")}")));
+        Check($"capture:{name}", rec.Passed, rec.Detail);
         return rec;
-    }
-
-    public static bool Near(Rgba c, uint rgb, int tol)
-    {
-        int r = (int)MathF.Round(c.R * 255), g = (int)MathF.Round(c.G * 255), b = (int)MathF.Round(c.B * 255);
-        return Math.Abs(r - (int)((rgb >> 16) & 0xFF)) <= tol && Math.Abs(g - (int)((rgb >> 8) & 0xFF)) <= tol && Math.Abs(b - (int)(rgb & 0xFF)) <= tol;
-    }
-    public static string Hex(uint rgb) => $"#{rgb:x6}";
-    public static string Hex(Rgba c) => $"#{(int)MathF.Round(c.R * 255):x2}{(int)MathF.Round(c.G * 255):x2}{(int)MathF.Round(c.B * 255):x2}";
-
-    static int DistinctColors(RgbaImage img)
-    {
-        var set = new HashSet<uint>();
-        int step = Math.Max(1, img.Width * img.Height / 20000);
-        for (int i = 0; i < img.Width * img.Height && set.Count < 4096; i += step)
-        {
-            int o = i * 4;
-            set.Add((uint)(img.Pixels[o] << 16 | img.Pixels[o + 1] << 8 | img.Pixels[o + 2]));
-        }
-        return set.Count;
     }
 
     void Finish(App cx)
