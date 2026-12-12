@@ -1,8 +1,6 @@
 using Gpx;
 using Gpx.Linux.Tests;
-using Gpx.Platform.Linux;
 using Gpx.Renderer.Wgpu;
-using Gpx.Testing;
 
 // Extra args (stripped before the TestKit runner): --env-json <file> writes environment facts used by results/linux/*.json.
 // GPX_LINUX_REPORT=<file> makes the app/wgpu suites write their measurements (first frame, renderer info, pixel probes) there.

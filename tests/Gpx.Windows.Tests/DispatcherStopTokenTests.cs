@@ -1,6 +1,4 @@
 using static Gpx.TestShared.DispatcherStopChecks;
-using Gpx.Platform.Windows;
-using Gpx.Testing;
 
 namespace Gpx.Windows.Tests;
 

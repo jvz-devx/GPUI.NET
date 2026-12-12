@@ -1,5 +1,3 @@
-using Gpx.Platform.Mac;
-using Gpx.Testing;
 using static Gpx.Ui;
 
 namespace Gpx.Render.Tests;
@@ -64,10 +62,8 @@ static class MacSecureTextTests
         }
     }
 
-    public static void Register(TestRegistry t) => t.Group("secure-text-mac", t =>
+    public static void Register(TestRegistry t) => t.WindowGroup("secure-text-mac", t =>
     {
-        if (Environment.GetEnvironmentVariable("GPX_SKIP_WINDOW") == "1") { t.Skip("all", "GPX_SKIP_WINDOW=1"); return; }
-
         t.Test("M3: a secure text input is AXTextField/AXSecureTextField; AXValue, AXNumberOfCharacters, AXSelectedText and string-for-range give bullets only", () =>
         {
             var w = (MacWindow)P.OpenWindow(new WindowOptions { Title = "m3 secure a11y", Bounds = new Bounds(240, 240, 300, 150) });

@@ -1,7 +1,6 @@
 // ABI table checked against native/wgpu/abi_probe.c output. Same struct/field list as the probe.
 // Offsets are computed with pointer arithmetic on a default instance (AOT-safe, no reflection).
 using System.Runtime.CompilerServices;
-using Gpx.Renderer.Wgpu.Native;
 
 namespace Gpx.Wgpu.Tests;
 
@@ -53,48 +52,24 @@ static unsafe class AbiLayout
           d["WGPURequestAdapterOptions.backendType"] = (byte*)&v.BackendType - b;
           d["WGPURequestAdapterOptions.compatibleSurface"] = (byte*)&v.CompatibleSurface - b;
         }
-        { WGPUCallbackInfo v = default; byte* b = (byte*)&v; d["WGPURequestAdapterCallbackInfo size"] = Unsafe.SizeOf<WGPUCallbackInfo>();
-          d["WGPURequestAdapterCallbackInfo.nextInChain"] = (byte*)&v.NextInChain - b;
-          d["WGPURequestAdapterCallbackInfo.mode"] = (byte*)&v.Mode - b;
-          d["WGPURequestAdapterCallbackInfo.callback"] = (byte*)&v.Callback - b;
-          d["WGPURequestAdapterCallbackInfo.userdata1"] = (byte*)&v.Userdata1 - b;
-          d["WGPURequestAdapterCallbackInfo.userdata2"] = (byte*)&v.Userdata2 - b;
+        // Six distinct C callback descriptors share one managed layout.
+        void Callback(string name)
+        {
+            WGPUCallbackInfo v = default;
+            byte* b = (byte*)&v;
+            d[name + " size"] = Unsafe.SizeOf<WGPUCallbackInfo>();
+            d[name + ".nextInChain"] = (byte*)&v.NextInChain - b;
+            d[name + ".mode"] = (byte*)&v.Mode - b;
+            d[name + ".callback"] = (byte*)&v.Callback - b;
+            d[name + ".userdata1"] = (byte*)&v.Userdata1 - b;
+            d[name + ".userdata2"] = (byte*)&v.Userdata2 - b;
         }
-        { WGPUCallbackInfo v = default; byte* b = (byte*)&v; d["WGPURequestDeviceCallbackInfo size"] = Unsafe.SizeOf<WGPUCallbackInfo>();
-          d["WGPURequestDeviceCallbackInfo.nextInChain"] = (byte*)&v.NextInChain - b;
-          d["WGPURequestDeviceCallbackInfo.mode"] = (byte*)&v.Mode - b;
-          d["WGPURequestDeviceCallbackInfo.callback"] = (byte*)&v.Callback - b;
-          d["WGPURequestDeviceCallbackInfo.userdata1"] = (byte*)&v.Userdata1 - b;
-          d["WGPURequestDeviceCallbackInfo.userdata2"] = (byte*)&v.Userdata2 - b;
-        }
-        { WGPUCallbackInfo v = default; byte* b = (byte*)&v; d["WGPUBufferMapCallbackInfo size"] = Unsafe.SizeOf<WGPUCallbackInfo>();
-          d["WGPUBufferMapCallbackInfo.nextInChain"] = (byte*)&v.NextInChain - b;
-          d["WGPUBufferMapCallbackInfo.mode"] = (byte*)&v.Mode - b;
-          d["WGPUBufferMapCallbackInfo.callback"] = (byte*)&v.Callback - b;
-          d["WGPUBufferMapCallbackInfo.userdata1"] = (byte*)&v.Userdata1 - b;
-          d["WGPUBufferMapCallbackInfo.userdata2"] = (byte*)&v.Userdata2 - b;
-        }
-        { WGPUCallbackInfo v = default; byte* b = (byte*)&v; d["WGPUDeviceLostCallbackInfo size"] = Unsafe.SizeOf<WGPUCallbackInfo>();
-          d["WGPUDeviceLostCallbackInfo.nextInChain"] = (byte*)&v.NextInChain - b;
-          d["WGPUDeviceLostCallbackInfo.mode"] = (byte*)&v.Mode - b;
-          d["WGPUDeviceLostCallbackInfo.callback"] = (byte*)&v.Callback - b;
-          d["WGPUDeviceLostCallbackInfo.userdata1"] = (byte*)&v.Userdata1 - b;
-          d["WGPUDeviceLostCallbackInfo.userdata2"] = (byte*)&v.Userdata2 - b;
-        }
-        { WGPUCallbackInfo v = default; byte* b = (byte*)&v; d["WGPUQueueWorkDoneCallbackInfo size"] = Unsafe.SizeOf<WGPUCallbackInfo>();
-          d["WGPUQueueWorkDoneCallbackInfo.nextInChain"] = (byte*)&v.NextInChain - b;
-          d["WGPUQueueWorkDoneCallbackInfo.mode"] = (byte*)&v.Mode - b;
-          d["WGPUQueueWorkDoneCallbackInfo.callback"] = (byte*)&v.Callback - b;
-          d["WGPUQueueWorkDoneCallbackInfo.userdata1"] = (byte*)&v.Userdata1 - b;
-          d["WGPUQueueWorkDoneCallbackInfo.userdata2"] = (byte*)&v.Userdata2 - b;
-        }
-        { WGPUCallbackInfo v = default; byte* b = (byte*)&v; d["WGPUPopErrorScopeCallbackInfo size"] = Unsafe.SizeOf<WGPUCallbackInfo>();
-          d["WGPUPopErrorScopeCallbackInfo.nextInChain"] = (byte*)&v.NextInChain - b;
-          d["WGPUPopErrorScopeCallbackInfo.mode"] = (byte*)&v.Mode - b;
-          d["WGPUPopErrorScopeCallbackInfo.callback"] = (byte*)&v.Callback - b;
-          d["WGPUPopErrorScopeCallbackInfo.userdata1"] = (byte*)&v.Userdata1 - b;
-          d["WGPUPopErrorScopeCallbackInfo.userdata2"] = (byte*)&v.Userdata2 - b;
-        }
+        Callback("WGPURequestAdapterCallbackInfo");
+        Callback("WGPURequestDeviceCallbackInfo");
+        Callback("WGPUBufferMapCallbackInfo");
+        Callback("WGPUDeviceLostCallbackInfo");
+        Callback("WGPUQueueWorkDoneCallbackInfo");
+        Callback("WGPUPopErrorScopeCallbackInfo");
         { WGPUUncapturedErrorCallbackInfo v = default; byte* b = (byte*)&v; d["WGPUUncapturedErrorCallbackInfo size"] = Unsafe.SizeOf<WGPUUncapturedErrorCallbackInfo>();
           d["WGPUUncapturedErrorCallbackInfo.nextInChain"] = (byte*)&v.NextInChain - b;
           d["WGPUUncapturedErrorCallbackInfo.callback"] = (byte*)&v.Callback - b;

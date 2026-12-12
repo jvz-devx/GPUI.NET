@@ -1,7 +1,5 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
-using Gpx.Platform.Windows;
-using Gpx.Testing;
 
 namespace Gpx.Windows.Tests;
 

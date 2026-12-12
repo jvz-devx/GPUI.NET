@@ -1,7 +1,5 @@
 using System.Text;
 using System.Text.Json.Serialization;
-using Gpx.Platform.Mac;
-using Gpx.Testing;
 
 namespace Gpx.Render.Tests;
 
@@ -18,10 +16,8 @@ static class MacClipboardTests
     static MacPlatform P => WindowTests.P;
     static IPlatformBackend IP => P;
 
-    public static void Register(TestRegistry t) => t.Group("clipboard", t =>
+    public static void Register(TestRegistry t) => t.WindowGroup("clipboard", t =>
     {
-        if (Environment.GetEnvironmentVariable("GPX_SKIP_WINDOW") == "1") { t.Skip("all", "GPX_SKIP_WINDOW=1"); return; }
-
         t.Test("M2/SS6: text items round-trip with and without metadata on a private pasteboard (never the general one)", () => WithPrivate(() =>
         {
             Assert.Null(IP.ReadFromClipboard(), "fresh private pasteboard is empty");

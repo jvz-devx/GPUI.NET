@@ -1,7 +1,5 @@
 using System.Buffers.Binary;
-using Gpx.Platform.Windows;
 using Gpx.Platform.Windows.Imaging;
-using Gpx.Testing;
 using static Gpx.Testing.FuzzImages;
 
 namespace Gpx.Windows.Tests;

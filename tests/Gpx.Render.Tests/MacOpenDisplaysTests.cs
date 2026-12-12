@@ -1,6 +1,4 @@
 using System.Collections.Concurrent;
-using Gpx.Platform.Mac;
-using Gpx.Testing;
 
 namespace Gpx.Render.Tests;
 
@@ -19,10 +17,8 @@ static class MacOpenDisplaysTests
     /// <summary>Pumps the run loop until <paramref name="done"/> or about 1 s.</summary>
     static void PumpUntil(Func<bool> done) { for (int i = 0; i < 100 && !done(); i++) P.PumpEvents(0.01); }
 
-    public static void Register(TestRegistry t) => t.Group("open-displays-mac", t =>
+    public static void Register(TestRegistry t) => t.WindowGroup("open-displays-mac", t =>
     {
-        if (Environment.GetEnvironmentVariable("GPX_SKIP_WINDOW") == "1") { t.Skip("all", "GPX_SKIP_WINDOW=1"); return; }
-
         t.Test("M4/open_with_system runs '/usr/bin/open -- <path>' on a background thread and returns at once (launcher intercepted, nothing opened)", () =>
         {
             var calls = new ConcurrentQueue<(string File, string[] Args, bool Main)>();

@@ -1,7 +1,4 @@
-using Gpx.Platform.Windows;
-using Gpx.Platform.Windows.Interop;
 using Gpx.Platform.Windows.Rendering;
-using Gpx.Testing;
 
 namespace Gpx.Windows.Tests;
 

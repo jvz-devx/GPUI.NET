@@ -1,7 +1,3 @@
-using Gpx.Platform.Windows;
-using Gpx.Platform.Windows.Interop;
-using Gpx.Testing;
-
 namespace Gpx.Windows.Tests;
 
 #pragma warning disable CA1416

@@ -1,6 +1,3 @@
-using Gpx.Platform.Mac;
-using Gpx.Testing;
-
 namespace Gpx.Render.Tests;
 
 /// <summary>Offscreen Metal pixel tests (real pipelines, offscreen MTLTexture, blit readback). No window, no permissions.</summary>
@@ -308,7 +305,7 @@ static class MetalTests
                     if (H.GlyphTile(run.FontId, gl.Id, 20, 1, false) is { } t2)
                         s.Insert(new MonochromeSprite { Bounds = new Bounds(70 + gl.Position.X + t2.Raster.X, 30 + t2.Raster.Y, t2.Raster.Width, t2.Raster.Height), ContentMask = H.Everything, Color = Rgba.White, Tile = t2.Tile });
             var metal = H.Metal(s, "agreement"); var cg = H.Cg(s, "agreement");
-            var (mean, over) = H.Diff(metal, cg, 48);
+            var (_, mean, over) = H.Diff(metal, cg, 48);
             Assert.True(mean < 1.5, $"mean abs diff {mean:F3}");
             Assert.True(over < 0.02, $"{over:P2} of pixels differ by more than 48");
             H.Color(cg, 10, 10, 255, 0, 0, what: "cg solid");
@@ -318,7 +315,7 @@ static class MetalTests
         {
             var s = H.NewScene(80, 80);
             s.Insert(new Shadow { Bounds = new Bounds(20, 20, 40, 40), BlurRadius = 8, ContentMask = H.Everything, Color = new Rgba(0, 0, 0, 0.6f) });
-            var (mean, _) = H.Diff(H.Metal(s, "shadow-agree"), H.Cg(s, "shadow-agree"), 40);
+            var (_, mean, _) = H.Diff(H.Metal(s, "shadow-agree"), H.Cg(s, "shadow-agree"), 40);
             Assert.True(mean < 4, $"shadow mean diff {mean:F2}");
         });
 

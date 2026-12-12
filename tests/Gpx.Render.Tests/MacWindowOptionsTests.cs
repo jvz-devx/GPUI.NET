@@ -1,6 +1,3 @@
-using Gpx.Platform.Mac;
-using Gpx.Testing;
-
 namespace Gpx.Render.Tests;
 
 /// <summary>
@@ -13,10 +10,8 @@ static class MacWindowOptionsTests
 {
     static MacPlatform P => WindowTests.P;
 
-    public static void Register(TestRegistry t) => t.Group("window-options", t =>
+    public static void Register(TestRegistry t) => t.WindowGroup("window-options", t =>
     {
-        if (Environment.GetEnvironmentVariable("GPX_SKIP_WINDOW") == "1") { t.Skip("all", "GPX_SKIP_WINDOW=1"); return; }
-
         t.Test("A3: Title, Bounds, MinSize, Resizable, Movable, BackgroundColor and Renderer are applied (background window, read back)", () =>
         {
             var o = new WindowOptions

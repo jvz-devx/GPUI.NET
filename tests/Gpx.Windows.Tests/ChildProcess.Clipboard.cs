@@ -1,8 +1,6 @@
 using System.Buffers.Binary;
 using System.Runtime.InteropServices;
-using Gpx.Platform.Windows;
 using Gpx.Platform.Windows.Imaging;
-using Gpx.Platform.Windows.Interop;
 
 namespace Gpx.Windows.Tests;
 

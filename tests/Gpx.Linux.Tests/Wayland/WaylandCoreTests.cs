@@ -1,13 +1,11 @@
 // Portable + Linux socketpair tests for the WL1 native Wayland core protocol engine.
 using System.Globalization;
 using System.Runtime.InteropServices;
-using System.Runtime.Versioning;
 using System.Text;
 using Gpx.Linux.Tests.Wayland;
 using Gpx.Platform.Linux.Interop;
 using Gpx.Platform.Linux.Wayland.Core;
 using Gpx.Platform.Linux.Wayland.Interop;
-using Gpx.Testing;
 
 namespace Gpx.Linux.Tests;
 

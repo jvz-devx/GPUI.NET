@@ -1,5 +1,4 @@
 using Gpx.Platform.Windows.Text;
-using Gpx.Testing;
 
 namespace Gpx.Windows.Tests;
 

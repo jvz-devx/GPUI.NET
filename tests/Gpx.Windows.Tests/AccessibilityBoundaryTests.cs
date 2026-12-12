@@ -1,9 +1,6 @@
 using System.Reflection;
 using System.Runtime.InteropServices;
-using Gpx.Platform.Windows;
 using Gpx.Platform.Windows.Accessibility;
-using Gpx.Platform.Windows.Interop;
-using Gpx.Testing;
 using static Gpx.Windows.Tests.AccessibilityTests;
 
 namespace Gpx.Windows.Tests;

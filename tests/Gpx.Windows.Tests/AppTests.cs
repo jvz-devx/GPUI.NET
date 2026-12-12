@@ -1,6 +1,4 @@
 using Gpx.Components;
-using Gpx.Platform.Windows;
-using Gpx.Testing;
 
 namespace Gpx.Windows.Tests;
 

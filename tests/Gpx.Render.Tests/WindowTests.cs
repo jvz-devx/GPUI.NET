@@ -1,6 +1,4 @@
-using Gpx.Platform.Mac;
 using Gpx.Platform.Mac.Testing;
-using Gpx.Testing;
 
 namespace Gpx.Render.Tests;
 
@@ -82,10 +80,8 @@ static class WindowTests
         return s;
     }
 
-    public static void Register(TestRegistry t) => t.Group("window", t =>
+    public static void Register(TestRegistry t) => t.WindowGroup("window", t =>
     {
-        if (Environment.GetEnvironmentVariable("GPX_SKIP_WINDOW") == "1") { t.Skip("all", "GPX_SKIP_WINDOW=1"); return; }
-
         t.Test("metal window draws and captures presented frame", () =>
         {
             var w = (MacWindow)P.OpenWindow(new WindowOptions { Title = "gpx render test", Bounds = new Bounds(80, 80, 200, 120) });

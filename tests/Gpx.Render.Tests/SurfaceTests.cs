@@ -1,6 +1,4 @@
-using Gpx.Platform.Mac;
 using Gpx.Platform.Mac.Testing;
-using Gpx.Testing;
 
 namespace Gpx.Render.Tests;
 
@@ -58,7 +56,7 @@ static class SurfaceTests
             H.Renderer.Surfaces.UploadSurface(new SurfaceId(102), 1, new IntSize(2, 2), Quadrants);
             var cg = H.Cg(Composite(102), "surface-composite");
             CheckComposite(cg, "coregraphics");
-            var (mean, _) = H.Diff(H.Metal(Composite(102)), cg, 24);
+            var (_, mean, _) = H.Diff(H.Metal(Composite(102)), cg, 24);
             Assert.True(mean < 6, $"metal vs cg mean diff {mean:F2}");
         });
 

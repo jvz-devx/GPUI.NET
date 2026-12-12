@@ -1,7 +1,4 @@
-using Gpx.Platform.Windows;
 using Gpx.Platform.Windows.Accessibility;
-using Gpx.Platform.Windows.Interop;
-using Gpx.Testing;
 
 namespace Gpx.Windows.Tests;
 

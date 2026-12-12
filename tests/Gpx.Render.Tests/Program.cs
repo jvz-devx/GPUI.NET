@@ -1,5 +1,4 @@
 using Gpx.Render.Tests;
-using Gpx.Testing;
 
 // Gpx.Render.Tests: offscreen Metal pixel tests, Metal-vs-CoreGraphics agreement, CoreText shaping,
 // and real-NSWindow tests (background windows, no permissions). Options: --filter, --results, --list (TestKit).

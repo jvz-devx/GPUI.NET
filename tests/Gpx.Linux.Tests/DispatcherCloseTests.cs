@@ -1,7 +1,3 @@
-using System.Runtime.Versioning;
-using Gpx.Platform.Linux;
-using Gpx.Testing;
-
 namespace Gpx.Linux.Tests;
 
 static class DispatcherCloseTests

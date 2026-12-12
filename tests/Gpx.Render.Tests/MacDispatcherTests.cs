@@ -1,7 +1,5 @@
 using System.Diagnostics;
-using Gpx.Platform.Mac;
 using Gpx.Platform.Mac.Native;
-using Gpx.Testing;
 using Gpx.TestShared;
 
 namespace Gpx.Render.Tests;
@@ -17,6 +15,8 @@ static class MacDispatcherTests
     static MacPlatform P => WindowTests.P;
     const string DarwinBgChildEnv = "GPX_RENDER_DARWIN_BG_CHILD";
 
+    static ExecutorChecks Executor() => new(Gpx.Application.New(P).App, P.Dispatcher, PumpUntil, nativeMain: N.gpx_is_main_thread);
+
     static void PumpUntil(Func<bool> done, double seconds, string what)
     {
         var sw = Stopwatch.StartNew();
@@ -27,9 +27,8 @@ static class MacDispatcherTests
         }
     }
 
-    public static void Register(TestRegistry t) => t.Group("dispatcher", t =>
+    public static void Register(TestRegistry t) => t.WindowGroup("dispatcher", t =>
     {
-        if (Environment.GetEnvironmentVariable("GPX_SKIP_WINDOW") == "1") { t.Skip("all", "GPX_SKIP_WINDOW=1"); return; }
         if (Environment.GetEnvironmentVariable(DarwinBgChildEnv) == "1")
         {
             // Runs only in the child process below, which first makes itself a darwin background process.
@@ -81,56 +80,9 @@ static class MacDispatcherTests
             Assert.True(p.ExitCode == 0 && output.Contains("1 passed, 0 failed"), $"child exit {p.ExitCode}: {output}");
         });
 
-        t.Test("X2: background work runs concurrently on real OS threads, never the main thread (no seeded scheduler)", () =>
-        {
-            var app = Gpx.Application.New(P).App;
-            int mainTid = Environment.CurrentManagedThreadId;
-            Assert.True(P.Dispatcher.IsMainThread && N.gpx_is_main_thread() == 1, "the test runs on the process main thread");
-            Assert.True(P.Dispatcher is not IDeterministicScheduler, "real dispatcher, not a seeded test scheduler");
-            const int n = 4;
-            using var barrier = new Barrier(n);
-            var tasks = Enumerable.Range(0, n).Select(_ => app.BackgroundExecutor.Run(() =>
-            {
-                bool met = barrier.SignalAndWait(TimeSpan.FromSeconds(20));   // only passes when n threads run at the same time
-                return (Tid: Environment.CurrentManagedThreadId, Main: P.Dispatcher.IsMainThread, NativeMain: N.gpx_is_main_thread(),
-                    Pool: Thread.CurrentThread.IsThreadPoolThread, Met: met);
-            })).ToArray();
-            Assert.True(Task.WaitAll(tasks, TimeSpan.FromSeconds(30)), "background items finished while the main thread was blocked");
-            var r = tasks.Select(x => x.Result).ToArray();
-            Console.WriteLine($"[x2] threads: main={mainTid} bg=[{string.Join(",", r.Select(x => x.Tid))}] pool={r.All(x => x.Pool)}");
-            Assert.True(r.All(x => x.Met), $"{n} items ran at the same time (barrier met)");
-            Assert.Equal(n, r.Select(x => x.Tid).Distinct().Count(), "one OS thread per concurrent item");
-            Assert.True(r.All(x => x.Tid != mainTid && !x.Main && x.NativeMain == 0), "never the main thread (managed id, dispatcher, pthread_main_np)");
-            Assert.Equal(0, app.BackgroundExecutor.PendingCount);
-        });
+        t.Test("X2: background work runs concurrently on real OS threads, never the main thread (no seeded scheduler)", () => Executor().Concurrency());
 
-        t.Test("X2: awaiting background work inside Spawn resumes on the main thread with the result", () =>
-        {
-            var app = Gpx.Application.New(P).App;
-            int mainTid = Environment.CurrentManagedThreadId;
-            var task = app.Spawn(async a =>
-            {
-                int before = Environment.CurrentManagedThreadId;
-                bool mainBefore = P.Dispatcher.IsMainThread;
-                var (bgTid, bgMain, sum) = await a.BackgroundExecutor.Run(() =>
-                {
-                    long s = 0; for (int i = 1; i <= 1_000_000; i++) s += i;
-                    return (Environment.CurrentManagedThreadId, N.gpx_is_main_thread(), s);
-                });
-                int after = Environment.CurrentManagedThreadId;
-                bool mainAfter = P.Dispatcher.IsMainThread && N.gpx_is_main_thread() == 1;
-                var asyncResult = await a.BackgroundExecutor.Run(async () => { await Task.Delay(5).ConfigureAwait(false); return Environment.CurrentManagedThreadId; });
-                return (before, mainBefore, bgTid, bgMain, sum, after, mainAfter, asyncTid: asyncResult, end: Environment.CurrentManagedThreadId);
-            });
-            PumpUntil(() => task.IsCompleted, 10, "the spawned task");
-            var r = task.Result;
-            Console.WriteLine($"[x2] marshal: main={mainTid} before={r.before} bg={r.bgTid} after={r.after} asyncBg={r.asyncTid} end={r.end}");
-            Assert.True(r.before == mainTid && r.mainBefore, "Spawn starts on the main thread");
-            Assert.True(r.bgTid != mainTid && r.bgMain == 0, "work ran off the main thread");
-            Assert.Equal(500000500000L, r.sum, "result carried back");
-            Assert.True(r.after == mainTid && r.mainAfter, "continuation after await is on the main thread");
-            Assert.True(r.asyncTid != mainTid && r.end == mainTid, "async background work off-main, continuation on main");
-        });
+        t.Test("X2: awaiting background work inside Spawn resumes on the main thread with the result", () => Executor().Marshal());
 
         t.Test("X2: releasing the owning entity cancels the task; the continuation never runs; the token reaches running background work", () =>
         {
@@ -141,34 +93,6 @@ static class MacDispatcherTests
             });
         });
 
-        t.Test("X2: timers use the real clock: not early, within bounds, in order, on the main thread; Now advances", () =>
-        {
-            var app = Gpx.Application.New(P).App;
-            int mainTid = Environment.CurrentManagedThreadId;
-            var order = new List<int>();
-            var fired = new List<(int Ms, double Actual, int Tid)>();
-            var start = Stopwatch.GetTimestamp();
-            var now0 = P.Dispatcher.Now;
-            var tasks = new[] { 90, 30, 60 }.Select(ms => app.Spawn(async a =>
-            {
-                await a.BackgroundExecutor.Timer(TimeSpan.FromMilliseconds(ms));
-                order.Add(ms);
-                fired.Add((ms, Stopwatch.GetElapsedTime(start).TotalMilliseconds, Environment.CurrentManagedThreadId));
-            })).ToArray();
-            int afterTid = -1; double afterMs = -1;
-            P.Dispatcher.DispatchAfter(TimeSpan.FromMilliseconds(45), () => { afterTid = Environment.CurrentManagedThreadId; afterMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds; });
-            PumpUntil(() => tasks.All(x => x.IsCompleted) && afterTid != -1, 10, "timers");
-            var elapsedNow = (P.Dispatcher.Now - now0).TotalMilliseconds;
-            Console.WriteLine($"[x2] timers: {string.Join(" ", fired.Select(f => $"{f.Ms}ms->{f.Actual:F1}"))} after45->{afterMs:F1} now+{elapsedNow:F1}");
-            Assert.SequenceEqual(new[] { 30, 60, 90 }, order, "fire order follows the delays");
-            foreach (var f in fired)
-            {
-                Assert.True(f.Actual >= f.Ms - 1, $"{f.Ms} ms timer not early ({f.Actual:F1} ms)");
-                Assert.True(f.Actual <= f.Ms + 500, $"{f.Ms} ms timer within 500 ms ({f.Actual:F1} ms)");
-                Assert.Equal(mainTid, f.Tid, "timer continuation on the main thread");
-            }
-            Assert.True(afterTid == mainTid && afterMs >= 44 && afterMs <= 545, $"DispatchAfter on main, real clock ({afterMs:F1} ms)");
-            Assert.True(elapsedNow >= 89, $"Dispatcher.Now is the real monotonic clock (+{elapsedNow:F1} ms)");
-        });
+        t.Test("X2: timers use the real clock: not early, within bounds, in order, on the main thread; Now advances", () => Executor().Timers());
     });
 }

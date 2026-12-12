@@ -1,5 +1,4 @@
 using Gpx.Platform.Linux.Wayland.Windowing;
-using Gpx.Testing;
 
 namespace Gpx.Linux.Tests;
 

@@ -7,6 +7,11 @@
     <SelfContained>true</SelfContained>
   </PropertyGroup>
   <ItemGroup>
+    <Using Include="Gpx.Testing" />
+    <Using Include="Gpx.Platform.Mac" />
+    <Compile Include="../Shared/RenderFixture.cs" Link="Shared/RenderFixture.cs" />
+    <Compile Include="../Shared/PathChecks.cs" Link="Shared/PathChecks.cs" />
+    <Compile Include="../Shared/ExecutorChecks.cs" Link="Shared/ExecutorChecks.cs" />
     <Compile Include="../Shared/DispatcherReleaseChecks.cs" Link="Shared/DispatcherReleaseChecks.cs" />
     <ProjectReference Include="../../src/Gpx/Gpx.csproj" />
     <ProjectReference Include="../../src/Gpx.Platform.Mac/Gpx.Platform.Mac.csproj" />

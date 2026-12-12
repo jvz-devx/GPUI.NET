@@ -1,7 +1,5 @@
 using System.Text.Json;
-using Gpx.Renderer.Wgpu;
-using Gpx.Testing;
-using static Gpx.Wgpu.Tests.H;
+using static Gpx.TestShared.H;
 
 namespace Gpx.Wgpu.Tests;
 

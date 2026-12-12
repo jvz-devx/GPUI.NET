@@ -1,6 +1,4 @@
 using System.Text;
-using Gpx.Platform.Mac;
-using Gpx.Testing;
 
 namespace Gpx.Render.Tests;
 
@@ -149,7 +147,7 @@ static class ImageTests
         {
             var plain = ip.RasterizeSvg(tsvg, new IntSize(40, 20))!;
             var tr = ip.RasterizeSvg(tsvg, new IntSize(40, 20), TransformationMatrix.Scaling(40, 20)) ?? throw new AssertionException("rasterize");
-            var (mean, over) = H.Diff(plain, tr, 4);
+            var (_, mean, over) = H.Diff(plain, tr, 4);
             Assert.True(mean < 0.5 && over == 0, $"mean {mean:F3}, over {over:P1}");
             Assert.True(WindowTests.P.RasterizeSvg(Encoding.UTF8.GetBytes("<not-svg"), new IntSize(8, 8), TransformationMatrix.Scaling(8, 8)) is null, "unreadable → null");
         });
@@ -178,7 +176,7 @@ static class ImageTests
             var m2 = TransformationMatrix.Scaling(100, 50).Then(TransformationMatrix.Translation(0.5f, 0.5f));
             var vec = ip.RasterizeSvg(tsvg, new IntSize(101, 51), m2)!;
             var soft = SvgTransformRaster.Rasterize(ip, tsvg, new IntSize(101, 51), m2)!;
-            var (mean, _) = H.Diff(vec, soft, 32);
+            var (_, mean, _) = H.Diff(vec, soft, 32);
             Assert.True(mean < 6, $"same geometry as the software default (mean diff {mean:F2})");
         });
 
@@ -205,7 +203,7 @@ static class ImageTests
             Assert.True(H.Px(r45, size.Width / 2, size.Height / 2).A == 255, "center covered");
             Assert.True(H.Px(r45, 1, 1).A == 0 && H.Px(r45, size.Width - 2, size.Height - 2).A == 0, "tile corners stay clear");
             var soft = SvgTransformRaster.Rasterize(ip, tsvg, size, place)!;
-            var (mean, _) = H.Diff(r45, soft, 32);
+            var (_, mean, _) = H.Diff(r45, soft, 32);
             var ref8 = ip.RasterizeSvg(tsvg, new IntSize(size.Width * 8, size.Height * 8), place.Then(TransformationMatrix.Scaling(8, 8)))!;
             double ev = AlphaError(r45, ref8), es = AlphaError(soft, ref8);
             Assert.True(mean < 8, $"same geometry as the software default (mean diff {mean:F2})");

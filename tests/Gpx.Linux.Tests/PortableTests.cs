@@ -1,6 +1,4 @@
-using Gpx.Platform.Linux;
 using Gpx.Platform.Linux.Input;
-using Gpx.Testing;
 using static Gpx.TestShared.ClickSequence;
 
 namespace Gpx.Linux.Tests;

@@ -1,6 +1,3 @@
-using Gpx.Platform.Mac;
-using Gpx.Testing;
-
 namespace Gpx.Render.Tests;
 
 /// <summary>PARITY 3.2: window chrome — background appearance (opaque/transparent/blurred), titlebar options (transparent titlebar,
@@ -16,9 +13,8 @@ static class ChromeTests
         MacWindowKindTests.Register(t);
     }
 
-    static void RegisterChrome(TestRegistry t) => t.Group("chrome", t =>
+    static void RegisterChrome(TestRegistry t) => t.WindowGroup("chrome", t =>
     {
-        if (Environment.GetEnvironmentVariable("GPX_SKIP_WINDOW") == "1") { t.Skip("all", "GPX_SKIP_WINDOW=1"); return; }
         var P = WindowTests.P;
 
         t.Test("background appearance: opaque → transparent → blurred → opaque", () =>

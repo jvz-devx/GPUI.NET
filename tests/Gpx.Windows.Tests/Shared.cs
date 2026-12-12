@@ -1,6 +1,3 @@
-using Gpx.Platform.Windows;
-using Gpx.Testing;
-
 namespace Gpx.Windows.Tests;
 
 /// <summary>One WindowsPlatform (one UI thread, one window class, one message-only window) and one Gpx Application over it,

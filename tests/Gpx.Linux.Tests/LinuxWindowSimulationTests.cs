@@ -1,11 +1,8 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
-using System.Runtime.Versioning;
-using Gpx.Platform.Linux;
 using Gpx.Platform.Linux.Testing;
 using Gpx.Platform.Linux.Wayland.Interop;
 using Gpx.Platform.Linux.Wayland.Windowing;
-using Gpx.Testing;
 
 namespace Gpx.Linux.Tests;
 

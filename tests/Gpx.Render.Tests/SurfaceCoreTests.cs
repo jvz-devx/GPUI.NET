@@ -1,6 +1,4 @@
-using Gpx.Platform.Mac;
 using Gpx.Platform.Mac.Testing;
-using Gpx.Testing;
 using static Gpx.Ui;
 
 namespace Gpx.Render.Tests;
@@ -16,9 +14,8 @@ static class SurfaceCoreTests
             Div().Id("root").W(120).H(80).Bg(Rgba.White).Child(Surface(src).Id("surface").W(40).H(40));
     }
 
-    public static void Register(TestRegistry t) => t.Group("surface-core", t =>
+    public static void Register(TestRegistry t) => t.WindowGroup("surface-core", t =>
     {
-        if (Environment.GetEnvironmentVariable("GPX_SKIP_WINDOW") == "1") { t.Skip("all", "GPX_SKIP_WINDOW=1"); return; }
         var P = WindowTests.P;
 
         t.Test("GPU producer through SurfaceSource on a Metal window: PresentNative shows the texture (paint-only frame)", () =>

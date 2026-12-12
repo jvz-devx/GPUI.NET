@@ -1,9 +1,6 @@
 using System.Diagnostics;
-using System.Runtime.Versioning;
-using Gpx.Platform.Linux;
 using Gpx.Platform.Linux.DBus;
 using Gpx.Platform.Linux.Interop;
-using Gpx.Testing;
 
 namespace Gpx.Linux.Tests;
 

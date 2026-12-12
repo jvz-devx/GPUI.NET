@@ -1,8 +1,6 @@
 using System.Diagnostics;
-using System.Runtime.Versioning;
 using Gpx.Headless;
 using Gpx.Linux.Tests.Wayland;
-using Gpx.Platform.Linux;
 using Gpx.Platform.Linux.Accessibility;
 using Gpx.Platform.Linux.Interop;
 using Gpx.Platform.Linux.Wayland;
@@ -11,7 +9,6 @@ using Gpx.Platform.Linux.Wayland.Interop;
 using Gpx.Platform.Linux.Wayland.Windowing;
 using Gpx.Renderer.Wgpu;
 using Gpx.Renderer.Wgpu.Native;
-using Gpx.Testing;
 using Gpx.Wgpu.Tests;
 
 namespace Gpx.Linux.Tests;

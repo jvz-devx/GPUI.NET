@@ -1,5 +1,3 @@
-using Gpx.Platform.Mac;
-using Gpx.Testing;
 using static Gpx.Ui;
 
 namespace Gpx.Render.Tests;
@@ -47,10 +45,8 @@ static class MacWindowModesTests
 
     static void Pump(int n = 5) { for (int i = 0; i < n; i++) P.PumpEvents(0.01); }
 
-    public static void Register(TestRegistry t) => t.Group("window-modes", t =>
+    public static void Register(TestRegistry t) => t.WindowGroup("window-modes", t =>
     {
-        if (Environment.GetEnvironmentVariable("GPX_SKIP_WINDOW") == "1") { t.Skip("all", "GPX_SKIP_WINDOW=1"); return; }
-
         t.Test("A3/app-owned titlebar drag follows view bounds independently of Movable", () =>
         {
             var tb = new TitlebarOptions(AppearsTransparent: true);

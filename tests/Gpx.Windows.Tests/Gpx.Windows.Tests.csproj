@@ -7,6 +7,11 @@
     <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
   <ItemGroup>
+    <Using Include="Gpx.Testing" />
+    <Using Include="Gpx.Platform.Windows" />
+    <Using Include="Gpx.Platform.Windows.Interop" />
+    <Compile Include="../Shared/DispatcherTurnChecks.cs" Link="Shared/DispatcherTurnChecks.cs" />
+    <Compile Include="../Shared/ExecutorChecks.cs" Link="Shared/ExecutorChecks.cs" />
     <Compile Include="../Shared/ClickSequence.cs" Link="Shared/ClickSequence.cs" />
     <Compile Include="../Shared/DispatcherReleaseChecks.cs" Link="Shared/DispatcherReleaseChecks.cs" />
     <Compile Include="../Shared/DispatcherStopChecks.cs" Link="Shared/DispatcherStopChecks.cs" />

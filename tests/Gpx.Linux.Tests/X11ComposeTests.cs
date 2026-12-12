@@ -1,6 +1,5 @@
 using Gpx.Platform.Linux.Input;
 using Gpx.Platform.Linux.Input.Ime;
-using Gpx.Testing;
 
 namespace Gpx.Linux.Tests;
 

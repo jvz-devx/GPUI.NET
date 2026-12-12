@@ -1,9 +1,6 @@
 using System.Runtime.InteropServices;
-using Gpx.Platform.Windows;
 using Gpx.Platform.Windows.Input;
-using Gpx.Platform.Windows.Interop;
 using Gpx.Platform.Windows.Rendering;
-using Gpx.Testing;
 using Gpx.TestShared;
 
 namespace Gpx.Windows.Tests;

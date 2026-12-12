@@ -1,6 +1,4 @@
 using Gpx.Headless;
-using Gpx.Platform.Linux;
-using Gpx.Testing;
 
 namespace Gpx.Linux.Tests;
 

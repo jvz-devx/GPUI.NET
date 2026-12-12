@@ -1,5 +1,3 @@
-using Gpx.Testing;
-
 namespace Gpx.Render.Tests;
 
 /// <summary>Style primitives rendered using Metal and CoreGraphics: InsetShadow primitive, slash pattern,
@@ -13,12 +11,6 @@ static class StyleRenderTests
         var p = H.Px(img, x, y);
         if (Math.Abs(p.R - c.R * 255) > tol || Math.Abs(p.G - c.G * 255) > tol || Math.Abs(p.B - c.B * 255) > tol)
             Assert.Fail($"{what} at ({x},{y}): expected {c} ±{tol} got {p}");
-    }
-
-    static IEnumerable<(string Lane, RgbaImage Px)> Lanes(Scene s, string name)
-    {
-        yield return ("metal", H.Metal(s, name));
-        yield return ("coregraphics", H.Cg(s, name));
     }
 
     static InsetShadow Inset(Bounds el, Bounds hole, Rgba color, float blur, float radius = 0) => new()
@@ -38,7 +30,7 @@ static class StyleRenderTests
             var blurred = H.NewScene(120, 80, White);
             blurred.Insert(H.Quad(new Bounds(10, 10, 100, 60), Red));
             blurred.Insert(Inset(new Bounds(10, 10, 100, 60), new Bounds(20, 20, 80, 40), Blue, 8, radius: 12));
-            foreach (var (lane, px) in Lanes(s, "inset-hard"))
+            foreach (var (lane, px) in PathRenderTests.Lanes(s, "inset-hard"))
             {
                 Near(px, 60, 40, Red, 3, lane + " hole");
                 Near(px, 14, 40, Blue, 3, lane + " band");
@@ -46,7 +38,7 @@ static class StyleRenderTests
                 Near(px, 5, 40, White, 3, lane + " outside the element");
                 Near(px, 10, 40, Rgba.Black, 3, lane + " border on top of the shadow");
             }
-            foreach (var (lane, px) in Lanes(blurred, "inset-blur"))
+            foreach (var (lane, px) in PathRenderTests.Lanes(blurred, "inset-blur"))
             {
                 Near(px, 60, 40, Red, 6, lane + " hole centre");
                 var edge = H.Px(px, 20, 40);   // the hole's edge: half blue, half red
@@ -61,7 +53,7 @@ static class StyleRenderTests
             var s = H.NewScene(120, 60, White);
             s.Insert(new Quad { Bounds = new Bounds(10, 10, 40, 40), ContentMask = H.Everything, Background = Background.Checkerboard(Blue, 10) });
             s.Insert(new Quad { Bounds = new Bounds(60, 10, 40, 40), ContentMask = H.Everything, Background = Background.PatternSlash(Blue, 4, 4) });
-            foreach (var (lane, px) in Lanes(s, "patterns"))
+            foreach (var (lane, px) in PathRenderTests.Lanes(s, "patterns"))
             {
                 Near(px, 15, 15, White, 3, lane + " checker cell (0,0) even");
                 Near(px, 25, 15, Blue, 3, lane + " checker cell (1,0) odd");
@@ -74,9 +66,9 @@ static class StyleRenderTests
                 Near(px, 72, 14, Blue, 30, lane + " stripe runs along x + y = const");
             }
             var p = H.NewScene(60, 60, White);
-            var tri = new PathRenderTests.Tris().Contour((10, 10), (50, 10), (50, 50), (10, 50));
-            PathRenderTests.Fill(p, tri, Background.Checkerboard(Blue, 10));
-            foreach (var (lane, px) in Lanes(p, "path-checker"))
+            var tri = new PathChecks.Tris().Contour((10, 10), (50, 10), (50, 50), (10, 50));
+            PathChecks.Fill(p, tri, Background.Checkerboard(Blue, 10));
+            foreach (var (lane, px) in PathRenderTests.Lanes(p, "path-checker"))
             {
                 Near(px, 15, 15, White, 3, lane + " path checker even");
                 Near(px, 25, 15, Blue, 3, lane + " path checker odd");
@@ -88,7 +80,7 @@ static class StyleRenderTests
             var s = H.NewScene(200, 40, White);
             s.Insert(new Quad { Bounds = new Bounds(0, 0, 200, 20), ContentMask = H.Everything, Background = Background.LinearGradient(90, Rgba.Black, White).WithColorSpace(ColorSpace.Oklab) });
             s.Insert(new Quad { Bounds = new Bounds(0, 20, 200, 20), ContentMask = H.Everything, Background = Background.LinearGradient(90, Rgba.Black, White) });
-            var images = Lanes(s, "oklab").ToList();
+            var images = PathRenderTests.Lanes(s, "oklab").ToList();
             foreach (var (lane, px) in images)
             {
                 var ok = H.Px(px, 100, 10); var srgb = H.Px(px, 100, 30);
@@ -96,7 +88,7 @@ static class StyleRenderTests
                 Assert.True(Math.Abs(srgb.R - 0x80) <= 4, $"{lane} sRGB mid {srgb}");
                 Assert.True(H.Px(px, 2, 10).R < 10 && H.Px(px, 197, 10).R > 245, $"{lane} Oklab ends");
             }
-            var (mean, over) = H.Diff(images[0].Px, images[1].Px, 8);
+            var (_, mean, over) = H.Diff(images[0].Px, images[1].Px, 8);
             Assert.True(mean < 1.5 && over < 0.02, $"metal vs coregraphics: mean {mean:F2}, {over:P1} > 8");
         });
     });

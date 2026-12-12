@@ -1,7 +1,3 @@
-using Gpx.Platform.Windows;
-using Gpx.Platform.Windows.Interop;
-using Gpx.Testing;
-
 namespace Gpx.Windows.Tests;
 
 /// <summary>W5: WindowKind → Win32 style, extended style and owner, as upstream gpui_windows window.rs at zed 7c643f45. The portable

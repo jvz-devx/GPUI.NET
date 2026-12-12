@@ -1,6 +1,3 @@
-using Gpx.Platform.Mac;
-using Gpx.Testing;
-
 namespace Gpx.Render.Tests;
 
 /// <summary>CoreText text system: resolution, metrics, shaping, fallback, cluster indices, rasterization.</summary>

@@ -1,8 +1,5 @@
-using System.Runtime.CompilerServices;
-using System.Runtime.Versioning;
-using Gpx.Platform.Linux;
+using Gpx.TestShared;
 using Gpx.Platform.Linux.Interop;
-using Gpx.Testing;
 
 namespace Gpx.Linux.Tests;
 
@@ -32,23 +29,15 @@ static class DispatcherTurnTests
     {
         var wake = new CountingWakeFd();
         using var dispatcher = new LinuxDispatcher(wake: wake);
-        var ran = new List<int>();
-        int next = 0, bursts = 0;
-        foreach (int burst in new[] { 1, 2, 15, 16, 17, 31, 32, 33, 64, 1000, 3, 5000, 1 })
+        Checks(dispatcher).Bursts((bursts, burst) =>
         {
-            int first = next;
-            for (int i = 0; i < burst; i++) { int id = next++; dispatcher.DispatchOnMainThread(() => ran.Add(id)); }
-            bursts++;
-            Assert.Equal(burst, dispatcher.Pending);
             Assert.Equal(bursts, wake.Writes, $"one eventfd write for a burst of {burst}");
             Assert.True(wake.Readable, "the eventfd is readable while the burst waits");
-            dispatcher.Drain();
-            Assert.Equal(0, dispatcher.Pending);
+        }, (bursts, burst) =>
+        {
             Assert.Equal(bursts, wake.Reads, $"one eventfd read for a burst of {burst}");
             Assert.False(wake.Readable, "the turn cleared the wakeup");
-            Assert.SequenceEqual(Enumerable.Range(first, burst), ran.Skip(first), $"burst of {burst} in submission order");
-        }
-        Assert.Equal(next, ran.Count);
+        });
         Assert.Equal(0, wake.ReadsWhileEmpty, "no read of an eventfd that had nothing to clear");
     }
 
@@ -103,26 +92,19 @@ static class DispatcherTurnTests
     }
 
     [SupportedOSPlatform("linux")]
+    static DispatcherTurnChecks Checks(LinuxDispatcher dispatcher) =>
+        new(dispatcher, dispatcher.Drain, () => dispatcher.Pending, dispatcher.Dispose);
+
+    [SupportedOSPlatform("linux")]
     static void DisposeFromItem()
     {
         var wake = new CountingWakeFd();
         var dispatcher = new LinuxDispatcher(wake: wake);
-        int ran = 0;
-        dispatcher.DispatchOnMainThread(() => ran++);
-        dispatcher.DispatchOnMainThread(() => { ran++; dispatcher.Dispose(); dispatcher.DispatchOnMainThread(() => ran += 100); });
-        var dropped = Enumerable.Range(0, 40).Select(_ => SubmitTracked(dispatcher, () => ran += 100)).ToArray();
-        dispatcher.Drain();
-        Assert.Equal(2, ran, "nothing after the item that disposed the dispatcher");
-        Assert.Equal(0, dispatcher.Pending);
-        Assert.Equal(-1, dispatcher.WakeFd);
-        dispatcher.Drain();
-        dispatcher.Dispose();
-        Assert.Equal(2, ran);
-        Assert.Equal(1, wake.Closes);
-        Assert.Equal(0, wake.CallsAfterClose, "eventfd calls on the closed descriptor");
-        GC.Collect();
-        Assert.True(dropped.All(reference => !reference.IsAlive), "dropped work is no longer referenced");
-        GC.KeepAlive(dispatcher);
+        Checks(dispatcher).StopFromItem(() => Assert.Equal(-1, dispatcher.WakeFd), () =>
+        {
+            dispatcher.Dispose();
+            wake.AssertClosed();
+        });
     }
 
     [SupportedOSPlatform("linux")]
@@ -130,33 +112,11 @@ static class DispatcherTurnTests
     {
         var wake = new CountingWakeFd();
         var dispatcher = new LinuxDispatcher(wake: wake);
-        int ran = 0;
-        using var started = new ManualResetEventSlim();
-        using var stopped = new ManualResetEventSlim();
-        dispatcher.DispatchOnMainThread(() =>
+        Checks(dispatcher).StopFromOtherThread(() =>
         {
-            ran++;
-            started.Set();
-            Assert.True(stopped.Wait(TimeSpan.FromSeconds(10)), "the other thread did not dispose the dispatcher");
+            dispatcher.Drain();
+            wake.AssertClosed();
         });
-        var dropped = Enumerable.Range(0, 40).Select(_ => SubmitTracked(dispatcher, () => ran += 100)).ToArray();
-        var stopper = new Thread(() =>
-        {
-            Assert.True(started.Wait(TimeSpan.FromSeconds(10)));
-            dispatcher.Dispose();
-            stopped.Set();
-        }) { IsBackground = true };
-        stopper.Start();
-        dispatcher.Drain();
-        Assert.True(stopper.Join(TimeSpan.FromSeconds(10)));
-        Assert.Equal(1, ran, "only the item that was already running");
-        Assert.Equal(0, dispatcher.Pending);
-        dispatcher.Drain();
-        Assert.Equal(1, wake.Closes);
-        Assert.Equal(0, wake.CallsAfterClose, "eventfd calls on the closed descriptor");
-        GC.Collect();
-        Assert.True(dropped.All(reference => !reference.IsAlive), "dropped work is no longer referenced");
-        GC.KeepAlive(dispatcher);
     }
 
     /// <summary>The run loop's shape on the real eventfd: block in poll, drain, repeat. A wakeup that is lost shows as a poll that
@@ -210,21 +170,18 @@ static class DispatcherTurnTests
         return LibC.poll(&poll, 1, timeoutMs) == 1 && (poll.revents & LibC.POLLIN) != 0;
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    [SupportedOSPlatform("linux")]
-    static WeakReference SubmitTracked(LinuxDispatcher dispatcher, Action body)
-    {
-        var target = new object();
-        dispatcher.DispatchOnMainThread(() => { GC.KeepAlive(target); body(); });
-        return new WeakReference(target);
-    }
-
     /// <summary>An eventfd model that counts the calls: a write makes it readable, a read clears it. The dispatcher calls it under its
     /// lock, so plain fields are enough.</summary>
     sealed class CountingWakeFd : IDispatcherWakeFd
     {
         public int Writes, Reads, ReadsWhileEmpty, Closes, CallsAfterClose;
         public bool Readable;
+
+        public void AssertClosed()
+        {
+            Assert.Equal(1, Closes);
+            Assert.Equal(0, CallsAfterClose, "eventfd calls on the closed descriptor");
+        }
 
         public int Open() => 23;
         public void Signal(int fd) { Check(fd); Writes++; Readable = true; }

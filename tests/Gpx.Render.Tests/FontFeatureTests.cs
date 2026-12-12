@@ -1,5 +1,3 @@
-using Gpx.Testing;
-
 namespace Gpx.Render.Tests;
 
 /// <summary>Font features on CoreText: Font.Features → kCTFontFeatureSettingsAttribute,

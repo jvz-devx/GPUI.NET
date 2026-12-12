@@ -1,4 +1,3 @@
-using Gpx.Testing;
 using Gpx.Wgpu.Tests;
 
 bool selected = args.Contains("--filter") || args.Contains("--only");

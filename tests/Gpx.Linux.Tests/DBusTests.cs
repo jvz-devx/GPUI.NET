@@ -1,9 +1,7 @@
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text;
-using Gpx.Platform.Linux;
 using Gpx.Platform.Linux.DBus;
-using Gpx.Testing;
 
 namespace Gpx.Linux.Tests;
 
@@ -494,110 +492,4 @@ static partial class SocketPair
     }
 
     static Stream Wrap(int fd) => new NetworkStream(new Socket(new SafeSocketHandle(fd, ownsHandle: true)), ownsSocket: true);
-}
-
-/// <summary>Minimal message bus for one client over a socketpair: server side of EXTERNAL, Hello (":1.42"), AddMatch/RemoveMatch
-/// recording, scripted method replies, signal emission and calls into the client.</summary>
-sealed class FakeBus : IDisposable
-{
-    readonly Stream _s;
-    readonly object _write = new();
-    readonly Thread _thread;
-    uint _serial = 100;
-    readonly Dictionary<uint, TaskCompletionSource<DBusMessage>> _clientReplies = new();
-    public readonly List<string> Matches = [], Removed = [];
-    public Func<DBusMessage, DBusMessage?>? OnCall;
-    public Action<string>? OnAddMatch;
-    public Action<DBusMessage>? OnReplyWritten;
-    public DBusMessage? LastCall;
-    public string? AuthLine;
-
-    FakeBus(Stream s) { _s = s; _thread = new Thread(Loop) { IsBackground = true, Name = "fake-bus" }; }
-
-    public static FakeBus Start(out DBusConnection client)
-    {
-        var (a, b) = SocketPair.Create();
-        var bus = new FakeBus(b);
-        var auth = Task.Run(() =>
-        {
-            if (b.ReadByte() != 0) throw new IOException("no NUL byte");
-            bus.AuthLine = ReadLine(b);
-            Send(b, "OK fakeguid");
-            if (ReadLine(b) != "BEGIN") throw new IOException("no BEGIN");
-            bus._thread.Start();
-        });
-        client = DBusConnection.Open(a, "1000", post: null, isBus: true, timeout: TimeSpan.FromSeconds(5));
-        auth.Wait();
-        return bus;
-    }
-
-    static string ReadLine(Stream s) { var sb = new StringBuilder(); int c; while ((c = s.ReadByte()) >= 0 && c != '\n') sb.Append((char)c); return sb.ToString().TrimEnd('\r'); }
-    static void Send(Stream s, string line) { s.Write(Encoding.ASCII.GetBytes(line + "\r\n")); s.Flush(); }
-
-    bool Write(DBusMessage m)
-    {
-        lock (_write)
-        {
-            if (m.Sender is null) m.Sender = m.Type == DBusMessageType.Signal && m.Interface == DBusNames.Bus ? DBusNames.Bus : ":1.7";
-            try { _s.Write(m.Encode(++_serial)); _s.Flush(); return true; }
-            catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException) { return false; }
-        }
-    }
-
-    public void Emit(DBusMessage signal) => Write(signal);
-
-    /// <summary>Sends a method call to the client and waits for its reply.</summary>
-    public DBusMessage CallClient(DBusMessage call)
-    {
-        var tcs = new TaskCompletionSource<DBusMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
-        lock (_write)
-        {
-            call.Sender = ":1.7";
-            uint serial = ++_serial;
-            lock (_clientReplies) _clientReplies[serial] = tcs;
-            _s.Write(call.Encode(serial)); _s.Flush();
-        }
-        if (!tcs.Task.Wait(5000)) throw new AssertionException("client did not answer");
-        return tcs.Task.Result;
-    }
-
-    /// <summary>A Ping reply confirms earlier signals were dispatched on the reader thread (the fake client uses no post queue).</summary>
-    public void WaitForDispatch() => Assert.Equal(DBusMessageType.MethodReturn,
-        CallClient(DBusMessage.MethodCall(":1.42", "/", "org.freedesktop.DBus.Peer", "Ping")).Type);
-
-    void Loop()
-    {
-        try
-        {
-            while (DBusConnection.ReadMessage(_s) is { } m)
-            {
-                if (m.Type is DBusMessageType.MethodReturn or DBusMessageType.Error)
-                {
-                    TaskCompletionSource<DBusMessage>? t;
-                    lock (_clientReplies) _clientReplies.Remove(m.ReplySerial!.Value, out t);
-                    t?.TrySetResult(m);
-                    continue;
-                }
-                if (m.Type != DBusMessageType.MethodCall) continue;
-                m.Sender = ":1.42";
-                if (m.Destination == DBusNames.Bus)
-                {
-                    switch (m.Member)
-                    {
-                        case "Hello": Write(m.CreateReply("s", ":1.42")); break;
-                        case "AddMatch": { var rule = (string)m.ReadBody()[0]; lock (Matches) Matches.Add(rule); Write(m.CreateReply()); OnAddMatch?.Invoke(rule); break; }
-                        case "RemoveMatch": lock (Removed) Removed.Add((string)m.ReadBody()[0]); if ((m.Flags & DBusMessageFlags.NoReplyExpected) == 0) Write(m.CreateReply()); break;
-                        default: Write(m.CreateError(DBusNames.ErrorUnknownMethod)); break;
-                    }
-                    continue;
-                }
-                LastCall = m;
-                var reply = OnCall?.Invoke(m);
-                if (reply is not null && Write(reply)) OnReplyWritten?.Invoke(reply);
-            }
-        }
-        catch (Exception e) when (e is IOException or ObjectDisposedException or DBusProtocolException or InvalidOperationException) { }
-    }
-
-    public void Dispose() { try { _s.Dispose(); } catch (Exception) { } }
 }

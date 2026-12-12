@@ -1,8 +1,6 @@
 using System.Text;
-using Gpx.Platform.Linux;
 using Gpx.Platform.Linux.DBus;
 using Gpx.Platform.Linux.Input.Ime;
-using Gpx.Testing;
 
 namespace Gpx.Linux.Tests;
 

@@ -1,10 +1,8 @@
 using System.Runtime.CompilerServices;
-using System.Runtime.Versioning;
 using System.Text;
 using Gpx.Components;
 using Gpx.TestShared;
 using Gpx.Platform.Linux.Text;
-using Gpx.Testing;
 
 namespace Gpx.Linux.Tests;
 

@@ -1,6 +1,5 @@
 using System.Text;
 using Gpx.Platform.Linux.Input;
-using Gpx.Testing;
 
 namespace Gpx.Linux.Tests;
 

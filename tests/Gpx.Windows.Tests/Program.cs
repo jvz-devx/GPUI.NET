@@ -1,7 +1,6 @@
 using System.Reflection;
 using Gpx;
 using Gpx.Renderer.Wgpu;
-using Gpx.Testing;
 using Gpx.Windows.Tests;
 
 static class Program

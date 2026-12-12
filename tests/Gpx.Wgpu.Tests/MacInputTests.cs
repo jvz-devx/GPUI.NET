@@ -1,7 +1,6 @@
 using System.Runtime.CompilerServices;
 using Gpx.Platform.Mac;
 using Gpx.Platform.Mac.Native;
-using Gpx.Testing;
 
 namespace Gpx.Wgpu.Tests;
 

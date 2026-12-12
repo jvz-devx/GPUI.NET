@@ -1,6 +1,4 @@
-using Gpx.Platform.Mac;
 using Gpx.Platform.Mac.Testing;
-using Gpx.Testing;
 
 namespace Gpx.Render.Tests;
 
@@ -27,9 +25,8 @@ static class MacWindowConstructionTests
         public void Dispose() => AtDisposal = MacTestDiagnostics.Counters();
     }
 
-    public static void Register(TestRegistry tests) => tests.Group("window-construction", group =>
+    public static void Register(TestRegistry tests) => tests.WindowGroup("window-construction", group =>
     {
-        if (Environment.GetEnvironmentVariable("GPX_SKIP_WINDOW") == "1") { group.Skip("all", "GPX_SKIP_WINDOW=1"); return; }
         group.Test("invalid lane does not acquire a handle or window", () => CheckRollback(null));
         group.Test("forced factory failure releases the native window and handle", () => CheckRollback(new()));
         group.Test("renderer teardown precedes native window and handle release", () =>

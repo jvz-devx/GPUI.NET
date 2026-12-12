@@ -1,6 +1,4 @@
-using Gpx.Platform.Windows;
 using Gpx.Renderer.Wgpu;
-using Gpx.Testing;
 
 namespace Gpx.Windows.Tests;
 

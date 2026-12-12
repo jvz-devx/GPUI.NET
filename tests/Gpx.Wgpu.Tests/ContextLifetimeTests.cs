@@ -1,6 +1,3 @@
-using Gpx.Renderer.Wgpu;
-using Gpx.Testing;
-
 namespace Gpx.Wgpu.Tests;
 
 static class ContextLifetimeTests

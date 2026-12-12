@@ -1,6 +1,4 @@
-using Gpx.Platform.Mac;
 using Gpx.Platform.Mac.Native;
-using Gpx.Testing;
 
 namespace Gpx.Render.Tests;
 
@@ -13,10 +11,8 @@ static class MacPowerTests
 {
     static MacPlatform P => WindowTests.P;
 
-    public static void Register(TestRegistry t) => t.Group("power", t =>
+    public static void Register(TestRegistry t) => t.WindowGroup("power", t =>
     {
-        if (Environment.GetEnvironmentVariable("GPX_SKIP_WINDOW") == "1") { t.Skip("all", "GPX_SKIP_WINDOW=1"); return; }
-
         t.Test("M2: thermal state and power mode come from NSProcessInfo (upstream mapping: low power → LowPower, else Unknown)", () =>
         {
             IPlatformBackend ip = P;

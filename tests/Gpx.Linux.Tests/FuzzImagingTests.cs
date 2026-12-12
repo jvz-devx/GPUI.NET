@@ -1,7 +1,6 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
 using Gpx.Platform.Linux.Imaging;
-using Gpx.Testing;
 using static Gpx.Testing.FuzzImages;
 
 namespace Gpx.Linux.Tests;

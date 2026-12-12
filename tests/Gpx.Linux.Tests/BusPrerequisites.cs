@@ -1,6 +1,5 @@
 using System.Net.Sockets;
 using Gpx.Platform.Linux.DBus;
-using Gpx.Testing;
 
 namespace Gpx.Linux.Tests;
 

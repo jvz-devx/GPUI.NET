@@ -1,6 +1,4 @@
 using System.Runtime.CompilerServices;
-using Gpx.Platform.Windows;
-using Gpx.Testing;
 
 namespace Gpx.Windows.Tests;
 

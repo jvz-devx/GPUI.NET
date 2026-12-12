@@ -1,6 +1,4 @@
 using System.Diagnostics;
-using Gpx.Platform.Mac;
-using Gpx.Testing;
 
 namespace Gpx.Render.Tests;
 
@@ -23,9 +21,8 @@ static class MacFocusTests
 
     const string ChildEnv = "GPX_FOCUS_LAUNCH_CHILD";
 
-    public static void Register(TestRegistry t) => t.Group("focus", t =>
+    public static void Register(TestRegistry t) => t.WindowGroup("focus", t =>
     {
-        if (Environment.GetEnvironmentVariable("GPX_SKIP_WINDOW") == "1") { t.Skip("all", "GPX_SKIP_WINDOW=1"); return; }
         if (Environment.GetEnvironmentVariable(ChildEnv) == "1")
         {
             // Runs only in the child process below: the very first thing it does is open a window, before any event pump.

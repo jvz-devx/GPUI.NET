@@ -1,9 +1,6 @@
 using System.Globalization;
-using System.Net.Sockets;
-using System.Text;
 using Gpx.Platform.Linux.Accessibility;
 using Gpx.Platform.Linux.DBus;
-using Gpx.Testing;
 
 namespace Gpx.Linux.Tests;
 
@@ -112,64 +109,29 @@ static partial class AtspiTests
 
     /// <summary>A message bus for one client over a socketpair: EXTERNAL, Hello, AddMatch, records the client's signals and calls,
     /// answers calls to other names through OnCall, and calls into the client like an assistive technology would.</summary>
-    sealed class Bus : IDisposable
+    sealed class Bus(Stream stream, string uniqueName) : FakeBus(stream, uniqueName, 1000)
     {
-        readonly Stream _s;
-        readonly object _write = new();
-        uint _serial = 1000;
-        readonly Dictionary<uint, TaskCompletionSource<DBusMessage>> _replies = new();
         public readonly List<DBusMessage> Signals = [], Calls = [];
-        public readonly List<string> Matches = [];
-        public Func<DBusMessage, DBusMessage?>? OnCall;
 
-        Bus(Stream s) => _s = s;
+        public static Bus Start(out DBusConnection client, string uniqueName = Me) =>
+            Connect(s => new Bus(s, uniqueName), out client, "fake-a11y-bus");
 
-        public static Bus Start(out DBusConnection client, string uniqueName = Me)
+        protected override bool IgnoreSocketClose => true;
+        protected override string Sender(DBusMessage m) => ":1.7";
+
+        protected override void ReceiveSignal(DBusMessage signal)
         {
-            var (a, b) = SocketPair.Create();
-            var bus = new Bus(b);
-            var thread = new Thread(() => bus.Loop(uniqueName)) { IsBackground = true, Name = "fake-a11y-bus" };
-            var auth = Task.Run(() =>
-            {
-                if (b.ReadByte() != 0) throw new IOException("no NUL byte");
-                ReadLine(b); Send(b, "OK fakeguid");
-                if (ReadLine(b) != "BEGIN") throw new IOException("no BEGIN");
-                thread.Start();
-            });
-            client = DBusConnection.Open(a, "1000", post: null, isBus: true, timeout: TimeSpan.FromSeconds(5));
-            auth.Wait();
-            return bus;
+            lock (Signals) Signals.Add(signal);
         }
 
-        static string ReadLine(Stream s) { var sb = new StringBuilder(); int c; while ((c = s.ReadByte()) >= 0 && c != '\n') sb.Append((char)c); return sb.ToString().TrimEnd('\r'); }
-        static void Send(Stream s, string line) { s.Write(Encoding.ASCII.GetBytes(line + "\r\n")); s.Flush(); }
-
-        void Write(DBusMessage m)
+        protected override void ReceiveCall(DBusMessage m)
         {
-            lock (_write)
-            {
-                m.Sender ??= ":1.7";
-                try { _s.Write(m.Encode(++_serial)); _s.Flush(); } catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException) { }
-            }
+            lock (Calls) Calls.Add(m);
+            base.ReceiveCall(m);
         }
 
-        public void Emit(DBusMessage signal) => Write(signal);
-
-        /// <summary>Calls the client as ":1.9" and waits for its reply.</summary>
-        public DBusMessage CallRaw(string path, string iface, string member, string sig = "", params object[] args)
-        {
-            var call = DBusMessage.MethodCall(Me, path, iface, member, sig, args);
-            var tcs = new TaskCompletionSource<DBusMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
-            lock (_write)
-            {
-                call.Sender = ":1.9";
-                uint serial = ++_serial;
-                lock (_replies) _replies[serial] = tcs;
-                _s.Write(call.Encode(serial)); _s.Flush();
-            }
-            if (!tcs.Task.Wait(5000)) throw new AssertionException($"no reply to {iface}.{member} on {path}");
-            return tcs.Task.Result;
-        }
+        public DBusMessage CallRaw(string path, string iface, string member, string sig = "", params object[] args) =>
+            CallClient(DBusMessage.MethodCall(Me, path, iface, member, sig, args), ":1.9");
 
         public object[] Call(string path, string iface, string member, string sig = "", params object[] args)
         {
@@ -188,41 +150,6 @@ static partial class AtspiTests
             Sync();
             lock (Signals) { var list = Signals.Where(m => m.Interface != Atspi.ICache).Select(Describe).ToList(); Signals.Clear(); return list; }
         }
-
-        void Loop(string uniqueName)
-        {
-            try
-            {
-                while (DBusConnection.ReadMessage(_s) is { } m)
-                {
-                    if (m.Type is DBusMessageType.MethodReturn or DBusMessageType.Error)
-                    {
-                        TaskCompletionSource<DBusMessage>? t;
-                        lock (_replies) _replies.Remove(m.ReplySerial!.Value, out t);
-                        t?.TrySetResult(m);
-                        continue;
-                    }
-                    m.Sender = uniqueName;
-                    if (m.Type == DBusMessageType.Signal) { lock (Signals) Signals.Add(m); continue; }
-                    if (m.Destination == DBusNames.Bus)
-                    {
-                        switch (m.Member)
-                        {
-                            case "Hello": Write(m.CreateReply("s", uniqueName)); break;
-                            case "AddMatch": lock (Matches) Matches.Add((string)m.ReadBody()[0]); Write(m.CreateReply()); break;
-                            case "RemoveMatch": if ((m.Flags & DBusMessageFlags.NoReplyExpected) == 0) Write(m.CreateReply()); break;
-                            default: Write(m.CreateError(DBusNames.ErrorUnknownMethod)); break;
-                        }
-                        continue;
-                    }
-                    lock (Calls) Calls.Add(m);
-                    if (OnCall?.Invoke(m) is { } reply) Write(reply);
-                }
-            }
-            catch (Exception e) when (e is IOException or ObjectDisposedException or DBusProtocolException or SocketException or InvalidOperationException) { }
-        }
-
-        public void Dispose() { try { _s.Dispose(); } catch (Exception) { } }
     }
 
     /// <summary>"path Object:Member detail d1 d2 any" with the body signature checked.</summary>

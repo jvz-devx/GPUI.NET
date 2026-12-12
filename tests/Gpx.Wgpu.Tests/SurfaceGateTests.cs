@@ -1,10 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Gpx.Platform.Windows.Rendering;
-using Gpx.Renderer.Wgpu;
-using Gpx.Renderer.Wgpu.Native;
-using Gpx.Testing;
-using static Gpx.Wgpu.Tests.H;
+using static Gpx.TestShared.H;
 
 namespace Gpx.Wgpu.Tests;
 

@@ -1,4 +1,3 @@
-using Gpx.Testing;
 using Gpx.TestShared;
 using Gpx.Platform.Windows.Rendering;
 

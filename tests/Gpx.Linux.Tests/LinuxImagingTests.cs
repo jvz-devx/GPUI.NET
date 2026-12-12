@@ -1,12 +1,9 @@
 using System.Diagnostics;
-using System.Runtime.Versioning;
 using Gpx.Headless;
-using Gpx.Platform.Linux;
 using Gpx.Platform.Linux.Imaging;
 using Gpx.Platform.Linux.Text;
 using Gpx.Platform.Linux.Wayland.Core;
 using Gpx.Platform.Linux.Wayland.Windowing;
-using Gpx.Testing;
 
 namespace Gpx.Linux.Tests;
 

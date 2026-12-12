@@ -1,9 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text;
-using Gpx.Platform.Linux;
 using Gpx.Platform.Linux.DBus;
 using Gpx.Platform.Linux.Input.Ime;
-using Gpx.Testing;
 
 namespace Gpx.Linux.Tests;
 
@@ -584,47 +582,18 @@ static class ImeTests
 
     /// <summary>A fake IBus daemon bus over a socketpair: EXTERNAL + Hello, AddMatch, CreateInputContext and scripted ProcessKeyEvent answers;
     /// records every other call as "Member(args)".</summary>
-    sealed class FakeIBusBus : IDisposable
+    sealed class FakeIBusBus(Stream stream) : FakeBus(stream)
     {
         public const string IcPath = "/org/freedesktop/IBus/InputContext_1";
-        readonly Stream _s;
-        readonly object _write = new();
-        uint _serial = 100;
-        public readonly List<string> Calls = [], Matches = [];
+        public readonly List<string> Calls = [];
         public string? LastDestination;
         public Func<uint, uint, uint, (DBusMessage[] Before, bool? Handled)>? OnKey;
 
-        FakeIBusBus(Stream s) => _s = s;
+        public static FakeIBusBus Start(UiQueue ui, out DBusConnection client) =>
+            Connect(s => new FakeIBusBus(s), out client, "fake-ibus", ui.Post, "ibusguid");
 
-        public static FakeIBusBus Start(UiQueue ui, out DBusConnection client)
-        {
-            var (a, b) = SocketPair.Create();
-            var bus = new FakeIBusBus(b);
-            var auth = Task.Run(() =>
-            {
-                if (b.ReadByte() != 0) throw new IOException("no NUL byte");
-                ReadLine(b); Send(b, "OK ibusguid");
-                if (ReadLine(b) != "BEGIN") throw new IOException("no BEGIN");
-                new Thread(bus.Loop) { IsBackground = true, Name = "fake-ibus" }.Start();
-            });
-            client = DBusConnection.Open(a, "1000", post: ui.Post, isBus: true, timeout: TimeSpan.FromSeconds(5));
-            auth.Wait();
-            return bus;
-        }
-
-        static string ReadLine(Stream s) { var sb = new StringBuilder(); int c; while ((c = s.ReadByte()) >= 0 && c != '\n') sb.Append((char)c); return sb.ToString().TrimEnd('\r'); }
-        static void Send(Stream s, string line) { s.Write(Encoding.ASCII.GetBytes(line + "\r\n")); s.Flush(); }
-
-        void Write(DBusMessage m)
-        {
-            lock (_write)
-            {
-                m.Sender ??= ":1.7";
-                try { _s.Write(m.Encode(++_serial)); _s.Flush(); } catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException) { }
-            }
-        }
-
-        public void Emit(DBusMessage signal) => Write(signal);
+        protected override bool StampSender => false;
+        protected override string Sender(DBusMessage m) => ":1.7";
 
         public string[] WaitCalls(int n) => WaitFor(c => c.Count >= n);
 
@@ -634,42 +603,32 @@ static class ImeTests
             lock (Calls) { Assert.True(ok, "calls: " + string.Join(" | ", Calls)); return [.. Calls]; }
         }
 
-        void Loop()
+        protected override void BusCall(DBusMessage m)
         {
-            try
-            {
-                while (DBusConnection.ReadMessage(_s) is { } m)
-                {
-                    if (m.Type != DBusMessageType.MethodCall) continue;
-                    bool reply = (m.Flags & DBusMessageFlags.NoReplyExpected) == 0;
-                    if (m.Destination == DBusNames.Bus)
-                    {
-                        if (m.Member == "Hello") Write(m.CreateReply("s", ":1.42"));
-                        else if (m.Member == "AddMatch") { lock (Matches) Matches.Add((string)m.ReadBody()[0]); Write(m.CreateReply()); }
-                        else if (reply) Write(m.CreateReply());
-                        continue;
-                    }
-                    LastDestination = m.Destination;
-                    var args = m.ReadBody();
-                    lock (Calls) Calls.Add($"{m.Member}({string.Join(",", args)})");
-                    switch (m.Member)
-                    {
-                        case "CreateInputContext": Write(m.CreateReply("o", new ObjectPath(IcPath))); break;
-                        case "ProcessKeyEvent":
-                        {
-                            var (before, handled) = OnKey?.Invoke((uint)args[0], (uint)args[1], (uint)args[2]) ?? ([], false);
-                            foreach (var sig in before) Write(sig);
-                            if (handled is { } h) Write(m.CreateReply("b", h));
-                            break;
-                        }
-                        default: if (reply) Write(m.CreateReply()); break;
-                    }
-                }
-            }
-            catch (Exception e) when (e is IOException or ObjectDisposedException or DBusProtocolException or InvalidOperationException) { }
+            if (m.Member is "Hello" or "AddMatch") base.BusCall(m);
+            else if ((m.Flags & DBusMessageFlags.NoReplyExpected) == 0) Write(m.CreateReply());
         }
 
-        public void Dispose() { try { _s.Dispose(); } catch (Exception) { } }
+        protected override void ReceiveCall(DBusMessage m)
+        {
+            LastDestination = m.Destination;
+            var args = m.ReadBody();
+            lock (Calls) Calls.Add($"{m.Member}({string.Join(",", args)})");
+            switch (m.Member)
+            {
+                case "CreateInputContext":
+                    Write(m.CreateReply("o", new ObjectPath(IcPath)));
+                    break;
+                case "ProcessKeyEvent":
+                    var (before, handled) = OnKey?.Invoke((uint)args[0], (uint)args[1], (uint)args[2]) ?? ([], false);
+                    foreach (var sig in before) Write(sig);
+                    if (handled is { } h) Write(m.CreateReply("b", h));
+                    break;
+                default:
+                    if ((m.Flags & DBusMessageFlags.NoReplyExpected) == 0) Write(m.CreateReply());
+                    break;
+            }
+        }
     }
 
     sealed class IBusSetup : IDisposable

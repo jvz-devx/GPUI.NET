@@ -1,7 +1,6 @@
 using Gpx.Components;
 using Gpx.Headless;
 using Gpx.Platform.Linux.Wayland.Input;
-using Gpx.Testing;
 
 namespace Gpx.Linux.Tests;
 
@@ -150,44 +149,34 @@ static class WaylandTextInputTests
             AssertUndo(editor.Model, "L😀cat漢R", 3, 6);
         });
 
-        tests.Test("deletion and new preedit publish context around a long old preedit", () =>
+        static (string Text, int Cursor, int Anchor) ReplaceWithLongPreedit(string left, string right, int length)
         {
-            var editor = new Editor("LxcatyR", 2, 5);
+            var editor = new Editor(left + "xcaty" + right, left.Length + 1, left.Length + 4);
             var session = new Session(editor);
-            session.Preedit(new string('p', 4001));
+            session.Preedit(new string('p', length));
             session.Ime.DeleteSurrounding(1, 1);
             session.Ime.Preedit("次", 3, 3);
             session.Done();
-            Assert.Equal("L次R", editor.Model.Text);
-            Assert.Equal(("LR", 1, 1), session.Surrounding);
-        });
+            Assert.Equal(left + "次" + right, editor.Model.Text);
+            return session.Surrounding;
+        }
+
+        tests.Test("deletion and new preedit publish context around a long old preedit", () =>
+            Assert.Equal(("LR", 1, 1), ReplaceWithLongPreedit("L", "R", 4001)));
 
         tests.Test("context around omitted preedit fits the UTF-8 budget without splitting scalars", () =>
         {
             var left = new string('漢', 667);
             var right = string.Concat(Enumerable.Repeat("😀", 501));
-            var editor = new Editor(left + "xcaty" + right, left.Length + 1, left.Length + 4);
-            var session = new Session(editor);
-            session.Preedit(new string('p', 4001));
-            session.Ime.DeleteSurrounding(1, 1);
-            session.Ime.Preedit("次", 3, 3);
-            session.Done();
-            Assert.Equal(left + "次" + right, editor.Model.Text);
-            Assert.Equal((left[1..] + right[..^2], 1998, 1998), session.Surrounding);
+            Assert.Equal((left[1..] + right[..^2], 1998, 1998), ReplaceWithLongPreedit(left, right, 4001));
         });
 
         tests.Test("omitted preedit context can use all 4000 UTF-8 bytes", () =>
         {
             var side = string.Concat(Enumerable.Repeat("😀", 501));
-            var editor = new Editor(side + "xcaty" + side, side.Length + 1, side.Length + 4);
-            var session = new Session(editor);
-            session.Preedit(new string('p', 4097));
-            session.Ime.DeleteSurrounding(1, 1);
-            session.Ime.Preedit("次", 3, 3);
-            session.Done();
-            Assert.Equal(side + "次" + side, editor.Model.Text);
-            Assert.Equal((side[2..] + side[..^2], 2000, 2000), session.Surrounding);
-            Assert.Equal(4000, System.Text.Encoding.UTF8.GetByteCount(session.Surrounding.Text));
+            var sent = ReplaceWithLongPreedit(side, side, 4097);
+            Assert.Equal((side[2..] + side[..^2], 2000, 2000), sent);
+            Assert.Equal(4000, System.Text.Encoding.UTF8.GetByteCount(sent.Text));
         });
 
         foreach (bool atStart in new[] { true, false })

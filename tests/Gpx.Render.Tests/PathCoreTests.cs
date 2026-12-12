@@ -1,4 +1,5 @@
-using Gpx.Testing;
+using static Gpx.TestShared.H;
+using static Gpx.TestShared.PathChecks;
 using static Gpx.Render.Tests.PathRenderTests;
 
 namespace Gpx.Render.Tests;

@@ -1,7 +1,5 @@
 using System.Diagnostics;
-using Gpx.Platform.Mac;
 using Gpx.Platform.Mac.Testing;
-using Gpx.Testing;
 using static Gpx.Ui;
 
 namespace Gpx.Render.Tests;
@@ -179,9 +177,8 @@ static class MacFrameThrottleTests
         Assert.True(r.Frames > Upper(FrameIntervalPolicy.DefaultInactive.TotalMilliseconds, r.Seconds) + 10, $"{r.Name}: clearly above the inactive limit ({r})");
     }
 
-    public static void Register(TestRegistry t) => t.Group("throttle", t =>
+    public static void Register(TestRegistry t) => t.WindowGroup("throttle", t =>
     {
-        if (Environment.GetEnvironmentVariable("GPX_SKIP_WINDOW") == "1") { t.Skip("all", "GPX_SKIP_WINDOW=1"); return; }
         double defaultMs = FrameIntervalPolicy.DefaultInactive.TotalMilliseconds;
 
         t.Test("M3/A9: an inactive background window without high-rate input draws at InactiveFrameInterval (default 33.3 ms) under continuous demand", () =>

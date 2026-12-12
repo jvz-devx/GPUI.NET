@@ -1,5 +1,4 @@
 using Gpx.Platform.Linux.Interop;
-using Gpx.Testing;
 
 namespace Gpx.Linux.Tests;
 

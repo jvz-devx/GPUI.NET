@@ -1,10 +1,7 @@
 using System.Diagnostics;
-using System.Runtime.Versioning;
 using System.Text;
-using Gpx.Platform.Linux;
 using Gpx.Platform.Linux.Wayland;
 using Gpx.Platform.Linux.Wayland.Interop;
-using Gpx.Testing;
 
 namespace Gpx.Linux.Tests;
 

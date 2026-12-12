@@ -1,6 +1,3 @@
-using Gpx.Platform.Mac;
-using Gpx.Testing;
-
 namespace Gpx.Render.Tests;
 
 /// <summary>PARITY 3.4 (A part): the core's accessibility tree mirrored to NSAccessibility. Checked in-process through the
@@ -52,9 +49,8 @@ static class AccessibilityTests
     static string Line(string dump, string label)
         => dump.Split('\n').FirstOrDefault(l => l.Contains(" label=" + label + " ")) ?? throw new AssertionException($"no element '{label}' in:\n{dump}");
 
-    public static void Register(TestRegistry t) => t.Group("a11y", t =>
+    public static void Register(TestRegistry t) => t.WindowGroup("a11y", t =>
     {
-        if (Environment.GetEnvironmentVariable("GPX_SKIP_WINDOW") == "1") { t.Skip("all", "GPX_SKIP_WINDOW=1"); return; }
         var P = WindowTests.P;
 
         t.Test("tree stays off until an assistive client asks; asking activates it", () =>

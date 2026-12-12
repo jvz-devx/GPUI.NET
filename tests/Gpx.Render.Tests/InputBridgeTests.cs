@@ -1,6 +1,3 @@
-using Gpx.Platform.Mac;
-using Gpx.Testing;
-
 namespace Gpx.Render.Tests;
 
 /// <summary>macOS input bridge: file drop, force-touch pressure and
@@ -8,10 +5,8 @@ namespace Gpx.Render.Tests;
 /// through test entry points that call the same code AppKit calls (no real drag or trackpad needed, nothing shown).</summary>
 static class InputBridgeTests
 {
-    public static void Register(TestRegistry t) => t.Group("input", t =>
+    public static void Register(TestRegistry t) => t.WindowGroup("input", t =>
     {
-        if (Environment.GetEnvironmentVariable("GPX_SKIP_WINDOW") == "1") { t.Skip("all", "GPX_SKIP_WINDOW=1"); return; }
-
         t.Test("file drop: Entered carries the pasteboard's file paths, then Pending and Submit; Submit reports whether a target took the files", () =>
         {
             using var w = (MacWindow)WindowTests.P.OpenWindow(new WindowOptions { Title = "drop", Bounds = new Bounds(100, 100, 160, 120) });

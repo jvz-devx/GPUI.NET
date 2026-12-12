@@ -1,6 +1,3 @@
-using Gpx.Platform.Mac;
-using Gpx.Testing;
-
 namespace Gpx.Render.Tests;
 
 /// <summary>PARITY 3.1 (A part): app menus with actions, key equivalents, OS actions, validation (enabled state) and the Dock menu,
@@ -9,9 +6,8 @@ static class MenuTests
 {
     sealed record TestAction(string Id) : IAction;
 
-    public static void Register(TestRegistry t) => t.Group("menus", t =>
+    public static void Register(TestRegistry t) => t.WindowGroup("menus", t =>
     {
-        if (Environment.GetEnvironmentVariable("GPX_SKIP_WINDOW") == "1") { t.Skip("all", "GPX_SKIP_WINDOW=1"); return; }
         var P = WindowTests.P;
 
         t.Test("app menu items: key equivalents, validation, performActionForItemAtIndex dispatches the action", () =>

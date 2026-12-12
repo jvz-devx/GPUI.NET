@@ -1,5 +1,3 @@
-using Gpx.Testing;
-
 namespace Gpx.Linux.Tests;
 
 /// <summary>Regression properties that run the checkout's bash scripts (scripts/dev.sh, bench/run-headless-bench.sh). They

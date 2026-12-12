@@ -1,6 +1,3 @@
-using Gpx.Platform.Mac;
-using Gpx.Testing;
-
 namespace Gpx.Render.Tests;
 
 /// <summary>System services (PARITY 3.3): appearance + change notification, keyboard layout, open_url / reveal_path (intercepted:
@@ -9,10 +6,8 @@ static class SystemTests
 {
     static MacPlatform P => WindowTests.P;
 
-    public static void Register(TestRegistry t) => t.Group("system", t =>
+    public static void Register(TestRegistry t) => t.WindowGroup("system", t =>
     {
-        if (Environment.GetEnvironmentVariable("GPX_SKIP_WINDOW") == "1") { t.Skip("all", "GPX_SKIP_WINDOW=1"); return; }
-
         t.Test("appearance override changes effective appearance and notifies", () =>
         {
             int changes = 0;

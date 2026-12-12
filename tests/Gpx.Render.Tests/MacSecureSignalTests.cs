@@ -1,7 +1,5 @@
 using Gpx.ComponentKit;
 using Gpx.Components;
-using Gpx.Platform.Mac;
-using Gpx.Testing;
 using static Gpx.Ui;
 
 namespace Gpx.Render.Tests;
@@ -26,10 +24,8 @@ static class MacSecureSignalTests
                 .Child(new TextField(Pw).Label("Password").Secure());
     }
 
-    public static void Register(TestRegistry t) => t.Group("secure-signal-mac", t =>
+    public static void Register(TestRegistry t) => t.WindowGroup("secure-signal-mac", t =>
     {
-        if (Environment.GetEnvironmentVariable("GPX_SKIP_WINDOW") == "1") { t.Skip("all", "GPX_SKIP_WINDOW=1"); return; }
-
         t.Test("C3: a focused Kit secure TextField turns secure event input on (window key); blur, a plain field and close turn it off", () =>
         {
             Assert.False(MacSecureEventInput.Held, "nothing held before the test");

@@ -1,6 +1,5 @@
 using Gpx.Platform.Linux.Accessibility;
 using Gpx.Platform.Linux.DBus;
-using Gpx.Testing;
 
 namespace Gpx.Linux.Tests;
 

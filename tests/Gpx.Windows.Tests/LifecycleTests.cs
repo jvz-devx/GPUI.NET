@@ -1,6 +1,3 @@
-using Gpx.Platform.Windows;
-using Gpx.Testing;
-
 namespace Gpx.Windows.Tests;
 
 /// <summary>W2: app lifecycle on Win32 (QuitMode.Default quits on Windows, as upstream), observed in child processes, and the UI

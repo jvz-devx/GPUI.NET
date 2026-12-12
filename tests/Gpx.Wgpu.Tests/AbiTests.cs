@@ -1,7 +1,3 @@
-using Gpx.Renderer.Wgpu;
-using Gpx.Renderer.Wgpu.Native;
-using Gpx.Testing;
-
 namespace Gpx.Wgpu.Tests;
 
 /// <summary>Binding ABI checks: C# struct sizes/offsets equal clang's for the pinned headers; the loaded library is the pinned release.</summary>

@@ -1,8 +1,5 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using Gpx.Renderer.Wgpu;
-using Gpx.Renderer.Wgpu.Native;
-using Gpx.Testing;
 
 namespace Gpx.Wgpu.Tests;
 

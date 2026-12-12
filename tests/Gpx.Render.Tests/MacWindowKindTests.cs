@@ -1,5 +1,3 @@
-using Gpx.Platform.Mac;
-using Gpx.Testing;
 using static Gpx.Ui;
 
 namespace Gpx.Render.Tests;
@@ -22,9 +20,8 @@ static class MacWindowKindTests
                 Deferred(Anchored().Attach(new Bounds(10, 120, 40, 10), Anchor.BottomLeft).Child(Div().W(30).H(30).Bg(new Rgba(0, 1, 0, 1)))));
     }
 
-    public static void Register(TestRegistry t) => t.Group("window-kinds", t =>
+    public static void Register(TestRegistry t) => t.WindowGroup("window-kinds", t =>
     {
-        if (Environment.GetEnvironmentVariable("GPX_SKIP_WINDOW") == "1") { t.Skip("all", "GPX_SKIP_WINDOW=1"); return; }
         var P = WindowTests.P;
 
         t.Test("PopUp, Floating and Dialog are panels as upstream (pop-up: non-activating, every Space + fullscreen auxiliary, utility animation); Normal is a window; all can become key", () =>

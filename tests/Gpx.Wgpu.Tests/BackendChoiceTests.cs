@@ -1,7 +1,3 @@
-using Gpx.Renderer.Wgpu;
-using Gpx.Renderer.Wgpu.Native;
-using Gpx.Testing;
-
 namespace Gpx.Wgpu.Tests;
 
 /// <summary>R14-WIN: the Windows backend rule over DXGI adapter lists. Pure, so it runs on every host.</summary>

@@ -1,5 +1,4 @@
 using Gpx.Platform.Linux.Imaging;
-using Gpx.Testing;
 
 namespace Gpx.Linux.Tests;
 

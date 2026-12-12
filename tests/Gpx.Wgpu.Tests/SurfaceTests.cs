@@ -1,9 +1,6 @@
 using Gpx.Headless;
-using Gpx.Renderer.Wgpu;
-using Gpx.Renderer.Wgpu.Native;
-using Gpx.Testing;
 using static Gpx.Renderer.Wgpu.Native.Wgpu;
-using static Gpx.Wgpu.Tests.H;
+using static Gpx.TestShared.H;
 
 namespace Gpx.Wgpu.Tests;
 
@@ -41,7 +38,7 @@ static unsafe class SurfaceTests
         (r.Hub.Buffers.NumAllocated, r.Hub.Textures.NumAllocated, r.Hub.TextureViews.NumAllocated, r.Hub.BindGroups.NumAllocated);
 
     /// <summary>Clears the target's texture to a premultiplied color with a render pass on the renderer's device and queue.</summary>
-    static void ClearTarget(WgpuSurfaceTarget t, double r, double g, double b, double a)
+    internal static void ClearTarget(WgpuSurfaceTarget t, double r, double g, double b, double a)
     {
         var enc = wgpuDeviceCreateCommandEncoder(t.Device, null);
         var color = new WGPURenderPassColorAttachment

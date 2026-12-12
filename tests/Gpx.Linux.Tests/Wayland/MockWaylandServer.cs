@@ -4,7 +4,6 @@
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
-using System.Runtime.Versioning;
 using System.Text;
 using Gpx.Platform.Linux.Interop;
 using Gpx.Platform.Linux.Wayland.Interop;

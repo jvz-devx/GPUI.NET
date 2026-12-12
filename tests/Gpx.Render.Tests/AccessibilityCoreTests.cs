@@ -1,5 +1,3 @@
-using Gpx.Platform.Mac;
-using Gpx.Testing;
 using static Gpx.Ui;
 
 namespace Gpx.Render.Tests;
@@ -35,9 +33,8 @@ static class AccessibilityCoreTests
                         .Child(Div().Id("c").Role(AccessibilityRole.Cell).AriaLabel("Ada").AriaGridPosition(5001, 1).W(60).H(20))));
     }
 
-    public static void Register(TestRegistry t) => t.Group("a11y-core", t =>
+    public static void Register(TestRegistry t) => t.WindowGroup("a11y-core", t =>
     {
-        if (Environment.GetEnvironmentVariable("GPX_SKIP_WINDOW") == "1") { t.Skip("all", "GPX_SKIP_WINDOW=1"); return; }
         var P = WindowTests.P;
 
         t.Test("real elements reach NSAccessibility; press runs OnClick and the new value comes back", () =>

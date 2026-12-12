@@ -1,6 +1,3 @@
-using Gpx.Platform.Linux;
-using Gpx.Testing;
-
 namespace Gpx.Linux.Tests;
 
 // Lane C4, G13 (ACCEPTANCE WC7): the X11 backend rejects WindowKind.AnchoredPopup with PopupNotSupportedException and opens no window,
