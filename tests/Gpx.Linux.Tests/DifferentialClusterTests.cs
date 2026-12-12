@@ -33,32 +33,27 @@ static class DifferentialClusterTests
     static void Linux(TestRegistry tests) =>
         tests.Test("harfbuzz clusters: random lines of multi-glyph clusters, marks, bidi and emoji tile the line in visual order", () =>
         {
-            var old = Environment.GetEnvironmentVariable("GPX_SHAPING");
-            Environment.SetEnvironmentVariable("GPX_SHAPING", null);
+            using var setting = new Env.Override("GPX_SHAPING", null);
             using var ts = new LinuxTextSystem();
-            try
+            var sans = ts.ResolveFont(new Font("DejaVu Sans"));
+            var mono = ts.ResolveFont(new Font("monospace"));
+            Prop.ForAll(g => new Case(g.List(1, 12, g => g.Int(0, Pieces.Length - 1)), g.Bool(), g.Pick(12f, 13.3f, 16f)), c =>
             {
-                var sans = ts.ResolveFont(new Font("DejaVu Sans"));
-                var mono = ts.ResolveFont(new Font("monospace"));
-                Prop.ForAll(g => new Case(g.List(1, 12, g => g.Int(0, Pieces.Length - 1)), g.Bool(), g.Pick(12f, 13.3f, 16f)), c =>
+                string text = c.Line;
+                var layout = ts.LayoutLine(text, c.Size, [new FontRun(text.Length, c.Mono ? mono : sans)]);
+                var line = LinuxTextSystem.GetBidiLine(layout) ?? throw new AssertionException("no BidiLine recorded");
+                var byStart = line.Clusters.ToDictionary(k => k.Start);
+                var visual = line.VisualClusterStarts().Select(s => byStart[s]).ToList();
+                float eps = 1e-3f * MathF.Max(1, line.Width);
+                string Show() => string.Join(" ", visual.Select(k => $"{k.Start}-{k.End}{(k.Rtl ? "r" : "l")}[{k.X0},{k.X1}]"));
+                Assert.True(visual.Count > 0, "no clusters");
+                Assert.True(MathF.Abs(visual[0].X0) <= eps, $"the leftmost cluster starts at {visual[0].X0}, not 0: {Show()}");
+                Assert.True(MathF.Abs(visual[^1].X1 - line.Width) <= eps, $"the rightmost cluster ends at {visual[^1].X1}, not the width {line.Width}: {Show()}");
+                for (int i = 0; i < visual.Count; i++)
                 {
-                    string text = c.Line;
-                    var layout = ts.LayoutLine(text, c.Size, [new FontRun(text.Length, c.Mono ? mono : sans)]);
-                    var line = LinuxTextSystem.GetBidiLine(layout) ?? throw new AssertionException("no BidiLine recorded");
-                    var byStart = line.Clusters.ToDictionary(k => k.Start);
-                    var visual = line.VisualClusterStarts().Select(s => byStart[s]).ToList();
-                    float eps = 1e-3f * MathF.Max(1, line.Width);
-                    string Show() => string.Join(" ", visual.Select(k => $"{k.Start}-{k.End}{(k.Rtl ? "r" : "l")}[{k.X0},{k.X1}]"));
-                    Assert.True(visual.Count > 0, "no clusters");
-                    Assert.True(MathF.Abs(visual[0].X0) <= eps, $"the leftmost cluster starts at {visual[0].X0}, not 0: {Show()}");
-                    Assert.True(MathF.Abs(visual[^1].X1 - line.Width) <= eps, $"the rightmost cluster ends at {visual[^1].X1}, not the width {line.Width}: {Show()}");
-                    for (int i = 0; i < visual.Count; i++)
-                    {
-                        Assert.True(visual[i].X1 >= visual[i].X0 - eps, $"cluster {visual[i].Start} ends before it starts: {Show()}");
-                        if (i > 0) Assert.True(MathF.Abs(visual[i].X0 - visual[i - 1].X1) <= eps, $"cluster {visual[i].Start} starts at {visual[i].X0}, its left neighbor ends at {visual[i - 1].X1}: {Show()}");
-                    }
-                }, cases: 400);
-            }
-            finally { Environment.SetEnvironmentVariable("GPX_SHAPING", old); }
+                    Assert.True(visual[i].X1 >= visual[i].X0 - eps, $"cluster {visual[i].Start} ends before it starts: {Show()}");
+                    if (i > 0) Assert.True(MathF.Abs(visual[i].X0 - visual[i - 1].X1) <= eps, $"cluster {visual[i].Start} starts at {visual[i].X0}, its left neighbor ends at {visual[i - 1].X1}: {Show()}");
+                }
+            }, cases: 400);
         });
 }

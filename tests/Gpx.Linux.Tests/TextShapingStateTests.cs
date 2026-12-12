@@ -30,41 +30,36 @@ static class TextShapingStateTests
         {
             t.Test($"a line shapes the same after other lines, failed calls and on other threads ({engine})", () =>
             {
-                var old = Environment.GetEnvironmentVariable("GPX_SHAPING");
-                Environment.SetEnvironmentVariable("GPX_SHAPING", simple ? "simple" : null);
+                using var setting = new Env.Override("GPX_SHAPING", simple ? "simple" : null);
                 using var ts = new LinuxTextSystem();
-                try
-                {
-                    var sans = ts.ResolveFont(new Font("DejaVu Sans"));
-                    var mono = ts.ResolveFont(new Font("monospace"));
-                    var cases = Cases(sans, mono);
-                    var expected = cases.Select(c => Snapshot(ts, c.Text, c.Size, c.Runs)).ToArray();
+                var sans = ts.ResolveFont(new Font("DejaVu Sans"));
+                var mono = ts.ResolveFont(new Font("monospace"));
+                var cases = Cases(sans, mono);
+                var expected = cases.Select(c => Snapshot(ts, c.Text, c.Size, c.Runs)).ToArray();
 
-                    // Again in reverse, each after a different line and after a call that fails in its second run.
-                    var bad = new FontId(1_000_000);
-                    for (int i = cases.Count - 1; i >= 0; i--)
+                // Again in reverse, each after a different line and after a call that fails in its second run.
+                var bad = new FontId(1_000_000);
+                for (int i = cases.Count - 1; i >= 0; i--)
+                {
+                    var (text, size, runs) = cases[i];
+                    if (text.Length >= 2)
+                        Assert.Throws<ArgumentException>(() => ts.LayoutLine(text, size, [new FontRun(text.Length / 2, mono), new FontRun(text.Length, bad)]));
+                    Assert.Equal(expected[i], Snapshot(ts, text, size, runs), $"{engine}: case {i} '{text}' after other lines");
+                }
+
+                // Four threads, each shaping every case in its own order.
+                var failures = new List<string>();
+                Parallel.For(0, 4, new ParallelOptions { MaxDegreeOfParallelism = 4 }, k =>
+                {
+                    var order = Enumerable.Range(0, cases.Count).ToArray();
+                    new Random(k + 1).Shuffle(order);
+                    foreach (int i in order)
                     {
                         var (text, size, runs) = cases[i];
-                        if (text.Length >= 2)
-                            Assert.Throws<ArgumentException>(() => ts.LayoutLine(text, size, [new FontRun(text.Length / 2, mono), new FontRun(text.Length, bad)]));
-                        Assert.Equal(expected[i], Snapshot(ts, text, size, runs), $"{engine}: case {i} '{text}' after other lines");
+                        if (Snapshot(ts, text, size, runs) != expected[i]) lock (failures) failures.Add($"thread {k}: case {i} '{text}'");
                     }
-
-                    // Four threads, each shaping every case in its own order.
-                    var failures = new List<string>();
-                    Parallel.For(0, 4, new ParallelOptions { MaxDegreeOfParallelism = 4 }, k =>
-                    {
-                        var order = Enumerable.Range(0, cases.Count).ToArray();
-                        new Random(k + 1).Shuffle(order);
-                        foreach (int i in order)
-                        {
-                            var (text, size, runs) = cases[i];
-                            if (Snapshot(ts, text, size, runs) != expected[i]) lock (failures) failures.Add($"thread {k}: case {i} '{text}'");
-                        }
-                    });
-                    Assert.Equal(0, failures.Count, $"{engine}: {string.Join("; ", failures.Take(5))}");
-                }
-                finally { Environment.SetEnvironmentVariable("GPX_SHAPING", old); }
+                });
+                Assert.Equal(0, failures.Count, $"{engine}: {string.Join("; ", failures.Take(5))}");
             });
         }
 
@@ -72,31 +67,26 @@ static class TextShapingStateTests
         // including the ASCII shortcut (CR LF, controls, an ASCII letter followed by a mark or a selector).
         t.Test("simple engine clusters are the graphemes StringInfo finds (CR LF, controls, marks, emoji)", () =>
         {
-            var old = Environment.GetEnvironmentVariable("GPX_SHAPING");
-            Environment.SetEnvironmentVariable("GPX_SHAPING", "simple");
+            using var setting = new Env.Override("GPX_SHAPING", "simple");
             using var ts = new LinuxTextSystem();
-            try
+            var sans = ts.ResolveFont(new Font("DejaVu Sans"));
+            foreach (string text in new[]
             {
-                var sans = ts.ResolveFont(new Font("DejaVu Sans"));
-                foreach (string text in new[]
+                "a\r\nb", "\r\n\r\n", "\r\r\n\n\r", "x\r", "\n\r", "a\u0001\u0002\u007Fb", "tab\tline\n", "é à́b", "#️⃣ 1️",
+                "a‍b​​c", "x😀y\uD800z\uDC00", "👍🏽 🇳🇱🇧🇪 👨‍👩‍👧 ❤️ ⭐", "Hello, world!", "日本語 abc",
+            })
+            {
+                var l = ts.LayoutLine(text, 16, [new FontRun(text.Length, sans)]);
+                var line = LinuxTextSystem.GetBidiLine(l) ?? throw new AssertionException("no BidiLine recorded");
+                var expected = new List<string>();
+                for (int i = 0; i < text.Length;)
                 {
-                    "a\r\nb", "\r\n\r\n", "\r\r\n\n\r", "x\r", "\n\r", "a\u0001\u0002\u007Fb", "tab\tline\n", "é à́b", "#️⃣ 1️",
-                    "a‍b​​c", "x😀y\uD800z\uDC00", "👍🏽 🇳🇱🇧🇪 👨‍👩‍👧 ❤️ ⭐", "Hello, world!", "日本語 abc",
-                })
-                {
-                    var l = ts.LayoutLine(text, 16, [new FontRun(text.Length, sans)]);
-                    var line = LinuxTextSystem.GetBidiLine(l) ?? throw new AssertionException("no BidiLine recorded");
-                    var expected = new List<string>();
-                    for (int i = 0; i < text.Length;)
-                    {
-                        int len = Math.Max(1, System.Globalization.StringInfo.GetNextTextElementLength(text.AsSpan(i)));
-                        expected.Add($"{i}-{i + len}");
-                        i += len;
-                    }
-                    Assert.SequenceEqual(expected, line.Clusters.Select(c => $"{c.Start}-{c.End}"), $"'{text}'");
+                    int len = Math.Max(1, System.Globalization.StringInfo.GetNextTextElementLength(text.AsSpan(i)));
+                    expected.Add($"{i}-{i + len}");
+                    i += len;
                 }
+                Assert.SequenceEqual(expected, line.Clusters.Select(c => $"{c.Start}-{c.End}"), $"'{text}'");
             }
-            finally { Environment.SetEnvironmentVariable("GPX_SHAPING", old); }
         });
     }
 

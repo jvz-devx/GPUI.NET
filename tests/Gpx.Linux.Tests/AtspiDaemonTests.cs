@@ -13,11 +13,7 @@ namespace Gpx.Linux.Tests;
 /// dbus-monitor is not on PATH (the Linux dev shell has them).</summary>
 static partial class AtspiTests
 {
-    static string? OnPath(string name) =>
-        (Environment.GetEnvironmentVariable("PATH") ?? "").Split(':', StringSplitOptions.RemoveEmptyEntries)
-            .Select(d => Path.Combine(d, name)).FirstOrDefault(File.Exists);
-
-    static string Tool(string name) => OnPath(name) ?? throw new TestSkippedException($"no {name} on PATH (the Linux dev shell provides it)");
+    static string Tool(string name) => Env.Which(name) ?? throw new TestSkippedException($"no {name} on PATH (the Linux dev shell provides it)");
 
     /// <summary>A private session-type dbus-daemon listening on a socket in its own temp dir; no service activation.</summary>
     sealed class DaemonBus : IDisposable

@@ -214,9 +214,8 @@ static partial class DBusTests
                 srv.Wait();
             }
         });
-        t.Test("connection/Hello, calls, error replies and timeouts against a fake bus", () =>
+        t.WithBus("connection/Hello, calls, error replies and timeouts against a fake bus", (bus, c) =>
         {
-            using var bus = FakeBus.Start(out var c);
             Assert.Equal(":1.42", c.UniqueName);
             Assert.Equal("fakeguid", c.ServerGuid);
             bus.OnCall = m => m.Member switch
@@ -237,9 +236,8 @@ static partial class DBusTests
             Task.WaitAll(tasks, TimeSpan.FromSeconds(5));
             for (int i = 0; i < 20; i++) Assert.Equal("echo:" + i, (string)tasks[i].Result[0]);
         });
-        t.Test("connection/signals reach matching subscriptions only; AddMatch/RemoveMatch reach the bus", () =>
+        t.WithBus("connection/signals reach matching subscriptions only; AddMatch/RemoveMatch reach the bus", (bus, c) =>
         {
-            using var bus = FakeBus.Start(out var c);
             var got = new List<string>();
             var gotEvent = new ManualResetEventSlim();
             using (var a = c.Subscribe(new DBusMatchRule { Interface = "org.ex.I", Member = "A" }, m => { lock (got) got.Add("A:" + m.ReadBody()[0]); gotEvent.Set(); }))
@@ -258,9 +256,8 @@ static partial class DBusTests
             }
             Assert.Equal(0, c.SubscriptionCount);
         });
-        t.Test("connection/exported object answers calls; unknown paths get UnknownObject; Ping works", () =>
+        t.WithBus("connection/exported object answers calls; unknown paths get UnknownObject; Ping works", (bus, c) =>
         {
-            using var bus = FakeBus.Start(out var c);
             using var reg = c.RegisterObject("/org/gpx/Test", m => m.Member == "Add"
                 ? m.CreateReply("i", (int)m.ReadBody()[0] + (int)m.ReadBody()[1]) : m.CreateError(DBusNames.ErrorUnknownMethod, m.Member));
             var r = bus.CallClient(DBusMessage.MethodCall(":1.42", "/org/gpx/Test", "org.gpx.T", "Add", "ii", 2, 3));
@@ -299,86 +296,65 @@ static partial class DBusTests
             Assert.Equal(WindowAppearance.Dark, Portal.AppearanceFromColorScheme(1));
             foreach (uint v in new uint[] { 0, 2, 9 }) Assert.Equal(WindowAppearance.Light, Portal.AppearanceFromColorScheme(v));
         });
-        t.Test("portal/OpenFile: options on the wire, Response before the reply (fast backend) gives the paths", () =>
+        t.WithBus("portal/OpenFile: options on the wire, Response before the reply (fast backend) gives the paths", (bus, c) =>
         {
-            using var bus = FakeBus.Start(out var c);
-            Dictionary<object, object>? opts = null; object[]? args = null;
+            var request = new FileRequest();
             bus.OnCall = m =>
             {
                 if (m.Interface != Portal.FileChooser || m.Member != "OpenFile" || m.Destination != Portal.BusName || m.Path!.Value.Value != Portal.ObjectPath) return m.CreateError(DBusNames.ErrorUnknownMethod);
-                args = m.ReadBody(); opts = (Dictionary<object, object>)args[2];
-                var path = Portal.RequestPath(":1.42", (string)((DBusVariant)opts["handle_token"]).Value);
-                bus.Emit(DBusMessage.Signal(path, Portal.Request, "Response", "ua{sv}", 0u,
-                    new Dictionary<string, DBusVariant> { ["uris"] = new DBusVariant("as", new[] { "file:///home/u/a%20b.txt", "file:///home/u/c" }) }));
-                return m.CreateReply("o", new ObjectPath(path));
+                var reply = request.Accept(m);
+                bus.Emit(Response(request.Handle!, "file:///home/u/a%20b.txt", "file:///home/u/c"));
+                return reply;
             };
             var chooser = new XdgFileChooser(c);
             var result = chooser.OpenFileAsync("x11:2a", new PathPromptOptions(Files: true, Multiple: true, Directory: "/home/u", Prompt: "Pick")).Wait5();
             Assert.SequenceEqual(new[] { "/home/u/a b.txt", "/home/u/c" }, result!);
-            Assert.Equal("x11:2a", (string)args![0]); Assert.Equal("Open File", (string)args[1]);
-            Assert.Equal(true, (bool)((DBusVariant)opts!["modal"]).Value);
-            Assert.Equal(true, (bool)((DBusVariant)opts["multiple"]).Value);
-            Assert.Equal(false, (bool)((DBusVariant)opts["directory"]).Value);
-            Assert.Equal("Pick", (string)((DBusVariant)opts["accept_label"]).Value);
-            Assert.SequenceEqual(Encoding.UTF8.GetBytes("/home/u\0"), (byte[])((DBusVariant)opts["current_folder"]).Value);
+            Assert.Equal("x11:2a", request.Parent); Assert.Equal("Open File", request.Title);
+            Assert.Equal(true, request.Option<bool>("modal"));
+            Assert.Equal(true, request.Option<bool>("multiple"));
+            Assert.Equal(false, request.Option<bool>("directory"));
+            Assert.Equal("Pick", request.Option<string>("accept_label"));
+            Assert.SequenceEqual(Encoding.UTF8.GetBytes("/home/u\0"), request.Option<byte[]>("current_folder"));
             Assert.Equal(0, chooser.LastResponse);
             Assert.Equal(0, chooser.ActiveRequests);
             Assert.True(SpinWait.SpinUntil(() => c.SubscriptionCount == 0, 2000), "request subscriptions removed");
         });
-        t.Test("portal/OpenFile for folders uses directory mode and 'Open Folder'; cancel gives null", () =>
+        t.WithBus("portal/OpenFile for folders uses directory mode and 'Open Folder'; cancel gives null", (bus, c) =>
         {
-            using var bus = FakeBus.Start(out var c);
-            object[]? args = null;
-            bus.OnCall = m =>
-            {
-                args = m.ReadBody();
-                var path = Portal.RequestPath(":1.42", (string)((DBusVariant)((Dictionary<object, object>)args[2])["handle_token"]).Value);
-                return m.CreateReply("o", new ObjectPath(path));
-            };
+            var request = new FileRequest();
+            bus.OnCall = request.Accept;
             var chooser = new XdgFileChooser(c);
-            bus.OnReplyWritten = reply => bus.Emit(DBusMessage.Signal(((ObjectPath)reply.ReadBody()[0]).Value,
-                Portal.Request, "Response", "ua{sv}", 1u, new Dictionary<string, DBusVariant>()));
+            bus.OnReplyWritten = reply => bus.Emit(Response(((ObjectPath)reply.ReadBody()[0]).Value));
             var result = chooser.OpenFileAsync("", new PathPromptOptions(Files: false, Directories: true)).Wait5();
             Assert.Null(result, "cancelled");
-            Assert.Equal("Open Folder", (string)args![1]);
-            Assert.Equal(true, (bool)((DBusVariant)((Dictionary<object, object>)args[2])["directory"]).Value);
+            Assert.Equal("Open Folder", request.Title);
+            Assert.Equal(true, request.Option<bool>("directory"));
             Assert.Equal(1, chooser.LastResponse);
         });
-        t.Test("portal/SaveFile sends current_folder and current_name, returns the first uri", () =>
+        t.WithBus("portal/SaveFile sends current_folder and current_name, returns the first uri", (bus, c) =>
         {
-            using var bus = FakeBus.Start(out var c);
-            Dictionary<object, object>? opts = null; object[]? args = null;
-            bus.OnCall = m =>
-            {
-                args = m.ReadBody(); opts = (Dictionary<object, object>)args[2];
-                var path = Portal.RequestPath(":1.42", (string)((DBusVariant)opts["handle_token"]).Value);
-                return m.CreateReply("o", new ObjectPath(path));
-            };
-            bus.OnReplyWritten = reply => bus.Emit(DBusMessage.Signal(((ObjectPath)reply.ReadBody()[0]).Value,
-                Portal.Request, "Response", "ua{sv}", 0u,
-                new Dictionary<string, DBusVariant> { ["uris"] = new DBusVariant("as", new[] { "file:///tmp/out%23.txt" }) }));
+            var request = new FileRequest();
+            bus.OnCall = request.Accept;
+            bus.OnReplyWritten = reply => bus.Emit(Response(((ObjectPath)reply.ReadBody()[0]).Value, "file:///tmp/out%23.txt"));
             var path = new XdgFileChooser(c).SaveFileAsync("x11:1", "/tmp/dir", "report.txt").Wait5();
             Assert.Equal("/tmp/out#.txt", path);
-            Assert.Equal("SaveFile", bus.LastCall!.Member); Assert.Equal("Save File", (string)args![1]);
-            Assert.SequenceEqual(Encoding.UTF8.GetBytes("/tmp/dir\0"), (byte[])((DBusVariant)opts!["current_folder"]).Value);
-            Assert.Equal("report.txt", (string)((DBusVariant)opts["current_name"]).Value);
+            Assert.Equal("SaveFile", bus.LastCall!.Member); Assert.Equal("Save File", request.Title);
+            Assert.SequenceEqual(Encoding.UTF8.GetBytes("/tmp/dir\0"), request.Option<byte[]>("current_folder"));
+            Assert.Equal("report.txt", request.Option<string>("current_name"));
         });
-        t.Test("portal/old portal picks its own request path: the client follows it", () =>
+        t.WithBus("portal/old portal picks its own request path: the client follows it", (bus, c) =>
         {
-            using var bus = FakeBus.Start(out var c);
             const string own = "/org/freedesktop/portal/desktop/request/legacy/77";
             bus.OnAddMatch = rule =>
             {
-                if (rule.Contains(own)) bus.Emit(DBusMessage.Signal(own, Portal.Request, "Response", "ua{sv}", 0u,
-                    new Dictionary<string, DBusVariant> { ["uris"] = new DBusVariant("as", new[] { "file:///x" }) }));
+                if (rule.Contains(own)) bus.Emit(Response(own, "file:///x"));
             };
             bus.OnCall = m => m.CreateReply("o", new ObjectPath(own));
             var r = new XdgFileChooser(c).OpenFileAsync("", new PathPromptOptions()).Wait5();
             Assert.SequenceEqual(new[] { "/x" }, r!);
         });
-        t.Test("portal/no portal on the bus: fails fast with the missing-portal message (no hang)", () =>
+        t.WithBus("portal/no portal on the bus: fails fast with the missing-portal message (no hang)", (bus, c) =>
         {
-            using var bus = FakeBus.Start(out var c);
             bus.OnCall = m => m.CreateError(DBusNames.ErrorServiceUnknown, "The name org.freedesktop.portal.Desktop was not provided by any .service files");
             var sw = System.Diagnostics.Stopwatch.StartNew();
             var task = new XdgFileChooser(c).OpenFileAsync("", new PathPromptOptions());
@@ -393,7 +369,7 @@ static partial class DBusTests
         {
             using (var bus = FakeBus.Start(out var c))
             {
-                bus.OnCall = m => m.CreateReply("o", new ObjectPath(Portal.RequestPath(":1.42", (string)((DBusVariant)((Dictionary<object, object>)m.ReadBody()[2])["handle_token"]).Value)));
+                bus.OnCall = new FileRequest().Accept;
                 var chooser = new XdgFileChooser(c);
                 var task = chooser.OpenFileAsync("", new PathPromptOptions());
                 Assert.True(SpinWait.SpinUntil(() => chooser.ActiveRequests == 1 && bus.LastCall?.Member == "OpenFile", 3000));
@@ -404,7 +380,7 @@ static partial class DBusTests
                 Assert.True(e.Message.Contains("left the session bus"), e.Message);
             }
             var bus2 = FakeBus.Start(out var c2);
-            bus2.OnCall = m => m.CreateReply("o", new ObjectPath(Portal.RequestPath(":1.42", (string)((DBusVariant)((Dictionary<object, object>)m.ReadBody()[2])["handle_token"]).Value)));
+            bus2.OnCall = new FileRequest().Accept;
             var chooser2 = new XdgFileChooser(c2);
             var t2 = chooser2.OpenFileAsync("", new PathPromptOptions());
             Assert.True(SpinWait.SpinUntil(() => bus2.LastCall?.Member == "OpenFile", 3000));
@@ -413,29 +389,22 @@ static partial class DBusTests
             Assert.Throws<PortalNotFoundException>(() => t2.Wait5());
             c2.Dispose();
         });
-        t.Test("portal/CloseAll sends Request.Close and completes the prompt with null", () =>
+        t.WithBus("portal/CloseAll sends Request.Close and completes the prompt with null", (bus, c) =>
         {
-            using var bus = FakeBus.Start(out var c);
-            string? handle = null;
-            bus.OnCall = m =>
-            {
-                if (m.Member == "Close") return null;
-                handle = Portal.RequestPath(":1.42", (string)((DBusVariant)((Dictionary<object, object>)m.ReadBody()[2])["handle_token"]).Value);
-                return m.CreateReply("o", new ObjectPath(handle));
-            };
+            var request = new FileRequest();
+            bus.OnCall = m => m.Member == "Close" ? null : request.Accept(m);
             var chooser = new XdgFileChooser(c);
             var task = chooser.OpenFileAsync("", new PathPromptOptions());
-            Assert.True(SpinWait.SpinUntil(() => chooser.ActiveRequests == 1 && handle is not null, 3000));
+            Assert.True(SpinWait.SpinUntil(() => chooser.ActiveRequests == 1 && request.Handle is not null, 3000));
             Thread.Sleep(50);
             chooser.CloseAll();
             Assert.Null(task.Wait5());
             Assert.True(SpinWait.SpinUntil(() => bus.LastCall?.Member == "Close", 3000));
-            Assert.Equal(handle, bus.LastCall!.Path!.Value.Value);
+            Assert.Equal(request.Handle, bus.LastCall!.Path!.Value.Value);
             Assert.Equal(Portal.Request, bus.LastCall.Interface);
         });
-        t.Test("settings/ReadOne color-scheme, Read fallback, SettingChanged watch", () =>
+        t.WithBus("settings/ReadOne color-scheme, Read fallback, SettingChanged watch", (bus, c) =>
         {
-            using var bus = FakeBus.Start(out var c);
             uint scheme = 1; bool readOneMissing = false;
             bus.OnCall = m => (m.Interface, m.Member) switch
             {
@@ -460,6 +429,37 @@ static partial class DBusTests
             }
         });
     });
+
+    static void WithBus(this TestRegistry tests, string name, Action<FakeBus, DBusConnection> check) =>
+        tests.Test(name, () =>
+        {
+            using var bus = FakeBus.Start(out var client);
+            check(bus, client);
+        });
+
+    sealed class FileRequest
+    {
+        object[] _args = [];
+        public string Parent => (string)_args[0];
+        public string Title => (string)_args[1];
+        public string? Handle { get; private set; }
+
+        public T Option<T>(string name) => (T)((DBusVariant)((Dictionary<object, object>)_args[2])[name]).Value;
+
+        public DBusMessage Accept(DBusMessage call)
+        {
+            _args = call.ReadBody();
+            Handle = Portal.RequestPath(":1.42", Option<string>("handle_token"));
+            return call.CreateReply("o", new ObjectPath(Handle));
+        }
+    }
+
+    static DBusMessage Response(string path, params string[] uris)
+    {
+        var results = new Dictionary<string, DBusVariant>();
+        if (uris.Length > 0) results["uris"] = new DBusVariant("as", uris);
+        return DBusMessage.Signal(path, Portal.Request, "Response", "ua{sv}", uris.Length == 0 ? 1u : 0u, results);
+    }
 
     // ---- test plumbing ----------------------------------------------------------------------------------------------------------
     static string DBusConnection_ReadLine(Stream s)

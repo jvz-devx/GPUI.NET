@@ -24,18 +24,8 @@ internal static class WaylandIntegrationTests
             g.Test("xdg-open-environment", LaunchEnvironment);
             g.Test("wgpu-alpha", Alpha);
             g.Test("wgpu-skipped-draw-retry", SkippedDraw);
-            g.Test("socketpair-inherited-fd", () =>
-            {
-                if (!OperatingSystem.IsLinux() || !WaylandNative.IsAvailable)
-                    throw new TestSkippedException("requires Linux socketpair and libwayland-client");
-                InheritedSocket();
-            });
-            g.Test("socketpair-counter", () =>
-            {
-                if (!OperatingSystem.IsLinux() || !WaylandNative.IsAvailable)
-                    throw new TestSkippedException("requires Linux socketpair and libwayland-client");
-                MockCounter();
-            });
+            g.SocketTest("socketpair-inherited-fd", Env.IsLinux ? InheritedSocket : null, "requires Linux socketpair and libwayland-client");
+            g.SocketTest("socketpair-counter", Env.IsLinux ? MockCounter : null, "requires Linux socketpair and libwayland-client");
         });
         t.Group("wayland-live", g =>
         {
@@ -162,45 +152,27 @@ internal static class WaylandIntegrationTests
     {
         if (Environment.GetEnvironmentVariable("WAYLAND_SOCKET") != null)
             throw new TestSkippedException("the process already owns a compositor-provided WAYLAND_SOCKET");
-        using var server = new MockWaylandServer();
-        server.AddGlobal("wl_compositor", 6);
-        server.AddGlobal("xdg_wm_base", 6);
+        using var server = MockWaylandServer.ForWindows(advertiseShm: false);
         server.Start();
-        var mode = Environment.GetEnvironmentVariable("GPX_LINUX_BACKEND");
-        var name = Environment.GetEnvironmentVariable("WAYLAND_DISPLAY");
         int fd = server.TakeClientFd();
-        try
-        {
-            Assert.Equal(0, WaylandLibC.fcntl(fd, WaylandLibC.F_SETFD, 0));
-            Environment.SetEnvironmentVariable("GPX_LINUX_BACKEND", "wayland");
-            Environment.SetEnvironmentVariable("WAYLAND_DISPLAY", null);
-            Environment.SetEnvironmentVariable("WAYLAND_SOCKET", fd.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            using var platform = new LinuxPlatform();
-            Assert.Equal("linux-wayland", platform.Name);
-            Assert.Equal(fd, platform.Wayland!.Connection.DisplayFd);
-            Assert.True((WaylandLibC.fcntl(fd, WaylandLibC.F_GETFD, 0) & WaylandLibC.FD_CLOEXEC) != 0);
-            Assert.True(Environment.GetEnvironmentVariable("WAYLAND_SOCKET") == null);
-            Assert.True(LinuxEnvironment.Json().Contains("\"active_backend\":\"linux-wayland"));
-        }
-        finally
-        {
-            Environment.SetEnvironmentVariable("GPX_LINUX_BACKEND", mode);
-            Environment.SetEnvironmentVariable("WAYLAND_DISPLAY", name);
-            Environment.SetEnvironmentVariable("WAYLAND_SOCKET", null);
-        }
+        Assert.Equal(0, WaylandLibC.fcntl(fd, WaylandLibC.F_SETFD, 0));
+        using var mode = new Env.Override("GPX_LINUX_BACKEND", "wayland");
+        using var display = new Env.Override("WAYLAND_DISPLAY", null);
+        using var socket = new Env.Override("WAYLAND_SOCKET", fd.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        using var platform = new LinuxPlatform();
+        Assert.Equal("linux-wayland", platform.Name);
+        Assert.Equal(fd, platform.Wayland!.Connection.DisplayFd);
+        Assert.True((WaylandLibC.fcntl(fd, WaylandLibC.F_GETFD, 0) & WaylandLibC.FD_CLOEXEC) != 0);
+        Assert.True(Environment.GetEnvironmentVariable("WAYLAND_SOCKET") == null);
+        Assert.True(LinuxEnvironment.Json().Contains("\"active_backend\":\"linux-wayland"));
     }
 
     [SupportedOSPlatform("linux")]
     static void MockCounter()
     {
-        var oldRenderer = Environment.GetEnvironmentVariable("GPX_RENDERER");
-        var oldPortal = Environment.GetEnvironmentVariable("GPX_LINUX_PORTAL");
         var context = SynchronizationContext.Current;
         int handles = WaylandDispatch.ActiveHandleCount;
-        using var server = new MockWaylandServer();
-        server.AddGlobal("wl_compositor", 6);
-        server.AddGlobal("wl_shm", 1);
-        server.AddGlobal("xdg_wm_base", 6);
+        using var server = MockWaylandServer.ForWindows();
         server.AddGlobal("wl_seat", 9);
         server.AddGlobal("wp_cursor_shape_manager_v1", 1);
         uint surface = 0, pendingFrame = 0, attached = 0;
@@ -208,23 +180,23 @@ internal static class WaylandIntegrationTests
         {
             foreach (var fd in r.Fds) LibC.close(fd);
             if (r.Interface == "wl_compositor" && r.Opcode == WlCompositorOp.CreateSurface)
-                surface = BitConverter.ToUInt32(r.Payload);
+                surface = r.Word();
             if (r.ObjectId != surface) return;
-            if (r.Opcode == WlSurfaceOp.Frame) pendingFrame = BitConverter.ToUInt32(r.Payload);
-            if (r.Opcode == WlSurfaceOp.Attach) attached = BitConverter.ToUInt32(r.Payload);
+            if (r.Opcode == WlSurfaceOp.Frame) pendingFrame = r.Word();
+            if (r.Opcode == WlSurfaceOp.Attach) attached = r.Word();
             if (r.Opcode == WlSurfaceOp.Commit && attached != 0)
             {
-                server.SendEvent(attached, (ushort)WlBufferEvt.Release);
+                server.SendEvent(attached, WlBufferEvt.Release);
                 if (pendingFrame != 0)
-                    server.SendEvent(pendingFrame, (ushort)WlCallbackEvt.Done, w => w.WriteUInt(16));
+                    server.SendEvent(pendingFrame, WlCallbackEvt.Done, 16);
                 attached = pendingFrame = 0;
             }
         };
         server.Start();
         try
         {
-            Environment.SetEnvironmentVariable("GPX_RENDERER", "software");
-            Environment.SetEnvironmentVariable("GPX_LINUX_PORTAL", "0");
+            using var renderer = new Env.Override("GPX_RENDERER", "software");
+            using var portal = new Env.Override("GPX_LINUX_PORTAL", "0");
             var connection = WaylandConnection.ConnectToFd(server.TakeClientFd());
             using var platform = LinuxPlatform.CreateWaylandForTesting(connection);
             Exception? failure = null;
@@ -241,26 +213,23 @@ internal static class WaylandIntegrationTests
                         void Sync() => Assert.True(connection.Roundtrip() >= 0);
                         Sync();
                         uint seat = platform.Wayland!.Seat.SeatProxy!.ObjectId;
-                        server.SendEvent(seat, (ushort)WlSeatEvt.Capabilities, w => w.WriteUInt(3));
-                        server.SendEvent(window.XdgSurfaceProxy.ObjectId, (ushort)XdgSurfaceEvt.Configure, w => w.WriteUInt(1));
+                        server.SendEvent(seat, WlSeatEvt.Capabilities, 3);
+                        server.SendEvent(window.XdgSurfaceProxy.ObjectId, XdgSurfaceEvt.Configure, 1);
                         Wait(platform, () => window.DrawCount > 0);
                         Assert.Equal("software-wayland", window.RendererName);
                         Sync();
-                        uint Child(uint parent, uint op) => BitConverter.ToUInt32(server.ReceivedRequests.Last(r => r.ObjectId == parent && r.Opcode == op).Payload);
+                        uint Child(uint parent, uint op) => server.Last(parent, op).Word();
                         uint pointer = Child(seat, WlSeatOp.GetPointer), keyboard = Child(seat, WlSeatOp.GetKeyboard);
                         uint surfaceId = WaylandNative.wl_proxy_get_id(window.WlSurfaceHandle);
                         Assert.True(Pixels.Near(window.CaptureFrame()!.GetPixel(76, 36), LinuxCounterView.Even));
                         WaylandInputTests.SendKeymap(server, keyboard);
-                        server.SendEvent(keyboard, (ushort)WlKeyboardEvt.Enter, w => { w.WriteUInt(2); w.WriteObject(surfaceId); w.WriteArray([]); });
-                        server.SendEvent(pointer, (ushort)WlPointerEvt.Enter, w =>
-                        { w.WriteUInt(3); w.WriteObject(surfaceId); w.WriteFixed(76.0); w.WriteFixed(36.0); });
+                        server.SendEvent(keyboard, WlKeyboardEvt.Enter, 2, surfaceId, Array.Empty<uint>());
+                        server.SendEvent(pointer, WlPointerEvt.Enter, 3, surfaceId, 76.0, 36.0);
                         foreach (var down in new uint[] { 1, 0 })
-                            server.SendEvent(pointer, (ushort)WlPointerEvt.Button, w =>
-                            { w.WriteUInt(5 - down); w.WriteUInt(100); w.WriteUInt(0x110); w.WriteUInt(down); });
+                            server.SendEvent(pointer, WlPointerEvt.Button, 5 - down, 100, 0x110, down);
                         Wait(platform, () => handle.Read(cx).Count == 1 && Pixels.Near(window.CaptureFrame()!.GetPixel(76, 36), LinuxCounterView.Odd));
                         foreach (var down in new uint[] { 1, 0 })
-                            server.SendEvent(keyboard, (ushort)WlKeyboardEvt.Key, w =>
-                            { w.WriteUInt(7 - down); w.WriteUInt(125); w.WriteUInt(30); w.WriteUInt(down); });
+                            server.SendEvent(keyboard, WlKeyboardEvt.Key, 7 - down, 125, 30, down);
                         Wait(platform, () => handle.Read(cx).Count == 2 && Pixels.Near(window.CaptureFrame()!.GetPixel(76, 36), LinuxCounterView.Even));
                         handle.Window.Close();
                         Assert.False(platform.Wayland.IsSurfaceAlive(window.WlSurfaceHandle));
@@ -272,12 +241,7 @@ internal static class WaylandIntegrationTests
             });
             if (failure != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failure);
         }
-        finally
-        {
-            SynchronizationContext.SetSynchronizationContext(context);
-            Environment.SetEnvironmentVariable("GPX_RENDERER", oldRenderer);
-            Environment.SetEnvironmentVariable("GPX_LINUX_PORTAL", oldPortal);
-        }
+        finally { SynchronizationContext.SetSynchronizationContext(context); }
         Assert.Equal(handles, WaylandDispatch.ActiveHandleCount);
     }
 
@@ -409,17 +373,12 @@ internal static class WaylandIntegrationTests
     [SupportedOSPlatform("linux")]
     static void SoftwareWindow()
     {
-        var prev = Environment.GetEnvironmentVariable("GPX_RENDERER");
-        try
-        {
-            Environment.SetEnvironmentVariable("GPX_RENDERER", "software");
-            using var p = new LinuxPlatform();
-            using var w = Paint(p);
-            Assert.Equal("software-wayland", w.RendererName);
-            Assert.True(w.RendererInfo.IsSoftware);
-            Assert.True(Pixels.Near(Assert.NotNull(w.CaptureFrame()).GetPixel(10, 10), Colors.Rgb(0x2060c0)));
-        }
-        finally { Environment.SetEnvironmentVariable("GPX_RENDERER", prev); }
+        using var setting = new Env.Override("GPX_RENDERER", "software");
+        using var p = new LinuxPlatform();
+        using var w = Paint(p);
+        Assert.Equal("software-wayland", w.RendererName);
+        Assert.True(w.RendererInfo.IsSoftware);
+        Assert.True(Pixels.Near(Assert.NotNull(w.CaptureFrame()).GetPixel(10, 10), Colors.Rgb(0x2060c0)));
     }
 
     [SupportedOSPlatform("linux")]

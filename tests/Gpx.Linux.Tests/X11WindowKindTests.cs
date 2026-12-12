@@ -4,7 +4,7 @@ using Gpx.Platform.Linux.Interop;
 
 namespace Gpx.Linux.Tests;
 
-static unsafe partial class X11WindowKindTests
+static unsafe class X11WindowKindTests
 {
     public static void Register(TestRegistry t)
     {
@@ -92,10 +92,8 @@ static unsafe partial class X11WindowKindTests
             Assert.SequenceEqual<nuint>([2, 0, 0, 0, 0], X11WindowHints.Motif(WindowDecorations.Client));
             Assert.SequenceEqual<nuint>([2, 0, 1, 0, 0], X11WindowHints.Motif(WindowDecorations.Server));
         });
-        t.DisplayTest("window-options/x11/hidden window exposes WM_CLASS and _MOTIF_WM_HINTS to a second X11 client", () =>
-        {
-            if (OperatingSystem.IsLinux()) WithHiddenWindows(ReadWindowHints);
-        });
+        t.DisplayTest("window-options/x11/hidden window exposes WM_CLASS and _MOTIF_WM_HINTS to a second X11 client",
+            Env.IsLinux ? HiddenWindows.Run(HiddenWindows.ReadWindowHints) : null);
         t.Test("window-options/x11/icon packs straight RGBA into native CARDINAL slots", () =>
         {
             var image = new RgbaImage(3, 1, [0x12, 0x34, 0x56, 0xff, 0xef, 0xcd, 0xab, 0x81, 0x01, 0x20, 0x03, 0x00]);
@@ -110,10 +108,8 @@ static unsafe partial class X11WindowKindTests
             Assert.Null(X11WindowIcon.Encode(new(1, 1, new byte[5])));
             Assert.Null(X11WindowIcon.Encode(new RgbaImage(0, 0, []) with { Width = int.MaxValue, Height = int.MaxValue }));
         });
-        t.DisplayTest("window-options/x11/second client reads icon CARDINALs and absence on hidden windows", () =>
-        {
-            if (OperatingSystem.IsLinux()) WithHiddenWindows(ReadIcon);
-        });
+        t.DisplayTest("window-options/x11/second client reads icon CARDINALs and absence on hidden windows",
+            Env.IsLinux ? HiddenWindows.Run(HiddenWindows.ReadIcon) : null);
         t.Test("window-kinds/x11/property choices for all five kinds", () =>
         {
             Assert.Equal(default, X11WindowKindPlan.For(WindowKind.Normal));
@@ -122,37 +118,30 @@ static unsafe partial class X11WindowKindTests
             Assert.Equal(new X11WindowKindPlan(false, "_NET_WM_WINDOW_TYPE_DIALOG", true, true), X11WindowKindPlan.For(WindowKind.Dialog));
             Assert.Throws<PopupNotSupportedException>(() => X11WindowKindPlan.For(WindowKind.AnchoredPopup));
         });
-        t.DisplayTest("window-kinds/x11/second client reads hidden window attributes and properties", () =>
-        {
-            if (OperatingSystem.IsLinux()) WithHiddenWindows(ReadKinds);
-        });
-        t.DisplayTest("ime/compose/x11/local key events compose text in a hidden window", () =>
-        {
-            if (OperatingSystem.IsLinux()) WithHiddenWindows(ComposeInWindow);
-        });
+        t.DisplayTest("window-kinds/x11/second client reads hidden window attributes and properties",
+            Env.IsLinux ? HiddenWindows.Run(HiddenWindows.ReadKinds) : null);
+        t.DisplayTest("ime/compose/x11/local key events compose text in a hidden window",
+            Env.IsLinux ? HiddenWindows.Run(HiddenWindows.ComposeInWindow) : null);
     }
+}
 
-    [SupportedOSPlatform("linux")]
-    static void WithHiddenWindows(Action<LinuxPlatform> run)
+[SupportedOSPlatform("linux")]
+static unsafe partial class HiddenWindows
+{
+    internal static Action Run(Action<LinuxPlatform> run) => () =>
     {
-        string? saved = Environment.GetEnvironmentVariable("GPX_LINUX_IME");
-        try
+        using var setting = new Env.Override("GPX_LINUX_IME", "off");
+        using var platform = new LinuxPlatform();
+        run(platform);
+    };
+
+    static X11Window Hidden(LinuxPlatform platform, WindowKind kind = WindowKind.Normal, WindowOptions? options = null) =>
+        (X11Window)platform.OpenWindow((options ?? new WindowOptions()) with
         {
-            Environment.SetEnvironmentVariable("GPX_LINUX_IME", "off");
-            using var platform = new LinuxPlatform();
-            run(platform);
-        }
-        finally { Environment.SetEnvironmentVariable("GPX_LINUX_IME", saved); }
-    }
+            Show = false, Focus = false, Kind = kind, Renderer = RendererPreference.CoreGraphics,
+            Bounds = new Bounds(0, 0, 40, 30)
+        });
 
-    [SupportedOSPlatform("linux")]
-    static X11Window Hidden(LinuxPlatform p, WindowKind kind) => (X11Window)p.OpenWindow(new WindowOptions
-    {
-        Show = false, Focus = false, Kind = kind, Renderer = RendererPreference.CoreGraphics,
-        Bounds = new Bounds(0, 0, 40, 30)
-    });
-
-    [SupportedOSPlatform("linux")]
     static void FocusEvent(X11Window w, bool focus)
     {
         // Dispatch only to the hidden test window. The desktop's keyboard focus never moves.
@@ -161,66 +150,38 @@ static unsafe partial class X11WindowKindTests
         w.Handle(ref ev);
     }
 
-    [SupportedOSPlatform("linux")]
-    static void ReadWindowHints(LinuxPlatform p)
+    internal static void ReadWindowHints(LinuxPlatform p)
     {
-        using var client = (X11Window)p.OpenWindow(new WindowOptions
-        {
-            Show = false, Focus = false, AppId = "dev.gpx.test", Decorations = WindowDecorations.Client,
-            Bounds = new Bounds(0, 0, 40, 30), Renderer = RendererPreference.CoreGraphics
-        });
-        using var server = Hidden(p, WindowKind.Normal);
+        using var client = Hidden(p, options: new() { AppId = "dev.gpx.test", Decorations = WindowDecorations.Client });
+        using var server = Hidden(p);
         IPlatformWindow window = client;
-        nint observer = X.XOpenDisplay(null);
-        Assert.NotEqual((nint)0, observer);
-        try
+        using var observer = new Observer();
+        X.XSync(p.Display, 0);
+        nint wmClass = observer.Atom("WM_CLASS"), motif = observer.Atom("_MOTIF_WM_HINTS");
+        Assert.Equal(Decorations.Server, ((IPlatformWindow)server).Decorations);
+        Assert.Equal(Decorations.Client(), window.Decorations);
+        Check(client, wmClass, X.XA_STRING, 8, "dev.gpx.test\0dev.gpx.test\0"u8);
+        Check(client, motif, motif, 32, [2, 0, 0, 0, 0]);
+        Check(server, wmClass, 0, 0, []);
+        Check(server, motif, 0, 0, []);
+
+        window.RequestDecorations(WindowDecorations.Server);
+        X.XSync(p.Display, 0);
+        Assert.Equal(Decorations.Server, window.Decorations);
+        Check(client, motif, motif, 32, [2, 0, 1, 0, 0]);
+        window.RequestDecorations(WindowDecorations.Client);
+        X.XSync(p.Display, 0);
+        Assert.Equal(Decorations.Client(), window.Decorations);
+        Check(client, motif, motif, 32, [2, 0, 0, 0, 0]);
+
+        void Check(X11Window w, nint property, nint expectedType, int expectedFormat, ReadOnlySpan<byte> values)
         {
-            X.XSync(p.Display, 0);
-            nint wmClass = X.Atom(observer, "WM_CLASS"), motif = X.Atom(observer, "_MOTIF_WM_HINTS");
-            Assert.Equal(Decorations.Server, ((IPlatformWindow)server).Decorations);
-            Assert.Equal(Decorations.Client(), window.Decorations);
-            Check(client, wmClass, X.XA_STRING, 8, "dev.gpx.test\0dev.gpx.test\0"u8);
-            Check(client, motif, motif, 32, [2, 0, 0, 0, 0]);
-            Check(server, wmClass, 0, 0, []);
-            Check(server, motif, 0, 0, []);
-
-            window.RequestDecorations(WindowDecorations.Server);
-            X.XSync(p.Display, 0);
-            Assert.Equal(Decorations.Server, window.Decorations);
-            Check(client, motif, motif, 32, [2, 0, 1, 0, 0]);
-            window.RequestDecorations(WindowDecorations.Client);
-            X.XSync(p.Display, 0);
-            Assert.Equal(Decorations.Client(), window.Decorations);
-            Check(client, motif, motif, 32, [2, 0, 0, 0, 0]);
-
-            void Check(X11Window w, nint property, nint expectedType, int expectedFormat, ReadOnlySpan<byte> values)
-            {
-                nint type; int format; nuint count, rest; byte* data = null;
-                int result = X.XGetWindowProperty(observer, w.XWindow, property, 0, 64, 0, X.AnyPropertyType,
-                    &type, &format, &count, &rest, &data);
-                try
-                {
-                    Assert.Equal(0, result);
-                    Assert.Equal(expectedType, type);
-                    Assert.Equal(expectedFormat, format);
-                    Assert.Equal((nuint)values.Length, count);
-                    Assert.Equal((nuint)0, rest);
-                    if (values.IsEmpty) return;
-                    Assert.True(data != null);
-                    for (int i = 0; i < values.Length; i++)
-                    {
-                        uint value = format == 32 ? (uint)((nuint*)data)[i] : data[i];
-                        Assert.Equal((uint)values[i], value);
-                    }
-                }
-                finally { if (data != null) X.XFree(data); }
-            }
+            var words = observer.Read(w.XWindow, property, 64, expectedType, expectedFormat, values.Length);
+            for (int i = 0; i < values.Length; i++) Assert.Equal((uint)values[i], (uint)words[i]);
         }
-        finally { X.XCloseDisplay(observer); }
     }
 
-    [SupportedOSPlatform("linux")]
-    static void ReadIcon(LinuxPlatform p)
+    internal static void ReadIcon(LinuxPlatform p)
     {
         // More than 65,535 CARDINALs exercises the writer across an X11 request boundary.
         const int width = 257, height = 256;
@@ -233,127 +194,122 @@ static unsafe partial class X11WindowKindTests
             pixels[i * 4 + 3] = 0x87;
         }
 
-        using var withIcon = (X11Window)p.OpenWindow(new WindowOptions
-        {
-            Icon = new(width, height, pixels), Show = false, Focus = false,
-            Bounds = new Bounds(0, 0, 40, 30), Renderer = RendererPreference.CoreGraphics
-        });
-        using var withoutIcon = Hidden(p, WindowKind.Normal);
+        using var withIcon = Hidden(p, options: new() { Icon = new(width, height, pixels) });
+        using var withoutIcon = Hidden(p);
         X.XSync(p.Display, 0);
-        nint observer = X.XOpenDisplay(null);
-        Assert.NotEqual((nint)0, observer);
-        try
-        {
-            nint atom = X.Atom(observer, "_NET_WM_ICON");
-            Check(withIcon.XWindow, true);
-            Check(withoutIcon.XWindow, false);
+        using var observer = new Observer();
+        nint atom = observer.Atom("_NET_WM_ICON");
+        Check(withIcon.XWindow, true);
+        Check(withoutIcon.XWindow, false);
 
-            void Check(nint window, bool present)
+        void Check(nint window, bool present)
+        {
+            observer.CheckUnmapped(window);
+            var words = observer.Read(window, atom, width * height + 2, present ? X.XA_CARDINAL : 0,
+                present ? 32 : 0, present ? width * height + 2 : 0);
+            if (!present) return;
+            Assert.Equal((uint)width, (uint)words[0]);
+            Assert.Equal((uint)height, (uint)words[1]);
+            for (int i = 0; i < width * height; i++)
             {
-                byte* attrs = stackalloc byte[XOff.XWindowAttributes_size];
-                Assert.NotEqual(0, X.XGetWindowAttributes(observer, window, attrs));
-                Assert.Equal(0, *(int*)(attrs + XOff.WA_map_state), "window remains unmapped");
-                nint type; int format; nuint count, rest; byte* data = null;
-                int result = X.XGetWindowProperty(observer, window, atom, 0, width * height + 2, 0, X.AnyPropertyType,
-                    &type, &format, &count, &rest, &data);
-                try
-                {
-                    Assert.Equal(0, result);
-                    Assert.Equal(present ? X.XA_CARDINAL : 0, type);
-                    Assert.Equal(present ? 32 : 0, format);
-                    Assert.Equal(present ? (nuint)(width * height + 2) : 0, count);
-                    Assert.Equal((nuint)0, rest);
-                    if (!present) return;
-                    Assert.True(data != null);
-                    // XGetWindowProperty returns format-32 values in native longs. Only their low 32 bits are defined.
-                    nuint* words = (nuint*)data;
-                    Assert.Equal((uint)width, (uint)words[0]);
-                    Assert.Equal((uint)height, (uint)words[1]);
-                    for (int i = 0; i < width * height; i++)
-                    {
-                        uint expected = 0x870000a5u | (uint)(byte)(i % width) << 16 | (uint)(i / width) << 8;
-                        Assert.Equal(expected, (uint)words[i + 2]);
-                    }
-                }
-                finally { if (data != null) X.XFree(data); }
+                uint expected = 0x870000a5u | (uint)(byte)(i % width) << 16 | (uint)(i / width) << 8;
+                Assert.Equal(expected, (uint)words[i + 2]);
             }
         }
-        finally { X.XCloseDisplay(observer); }
     }
 
-    [SupportedOSPlatform("linux")]
-    static void ReadKinds(LinuxPlatform p)
+    internal static void ReadKinds(LinuxPlatform p)
     {
-        nint observer = X.XOpenDisplay(null);
-        Assert.NotEqual((nint)0, observer);
-        try
-        {
-            using var parent = Hidden(p, WindowKind.Normal);
-            Check(parent, false, null, 0, false);
-            using (var orphan = Hidden(p, WindowKind.Dialog)) Check(orphan, false, "_NET_WM_WINDOW_TYPE_DIALOG", 0, true);
-            FocusEvent(parent, true);
-            using var floating = Hidden(p, WindowKind.Floating);
-            Check(floating, false, null, parent.XWindow, false);
-            Assert.False(parent.IsBlocked);
-            using var popup = Hidden(p, WindowKind.PopUp);
-            Check(popup, true, "_NET_WM_WINDOW_TYPE_NOTIFICATION", 0, false);
-            using var dialog = Hidden(p, WindowKind.Dialog);
-            using var second = Hidden(p, WindowKind.Dialog);
-            Check(dialog, false, "_NET_WM_WINDOW_TYPE_DIALOG", parent.XWindow, true);
-            int delivered = 0;
-            parent.OnInput = _ => { delivered++; return DispatchEventResult.Unhandled; };
-            Key(parent, 'a', true);
-            Assert.Equal(0, delivered);
-            dialog.Close();
-            Assert.True(parent.IsBlocked);
-            second.Dispose();
-            Key(parent, 'a', true);
-            Assert.Equal(1, delivered);
-            using var last = Hidden(p, WindowKind.Dialog);
-            var closed = new List<string>();
-            last.OnClose = () => { closed.Add("dialog"); parent.Close(); };
-            parent.OnClose = () => closed.Add("parent");
-            parent.Close();
-            Assert.SequenceEqual(["dialog", "parent"], closed);
-            Assert.True(p.OpenX11Windows.Contains(floating));
+        using var observer = new Observer();
+        using var parent = Hidden(p);
+        Check(parent, false, null, 0, false);
+        using (var orphan = Hidden(p, WindowKind.Dialog)) Check(orphan, false, "_NET_WM_WINDOW_TYPE_DIALOG", 0, true);
+        FocusEvent(parent, true);
+        using var floating = Hidden(p, WindowKind.Floating);
+        Check(floating, false, null, parent.XWindow, false);
+        Assert.False(parent.IsBlocked);
+        using var popup = Hidden(p, WindowKind.PopUp);
+        Check(popup, true, "_NET_WM_WINDOW_TYPE_NOTIFICATION", 0, false);
+        using var dialog = Hidden(p, WindowKind.Dialog);
+        using var second = Hidden(p, WindowKind.Dialog);
+        Check(dialog, false, "_NET_WM_WINDOW_TYPE_DIALOG", parent.XWindow, true);
+        int delivered = 0;
+        parent.OnInput = _ => { delivered++; return DispatchEventResult.Unhandled; };
+        Key(parent, 'a', true);
+        Assert.Equal(0, delivered);
+        dialog.Close();
+        Assert.True(parent.IsBlocked);
+        second.Dispose();
+        Key(parent, 'a', true);
+        Assert.Equal(1, delivered);
+        using var last = Hidden(p, WindowKind.Dialog);
+        var closed = new List<string>();
+        last.OnClose = () => { closed.Add("dialog"); parent.Close(); };
+        parent.OnClose = () => closed.Add("parent");
+        parent.Close();
+        Assert.SequenceEqual(["dialog", "parent"], closed);
+        Assert.True(p.OpenX11Windows.Contains(floating));
 
-            void Check(X11Window w, bool redirect, string? type, nint transient, bool modal)
+        void Check(X11Window w, bool redirect, string? type, nint transient, bool modal)
+        {
+            X.XSync(p.Display, 0); // owner's property writes must reach the server before the observer reads
+            observer.CheckUnmapped(w.XWindow, redirect);
+            observer.CheckProperty(w.XWindow, "_NET_WM_WINDOW_TYPE", X.XA_ATOM, type == null ? 0 : observer.Atom(type));
+            observer.CheckProperty(w.XWindow, "WM_TRANSIENT_FOR", 33 /* WINDOW */, transient);
+            observer.CheckProperty(w.XWindow, "_NET_WM_STATE", X.XA_ATOM, modal ? observer.Atom("_NET_WM_STATE_MODAL") : 0);
+        }
+    }
+
+    // A second client reads server state. Xlib returns format-32 data in native longs,
+    // so icon and hint checks below compare only their low 32 bits.
+    sealed class Observer : IDisposable
+    {
+        readonly nint _display = X.XOpenDisplay(null);
+
+        public Observer() => Assert.NotEqual((nint)0, _display);
+        public void Dispose() => X.XCloseDisplay(_display);
+        public nint Atom(string name) => X.Atom(_display, name);
+
+        public void CheckUnmapped(nint window, bool? redirect = null)
+        {
+            byte* attrs = stackalloc byte[XOff.XWindowAttributes_size];
+            Assert.NotEqual(0, X.XGetWindowAttributes(_display, window, attrs));
+            Assert.Equal(0, *(int*)(attrs + XOff.WA_map_state), redirect is null ? "window remains unmapped" : null);
+            if (redirect is bool value) Assert.Equal(value ? 1 : 0, *(int*)(attrs + XOff.WA_override_redirect));
+        }
+
+        public nint[] Read(nint window, nint property, int limit, nint expectedType, int expectedFormat, int length, string? name = null)
+        {
+            nint type; int format; nuint count, rest; byte* data = null;
+            int result = X.XGetWindowProperty(_display, window, property, 0, limit, 0, X.AnyPropertyType,
+                &type, &format, &count, &rest, &data);
+            try
             {
-                X.XSync(p.Display, 0); // owner's property writes must reach the server before the observer reads
-                byte* attrs = stackalloc byte[XOff.XWindowAttributes_size];
-                Assert.NotEqual(0, X.XGetWindowAttributes(observer, w.XWindow, attrs));
-                Assert.Equal(0, *(int*)(attrs + XOff.WA_map_state));
-                Assert.Equal(redirect ? 1 : 0, *(int*)(attrs + XOff.WA_override_redirect));
-                CheckProperty(observer, w.XWindow, "_NET_WM_WINDOW_TYPE", X.XA_ATOM, type == null ? 0 : X.Atom(observer, type));
-                CheckProperty(observer, w.XWindow, "WM_TRANSIENT_FOR", 33 /* WINDOW */, transient);
-                CheckProperty(observer, w.XWindow, "_NET_WM_STATE", X.XA_ATOM, modal ? X.Atom(observer, "_NET_WM_STATE_MODAL") : 0);
+                Assert.Equal(0, result, name);
+                Assert.Equal(expectedType, type, name);
+                Assert.Equal(expectedFormat, format, name);
+                Assert.Equal((nuint)length, count, name);
+                Assert.Equal((nuint)0, rest);
+                if (length == 0) return [];
+                Assert.True(data != null, name);
+                if (format == 32) return new ReadOnlySpan<nint>(data, length).ToArray();
+                var values = new nint[length];
+                for (int i = 0; i < length; i++) values[i] = data[i];
+                return values;
             }
+            finally { if (data != null) X.XFree(data); }
         }
-        finally { X.XCloseDisplay(observer); }
-    }
 
-    [SupportedOSPlatform("linux")]
-    static void CheckProperty(nint display, nint window, string name, nint expectedType, nint expectedValue)
-    {
-        nint type; int format; nuint count, rest; byte* data = null;
-        int result = X.XGetWindowProperty(display, window, X.Atom(display, name), 0, 2, 0, X.AnyPropertyType,
-            &type, &format, &count, &rest, &data);
-        try
+        public void CheckProperty(nint window, string name, nint type, nint value)
         {
-            Assert.Equal(0, result, name);
-            Assert.Equal(expectedValue == 0 ? 0 : expectedType, type, name);
-            Assert.Equal(expectedValue == 0 ? 0 : 32, format, name);
-            Assert.Equal(expectedValue == 0 ? (nuint)0 : 1, count, name);
-            Assert.Equal((nuint)0, rest);
-            if (expectedValue != 0) Assert.Equal(expectedValue, *(nint*)data, name);
+            if (value == 0) Read(window, Atom(name), 2, 0, 0, 0, name);
+            else Assert.Equal(value, Read(window, Atom(name), 2, type, 32, 1, name)[0], name);
         }
-        finally { if (data != null) X.XFree(data); }
     }
 
-    [SupportedOSPlatform("linux")]
-    static void ComposeInWindow(LinuxPlatform p)
+    internal static void ComposeInWindow(LinuxPlatform p)
     {
-        using var w = Hidden(p, WindowKind.Normal);
+        using var w = Hidden(p);
         FocusEvent(w, true);
         p.X11!.Keyboard.Compose.UseEngine(XkbComposeEngine.FromText("<a> <e> : \"æ\" ae\n"), "test table");
         var handler = new ImeTests.FakeHandler();
@@ -371,7 +327,6 @@ static unsafe partial class X11WindowKindTests
         Assert.Equal("æ", ((KeyDownEvent)events[2]).Keystroke.KeyChar);
     }
 
-    [SupportedOSPlatform("linux")]
     static void Key(X11Window w, char c, bool press)
     {
         byte code = XKeysymToKeycode(w.Platform.Display, c);

@@ -11,11 +11,8 @@ internal static class SoftwarePresenterTests
 {
     internal static void Register(TestRegistry t) => t.Group("software-presenter", t =>
     {
-        t.Test("socketpair/wayland captures keep their pixels while later frames reuse the renderer's frames", () =>
-        {
-            if (!OperatingSystem.IsLinux() || !WaylandNative.IsAvailable) throw new TestSkippedException("requires Linux libwayland-client");
-            WaylandWindowTests.WithServer(CapturesSurviveLaterFrames);
-        });
+        t.SocketTest("socketpair/wayland captures keep their pixels while later frames reuse the renderer's frames",
+            Env.IsLinux ? WaylandWindowTests.Scenario(CapturesSurviveLaterFrames) : null);
     });
 
     [SupportedOSPlatform("linux")]
@@ -25,12 +22,12 @@ internal static class SoftwarePresenterTests
         var scene = new Scene { ClearColor = new(1, 0, 0, 1), ViewportSize = new(6, 4) };
         window.OnRequestFrame = _ => window.Draw(scene);
         window.RequestFrame();
-        Sync(conn);
-        uint surface = Word(server.ReceivedRequests.Last(r => r.Interface == "wl_compositor" && r.Opcode == WlCompositorOp.CreateSurface));
+        WaylandWindowTests.Sync(conn);
+        uint surface = server.Created("wl_compositor", WlCompositorOp.CreateSurface);
         WaylandWindowTests.Configure(server, window, 6, 4);
-        Sync(conn);
+        WaylandWindowTests.Sync(conn);
         dispatcher.Drain();
-        Sync(conn);
+        WaylandWindowTests.Sync(conn);
         Assert.Equal(1L, window.DrawCount);
         var red = Assert.NotNull(window.CaptureFrame());
         Assert.True(ReferenceEquals(red, window.CaptureFrame()), "a second capture of the same frame reuses the copy");
@@ -39,18 +36,17 @@ internal static class SoftwarePresenterTests
         (Rgba Color, byte[] Pixel)[] next = [(new(0, 0, 1, 1), [0, 0, 255, 255]), (new(0, 1, 0, 1), [0, 255, 0, 255]), (new(1, 1, 1, 1), [255, 255, 255, 255])];
         for (int i = 0; i < next.Length; i++)
         {
-            server.SendEvent(Word(server.ReceivedRequests.Last(r => r.ObjectId == surface && r.Opcode == WlSurfaceOp.Frame)), (ushort)WlCallbackEvt.Done,
-                w => w.WriteUInt((uint)(16 * (i + 1))));
-            uint pool = Word(server.ReceivedRequests.Last(r => r.Interface == "wl_shm" && r.Opcode == WlShmOp.CreatePool));
-            var buffers = server.ReceivedRequests.Where(r => r.ObjectId == pool && r.Opcode == WlShmPoolOp.CreateBuffer).ToArray();
+            server.SendEvent(server.Last(surface, WlSurfaceOp.Frame).Word(), WlCallbackEvt.Done, 16 * (i + 1));
+            uint pool = server.Created("wl_shm", WlShmOp.CreatePool);
+            var buffers = server.Requests(pool, WlShmPoolOp.CreateBuffer);
             Assert.Equal(2, buffers.Length);
-            foreach (var buffer in buffers) server.SendEvent(Word(buffer), (ushort)WlBufferEvt.Release);
-            Sync(conn);
+            foreach (var buffer in buffers) server.SendEvent(buffer.Word(), WlBufferEvt.Release);
+            WaylandWindowTests.Sync(conn);
             dispatcher.Drain();
             scene.ClearColor = next[i].Color;
             window.RequestFrame();
             dispatcher.Drain();
-            Sync(conn);
+            WaylandWindowTests.Sync(conn);
             Assert.Equal(i + 2L, window.DrawCount);
             var image = Assert.NotNull(window.CaptureFrame());
             Assert.False(captures.Any(c => ReferenceEquals(c.Image, image)), $"frame {i + 2} returns a new capture");
@@ -64,8 +60,4 @@ internal static class SoftwarePresenterTests
                 Assert.SequenceEqual(pixel, image.Pixels.Skip(k).Take(4), $"capture of {string.Join(",", pixel)} at byte {k}");
         }
     }
-
-    static uint Word(MockClientRequest request, int index = 0) => BitConverter.ToUInt32(request.Payload, index * 4);
-    [SupportedOSPlatform("linux")]
-    static void Sync(WaylandConnection connection) => Assert.True(connection.Roundtrip() >= 0);
 }

@@ -7,10 +7,8 @@ static partial class AtspiTests
 {
     static void RegisterCompleteness(TestRegistry t)
     {
-        t.Test("cache/snapshot agrees with the accessible tree and registry parent", () =>
+        t.BridgeTest("cache/snapshot agrees with the accessible tree and registry parent", (rig, bus) =>
         {
-            using var rig = new Rig();
-            var bus = rig.A11y;
             var reply = bus.CallRaw(Atspi.CachePath, Atspi.ICache, "GetItems");
             Assert.Equal("a((so)(so)(so)iiassusau)", reply.Signature);
             var items = ((object[])reply.ReadBody()[0]).Cast<object[]>().ToArray();
@@ -34,10 +32,8 @@ static partial class AtspiTests
             Assert.Equal(Atspi.ErrorInvalidArgs, bus.CallRaw(Atspi.CachePath, Atspi.ICache, "GetItems", "i", 1).ErrorName);
         });
 
-        t.Test("cache/window and subtree changes send typed add and remove signals", () =>
+        t.BridgeTest("cache/window and subtree changes send typed add and remove signals", (rig, bus) =>
         {
-            using var rig = new Rig();
-            var bus = rig.A11y;
             var source = new FakeSource();
             using var window = new AtspiWindow(rig.Bridge, new FakeHost(), source);
             var nodes = Nodes()[..2];
@@ -72,12 +68,10 @@ static partial class AtspiTests
                 "remove " + child, "add " + replacement, "remove " + replacement, "remove " + parent, "remove " + window.FramePath }, changes);
         });
 
-        t.Test("editable/UTF-8 insertion length and consecutive edits use live scalar positions", () =>
+        t.BridgeTest("editable/UTF-8 insertion length and consecutive edits use live scalar positions", (rig, bus) =>
         {
-            using var rig = new Rig();
             var input = new FakeInput("a😀c", new(new(0, 0), false));
             rig.Host.InputHandler = input;
-            var bus = rig.A11y;
             var xml = System.Xml.Linq.XElement.Parse((string)bus.Call(P(1), Atspi.Introspectable, "Introspect")[0]);
             var editable = xml.Elements("interface").Single(e => (string?)e.Attribute("name") == Atspi.IEditableText);
             Assert.Equal(6, editable.Elements("method").Count());
@@ -115,12 +109,10 @@ static partial class AtspiTests
             Assert.Equal("done", input.Text);
         });
 
-        t.Test("editable/unfocused read-only disabled and secure targets reject edits and copies", () =>
+        t.BridgeTest("editable/unfocused read-only disabled and secure targets reject edits and copies", (rig, bus) =>
         {
-            using var rig = new Rig();
             var input = new FakeInput("private", new(new(0, 0), false)) { IsSecure = true };
             rig.Host.InputHandler = input;
-            var bus = rig.A11y;
             bool Edit() => (bool)bus.Call(P(1), Atspi.IEditableText, "SetTextContents", "s", "changed")[0];
             Assert.False(Edit());
             Assert.Equal(Atspi.ErrorInvalidArgs, bus.CallRaw(P(1), Atspi.IEditableText, "CopyText", "ii", 0, 3).ErrorName);
@@ -145,16 +137,15 @@ static partial class AtspiTests
             Assert.True(rig.Host.Clipboard is null);
         });
 
-        t.Test("text/Unicode graphemes words sentences and hard lines return scalar ranges", () =>
+        t.BridgeTest("text/Unicode graphemes words sentences and hard lines return scalar ranges", (rig, bus) =>
         {
-            using var rig = new Rig();
             var nodes = Nodes();
             string Unit(string text, int offset, uint kind)
             {
                 nodes = (AccessibilityNode[])nodes.Clone();
                 nodes[1] = nodes[1] with { Value = text };
                 rig.Source.Set(new(nodes, 1));
-                return string.Join("|", rig.A11y.Call(P(1), Atspi.IText, "GetStringAtOffset", "iu", offset, kind));
+                return string.Join("|", bus.Call(P(1), Atspi.IText, "GetStringAtOffset", "iu", offset, kind));
             }
             Assert.Equal("é|0|2", Unit("é!", 1, 0));
             Assert.Equal("👨‍👩‍👧|1|6", Unit("a👨‍👩‍👧!", 4, 0));

@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Text;
 using Gpx.Platform.Linux.DBus;
 using Gpx.Platform.Linux.Input.Ime;
+using static Gpx.Linux.Tests.XimReplies;
 
 namespace Gpx.Linux.Tests;
 
@@ -146,13 +147,13 @@ static class ImeTests
             var client = peer.Client;
             client.Start();
             Assert.Equal("01 00 02 00 6c 00 01 00 00 00 00 00", peer.Last(), "CONNECT: little-endian, protocol 1.0, no auth");
-            peer.Reply(XimOp.ConnectReply, w => w.U16(1).U16(0));
+            client.Receive(ConnectReply());
             Assert.Equal("1e 00 01 00 01 43 00 00", peer.Last(), "OPEN(\"C\") as upstream");
-            peer.OpenReply();
+            client.Receive(OpenReply());
             Assert.Equal("26 00 06 00 01 00 0e 00 0d 43 4f 4d 50 4f 55 4e 44 5f 54 45 58 54 00 00 00 00 00 00", peer.Last(), "ENCODING_NEGOTIATION(COMPOUND_TEXT)");
-            peer.Reply(XimOp.EncodingNegotiationReply, w => w.U16(1).U16(0).U16(0).U16(0));
+            client.Receive(EncodingReply());
             Assert.Equal("2c 00 02 00 01 00 02 00 05 00 00 00", peer.Last(), "GET_IM_VALUES(queryInputStyle)");
-            peer.StylesReply(0x404, 0x402, 0x408);
+            client.Receive(StylesReply(0x404, 0x402, 0x408));
             Assert.Equal(XimClient.Phase.Ready, client.State);
             Assert.Equal(0x402u, client.InputStyle, "PreeditCallbacks|StatusNothing (on-the-spot, as upstream)");
 
@@ -160,7 +161,7 @@ static class ImeTests
             ctl.FocusChanged(true);
             Assert.Equal("32 00 07 00 01 00 18 00 0a 00 04 00 02 04 00 00 0b 00 04 00 34 12 00 00 0c 00 04 00 34 12 00 00", peer.Last(),
                 "CREATE_IC(inputStyle, clientWindow, focusWindow)");
-            peer.Reply(XimOp.CreateIcReply, w => w.U16(1).U16(7));
+            client.Receive(CreateIcReply());
             Assert.Equal("3a 00 01 00 01 00 07 00", peer.Messages[^2], "SET_IC_FOCUS");
             Assert.Equal("36 00 05 00 01 00 07 00 0c 00 00 00 0d 00 08 00 0e 00 04 00 14 00 48 00", peer.Last(),
                 "SET_IC_VALUES(preeditAttributes{spotLocation(20, 72)}) = caret right/bottom in device px");
@@ -228,7 +229,7 @@ static class ImeTests
         {
             var peer = new FakeXimPeer();
             peer.Client.Start();
-            peer.Reply(XimOp.ConnectReply, w => w.U16(1).U16(0));
+            peer.Client.Receive(ConnectReply());
             peer.Reply(XimOp.Error, w => { w.U16(0).U16(0).U16(0).U16(16).U16(3).U16(0).Bytes("bad"u8).Pad4(); });
             Assert.Equal(XimClient.Phase.Failed, peer.Client.State);
             Assert.True(peer.Client.Status.Contains("XIM_ERROR 16: bad"), peer.Client.Status);
@@ -406,10 +407,8 @@ static class ImeTests
             ctl.Dispose();
         });
 
-        t.DisplayTest("live/platform: InputMethod reports the path in use; with an XIM server the handshake completes and a key comes back", () =>
-        {
-            if (OperatingSystem.IsLinux()) LivePlatform();
-        });
+        t.DisplayTest("live/platform: InputMethod reports the path in use; with an XIM server the handshake completes and a key comes back",
+            Env.IsLinux ? LivePlatform : null);
     });
 
     [System.Runtime.Versioning.SupportedOSPlatform("linux")]
@@ -517,24 +516,7 @@ static class ImeTests
         public readonly XimClient Client;
         public FakeXimPeer() { Client = new XimClient(m => Messages.Add(Hex(m)), "@server=fake"); }
         public string Last() => Messages[^1];
-        public void Reply(byte op, Action<XimWriter> body) { var w = new XimWriter(); body(w); Client.Receive(XimWriter.Message(op, w.ToArray())); }
-        public void OpenReply() => Reply(XimOp.OpenReply, w =>
-        {
-            var im = new XimWriter();
-            Attr(im, 5, Xim.TypeStyles, Xim.QueryInputStyle);
-            var ic = new XimWriter();
-            Attr(ic, 10, Xim.TypeCard32, Xim.InputStyle); Attr(ic, 11, Xim.TypeWindow, Xim.ClientWindow); Attr(ic, 12, Xim.TypeWindow, Xim.FocusWindow);
-            Attr(ic, 13, Xim.TypeNested, Xim.PreeditAttributes); Attr(ic, 14, Xim.TypePoint, Xim.SpotLocation);
-            w.U16(1).U16(im.Length).Bytes(im.ToArray()).U16(ic.Length).U16(0).Bytes(ic.ToArray());
-        });
-        static void Attr(XimWriter w, ushort id, ushort type, string name) { w.U16(id).U16(type).U16(name.Length).Bytes(Encoding.ASCII.GetBytes(name)).Pad4(); }
-        public void StylesReply(params uint[] styles) => Reply(XimOp.GetImValuesReply, w =>
-        {
-            var v = new XimWriter().U16(styles.Length).U16(0);
-            foreach (var s in styles) v.U32(s);
-            var value = v.ToArray();
-            w.U16(1).U16(4 + value.Length).U16(5).U16(value.Length).Bytes(value);
-        });
+        public void Reply(byte op, Action<XimWriter> body) => Client.Receive(Msg(op, body));
         public void PreeditDraw(int caret, int first, int length, string? text) => Reply(XimOp.PreeditDraw, w =>
         {
             var b = text is null ? [] : CompoundText.Encode(text);
@@ -551,13 +533,10 @@ static class ImeTests
         {
             var p = new FakeXimPeer();
             p.Client.Start();
-            p.Reply(XimOp.ConnectReply, w => w.U16(1).U16(0));
-            p.OpenReply();
-            p.Reply(XimOp.EncodingNegotiationReply, w => w.U16(1).U16(0).U16(0).U16(0));
-            p.StylesReply(0x402);
+            foreach (var message in Handshake().Take(4)) p.Client.Receive(message);
             var (ctl, target, h) = p.Window(0x1234);
             ctl.FocusChanged(true);
-            p.Reply(XimOp.CreateIcReply, w => w.U16(1).U16(7));
+            p.Client.Receive(CreateIcReply());
             Assert.True(ctl.Context!.IsReady);
             return (p, ctl, target, h);
         }
@@ -663,4 +642,48 @@ static class ImeTests
 
         public void Dispose() { Ctl.Dispose(); Engine.Dispose(); Bus.Dispose(); }
     }
+}
+
+// The same server supplies the exact-byte tests and the valid seeds for damaged XIM replies.
+static class XimReplies
+{
+    internal static byte[] Msg(byte op, Action<XimWriter> body)
+    {
+        var writer = new XimWriter();
+        body(writer);
+        return XimWriter.Message(op, writer.ToArray());
+    }
+
+    internal static IEnumerable<byte[]> Handshake()
+    {
+        yield return ConnectReply();
+        yield return OpenReply();
+        yield return EncodingReply();
+        yield return StylesReply(0x402);
+        yield return CreateIcReply();
+    }
+
+    internal static byte[] ConnectReply() => Msg(XimOp.ConnectReply, w => w.U16(1).U16(0));
+    internal static byte[] EncodingReply() => Msg(XimOp.EncodingNegotiationReply, w => w.U16(1).U16(0).U16(0).U16(0));
+    internal static byte[] CreateIcReply() => Msg(XimOp.CreateIcReply, w => w.U16(1).U16(7));
+    internal static byte[] OpenReply() => Msg(XimOp.OpenReply, w =>
+    {
+        var im = new XimWriter();
+        Attr(im, 5, Xim.TypeStyles, Xim.QueryInputStyle);
+        var ic = new XimWriter();
+        Attr(ic, 10, Xim.TypeCard32, Xim.InputStyle);
+        Attr(ic, 11, Xim.TypeWindow, Xim.ClientWindow);
+        Attr(ic, 12, Xim.TypeWindow, Xim.FocusWindow);
+        Attr(ic, 13, Xim.TypeNested, Xim.PreeditAttributes);
+        Attr(ic, 14, Xim.TypePoint, Xim.SpotLocation);
+        w.U16(1).U16(im.Length).Bytes(im.ToArray()).U16(ic.Length).U16(0).Bytes(ic.ToArray());
+    });
+    static void Attr(XimWriter w, ushort id, ushort type, string name) { w.U16(id).U16(type).U16(name.Length).Bytes(Encoding.ASCII.GetBytes(name)).Pad4(); }
+    internal static byte[] StylesReply(params uint[] styles) => Msg(XimOp.GetImValuesReply, w =>
+    {
+        var v = new XimWriter().U16(styles.Length).U16(0);
+        foreach (var s in styles) v.U32(s);
+        var value = v.ToArray();
+        w.U16(1).U16(4 + value.Length).U16(5).U16(value.Length).Bytes(value);
+    });
 }

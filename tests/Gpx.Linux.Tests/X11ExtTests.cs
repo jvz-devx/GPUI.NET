@@ -14,16 +14,7 @@ static class X11ExtTests
         t.Group("portable", Portable);
         if (!OperatingSystem.IsLinux()) { t.Skip("x11/input/xi2/*", "Linux only"); t.Skip("dnd/*", "Linux only"); t.Skip("displays/*", "Linux only"); t.Skip("wm/*", "Linux only"); return; }
         if (!Env.HasDisplay) { t.Skip("x11/input/xi2/*", "no DISPLAY"); t.Skip("dnd/*", "no DISPLAY"); t.Skip("displays/*", "no DISPLAY"); t.Skip("wm/*", "no DISPLAY"); return; }
-        RegisterLinux(t);
-    }
-
-    [SupportedOSPlatform("linux")]
-    static void RegisterLinux(TestRegistry t)
-    {
-        t.Group("x11", t => t.Group("input", t => t.Group("xi2", Xi2)));
-        t.Group("dnd", Dnd);
-        t.Group("displays", Displays);
-        t.Group("wm", Wm);
+        X11ExtensionCases.Register(t);
     }
 
     static void Portable(TestRegistry t)
@@ -75,30 +66,37 @@ static class X11ExtTests
             Assert.SequenceEqual(paths, UriList.ParsePaths(list));
             Assert.SequenceEqual(new[] { "/etc/hosts", "/a" }, UriList.ParsePaths("# comment\r\nfile://localhost/etc/hosts\r\nhttp://example.org/x\r\nfile:/a\r\n"));
         });
-        if (OperatingSystem.IsLinux()) PortableLinux(t);
+        if (OperatingSystem.IsLinux()) X11ExtensionCases.Dpi(t);
     }
+}
 
-    [SupportedOSPlatform("linux")]
-    static void PortableLinux(TestRegistry t)
+[SupportedOSPlatform("linux")]
+static class X11ExtensionCases
+{
+    internal static void Register(TestRegistry t)
     {
-            t.Test("displays/upstream dpi → scale rule", () =>
-            {
-                Assert.Equal(1f, LinuxOnly.Dpi(1280, 1024, 339, 271), "Xvfb's 96 dpi monitor");
-                Assert.Equal(2f, LinuxOnly.Dpi(3840, 2160, 508, 286), "192 dpi → 2");
-                Assert.Equal(29f / 12, LinuxOnly.Dpi(3840, 2160, 423, 238), "≈230 dpi → 29/12 (quantized to 1/12)");
-                Assert.Equal(1.25f, LinuxOnly.Dpi(1920, 1080, 406, 228), "≈120 dpi → 1.25");
-                Assert.Null(LinuxOnly.Dpi(1920, 1080, 0, 0), "unknown physical size");
-                Assert.Equal(1f, LinuxOnly.Dpi(800, 600, 2, 2), "implausible (> 20x) → 1");
-            });
+        t.Group("x11", t => t.Group("input", t => t.Group("xi2", Xi2)));
+        t.Group("dnd", Dnd);
+        t.Group("displays", Displays);
+        t.Group("wm", Wm);
     }
 
-    [SupportedOSPlatform("linux")]
-    static class LinuxOnly { public static float? Dpi(int w, int h, int mw, int mh) => X11Displays.DpiFactor(w, h, mw, mh); }
+    internal static void Dpi(TestRegistry t)
+    {
+        t.Test("displays/upstream dpi → scale rule", () =>
+        {
+            Assert.Equal(1f, X11Displays.DpiFactor(1280, 1024, 339, 271), "Xvfb's 96 dpi monitor");
+            Assert.Equal(2f, X11Displays.DpiFactor(3840, 2160, 508, 286), "192 dpi → 2");
+            Assert.Equal(29f / 12, X11Displays.DpiFactor(3840, 2160, 423, 238), "≈230 dpi → 29/12 (quantized to 1/12)");
+            Assert.Equal(1.25f, X11Displays.DpiFactor(1920, 1080, 406, 228), "≈120 dpi → 1.25");
+            Assert.Null(X11Displays.DpiFactor(1920, 1080, 0, 0), "unknown physical size");
+            Assert.Equal(1f, X11Displays.DpiFactor(800, 600, 2, 2), "implausible (> 20x) → 1");
+        });
+    }
 
     static LinuxPlatform? s_p;
-    [SupportedOSPlatform("linux")] static LinuxPlatform P => s_p ??= new LinuxPlatform();
+    static LinuxPlatform P => s_p ??= new LinuxPlatform();
 
-    [SupportedOSPlatform("linux")]
     sealed class Win : IDisposable
     {
         public readonly X11Window W;
@@ -116,7 +114,6 @@ static class X11ExtTests
         public void Dispose() { W.Dispose(); P.PumpEvents(); }
     }
 
-    [SupportedOSPlatform("linux")]
     static T WaitFor<T>(Win w, Func<T, bool>? pred = null, int ms = 3000, LinuxPlatform? also = null) where T : PlatformInput
     {
         T? hit = null;
@@ -124,14 +121,12 @@ static class X11ExtTests
         return hit ?? throw new AssertionException($"no {typeof(T).Name} arrived; got [{string.Join(", ", w.Inputs.Select(i => i is FileDropEvent f ? "FileDrop." + f.Phase : i.GetType().Name))}]");
     }
 
-    [SupportedOSPlatform("linux")]
     static bool Pump(Func<bool> done, int ms = 3000, LinuxPlatform? also = null) =>
         P.RunUntil(() => { also?.PumpEvents(); return done(); }, TimeSpan.FromMilliseconds(ms));
 
     static bool XiExpected => Environment.GetEnvironmentVariable("GPX_X11_XINPUT2") != "0";
 
     // ---- XInput 2 --------------------------------------------------------------------------------------------------------------
-    [SupportedOSPlatform("linux")]
     static void Xi2(TestRegistry t)
     {
         t.Test("backend and devices", () =>
@@ -211,7 +206,6 @@ static class X11ExtTests
         });
     }
 
-    [SupportedOSPlatform("linux")]
     static unsafe void Motion(X11Window w, int source, double x, double y, (int Valuator, double Value)[] vals)
     {
         byte* d = (byte*)NativeMemory.AllocZeroed(XOff.XIDeviceEvent_size);
@@ -230,7 +224,6 @@ static class X11ExtTests
         finally { NativeMemory.Free(d); NativeMemory.Free(mask); NativeMemory.Free(values); }
     }
 
-    [SupportedOSPlatform("linux")]
     static unsafe void Button(X11Window w, int evtype, int source, int detail, int flags)
     {
         byte* d = (byte*)NativeMemory.AllocZeroed(XOff.XIDeviceEvent_size);
@@ -238,7 +231,6 @@ static class X11ExtTests
         finally { NativeMemory.Free(d); }
     }
 
-    [SupportedOSPlatform("linux")]
     static unsafe void Enter(X11Window w, int evtype)
     {
         byte* d = (byte*)NativeMemory.AllocZeroed(XOff.XIEnterEvent_size);
@@ -252,7 +244,6 @@ static class X11ExtTests
         finally { NativeMemory.Free(d); }
     }
 
-    [SupportedOSPlatform("linux")]
     static unsafe void Fill(byte* d, X11Window w, int evtype, int source, int detail, int flags, double x, double y)
     {
         *(int*)(d + XOff.Any_type) = X.GenericEvent;
@@ -268,7 +259,6 @@ static class X11ExtTests
     // ---- XDND ------------------------------------------------------------------------------------------------------------------
     static readonly string[] s_paths = ["/tmp/gpx dnd/a b.txt", "/tmp/gpx-dnd/ü €.png"];
 
-    [SupportedOSPlatform("linux")]
     static void Dnd(TestRegistry t)
     {
         t.Test("two windows of one app: enter, move, drop (XTEST pointer)", () =>
@@ -331,7 +321,6 @@ static class X11ExtTests
     }
 
     // ---- RandR displays --------------------------------------------------------------------------------------------------------
-    [SupportedOSPlatform("linux")]
     static void Displays(TestRegistry t)
     {
         int expectScreens = int.TryParse(Environment.GetEnvironmentVariable("GPX_TEST_X_SCREENS"), out var n) ? n : 1;
@@ -403,7 +392,6 @@ static class X11ExtTests
     }
 
     // ---- window-manager hints --------------------------------------------------------------------------------------------------
-    [SupportedOSPlatform("linux")]
     static unsafe List<(nint Type, nint Window, long[] Data)> ClientMessages(LinuxPlatform listener)
     {
         var list = new List<(nint, nint, long[])>();
@@ -419,7 +407,6 @@ static class X11ExtTests
         return list;
     }
 
-    [SupportedOSPlatform("linux")]
     static void Wm(TestRegistry t)
     {
         t.Test("WM_NORMAL_HINTS min size and fixed size as another client reads them", () =>
@@ -491,7 +478,6 @@ static class X11ExtTests
     }
 
     /// <summary>A window manager runs when the root window carries _NET_SUPPORTING_WM_CHECK (EWMH); Xvfb alone has none.</summary>
-    [SupportedOSPlatform("linux")]
     static unsafe bool WindowManagerRunning(LinuxPlatform p)
     {
         nint actual; int fmt; nuint n, after; byte* data = null;
@@ -500,10 +486,8 @@ static class X11ExtTests
         finally { if (data != null) X.XFree(data); }
     }
 
-    [SupportedOSPlatform("linux")]
     static unsafe string AtomName(nint d, nint atom) => Utf8Z.Read(X.XGetAtomName(d, atom)) ?? "?";
 
-    [SupportedOSPlatform("linux")]
     static unsafe (long Flags, int MinW, int MinH, int MaxW, int MaxH) Hints(LinuxPlatform other, nint win)
     {
         byte* h = stackalloc byte[XOff.XSizeHints_size];
@@ -514,7 +498,6 @@ static class X11ExtTests
             *(int*)(h + XOff.SizeHints_max_width), *(int*)(h + XOff.SizeHints_max_height));
     }
 
-    [SupportedOSPlatform("linux")]
     static unsafe string? ReadUtf8(LinuxPlatform other, nint win, string prop, string type)
     {
         nint actual; int fmt; nuint n, after; byte* data = null;
@@ -523,7 +506,6 @@ static class X11ExtTests
         finally { if (data != null) X.XFree(data); }
     }
 
-    [SupportedOSPlatform("linux")]
     static unsafe void SetAtoms(LinuxPlatform other, nint win, nint prop, nint type, nint[] values)
     {
         fixed (nint* v = values.Length == 0 ? new nint[1] : values)

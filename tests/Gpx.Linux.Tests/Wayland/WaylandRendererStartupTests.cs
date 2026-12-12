@@ -7,21 +7,21 @@ using Gpx.Platform.Linux.Wayland.Windowing;
 
 namespace Gpx.Linux.Tests;
 
+sealed class WaylandTestFactory(string name, bool compatible, IRenderer? renderer = null) : IRendererFactoryBackend
+{
+    public string Name => name;
+    public int Attempts { get; private set; }
+    public bool Supports(SurfaceKind kind) => compatible && kind == SurfaceKind.WaylandSurface;
+    public IRenderer CreateForSurface(PlatformSurface surface, IntSize devicePixels, float scaleFactor)
+    {
+        Attempts++;
+        return renderer ?? throw new InvalidOperationException("Test Wayland renderer startup failure");
+    }
+    public IRenderer CreateOffscreen(IntSize devicePixels, float scaleFactor) => throw new NotSupportedException();
+}
+
 static class WaylandRendererStartupTests
 {
-    sealed class Factory(string name, bool compatible, IRenderer? renderer = null) : IRendererFactoryBackend
-    {
-        public string Name => name;
-        public int Attempts { get; private set; }
-        public bool Supports(SurfaceKind kind) => compatible && kind == SurfaceKind.WaylandSurface;
-        public IRenderer CreateForSurface(PlatformSurface surface, IntSize devicePixels, float scaleFactor)
-        {
-            Attempts++;
-            return renderer ?? throw new InvalidOperationException("Test Wayland renderer startup failure");
-        }
-        public IRenderer CreateOffscreen(IntSize devicePixels, float scaleFactor) => throw new NotSupportedException();
-    }
-
     sealed class GatedRenderer : IRenderer, IPresentGatedRenderer
     {
         public int Disposals { get; private set; }
@@ -40,11 +40,8 @@ static class WaylandRendererStartupTests
     public static void Register(TestRegistry tests)
     {
         // 5bfa718
-        tests.Test("regress/wayland-renderer-startup: any rejected renderer name fails OpenWindow before a surface exists or a factory runs", () =>
-        {
-            if (!OperatingSystem.IsLinux() || !WaylandNative.IsAvailable) throw new TestSkippedException("requires Linux libwayland-client");
-            RejectsBeforeSurface();
-        });
+        tests.SocketTest("regress/wayland-renderer-startup: any rejected renderer name fails OpenWindow before a surface exists or a factory runs",
+            Env.IsLinux ? RejectsBeforeSurface : null);
         // 9508582
         tests.Test("regress/run: OnQuit callbacks run once, in order, whether onFinishLaunching quits or throws, and a later Run does not rerun them", () =>
         {
@@ -59,7 +56,7 @@ static class WaylandRendererStartupTests
     [SupportedOSPlatform("linux")]
     static void RejectsBeforeSurface()
     {
-        var incompatible = new Factory("wayland-test-incompatible", compatible: false);
+        var incompatible = new WaylandTestFactory("wayland-test-incompatible", compatible: false);
         Renderers.Register(incompatible);
         Prop.ForAll(g => (Name: g.Int(0, 2) switch
         {
@@ -114,11 +111,8 @@ static class WaylandRendererStartupTests
 
     static void Startup(TestRegistry group)
     {
-        group.Test("first configure closes and notifies when explicit factory throws", () =>
-        {
-            if (!OperatingSystem.IsLinux() || !WaylandNative.IsAvailable) throw new TestSkippedException("requires Linux libwayland-client");
-            CheckFailingFactory();
-        });
+        group.SocketTest("first configure closes and notifies when explicit factory throws",
+            Env.IsLinux ? CheckFailingFactory : null);
         group.Test("reports a fallback reason only when the requested GPU renderer fails", () =>
         {
             if (!OperatingSystem.IsLinux() || !WaylandNative.IsAvailable) throw new TestSkippedException("requires Linux libwayland-client");
@@ -126,11 +120,8 @@ static class WaylandRendererStartupTests
             CheckSoftwareRenderer("software", RendererPreference.Wgpu, null);
             CheckSoftwareRenderer(null, RendererPreference.Wgpu, "wgpu CreateForSurface failed: Test Wayland renderer startup failure");
         });
-        group.Test("missing SHM during deferred fallback closes once", () =>
-        {
-            if (!OperatingSystem.IsLinux() || !WaylandNative.IsAvailable) throw new TestSkippedException("requires Linux libwayland-client");
-            CheckFailingFallback();
-        });
+        group.SocketTest("missing SHM during deferred fallback closes once",
+            Env.IsLinux ? CheckFailingFallback : null);
     }
 
     [SupportedOSPlatform("linux")]
@@ -138,7 +129,7 @@ static class WaylandRendererStartupTests
     {
         WaylandWindowTests.WithServer((server, connection, dispatcher) =>
         {
-            var factory = new Factory("wgpu", compatible: true);
+            var factory = new WaylandTestFactory("wgpu", compatible: true);
             var selection = LinuxRendererSelection.Resolve(environmentOverride, preference, SurfaceKind.WaylandSurface, factory);
             using var window = new WaylandWindow(connection, new(), dispatcher, rendererSelection: selection);
             Assert.True(connection.Roundtrip() >= 0);
@@ -155,7 +146,7 @@ static class WaylandRendererStartupTests
     static void CheckFailingFallback()
     {
         var renderer = new GatedRenderer();
-        var factory = new Factory("wayland-test-gated", compatible: true, renderer);
+        var factory = new WaylandTestFactory("wayland-test-gated", compatible: true, renderer);
         Renderers.Register(factory);
         WithPlatform(factory.Name, (server, connection, platform) =>
         {
@@ -200,7 +191,7 @@ static class WaylandRendererStartupTests
     [SupportedOSPlatform("linux")]
     static void CheckFailingFactory()
     {
-        var factory = new Factory("wayland-test-throwing", compatible: true);
+        var factory = new WaylandTestFactory("wayland-test-throwing", compatible: true);
         Renderers.Register(factory);
         WithPlatform(factory.Name, (server, connection, platform) =>
         {
@@ -230,30 +221,7 @@ static class WaylandRendererStartupTests
     [SupportedOSPlatform("linux")]
     static void WithPlatform(string renderer, Action<MockWaylandServer, WaylandConnection, LinuxPlatform> test, bool advertiseShm = true)
     {
-        string? previous = Environment.GetEnvironmentVariable("GPX_RENDERER");
-        var previousSink = WaylandDispatch.OnException;
-        var dispatchErrors = new List<Exception>();
-        int handles = WaylandDispatch.ActiveHandleCount;
-        using var server = new MockWaylandServer();
-        server.AddGlobal("wl_compositor", 6);
-        if (advertiseShm) server.AddGlobal("wl_shm", 1);
-        server.AddGlobal("xdg_wm_base", 6);
-        server.Start();
-        try
-        {
-            Environment.SetEnvironmentVariable("GPX_RENDERER", renderer);
-            WaylandDispatch.OnException = (_, error) => dispatchErrors.Add(error);
-            using var connection = WaylandConnection.ConnectToFd(server.TakeClientFd());
-            using var platform = LinuxPlatform.CreateWaylandForTesting(connection);
-            test(server, connection, platform);
-            Assert.Equal(0, connection.GetError());
-            Assert.Equal(0, dispatchErrors.Count, string.Join("\n", dispatchErrors));
-        }
-        finally
-        {
-            WaylandDispatch.OnException = previousSink;
-            Environment.SetEnvironmentVariable("GPX_RENDERER", previous);
-        }
-        Assert.Equal(handles, WaylandDispatch.ActiveHandleCount);
+        using var server = MockWaylandServer.ForWindows(advertiseShm);
+        server.Run(renderer, LinuxPlatform.CreateWaylandForTesting, test);
     }
 }

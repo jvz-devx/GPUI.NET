@@ -11,6 +11,8 @@ namespace Gpx.Linux.Tests;
 
 internal static unsafe partial class WaylandInputTests
 {
+    const string SocketReason = "requires Linux libwayland-client and a local socketpair";
+
     internal static void Register(TestRegistry t) => t.Group("wayland-input", t =>
     {
         t.Test("cursor styles match shape protocol and Xcursor names", () =>
@@ -135,12 +137,18 @@ internal static unsafe partial class WaylandInputTests
         });
         t.Test("IME batches byte ranges commits cursor and secure transitions", TextInput);
         t.Test("IME deletes UTF-8 around caret and ignores events after leave", Delete);
-        t.Test("socketpair/pointer capabilities clicks scrolling shapes and release", () => Live(0));
-        t.Test("socketpair/SHM cursor scale hotspot and hide", () => Live(5));
-        t.Test("socketpair/keymap SCM_RIGHTS layout modifiers and timer repeat", () => Live(1));
-        t.Test("socketpair/clipboard and PRIMARY read write and self offers", () => Live(2));
-        t.Test("socketpair/URI drop receive finish and UI dispatch", () => Live(3));
-        t.Test("socketpair/text input and activation request token lifecycle", () => Live(4));
+        t.SocketTest("socketpair/pointer capabilities clicks scrolling shapes and release",
+            Env.IsLinux ? Live(Pointer) : null, SocketReason);
+        t.SocketTest("socketpair/SHM cursor scale hotspot and hide",
+            Env.IsLinux ? Live(ShmCursor, shape: false) : null, SocketReason);
+        t.SocketTest("socketpair/keymap SCM_RIGHTS layout modifiers and timer repeat",
+            Env.IsLinux ? Live(KeyboardWithComposeTable) : null, SocketReason);
+        t.SocketTest("socketpair/clipboard and PRIMARY read write and self offers",
+            Env.IsLinux ? Live(Clipboard) : null, SocketReason);
+        t.SocketTest("socketpair/URI drop receive finish and UI dispatch",
+            Env.IsLinux ? Live(Dnd) : null, SocketReason);
+        t.SocketTest("socketpair/text input and activation request token lifecycle",
+            Env.IsLinux ? Live(ImeActivation) : null, SocketReason);
     });
 
     sealed class Target : IWaylandInputTarget, IWaylandInputHost, IPlatformInputHandler
@@ -287,13 +295,9 @@ internal static unsafe partial class WaylandInputTests
     }
 
     // e2cf072
-    internal static void RegisterRegressions(TestRegistry t) => t.Test(
-        "regress/wayland-input: every exception input callbacks throw reaches callback diagnostics once, in order, and later input still arrives", () =>
-        {
-            if (!OperatingSystem.IsLinux() || !WaylandNative.IsAvailable)
-                throw new TestSkippedException("requires Linux libwayland-client and a local socketpair");
-            InputFaults();
-        });
+    internal static void RegisterRegressions(TestRegistry t) => t.SocketTest(
+        "regress/wayland-input: every exception input callbacks throw reaches callback diagnostics once, in order, and later input still arrives",
+        Env.IsLinux ? InputFaults : null, SocketReason);
 
     [SupportedOSPlatform("linux")]
     static void InputFaults()
@@ -321,8 +325,8 @@ internal static unsafe partial class WaylandInputTests
                 {
                     fixture.Target.InputFault = fault;
                     double x = 8.5 + time++ % 200;
-                    fixture.Event(fixture.Pointer, WlPointerEvt.Motion, w => { w.WriteUInt(time); w.WriteFixed(x); w.WriteFixed(x + 1); });
-                    fixture.Event(fixture.Pointer, WlPointerEvt.Frame);
+                    fixture.Server.SendEvent(fixture.Pointer, WlPointerEvt.Motion, time, x, x + 1);
+                    fixture.Server.SendEvent(fixture.Pointer, WlPointerEvt.Frame);
                     fixture.Sync();
                 }
                 fixture.Target.InputFault = null;
@@ -339,32 +343,23 @@ internal static unsafe partial class WaylandInputTests
         }
     }
 
-    static void Live(int scenario)
+    [SupportedOSPlatform("linux")]
+    static Action Live(Action<Fixture> scenario, bool shape = true) => () =>
     {
-        if (!OperatingSystem.IsLinux() || !WaylandNative.IsAvailable)
-            throw new TestSkippedException("requires Linux libwayland-client and a local socketpair");
         int handles = WaylandDispatch.ActiveHandleCount;
         var errors = new List<Exception>();
         var previous = WaylandDispatch.OnException;
         WaylandDispatch.OnException = (_, e) => errors.Add(e);
         try
         {
-            if (scenario == 5 && !WaylandNative.IsCursorAvailable) throw new TestSkippedException("requires libwayland-cursor");
-            using var f = new Fixture(shape: scenario != 5);
-            switch (scenario)
-            {
-                case 0: Pointer(f); break;
-                case 1: KeyboardWithComposeTable(f); break;
-                case 2: Clipboard(f); break;
-                case 3: Dnd(f); break;
-                case 4: ImeActivation(f); break;
-                case 5: ShmCursor(f); break;
-            }
+            if (!shape && !WaylandNative.IsCursorAvailable) throw new TestSkippedException("requires libwayland-cursor");
+            using var fixture = new Fixture(shape);
+            scenario(fixture);
         }
         finally { WaylandDispatch.OnException = previous; }
         Assert.Equal(handles, WaylandDispatch.ActiveHandleCount, "all input dispatcher handles released");
         Assert.Equal(0, errors.Count, string.Join("\n", errors));
-    }
+    };
 
     [SupportedOSPlatform("linux")]
     sealed class Fixture : IDisposable
@@ -401,7 +396,7 @@ internal static unsafe partial class WaylandInputTests
             var reader = new WaylandWireReader(bind.Payload);
             reader.ReadUInt(); reader.ReadString(); reader.ReadUInt();
             SeatId = reader.ReadNewId();
-            Event(SeatId, WlSeatEvt.Capabilities, w => w.WriteUInt(3));
+            Server.SendEvent(SeatId, WlSeatEvt.Capabilities, 3);
             Sync(); Sync();
             Pointer = Child(SeatId, WlSeatOp.GetPointer);
             Keyboard = Child(SeatId, WlSeatOp.GetKeyboard);
@@ -414,23 +409,14 @@ internal static unsafe partial class WaylandInputTests
             return r.ReadString();
         }
 
-        internal void Event(uint id, uint op, Action<WaylandWireWriter>? write = null, int[]? fds = null)
-            => Server.SendEvent(id, (ushort)op, write, fds ?? []);
         internal void Sync() => Assert.True(Connection.Roundtrip() >= 0, $"Wayland display error {Connection.GetError()}");
-        internal MockClientRequest[] Requests(uint id, uint op) => Server.ReceivedRequests.Where(r => r.ObjectId == id && r.Opcode == op).ToArray();
-        internal uint Child(uint parent, uint op) => new WaylandWireReader(Requests(parent, op).Last().Payload).ReadNewId();
-        internal void EnterPointer() => Event(Pointer, WlPointerEvt.Enter, w =>
-        {
-            w.WriteUInt(11); w.WriteObject(SurfaceId); w.WriteFixed(2.5); w.WriteFixed(3.75);
-        });
-        internal void Button(uint serial, uint state) => Event(Pointer, WlPointerEvt.Button, w =>
-        {
-            w.WriteUInt(serial); w.WriteUInt(100); w.WriteUInt(0x110); w.WriteUInt(state);
-        });
+        internal uint Child(uint parent, uint op) => Server.Last(parent, op).Reader().ReadNewId();
+        internal void EnterPointer() => Server.SendEvent(Pointer, WlPointerEvt.Enter, 11, SurfaceId, 2.5, 3.75);
+        internal void Button(uint serial, uint state) => Server.SendEvent(Pointer, WlPointerEvt.Button, serial, 100, 0x110, state);
         internal void Offer(uint device, uint offer, params string[] mimes)
         {
-            Event(device, 0, w => w.WriteNewId(offer));
-            foreach (var mime in mimes) Event(offer, 0, w => w.WriteString(mime));
+            Server.SendEvent(device, 0, offer);
+            foreach (var mime in mimes) Server.SendEvent(offer, 0, mime);
         }
         public void Dispose()
         {
@@ -447,14 +433,14 @@ internal static unsafe partial class WaylandInputTests
         uint device = f.Child(f.Connection.Globals.CursorShapeManager!.ObjectId, WpCursorShapeManagerV1Op.GetPointer);
         f.Seat.SetCursorStyle(CursorStyle.IBeam);
         f.EnterPointer();
-        f.Event(f.Pointer, WlPointerEvt.Motion, w => { w.WriteUInt(12); w.WriteFixed(8.5); w.WriteFixed(9.5); });
-        f.Event(f.Keyboard, WlKeyboardEvt.Enter, w => { w.WriteUInt(13); w.WriteObject(f.SurfaceId); w.WriteArray([]); });
+        f.Server.SendEvent(f.Pointer, WlPointerEvt.Motion, 12, 8.5, 9.5);
+        f.Server.SendEvent(f.Keyboard, WlKeyboardEvt.Enter, 13, f.SurfaceId, Array.Empty<uint>());
         f.Button(14, 1);
-        f.Event(f.Pointer, WlPointerEvt.AxisSource, w => w.WriteUInt(0));
-        f.Event(f.Pointer, WlPointerEvt.AxisValue120, w => { w.WriteUInt(0); w.WriteInt(120); });
+        f.Server.SendEvent(f.Pointer, WlPointerEvt.AxisSource, 0);
+        f.Server.SendEvent(f.Pointer, WlPointerEvt.AxisValue120, 0, 120);
         f.Sync();
         Assert.False(f.Target.Events.OfType<ScrollWheelEvent>().Any());
-        f.Event(f.Pointer, WlPointerEvt.Frame);
+        f.Server.SendEvent(f.Pointer, WlPointerEvt.Frame);
         f.Button(15, 0);
         f.Sync();
         Assert.Equal(new Point(2.5f,3.75f), ((MouseMoveEvent)f.Target.Events.First()).Position);
@@ -462,25 +448,25 @@ internal static unsafe partial class WaylandInputTests
         Assert.Equal(true, f.Target.Events.OfType<MouseDownEvent>().Single().FirstMouse);
         Assert.Equal(14u, f.Connection.Serials.LatestInputSerial);
         Assert.Equal(new ScrollDelta(new(0,-3), false), f.Target.Events.OfType<ScrollWheelEvent>().Single().Delta);
-        var shape = new WaylandWireReader(f.Requests(device,WpCursorShapeDeviceV1Op.SetShape).Last().Payload);
+        var shape = f.Server.Last(device,WpCursorShapeDeviceV1Op.SetShape).Reader();
         Assert.Equal(11u, shape.ReadUInt()); Assert.Equal(9u, shape.ReadUInt());
         uint pinch = new WaylandWireReader(f.Server.ReceivedRequests.Single(r => r.Interface == "zwp_pointer_gestures_v1" && r.Opcode == 1).Payload).ReadNewId();
-        f.Event(pinch,0,w => { w.WriteUInt(17); w.WriteUInt(100); w.WriteObject(f.SurfaceId); w.WriteUInt(2); });
-        f.Event(pinch,1,w => { w.WriteUInt(101); w.WriteFixed(0.0); w.WriteFixed(0.0); w.WriteFixed(1.5); w.WriteFixed(0.0); });
-        f.Event(pinch,2,w => { w.WriteUInt(18); w.WriteUInt(102); w.WriteInt(0); });
+        f.Server.SendEvent(pinch, 0, 17, 100, f.SurfaceId, 2);
+        f.Server.SendEvent(pinch, 1, 101, 0.0, 0.0, 1.5, 0.0);
+        f.Server.SendEvent(pinch, 2, 18, 102, 0);
         f.Sync();
         Assert.SequenceEqual(new[]{0f,0.5f,0f}, f.Target.Events.OfType<PinchEvent>().Select(e => e.Delta));
         f.Target.IsBlockedByModal = true;
         f.EnterPointer(); f.Button(16, 1);
         f.Sync(); f.Sync();
-        shape = new(f.Requests(device, WpCursorShapeDeviceV1Op.SetShape).Last().Payload);
+        shape = f.Server.Last(device, WpCursorShapeDeviceV1Op.SetShape).Reader();
         shape.ReadUInt(); Assert.Equal(1u, shape.ReadUInt());
         Assert.Equal(1, f.Target.Events.OfType<MouseDownEvent>().Count());
-        f.Event(f.SeatId, WlSeatEvt.Capabilities, w => w.WriteUInt(0));
+        f.Server.SendEvent(f.SeatId, WlSeatEvt.Capabilities, 0);
         f.Sync(); f.Sync();
-        Assert.Equal(1, f.Requests(device, WpCursorShapeDeviceV1Op.Destroy).Length);
-        Assert.Equal(1, f.Requests(f.Pointer, WlPointerOp.Release).Length);
-        Assert.Equal(1, f.Requests(f.Keyboard, WlKeyboardOp.Release).Length);
+        Assert.Equal(1, f.Server.Requests(device, WpCursorShapeDeviceV1Op.Destroy).Length);
+        Assert.Equal(1, f.Server.Requests(f.Pointer, WlPointerOp.Release).Length);
+        Assert.Equal(1, f.Server.Requests(f.Keyboard, WlKeyboardOp.Release).Length);
     }
 
     [SupportedOSPlatform("linux")]
@@ -489,19 +475,19 @@ internal static unsafe partial class WaylandInputTests
         f.Seat.SetCursorStyle(CursorStyle.IBeam);
         f.EnterPointer();
         f.Sync(); f.Sync();
-        var cursor = new WaylandWireReader(f.Requests(f.Pointer, WlPointerOp.SetCursor).Last().Payload);
+        var cursor = f.Server.Last(f.Pointer, WlPointerOp.SetCursor).Reader();
         Assert.Equal(11u, cursor.ReadUInt());
         uint surface = cursor.ReadObject();
         Assert.NotEqual(0u, surface);
         int x = cursor.ReadInt(), y = cursor.ReadInt();
         Assert.True(x >= 0 && y >= 0);
-        var scale = new WaylandWireReader(f.Requests(surface, WlSurfaceOp.SetBufferScale).Single().Payload);
+        var scale = f.Server.Requests(surface, WlSurfaceOp.SetBufferScale).Single().Reader();
         Assert.Equal(2, scale.ReadInt());
-        Assert.Equal(1, f.Requests(surface, WlSurfaceOp.Attach).Length);
-        Assert.Equal(1, f.Requests(surface, WlSurfaceOp.Commit).Length);
+        Assert.Equal(1, f.Server.Requests(surface, WlSurfaceOp.Attach).Length);
+        Assert.Equal(1, f.Server.Requests(surface, WlSurfaceOp.Commit).Length);
         f.Seat.SetCursorStyle(null);
         f.Sync();
-        cursor = new(f.Requests(f.Pointer,WlPointerOp.SetCursor).Last().Payload);
+        cursor = f.Server.Last(f.Pointer,WlPointerOp.SetCursor).Reader();
         Assert.Equal(11u,cursor.ReadUInt());
         Assert.Equal(0u,cursor.ReadObject());
     }
@@ -558,7 +544,7 @@ internal static unsafe partial class WaylandInputTests
         try
         {
             fixed (byte* p = bytes) Assert.Equal((nint)bytes.Length, LibC.write(fd,p,(nuint)bytes.Length));
-            server.SendEvent(keyboard, (ushort)WlKeyboardEvt.Keymap, w => { w.WriteUInt(1); w.WriteUInt((uint)bytes.Length); }, [fd]);
+            server.SendWithFds(keyboard, WlKeyboardEvt.Keymap, [fd], 1, (uint)bytes.Length);
         }
         finally { LibC.close(fd); }
     }
@@ -567,12 +553,10 @@ internal static unsafe partial class WaylandInputTests
     static void Keyboard(Fixture f)
     {
         SendKeymap(f.Server, f.Keyboard);
-        f.Event(f.Keyboard, WlKeyboardEvt.Enter, w => { w.WriteUInt(2); w.WriteObject(f.SurfaceId); w.WriteArray([]); });
-        f.Event(f.Keyboard, WlKeyboardEvt.RepeatInfo, w => { w.WriteInt(20); w.WriteInt(1); });
-        void Modifiers(uint shift, uint group) => f.Event(f.Keyboard, WlKeyboardEvt.Modifiers, w =>
-        { w.WriteUInt(3); w.WriteUInt(shift); w.WriteUInt(0); w.WriteUInt(0); w.WriteUInt(group); });
-        void Key(uint state, uint key = 30) => f.Event(f.Keyboard, WlKeyboardEvt.Key, w =>
-        { w.WriteUInt(4); w.WriteUInt(100); w.WriteUInt(key); w.WriteUInt(state); });
+        f.Server.SendEvent(f.Keyboard, WlKeyboardEvt.Enter, 2, f.SurfaceId, Array.Empty<uint>());
+        f.Server.SendEvent(f.Keyboard, WlKeyboardEvt.RepeatInfo, 20, 1);
+        void Modifiers(uint shift, uint group) => f.Server.SendEvent(f.Keyboard, WlKeyboardEvt.Modifiers, 3, shift, 0, 0, group);
+        void Key(uint state, uint key = 30) => f.Server.SendEvent(f.Keyboard, WlKeyboardEvt.Key, 4, 100, key, state);
         Modifiers(1,0); Key(1); f.Sync();
         Assert.True(f.Target.Focused);
         Assert.Equal("English", f.Seat.KeyboardLayout);
@@ -594,7 +578,7 @@ internal static unsafe partial class WaylandInputTests
         Key(1); f.Sync();
         Assert.True(f.Target.Text.EndsWith("á", StringComparison.Ordinal));
         Assert.Null(f.Target.Mark);
-        f.Event(f.Keyboard, WlKeyboardEvt.Leave, w => { w.WriteUInt(6); w.WriteObject(f.SurfaceId); });
+        f.Server.SendEvent(f.Keyboard, WlKeyboardEvt.Leave, 6, f.SurfaceId);
         f.Sync();
         Assert.False(f.Target.Focused);
         Assert.Equal(0, LibC.poll(&timer, 1, 80));
@@ -617,29 +601,29 @@ internal static unsafe partial class WaylandInputTests
             {
                 clipboard.Write(item);
                 f.Sync();
-                Assert.Equal(0, f.Requests(manager, 0).Length);
+                Assert.Equal(0, f.Server.Requests(manager, 0).Length);
                 Assert.True(ReferenceEquals(item, clipboard.Read()));
                 f.EnterPointer(); f.Button(20,1); f.Sync();
             }
             clipboard.Write(item); f.Sync();
             uint src = f.Child(manager,0);
-            var claim = new WaylandWireReader(f.Requests(device, primary ? 0u : 1u).Last().Payload);
+            var claim = f.Server.Last(device, primary ? 0u : 1u).Reader();
             Assert.Equal(src, claim.ReadObject()); Assert.Equal(20u, claim.ReadUInt());
             uint self = offer++;
             f.Offer(device,self,WaylandMime.Self,"text/plain");
-            f.Event(device,selection,w => w.WriteObject(self));
+            f.Server.SendEvent(device, selection, self);
             f.Sync();
             Assert.True(ReferenceEquals(item, clipboard.Read()));
-            Assert.Equal(0, f.Requests(self, primary ? 0u : 1u).Length);
+            Assert.Equal(0, f.Server.Requests(self, primary ? 0u : 1u).Length);
 
             Assert.Equal(0, WaylandTransfer.pipe2(pipe, LibC.EFD_CLOEXEC | LibC.EFD_NONBLOCK));
-            try { f.Event(src, primary ? 0u : 1u, w => w.WriteString("text/plain"), [pipe[1]]); }
+            try { f.Server.SendWithFds(src, primary ? 0u : 1u, [pipe[1]], "text/plain"); }
             finally { LibC.close(pipe[1]); }
             f.Sync();
             Assert.Equal(text, Encoding.UTF8.GetString(WaylandTransfer.ReadAndClose(pipe[0])!));
             uint external = offer++;
             f.Offer(device,external,"text/plain;charset=utf-8");
-            f.Event(device,selection,w => w.WriteObject(external));
+            f.Server.SendEvent(device, selection, external);
             f.Sync();
             f.Server.OnRequest = r =>
             {
@@ -649,7 +633,7 @@ internal static unsafe partial class WaylandInputTests
             Assert.True(read.Wait(6000));
             Assert.Equal("remote\ntext", read.Result?.Text);
             f.Sync();
-            var receive = new WaylandWireReader(f.Requests(external,primary ? 0u : 1u).Single().Payload);
+            var receive = f.Server.Requests(external,primary ? 0u : 1u).Single().Reader();
             Assert.Equal("text/plain;charset=utf-8", receive.ReadString());
             f.Server.OnRequest = null;
         }
@@ -665,11 +649,10 @@ internal static unsafe partial class WaylandInputTests
             foreach (int fd in r.Fds) WaylandTransfer.WriteAndClose(fd, "file:///test%20dir/x\r\n"u8.ToArray());
         };
         f.Offer(device,offer,"text/uri-list");
-        f.Event(device,WlDataDeviceEvt.Enter,w =>
-        { w.WriteUInt(4); w.WriteObject(f.SurfaceId); w.WriteFixed(1.0); w.WriteFixed(2.0); w.WriteObject(offer); });
-        f.Event(offer,WlDataOfferEvt.Action,w => w.WriteUInt(1));
-        f.Event(device,WlDataDeviceEvt.Motion,w => { w.WriteUInt(5); w.WriteFixed(3.5); w.WriteFixed(4.5); });
-        f.Event(device,WlDataDeviceEvt.Drop);
+        f.Server.SendEvent(device, WlDataDeviceEvt.Enter, 4, f.SurfaceId, 1.0, 2.0, offer);
+        f.Server.SendEvent(offer, WlDataOfferEvt.Action, 1);
+        f.Server.SendEvent(device, WlDataDeviceEvt.Motion, 5, 3.5, 4.5);
+        f.Server.SendEvent(device, WlDataDeviceEvt.Drop);
         f.Sync();
         Assert.True(SpinWait.SpinUntil(() => !f.Target.Posted.IsEmpty, 6000), "URI read posted to UI");
         while (f.Target.Posted.TryDequeue(out var callback)) callback();
@@ -677,8 +660,8 @@ internal static unsafe partial class WaylandInputTests
         Assert.SequenceEqual(new[]{FileDropPhase.Entered,FileDropPhase.Pending,FileDropPhase.Submit},
             f.Target.Events.Cast<FileDropEvent>().Select(e => e.Phase));
         Assert.Equal("/test dir/x", ((FileDropEvent)f.Target.Events[0]).Paths!.Paths.Single());
-        Assert.Equal(1, f.Requests(offer,WlDataOfferOp.Finish).Length);
-        Assert.Equal(1, f.Requests(offer,WlDataOfferOp.Destroy).Length);
+        Assert.Equal(1, f.Server.Requests(offer,WlDataOfferOp.Finish).Length);
+        Assert.Equal(1, f.Server.Requests(offer,WlDataOfferOp.Destroy).Length);
     }
 
     [SupportedOSPlatform("linux")]
@@ -686,23 +669,23 @@ internal static unsafe partial class WaylandInputTests
     {
         uint ime = f.Child(f.Connection.Globals.TextInputManager!.ObjectId,1);
         f.Target.IsFocusedInputSecure = true;
-        f.Event(ime,ZwpTextInputV3Evt.Enter,w => w.WriteObject(f.SurfaceId));
-        f.Event(ime,ZwpTextInputV3Evt.PreeditString,w => { w.WriteString("漢😀"); w.WriteInt(3); w.WriteInt(7); });
+        f.Server.SendEvent(ime, ZwpTextInputV3Evt.Enter, f.SurfaceId);
+        f.Server.SendEvent(ime, ZwpTextInputV3Evt.PreeditString, "漢😀", 3, 7);
         f.Sync();
         Assert.Equal("",f.Target.Text);
-        f.Event(ime,ZwpTextInputV3Evt.Done,w => w.WriteUInt(1));
+        f.Server.SendEvent(ime, ZwpTextInputV3Evt.Done, 1);
         f.Sync();
         Assert.Equal("漢😀", f.Target.Text);
         Assert.Equal(new Utf16Range(1,3), f.Target.MarkSelection);
-        f.Event(ime,ZwpTextInputV3Evt.CommitString,w => w.WriteString("完成"));
-        f.Event(ime,ZwpTextInputV3Evt.Done,w => w.WriteUInt(1));
-        f.Event(ime,ZwpTextInputV3Evt.Leave,w => w.WriteObject(f.SurfaceId));
+        f.Server.SendEvent(ime, ZwpTextInputV3Evt.CommitString, "完成");
+        f.Server.SendEvent(ime, ZwpTextInputV3Evt.Done, 1);
+        f.Server.SendEvent(ime, ZwpTextInputV3Evt.Leave, f.SurfaceId);
         f.Sync(); f.Sync();
         Assert.Equal("完成",f.Target.Text);
-        Assert.Equal(1, f.Requests(ime,ZwpTextInputV3Op.Disable).Length);
-        var content = new WaylandWireReader(f.Requests(ime,ZwpTextInputV3Op.SetContentType).Single().Payload);
+        Assert.Equal(1, f.Server.Requests(ime,ZwpTextInputV3Op.Disable).Length);
+        var content = f.Server.Requests(ime,ZwpTextInputV3Op.SetContentType).Single().Reader();
         Assert.Equal(192u,content.ReadUInt()); Assert.Equal(8u,content.ReadUInt());
-        Assert.Equal(0, f.Requests(ime,ZwpTextInputV3Op.SetSurroundingText).Length);
+        Assert.Equal(0, f.Server.Requests(ime,ZwpTextInputV3Op.SetSurroundingText).Length);
 
         using var activation = new WaylandActivation(f.Connection, f.Seat, f.Target, "gpx.test");
         f.EnterPointer(); f.Button(42,1); f.Sync();
@@ -710,20 +693,20 @@ internal static unsafe partial class WaylandInputTests
         f.Sync();
         var manager = f.Connection.Globals.XdgActivation!.ObjectId;
         var token = f.Child(manager,XdgActivationV1Op.GetActivationToken);
-        var serial = new WaylandWireReader(f.Requests(token,XdgActivationTokenV1Op.SetSerial).Single().Payload);
+        var serial = f.Server.Requests(token,XdgActivationTokenV1Op.SetSerial).Single().Reader();
         Assert.Equal(42u, serial.ReadUInt());
-        var app = new WaylandWireReader(f.Requests(token,XdgActivationTokenV1Op.SetAppId).Single().Payload);
+        var app = f.Server.Requests(token,XdgActivationTokenV1Op.SetAppId).Single().Reader();
         Assert.Equal("gpx.test", app.ReadString());
-        f.Event(token,XdgActivationTokenV1Evt.Done,w => w.WriteString("grant"));
+        f.Server.SendEvent(token, XdgActivationTokenV1Evt.Done, "grant");
         f.Sync(); f.Sync();
-        Assert.Equal(1, f.Requests(token,XdgActivationTokenV1Op.Destroy).Length);
-        var activate = new WaylandWireReader(f.Requests(manager,XdgActivationV1Op.Activate).Single().Payload);
+        Assert.Equal(1, f.Server.Requests(token,XdgActivationTokenV1Op.Destroy).Length);
+        var activate = f.Server.Requests(manager,XdgActivationV1Op.Activate).Single().Reader();
         Assert.Equal("grant",activate.ReadString()); Assert.Equal(f.SurfaceId,activate.ReadObject());
         string? grant = null;
         activation.RequestTokenForExternalLaunch(t => grant = t);
         f.Sync();
         token = f.Child(manager,XdgActivationV1Op.GetActivationToken);
-        f.Event(token,XdgActivationTokenV1Evt.Done,w => w.WriteString("launcher"));
+        f.Server.SendEvent(token, XdgActivationTokenV1Evt.Done, "launcher");
         f.Sync();
         Assert.Equal("launcher",grant);
     }

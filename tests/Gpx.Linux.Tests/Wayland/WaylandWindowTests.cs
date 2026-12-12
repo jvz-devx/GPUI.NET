@@ -1,6 +1,4 @@
-using System.Runtime.InteropServices;
 using Gpx.Linux.Tests.Wayland;
-using Gpx.Platform.Linux.Interop;
 using Gpx.Platform.Linux.Wayland.Core;
 using Gpx.Platform.Linux.Wayland.Interop;
 using Gpx.Platform.Linux.Wayland.Windowing;
@@ -215,80 +213,38 @@ internal static class WaylandWindowTests
             Assert.SequenceEqual(new[] { "second dialog", "popup" }, order);
             Assert.False(children.Blocked);
         });
-        t.Test("socketpair/toplevel configure, SHM presentation, resize, close veto and teardown", () =>
-        {
-            if (!OperatingSystem.IsLinux() || !WaylandNative.IsAvailable) throw new TestSkippedException("requires Linux libwayland-client");
-            WithServer(Toplevel);
-        });
-        t.Test("socketpair/anchored popup grab, constrained resize and compositor dismissal", () =>
-        {
-            if (!OperatingSystem.IsLinux() || !WaylandNative.IsAvailable) throw new TestSkippedException("requires Linux libwayland-client");
-            WithServer(Popup);
-        });
-        t.Test("socketpair/modal dialog, fractional scale and ordered parent close", () =>
-        {
-            if (!OperatingSystem.IsLinux() || !WaylandNative.IsAvailable) throw new TestSkippedException("requires Linux libwayland-client");
-            WithServer(Dialog);
-        });
+        t.SocketTest("socketpair/toplevel configure, SHM presentation, resize, close veto and teardown",
+            Env.IsLinux ? Scenario(Toplevel) : null);
+        t.SocketTest("socketpair/anchored popup grab, constrained resize and compositor dismissal",
+            Env.IsLinux ? Scenario(Popup) : null);
+        t.SocketTest("socketpair/modal dialog, fractional scale and ordered parent close",
+            Env.IsLinux ? Scenario(Dialog) : null);
     });
+
+    [SupportedOSPlatform("linux")]
+    internal static Action Scenario(Action<MockWaylandServer, WaylandConnection, LinuxDispatcher> test) => () => WithServer(test);
 
     [SupportedOSPlatform("linux")]
     internal static void WithServer(Action<MockWaylandServer, WaylandConnection, LinuxDispatcher> test, string renderer = "software")
     {
-        int baseline = WaylandDispatch.ActiveHandleCount;
-        var dispatchErrors = new List<Exception>();
-        var previousSink = WaylandDispatch.OnException;
-        string? previous = Environment.GetEnvironmentVariable("GPX_RENDERER");
-        using var server = new MockWaylandServer();
-        server.AddGlobal("wl_compositor", 6);
-        server.AddGlobal("wl_shm", 1);
-        server.AddGlobal("xdg_wm_base", 6);
+        using var server = MockWaylandServer.ForWindows();
         server.AddGlobal("wl_seat", 7);
         server.AddGlobal("zxdg_decoration_manager_v1", 1);
         server.AddGlobal("xdg_wm_dialog_v1", 1);
         server.AddGlobal("wp_fractional_scale_manager_v1", 1);
         server.AddGlobal("wp_viewporter", 1);
         server.AddGlobal("xdg_system_bell_v1", 1);
-        server.Start();
-        try
-        {
-            Environment.SetEnvironmentVariable("GPX_RENDERER", renderer);
-            WaylandDispatch.OnException = (_, e) => dispatchErrors.Add(e);
-            using var connection = WaylandConnection.ConnectToFd(server.TakeClientFd());
-            using var dispatcher = new LinuxDispatcher();
-            test(server, connection, dispatcher);
-            Assert.Equal(0, connection.GetError());
-            Assert.Equal(0, dispatchErrors.Count, string.Join("\n", dispatchErrors));
-        }
-        finally
-        {
-            server.Dispose();
-            foreach (var request in server.ReceivedRequests)
-                foreach (int fd in request.Fds) LibC.close(fd);
-            Environment.SetEnvironmentVariable("GPX_RENDERER", previous);
-            WaylandDispatch.OnException = previousSink;
-        }
-        Assert.Equal(baseline, WaylandDispatch.ActiveHandleCount);
+        server.Run(renderer, _ => new LinuxDispatcher(), test);
     }
 
-    static uint Word(MockClientRequest request, int index = 0) => BitConverter.ToUInt32(request.Payload, index * 4);
     [SupportedOSPlatform("linux")]
-    static MockClientRequest Last(MockWaylandServer server, uint id, uint op) =>
-        server.ReceivedRequests.Last(r => r.ObjectId == id && r.Opcode == op);
-    [SupportedOSPlatform("linux")]
-    static uint Created(MockWaylandServer server, string iface, uint op) =>
-        Word(server.ReceivedRequests.Last(r => r.Interface == iface && r.Opcode == op));
-    [SupportedOSPlatform("linux")]
-    static void Sync(WaylandConnection connection) => Assert.True(connection.Roundtrip() >= 0);
+    internal static void Sync(WaylandConnection connection) => Assert.True(connection.Roundtrip() >= 0);
     [SupportedOSPlatform("linux")]
     internal static void Configure(MockWaylandServer server, WaylandWindow window, int w, int h, params uint[] states)
     {
         if (window.XdgToplevelProxy is {} top)
-            server.SendEvent(top.ObjectId, (ushort)XdgToplevelEvt.Configure, args =>
-            {
-                args.WriteInt(w); args.WriteInt(h); args.WriteArray(MemoryMarshal.AsBytes(states.AsSpan()));
-            });
-        server.SendEvent(window.XdgSurfaceProxy.ObjectId, (ushort)XdgSurfaceEvt.Configure, args => args.WriteUInt(712));
+            server.SendEvent(top.ObjectId, XdgToplevelEvt.Configure, w, h, states);
+        server.SendEvent(window.XdgSurfaceProxy.ObjectId, XdgSurfaceEvt.Configure, 712);
     }
     [SupportedOSPlatform("linux")]
     static void CheckOrder(MockWaylandServer server, int start, params (uint Id, uint Op)[] expected)
@@ -308,7 +264,7 @@ internal static class WaylandWindowTests
         using var window = new WaylandWindow(conn, new() { Title = "WL2", AppId = "gpx.wl2", Bounds = new(20, 90, 6, 4) }, dispatcher);
         uint xdg = window.XdgSurfaceProxy.ObjectId, top = window.XdgToplevelProxy!.ObjectId;
         Sync(conn);
-        uint surface = Created(server, "wl_compositor", WlCompositorOp.CreateSurface);
+        uint surface = server.Created("wl_compositor", WlCompositorOp.CreateSurface);
         var scene = new Scene { ClearColor = new(1, 0, 0, 1), ViewportSize = new(6, 4) };
         window.OnRequestFrame = _ => window.Draw(scene);
         window.RequestFrame();
@@ -318,11 +274,11 @@ internal static class WaylandWindowTests
         Assert.Equal(0L, window.DrawCount);
         Assert.False(server.ReceivedRequests.Any(r => r.ObjectId == surface && r.Opcode == WlSurfaceOp.Attach));
         CheckOrder(server, 0, (xdg, XdgSurfaceOp.GetToplevel), (top, XdgToplevelOp.SetTitle), (surface, WlSurfaceOp.Commit));
-        uint deco = Created(server, "zxdg_decoration_manager_v1", ZxdgDecorationManagerV1Op.GetToplevelDecoration);
-        uint frac = Created(server, "wp_fractional_scale_manager_v1", WpFractionalScaleManagerV1Op.GetFractionalScale);
-        uint viewport = Created(server, "wp_viewporter", WpViewporterOp.GetViewport);
-        server.SendEvent(deco, (ushort)ZxdgToplevelDecorationV1Evt.Configure, w => w.WriteUInt(2));
-        server.SendEvent(top, (ushort)XdgToplevelEvt.WmCapabilities, w => w.WriteArray(MemoryMarshal.AsBytes(new uint[] { 1, 2 }.AsSpan())));
+        uint deco = server.Created("zxdg_decoration_manager_v1", ZxdgDecorationManagerV1Op.GetToplevelDecoration);
+        uint frac = server.Created("wp_fractional_scale_manager_v1", WpFractionalScaleManagerV1Op.GetFractionalScale);
+        uint viewport = server.Created("wp_viewporter", WpViewporterOp.GetViewport);
+        server.SendEvent(deco, ZxdgToplevelDecorationV1Evt.Configure, 2);
+        server.SendEvent(top, XdgToplevelEvt.WmCapabilities, new uint[] { 1, 2 });
         Configure(server, window, 8, 5, 1, 4, 5, 9);
         Sync(conn);
         Assert.True(window.IsConfigured && window.IsActive && window.IsMaximized);
@@ -337,25 +293,25 @@ internal static class WaylandWindowTests
         Assert.Equal(1L, window.DrawCount);
         CheckOrder(server, 0, (xdg, XdgSurfaceOp.AckConfigure), (xdg, XdgSurfaceOp.SetWindowGeometry),
             (surface, WlSurfaceOp.Frame), (surface, WlSurfaceOp.Attach), (surface, WlSurfaceOp.DamageBuffer), (surface, WlSurfaceOp.Commit));
-        Assert.Equal(712u, Word(Last(server, xdg, XdgSurfaceOp.AckConfigure)));
-        Assert.NotEqual(0u, Word(Last(server, surface, WlSurfaceOp.SetOpaqueRegion)));
-        Assert.Equal(8u, Word(Last(server, xdg, XdgSurfaceOp.SetWindowGeometry), 2));
+        Assert.Equal(712u, server.Last(xdg, XdgSurfaceOp.AckConfigure).Word());
+        Assert.NotEqual(0u, server.Last(surface, WlSurfaceOp.SetOpaqueRegion).Word());
+        Assert.Equal(8u, server.Last(xdg, XdgSurfaceOp.SetWindowGeometry).Word(2));
         var image = Assert.NotNull(window.CaptureFrame());
         Assert.Equal(8, image.Width);
         Assert.Equal(5, image.Height);
         Assert.SequenceEqual(new byte[] { 255, 0, 0, 255 }, image.Pixels.Take(4));
-        var pool = Created(server, "wl_shm", WlShmOp.CreatePool);
-        var buffers = server.ReceivedRequests.Where(r => r.ObjectId == pool && r.Opcode == WlShmPoolOp.CreateBuffer).ToArray();
+        var pool = server.Created("wl_shm", WlShmOp.CreatePool);
+        var buffers = server.Requests(pool, WlShmPoolOp.CreateBuffer);
         Assert.Equal(2, buffers.Length);
-        Assert.Equal(1u, Word(buffers[0], 5)); // XRGB8888
+        Assert.Equal(1u, buffers[0].Word(5)); // XRGB8888
         var fds = server.ReceivedRequests.SelectMany(r => r.Fds).ToArray();
         Assert.Equal(1, fds.Length);
         using var fd = new SafeFileHandle((nint)fds[0], ownsHandle: false);
         byte[] firstPixel = new byte[4];
-        Assert.Equal(4, RandomAccess.Read(fd, firstPixel, Word(buffers[0], 1)));
+        Assert.Equal(4, RandomAccess.Read(fd, firstPixel, buffers[0].Word(1)));
         Assert.Equal(0xffff0000u, BitConverter.ToUInt32(firstPixel));
-        uint frame = Word(Last(server, surface, WlSurfaceOp.Frame));
-        server.SendEvent(frame, (ushort)WlCallbackEvt.Done, w => w.WriteUInt(16));
+        uint frame = server.Last(surface, WlSurfaceOp.Frame).Word();
+        server.SendEvent(frame, WlCallbackEvt.Done, 16);
         Sync(conn);
         dispatcher.Drain();
         Assert.True(window.IdleDrawCheck);
@@ -363,17 +319,17 @@ internal static class WaylandWindowTests
         window.RequestFrame();
         dispatcher.Drain();
         Sync(conn);
-        Assert.Equal(Word(buffers[1]), Word(Last(server, surface, WlSurfaceOp.Attach)));
+        Assert.Equal(buffers[1].Word(), server.Last(surface, WlSurfaceOp.Attach).Word());
         Assert.Equal(2L, window.DrawCount);
-        server.SendEvent(Word(Last(server, surface, WlSurfaceOp.Frame)), (ushort)WlCallbackEvt.Done, w => w.WriteUInt(32));
-        server.SendEvent(Word(buffers[0]), (ushort)WlBufferEvt.Release);
+        server.SendEvent(server.Last(surface, WlSurfaceOp.Frame).Word(), WlCallbackEvt.Done, 32);
+        server.SendEvent(buffers[0].Word(), WlBufferEvt.Release);
         Sync(conn);
         window.RequestFrame();
         dispatcher.Drain();
         Sync(conn);
-        Assert.Equal(Word(buffers[0]), Word(Last(server, surface, WlSurfaceOp.Attach)));
+        Assert.Equal(buffers[0].Word(), server.Last(surface, WlSurfaceOp.Attach).Word());
         Assert.Equal(3L, window.DrawCount);
-        server.SendEvent(Word(Last(server, surface, WlSurfaceOp.Frame)), (ushort)WlCallbackEvt.Done, w => w.WriteUInt(48));
+        server.SendEvent(server.Last(surface, WlSurfaceOp.Frame).Word(), WlCallbackEvt.Done, 48);
         Sync(conn);
         window.Resize(new(10, 7));
         dispatcher.Drain();
@@ -381,24 +337,24 @@ internal static class WaylandWindowTests
         Assert.Equal(10, Assert.NotNull(window.CaptureFrame()).Width);
         window.PlaySystemBell();
         Sync(conn);
-        Assert.Equal(surface, Word(server.ReceivedRequests.Last(r => r.Interface == "xdg_system_bell_v1" && r.Opcode == 1)));
-        uint resizedPool = Created(server, "wl_shm", WlShmOp.CreatePool);
-        var resizedBuffers = server.ReceivedRequests.Where(r => r.ObjectId == resizedPool && r.Opcode == WlShmPoolOp.CreateBuffer).ToArray();
+        Assert.Equal(surface, server.Created("xdg_system_bell_v1", 1));
+        uint resizedPool = server.Created("wl_shm", WlShmOp.CreatePool);
+        var resizedBuffers = server.Requests(resizedPool, WlShmPoolOp.CreateBuffer);
         Assert.Equal(2, resizedBuffers.Length);
         int closed = 0;
         window.OnClose = () => closed++;
         window.OnShouldClose = () => false;
-        server.SendEvent(top, (ushort)XdgToplevelEvt.Close);
+        server.SendEvent(top, XdgToplevelEvt.Close);
         Sync(conn);
         Assert.Equal(0, closed);
         window.OnShouldClose = () => true;
         int start = server.ReceivedRequests.Length;
-        server.SendEvent(top, (ushort)XdgToplevelEvt.Close);
+        server.SendEvent(top, XdgToplevelEvt.Close);
         Sync(conn); Sync(conn);
         Assert.Equal(1, closed);
         window.Close();
         Assert.Equal(1, closed);
-        CheckOrder(server, start, (Word(resizedBuffers[0]), WlBufferOp.Destroy), (Word(resizedBuffers[1]), WlBufferOp.Destroy),
+        CheckOrder(server, start, (resizedBuffers[0].Word(), WlBufferOp.Destroy), (resizedBuffers[1].Word(), WlBufferOp.Destroy),
             (deco, 0), (top, 0), (xdg, 0), (frac, 0), (viewport, 0), (surface, 0));
     }
 
@@ -417,27 +373,27 @@ internal static class WaylandWindowTests
                 PopupConstraintAdjustment.FlipY | PopupConstraintAdjustment.SlideX, new(-1, 2), Grab: true) }, dispatcher, parent);
         Sync(conn);
         uint xdg = child.XdgSurfaceProxy.ObjectId;
-        var getPopup = Last(server, xdg, XdgSurfaceOp.GetPopup);
-        uint popup = Word(getPopup), positioner = Word(getPopup, 2);
-        Assert.Equal(parent.XdgSurfaceProxy.ObjectId, Word(getPopup, 1));
-        var rect = Last(server, positioner, XdgPositionerOp.SetAnchorRect);
-        Assert.SequenceEqual(new uint[] { 19, 9, 1, 1 }, Enumerable.Range(0, 4).Select(i => Word(rect, i)));
-        Assert.Equal(0u, Word(Last(server, popup, XdgPopupOp.Grab), 1));
+        var getPopup = server.Last(xdg, XdgSurfaceOp.GetPopup);
+        uint popup = getPopup.Word(), positioner = getPopup.Word(2);
+        Assert.Equal(parent.XdgSurfaceProxy.ObjectId, getPopup.Word(1));
+        var rect = server.Last(positioner, XdgPositionerOp.SetAnchorRect);
+        Assert.SequenceEqual(new uint[] { 19, 9, 1, 1 }, Enumerable.Range(0, 4).Select(i => rect.Word(i)));
+        Assert.Equal(0u, server.Last(popup, XdgPopupOp.Grab).Word(1));
         CheckOrder(server, 0, (positioner, XdgPositionerOp.SetReactive), (xdg, XdgSurfaceOp.GetPopup), (popup, XdgPopupOp.Grab));
-        server.SendEvent(popup, (ushort)XdgPopupEvt.Configure, w => { w.WriteInt(2); w.WriteInt(3); w.WriteInt(4); w.WriteInt(3); });
+        server.SendEvent(popup, XdgPopupEvt.Configure, 2, 3, 4, 3);
         Configure(server, child, 4, 3);
         Sync(conn);
         child.Resize(new(9, 8));
         Sync(conn);
-        var reposition = Last(server, popup, XdgPopupOp.Reposition);
-        Assert.True(Word(reposition, 1) > 0);
-        Assert.Equal(9u, Word(Last(server, Word(reposition), XdgPositionerOp.SetSize)));
+        var reposition = server.Last(popup, XdgPopupOp.Reposition);
+        Assert.True(reposition.Word(1) > 0);
+        Assert.Equal(9u, server.Last(reposition.Word(), XdgPositionerOp.SetSize).Word());
         Assert.Equal(new Size(4, 3), child.ContentSize);
-        server.SendEvent(popup, (ushort)XdgPopupEvt.Configure, w => { w.WriteInt(1); w.WriteInt(2); w.WriteInt(7); w.WriteInt(6); });
+        server.SendEvent(popup, XdgPopupEvt.Configure, 1, 2, 7, 6);
         Configure(server, child, 7, 6);
         Sync(conn);
         Assert.Equal(new Size(7, 6), child.ContentSize);
-        server.SendEvent(popup, (ushort)XdgPopupEvt.PopupDone);
+        server.SendEvent(popup, XdgPopupEvt.PopupDone);
         Sync(conn);
         Assert.True(child.Disposed);
         Assert.False(parent.Disposed);
@@ -451,28 +407,28 @@ internal static class WaylandWindowTests
             dispatcher, parent);
         Sync(conn);
         uint top = dialog.XdgToplevelProxy!.ObjectId;
-        uint role = Created(server, "xdg_wm_dialog_v1", XdgWmDialogV1Op.GetXdgDialog);
-        Assert.Equal(parent.XdgToplevelProxy!.ObjectId, Word(Last(server, top, XdgToplevelOp.SetParent)));
-        Last(server, role, XdgDialogV1Op.SetModal);
+        uint role = server.Created("xdg_wm_dialog_v1", XdgWmDialogV1Op.GetXdgDialog);
+        Assert.Equal(parent.XdgToplevelProxy!.ObjectId, server.Last(top, XdgToplevelOp.SetParent).Word());
+        server.Last(role, XdgDialogV1Op.SetModal);
         Assert.True(dialog.HasDialogRole);
         Assert.True(parent.IsBlockedByModal);
         Assert.Equal(DispatchEventResult.Handled, parent.DispatchInput(new ModifiersChangedEvent(default)));
-        uint frac = Created(server, "wp_fractional_scale_manager_v1", WpFractionalScaleManagerV1Op.GetFractionalScale);
-        uint viewport = Created(server, "wp_viewporter", WpViewporterOp.GetViewport);
-        server.SendEvent(frac, (ushort)WpFractionalScaleV1Evt.PreferredScale, w => w.WriteUInt(150));
+        uint frac = server.Created("wp_fractional_scale_manager_v1", WpFractionalScaleManagerV1Op.GetFractionalScale);
+        uint viewport = server.Created("wp_viewporter", WpViewporterOp.GetViewport);
+        server.SendEvent(frac, WpFractionalScaleV1Evt.PreferredScale, 150);
         Configure(server, dialog, 12, 8);
         Sync(conn); Sync(conn);
         Assert.Equal(1.25f, dialog.ScaleFactor);
-        Assert.Equal(12u, Word(Last(server, viewport, WpViewportOp.SetDestination)));
-        Assert.Equal(8u, Word(Last(server, viewport, WpViewportOp.SetDestination), 1));
+        Assert.Equal(12u, server.Last(viewport, WpViewportOp.SetDestination).Word());
+        Assert.Equal(8u, server.Last(viewport, WpViewportOp.SetDestination).Word(1));
         dialog.OnRequestFrame = _ => dialog.Draw(new Scene { ClearColor = new(0, 0, 1, 0.5f) });
         dispatcher.Drain();
         Assert.Equal(15, Assert.NotNull(dialog.CaptureFrame()).Width);
         Sync(conn);
-        uint pool = Created(server, "wl_shm", WlShmOp.CreatePool);
-        Assert.Equal(0u, Word(Last(server, pool, WlShmPoolOp.CreateBuffer), 5)); // ARGB8888
-        uint surface = Created(server, "wl_compositor", WlCompositorOp.CreateSurface);
-        Assert.Equal(0u, Word(Last(server, surface, WlSurfaceOp.SetOpaqueRegion)));
+        uint pool = server.Created("wl_shm", WlShmOp.CreatePool);
+        Assert.Equal(0u, server.Last(pool, WlShmPoolOp.CreateBuffer).Word(5)); // ARGB8888
+        uint surface = server.Created("wl_compositor", WlCompositorOp.CreateSurface);
+        Assert.Equal(0u, server.Last(surface, WlSurfaceOp.SetOpaqueRegion).Word());
         var order = new List<string>();
         parent.OnClose = () => order.Add("parent");
         dialog.OnClose = () => order.Add("dialog");

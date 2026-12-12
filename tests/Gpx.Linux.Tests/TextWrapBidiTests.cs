@@ -28,16 +28,11 @@ static class TextWrapBidiTests
         foreach (var engine in new[] { "harfbuzz", "simple" })
             t.Test($"wrap/{engine}: right-to-left and mixed paragraphs wrap at spaces within the width, and each line's carets stay on it", () =>
             {
-                string? saved = Environment.GetEnvironmentVariable("GPX_SHAPING");
-                Environment.SetEnvironmentVariable("GPX_SHAPING", engine == "simple" ? "simple" : null);
-                try
-                {
-                    using var platform = new LinuxTextSystem();
-                    if (engine == "harfbuzz" && !platform.ShapingEngine.StartsWith("harfbuzz", StringComparison.Ordinal))
-                        throw new TestSkippedException("HarfBuzz not loaded: " + platform.HarfBuzzUnavailableReason);
-                    Check(new TextSystem(platform), engine);
-                }
-                finally { Environment.SetEnvironmentVariable("GPX_SHAPING", saved); }
+                using var setting = new Env.Override("GPX_SHAPING", engine == "simple" ? "simple" : null);
+                using var platform = new LinuxTextSystem();
+                if (engine == "harfbuzz" && !platform.ShapingEngine.StartsWith("harfbuzz", StringComparison.Ordinal))
+                    throw new TestSkippedException("HarfBuzz not loaded: " + platform.HarfBuzzUnavailableReason);
+                Check(new TextSystem(platform), engine);
             });
     }
 

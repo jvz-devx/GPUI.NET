@@ -27,8 +27,9 @@ static class TextInputShapingTests
     {
         foreach (var (engine, simple) in new[] { ("harfbuzz", false), ("simple engine", true) })
         {
-            t.Test($"long line edits match whole-line shaping at 16, 14 and 13 px ({engine})", () => WithEngine(simple, () =>
+            t.Test($"long line edits match whole-line shaping at 16, 14 and 13 px ({engine})", () =>
             {
+                using var shaping = new Env.Override("GPX_SHAPING", simple ? "simple" : null);
                 foreach (var (size, chars) in new[] { (16f, 6_000), (14f, 1_800), (14f, 4_000), (13f, 2_000) })
                 {
                     using var rig = RealLineRig.Open(RealLineRig.Words(size == 13f ? 3 : 1, chars), size);
@@ -49,7 +50,7 @@ static class TextInputShapingTests
                     rig.Do($"{at} click", () => rig.Click(new Point(rig.Bounds.Left + 123.4f, rig.Bounds.Top + 5)));
                     rig.Check($"{at} end", full: true);
                 }
-            }));
+            });
         }
         t.Test("long line with kerning pairs, punctuation and non-ASCII matches whole-line shaping", () =>
         {
@@ -111,18 +112,6 @@ static class TextInputShapingTests
         while (k < glyphs.Length && glyphs[k].Index != index) k++;
         if (k == glyphs.Length) throw new AssertionException($"no glyph for index {index}");
         return (glyphs[k].X, (k + 1 < glyphs.Length ? glyphs[k + 1].X : line.Width) - glyphs[k].X, glyphs[k].FontId);
-    }
-
-    [SupportedOSPlatform("linux")]
-    static void WithEngine(bool simple, Action body)
-    {
-        var old = Environment.GetEnvironmentVariable("GPX_SHAPING");
-        try
-        {
-            Environment.SetEnvironmentVariable("GPX_SHAPING", simple ? "simple" : null);
-            body();
-        }
-        finally { Environment.SetEnvironmentVariable("GPX_SHAPING", old); }
     }
 }
 

@@ -9,6 +9,21 @@ namespace Gpx.Linux.Tests;
 /// <summary>Skip helpers: Linux-only and display-only tests register as SKIP with the reason elsewhere.</summary>
 static class Env
 {
+    internal sealed class Override : IDisposable
+    {
+        readonly string _name;
+        readonly string? _previous;
+
+        internal Override(string name, string? value)
+        {
+            _name = name;
+            _previous = Environment.GetEnvironmentVariable(name);
+            Environment.SetEnvironmentVariable(name, value);
+        }
+
+        public void Dispose() => Environment.SetEnvironmentVariable(_name, _previous);
+    }
+
     [SupportedOSPlatformGuard("linux")]
     public static bool IsLinux => OperatingSystem.IsLinux();
     public static bool HasDisplay => OperatingSystem.IsLinux() && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DISPLAY"))
@@ -37,6 +52,14 @@ static class Env
         return LibC.poll(&f, 1, timeoutMs) == 1 && (f.revents & LibC.POLLIN) != 0;
     }
 
+    // Probe libwayland at execution time. Listing tests must not load a native library.
+    public static void SocketTest(this TestRegistry t, string name, Action? body, string reason = "requires Linux libwayland-client") =>
+        t.Test(name, () =>
+        {
+            if (!IsLinux || !WaylandNative.IsAvailable) throw new TestSkippedException(reason);
+            (body ?? throw new ArgumentNullException(nameof(body)))();
+        });
+
     public static void LinuxTest(this TestRegistry t, string name, Action? body)
     {
         if (!IsLinux) t.Skip(name, "Linux only");
@@ -51,11 +74,11 @@ static class Env
         if (wayland || HasDisplay) t.Test(name, body ?? throw new ArgumentNullException(nameof(body)));
         else t.Skip(name, "requires Wayland or X11");
     }
-    public static void DisplayTest(this TestRegistry t, string name, Action body)
+    public static void DisplayTest(this TestRegistry t, string name, Action? body)
     {
         if (!IsLinux) t.Skip(name, "Linux only");
         else if (!HasDisplay) t.Skip(name, "no DISPLAY (run under xvfb-run)");
-        else t.Test(name, body);
+        else t.Test(name, body ?? throw new ArgumentNullException(nameof(body)));
     }
 }
 

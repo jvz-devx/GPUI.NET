@@ -55,10 +55,8 @@ static class SystemTests
             Assert.Equal(1, XdgOpen.Run(new ProcessStartInfo("false") { UseShellExecute = false }));
             Assert.Null(XdgOpen.Run(new ProcessStartInfo("gpx-no-such-program-" + Environment.ProcessId) { UseShellExecute = false }));
         });
-        t.DesktopTest("open/OpenWithSystem on a live platform: App.OpenWithSystem → xdg-open <path> with this DISPLAY, off the UI thread (fake launcher)", () =>
-        {
-            if (OperatingSystem.IsLinux()) LiveOpen();
-        });
+        t.DesktopTest("open/OpenWithSystem on a live platform: App.OpenWithSystem → xdg-open <path> with this DISPLAY, off the UI thread (fake launcher)",
+            Env.IsLinux ? LiveOpen : null);
 
         // ---- display changes -----------------------------------------------------------------------------------------------------
         t.Test("displays/RandR change events: base+0 screen change and base+1 notify count, nothing else; no RandR (base 0) never counts", () =>
@@ -72,10 +70,8 @@ static class SystemTests
             Assert.False(X11RandREvents.IsChangeEvent(1, 0), "no RandR");
             Assert.Equal(7, X11RandREvents.ChangeNotifyMask, "screen + CRTC + output change masks (randr.h)");
         });
-        t.DisplayTest("displays/RandR change notifications sent to ourselves reach OnDisplaysChange on the UI thread, once per batch; Displays unchanged", () =>
-        {
-            if (OperatingSystem.IsLinux()) LiveDisplays();
-        });
+        t.DisplayTest("displays/RandR change notifications sent to ourselves reach OnDisplaysChange on the UI thread, once per batch; Displays unchanged",
+            Env.IsLinux ? LiveDisplays : null);
 
         // ---- power mode ----------------------------------------------------------------------------------------------------------
         t.Test("power/profile names map as upstream without guessing", () =>
@@ -191,10 +187,8 @@ static class SystemTests
             Assert.True(source.StartsWith($"{preferred.Service} {PowerProfiles.ActiveProfile}=", StringComparison.Ordinal),
                 $"Expected {preferred.Service} to return a string {PowerProfiles.ActiveProfile}; observed {source}");
         });
-        t.DesktopTest("power/live platform: fake system bus → IPlatform.PowerMode and OnPowerModeChange on the UI thread, deduplicated", () =>
-        {
-            if (OperatingSystem.IsLinux()) LivePower();
-        });
+        t.DesktopTest("power/live platform: fake system bus → IPlatform.PowerMode and OnPowerModeChange on the UI thread, deduplicated",
+            Env.IsLinux ? LivePower : null);
     });
 
     // ---- live (X server) parts -------------------------------------------------------------------------------------------------

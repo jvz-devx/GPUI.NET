@@ -206,6 +206,16 @@ static partial class AtspiTests
         public void Dispose() { Window.Dispose(); Bridge.Dispose(); A11y.Dispose(); Client.Dispose(); }
     }
 
+    static void BridgeTest(this TestRegistry t, string name, Action<Rig, Bus> check) =>
+        t.BridgeTest(name, withTree: true, check);
+
+    static void BridgeTest(this TestRegistry t, string name, bool withTree, Action<Rig, Bus> check) =>
+        t.Test(name, () =>
+        {
+            using var rig = new Rig(withTree);
+            check(rig, rig.A11y);
+        });
+
     public static void Register(TestRegistry t) => t.Group("atspi", t =>
     {
         RegisterCompleteness(t);
@@ -387,10 +397,8 @@ static partial class AtspiTests
             }
         });
 
-        t.Test("tree/application root, frame and a button answer the Accessible interface exactly", () =>
+        t.BridgeTest("tree/application root, frame and a button answer the Accessible interface exactly", (rig, b) =>
         {
-            using var rig = new Rig();
-            var b = rig.A11y;
             const string root = Atspi.RootPath;
             Assert.Equal($"({Me},{F})", Rs(b.Call(root, Atspi.IAccessible, "GetChildren")[0]));
             Assert.Equal(75u, (uint)b.Call(root, Atspi.IAccessible, "GetRole")[0]);
@@ -430,27 +438,24 @@ static partial class AtspiTests
             Assert.True(((string)b.Call(save, Atspi.Introspectable, "Introspect")[0]).Contains("<interface name=\"org.a11y.atspi.Action\"/>", StringComparison.Ordinal));
         });
 
-        t.Test("component/scale changes notify device bounds once even when the logical tree is reused", () =>
+        t.BridgeTest("component/scale changes notify device bounds once even when the logical tree is reused", withTree: false, (rig, bus) =>
         {
-            using var rig = new Rig(withTree: false);
             var button = N(0, -1, "save", AccessibilityRole.Button, "Save", new(20, 20, 120, 40));
             rig.Source.Set(new([button], -1));
-            rig.A11y.TakeEvents();
+            bus.TakeEvents();
             rig.Host.ScaleFactor = 1.5f;
             rig.Window.AfterFrame();
             rig.Window.AfterFrame();
-            Assert.SequenceEqual(new[] { $"{P(0)} Object:BoundsChanged  0 0 (130,80,180,60)" }, rig.A11y.TakeEvents());
+            Assert.SequenceEqual(new[] { $"{P(0)} Object:BoundsChanged  0 0 (130,80,180,60)" }, bus.TakeEvents());
 
             rig.Host.ScaleFactor = 1;
             rig.Source.Set(new([button with { Bounds = new(20, 20, 100, 40) }], -1));
             rig.Window.AfterFrame();
-            Assert.SequenceEqual(new[] { $"{P(0)} Object:BoundsChanged  0 0 (120,70,100,40)" }, rig.A11y.TakeEvents());
+            Assert.SequenceEqual(new[] { $"{P(0)} Object:BoundsChanged  0 0 (120,70,100,40)" }, bus.TakeEvents());
         });
 
-        t.Test("component/extents in screen, window and parent coordinates (scale 2, origin 100,50); hit testing", () =>
+        t.BridgeTest("component/extents in screen, window and parent coordinates (scale 2, origin 100,50); hit testing", (rig, b) =>
         {
-            using var rig = new Rig();
-            var b = rig.A11y;
             string Ext(string path, uint coord) { var a = (object[])b.Call(path, Atspi.IComponent, "GetExtents", "u", coord)[0]; return string.Join(",", a); }
             Assert.Equal("130,200,160,48", Ext(P(3), 0), "screen");
             Assert.Equal("30,150,160,48", Ext(P(3), 1), "window");
@@ -467,22 +472,16 @@ static partial class AtspiTests
             Assert.Equal(7u, (uint)b.Call(F, Atspi.IComponent, "GetLayer")[0], "LAYER_WINDOW");
         });
 
-        t.Test("action/names and DoAction route click, focus, increment, decrement, expand, collapse to Window.PerformAccessibilityAction", () =>
+        t.BridgeTest("action/names and DoAction route click, focus, increment, decrement, expand, collapse to Window.PerformAccessibilityAction", (rig, b) =>
         {
-            using var rig = new Rig();
-            var b = rig.A11y;
             string Names(string path) => string.Join("|", ((object[])b.Call(path, Atspi.IAction, "GetActions")[0]).Select(a => string.Join(",", (object[])a)));
             Assert.Equal("click,Activates the element,|focus,Moves keyboard focus to the element,", Names(P(3)));
             Assert.Equal(2, (int)b.Get(P(3), Atspi.IAction, "NActions"));
             Assert.Equal("ctrl-s", (string)b.Call(P(3), Atspi.IAction, "GetKeyBinding", "i", 0)[0]);
             Assert.Equal("increment|decrement", string.Join("|", Enumerable.Range(0, 2).Select(i => (string)b.Call(P(4), Atspi.IAction, "GetName", "i", i)[0])));
             Assert.Equal("click|expand|collapse", string.Join("|", Enumerable.Range(0, 3).Select(i => (string)b.Call(P(6), Atspi.IAction, "GetName", "i", i)[0])));
-            Assert.True((bool)b.Call(P(3), Atspi.IAction, "DoAction", "i", 0)[0]);
-            Assert.True((bool)b.Call(P(3), Atspi.IAction, "DoAction", "i", 1)[0]);
-            Assert.True((bool)b.Call(P(4), Atspi.IAction, "DoAction", "i", 0)[0]);
-            Assert.True((bool)b.Call(P(4), Atspi.IAction, "DoAction", "i", 1)[0]);
-            Assert.True((bool)b.Call(P(6), Atspi.IAction, "DoAction", "i", 1)[0]);
-            Assert.True((bool)b.Call(P(6), Atspi.IAction, "DoAction", "i", 2)[0]);
+            foreach (var (node, index) in new[] { (3, 0), (3, 1), (4, 0), (4, 1), (6, 1), (6, 2) })
+                Assert.True((bool)b.Call(P(node), Atspi.IAction, "DoAction", "i", index)[0], $"node {node} action {index}");
             Assert.False((bool)b.Call(P(6), Atspi.IAction, "DoAction", "i", 3)[0], "index out of range");
             Assert.True((bool)b.Call(P(2), Atspi.IComponent, "GrabFocus")[0]);
             b.Call(P(4), Atspi.Properties, "Set", "ssv", Atspi.IValue, "CurrentValue", new DBusVariant("d", 35.0));
@@ -493,10 +492,8 @@ static partial class AtspiTests
             Assert.Equal(Atspi.ErrorPropertyReadOnly, b.CallRaw(P(3), Atspi.Properties, "Set", "ssv", Atspi.IAccessible, "Name", DBusVariant.Of("x")).ErrorName);
         });
 
-        t.Test("text/the focused entry exposes its value, caret and selection (code points) from the input handler", () =>
+        t.BridgeTest("text/the focused entry exposes its value, caret and selection (code points) from the input handler", (rig, b) =>
         {
-            using var rig = new Rig();
-            var b = rig.A11y;
             string e = P(1);
             Assert.Equal(79u, (uint)b.Call(e, Atspi.IAccessible, "GetRole")[0]);
             Assert.SequenceEqual(new uint[] { 1191188864, 64 }, U(b.Call(e, Atspi.IAccessible, "GetState")[0]), "editable enabled focusable focused selectable-text sensitive showing single-line visible");
@@ -524,10 +521,8 @@ static partial class AtspiTests
             Assert.Equal(-1, (int)b.Get(P(0), Atspi.IAccessible, "ChildCount") - 5, "form has 4 children");
         });
 
-        t.Test("secure/masking a focused entry refreshes cached interfaces and drops its old selection", () =>
+        t.BridgeTest("secure/masking a focused entry refreshes cached interfaces and drops its old selection", (rig, b) =>
         {
-            using var rig = new Rig();
-            var b = rig.A11y;
             rig.Host.InputHandler = new FakeInput("previous", new(new(1, 8), false));
             rig.Window.AfterFrame();
             Assert.Equal(1, (int)b.Call(P(1), Atspi.IText, "GetNSelections")[0]);
@@ -562,10 +557,8 @@ static partial class AtspiTests
             }
         });
 
-        t.Test("secure/a secure text input is password text: ValueLength bullets; the input handler's text is never read; events carry bullets", () =>
+        t.BridgeTest("secure/a secure text input is password text: ValueLength bullets; the input handler's text is never read; events carry bullets", withTree: false, (rig, b) =>
         {
-            using var rig = new Rig(withTree: false);
-            var b = rig.A11y;
             string e = P(1);
             var n = Nodes();
             n[1] = n[1] with { Label = "Password", Value = null, Placeholder = null, IsSecure = true, ValueLength = 7 };
@@ -601,10 +594,8 @@ static partial class AtspiTests
             Assert.False(all.Any(x => x.Contains("hunter", StringComparison.Ordinal)), "no event carries the secret");
         });
 
-        t.Test("selection/a list reports its selected items and SelectChild activates an item; tree-like items carry level and expanded state", () =>
+        t.BridgeTest("selection/a list reports its selected items and SelectChild activates an item; tree-like items carry level and expanded state", (rig, b) =>
         {
-            using var rig = new Rig();
-            var b = rig.A11y;
             Assert.SequenceEqual(new object[] { Atspi.IAccessible, Atspi.IComponent, Atspi.ISelection }, (object[])b.Call(P(5), Atspi.IAccessible, "GetInterfaces")[0]);
             Assert.Equal(1, (int)b.Get(P(5), Atspi.ISelection, "NSelectedChildren"));
             Assert.Equal(Ref(6), R(b.Call(P(5), Atspi.ISelection, "GetSelectedChild", "i", 0)[0]));
@@ -618,10 +609,8 @@ static partial class AtspiTests
             Assert.Equal("level=2;posinset=2;setsize=2", string.Join(";", ((Dictionary<object, object>)b.Call(P(7), Atspi.IAccessible, "GetAttributes")[0]).Select(kv => $"{kv.Key}={kv.Value}")));
         });
 
-        t.Test("table/100,000-row virtualized grid: NRows from the model, only materialized rows are children, cells know their position", () =>
+        t.BridgeTest("table/100,000-row virtualized grid: NRows from the model, only materialized rows are children, cells know their position", (rig, b) =>
         {
-            using var rig = new Rig();
-            var b = rig.A11y;
             string g = P(8);
             Assert.Equal(55u, (uint)b.Call(g, Atspi.IAccessible, "GetRole")[0]);
             Assert.SequenceEqual(new object[] { Atspi.IAccessible, Atspi.IComponent, Atspi.ISelection, Atspi.ITable }, (object[])b.Call(g, Atspi.IAccessible, "GetInterfaces")[0]);
@@ -665,9 +654,8 @@ static partial class AtspiTests
             Assert.False((bool)b.Call(g, Atspi.ITable, "IsSelected", "ii", 50, 2)[0], "outside the grid");
         });
 
-        t.Test("events/name, state, value, children and focus changes become AT-SPI signals with exact bodies", () =>
+        t.BridgeTest("events/name, state, value, children and focus changes become AT-SPI signals with exact bodies", (rig, bus) =>
         {
-            using var rig = new Rig();
             var n = Nodes();
             n[1] = n[1] with { Focused = false };
             n[2] = n[2] with { Toggled = AccessibilityToggled.False };
@@ -687,9 +675,9 @@ static partial class AtspiTests
                 $"{P(1)} Object:StateChanged focused 0 0 0",
                 $"{P(3)} Object:StateChanged focused 1 0 0",
                 $"{P(3)} Focus:Focus  0 0 0",
-            }, rig.A11y.TakeEvents());
-            Assert.Equal("c.txt", (string)rig.A11y.Get(n19, Atspi.IAccessible, "Name"));
-            Assert.Equal(DBusNames.ErrorUnknownObject, rig.A11y.CallRaw(P(7), Atspi.IAccessible, "GetRole").ErrorName, "removed node");
+            }, bus.TakeEvents());
+            Assert.Equal("c.txt", (string)bus.Get(n19, Atspi.IAccessible, "Name"));
+            Assert.Equal(DBusNames.ErrorUnknownObject, bus.CallRaw(P(7), Atspi.IAccessible, "GetRole").ErrorName, "removed node");
             // Selection moves inside the list; the entry's value changes while it is not the snapshot node.
             var m = (AccessibilityNode[])n.Clone();
             m[6] = m[6] with { Selected = false }; m[7] = m[7] with { Selected = true };
@@ -703,14 +691,13 @@ static partial class AtspiTests
                 $"{P(6)} Object:StateChanged selected 0 0 0",
                 $"{n19} Object:StateChanged selected 1 0 0",
                 $"{P(5)} Object:SelectionChanged  0 0 0",
-            }, rig.A11y.TakeEvents());
+            }, bus.TakeEvents());
         });
 
-        t.Test("removal/switching collection off makes every object defunct; stale references answer GetState with defunct", () =>
+        t.BridgeTest("removal/switching collection off makes every object defunct; stale references answer GetState with defunct", (rig, bus) =>
         {
-            using var rig = new Rig();
             rig.Source.Set(new AccessibilityTree([], -1));
-            var ev = rig.A11y.TakeEvents();
+            var ev = bus.TakeEvents();
             var expected = new List<string>();
             for (int i = 0; i < 18; i++)
             {
@@ -719,17 +706,15 @@ static partial class AtspiTests
                 expected.Add($"{P(i)} Object:StateChanged defunct 1 0 0");
             }
             Assert.SequenceEqual(expected, ev);
-            Assert.SequenceEqual(new uint[] { 64, 0 }, U(rig.A11y.Call(P(3), Atspi.IAccessible, "GetState")[0]), "defunct");
-            Assert.Equal(DBusNames.ErrorUnknownObject, rig.A11y.CallRaw(P(3), Atspi.IAccessible, "GetRole").ErrorName);
-            Assert.Equal(0, (int)rig.A11y.Get(F, Atspi.IAccessible, "ChildCount"));
+            Assert.SequenceEqual(new uint[] { 64, 0 }, U(bus.Call(P(3), Atspi.IAccessible, "GetState")[0]), "defunct");
+            Assert.Equal(DBusNames.ErrorUnknownObject, bus.CallRaw(P(3), Atspi.IAccessible, "GetRole").ErrorName);
+            Assert.Equal(0, (int)bus.Get(F, Atspi.IAccessible, "ChildCount"));
             rig.Source.Set(Tree());
             Assert.Equal($"{F}/n19", rig.Window.PathOf("form"), "a node that comes back is a new object");
         });
 
-        t.Test("window/activation and title events; closing the last window removes its frame and unembeds", () =>
+        t.BridgeTest("window/activation and title events; closing the last window removes its frame and unembeds", (rig, b) =>
         {
-            using var rig = new Rig();
-            var b = rig.A11y;
             rig.Host.IsActive = false;
             rig.Window.OnActiveChanged(false);
             rig.Host.Title = "Orders (2) — Gpx";
@@ -754,10 +739,8 @@ static partial class AtspiTests
             Assert.Equal("off: the last window closed", rig.Bridge.State);
         });
 
-        t.Test("robustness/unknown members, wrong argument types, wrong interfaces and unknown windows get D-Bus errors", () =>
+        t.BridgeTest("robustness/unknown members, wrong argument types, wrong interfaces and unknown windows get D-Bus errors", (rig, b) =>
         {
-            using var rig = new Rig();
-            var b = rig.A11y;
             Assert.Equal(Atspi.ErrorInvalidArgs, b.CallRaw(F, Atspi.IAccessible, "GetChildAtIndex", "s", "zero").ErrorName);
             Assert.Equal(DBusNames.ErrorUnknownMethod, b.CallRaw(P(3), Atspi.IAccessible, "Bogus").ErrorName);
             Assert.Equal(Atspi.ErrorUnknownInterface, b.CallRaw(P(3), Atspi.IText, "GetText", "ii", 0, -1).ErrorName, "a button has no Text interface");

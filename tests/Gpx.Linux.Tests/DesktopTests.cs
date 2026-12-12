@@ -168,31 +168,22 @@ static class DesktopTests
             });
             t.DisplayTest("prompt/no session bus: PromptForPaths and PromptForNewPath fail fast with the portal message", () =>
             {
-                var saved = (Environment.GetEnvironmentVariable("DBUS_SESSION_BUS_ADDRESS"), Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR"));
-                try
+                using var bus = new Env.Override("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/gpx-no-bus");
+                using var runtime = new Env.Override("XDG_RUNTIME_DIR", null);
+                using var p = new LinuxPlatform();
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                var open = p.PromptForPaths(new PathPromptOptions());
+                var save = p.PromptForNewPath("/tmp", "x.txt");
+                Assert.True(p.RunUntil(() => open.IsCompleted && save.IsCompleted, TimeSpan.FromSeconds(5)), "completed (no hang)");
+                foreach (var task in new Task[] { open, save })
                 {
-                    Environment.SetEnvironmentVariable("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/gpx-no-bus");
-                    Environment.SetEnvironmentVariable("XDG_RUNTIME_DIR", null);
-                    using var p = new LinuxPlatform();
-                    var sw = System.Diagnostics.Stopwatch.StartNew();
-                    var open = p.PromptForPaths(new PathPromptOptions());
-                    var save = p.PromptForNewPath("/tmp", "x.txt");
-                    Assert.True(p.RunUntil(() => open.IsCompleted && save.IsCompleted, TimeSpan.FromSeconds(5)), "completed (no hang)");
-                    foreach (var task in new Task[] { open, save })
-                    {
-                        Assert.True(task.IsFaulted, "faulted");
-                        var e = task.Exception!.InnerException!;
-                        Assert.True(e is PortalNotFoundException && e.Message.StartsWith(Portal.FilePickerMissing, StringComparison.Ordinal), e.ToString());
-                    }
-                    Assert.True(sw.ElapsedMilliseconds < 5000, sw.ElapsedMilliseconds + " ms");
-                    Assert.Equal(WindowAppearance.Light, p.Appearance);
-                    Assert.True(p.AppearanceSource.StartsWith("default Light: "), p.AppearanceSource);
+                    Assert.True(task.IsFaulted, "faulted");
+                    var e = task.Exception!.InnerException!;
+                    Assert.True(e is PortalNotFoundException && e.Message.StartsWith(Portal.FilePickerMissing, StringComparison.Ordinal), e.ToString());
                 }
-                finally
-                {
-                    Environment.SetEnvironmentVariable("DBUS_SESSION_BUS_ADDRESS", saved.Item1);
-                    Environment.SetEnvironmentVariable("XDG_RUNTIME_DIR", saved.Item2);
-                }
+                Assert.True(sw.ElapsedMilliseconds < 5000, sw.ElapsedMilliseconds + " ms");
+                Assert.Equal(WindowAppearance.Light, p.Appearance);
+                Assert.True(p.AppearanceSource.StartsWith("default Light: "), p.AppearanceSource);
             });
             if (Env.HasDisplay && HasSessionBus && Environment.GetEnvironmentVariable("GPX_LINUX_PORTAL_DIALOG") == "1")
                 t.Test("prompt/portal FileChooser dialog opens (Request handle) and Close cancels it", () =>

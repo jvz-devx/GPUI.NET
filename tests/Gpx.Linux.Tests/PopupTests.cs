@@ -13,10 +13,8 @@ static class PopupTests
 
     public static void Register(TestRegistry t) => t.Group("popup", t =>
     {
-        t.DisplayTest("x11/AnchoredPopup on a live X server throws PopupNotSupportedException and opens no window", () =>
-        {
-            if (OperatingSystem.IsLinux()) Live();
-        });
+        t.DisplayTest("x11/AnchoredPopup on a live X server throws PopupNotSupportedException and opens no window",
+            Env.IsLinux ? Live : null);
     });
 
     [System.Runtime.Versioning.SupportedOSPlatform("linux")]

@@ -6,6 +6,7 @@ using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using System.Text;
 using Gpx.Platform.Linux.Interop;
+using Gpx.Platform.Linux.Wayland.Core;
 using Gpx.Platform.Linux.Wayland.Interop;
 
 namespace Gpx.Linux.Tests.Wayland;
@@ -56,6 +57,24 @@ internal sealed class WaylandWireWriter
         var w = new WaylandWireWriter();
         writeArgs?.Invoke(w);
         return w.BuildFrame(objectId, opcode);
+    }
+}
+
+// Object ids, new ids and signed/unsigned words share the same 32-bit representation.
+// Fractional arguments are wl_fixed; arrays here carry uint state or capability codes.
+internal readonly record struct EventArg(uint Word, string? Text = null, uint[]? Codes = null)
+{
+    public static implicit operator EventArg(uint word) => new(word);
+    public static implicit operator EventArg(int word) => new((uint)word);
+    public static implicit operator EventArg(double value) => WlFixed.FromDouble(value);
+    public static implicit operator EventArg(string text) => new(0, Text: text);
+    public static implicit operator EventArg(uint[] codes) => new(0, Codes: codes);
+
+    internal void Write(WaylandWireWriter writer)
+    {
+        if (Text is not null) writer.WriteString(Text);
+        else if (Codes is not null) writer.WriteArray(MemoryMarshal.AsBytes(Codes.AsSpan()));
+        else writer.WriteUInt(Word);
     }
 }
 
@@ -116,7 +135,11 @@ internal sealed record MockOutputConfig(int X = 0, int Y = 0, int PhysicalWidthM
     int? LogicalX = null, int? LogicalY = null, int? LogicalWidth = null, int? LogicalHeight = null);
 
 /// <summary>Record of a request received by <see cref="MockWaylandServer"/> from the client.</summary>
-internal sealed record MockClientRequest(uint ObjectId, string Interface, ushort Opcode, byte[] Payload, int[] Fds);
+internal sealed record MockClientRequest(uint ObjectId, string Interface, ushort Opcode, byte[] Payload, int[] Fds)
+{
+    internal uint Word(int index = 0) => BinaryPrimitives.ReadUInt32LittleEndian(Payload.AsSpan(index * 4));
+    internal WaylandWireReader Reader() => new(Payload);
+}
 
 /// <summary>In-process socketpair mock Wayland compositor for live <c>libwayland-client.so.0</c> integration tests.</summary>
 [SupportedOSPlatform("linux")]
@@ -154,9 +177,55 @@ internal sealed unsafe partial class MockWaylandServer : IDisposable
         _objects[1] = new MockObject(1, "wl_display", 1, 0);
     }
 
+    internal static MockWaylandServer ForWindows(bool advertiseShm = true)
+    {
+        var server = new MockWaylandServer();
+        server.AddGlobal("wl_compositor", 6);
+        if (advertiseShm) server.AddGlobal("wl_shm", 1);
+        server.AddGlobal("xdg_wm_base", 6);
+        return server;
+    }
+
+    // Only for window fixtures that retain received descriptors until the server stops.
+    internal void Run<T>(string renderer, Func<WaylandConnection, T> create,
+        Action<MockWaylandServer, WaylandConnection, T> test) where T : IDisposable
+    {
+        int baseline = WaylandDispatch.ActiveHandleCount;
+        var errors = new List<Exception>();
+        var previousSink = WaylandDispatch.OnException;
+        string? previous = Environment.GetEnvironmentVariable("GPX_RENDERER");
+        Start();
+        try
+        {
+            Environment.SetEnvironmentVariable("GPX_RENDERER", renderer);
+            WaylandDispatch.OnException = (_, e) => errors.Add(e);
+            using var connection = WaylandConnection.ConnectToFd(TakeClientFd());
+            using var owner = create(connection);
+            test(this, connection, owner);
+            Assert.Equal(0, connection.GetError());
+            Assert.Equal(0, errors.Count, string.Join("\n", errors));
+        }
+        finally
+        {
+            Dispose();
+            foreach (var request in ReceivedRequests)
+                foreach (int fd in request.Fds) LibC.close(fd);
+            Environment.SetEnvironmentVariable("GPX_RENDERER", previous);
+            WaylandDispatch.OnException = previousSink;
+        }
+        Assert.Equal(baseline, WaylandDispatch.ActiveHandleCount);
+    }
+
     /// <summary>Optional hook invoked on the mock server thread for every received client request.</summary>
     public Action<MockClientRequest>? OnRequest { get; set; }
     public MockClientRequest[] ReceivedRequests => _requests.ToArray();
+
+    internal MockClientRequest[] Requests(uint id, uint opcode) =>
+        ReceivedRequests.Where(r => r.ObjectId == id && r.Opcode == opcode).ToArray();
+    internal MockClientRequest Last(uint id, uint opcode) =>
+        ReceivedRequests.Last(r => r.ObjectId == id && r.Opcode == opcode);
+    internal uint Created(string iface, uint opcode) =>
+        ReceivedRequests.Last(r => r.Interface == iface && r.Opcode == opcode).Word();
 
     public void Start()
     {
@@ -199,7 +268,7 @@ internal sealed unsafe partial class MockWaylandServer : IDisposable
             _globals.RemoveAll(g => g.Name == globalName);
             regId = _registryId;
         }
-        if (regId != 0) SendEvent(regId, (ushort)WlRegistryEvt.GlobalRemove, w => w.WriteUInt(globalName));
+        if (regId != 0) SendEvent(regId, WlRegistryEvt.GlobalRemove, globalName);
     }
 
     public void SendXdgWmBasePing(uint serial)
@@ -208,7 +277,7 @@ internal sealed unsafe partial class MockWaylandServer : IDisposable
         lock (_stateLock) wmBaseId = _xdgWmBaseId;
         if (wmBaseId == 0) throw new InvalidOperationException("Client has not bound xdg_wm_base yet.");
         _pongEvent.Reset();
-        SendEvent(wmBaseId, (ushort)XdgWmBaseEvt.Ping, w => w.WriteUInt(serial));
+        SendEvent(wmBaseId, XdgWmBaseEvt.Ping, serial);
     }
 
     public bool WaitForPong(uint expectedSerial, int timeoutMs = 2000)
@@ -223,11 +292,18 @@ internal sealed unsafe partial class MockWaylandServer : IDisposable
     }
 
     /// <summary>Sends a Wayland event frame, with optional <c>SCM_RIGHTS</c> fds, to the client.</summary>
-    public void SendEvent(uint objectId, ushort opcode, Action<WaylandWireWriter>? writeArgs = null, ReadOnlySpan<int> fds = default) =>
-        SendRaw(WaylandWireWriter.Frame(objectId, opcode, writeArgs), fds);
+    public void SendEvent(uint objectId, uint opcode, params ReadOnlySpan<EventArg> args) =>
+        SendWithFds(objectId, opcode, [], args);
+
+    public void SendWithFds(uint objectId, uint opcode, ReadOnlySpan<int> fds, params ReadOnlySpan<EventArg> args)
+    {
+        var writer = new WaylandWireWriter();
+        foreach (var arg in args) arg.Write(writer);
+        SendRaw(writer.BuildFrame(objectId, checked((ushort)opcode)), fds);
+    }
 
     void SendGlobal(uint registryId, uint name, string interfaceName, uint version) =>
-        SendEvent(registryId, (ushort)WlRegistryEvt.Global, w => { w.WriteUInt(name); w.WriteString(interfaceName); w.WriteUInt(version); });
+        SendEvent(registryId, WlRegistryEvt.Global, name, interfaceName, version);
 
     void SendRaw(ReadOnlySpan<byte> frame, ReadOnlySpan<int> fds)
     {
@@ -321,8 +397,8 @@ internal sealed unsafe partial class MockWaylandServer : IDisposable
         {
             case "wl_display" when msg.Opcode == WlDisplayOp.Sync:
                 uint callbackId = reader.ReadNewId();
-                SendEvent(callbackId, (ushort)WlCallbackEvt.Done, w => w.WriteUInt(0));
-                SendEvent(1, (ushort)WlDisplayEvt.DeleteId, w => w.WriteUInt(callbackId));
+                SendEvent(callbackId, WlCallbackEvt.Done, 0);
+                SendEvent(1, WlDisplayEvt.DeleteId, callbackId);
                 break;
             case "wl_display" when msg.Opcode == WlDisplayOp.GetRegistry:
                 uint regId = reader.ReadNewId();
@@ -384,50 +460,36 @@ internal sealed unsafe partial class MockWaylandServer : IDisposable
     void DeleteClientObject(uint objectId)
     {
         lock (_stateLock) _objects.Remove(objectId);
-        SendEvent(1, (ushort)WlDisplayEvt.DeleteId, w => w.WriteUInt(objectId));
+        SendEvent(1, WlDisplayEvt.DeleteId, objectId);
     }
 
     void EmitOutputEvents(uint outputId, uint version, MockOutputConfig cfg)
     {
-        SendEvent(outputId, (ushort)WlOutputEvt.Geometry, w =>
-        {
-            foreach (int value in new[] { cfg.X, cfg.Y, cfg.PhysicalWidthMm, cfg.PhysicalHeightMm, 0 /* subpixel unknown */ }) w.WriteInt(value);
-            w.WriteString(cfg.Make);
-            w.WriteString(cfg.Model);
-            w.WriteInt(cfg.Transform);
-        });
-        SendEvent(outputId, (ushort)WlOutputEvt.Mode, w =>
-        {
-            w.WriteUInt((uint)(WlOutputModeFlags.Current | WlOutputModeFlags.Preferred));
-            w.WriteInt(cfg.ModeWidth);
-            w.WriteInt(cfg.ModeHeight);
-            w.WriteInt(cfg.RefreshMillihertz);
-        });
-        if (version >= 2) SendEvent(outputId, (ushort)WlOutputEvt.Scale, w => w.WriteInt(cfg.Scale));
+        SendEvent(outputId, WlOutputEvt.Geometry, cfg.X, cfg.Y, cfg.PhysicalWidthMm, cfg.PhysicalHeightMm,
+            0 /* subpixel unknown */, cfg.Make, cfg.Model, cfg.Transform);
+        SendEvent(outputId, WlOutputEvt.Mode, (uint)(WlOutputModeFlags.Current | WlOutputModeFlags.Preferred),
+            cfg.ModeWidth, cfg.ModeHeight, cfg.RefreshMillihertz);
+        if (version >= 2) SendEvent(outputId, WlOutputEvt.Scale, cfg.Scale);
         if (version >= 4)
         {
-            SendEvent(outputId, (ushort)WlOutputEvt.Name, w => w.WriteString(cfg.Name));
-            SendEvent(outputId, (ushort)WlOutputEvt.Description, w => w.WriteString(cfg.Description));
+            SendEvent(outputId, WlOutputEvt.Name, cfg.Name);
+            SendEvent(outputId, WlOutputEvt.Description, cfg.Description);
         }
-        if (version >= 2) SendEvent(outputId, (ushort)WlOutputEvt.Done);
+        if (version >= 2) SendEvent(outputId, WlOutputEvt.Done);
     }
 
     void EmitXdgOutputEvents(uint xdgOutId, uint xdgVersion, uint wlOutId, uint wlOutVersion, MockOutputConfig cfg)
     {
         int scale = Math.Max(1, cfg.Scale);
-        SendEvent(xdgOutId, (ushort)ZxdgOutputV1Evt.LogicalPosition, w => { w.WriteInt(cfg.LogicalX ?? cfg.X); w.WriteInt(cfg.LogicalY ?? cfg.Y); });
-        SendEvent(xdgOutId, (ushort)ZxdgOutputV1Evt.LogicalSize, w =>
-        {
-            w.WriteInt(cfg.LogicalWidth ?? cfg.ModeWidth / scale);
-            w.WriteInt(cfg.LogicalHeight ?? cfg.ModeHeight / scale);
-        });
+        SendEvent(xdgOutId, ZxdgOutputV1Evt.LogicalPosition, cfg.LogicalX ?? cfg.X, cfg.LogicalY ?? cfg.Y);
+        SendEvent(xdgOutId, ZxdgOutputV1Evt.LogicalSize, cfg.LogicalWidth ?? cfg.ModeWidth / scale, cfg.LogicalHeight ?? cfg.ModeHeight / scale);
         if (xdgVersion >= 2)
         {
-            SendEvent(xdgOutId, (ushort)ZxdgOutputV1Evt.Name, w => w.WriteString(cfg.Name));
-            SendEvent(xdgOutId, (ushort)ZxdgOutputV1Evt.Description, w => w.WriteString(cfg.Description));
+            SendEvent(xdgOutId, ZxdgOutputV1Evt.Name, cfg.Name);
+            SendEvent(xdgOutId, ZxdgOutputV1Evt.Description, cfg.Description);
         }
-        if (xdgVersion < 3) SendEvent(xdgOutId, (ushort)ZxdgOutputV1Evt.Done);
-        else if (wlOutVersion >= 2) SendEvent(wlOutId, (ushort)WlOutputEvt.Done);
+        if (xdgVersion < 3) SendEvent(xdgOutId, ZxdgOutputV1Evt.Done);
+        else if (wlOutVersion >= 2) SendEvent(wlOutId, WlOutputEvt.Done);
     }
 
     public void Dispose()

@@ -1,6 +1,7 @@
 using System.Text;
 using Gpx.Platform.Linux.DBus;
 using Gpx.Platform.Linux.Input.Ime;
+using static Gpx.Linux.Tests.XimReplies;
 
 namespace Gpx.Linux.Tests;
 
@@ -199,33 +200,6 @@ static class FuzzReaderTests
         public void Preedit(string text, int caretChars, bool commitOnFocusLoss = false) { }
         public void Commit(string text) { }
         public void Passthrough(in ImeKey key) { }
-    }
-
-    static void Attr(XimWriter w, ushort id, ushort type, string name) =>
-        w.U16(id).U16(type).U16(name.Length).Bytes(Encoding.ASCII.GetBytes(name)).Pad4();
-
-    static byte[] Msg(byte op, Action<XimWriter> body) { var w = new XimWriter(); body(w); return XimWriter.Message(op, w.ToArray()); }
-
-    // A server's replies from CONNECT_REPLY to CREATE_IC_REPLY (IC 7), the same steps a real server takes.
-    static IEnumerable<byte[]> Handshake()
-    {
-        yield return Msg(XimOp.ConnectReply, w => w.U16(1).U16(0));
-        yield return Msg(XimOp.OpenReply, w =>
-        {
-            var im = new XimWriter();
-            Attr(im, 5, Xim.TypeStyles, Xim.QueryInputStyle);
-            var ic = new XimWriter();
-            Attr(ic, 10, Xim.TypeCard32, Xim.InputStyle); Attr(ic, 11, Xim.TypeWindow, Xim.ClientWindow); Attr(ic, 12, Xim.TypeWindow, Xim.FocusWindow);
-            Attr(ic, 13, Xim.TypeNested, Xim.PreeditAttributes); Attr(ic, 14, Xim.TypePoint, Xim.SpotLocation);
-            w.U16(1).U16(im.Length).Bytes(im.ToArray()).U16(ic.Length).U16(0).Bytes(ic.ToArray());
-        });
-        yield return Msg(XimOp.EncodingNegotiationReply, w => w.U16(1).U16(0).U16(0).U16(0));
-        yield return Msg(XimOp.GetImValuesReply, w =>
-        {
-            var value = new XimWriter().U16(1).U16(0).U32(0x402).ToArray();
-            w.U16(1).U16(4 + value.Length).U16(5).U16(value.Length).Bytes(value);
-        });
-        yield return Msg(XimOp.CreateIcReply, w => w.U16(1).U16(7));
     }
 
     // A valid server message for any phase, then damaged: fields set to edge values, cut, or bytes mutated with the length word kept

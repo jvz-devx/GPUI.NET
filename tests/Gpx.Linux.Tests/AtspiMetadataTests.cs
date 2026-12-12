@@ -8,10 +8,8 @@ static partial class AtspiTests
 {
     static void RegisterMetadata(TestRegistry t)
     {
-        t.Test("metadata/hyperlink anchors and lifetime", () =>
+        t.BridgeTest("metadata/hyperlink anchors and lifetime", withTree: false, (rig, bus) =>
         {
-            using var rig = new Rig(false);
-            var bus = rig.A11y;
             const string iface = "org.a11y.atspi.Hyperlink";
             const string url = "https://example.test/猫?x=1#here";
             var node = N(0, -1, "item", AccessibilityRole.Button, "Visit", default);
@@ -55,9 +53,8 @@ static partial class AtspiTests
             Assert.Equal(DBusNames.ErrorUnknownObject, bus.CallRaw(P(0), iface, "IsValid").ErrorName);
         });
 
-        t.Test("metadata/controller targets follow the current tree", () =>
+        t.BridgeTest("metadata/controller targets follow the current tree", withTree: false, (rig, bus) =>
         {
-            using var rig = new Rig(false);
             var source = N(0, -1, "controller", AccessibilityRole.Button, "Open", default) with
             { AuthorId = "self", Controls = ["self", "missing", "collision", "other", "path", "collision", "controller"] };
             var fallback = N(1, -1, "collision", AccessibilityRole.Group, null, default);
@@ -65,7 +62,7 @@ static partial class AtspiTests
             var author = fallback with { Index = 3, Id = "path", AuthorId = "collision" };
             object[] Relations()
             {
-                var reply = rig.A11y.CallRaw(P(0), Atspi.IAccessible, "GetRelationSet");
+                var reply = bus.CallRaw(P(0), Atspi.IAccessible, "GetRelationSet");
                 Assert.Equal("a(ua(so))", reply.Signature);
                 return (object[])reply.ReadBody()[0];
             }
@@ -87,9 +84,8 @@ static partial class AtspiTests
             Assert.Equal(0, Relations().Length);
         });
 
-        t.Test("metadata/live announcements on addition and rename", () =>
+        t.BridgeTest("metadata/live announcements on addition and rename", withTree: false, (rig, bus) =>
         {
-            using var rig = new Rig(false);
             var root = N(0, -1, "region", AccessibilityRole.Group, "Results", default) with { Live = AccessibilityLive.Polite };
             var nested = N(1, 0, "nested", AccessibilityRole.Group, null, default);
             var child = N(2, 1, "count", AccessibilityRole.StaticText, null, default) with { Value = "Four" };
@@ -99,7 +95,6 @@ static partial class AtspiTests
             void Update(params (int Index, int Priority, string Name)[] expected)
             {
                 rig.Source.Set(new([root, nested, child, secure, ordinary], -1));
-                var bus = rig.A11y;
                 bus.Sync();
                 lock (bus.Signals)
                 {
