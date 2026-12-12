@@ -2,7 +2,7 @@
 // Text is UTF-16; caret movement and deletion are grapheme-aware (TextEditModel). IME composition goes through
 // IEntityInputHandler, so the platform's input method (marked text, candidate window, dead keys, emoji palette) drives it.
 // Secure (password) mode: masked display, no copy/cut, value kept out of the accessibility tree; editing and IME unchanged.
-// MultiLine: LF-separated lines, painted by TextInputMultiLineElement; with SoftWrap they wrap at the field's width into visual
+// MultiLine: LF-separated lines, painted by TextInputElement; with SoftWrap they wrap at the field's width into visual
 // rows (TextWrapLayout). The single-line path is unchanged.
 // ReadOnly and MaxLength live in TextEditModel.
 using System.Collections.Immutable;
@@ -543,9 +543,8 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
             .OnMouseDown(MouseButton.Left, cx.Listener<MouseDownEvent>((t, e, w, c) => t.MouseDown(e, w, c)))
             .OnAnyMouseMove(cx.Listener<MouseMoveEvent>((t, e, w, c) => t.MouseDrag(e, c)))
             .OnAnyMouseUp(cx.Listener<MouseUpEvent>((t, e, w, c) => t._selecting = false));
-        if (!multiLine) return root.Child(new TextInputElement(self));
-        WireMultiLine(root, cx);
-        return root.Child(new TextInputMultiLineElement(self));
+        if (multiLine) WireMultiLine(root, cx);
+        return root.Child(new TextInputElement(self, multiLine));
     }
 
     // Multi-line actions; a single-line field registers none of them.
@@ -593,7 +592,27 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
         if (end < length) runs.Add(baseRun with { Length = length - end });
     }
 
-    internal void SetLineStyle(float fontSize, TextRun run) { _lineFontSize = fontSize; _lineRun = run; }
+    // ShapeLine snapshots its cache key and the chunk shaper owns its own run copies.
+    // Reuse a field-local buffer only for the duration of a synchronous shaping call.
+    List<TextRun>? _lineRuns;
+    internal List<TextRun> LineRuns(TextRun run, int length, Utf16Range? marked = null, bool placeholder = false)
+    {
+        var runs = _lineRuns ??= new List<TextRun>(marked.HasValue ? 3 : 1);
+        runs.Clear();
+        if (placeholder) run = run with { Color = run.Color with { A = run.Color.A * 0.45f } };
+        if (marked is { Length: > 0 } mark && mark.End <= length) AddMarkedRuns(runs, run, mark.Start, mark.End, length);
+        else runs.Add(run with { Length = length });
+        return runs;
+    }
+
+    internal void RecordLayout(Bounds bounds, float lineHeight, float fontSize, TextRun run)
+    {
+        LastBounds = bounds;
+        LastLineHeight = lineHeight;
+        LastText = Model.Text;
+        _lineFontSize = fontSize;
+        _lineRun = run;
+    }
 
     // The model's text [start, end) shaped like the last frame, or null before the first one.
     ShapedLine? ShapeModelLine(Window window, int start, int end)
@@ -869,100 +888,25 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
     }
 }
 
-/// <summary>Paints a <see cref="TextInput"/>'s line: selection, text with the marked range underlined, caret; registers the
-/// IME handler while focused.</summary>
-internal sealed class TextInputElement(Entity<TextInput> input) : Element<bool, TextInputElement.Frame>
+/// <summary>One input element paints selection, text and caret in order and registers the focused IME handler.
+/// The single-line shaper handles masked and chunked text. Multi-line fields use paragraphs or visual rows.</summary>
+internal sealed class TextInputElement(Entity<TextInput> input, bool multiLine) : Element<bool, TextInputElement.Frame>
 {
     internal sealed class Frame
     {
-        public TextInputLine Line = null!;
-        public float LineHeight;
-        public Bounds? Selection;
-        public Bounds? Caret;
-        public bool Placeholder;
-    }
-
-    public override (LayoutId LayoutId, bool State) RequestLayout(GlobalElementId? id, Window window, App cx)
-    {
-        float lh = window.TextStyle().LineHeightPx(window.RemSize);
-        var style = new Style { Width = Length.Full, Height = Length.Px(lh) };
-        return (window.RequestLayout(style, [], cx), true);
-    }
-
-    public override Frame Prepaint(GlobalElementId? id, Bounds bounds, ref bool layout, Window window, App cx)
-    {
-        var t = input.Read(cx);
-        var m = t.Model;
-        var ts = window.TextStyle();
-        float rem = window.RemSize, fontSize = ts.FontSizePx(rem), lh = ts.LineHeightPx(rem);
-        bool placeholder = m.Text.Length == 0;
-        string display = placeholder ? t.Placeholder : t.DisplayText;   // secure: one mask character per grapheme
-        var baseRun = ts.ToRun(display.Length);
-        var runs = new List<TextRun>();
-        if (placeholder) runs.Add(baseRun with { Color = baseRun.Color with { A = baseRun.Color.A * 0.45f } });
-        else if (m.MarkedRange is { } mr0 && new Utf16Range(t.ToDisplay(mr0.Start), t.ToDisplay(mr0.End)) is var mr && mr.End <= display.Length && mr.Length > 0)
-            TextInput.AddMarkedRuns(runs, baseRun, mr.Start, mr.End, display.Length);
-        else runs.Add(baseRun);
-        var line = t.Shaper.Shape(window.TextSystem, display, fontSize, runs);
-
-        float caretX = placeholder ? 0 : line.XForIndex(t.ToDisplay(m.Caret));
-        float scroll = TextInput.ScrollToCaret(t.ScrollX, caretX, bounds.Width, placeholder ? 0 : line.Width);
-        t.ScrollX = scroll; t.LastLine = placeholder ? t.Shaper.Empty(window.TextSystem.ShapeLine("", fontSize, [baseRun with { Length = 0 }])) : line;
-        t.LastBounds = bounds; t.LastLineHeight = lh; t.LastText = m.Text;
-        t.SetLineStyle(fontSize, baseRun);
-
-        float top = bounds.Top + (bounds.Height - lh) / 2;
-        var frame = new Frame { Line = line, LineHeight = lh, Placeholder = placeholder };
-        if (!placeholder && !m.Selection.IsEmpty)
-        {
-            float x0 = line.XForIndex(t.ToDisplay(m.Selection.Start)), x1 = line.XForIndex(t.ToDisplay(m.Selection.End));
-            frame.Selection = new Bounds(bounds.Left + scroll + x0, top, x1 - x0, lh);
-        }
-        frame.Caret = new Bounds(bounds.Left + scroll + caretX, top, TextInput.CaretWidth, lh);
-        return frame;
-    }
-
-    public override void Paint(GlobalElementId? id, Bounds bounds, ref bool layout, ref Frame frame, Window window, App cx)
-    {
-        var t = input.Read(cx);
-        bool focused = t.FocusHandle.IsFocused(window);
-        if (focused) window.HandleInput(t.FocusHandle, new ElementInputHandler<TextInput>(input, bounds), cx);
-        var f = frame;
-        var color = window.TextStyle().Color;
-        window.WithContentMask(bounds, () =>
-        {
-            if (f.Selection is { } sel)
-                window.PaintQuad(new PaintQuad(sel, Corners.Zero, focused ? t.FocusedSelectionColor(cx) : TextInput.InactiveSelectionColor, Edges.Zero, Rgba.Transparent));
-            float x = bounds.Left + (f.Placeholder ? 0 : t.ScrollX);
-            f.Line.Paint(new Point(x, bounds.Top + (bounds.Height - f.LineHeight) / 2), f.LineHeight, window, cx);
-            if (focused && t.CaretVisible && f.Selection is null && f.Caret is { } caret)
-                window.PaintQuad(new PaintQuad(caret, Corners.Zero, color, Edges.Zero, Rgba.Transparent));
-        });
-    }
-}
-
-/// <summary>
-/// Paints a multi-line <see cref="TextInput"/> (<see cref="TextInput.MultiLine"/>): one shaped line per LF-separated line, one line
-/// height apart, with a selection rectangle per line, the marked range underlined and the caret on its line. Without
-/// <see cref="TextInput.SoftWrap"/> lines do not wrap and the field scrolls horizontally to keep the caret visible; with it, lines
-/// wrap at the field's width (less the caret) into rows (<see cref="TextWrapLayout"/>) and the field is one line height per row
-/// tall. Registers the IME handler while focused.
-/// </summary>
-internal sealed class TextInputMultiLineElement(Entity<TextInput> input) : Element<bool, TextInputMultiLineElement.Frame>
-{
-    internal sealed class Frame
-    {
+        public TextInputLine? Line;
         public ShapedLine[] Lines = [];
         public TextWrapLayout? Wrap;
         public float LineHeight;
-        public List<Bounds> Selection = [];
-        public Bounds? Caret;
+        public List<Bounds>? Selection;
+        public Bounds Caret;
         public bool Placeholder;
     }
 
     public override (LayoutId LayoutId, bool State) RequestLayout(GlobalElementId? id, Window window, App cx)
     {
         float lh = window.TextStyle().LineHeightPx(window.RemSize);
+        if (!multiLine) return (window.RequestLayout(new Style { Width = Length.Full, Height = Length.Px(lh) }, [], cx), true);
         var t = input.Read(cx);
         var text = t.Model.Text;
         if (t.WrapLayout && text.Length > 0)
@@ -990,19 +934,70 @@ internal sealed class TextInputMultiLineElement(Entity<TextInput> input) : Eleme
     public override Frame Prepaint(GlobalElementId? id, Bounds bounds, ref bool layout, Window window, App cx)
     {
         var t = input.Read(cx);
-        var m = t.Model;
         var ts = window.TextStyle();
-        var system = window.TextSystem;
-        float rem = window.RemSize, fontSize = ts.FontSizePx(rem), lh = ts.LineHeightPx(rem);
+        float fontSize = ts.FontSizePx(window.RemSize), lh = ts.LineHeightPx(window.RemSize);
+        return multiLine ? Paragraphs(t, bounds, window.TextSystem, ts.ToRun(0), fontSize, lh)
+                         : SingleLine(t, bounds, window, ts, fontSize, lh);
+    }
+
+    static Frame SingleLine(TextInput t, Bounds bounds, Window window, TextStyle ts, float fontSize, float lh)
+    {
+        var m = t.Model;
+        bool placeholder = m.Text.Length == 0;
+        string display = placeholder ? t.Placeholder : t.DisplayText;   // secure: one mask character per grapheme
+        var baseRun = ts.ToRun(display.Length);
+        Utf16Range? marked = !placeholder && m.MarkedRange is { } mark
+            ? new Utf16Range(t.ToDisplay(mark.Start), t.ToDisplay(mark.End)) : null;
+        var line = t.Shaper.Shape(window.TextSystem, display, fontSize, t.LineRuns(baseRun, display.Length, marked, placeholder));
+
+        float caretX = placeholder ? 0 : line.XForIndex(t.ToDisplay(m.Caret));
+        float scroll = TextInput.ScrollToCaret(t.ScrollX, caretX, bounds.Width, placeholder ? 0 : line.Width);
+        t.ScrollX = scroll; t.LastLine = placeholder ? t.Shaper.Empty(window.TextSystem.ShapeLine("", fontSize, [baseRun with { Length = 0 }])) : line;
+        t.RecordLayout(bounds, lh, fontSize, baseRun);
+
+        float top = bounds.Top + (bounds.Height - lh) / 2;
+        var frame = new Frame { Line = line, LineHeight = lh, Placeholder = placeholder };
+        if (!placeholder && !m.Selection.IsEmpty)
+        {
+            float x0 = line.XForIndex(t.ToDisplay(m.Selection.Start)), x1 = line.XForIndex(t.ToDisplay(m.Selection.End));
+            frame.Selection = [new Bounds(bounds.Left + scroll + x0, top, x1 - x0, lh)];
+        }
+        frame.Caret = new Bounds(bounds.Left + scroll + caretX, top, TextInput.CaretWidth, lh);
+        return frame;
+    }
+
+    static Frame Paragraphs(TextInput t, Bounds bounds, TextSystem system, TextRun baseRun, float fontSize, float lh)
+    {
+        var m = t.Model;
+        var sel = m.Selection;
         string text = m.Text;
         bool placeholder = text.Length == 0;
-        var baseRun = ts.ToRun(0);
+        float breakWidth = fontSize * 0.25f;
+        if (!placeholder && t.WrapLayout)
+        {
+            // Wrapping already shaped the paragraphs. Keep their unwrapped geometry too,
+            // in case wrapping is turned off between this paint and the next input event.
+            var wrap = TextWrapLayout.Build(system, text, fontSize, baseRun, m.MarkedRange, bounds.Width - TextInput.CaretWidth, lh, t.LastWrap);
+            t.RecordLayout(bounds, lh, fontSize, baseRun);
+            t.LastWrap = wrap;
+            t.LastLines = wrap.Unwrapped;
+            t.LastLineStarts = wrap.ParagraphStarts;
+            t.ScrollX = 0;
+            var cp = wrap.CaretPosition(m.Caret, m.CaretUpstream);
+            return new Frame
+            {
+                Wrap = wrap, LineHeight = lh,
+                Selection = sel.IsEmpty ? null : wrap.SelectionRects(sel.Start, sel.End, breakWidth, bounds.Origin),
+                Caret = new Bounds(bounds.Left + cp.X, bounds.Top + cp.Y, TextInput.CaretWidth, lh),
+            };
+        }
+
         ShapedLine[] lines;
         int[] starts;
         if (placeholder)
         {
             string p = t.Placeholder;
-            lines = [system.ShapeLine(p, fontSize, [baseRun with { Length = p.Length, Color = baseRun.Color with { A = baseRun.Color.A * 0.45f } }])];
+            lines = [system.ShapeLine(p, fontSize, t.LineRuns(baseRun, p.Length, placeholder: true))];
             starts = [0];
         }
         else
@@ -1015,28 +1010,14 @@ internal sealed class TextInputMultiLineElement(Entity<TextInput> input) : Eleme
             {
                 int end = i == count - 1 ? text.Length : text.IndexOf('\n', start);
                 starts[i] = start;
-                lines[i] = Shape(system, text, start, end, fontSize, baseRun, marked);
+                var line = text.Substring(start, end - start);
+                Utf16Range? local = marked is { } mark && mark.Start < end && mark.End > start && end > start
+                    ? new Utf16Range(Math.Max(mark.Start, start) - start, Math.Min(mark.End, end) - start) : null;
+                lines[i] = system.ShapeLine(line, fontSize, t.LineRuns(baseRun, line.Length, local));
                 start = end + 1;
             }
         }
 
-        if (!placeholder && t.WrapLayout)
-        {
-            var wrap = TextWrapLayout.Build(system, text, fontSize, baseRun, m.MarkedRange, bounds.Width - TextInput.CaretWidth, lh, t.LastWrap);
-            t.ScrollX = 0;
-            t.LastWrap = wrap;
-            t.LastLines = lines; t.LastLineStarts = starts;
-            t.LastBounds = bounds; t.LastLineHeight = lh; t.LastText = text;
-            t.SetLineStyle(fontSize, baseRun);
-            var wf = new Frame { Lines = lines, Wrap = wrap, LineHeight = lh };
-            var wsel = m.Selection;
-            if (!wsel.IsEmpty)
-                foreach (var r in wrap.SelectionRects(wsel.Start, wsel.End, fontSize * 0.25f))
-                    wf.Selection.Add(new Bounds(bounds.Left + r.Left, bounds.Top + r.Top, r.Width, r.Height));
-            var cp = wrap.CaretPosition(m.Caret, m.CaretUpstream);
-            wf.Caret = new Bounds(bounds.Left + cp.X, bounds.Top + cp.Y, TextInput.CaretWidth, lh);
-            return wf;
-        }
         t.LastWrap = null;
         int caretLine = placeholder ? 0 : TextInput.LineOf(starts, m.Caret);
         float caretX = placeholder ? 0 : lines[caretLine].XForIndex(m.Caret - starts[caretLine]);
@@ -1047,15 +1028,13 @@ internal sealed class TextInputMultiLineElement(Entity<TextInput> input) : Eleme
         // While the placeholder shows, hit testing sees one empty line.
         t.LastLines = placeholder ? [system.ShapeLine("", fontSize, [baseRun with { Length = 0 }])] : lines;
         t.LastLineStarts = starts;
-        t.LastBounds = bounds; t.LastLineHeight = lh; t.LastText = text;
-        t.SetLineStyle(fontSize, baseRun);
+        t.RecordLayout(bounds, lh, fontSize, baseRun);
 
         var frame = new Frame { Lines = lines, LineHeight = lh, Placeholder = placeholder };
-        var sel = m.Selection;
         if (!placeholder && !sel.IsEmpty)
         {
+            frame.Selection = [];
             // A selected line break shows as a quarter em past the end of its line.
-            float breakWidth = fontSize * 0.25f;
             for (int i = TextInput.LineOf(starts, sel.Start); i < lines.Length && starts[i] <= sel.End; i++)
             {
                 var line = lines[i];
@@ -1070,19 +1049,6 @@ internal sealed class TextInputMultiLineElement(Entity<TextInput> input) : Eleme
         return frame;
     }
 
-    // Text [start, end) as one line, with the part inside the marked range underlined.
-    static ShapedLine Shape(TextSystem system, string text, int start, int end, float fontSize, TextRun baseRun, Utf16Range? marked)
-    {
-        string s = text.Substring(start, end - start);
-        if (marked is { } mr && mr.Start < end && mr.End > start && s.Length > 0)
-        {
-            var runs = new List<TextRun>(3);
-            TextInput.AddMarkedRuns(runs, baseRun, Math.Max(mr.Start, start) - start, Math.Min(mr.End, end) - start, s.Length);
-            return system.ShapeLine(s, fontSize, runs);
-        }
-        return system.ShapeLine(s, fontSize, [baseRun with { Length = s.Length }]);
-    }
-
     public override void Paint(GlobalElementId? id, Bounds bounds, ref bool layout, ref Frame frame, Window window, App cx)
     {
         var t = input.Read(cx);
@@ -1092,14 +1058,15 @@ internal sealed class TextInputMultiLineElement(Entity<TextInput> input) : Eleme
         var color = window.TextStyle().Color;
         window.WithContentMask(bounds, () =>
         {
-            if (f.Selection.Count > 0)
+            if (f.Selection is { Count: > 0 })
             {
                 var fill = focused ? t.FocusedSelectionColor(cx) : TextInput.InactiveSelectionColor;
                 foreach (var sel in f.Selection) window.PaintQuad(new PaintQuad(sel, Corners.Zero, fill, Edges.Zero, Rgba.Transparent));
             }
             var mask = window.ContentMask;
             float x = bounds.Left + (f.Placeholder ? 0 : t.ScrollX);
-            if (f.Wrap is { } wrap) wrap.Paint(new Point(bounds.Left, bounds.Top), mask, window, cx);
+            if (f.Line is { } line) line.Paint(new Point(x, bounds.Top + (bounds.Height - f.LineHeight) / 2), f.LineHeight, window, cx);
+            else if (f.Wrap is { } wrap) wrap.Paint(bounds.Origin, mask, window, cx);
             else for (int i = 0; i < f.Lines.Length; i++)
             {
                 // Rows more than a line height outside the mask paint nothing (the margin covers ink that overhangs its row).
@@ -1108,8 +1075,8 @@ internal sealed class TextInputMultiLineElement(Entity<TextInput> input) : Eleme
                 if (y - f.LineHeight > mask.Bottom) break;
                 f.Lines[i].Paint(new Point(x, y), f.LineHeight, window, cx);
             }
-            if (focused && t.CaretVisible && f.Selection.Count == 0 && f.Caret is { } caret)
-                window.PaintQuad(new PaintQuad(caret, Corners.Zero, color, Edges.Zero, Rgba.Transparent));
+            if (focused && t.CaretVisible && f.Selection is not { Count: > 0 })
+                window.PaintQuad(new PaintQuad(f.Caret, Corners.Zero, color, Edges.Zero, Rgba.Transparent));
         });
     }
 }

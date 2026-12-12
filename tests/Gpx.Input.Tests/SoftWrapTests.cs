@@ -208,6 +208,12 @@ static class SoftWrapTests
             r.H.UnmarkText();
             r.Cx.RunUntilParked();
             Assert.Equal("one two three four fiveXXXX six seven eight nine ten\nend", r.T.Text);
+
+            // A platform IME can query geometry after the option changes but before the next layout.
+            r.Cx.Update(_ => r.T.SoftWrap = false);
+            int last = r.T.Text.Length - 3;
+            Assert.Near(o.Y + r.Lh, r.Ime(last, last).Top, 0.01f, "the last paragraph is now the second line");
+            Assert.Equal<int?>(last + 1, r.H.CharacterIndexForPoint(new Point(o.X + 8, o.Y + 1.5f * r.Lh)));
         });
 
         t.Test("a field wide enough for every line matches the field without wrap: caret, IME bounds, hit tests and height", () =>

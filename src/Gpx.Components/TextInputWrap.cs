@@ -14,6 +14,7 @@ internal sealed class TextWrapLayout
     public readonly TextRun BaseRun;
     public readonly Utf16Range? Marked;
     public readonly WrappedLine[] Paragraphs;
+    public readonly ShapedLine[] Unwrapped;
     public readonly int[] ParagraphStarts;
     public readonly int[] FirstRow;      // row index of each paragraph's first segment
     public readonly Row[] Rows;
@@ -24,18 +25,24 @@ internal sealed class TextWrapLayout
         Text = text; WrapWidth = wrapWidth; LineHeight = lineHeight; FontSize = fontSize; BaseRun = baseRun; Marked = marked;
         Paragraphs = paragraphs; ParagraphStarts = starts;
         FirstRow = new int[paragraphs.Length];
-        var rows = new List<Row>(paragraphs.Length);
+        Unwrapped = new ShapedLine[paragraphs.Length];
+        int count = 0;
         for (int p = 0; p < paragraphs.Length; p++)
         {
-            FirstRow[p] = rows.Count;
+            Unwrapped[p] = paragraphs[p].Unwrapped;
+            FirstRow[p] = count;
+            count += paragraphs[p].LineCount;
+        }
+        Rows = new Row[count];
+        for (int p = 0; p < paragraphs.Length; p++)
+        {
             var para = paragraphs[p];
             for (int s = 0; s < para.LineCount; s++)
             {
                 var (start, end, _, _) = para.Segment(s);
-                rows.Add(new Row(p, s, starts[p] + start, starts[p] + end, s == para.LineCount - 1));
+                Rows[FirstRow[p] + s] = new Row(p, s, starts[p] + start, starts[p] + end, s == para.LineCount - 1);
             }
         }
-        Rows = rows.ToArray();
     }
 
     public float Height => Rows.Length * LineHeight;
@@ -175,9 +182,9 @@ internal sealed class TextWrapLayout
     // The start of the row's last cluster: IndexInRow past the row's end stops there, since the break shows on the next row.
     int LastClusterStart(int row) => IndexInRow(row, XInRow(row, Rows[row].End) + 1);
 
-    /// <summary>Selection rectangles for [start, end), relative to the text origin. A selected line break shows as breakWidth
+    /// <summary>Selection rectangles for [start, end), offset by origin. A selected line break shows as breakWidth
     /// past the end of its row; a soft break shows nothing extra.</summary>
-    public List<Bounds> SelectionRects(int start, int end, float breakWidth)
+    public List<Bounds> SelectionRects(int start, int end, float breakWidth, Point origin)
     {
         var rects = new List<Bounds>();
         if (end <= start) return rects;
@@ -194,7 +201,7 @@ internal sealed class TextWrapLayout
             }
             else right = XInRow(i, end);
             float l = MathF.Min(left, right), w = MathF.Abs(right - left);
-            if (w > 0) rects.Add(new Bounds(l, i * LineHeight, w, LineHeight));
+            if (w > 0) rects.Add(new Bounds(origin.X + l, origin.Y + i * LineHeight, w, LineHeight));
             if (end <= r.End) break;
         }
         return rects;
