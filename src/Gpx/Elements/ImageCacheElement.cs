@@ -77,9 +77,8 @@ public sealed class ImageCacheElement : Element<AnyElement, bool>, IStyled, IPar
     {
         var cache = _cache = _provider.Provide(id, window, cx);
         var content = _content.IntoElement();
-        window.PushImageCache(cache);
-        try { return (content.RequestLayout(window, cx), content); }
-        finally { window.PopImageCache(); }
+        using var scope = window.Images.Use(cache);
+        return (content.RequestLayout(window, cx), content);
     }
 
     /// <inheritdoc/>
@@ -88,17 +87,7 @@ public sealed class ImageCacheElement : Element<AnyElement, bool>, IStyled, IPar
     /// <inheritdoc/>
     public override void Paint(GlobalElementId? id, Bounds bounds, ref AnyElement content, ref bool prepaint, Window window, App cx)
     {
-        if (_cache is { } cache) window.PushImageCache(cache);
-        try { content.Paint(window, cx); }
-        finally { if (_cache is not null) window.PopImageCache(); }
+        using var scope = window.Images.Use(_cache);
+        content.Paint(window, cx);
     }
-}
-
-public sealed partial class Window
-{
-    readonly List<RetainAllImageCache> _imageCacheStack = [];
-    internal void PushImageCache(RetainAllImageCache cache) => _imageCacheStack.Add(cache);
-    internal void PopImageCache() => _imageCacheStack.RemoveAt(_imageCacheStack.Count - 1);
-    /// <summary>The image cache of the innermost ImageCache element being laid out or painted, or null.</summary>
-    internal RetainAllImageCache? CurrentImageCache => _imageCacheStack.Count > 0 ? _imageCacheStack[^1] : null;
 }

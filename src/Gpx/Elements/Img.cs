@@ -114,11 +114,12 @@ internal sealed class ImageCache
         public string? Error;
         public ulong Id;
         public TimeSpan LoadedAt;
-        public readonly List<WeakReference<Window>> Waiters = [];
+        public List<WeakReference<Window>>? Waiters;
 
         public void AddWaiter(Window window)
         {
             if (window.IsClosed) return;
+            Waiters ??= [];
             bool registered = false;
             for (int index = Waiters.Count - 1; index >= 0; index--)
             {
@@ -179,7 +180,7 @@ internal sealed class ImageCache
 
     public Entry Get(ImageSource src, Window? window, AppCore core)
     {
-        if (_entries.TryGetValue(src.Key, out var e))
+        if (Peek(src.Key) is { } e)
         {
             if (window is not null)
             {
@@ -189,15 +190,17 @@ internal sealed class ImageCache
             if (e.Recency is { Next: not null } node) { _completed.Remove(node); _completed.AddLast(node); }
             return e;
         }
-        if (window?.CompletedImage(this, src.Key) is { } delivered) return delivered;
-        if (FindConsumer(src.Key) is { } live) return live;
         e = new Entry { Id = (ulong)Interlocked.Increment(ref s_nextId), UsedByWindow = window is not null };
         _entries[src.Key] = e;
         if (src.Decoded is { Frames.Count: > 0 } d)
-        {
             Complete(src.Key, e, d, null, core.Platform.Dispatcher.Now);
-            return e;
-        }
+        else StartLoad(src, window, core, e);
+        return e;
+    }
+
+    // Keep the background callback's closure off the cache-hit and already-decoded paths.
+    void StartLoad(ImageSource src, Window? window, AppCore core, Entry e)
+    {
         e.State = ImageLoadState.Loading;
         if (window is not null) e.AddWaiter(window);
         Loads++;
@@ -217,17 +220,17 @@ internal sealed class ImageCache
                 if (!ReferenceEquals(Peek(src.Key), e)) return; // removed meanwhile
                 Complete(src.Key, e, img, error, platform.Dispatcher.Now);
                 if (error is not null) Console.Error.WriteLine("[gpx] " + error);
-                foreach (var waiter in e.Waiters)
+                if (e.Waiters is not { } waiters) return;
+                e.Waiters = null;
+                foreach (var waiter in waiters)
                 {
                     if (!waiter.TryGetTarget(out var w) || w.IsClosed) continue;
-                    if (_byteBudget is not null) w.DeliverImage(this, src.Key, e);
+                    if (_byteBudget is not null) w.Images.HoldUntilLayout(src.Key, e);
                     w.Refresh();
                 }
-                e.Waiters.Clear();
             }));
             return 0; // the async overload (deterministic under the headless scheduler)
         }, CancellationToken.None); // a shared entry: a load started from a cancelled Spawn would otherwise stay Loading
-        return e;
     }
 
     void Complete(string key, Entry entry, DecodedImage? image, string? error, TimeSpan now)
@@ -262,10 +265,9 @@ internal sealed class ImageCache
 
     bool Remove(string key, bool dropped)
     {
-        bool removedConsumer = dropped && FindConsumer(key) is not null;
-        if (dropped) _evictedConsumers.Remove(key);
+        bool removedConsumer = dropped && _evictedConsumers.Remove(key, out var weak) && weak.TryGetTarget(out _);
         if (!_entries.Remove(key, out var entry)) return removedConsumer;
-        if (dropped) entry.Waiters.Clear();
+        if (dropped) entry.Waiters = null;
         else RememberConsumer(key, entry);
         if (entry.Recency is { } node)
         {
@@ -278,7 +280,7 @@ internal sealed class ImageCache
 
     public void Clear()
     {
-        foreach (var entry in _entries.Values) { entry.Waiters.Clear(); entry.Recency = null; }
+        foreach (var entry in _entries.Values) { entry.Waiters = null; entry.Recency = null; }
         _entries.Clear();
         _evictedConsumers.Clear();
         _nextConsumerSweep = 128;
@@ -309,7 +311,7 @@ public partial class App
     {
         Core.CheckThread(nameof(DropImage));
         bool removed = Core.Images.Remove(source.Key);
-        foreach (var window in Core.Windows) removed |= window.DiscardCompletedImage(Core.Images, source.Key);
+        foreach (var window in Core.Windows) removed |= window.Images.Discard(source.Key);
         return removed;
     }
     /// <summary>Number of entries kept by the default cache, including in-progress loads.</summary>
@@ -319,16 +321,6 @@ public partial class App
     /// <exception cref="ArgumentOutOfRangeException">Set to a negative value.</exception>
     /// <exception cref="InvalidOperationException">Set off the UI thread.</exception>
     public long? DecodedImageCacheBudget { get => Core.Images.ByteBudget; set { Core.CheckThread(nameof(DecodedImageCacheBudget)); Core.Images.ByteBudget = value; } }
-}
-
-public sealed partial class Window
-{
-    Dictionary<(ImageCache Cache, string Key), ImageCache.Entry>? _completedImages;
-
-    internal void DeliverImage(ImageCache cache, string key, ImageCache.Entry entry) => (_completedImages ??= new())[(cache, key)] = entry;
-    internal ImageCache.Entry? CompletedImage(ImageCache cache, string key) => _completedImages?.GetValueOrDefault((cache, key));
-    internal bool DiscardCompletedImage(ImageCache cache, string key) => _completedImages?.Remove((cache, key)) ?? false;
-    void ClearCompletedImages() => _completedImages?.Clear();
 }
 
 /// <summary>
@@ -375,7 +367,7 @@ public sealed class Img : Element<DivFrameState, DivFrameState>, IStyled, IState
     {
         var state = _state;
         state.SetChildren(null);
-        var store = (_imageCache is { } own ? own.Read(cx) : window.CurrentImageCache)?.Cache ?? cx.Core.Images;
+        var store = _imageCache?.Read(cx).Cache ?? window.Images.Scoped ?? cx.Core.Images;
         var entry = _entry = store.Get(Source, window, cx.Core);
         if (entry.State == ImageLoadState.Loading && _loading is not null) state.Children.Add(_loading().IntoElement());
         else if (entry.State == ImageLoadState.Failed && _fallback is not null) state.Children.Add(_fallback().IntoElement());
@@ -610,11 +602,52 @@ internal sealed class SvgTileBuild
 
     internal SvgTileBuild() => _build = Rasterize;
 
-    internal AtlasTile? Tile(IPlatformAtlas atlas, ulong id, IPlatformBackend platform, byte[] svg, IntSize size, TransformationMatrix? unitToOutput)
+    internal AtlasTile? Tile(IPlatformAtlas atlas, IPlatformBackend platform, string key, byte[] svg,
+        Bounds device, float scale, Transformation? transformation, out Bounds output)
     {
+        output = default;
+        float x = MathF.Round(device.Left), y = MathF.Round(device.Top);
+        float w = MathF.Round(device.Width), h = MathF.Round(device.Height);
+        if (w <= 0 || h <= 0) return null;
+        var size = new IntSize((int)w, (int)h);
+        TransformationMatrix? unitToOutput = null;
+        if (transformation is { } tr && !(tr.Scale == new Size(1, 1) && tr.Translate == default && tr.Rotate == 0))
+        {
+            var unitToDevice = TransformationMatrix.Scaling(w, h).Then(TransformationMatrix.Translation(x, y))
+                .Then(tr.ToMatrix(new Point(x + w / 2, y + h / 2), scale));
+            var (ox, oy, transformed) = unitToDevice.UnitSquarePixelBounds();
+            if (transformed.Width > 8192 || transformed.Height > 8192) return null;
+            (x, y, size) = (ox, oy, transformed);
+            // Use the same 1/16 device px grid for the key and rasterization so repeated poses share a tile.
+            var exact = unitToDevice.Then(TransformationMatrix.Translation(-ox, -oy));
+            static float Q(float f) => MathF.Round(f * 16) / 16;
+            unitToOutput = new TransformationMatrix(Q(exact.M11), Q(exact.M12), Q(exact.M21), Q(exact.M22), Q(exact.Dx), Q(exact.Dy));
+        }
+        if (size.Width <= 0 || size.Height <= 0) return null;
+        output = new Bounds(x, y, size.Width, size.Height);
+        ulong id = unitToOutput is { } matrix ? SvgTileId(key, size, matrix) : SvgTileId(key, size);
         (_platform, _svg, _size, _unitToOutput) = (platform, svg, size, unitToOutput);
         try { return atlas.GetOrInsertWith(new AtlasKey(AtlasTextureKind.Monochrome, default) { ImageId = id }, _build); }
         finally { (_platform, _svg) = (null, null); }
+    }
+
+    static ulong SvgTileId(string key, IntSize size, TransformationMatrix m)
+    {
+        ulong h = SvgTileId(key, size);
+        // The (already 1/16 px quantized) matrix is part of the identity.
+        foreach (float f in (ReadOnlySpan<float>)[m.M11, m.M12, m.M21, m.M22, m.Dx, m.Dy])
+        { h ^= (ulong)(long)MathF.Round(f * 16); h *= 1099511628211UL; }
+        return h | (1UL << 63);
+    }
+
+    static ulong SvgTileId(string key, IntSize size)
+    {
+        // FNV-1a over the key and size; the high bit keeps SVG ids apart from Img ids (entry id * 4096 + frame).
+        ulong h = 14695981039346656037UL;
+        foreach (char ch in key) { h ^= ch; h *= 1099511628211UL; }
+        h ^= (ulong)(uint)size.Width; h *= 1099511628211UL;
+        h ^= (ulong)(uint)size.Height; h *= 1099511628211UL;
+        return h | (1UL << 63);
     }
 
     (IntSize Size, byte[] Pixels)? Rasterize()
@@ -634,6 +667,30 @@ internal sealed class ImageTileBuild(RgbaImage image, int maxTileSize)
     internal readonly int MaxTileSize = maxTileSize;
     Func<(IntSize Size, byte[] Pixels)?>? _build;
     internal Func<(IntSize Size, byte[] Pixels)?> Build => _build ??= () => Window.BuildImageTile(Image, MaxTileSize);
+
+    internal static AtlasTile? Tile(IPlatformAtlas atlas, RgbaImage image, ulong imageId, Bounds bounds, float deviceScale, ref ImageTileBuild? build)
+    {
+        int maxTileSize = atlas.MaxTileSize;
+        var imageKey = AtlasKey.ForImage(imageId);
+        if (atlas.UsesSoftwareImageBudget)
+        {
+            int edge = Math.Max(image.Width, image.Height);
+            double displayScale = Math.Max((double)bounds.Width * deviceScale / image.Width, (double)bounds.Height * deviceScale / image.Height);
+            const int pixelBudget = Gpx.Rendering.SoftwareAtlas.ImageByteBudget / 4;
+            double budgetScale = Math.Sqrt(pixelBudget / ((double)image.Width * image.Height));
+            double scale = Math.Min(1, Math.Min(displayScale, budgetScale));
+            if (scale >= 0 && scale < 1)
+            {
+                maxTileSize = Math.Clamp((int)Math.Min(Math.Ceiling(edge * displayScale), Math.Floor(edge * budgetScale)), 1, Math.Min(edge, pixelBudget));
+                imageKey = AtlasKey.ForImageResolution(imageId, maxTileSize);
+            }
+        }
+        if ((long)image.Width * image.Height >= FrameAtlasImages.MinimumPixels && AtlasMaintenance.FrameImages(atlas) is { } frameImages)
+            return frameImages.GetSource(imageId, image, maxTileSize);
+
+        if (build is null || build.MaxTileSize != maxTileSize || !ReferenceEquals(build.Image, image)) build = new(image, maxTileSize);
+        return atlas.GetOrInsertWith(imageKey, build.Build);
+    }
 }
 
 /// <summary>
@@ -753,6 +810,9 @@ internal static class ImageTiles
 
 public sealed partial class Window
 {
+    internal readonly WindowImages Images = new();
+    void ClearCompletedImages() => Images.ClearCompleted();
+
     /// <summary>
     /// Paints a full-color image into bounds (logical px), stretched to them, with corner radii, the current content mask and element
     /// opacity (GPUI: paint_image). imageId must identify the pixels (same id = same pixels).
@@ -777,26 +837,7 @@ public sealed partial class Window
         if (_phase != FramePhase.Paint)
             throw new InvalidOperationException($"Window.PaintImage was called during {_phase}. Fix: call it from an element's Paint (Ui.Img(..) does this for you).");
         if (image.Width <= 0 || image.Height <= 0) return;
-        var atlas = PlatformWindow.SpriteAtlas;
-        int maxTileSize = atlas.MaxTileSize;
-        var imageKey = AtlasKey.ForImage(imageId);
-        if (atlas.UsesSoftwareImageBudget)
-        {
-            int edge = Math.Max(image.Width, image.Height);
-            double displayScale = Math.Max((double)bounds.Width * _scale / image.Width, (double)bounds.Height * _scale / image.Height);
-            const int pixelBudget = Gpx.Rendering.SoftwareAtlas.ImageByteBudget / 4;
-            double budgetScale = Math.Sqrt(pixelBudget / ((double)image.Width * image.Height));
-            double scale = Math.Min(1, Math.Min(displayScale, budgetScale));
-            if (scale >= 0 && scale < 1)
-            {
-                maxTileSize = Math.Clamp((int)Math.Min(Math.Ceiling(edge * displayScale), Math.Floor(edge * budgetScale)), 1, Math.Min(edge, pixelBudget));
-                imageKey = AtlasKey.ForImageResolution(imageId, maxTileSize);
-            }
-        }
-        var tile = (long)image.Width * image.Height >= FrameAtlasImages.MinimumPixels && AtlasMaintenance.FrameImages(atlas) is { } frameImages
-            ? frameImages.GetSource(imageId, image, maxTileSize)
-            : UploadImage(atlas, imageKey, image, maxTileSize, ref build);
-        if (tile is not { } t) return;
+        if (ImageTileBuild.Tile(PlatformWindow.SpriteAtlas, image, imageId, bounds, _scale, ref build) is not { } tile) return;
         _scene.Insert(new PolychromeSprite
         {
             Bounds = bounds.Scale(_scale),
@@ -804,17 +845,9 @@ public sealed partial class Window
             CornerRadii = cornerRadii.Scale(_scale),
             Opacity = ElementOpacity,
             Grayscale = grayscale ? 1u : 0u,
-            Tile = t,
+            Tile = tile,
         });
-
-        static AtlasTile? UploadImage(IPlatformAtlas atlas, AtlasKey key, RgbaImage image, int maxTileSize, ref ImageTileBuild? build)
-        {
-            if (build is null || build.MaxTileSize != maxTileSize || !ReferenceEquals(build.Image, image)) build = new(image, maxTileSize);
-            return atlas.GetOrInsertWith(key, build.Build);
-        }
     }
-
-    SvgTileBuild? _svgTileBuild;
 
     internal static (IntSize Size, byte[] Pixels) BuildImageTile(RgbaImage image, int maxTileSize)
     {
@@ -835,7 +868,7 @@ public sealed partial class Window
     /// <param name="svg">The SVG document bytes.</param>
     /// <param name="color">The tint for the SVG's alpha mask.</param>
     /// <exception cref="InvalidOperationException">Called off the UI thread, or outside the paint phase.</exception>
-    public void PaintSvg(Bounds bounds, string key, byte[] svg, Rgba color) { _core.CheckThread("Window.PaintSvg"); PaintSvg(bounds, key, svg, color, null); }
+    public void PaintSvg(Bounds bounds, string key, byte[] svg, Rgba color) => PaintSvg(bounds, key, svg, color, null);
 
     /// <summary>
     /// Paints an SVG like PaintSvg(bounds, key, svg, color), drawn through transformation (GPUI: paint_svg with a TransformationMatrix).
@@ -852,75 +885,17 @@ public sealed partial class Window
     public void PaintSvg(Bounds bounds, string key, byte[] svg, Rgba color, Transformation? transformation)
     {
         _core.CheckThread("Window.PaintSvg");
-        if (transformation is { } tr && !(tr.Scale == new Size(1, 1) && tr.Translate == default && tr.Rotate == 0))
-        {
-            PaintTransformedSvg(bounds, key, svg, tr.Alpha >= 1 ? color : color with { A = color.A * Math.Clamp(tr.Alpha, 0, 1) }, tr);
-            return;
-        }
+        if (_phase != FramePhase.Paint)
+            throw new InvalidOperationException($"Window.PaintSvg was called during {_phase}. Fix: call it from an element's Paint (Ui.Svg() does this for you).");
+        var tile = Images.Svg.Tile(PlatformWindow.SpriteAtlas, _core.Platform, key, svg, bounds.Scale(_scale), _scale, transformation, out var output);
+        if (tile is not { } t) return;
         if (transformation is { Alpha: < 1 } fade) color = color with { A = color.A * Math.Clamp(fade.Alpha, 0, 1) };
-        if (_phase != FramePhase.Paint)
-            throw new InvalidOperationException($"Window.PaintSvg was called during {_phase}. Fix: call it from an element's Paint (Ui.Svg() does this for you).");
-        var device = bounds.Scale(_scale);
-        float x = MathF.Round(device.Left), y = MathF.Round(device.Top);
-        var size = new IntSize((int)MathF.Round(device.Width), (int)MathF.Round(device.Height));
-        if (size.Width <= 0 || size.Height <= 0) return;
-        ulong id = SvgTileId(key, size);
-        var tile = (_svgTileBuild ??= new()).Tile(PlatformWindow.SpriteAtlas, id, _core.Platform, svg, size, null);
-        if (tile is not { } t) return;
         _scene.Insert(new MonochromeSprite
         {
-            Bounds = new Bounds(x, y, size.Width, size.Height),
+            Bounds = output,
             ContentMask = DeviceMask,
             Color = Fade(color),
             Tile = t,
         });
-    }
-
-    void PaintTransformedSvg(Bounds bounds, string key, byte[] svg, Rgba color, Transformation tr)
-    {
-        if (_phase != FramePhase.Paint)
-            throw new InvalidOperationException($"Window.PaintSvg was called during {_phase}. Fix: call it from an element's Paint (Ui.Svg() does this for you).");
-        var device = bounds.Scale(_scale);
-        float x = MathF.Round(device.Left), y = MathF.Round(device.Top);
-        float w = MathF.Round(device.Width), h = MathF.Round(device.Height);
-        if (w <= 0 || h <= 0) return;
-        var unitToDevice = TransformationMatrix.Scaling(w, h).Then(TransformationMatrix.Translation(x, y))
-            .Then(tr.ToMatrix(new Point(x + w / 2, y + h / 2), _scale));
-        var (ox, oy, size) = unitToDevice.UnitSquarePixelBounds();
-        if (size.Width <= 0 || size.Height <= 0 || size.Width > 8192 || size.Height > 8192) return;
-        // Quantized to 1/16 device px (<= 1/32 px error) and rasterized with the quantized matrix, so the tile id matches its pixels and
-        // an animated transform reuses tiles instead of adding one per frame (a 24 px icon spinning has a few hundred distinct poses).
-        var exact = unitToDevice.Then(TransformationMatrix.Translation(-ox, -oy));
-        static float Q(float f) => MathF.Round(f * 16) / 16;
-        var unitToOutput = new TransformationMatrix(Q(exact.M11), Q(exact.M12), Q(exact.M21), Q(exact.M22), Q(exact.Dx), Q(exact.Dy));
-        ulong id = SvgTileId(key, size, unitToOutput);
-        var tile = (_svgTileBuild ??= new()).Tile(PlatformWindow.SpriteAtlas, id, _core.Platform, svg, size, unitToOutput);
-        if (tile is not { } t) return;
-        _scene.Insert(new MonochromeSprite
-        {
-            Bounds = new Bounds(ox, oy, size.Width, size.Height),
-            ContentMask = DeviceMask,
-            Color = Fade(color),
-            Tile = t,
-        });
-    }
-
-    static ulong SvgTileId(string key, IntSize size, TransformationMatrix m)
-    {
-        ulong h = SvgTileId(key, size);
-        // The (already 1/16 px quantized) matrix is part of the identity.
-        foreach (float f in (ReadOnlySpan<float>)[m.M11, m.M12, m.M21, m.M22, m.Dx, m.Dy])
-        { h ^= (ulong)(long)MathF.Round(f * 16); h *= 1099511628211UL; }
-        return h | (1UL << 63);
-    }
-
-    static ulong SvgTileId(string key, IntSize size)
-    {
-        // FNV-1a over the key and size; the high bit keeps SVG ids apart from Img ids (entry id * 4096 + frame).
-        ulong h = 14695981039346656037UL;
-        foreach (char ch in key) { h ^= ch; h *= 1099511628211UL; }
-        h ^= (ulong)(uint)size.Width; h *= 1099511628211UL;
-        h ^= (ulong)(uint)size.Height; h *= 1099511628211UL;
-        return h | (1UL << 63);
     }
 }

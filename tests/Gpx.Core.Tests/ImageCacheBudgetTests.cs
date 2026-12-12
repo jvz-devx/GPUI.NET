@@ -52,6 +52,34 @@ static class ImageCacheBudgetTests
             Assert.Equal(2, cx.Scene()!.PolychromeSprites.Count);
         });
 
+        group.AppTest("evicted deliveries live until DropImage or the next full frame", seed: 2, cx =>
+        {
+            cx.App.DecodedImageCacheBudget = 0;
+            cx.Platform.ImageDecoder = _ => new DecodedImage([new ImageFrame(new RgbaImage(1, 1, new byte[4]), TimeSpan.Zero)]);
+            var window = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Empty())).Window;
+            var dropped = ImageSource.Bytes("drop-before-layout", [1]);
+            var unused = ImageSource.Bytes("unused-at-layout", [2]);
+
+            // Register the window without leaving an Img in the tree to hold either entry alive.
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            static WeakReference Request(App app, Window window, ImageSource source) =>
+                new(app.Core.Images.Get(source, window, app.Core));
+
+            var first = Request(cx.App, window, dropped);
+            var second = Request(cx.App, window, unused);
+            cx.Platform.RunUntilParked(cx.App.BackgroundExecutor, processFrames: false);
+            GC.Collect();
+            Assert.Equal(0, cx.App.CachedImageCount);
+            Assert.Equal(ImageLoadState.Loaded, cx.App.ImageState(dropped));
+            Assert.True(cx.App.DropImage(dropped));
+            GC.Collect();
+            Assert.False(first.IsAlive, "drop releases the pending delivery before layout");
+            Assert.True(second.IsAlive, "the next frame can still consume the other delivery");
+            cx.RunUntilParked();
+            GC.Collect();
+            Assert.False(second.IsAlive, "the frame did not use this delivery");
+        });
+
         group.AppTest("visible images over budget settle across refresh and can be dropped", seed: 2, cx =>
         {
             int decodes = 0;
