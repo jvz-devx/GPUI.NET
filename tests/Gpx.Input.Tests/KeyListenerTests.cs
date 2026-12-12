@@ -8,12 +8,8 @@ static class KeyListenerTests
         t.Test("key down/up: capture root-to-focus then bubble focus-to-root, only on the focus path; StopPropagation ends each phase", () =>
         {
             var log = new List<string>();
-            FocusHandle field = null!;
             bool stopInChild = false, stopInCapture = false;
-            var (cx, h) = Harness.Open((w, ctx) =>
-            {
-                field ??= ctx.FocusHandle();
-                return Div().Id("root").SizeFull()
+            var cx = FocusKeyboardTests.OpenFocused(field => Div().Id("root").SizeFull()
                     .CaptureKeyDown((e, _, app) => { log.Add("root capture down " + e.Keystroke.Key); if (stopInCapture) app.StopPropagation(); })
                     .OnKeyDown((e, _, _) => log.Add("root down " + e.Keystroke.Key))
                     .CaptureKeyUp((e, _, _) => log.Add("root capture up " + e.Keystroke.Key))
@@ -22,10 +18,7 @@ static class KeyListenerTests
                         .CaptureKeyDown((e, _, _) => log.Add("field capture down"))
                         .OnKeyDown((e, _, app) => { log.Add("field down"); if (stopInChild) app.StopPropagation(); })
                         .OnKeyUp((e, _, _) => log.Add("field up")))
-                    .Child(Div().Id("other").W(20).H(20).OnKeyDown((_, _, _) => log.Add("other down")).OnKeyUp((_, _, _) => log.Add("other up")));
-            });
-            var w = cx.Window!;
-            cx.Update(app => field.Focus(w)); cx.RunUntilParked();
+                    .Child(Div().Id("other").W(20).H(20).OnKeyDown((_, _, _) => log.Add("other down")).OnKeyUp((_, _, _) => log.Add("other up"))));
             cx.SimulateKeystrokes("a");
             Assert.Equal("root capture down a,field capture down,field down,root down a,root capture up a,field up,root up a", string.Join(",", log),
                 "capture root-first, bubble leaf-first; up events too; the element off the focus path gets nothing");
@@ -41,15 +34,8 @@ static class KeyListenerTests
         t.Test("modifiers changed reaches OnModifiersChanged listeners on the focus path with the new modifiers", () =>
         {
             var seen = new List<string>();
-            FocusHandle field = null!;
-            var (cx, h) = Harness.Open((w, ctx) =>
-            {
-                field ??= ctx.FocusHandle();
-                return Div().Id("root").SizeFull().OnModifiersChanged((e, _, _) => seen.Add("root " + e.Modifiers.Shift + "/" + e.Modifiers.Platform))
-                    .Child(Div().Id("field").W(20).H(20).TrackFocus(field).OnModifiersChanged((e, _, _) => seen.Add("field " + e.Modifiers.Shift + "/" + e.Modifiers.Platform)));
-            });
-            var w = cx.Window!;
-            cx.Update(app => field.Focus(w)); cx.RunUntilParked();
+            var cx = FocusKeyboardTests.OpenFocused(field => Div().Id("root").SizeFull().OnModifiersChanged((e, _, _) => seen.Add("root " + e.Modifiers.Shift + "/" + e.Modifiers.Platform))
+                    .Child(Div().Id("field").W(20).H(20).TrackFocus(field).OnModifiersChanged((e, _, _) => seen.Add("field " + e.Modifiers.Shift + "/" + e.Modifiers.Platform))));
             cx.SimulateModifiersChanged(new Modifiers(Shift: true));
             cx.SimulateModifiersChanged(new Modifiers(Shift: true, Platform: true));
             cx.SimulateModifiersChanged(default);

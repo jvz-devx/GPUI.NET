@@ -57,7 +57,7 @@ static class UnfocusedKeyDispatchTests
 
     static (Window Window, App App) Open(TestAppContext context, int children, Action? onKeyUp = null)
     {
-        var window = context.OpenWindow(() => new ProbeView(() =>
+        var window = context.OpenWindow(() => new TestView((_, _) =>
         {
             var root = Ui.Div();
             if (onKeyUp is not null) root.OnKeyUp((_, _, _) => onKeyUp());
@@ -66,10 +66,5 @@ static class UnfocusedKeyDispatchTests
             return root;
         })).Window;
         return (window, context.App);
-    }
-
-    sealed class ProbeView(Func<IIntoElement> build) : IRender<ProbeView>
-    {
-        public IIntoElement Render(Window window, Context<ProbeView> context) => build();
     }
 }

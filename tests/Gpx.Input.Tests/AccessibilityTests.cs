@@ -4,6 +4,13 @@ namespace Gpx.Input.Tests;
 
 static class AccessibilityTests
 {
+    internal static AccessibilityTree CollectTree(this TestAppContext cx, bool active = true)
+    {
+        cx.Window!.AccessibilityActive = active;
+        cx.RunUntilParked();
+        return cx.Window.AccessibilityTree;
+    }
+
     public static void Register(TestRegistry t) => t.Group("a11y", t =>
     {
         t.Test("metadata/url controls and live survive recording without exporting secure values", () =>
@@ -15,10 +22,7 @@ static class AccessibilityTests
                     .AriaValue("🔐x").AriaSecure().AriaControls(targets).AriaLive(AccessibilityLive.Assertive);
                 return Div().Id("link").Role(AccessibilityRole.Link).AriaUrl("https://example.test/").Child(field);
             });
-            var window = cx.Window!;
-            window.AccessibilityActive = true;
-            cx.RunUntilParked();
-            var tree = window.AccessibilityTree;
+            var tree = cx.CollectTree();
             Assert.Equal("https://example.test/", tree.Nodes[0].Url);
             Assert.True(tree.Nodes[0].Live is null && tree.Nodes[0].Controls is null);
             var field = tree.Nodes[1];
@@ -57,9 +61,7 @@ static class AccessibilityTests
             Assert.Equal(0, w.AccessibilityTree.Nodes.Count, "off by default");
             int changes = 0;
             w.AccessibilityTreeChanged += (_, _) => changes++;
-            w.AccessibilityActive = true;
-            cx.RunUntilParked();
-            var tree = w.AccessibilityTree;
+            var tree = cx.CollectTree();
             Assert.SequenceEqual(new[] { AccessibilityRole.Group, AccessibilityRole.TextInput, AccessibilityRole.CheckBox, AccessibilityRole.Button, AccessibilityRole.Button },
                 tree.Nodes.Select(n => n.Role));
             var form = tree.Nodes[0];
@@ -92,11 +94,9 @@ static class AccessibilityTests
             var w = cx.Window!;
             var seen = new List<int>();
             w.AccessibilityTreeChanged += (_, tree) => seen.Add(tree.Nodes.Count);
-            w.AccessibilityActive = true;
-            cx.RunUntilParked();
+            cx.CollectTree();
             Assert.SequenceEqual(new[] { 2 }, seen);
-            w.AccessibilityActive = false;
-            cx.RunUntilParked();
+            cx.CollectTree(active: false);
             Assert.Equal(0, w.AccessibilityTree.Nodes.Count, "tree emptied");
             Assert.SequenceEqual(new[] { 2, 0 }, seen, "bridges learn the tree is gone (they disconnect stale nodes)");
             w.Refresh();
@@ -118,8 +118,7 @@ static class AccessibilityTests
                             .AriaLabel(f).AriaPositionInSet(i + 1, 3).AriaSelected(i == selected).AriaActiveDescendant(i == selected).Child(f))));
             });
             var w = cx.Window!;
-            w.AccessibilityActive = true;
-            cx.RunUntilParked();
+            cx.CollectTree();
             Assert.Equal(-1, w.AccessibilityTree.Focused);
             cx.SimulateKeystrokes("tab");
             var tree = w.AccessibilityTree;
@@ -145,8 +144,7 @@ static class AccessibilityTests
                 return Div().Id("form").Flex().FlexCol().W(200).Child(Div().H(30).Child(name)).Child(Div().H(30).Child(plain));
             });
             var w = cx.Window!;
-            w.AccessibilityActive = true;
-            cx.RunUntilParked();
+            cx.CollectTree();
             var inputs = w.AccessibilityTree.Nodes.Where(n => n.Role == AccessibilityRole.TextInput).ToList();
             Assert.Equal(2, inputs.Count);
             Assert.Equal("Name", inputs[0].Label, "label from AccessibleLabel");
@@ -182,8 +180,7 @@ static class AccessibilityTests
                             .AriaLabel(f).AriaSelected(i == highlight).AriaActiveDescendantFor(owner, claim && i == highlight).Child(f))));
             });
             var w = cx.Window!;
-            w.AccessibilityActive = true;
-            cx.RunUntilParked();
+            cx.CollectTree();
             Assert.Equal(-1, w.AccessibilityTree.Focused, "nothing focused: the claim does not count");
             cx.Update(app => query!.Read(app).FocusHandle.Focus(w));
             cx.RunUntilParked();
@@ -216,8 +213,7 @@ static class AccessibilityTests
                 .Child(Div().Id("ok").Role(AccessibilityRole.Button).AriaLabel("Fine")));
             var w = cx.Window!;
             Assert.Equal(0, w.AccessibilityWarnings.Count, "nothing collected while accessibility is off");
-            w.AccessibilityActive = true;
-            cx.RunUntilParked();
+            cx.CollectTree();
             cx.Update(_ => w.Refresh());
             cx.RunUntilParked();
             Assert.Equal(1, w.AccessibilityTree.Nodes.Count, "only the button with an id is a node");
@@ -234,8 +230,7 @@ static class AccessibilityTests
                 .OnAccessibilityAction(AccessibilityAction.Increment, (_, _) => value++)
                 .OnAccessibilityAction(AccessibilityAction.Decrement, (_, _) => value--));
             var w = cx.Window!;
-            w.AccessibilityActive = true;
-            cx.RunUntilParked();
+            cx.CollectTree();
             var n = w.AccessibilityTree.Find("view-1/vol")!;
             Assert.True(n.Actions.HasFlag(AccessibilityActions.Increment) && n.Actions.HasFlag(AccessibilityActions.Decrement));
             cx.Update(app => w.PerformAccessibilityAction("view-1/vol", AccessibilityAction.Increment, app));

@@ -25,7 +25,15 @@ static class SplitterTests
             return r;
         }
 
-        public void Refresh() { Cx.Update(_ => Cx.Window!.Refresh()); Cx.RunUntilParked(); }
+        public void Refresh() => H.Refresh(Cx);
+
+        public void CheckKeys(string keys, float expected, string why, bool second = false)
+        {
+            Cx.SimulateKeystrokes(keys);
+            float actual = second ? SizeB : SizeA;
+            Assert.True(Math.Abs(actual - expected) <= Eps, $"{why}: {actual} (expected {expected})");
+        }
+
         float Along(Bounds b) => Vertical ? b.Height : b.Width;
         public float SizeA => Along(H.B(A));
         public float SizeB => Along(H.B(B));
@@ -68,18 +76,12 @@ static class SplitterTests
                 r.AssertTiles(100, 150, "start");
                 float start = r.SizeA;
                 Assert.True(Math.Abs(start - 300) <= Eps, $"half of 600: {start}");
-                r.Cx.SimulateKeystrokes("tab right");
-                Assert.True(Math.Abs(r.SizeA - (start + 10)) <= Eps, $"Right grows the first pane by 10: {r.SizeA}");
-                r.Cx.SimulateKeystrokes("left left");
-                Assert.True(Math.Abs(r.SizeA - (start - 10)) <= Eps, "Left shrinks it");
-                r.Cx.SimulateKeystrokes("up down");
-                Assert.True(Math.Abs(r.SizeA - (start - 10)) <= Eps, "Up and Down do nothing on a side-by-side split");
-                r.Cx.SimulateKeystrokes("home");
-                Assert.True(Math.Abs(r.SizeA - 100) <= Eps, "Home goes to the first pane's minimum");
-                r.Cx.SimulateKeystrokes("left");
-                Assert.True(Math.Abs(r.SizeA - 100) <= Eps, "Left stops at the minimum");
-                r.Cx.SimulateKeystrokes("end");
-                Assert.True(Math.Abs(r.SizeB - 150) <= Eps, "End goes to the second pane's minimum");
+                r.CheckKeys("tab right", start + 10, "Right grows the first pane by 10");
+                r.CheckKeys("left left", start - 10, "Left shrinks it");
+                r.CheckKeys("up down", start - 10, "Up and Down do nothing on a side-by-side split");
+                r.CheckKeys("home", 100, "Home goes to the first pane's minimum");
+                r.CheckKeys("left", 100, "Left stops at the minimum");
+                r.CheckKeys("end", 150, "End goes to the second pane's minimum", second: true);
                 r.AssertTiles(100, 150, "end");
                 int reported = log.Count;
                 r.Cx.SimulateKeystrokes("right");
@@ -88,18 +90,15 @@ static class SplitterTests
 
                 var rtl = Rig.Open(r => new Splitter("s", Pane(r.A), Pane(r.B)).RightToLeft(), rtl: true);
                 rtl.AssertTiles(0, 0, "rtl start");
-                rtl.Cx.SimulateKeystrokes("tab left");
-                Assert.True(Math.Abs(rtl.SizeA - 310) <= Eps, $"right-to-left: Left grows the first pane, which is on the right: {rtl.SizeA}");
+                rtl.CheckKeys("tab left", 310, "right-to-left: Left grows the first pane, which is on the right");
                 Assert.True(H.B(rtl.A).Left > H.B(rtl.B).Left, "the first pane is on the right");
                 rtl.AssertTiles(0, 0, "rtl after Left");
 
                 var col = Rig.Open(r => new Splitter("s", Pane(r.A), Pane(r.B)).Vertical().DefaultSplit(0.25), vertical: true);
                 col.AssertTiles(0, 0, "stacked start");
                 Assert.True(Math.Abs(col.SizeA - 75) <= Eps, $"a quarter of 300: {col.SizeA}");
-                col.Cx.SimulateKeystrokes("tab down");
-                Assert.True(Math.Abs(col.SizeA - 85) <= Eps, "Down grows the top pane");
-                col.Cx.SimulateKeystrokes("left right up up");
-                Assert.True(Math.Abs(col.SizeA - 65) <= Eps, "Left and Right do nothing when stacked; Up shrinks");
+                col.CheckKeys("tab down", 85, "Down grows the top pane");
+                col.CheckKeys("left right up up", 65, "Left and Right do nothing when stacked; Up shrinks");
             });
 
             t.Test("drag follows the pointer without jumping, over wide pane content and past the window edge, within the minimums", () =>
@@ -122,7 +121,7 @@ static class SplitterTests
                 r.Cx.SimulateMouseUp(new Point(-500, grab.Y));
                 r.Cx.SimulateMouseMove(new Point(400, grab.Y));
                 Assert.True(Math.Abs(r.SizeA - 80) <= Eps, "after release, moves do nothing");
-                Assert.Equal("Resize", H.Ax(r.Cx).Focused >= 0 ? H.Ax(r.Cx).Nodes[H.Ax(r.Cx).Focused].Label : null, "pressing the handle focuses it");
+                Assert.Equal("Resize", H.FocusedLabel(r.Cx), "pressing the handle focuses it");
             });
 
             t.Test("a11y: Separator node with label, percent value, reachable range and orientation (vertical between side-by-side panes, horizontal when stacked); Increment and Decrement; disabled is inert", () =>
@@ -153,9 +152,7 @@ static class SplitterTests
                 var dn = Handle(d.Cx);
                 Assert.True(dn.Disabled && !dn.Actions.HasFlag(AccessibilityActions.Increment), "disabled, no actions");
                 var c = d.HandleCenter;
-                d.Cx.SimulateMouseDown(c);
-                d.Cx.SimulateMouseMove(new Point(c.X + 80, c.Y), MouseButton.Left);
-                d.Cx.SimulateMouseUp(new Point(c.X + 80, c.Y));
+                d.Cx.DragOnce(c, new Point(c.X + 80, c.Y));
                 Assert.True(Math.Abs(d.SizeA - 300) <= Eps && reported is null, "a disabled handle does not drag");
             });
 
@@ -168,8 +165,7 @@ static class SplitterTests
                 r.AssertTiles(50, 100, "shrunk");
                 Assert.True(Math.Abs(r.SizeB - 100) <= Eps, "the second pane holds its minimum");
                 float clamped = r.SizeA;
-                r.Cx.SimulateKeystrokes("left");
-                Assert.True(Math.Abs(r.SizeA - (clamped - 10)) <= Eps, $"one Left moves the drawn handle: {clamped} -> {r.SizeA}");
+                r.CheckKeys("left", clamped - 10, $"one Left moves the drawn handle from {clamped}");
 
                 double split = 0.5;
                 var log = new List<double>();
@@ -231,9 +227,7 @@ static class SplitterTests
                             {
                                 var c = r.HandleCenter;
                                 var to = vertical ? new Point(c.X, c.Y + amount) : new Point(c.X + amount, c.Y);
-                                r.Cx.SimulateMouseDown(c);
-                                r.Cx.SimulateMouseMove(to, MouseButton.Left);
-                                r.Cx.SimulateMouseUp(to);
+                                r.Cx.DragOnce(c, to);
                                 expect = Math.Clamp(before + (rtl ? -amount : amount), lo, hi);
                                 break;
                             }

@@ -9,8 +9,15 @@ sealed record MoveBy(int Lines) : IAction;
 
 static class KeymapTests
 {
-    static List<KeyContext> Ctx(params string[] s) => s.Select(KeyContext.Parse).ToList();
-    static List<Keystroke> Ks(string s) => s.Split(' ').Select(Keystroke.Parse).ToList();
+    internal static Keymap Map(params KeyBinding[] bindings)
+    {
+        var map = new Keymap();
+        map.Add(bindings);
+        return map;
+    }
+
+    internal static List<KeyContext> Ctx(params string[] s) => s.Select(KeyContext.Parse).ToList();
+    internal static List<Keystroke> Ks(string s) => s.Split(' ').Select(Keystroke.Parse).ToList();
 
     public static void Register(TestRegistry t) => t.Group("keymap", t =>
     {
@@ -110,8 +117,7 @@ static class KeymapTests
         });
         t.Test("resolve/deeper context wins, later binding wins at same depth", () =>
         {
-            var km = new Keymap();
-            km.Add([new KeyBinding("ctrl-a", new Alpha()), new KeyBinding("ctrl-a", new Beta(), "Pane"), new KeyBinding("ctrl-a", new Gamma(), "Editor")]);
+            var km = Map(new KeyBinding("ctrl-a", new Alpha()), new KeyBinding("ctrl-a", new Beta(), "Pane"), new KeyBinding("ctrl-a", new Gamma(), "Editor"));
             var (b, pending) = km.BindingsForInput(Ks("ctrl-a"), Ctx("Workspace", "Pane", "Editor"));
             Assert.False(pending);
             Assert.SequenceEqual(new[] { "Gamma", "Alpha", "Beta" }, b.Select(x => x.Action.GetType().Name), "global counts as deepest; later added first");
@@ -123,8 +129,7 @@ static class KeymapTests
         });
         t.Test("resolve/multi-stroke pending then complete", () =>
         {
-            var km = new Keymap();
-            km.Add([new KeyBinding("g", new Alpha()), new KeyBinding("g g", new Top())]); // the longer binding is newer
+            var km = Map(new KeyBinding("g", new Alpha()), new KeyBinding("g g", new Top())); // the longer binding is newer
             var (b, pending) = km.BindingsForInput(Ks("g"), Ctx("Editor"));
             Assert.True(pending, "a longer binding keeps input pending");
             Assert.Equal(1, b.Count);
@@ -133,8 +138,7 @@ static class KeymapTests
         });
         t.Test("resolve/later single-stroke binding beats older multi-stroke", () =>
         {
-            var km = new Keymap();
-            km.Add([new KeyBinding("g g", new Top()), new KeyBinding("g", new Alpha())]);
+            var km = Map(new KeyBinding("g g", new Top()), new KeyBinding("g", new Alpha()));
             km.Add(new KeyBinding("g", new Beta())); // added later than "g g" → no longer pending
             // "g g" index 0 < first complete match index (2): ignored for pending
             var (b, pending) = km.BindingsForInput(Ks("g"), Ctx("Editor"));
@@ -143,8 +147,7 @@ static class KeymapTests
         });
         t.Test("resolve/NoAction disables lower precedence", () =>
         {
-            var km = new Keymap();
-            km.Add([new KeyBinding("cmd-w", new Alpha()), new KeyBinding("cmd-w", new NoAction(), "Editor")]);
+            var km = Map(new KeyBinding("cmd-w", new Alpha()), new KeyBinding("cmd-w", new NoAction(), "Editor"));
             var (b, _) = km.BindingsForInput(Ks("cmd-w"), Ctx("Editor"));
             Assert.Equal(0, b.Count);
             var (b2, _) = km.BindingsForInput(Ks("cmd-w"), Ctx("Pane"));

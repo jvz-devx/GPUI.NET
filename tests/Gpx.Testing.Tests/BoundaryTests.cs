@@ -36,12 +36,10 @@ static class BoundaryTests
         {
             using var r = Rig.Open((h, w, c) => V.Root(h));
             Assert.Equal(UiTestMode.Headless, r.Ui.Mode);
-            var ex = Assert.Throws<ModeBoundaryException>(() => _ = r.Ui.RealWindow);
-            foreach (var s in new[] { "only available in real-window mode", "OS focus", "DPI", "hardware pixels", "IME candidate windows", "screen readers", "MacRealWindowDriver" })
-                Assert.True(ex.Message.Contains(s, StringComparison.Ordinal), $"missing '{s}' in {ex.Message}");
-            var ex2 = Assert.Throws<ModeBoundaryException>(() => r.Ui.Require(UiTestMode.RealWindow, "OS focus"));
-            foreach (var s in new[] { "UiSession.Require", "needs RealWindow mode (OS focus)", "runs in Headless mode", "Fix:", "MacRealWindowDriver" })
-                Assert.True(ex2.Message.Contains(s, StringComparison.Ordinal), $"missing '{s}' in {ex2.Message}");
+            Failure.Reports<ModeBoundaryException>(() => _ = r.Ui.RealWindow,
+                "only available in real-window mode", "OS focus", "DPI", "hardware pixels", "IME candidate windows", "screen readers", "MacRealWindowDriver");
+            Failure.Reports<ModeBoundaryException>(() => r.Ui.Require(UiTestMode.RealWindow, "OS focus"),
+                "UiSession.Require", "needs RealWindow mode (OS focus)", "runs in Headless mode", "Fix:", "MacRealWindowDriver");
             r.Ui.Require(UiTestMode.Headless, "fine");
             r.Ui.AdvanceClock(TimeSpan.FromMilliseconds(5));   // fine in headless
         });
@@ -56,10 +54,8 @@ static class BoundaryTests
                 using var ui = new UiSession(new FakeRealDriver(cx, vcx.Window), new UiTestOptions { TestName = "real", ArtifactsDirectory = root, TimeoutFrames = 3 });
                 Assert.Equal(UiTestMode.RealWindow, ui.Mode);
                 Assert.Equal("fake", ui.RealWindow.Platform);
-                var ex = Assert.Throws<ModeBoundaryException>(() => ui.AdvanceClock(TimeSpan.FromSeconds(1)));
-                Assert.True(ex.Message.Contains("headless virtual clock", StringComparison.Ordinal), ex.Message);
-                var ex2 = Assert.Throws<WaitTimeoutException>(() => ui.WaitFor(() => false, "never"));
-                Assert.True(ex2.Message.Contains("real-window mode has no virtual clock", StringComparison.Ordinal), ex2.Message);
+                Failure.Reports<ModeBoundaryException>(() => ui.AdvanceClock(TimeSpan.FromSeconds(1)), "headless virtual clock");
+                Failure.Reports<WaitTimeoutException>(() => ui.WaitFor(() => false, "never"), "real-window mode has no virtual clock");
                 ui.GetByRole(AccessibilityRole.Button, "Go").Click();
                 var dir = ui.WriteArtifacts();
                 Assert.False(File.Exists(Path.Combine(dir, "capture.png")));
@@ -81,8 +77,8 @@ static class BoundaryTests
                 foreach (var value in new string?[] { null, "0", "true", "" })
                 {
                     Environment.SetEnvironmentVariable("GPX_NO_ACTIVATE", value);
-                    var ex = Assert.Throws<ModeBoundaryException>(() => _ = MacRealWindowDriver.SharedPlatform);
-                    Assert.True(ex.Message.Contains("set GPX_NO_ACTIVATE=1", StringComparison.Ordinal) && ex.Message.Contains("never takes keyboard focus", StringComparison.Ordinal), ex.Message);
+                    Failure.Reports<ModeBoundaryException>(() => _ = MacRealWindowDriver.SharedPlatform,
+                        "set GPX_NO_ACTIVATE=1", "never takes keyboard focus");
                     Assert.Throws<ModeBoundaryException>(() => new MacRealWindowDriver(null!, null!, null!));
                     Assert.Throws<ModeBoundaryException>(() => MacRealWindowDriver.Open<Host>(null, (w, c) => new Host(), out _));
                 }

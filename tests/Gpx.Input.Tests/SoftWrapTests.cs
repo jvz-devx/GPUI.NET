@@ -36,33 +36,26 @@ static class SoftWrapTests
         return r;
     }
 
-    // The selection quads, in logical pixels, top to bottom.
-    static List<Bounds> Selection(TestAppContext cx)
+    // Quad bounds in logical pixels, in paint order.
+    static IEnumerable<Bounds> QuadBounds(TestAppContext cx, Rgba? color = null)
     {
-        var classic = new Rgba(0.2f, 0.5f, 1f, 0.35f);
-        var s = cx.Scene()!;
         float k = cx.Window!.ScaleFactor;
-        var rects = new List<Bounds>();
-        for (int i = 0; i < s.Quads.Count; i++)
-            if (s.Quads[i].Background.Color0 == classic)
-            {
-                var b = s.Quads[i].Bounds;
-                rects.Add(new Bounds(b.Left / k, b.Top / k, b.Width / k, b.Height / k));
-            }
-        rects.Sort((a, b) => a.Top.CompareTo(b.Top));
-        return rects;
+        var quads = cx.Scene()!.Quads;
+        for (int i = 0; i < quads.Count; i++)
+        {
+            if (color is { } filter && quads[i].Background.Color0 != filter) continue;
+            var b = quads[i].Bounds;
+            yield return new Bounds(b.Left / k, b.Top / k, b.Width / k, b.Height / k);
+        }
     }
 
-    // The painted caret (a quad CaretWidth wide), in logical pixels.
+    static List<Bounds> Selection(TestAppContext cx) =>
+        QuadBounds(cx, new Rgba(0.2f, 0.5f, 1f, 0.35f)).OrderBy(b => b.Top).ToList();
+
     static Bounds CaretQuad(Rig r)
     {
-        var s = r.Cx.Scene()!;
-        float k = r.Cx.Window!.ScaleFactor;
-        for (int i = 0; i < s.Quads.Count; i++)
-        {
-            var b = s.Quads[i].Bounds;
-            if (MathF.Abs(b.Width / k - TextInput.CaretWidth) < 0.01f) return new Bounds(b.Left / k, b.Top / k, b.Width / k, b.Height / k);
-        }
+        foreach (var b in QuadBounds(r.Cx))
+            if (MathF.Abs(b.Width - TextInput.CaretWidth) < 0.01f) return b;
         throw new AssertionException("no caret painted");
     }
 

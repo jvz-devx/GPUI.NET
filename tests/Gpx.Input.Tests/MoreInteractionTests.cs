@@ -9,6 +9,27 @@ sealed class DragPreview(string label) : IRender<DragPreview>
 
 static class MoreInteractionTests
 {
+    static void CheckHoverText(bool group)
+    {
+        var black = Rgba.FromRgb(0x000000);
+        var red = Rgba.FromRgb(0xff0000);
+        var (cx, _) = Harness.Open((_, _) => group
+            ? Div().Id("row").Group("row").W(200).H(30).Flex().FlexRow().Child(Div().W(100).H(30))
+                .Child(Div().Id("label").W(100).H(30).TextColor(black).GroupHover("row", s => s.TextColor(red)).Child("ab"))
+            : Div().Id("b").W(100).H(30).TextColor(black).Hover(s => s.TextColor(red)).Child("ab"));
+        bool HasGlyph(Rgba color)
+        {
+            foreach (var sprite in cx.Scene()!.MonochromeSprites.AsSpan()) if (sprite.Color == color) return true;
+            return false;
+        }
+        cx.SimulateMouseMove(new Point(300, 200)); // the headless pointer starts inside the element
+        Assert.True(HasGlyph(black) && !HasGlyph(red), group ? "group not hovered: black" : "not hovered: black");
+        cx.SimulateMouseMove(new Point(10, 10));
+        Assert.True(HasGlyph(red), group ? "group hovered (pointer over the other child): red text" : "hovered: red text");
+        cx.SimulateMouseMove(new Point(300, 200));
+        Assert.True((group || HasGlyph(black)) && !HasGlyph(red), group ? "group left: black again" : "left: black again");
+    }
+
     public static void Register(TestRegistry t)
     {
         t.Group("tooltip", t =>
@@ -151,16 +172,11 @@ static class MoreInteractionTests
                 cx.RunUntilParked();
                 cx.SimulateKeystrokes("ctrl-shift-left ctrl-c");
                 Assert.Equal("beta", cx.ClipboardText);
-                cx.SimulateKeystrokes("ctrl-a ctrl-x");
-                Assert.Equal("", cx.Read(input).Text);
-                cx.SimulateKeystrokes("ctrl-v shift-insert");
-                Assert.Equal("alpha betaalpha beta", cx.Read(input).Text);
-                cx.SimulateKeystrokes("ctrl-z");
-                Assert.Equal("alpha beta", cx.Read(input).Text);
-                cx.SimulateKeystrokes("ctrl-y home ctrl-delete");
-                Assert.Equal(" betaalpha beta", cx.Read(input).Text);
-                cx.SimulateKeystrokes("end ctrl-backspace");
-                Assert.Equal(" betaalpha ", cx.Read(input).Text);
+                cx.ExpectTextAfterKeys(input, "ctrl-a ctrl-x", "");
+                cx.ExpectTextAfterKeys(input, "ctrl-v shift-insert", "alpha betaalpha beta");
+                cx.ExpectTextAfterKeys(input, "ctrl-z", "alpha beta");
+                cx.ExpectTextAfterKeys(input, "ctrl-y home ctrl-delete", " betaalpha beta");
+                cx.ExpectTextAfterKeys(input, "end ctrl-backspace", " betaalpha ");
                 Assert.True(TextInputActions.MacBindings.Any(b => b.Keystrokes[0].ToString() == "cmd-a"), "mac set keeps cmd");
             });
         });
@@ -169,18 +185,11 @@ static class MoreInteractionTests
         {
             t.Test("FocusPath lists ids and key contexts root to focus; InputInterceptor consumes events (pick mode)", () =>
             {
-                FocusHandle f = null!;
                 int clicks = 0;
-                var (cx, h) = Harness.Open((w, c) =>
-                {
-                    f ??= c.FocusHandle().TabStop(true);
-                    return Div().Id("ws").KeyContext("Workspace").Size(Length.Full)
+                var cx = FocusKeyboardTests.OpenFocused(f => Div().Id("ws").KeyContext("Workspace").Size(Length.Full)
                         .Child(Div().Id("pane").KeyContext("Pane").Child(Div().Id("ed").KeyContext("Editor").W(50).H(50).TrackFocus(f)
-                            .OnClick((_, _, _) => clicks++)));
-                });
+                            .OnClick((_, _, _) => clicks++))), tabStop: true);
                 var w = cx.Window!;
-                cx.Update(app => f.Focus(w));
-                cx.RunUntilParked();
                 var path = w.FocusPath;
                 Assert.SequenceEqual(new[] { "view-1/ws", "view-1/ws/pane", "view-1/ws/pane/ed" }, path.Select(p => p.Id?.ToString()), "ids root to focus");
                 Assert.SequenceEqual(new[] { "Workspace", "Pane", "Editor" }, path.Select(p => p.KeyContext), "key contexts");
@@ -197,41 +206,14 @@ static class MoreInteractionTests
 
         t.Group("parity", t =>
         {
-            t.Test("S-C hover/text color from a hover refinement reaches child text in the frame after the move", () =>
-            {
-                var black = Rgba.FromRgb(0x000000); var red = Rgba.FromRgb(0xff0000);
-                var (cx, h) = Harness.Open((w, c) => Div().Id("b").W(100).H(30).TextColor(black).Hover(s => s.TextColor(red)).Child("ab"));
-                bool HasGlyph(Rgba color) { foreach (var s in cx.Scene()!.MonochromeSprites.AsSpan()) if (s.Color == color) return true; return false; }
-                cx.SimulateMouseMove(new Point(300, 200)); // the headless pointer starts at (0,0), inside the element
-                Assert.True(HasGlyph(black) && !HasGlyph(red), "not hovered: black");
-                cx.SimulateMouseMove(new Point(10, 10));
-                Assert.True(HasGlyph(red), "hovered: red text");
-                cx.SimulateMouseMove(new Point(300, 200));
-                Assert.True(HasGlyph(black) && !HasGlyph(red), "left: black again");
-            });
-            t.Test("S-C group-hover/group hover text color reaches child text", () =>
-            {
-                var black = Rgba.FromRgb(0x000000); var red = Rgba.FromRgb(0xff0000);
-                var (cx, h) = Harness.Open((w, c) => Div().Id("row").Group("row").W(200).H(30).Flex().FlexRow()
-                    .Child(Div().W(100).H(30))
-                    .Child(Div().Id("label").W(100).H(30).TextColor(black).GroupHover("row", s => s.TextColor(red)).Child("ab")));
-                bool HasGlyph(Rgba color) { foreach (var s in cx.Scene()!.MonochromeSprites.AsSpan()) if (s.Color == color) return true; return false; }
-                cx.SimulateMouseMove(new Point(300, 200));
-                Assert.True(HasGlyph(black) && !HasGlyph(red), "group not hovered: black");
-                cx.SimulateMouseMove(new Point(10, 10));
-                Assert.True(HasGlyph(red), "group hovered (pointer over the other child): red text");
-                cx.SimulateMouseMove(new Point(300, 200));
-                Assert.True(!HasGlyph(red), "group left: black again");
-            });
+            t.Test("S-C hover/text color from a hover refinement reaches child text in the frame after the move", () => CheckHoverText(group: false));
+            t.Test("S-C group-hover/group hover text color reaches child text", () => CheckHoverText(group: true));
             t.Test("B-C deferred/popover key context chains to its opener; its actions bubble to the opener", () =>
             {
                 var log = new List<string>();
-                FocusHandle? menuFocus = null;
-                var (cx, h) = Harness.Open((w, c) => Div().Id("panel").KeyContext("Panel").Size(Length.Full)
+                var cx = FocusKeyboardTests.OpenFocused(menuFocus => Div().Id("panel").KeyContext("Panel").Size(Length.Full)
                     .OnAction<Alpha>((_, _, _) => log.Add("panel"))
-                    .Child(new Deferred(Div().Id("menu").KeyContext("Menu").W(50).H(50).TrackFocus(menuFocus ??= c.FocusHandle()))));
-                cx.Update(app => menuFocus!.Focus(cx.Window!));
-                cx.RunUntilParked();
+                    .Child(new Deferred(Div().Id("menu").KeyContext("Menu").W(50).H(50).TrackFocus(menuFocus))));
                 Assert.Equal("Panel > Menu", cx.Window!.KeyContextPath());
                 cx.DispatchAction(new Alpha());
                 Assert.SequenceEqual(new[] { "panel" }, log);

@@ -84,8 +84,8 @@ static class PaletteTests
                 cx.Update(app => app.BindKeys(new KeyBinding("cmd-k", new OpenPaletteAction(), "PaletteApp")));
                 cx.SimulateClick(H.Center(opener));
                 var start = cx.Window!.FocusedHandle;
-                cx.SimulateKeystrokes("cmd-k");
-                Assert.True(open, "cmd-k opens");
+                var expectOpen = H.AfterKeys(cx, () => open);
+                expectOpen("cmd-k", true, "cmd-k opens");
                 Assert.True(H.HasOverlay(cx, "palette"));
                 Assert.False(Equals(start, cx.Window!.FocusedHandle), "query field has focus");
                 cx.SimulateInput("file");
@@ -94,10 +94,8 @@ static class PaletteTests
                 Assert.False(open);
                 Assert.True(Equals(start, cx.Window!.FocusedHandle), "focus returns to the button");
 
-                cx.SimulateKeystrokes("cmd-k");
-                Assert.True(open);
-                cx.SimulateKeystrokes("escape");
-                Assert.False(open, "escape closes");
+                expectOpen("cmd-k", true);
+                expectOpen("escape", false, "escape closes");
                 Assert.True(Equals(start, cx.Window!.FocusedHandle), "focus returns after escape");
             });
         });

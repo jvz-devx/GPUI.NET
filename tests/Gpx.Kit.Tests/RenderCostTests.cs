@@ -22,11 +22,6 @@ static class RenderCostTests
         public IIntoElement Render(Window window, App cx) { onRender(window); return Div(); }
     }
 
-    static void NextFrame(TestAppContext cx)
-    {
-        H.Refresh(cx);
-    }
-
     static bool SameRgb(Rgba a, Rgba b) => MathF.Abs(a.R - b.R) <= 0.005f && MathF.Abs(a.G - b.G) <= 0.005f && MathF.Abs(a.B - b.B) <= 0.005f;
 
     public static void Register(TestRegistry t) => t.Group("render-cost", t =>
@@ -42,10 +37,9 @@ static class RenderCostTests
                 app.SetKitThemeOverride(th => { calls++; return th with { Colors = th.Colors with { Primary = red } }; });
             });
             cx.RunUntilParked();
-            KitTheme first = KitTheme.Light, second = KitTheme.Light;
-            cx.Update(app => { first = app.KitTheme(); });
-            NextFrame(cx);
-            cx.Update(app => { second = app.KitTheme(); });
+            var first = cx.Update(app => app.KitTheme());
+            H.Refresh(cx);
+            var second = cx.Update(app => app.KitTheme());
             Assert.True(ReferenceEquals(first, second), "same instance across calls and frames");
             Assert.Equal(1, calls, "the override ran once");
             Assert.Equal("Explicit", first.Name);
@@ -59,20 +53,19 @@ static class RenderCostTests
             });
             Assert.True(perCall < 64, $"reading the theme allocates {perCall} B per call; a cached theme costs none (a record copy is over 400 B)");
 
-            KitTheme now = KitTheme.Light;
             cx.Update(app => app.SetKitThemeOverride(th => th with { Name = "Second" }));
-            cx.Update(app => { now = app.KitTheme(); });
+            var now = cx.Update(app => app.KitTheme());
             Assert.Equal("Second", now.Name, "a new override replaces the cached result");
             Assert.Equal(KitTheme.Light.Colors.Primary, now.Colors.Primary, "the old override is gone");
             cx.Update(app => app.SetKitTheme(KitTheme.Dark));
-            cx.Update(app => { now = app.KitTheme(); });
+            now = cx.Update(app => app.KitTheme());
             Assert.Equal("Second", now.Name, "a new explicit theme goes through the override again");
             Assert.Equal(ThemeAppearance.Dark, now.Appearance);
             cx.Update(app => app.SetKitThemeOverride(null));
-            cx.Update(app => { now = app.KitTheme(); });
+            now = cx.Update(app => app.KitTheme());
             Assert.True(ReferenceEquals(KitTheme.Dark, now), "without an override the explicit theme is returned as it is");
             cx.Update(app => app.SetKitTheme(null));
-            cx.Update(app => { now = app.KitTheme(); });
+            now = cx.Update(app => app.KitTheme());
             Assert.True(now.Name.StartsWith("Kit ", StringComparison.Ordinal), "back to the theme derived from the app theme");
         });
 
@@ -137,11 +130,11 @@ static class RenderCostTests
             })));
             cx.OpenWindow(() => new KitView((_, _) => Kit.Root(reverse
                 ? Div().Child(second).Child(first) : Div().Child(first).Child(second))));
-            NextFrame(cx);
+            H.Refresh(cx);
             var original = handles.ToArray();
             cx.AdvanceClock(TimeSpan.FromMilliseconds(250));
             showLast = reverse = true;
-            NextFrame(cx);
+            H.Refresh(cx);
             Assert.Equal(3, handles.OfType<FocusHandle>().Distinct().Count());
             Assert.Equal(3, counters.OfType<Counter>().Distinct().Count());
             Assert.Equal(original[0], handles[0]);
@@ -152,7 +145,7 @@ static class RenderCostTests
             Assert.Near(1, overlays[1].Appear);
             Assert.Near(1, overlays[2].Appear);
             cx.Window!.AccessibilityActive = true;
-            NextFrame(cx);
+            H.Refresh(cx);
             for (int i = 0; i < clicks.Length; i++)
             {
                 var button = cx.Window.AccessibilityTree.Nodes.Single(n => n.Label == $"Action {i}");
@@ -215,7 +208,7 @@ static class RenderCostTests
             Assert.Equal(1, firstOuter.Tag);
             Assert.Equal(2, Assert.NotNull(firstOuter.Inner).Tag);
             Assert.Equal(1, Assert.NotNull(counter).Value, "another state type under the same id is its own state");
-            NextFrame(cx);
+            H.Refresh(cx);
             Assert.True(ReferenceEquals(firstOuter, outer), "the same state on the next frame");
             Assert.Equal(2, creates, "create runs once");
             Assert.Equal(2, Assert.NotNull(counter).Value);
@@ -253,7 +246,7 @@ static class RenderCostTests
             var checkRing = Assert.NotNull(first.Check1.Interactivity.FocusVisibleStyle);
             Assert.True(ReferenceEquals(checkRing, first.Check2.Interactivity.FocusVisibleStyle), "checkboxes share their focus ring");
 
-            NextFrame(cx);
+            H.Refresh(cx);
             Assert.True(ReferenceEquals(hover, frame!.Value.A.Interactivity.HoverStyle), "kept across frames while the theme stays");
             cx.Update(app => app.SetKitThemeOverride(th => th with { Colors = th.Colors with { Primary = new Rgba(1, 0, 0, 1) } }));
             cx.RunUntilParked();
@@ -332,7 +325,7 @@ static class RenderCostTests
             });
             // The first frame creates the focus handles and the per-theme styles; later frames show the steady cost.
             button = checkbox = long.MaxValue;
-            NextFrame(cx); NextFrame(cx); NextFrame(cx);
+            H.Refresh(cx); H.Refresh(cx); H.Refresh(cx);
             Assert.True(button < 1024, $"an enabled button allocates {button} B more than a disabled one; three own style refinements would add over 2400 B");
             Assert.True(checkbox < 512, $"an enabled checkbox allocates {checkbox} B more than a disabled one; an own focus ring would add about 1000 B");
         });
@@ -357,16 +350,16 @@ static class RenderCostTests
             });
             Assert.Equal(1, stop, "the current item");
             cx.SimulateKeystrokes("tab right");
-            NextFrame(cx);
+            H.Refresh(cx);
             Assert.Equal(2, stop, "the focused item wins over the current one");
             cx.Update(_ => cx.Window!.Blur());
-            NextFrame(cx);
+            H.Refresh(cx);
             Assert.Equal(1, stop, "without focus: the current item again");
             disableB = true;
-            NextFrame(cx);
+            H.Refresh(cx);
             Assert.Equal(2, stop, "a disabled current item is skipped: first enabled");
             disableB = false; current = "none";
-            NextFrame(cx);
+            H.Refresh(cx);
             Assert.Equal(1, stop, "no current item: first enabled");
         });
     });

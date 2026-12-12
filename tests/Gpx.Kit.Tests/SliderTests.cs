@@ -2,6 +2,14 @@ namespace Gpx.ComponentKit.Tests;
 
 static class SliderTests
 {
+    // SimulateDrag adds a hover and interpolates. Here the first event is the press and there's exactly one move.
+    internal static void DragOnce(this TestAppContext cx, Point from, Point to)
+    {
+        cx.SimulateMouseDown(from);
+        cx.SimulateMouseMove(to, MouseButton.Left);
+        cx.SimulateMouseUp(to);
+    }
+
     static bool OnStep(double v, double min, double step) =>
         step <= 0 || Math.Abs((v - min) / step - Math.Round((v - min) / step)) < 1e-6;
 
@@ -152,8 +160,8 @@ static class SliderTests
                     double min = g.Int(-50, 50), span = g.Pick(0, 1, 9, 10, 100, 37);
                     double step = g.Pick(1, 3, 0.5, 4, 0);
                     bool vertical = g.Bool(), rtl = g.Bool();
-                    var ops = g.List(1, 14, g2 => g2.Pick("right", "left", "up", "down", "pageup", "pagedown", "home", "end", "click", "drag")
-                        + ":" + g2.Float(-0.2f, 1.2f).ToString(System.Globalization.CultureInfo.InvariantCulture));
+                    var ops = g.List(1, 14, g2 => (g2.Pick("right", "left", "up", "down", "pageup", "pagedown", "home", "end", "click", "drag"),
+                        g2.Float(-0.2f, 1.2f)));
                     return (min, max: min + span, step, vertical, rtl, ops);
                 }, x =>
                 {
@@ -163,20 +171,13 @@ static class SliderTests
                     var cx = H.Open((w, app) => Div().P(30).Child(Kit.Slider("s", v).Range(x.min, x.max).Step(x.step).Vertical(x.vertical).RightToLeft(x.rtl)
                         .TrackLength(Length.Px(180)).OnChange((nv, w2, _) => { reported.Add(nv); v = nv; w2.Refresh(); }).AnchoredBy(a)), new Size(400, 400));
                     cx.SimulateKeystrokes("tab");
-                    foreach (var op in x.ops)
+                    foreach (var (op, f) in x.ops)
                     {
-                        var parts = op.Split(':');
-                        float f = float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture);
                         var b = H.B(a);
                         var p = x.vertical ? new Point(b.Center.X, b.Top + f * b.Height) : new Point(b.Left + f * b.Width, b.Center.Y);
-                        if (parts[0] == "click") cx.SimulateClick(p);
-                        else if (parts[0] == "drag")
-                        {
-                            cx.SimulateMouseDown(b.Center);
-                            cx.SimulateMouseMove(p, MouseButton.Left);
-                            cx.SimulateMouseUp(p);
-                        }
-                        else cx.SimulateKeystrokes(parts[0]);
+                        if (op == "click") cx.SimulateClick(p);
+                        else if (op == "drag") cx.DragOnce(b.Center, p);
+                        else cx.SimulateKeystrokes(op);
                     }
                     var node = H.Ax(cx).Nodes.Single(n => n.Role == AccessibilityRole.Slider);
                     Assert.Equal<AccessibilityOrientation?>(x.vertical ? AccessibilityOrientation.Vertical : AccessibilityOrientation.Horizontal, node.Orientation);

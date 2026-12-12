@@ -22,16 +22,27 @@ static class CachedGroupStyleTests
     static readonly Rgba Background = Rgba.FromRgb(0x2070a0), Hot = Rgba.FromRgb(0xf07518), Pressed = Rgba.FromRgb(0x12aa48);
 
     // Pixels and the number of cached-view replays of the frames since the previous checkpoint.
-    sealed class Checkpoints(TestAppContext context, Window window)
+    sealed class Checkpoints(TestAppContext context, WindowHandle<CachedTestView> root)
     {
         public readonly List<byte[]> Pixels = [];
         public readonly List<int> Replays = [];
-        int _replays = window.CachedViewReplays;
+        int _replays = root.Window.CachedViewReplays;
 
-        public void BeforeAndAfterNotify(Entity<CachedTestView> root)
+        public void Hover(Point point)
+        {
+            context.SimulateMouseMove(point);
+            BeforeAndAfterNotify();
+        }
+
+        public void BeforeAndAfterNotify()
         {
             Save();
-            Notify(context, root);
+            NotifyRoot();
+        }
+
+        public void NotifyRoot()
+        {
+            Notify(context, root.RootView);
             Save();
         }
 
@@ -39,8 +50,8 @@ static class CachedGroupStyleTests
         {
             context.RunUntilParked();
             Pixels.Add(context.Capture()!.Pixels);
-            Replays.Add(window.CachedViewReplays - _replays);
-            _replays = window.CachedViewReplays;
+            Replays.Add(root.Window.CachedViewReplays - _replays);
+            _replays = root.Window.CachedViewReplays;
         }
     }
 
@@ -60,123 +71,89 @@ static class CachedGroupStyleTests
             Assert.True(plain[index].AsSpan().SequenceEqual(cached[index]), $"cached pixels differ at checkpoint {index}");
     }
 
-    static void AssertReplays(Checkpoints cached, params (int Checkpoint, int Replays)[] expected)
+    static void CompareGroups(Func<bool, Checkpoints> run, (int Before, int After, string Why)[] changes,
+        params (int Checkpoint, int Replays)[] expected)
     {
+        var plain = run(false);
+        var cached = run(true);
+        foreach (var (before, after, why) in changes)
+            Assert.False(plain.Pixels[before].AsSpan().SequenceEqual(plain.Pixels[after]), why + " should change the pixels");
+        AssertSamePixels(plain.Pixels, cached.Pixels);
         foreach (var (checkpoint, replays) in expected)
             Assert.Equal(replays, cached.Replays[checkpoint], $"cached view replays at checkpoint {checkpoint}");
     }
 
-    static void InnerGroup()
+    static Checkpoints OpenRow(TestAppContext context, bool cached, Func<IIntoElement> content)
     {
-        var plain = InnerGroupSteps(cached: false);
-        var cached = InnerGroupSteps(cached: true);
-        Assert.False(plain.Pixels[0].AsSpan().SequenceEqual(plain.Pixels[2]), "hovering the group should change the pixels");
-        Assert.False(plain.Pixels[2].AsSpan().SequenceEqual(plain.Pixels[4]), "pressing in the group should change the pixels");
-        AssertSamePixels(plain.Pixels, cached.Pixels);
-        // Every root notify replays both cached views: the group, its hover watch and its press listener are all inside the cell.
-        AssertReplays(cached, (1, 2), (3, 2), (5, 2), (7, 2));
-    }
-
-    static Checkpoints InnerGroupSteps(bool cached)
-    {
-        using var context = TestAppContext.New(new Size(300, 200));
-        var cell = context.New(() => new CachedTestView(() => Ui.Div().Id("cell").Group("cell").W(160).H(120).FlexCol().Bg(Background)
-            .Child(Ui.Div().H(40).W(150).FlexNone().Bg(Rgba.Black).GroupHover("cell", style => style.Bg(Hot)))
-            .Child(Ui.Div().Id("press").H(40).W(150).FlexNone().Bg(Rgba.Black).GroupActive("cell", style => style.Bg(Pressed)))));
         var unrelated = context.New(() => new CachedTestView(() => Ui.Div().Size(20).FlexNone()));
         var root = context.OpenWindow(() => new CachedTestView(() => Ui.Div().SizeFull().Bg(Rgba.White).FlexRow()
-            .Child(Embed(cell, 160, 120, cached)).Child(Embed(unrelated, 20, 20, cached))));
-        var steps = new Checkpoints(context, root.Window);
-        var inside = new Point(20, 100);
-        context.SimulateMouseMove(Outside);
-        steps.BeforeAndAfterNotify(root.RootView);
-        context.SimulateMouseMove(inside);
-        steps.BeforeAndAfterNotify(root.RootView);
-        context.SimulateMouseDown(inside);
-        steps.BeforeAndAfterNotify(root.RootView);
-        context.SimulateMouseUp(inside);
-        context.SimulateMouseMove(Outside);
-        steps.BeforeAndAfterNotify(root.RootView);
-        return steps;
+            .Child(content()).Child(Embed(unrelated, 20, 20, cached))));
+        return new Checkpoints(context, root);
     }
 
-    static void ShadowedGroup()
-    {
-        var plain = ShadowedGroupSteps(cached: false);
-        var cached = ShadowedGroupSteps(cached: true);
-        Assert.False(plain.Pixels[0].AsSpan().SequenceEqual(plain.Pixels[2]), "hovering the outer group should change the pixels");
-        Assert.False(plain.Pixels[2].AsSpan().SequenceEqual(plain.Pixels[4]), "hovering the inner group should change the pixels");
-        AssertSamePixels(plain.Pixels, cached.Pixels);
-        // Only the unrelated view replays: the second row resolves "cell" to the group outside the cached view.
-        AssertReplays(cached, (1, 1), (3, 1), (5, 1), (7, 1));
-    }
+    // Both views replay when the group's listeners are inside the cell. With a shadowed group the second row
+    // resolves "cell" outside the cached view, so only the unrelated view replays.
+    static void InnerGroup() => CompareGroups(cached => CellSteps(cached, shadowed: false),
+        [(0, 2, "hovering the group"), (2, 4, "pressing in the group")], (1, 2), (3, 2), (5, 2), (7, 2));
 
-    static Checkpoints ShadowedGroupSteps(bool cached)
+    static void ShadowedGroup() => CompareGroups(cached => CellSteps(cached, shadowed: true),
+        [(0, 2, "hovering the outer group"), (2, 4, "hovering the inner group")], (1, 1), (3, 1), (5, 1), (7, 1));
+
+    static Checkpoints CellSteps(bool cached, bool shadowed)
     {
         using var context = TestAppContext.New(new Size(300, 200));
-        var cell = context.New(() => new CachedTestView(() => Ui.Div().W(160).H(120).FlexCol().Bg(Background)
+        IIntoElement Inner() => Ui.Div().Id("cell").Group("cell").W(160).H(120).FlexCol().Bg(Background)
+            .Child(Ui.Div().H(40).W(150).FlexNone().Bg(Rgba.Black).GroupHover("cell", style => style.Bg(Hot)))
+            .Child(Ui.Div().Id("press").H(40).W(150).FlexNone().Bg(Rgba.Black).GroupActive("cell", style => style.Bg(Pressed)));
+        IIntoElement Shadowed() => Ui.Div().W(160).H(120).FlexCol().Bg(Background)
             .Child(Ui.Div().Id("inner").Group("cell").H(60).W(150).FlexNone().Bg(Rgba.Black)
                 .Child(Ui.Div().H(20).W(140).Bg(Background).GroupHover("cell", style => style.Bg(Hot))))
-            .Child(Ui.Div().H(40).W(150).FlexNone().Bg(Rgba.Black).GroupHover("cell", style => style.Bg(Pressed)))));
-        var unrelated = context.New(() => new CachedTestView(() => Ui.Div().Size(20).FlexNone()));
-        var root = context.OpenWindow(() => new CachedTestView(() => Ui.Div().SizeFull().Bg(Rgba.White).FlexRow()
-            .Child(Ui.Div().Id("outer").Group("cell").FlexRow()
-                .Child(Embed(cell, 160, 120, cached))
-                .Child(Ui.Div().Size(60).FlexNone().Bg(Rgba.Black)))
-            .Child(Embed(unrelated, 20, 20, cached))));
-        var steps = new Checkpoints(context, root.Window);
-        context.SimulateMouseMove(Outside);
-        steps.BeforeAndAfterNotify(root.RootView);
-        context.SimulateMouseMove(new Point(190, 30));
-        steps.BeforeAndAfterNotify(root.RootView);
-        context.SimulateMouseMove(new Point(20, 10));
-        steps.BeforeAndAfterNotify(root.RootView);
-        context.SimulateMouseMove(Outside);
-        steps.BeforeAndAfterNotify(root.RootView);
+            .Child(Ui.Div().H(40).W(150).FlexNone().Bg(Rgba.Black).GroupHover("cell", style => style.Bg(Pressed)));
+        var cell = context.New(() => new CachedTestView(shadowed ? Shadowed : Inner));
+        var steps = OpenRow(context, cached, () => shadowed
+            ? Ui.Div().Id("outer").Group("cell").FlexRow().Child(Embed(cell, 160, 120, cached)).Child(Ui.Div().Size(60).FlexNone().Bg(Rgba.Black))
+            : Embed(cell, 160, 120, cached));
+        steps.Hover(Outside);
+        if (shadowed)
+        {
+            steps.Hover(new Point(190, 30));
+            steps.Hover(new Point(20, 10));
+        }
+        else
+        {
+            var inside = new Point(20, 100);
+            steps.Hover(inside);
+            context.SimulateMouseDown(inside);
+            steps.BeforeAndAfterNotify();
+            context.SimulateMouseUp(inside);
+        }
+        steps.Hover(Outside);
         return steps;
     }
 
-    static void ParentGroup()
-    {
-        var plain = ParentGroupSteps(cached: false);
-        var cached = ParentGroupSteps(cached: true);
-        Assert.False(plain.Pixels[2].AsSpan().SequenceEqual(plain.Pixels[3]), "hovering the parent's group should change the pixels");
-        AssertSamePixels(plain.Pixels, cached.Pixels);
-        // Root notifies replay the parent (with the child inside it) and the unrelated view. Notifying the parent paints a new
-        // group hitbox, so the child, which hits, must paint again instead of replaying its hover watch on the old id.
-        AssertReplays(cached, (1, 2), (2, 1), (4, 2), (5, 1), (7, 2));
-    }
+    // Notifying the parent paints a new group hitbox. The child must repaint its hover watch on the new id.
+    static void ParentGroup() => CompareGroups(ParentGroupSteps, [(2, 3, "hovering the parent's group")],
+        (1, 2), (2, 1), (4, 2), (5, 1), (7, 2));
 
-    static void LateGroup()
-    {
-        var plain = LateGroupSteps(cached: false);
-        var cached = LateGroupSteps(cached: true);
-        Assert.False(plain.Pixels[0].AsSpan().SequenceEqual(plain.Pixels[1]), "adding the hovered group should change the pixels");
-        AssertSamePixels(plain.Pixels, cached.Pixels);
-        // The view resolved no "late" group when it painted, so it must paint again rather than replay once the group exists.
-        AssertReplays(cached, (1, 1), (2, 1), (3, 1));
-    }
+    // The view resolved no "late" group when it painted, so it must repaint once the group exists.
+    static void LateGroup() => CompareGroups(LateGroupSteps, [(0, 1, "adding the hovered group")], (1, 1), (2, 1), (3, 1));
 
     static Checkpoints LateGroupSteps(bool cached)
     {
         using var context = TestAppContext.New(new Size(300, 200));
         int rootVersion = 0;
         var view = context.New(() => new CachedTestView(() => Ui.Div().W(160).H(120).Bg(Rgba.Black).GroupHover("late", style => style.Bg(Hot))));
-        var unrelated = context.New(() => new CachedTestView(() => Ui.Div().Size(20).FlexNone()));
-        var root = context.OpenWindow(() => new CachedTestView(() =>
+        var steps = OpenRow(context, cached, () =>
         {
             var wrapper = Ui.Div().Id("wrapper").FlexRow().Child(Embed(view, 160, 120, cached)).Child(Ui.Div().Size(60).FlexNone().Bg(Background));
-            if (rootVersion % 2 == 1) wrapper = wrapper.Group("late");
-            return Ui.Div().SizeFull().Bg(Rgba.White).FlexRow().Child(wrapper).Child(Embed(unrelated, 20, 20, cached));
-        }));
-        var steps = new Checkpoints(context, root.Window);
+            return rootVersion % 2 == 1 ? wrapper.Group("late") : wrapper;
+        });
         context.SimulateMouseMove(new Point(190, 30));
         steps.Save();
         for (int i = 0; i < 3; i++)
         {
             rootVersion++;
-            Notify(context, root.RootView);
-            steps.Save();
+            steps.NotifyRoot();
         }
         return steps;
     }
@@ -190,22 +167,15 @@ static class CachedGroupStyleTests
             .Bg(parentVersion == 0 ? Background : Pressed)
             .Child(Embed(child, 100, 60, cached))
             .Child(Ui.Div().Size(40).FlexNone().Bg(Rgba.Black))));
-        var unrelated = context.New(() => new CachedTestView(() => Ui.Div().Size(20).FlexNone()));
-        var root = context.OpenWindow(() => new CachedTestView(() => Ui.Div().SizeFull().Bg(Rgba.White).FlexRow()
-            .Child(Embed(parent, 170, 120, cached)).Child(Embed(unrelated, 20, 20, cached))));
-        var steps = new Checkpoints(context, root.Window);
-        context.SimulateMouseMove(Outside);
-        steps.BeforeAndAfterNotify(root.RootView);
-        parentVersion++;
-        Notify(context, parent);
-        steps.Save();
-        context.SimulateMouseMove(new Point(130, 100));
-        steps.BeforeAndAfterNotify(root.RootView);
-        parentVersion++;
-        Notify(context, parent);
-        steps.Save();
-        context.SimulateMouseMove(Outside);
-        steps.BeforeAndAfterNotify(root.RootView);
+        var steps = OpenRow(context, cached, () => Embed(parent, 170, 120, cached));
+        foreach (var point in new[] { Outside, new Point(130, 100) })
+        {
+            steps.Hover(point);
+            parentVersion++;
+            Notify(context, parent);
+            steps.Save();
+        }
+        steps.Hover(Outside);
         return steps;
     }
 

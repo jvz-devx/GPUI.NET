@@ -97,15 +97,16 @@ static class RegressSuspectsTests
 
     static int IdatLength(byte[] png) => BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(IhdrEnd));
 
-    static (byte[], string) ShortHeader(byte[] png, int length)
+    // Write a malformed chunk with the replacement length and a zero CRC.
+    static byte[] DamagedChunk(ReadOnlySpan<byte> type, ReadOnlySpan<byte> body)
     {
-        var o = new List<byte>(png[..8]);
-        var len = new byte[4];
-        BinaryPrimitives.WriteInt32BigEndian(len, length);
-        o.AddRange(len); o.AddRange("IHDR"u8.ToArray()); o.AddRange(png[16..(16 + length)]); o.AddRange(new byte[4]);
-        o.AddRange(png[IhdrEnd..]);
-        return ([.. o], $"IHDR of {length} bytes");
+        byte[] chunk = [.. new byte[4], .. type, .. body, .. new byte[4]];
+        BinaryPrimitives.WriteInt32BigEndian(chunk, body.Length);
+        return chunk;
     }
+
+    static (byte[], string) ShortHeader(byte[] png, int length) =>
+        ([.. png[..8], .. DamagedChunk("IHDR"u8, png.AsSpan(16, length)), .. png[IhdrEnd..]], $"IHDR of {length} bytes");
 
     static (byte[], string) FlipIdatBytes(byte[] png, Gen g)
     {
@@ -133,12 +134,8 @@ static class RegressSuspectsTests
     {
         var body = new byte[g.Int(0, 40)];
         for (int i = 0; i < body.Length; i++) body[i] = (byte)g.Int(0, 255);
-        var o = new List<byte>(png[..IhdrEnd]);
-        var len = new byte[4];
-        BinaryPrimitives.WriteInt32BigEndian(len, body.Length);
-        o.AddRange(len); o.AddRange("IDAT"u8.ToArray()); o.AddRange(body); o.AddRange(new byte[4]);
-        o.AddRange(png[(IdatBody + IdatLength(png) + 4)..]);
-        return ([.. o], $"IDAT replaced by {body.Length} random bytes ({Convert.ToHexString(body)})");
+        var tail = IdatBody + IdatLength(png) + 4;
+        return ([.. png[..IhdrEnd], .. DamagedChunk("IDAT"u8, body), .. png[tail..]], $"IDAT replaced by {body.Length} random bytes ({Convert.ToHexString(body)})");
     }
 
     // A header past the size limit (ImageLimits: each side at most 32768, at most 512 MiB of RGBA). Only sizes whose row buffer size wraps

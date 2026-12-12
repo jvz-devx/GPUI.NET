@@ -1,5 +1,3 @@
-using System.Text;
-
 namespace Gpx.Testing.Tests;
 
 /// <summary>Lane C2: redaction follows the core secure flag (AccessibilityNode.IsSecure from TextInput.Secure / .AriaSecure()), so a
@@ -36,12 +34,7 @@ static class SecureFlagTests
                 Assert.Equal("swordfishZq", ((Entity<TextInput>)r.H.State["vault"]).Read(r.Cx.App).Text, "the app has the real text");
                 dir = r.Ui.WriteArtifacts();
             }
-            foreach (var f in Directory.GetFiles(dir))
-            {
-                var text = Encoding.UTF8.GetString(File.ReadAllBytes(f));
-                foreach (var secret in new[] { "swordfish", "Zq" })
-                    Assert.False(text.Contains(secret, StringComparison.Ordinal), $"{Path.GetFileName(f)} contains '{secret}'");
-            }
+            ArtifactTests.CheckSecrets(dir, "swordfish", "Zq");
             var rec = File.ReadAllText(Path.Combine(dir, "input-recording.json"));
             Assert.False(rec.Contains("swordfish", StringComparison.Ordinal));
             Assert.True(rec.Contains("\"redacted\": true", StringComparison.Ordinal));

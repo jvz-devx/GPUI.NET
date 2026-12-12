@@ -2,7 +2,11 @@ namespace Gpx.Input.Tests;
 
 static class ComponentTests
 {
-    static string Text(TestAppContext cx, Entity<TextInput> e) => cx.Read(e).Text;
+    internal static void ExpectTextAfterKeys(this TestAppContext cx, Entity<TextInput> input, string keys, string expected, string? message = null)
+    {
+        cx.SimulateKeystrokes(keys);
+        Assert.Equal(expected, cx.Read(input).Text, message ?? $"after {keys}");
+    }
 
     public static void Register(TestRegistry t)
     {
@@ -15,19 +19,16 @@ static class ComponentTests
                 cx.Update(app => app.Subscribe<TextInput, TextInputChanged>(input, (_, e, _) => changes.Add(e.Text)));
                 cx.SimulateKeystrokes("h shift-i space");
                 cx.SimulateInput("there");
-                Assert.Equal("hI there", Text(cx, input));
+                Assert.Equal("hI there", cx.Read(input).Text);
                 Assert.Equal("hI there", changes[^1]);
                 Assert.Equal(8, changes.Count);
             });
             t.Test("editing/backspace removes whole emoji and combining clusters; alt-backspace deletes a word", () =>
             {
                 var (cx, input) = Harness.OpenInput("go \U0001F468\u200D\U0001F469\u200D\U0001F467 cafe\u0301");
-                cx.SimulateKeystrokes("backspace");
-                Assert.Equal("go \U0001F468\u200D\U0001F469\u200D\U0001F467 caf", Text(cx, input));
-                cx.SimulateKeystrokes(Harness.Word + "-backspace");
-                Assert.Equal("go \U0001F468\u200D\U0001F469\u200D\U0001F467 ", Text(cx, input));
-                cx.SimulateKeystrokes("backspace backspace");
-                Assert.Equal("go ", Text(cx, input));
+                cx.ExpectTextAfterKeys(input, "backspace", "go \U0001F468\u200D\U0001F469\u200D\U0001F467 caf");
+                cx.ExpectTextAfterKeys(input, Harness.Word + "-backspace", "go \U0001F468\u200D\U0001F469\u200D\U0001F467 ");
+                cx.ExpectTextAfterKeys(input, "backspace backspace", "go ");
             });
             t.Test("selection/shift-arrows, cmd-a and typing over the selection; undo/redo", () =>
             {
@@ -35,22 +36,18 @@ static class ComponentTests
                 cx.SimulateKeystrokes(Harness.Word + "-shift-left");
                 Assert.Equal("world", cx.Read(input).Model.SelectedText);
                 cx.SimulateInput("there");
-                Assert.Equal("hello there", Text(cx, input));
-                cx.SimulateKeystrokes("secondary-a x");
-                Assert.Equal("x", Text(cx, input));
-                cx.SimulateKeystrokes("secondary-z");
-                Assert.Equal("hello there", Text(cx, input));
-                cx.SimulateKeystrokes("secondary-shift-z");
-                Assert.Equal("x", Text(cx, input));
+                Assert.Equal("hello there", cx.Read(input).Text);
+                cx.ExpectTextAfterKeys(input, "secondary-a x", "x");
+                cx.ExpectTextAfterKeys(input, "secondary-z", "hello there");
+                cx.ExpectTextAfterKeys(input, "secondary-shift-z", "x");
             });
             t.Test("clipboard/cut, copy and paste use the (headless) clipboard", () =>
             {
                 var (cx, input) = Harness.OpenInput("abc def");
                 cx.SimulateKeystrokes(Harness.Word + "-shift-left secondary-x");
                 Assert.Equal("def", cx.ClipboardText);
-                Assert.Equal("abc ", Text(cx, input));
-                cx.SimulateKeystrokes(Harness.LineStart + " secondary-v");
-                Assert.Equal("defabc ", Text(cx, input));
+                Assert.Equal("abc ", cx.Read(input).Text);
+                cx.ExpectTextAfterKeys(input, Harness.LineStart + " secondary-v", "defabc ");
                 cx.SimulateKeystrokes("secondary-a secondary-c");
                 Assert.Equal("defabc ", cx.ClipboardText);
             });
@@ -71,8 +68,7 @@ static class ComponentTests
                 cx.SimulateImeCommit("日本");
                 Assert.Equal("x日本", cx.Read(input).Text);
                 Assert.Null(cx.Read(input).Model.MarkedRange);
-                cx.SimulateKeystrokes("secondary-z");
-                Assert.Equal("x", Text(cx, input), "the whole composition is one undo step");
+                cx.ExpectTextAfterKeys(input, "secondary-z", "x", "the whole composition is one undo step");
             });
             t.Test("mouse/click places caret, double click selects a word, drag selects", () =>
             {

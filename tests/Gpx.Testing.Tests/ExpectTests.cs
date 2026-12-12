@@ -2,6 +2,16 @@ using System.Text.RegularExpressions;
 
 namespace Gpx.Testing.Tests;
 
+static class Failure
+{
+    internal static void Reports<T>(Action action, params string[] expected) where T : Exception
+    {
+        string message = Assert.Throws<T>(action).Message;
+        foreach (var part in expected)
+            Assert.True(message.Contains(part, StringComparison.Ordinal), $"missing '{part}' in:\n{message}");
+    }
+}
+
 static class ExpectTests
 {
     public static void Register(TestRegistry t) => t.Group("expect", t =>
@@ -29,15 +39,12 @@ static class ExpectTests
             using var r = Rig.Open((h, w, c) => V.Root(h).Child(V.Button(h, "go", "Go", 10, 10).AriaDisabled()).Child(V.Button(h, "x", "Other", 100, 10)),
                 new UiTestOptions { TimeoutFrames = 4 });
             var go = r.Ui.GetByRole(AccessibilityRole.Button, "Go");
-            var ex = Assert.Throws<ExpectationFailedException>(() => r.Ui.Expect(go).ToBeEnabled());
-            var m = ex.Message;
-            foreach (var s in new[] { "Expect(GetByRole(Button, \"Go\")).ToBeEnabled() failed after 4 retry frames (64 ms virtual; budget 4 frames / 1000 ms)", "expected: enabled", "actual:   disabled",
-                         "element:  Button \"Go\"", "Tree excerpt (last frame):", "→ Button \"Go\"" })
-                Assert.True(m.Contains(s, StringComparison.Ordinal), $"missing '{s}' in:\n{m}");
+            Failure.Reports<ExpectationFailedException>(() => r.Ui.Expect(go).ToBeEnabled(),
+                "Expect(GetByRole(Button, \"Go\")).ToBeEnabled() failed after 4 retry frames (64 ms virtual; budget 4 frames / 1000 ms)", "expected: enabled", "actual:   disabled",
+                "element:  Button \"Go\"", "Tree excerpt (last frame):", "→ Button \"Go\"");
             r.Ui.Expect(go).ToBeDisabled();
             r.Ui.Expect(go).ToHaveText("Go");
-            var ex2 = Assert.Throws<ExpectationFailedException>(() => r.Ui.Expect(go).ToHaveText("Stop"));
-            Assert.True(ex2.Message.Contains("expected: text \"Stop\"", StringComparison.Ordinal) && ex2.Message.Contains("actual:   text \"Go\"", StringComparison.Ordinal), ex2.Message);
+            Failure.Reports<ExpectationFailedException>(() => r.Ui.Expect(go).ToHaveText("Stop"), "expected: text \"Stop\"", "actual:   text \"Go\"");
         });
 
         t.Test("count, hidden, not visible (and its failure text), attached, strict duplicates fail at once", () =>
@@ -50,14 +57,14 @@ static class ExpectTests
             ui.Expect(ui.GetByRole(AccessibilityRole.Button, "Far")).Not.ToBeVisible();
             ui.Expect(ui.GetByRole(AccessibilityRole.Button, "Gone")).ToBeHidden();
             ui.Expect(ui.GetByRole(AccessibilityRole.Button, "Far")).ToBeAttached();
-            var negated = Assert.Throws<ExpectationFailedException>(() => ui.Expect(ui.GetByRole(AccessibilityRole.Button, "Same").First()).Not.ToBeVisible());
-            Assert.True(negated.Message.Contains(".Not.ToBeVisible() failed", StringComparison.Ordinal) && negated.Message.Contains("expected: not visible", StringComparison.Ordinal), negated.Message);
+            Failure.Reports<ExpectationFailedException>(() => ui.Expect(ui.GetByRole(AccessibilityRole.Button, "Same").First()).Not.ToBeVisible(),
+                ".Not.ToBeVisible() failed", "expected: not visible");
             int before = ui.RetryFrames;
-            var ex = Assert.Throws<ExpectationFailedException>(() => ui.Expect(ui.GetByRole(AccessibilityRole.Button, "Same")).ToBeVisible());
-            Assert.True(ex.Message.Contains("resolved to 2 elements", StringComparison.Ordinal), ex.Message);
+            Failure.Reports<ExpectationFailedException>(() => ui.Expect(ui.GetByRole(AccessibilityRole.Button, "Same")).ToBeVisible(),
+                "resolved to 2 elements");
             Assert.Equal(before, ui.RetryFrames, "a strict violation fails at once, without retrying");
-            var ex2 = Assert.Throws<ExpectationFailedException>(() => ui.Expect(ui.GetByRole(AccessibilityRole.Button)).ToHaveCount(2));
-            Assert.True(ex2.Message.Contains("expected: 2 matches", StringComparison.Ordinal) && ex2.Message.Contains("actual:   3 matches", StringComparison.Ordinal), ex2.Message);
+            Failure.Reports<ExpectationFailedException>(() => ui.Expect(ui.GetByRole(AccessibilityRole.Button)).ToHaveCount(2),
+                "expected: 2 matches", "actual:   3 matches");
         });
     });
 }

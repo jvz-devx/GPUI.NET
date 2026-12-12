@@ -1,11 +1,12 @@
 namespace Gpx.Input.Tests;
 
+using static KeymapTests;
+
 // Keymap lookups visit only the bindings whose first keystroke has the typed key or the typed character. These tests pin the
 // precedence, chord, context and modifier rules across both of those buckets, and compare every lookup of seeded random keymaps
 // with a full scan over all bindings.
 static class KeymapIndexTests
 {
-    static List<KeyContext> Ctx(params string[] s) => s.Select(KeyContext.Parse).ToList();
     static KeyBinding B(string keystrokes, IAction action, string? context = null) => new(keystrokes, action, context, secondaryIsPlatform: false);
     static Keystroke Typed(Modifiers modifiers, string key, string? keyChar = null) => new(modifiers, key, keyChar);
     static readonly Modifiers Shift = new(Shift: true), AltShift = new(Alt: true, Shift: true);
@@ -26,14 +27,13 @@ static class KeymapIndexTests
     {
         tests.Test("the typed key and the typed character merge by context depth, then by binding order", () =>
         {
-            var km = new Keymap();
             var q0 = B("?", new Alpha(), "Editor");
             var s1 = B("shift-/", new Beta(), "Editor");
             var q2 = B("?", new Gamma(), "Editor");
             var deep = B("shift-/", new MoveBy(1), "Editor && mode == full");
             var shallow = B("?", new MoveBy(2), "Workspace");
             var global = B("?", new MoveBy(3));
-            km.Add([q0, s1, q2, deep, shallow, global]);
+            var km = Map(q0, s1, q2, deep, shallow, global);
             var path = Ctx("Workspace", "Editor mode=full");
             Expect(km, [Typed(Shift, "/", "?")], path, [global, deep, q2, s1, q0, shallow], false, "shift-/ typing ?");
             Expect(km, [Typed(Shift, "/")], path, [deep, s1], false, "shift-/ without a character");
@@ -47,30 +47,22 @@ static class KeymapIndexTests
         {
             var path = Ctx("Workspace", "Editor");
             var typed = new[] { Typed(Shift, "/", "?") };
+            void Check(KeyBinding[] bindings, KeyBinding[] expected, string why) =>
+                Expect(Map(bindings), typed, path, expected, false, why);
 
-            var km = new Keymap();
-            km.Add([B("shift-/", new Alpha(), "Editor"), B("?", new NoAction(), "Editor")]);
-            Expect(km, typed, path, [], false, "a later NoAction on the character hides the key binding");
+            Check([B("shift-/", new Alpha(), "Editor"), B("?", new NoAction(), "Editor")], [], "a later NoAction on the character hides the key binding");
 
             var beta = B("shift-/", new Beta(), "Editor");
-            km = new Keymap();
-            km.Add([B("?", new NoAction(), "Editor"), beta]);
-            Expect(km, typed, path, [beta], false, "an earlier NoAction does not hide a later binding");
+            Check([B("?", new NoAction(), "Editor"), beta], [beta], "an earlier NoAction does not hide a later binding");
 
-            km = new Keymap();
-            km.Add([B("?", new NoAction(), "Editor"), B("shift-/", new Beta(), "Workspace")]);
-            Expect(km, typed, path, [], false, "a deeper NoAction hides a later, shallower binding");
+            Check([B("?", new NoAction(), "Editor"), B("shift-/", new Beta(), "Workspace")], [], "a deeper NoAction hides a later, shallower binding");
 
             var later = B("?", new Alpha(), "Editor");
-            km = new Keymap();
-            km.Add([B("shift-/", new Alpha(), "Editor"), B("shift-/", new Unbind(AlphaName), "Editor"), later]);
-            Expect(km, typed, path, [later], false, "Unbind removes the older binding on its own keystrokes only");
+            Check([B("shift-/", new Alpha(), "Editor"), B("shift-/", new Unbind(AlphaName), "Editor"), later], [later], "Unbind removes the older binding on its own keystrokes only");
 
             var alpha = B("?", new Alpha(), "Editor");
             var gamma = B("?", new Gamma(), "Editor");
-            km = new Keymap();
-            km.Add([alpha, gamma, B("shift-/", new Unbind(AlphaName), "Editor")]);
-            Expect(km, typed, path, [gamma, alpha], false, "Unbind on shift-/ leaves ? bound to the same action");
+            Check([alpha, gamma, B("shift-/", new Unbind(AlphaName), "Editor")], [gamma, alpha], "Unbind on shift-/ leaves ? bound to the same action");
         });
 
         tests.Test("a binding with shift does not take the shifted character, and alt with the character still matches", () =>
@@ -79,8 +71,7 @@ static class KeymapIndexTests
             var altQ = B("alt-?", new Beta());
             var q = B("?", new Gamma());
             var altShiftSlash = B("alt-shift-/", new MoveBy(1));
-            var km = new Keymap();
-            km.Add([shiftQ, altQ, q, altShiftSlash]);
+            var km = Map(shiftQ, altQ, q, altShiftSlash);
             Expect(km, [Typed(Shift, "/", "?")], [], [q], false, "shift-/ typing ?");
             Expect(km, [Typed(AltShift, "/", "?")], [], [altShiftSlash, altQ], false, "alt-shift-/ typing ?");
             Expect(km, [Typed(Shift, "?", "?")], [], [q, shiftQ], false, "shift-? typing ? (key and character are the same)");
@@ -95,29 +86,23 @@ static class KeymapIndexTests
 
             var beta = B("?", new Beta(), "Editor");
             var chord = B("? g", new Alpha(), "Editor");
-            var km = new Keymap();
-            km.Add([beta, chord]);
+            var km = Map(beta, chord);
             Expect(km, [question], path, [beta], true, "a later chord keeps ? pending");
             Expect(km, [question, g], path, [chord], false, "? g completes");
             Expect(km, [question, Typed(default, "x", "x")], path, [], false, "? x matches nothing");
             Expect(km, [question, g, g], path, [], false, "input longer than every binding");
 
+            void CheckPrefix(KeyBinding[] bindings, KeyBinding[] expected, bool pending, string why) =>
+                Expect(Map(bindings), [question], path, expected, pending, why);
+
             var later = B("?", new Beta(), "Editor");
-            km = new Keymap();
-            km.Add([B("? g", new Alpha(), "Editor"), later]);
-            Expect(km, [question], path, [later], false, "a later complete binding wins over an older chord");
+            CheckPrefix([B("? g", new Alpha(), "Editor"), later], [later], false, "a later complete binding wins over an older chord");
 
-            km = new Keymap();
-            km.Add([B("? g", new Alpha(), "Editor"), B("shift-/ g", new NoAction(), "Editor")]);
-            Expect(km, [question], path, [], true, "NoAction on other keystrokes leaves the chord pending");
+            CheckPrefix([B("? g", new Alpha(), "Editor"), B("shift-/ g", new NoAction(), "Editor")], [], true, "NoAction on other keystrokes leaves the chord pending");
 
-            km = new Keymap();
-            km.Add([B("? g", new Alpha(), "Editor"), B("? g", new NoAction(), "Editor")]);
-            Expect(km, [question], path, [], false, "NoAction on the same keystrokes cancels the pending chord");
+            CheckPrefix([B("? g", new Alpha(), "Editor"), B("? g", new NoAction(), "Editor")], [], false, "NoAction on the same keystrokes cancels the pending chord");
 
-            km = new Keymap();
-            km.Add([B("? g", new Alpha(), "Terminal")]);
-            Expect(km, [question], path, [], false, "a chord outside the context path does not pend");
+            CheckPrefix([B("? g", new Alpha(), "Terminal")], [], false, "a chord outside the context path does not pend");
         });
 
         tests.Test("lookups see bindings added or cleared after an earlier lookup", () =>
@@ -148,8 +133,7 @@ static class KeymapIndexTests
         tests.Test("empty input, input longer than any binding and a keystroke without a key give the full-scan answer", () =>
         {
             var a = B("a", new Alpha());
-            var km = new Keymap();
-            km.Add([a, B("a b", new Beta(), "Editor"), B("x", new Gamma(), "Terminal")]);
+            var km = Map(a, B("a b", new Beta(), "Editor"), B("x", new Gamma(), "Terminal"));
             var path = Ctx("Editor");
             Expect(km, [], path, [], true, "empty input is a prefix of every binding in context");
             Expect(km, [Typed(default, "a"), Typed(default, "b"), Typed(default, "c")], path, [], false, "three strokes");
@@ -258,18 +242,12 @@ static class KeymapIndexTests
         tests.Test("a chord that stops matching replays its bound prefix, sends the unbound stroke to key listeners, then matches the rest", () =>
         {
             var log = new List<string>();
-            FocusHandle fh = null!;
-            var (cx, _) = Harness.Open((w, ctx) =>
-            {
-                fh ??= ctx.FocusHandle();
-                return Div().KeyContext("Workspace").Child(Div().KeyContext("Editor").TrackFocus(fh).W(50).H(50)
+            var cx = FocusKeyboardTests.OpenFocused(fh => Div().KeyContext("Workspace").Child(Div().KeyContext("Editor").TrackFocus(fh).W(50).H(50)
                     .OnKeyDown((e, _, _) => log.Add("key " + e.Keystroke))
                     .OnAction<Alpha>((_, _, _) => log.Add("alpha")).OnAction<Beta>((_, _, _) => log.Add("beta"))
-                    .OnAction<Gamma>((_, _, _) => log.Add("gamma")).OnAction<MoveBy>((m, _, _) => log.Add("move " + m.Lines)));
-            });
-            cx.Update(app => app.BindKeys(B("a", new Alpha(), "Editor"), B("a b c", new Beta(), "Editor"), B("x", new Gamma(), "Editor"),
+                    .OnAction<Gamma>((_, _, _) => log.Add("gamma")).OnAction<MoveBy>((m, _, _) => log.Add("move " + m.Lines))),
+                app => app.BindKeys(B("a", new Alpha(), "Editor"), B("a b c", new Beta(), "Editor"), B("x", new Gamma(), "Editor"),
                 B("? g", new MoveBy(1), "Workspace"), B("ctrl-k ctrl-s", new MoveBy(2))));
-            cx.Update(app => fh.Focus(cx.Window!)); cx.RunUntilParked();
 
             cx.SimulateKeystroke(Typed(default, "a", "a"));
             cx.SimulateKeystroke(Typed(default, "b", "b"));

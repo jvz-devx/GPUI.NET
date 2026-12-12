@@ -39,11 +39,9 @@ static class LocatorTests
             using var r = Rig.Open((h, w, c) => V.Root(h)
                 .Child(V.Button(h, "s1", "Save", 10, 10).AccessibilityId("save-top"))
                 .Child(V.Button(h, "s2", "Save", 10, 50).AriaDisabled()));
-            var ex = Assert.Throws<LocatorException>(() => r.Ui.GetByRole(AccessibilityRole.Button, "Save").Click());
-            var m = ex.Message;
-            foreach (var s in new[] { "resolved to 2 elements", "strict mode", "Button \"Save\" testId=\"save-top\"", "bounds=(10, 10, 80×24)", "bounds=(10, 50, 80×24)",
-                         "visible", "disabled", "enabled", "path=Button \"Save\"", "/root/s1", "/root/s2", "Suggestion:", ".First()", "GetByTestId" })
-                Assert.True(m.Contains(s, StringComparison.Ordinal), $"missing '{s}' in:\n{m}");
+            Failure.Reports<LocatorException>(() => r.Ui.GetByRole(AccessibilityRole.Button, "Save").Click(),
+                "resolved to 2 elements", "strict mode", "Button \"Save\" testId=\"save-top\"", "bounds=(10, 10, 80×24)", "bounds=(10, 50, 80×24)",
+                "visible", "disabled", "enabled", "path=Button \"Save\"", "/root/s1", "/root/s2", "Suggestion:", ".First()", "GetByTestId");
             Assert.Equal(0, r.H.Clicks, "nothing was clicked");
             Assert.Equal(0, r.Ui.RetryFrames, "a strict failure is immediate (no waiting)");
             r.Ui.GetByRole(AccessibilityRole.Button, "Save").First().Click();

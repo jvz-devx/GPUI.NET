@@ -2,6 +2,16 @@ namespace Gpx.Input.Tests;
 
 static class FocusKeyboardTests
 {
+    internal static TestAppContext OpenFocused(Func<FocusHandle, IIntoElement> render, Action<App>? setup = null, bool tabStop = false)
+    {
+        FocusHandle? focus = null;
+        var (cx, _) = Harness.Open((_, ctx) => render(focus ??= tabStop ? ctx.FocusHandle().TabStop(true) : ctx.FocusHandle()));
+        if (setup != null) cx.Update(setup);
+        cx.Update(_ => focus!.Focus(cx.Window!));
+        cx.RunUntilParked();
+        return cx;
+    }
+
     public static void Register(TestRegistry t)
     {
         t.Group("focus", t =>
@@ -62,32 +72,20 @@ static class FocusKeyboardTests
             t.Test("binding/dispatches to focused element, bubbles to ancestors, context predicate", () =>
             {
                 var log = new List<string>();
-                FocusHandle fh = null!;
-                var (cx, h) = Harness.Open((w, ctx) =>
-                {
-                    fh ??= ctx.FocusHandle();
-                    return Div().KeyContext("Workspace").OnAction<Save>((_, _, _) => log.Add("workspace-save"))
+                var cx = OpenFocused(fh => Div().KeyContext("Workspace").OnAction<Save>((_, _, _) => log.Add("workspace-save"))
                         .Child(Div().KeyContext("Editor mode=full").TrackFocus(fh).W(50).H(50)
-                            .OnAction<Increment>((_, _, _) => log.Add("editor-inc")));
-                });
-                cx.Update(app => app.BindKeys(new KeyBinding("cmd-s", new Save()), new KeyBinding("up", new Increment(), "Editor && mode == full"),
+                            .OnAction<Increment>((_, _, _) => log.Add("editor-inc"))),
+                    app => app.BindKeys(new KeyBinding("cmd-s", new Save()), new KeyBinding("up", new Increment(), "Editor && mode == full"),
                                                new KeyBinding("down", new Increment(), "Terminal")));
-                cx.Update(app => fh.Focus(cx.Window!)); cx.RunUntilParked();
                 cx.SimulateKeystrokes("cmd-s up down");
                 Assert.SequenceEqual(new[] { "workspace-save", "editor-inc" }, log);
             });
             t.Test("multi-stroke/pending state then completion, timeout replays the prefix", () =>
             {
                 var log = new List<string>();
-                FocusHandle fh = null!;
-                var (cx, h) = Harness.Open((w, ctx) =>
-                {
-                    fh ??= ctx.FocusHandle();
-                    return Div().TrackFocus(fh).W(50).H(50)
-                        .OnAction<Save>((_, _, _) => log.Add("save")).OnAction<Increment>((_, _, _) => log.Add("inc"));
-                });
-                cx.Update(app => app.BindKeys(new KeyBinding("g", new Increment()), new KeyBinding("g s", new Save())));
-                cx.Update(app => fh.Focus(cx.Window!)); cx.RunUntilParked();
+                var cx = OpenFocused(fh => Div().TrackFocus(fh).W(50).H(50)
+                        .OnAction<Save>((_, _, _) => log.Add("save")).OnAction<Increment>((_, _, _) => log.Add("inc")),
+                    app => app.BindKeys(new KeyBinding("g", new Increment()), new KeyBinding("g s", new Save())));
                 cx.SimulateKeystrokes("g");
                 Assert.True(cx.Window!.HasPendingKeystrokes, "g is a prefix of g s");
                 Assert.Equal(0, log.Count);
@@ -100,10 +98,8 @@ static class FocusKeyboardTests
             });
             t.Test("dispatch/unhandled key returns Unhandled; handled returns Handled", () =>
             {
-                FocusHandle fh = null!;
-                var (cx, h) = Harness.Open((w, ctx) => { fh ??= ctx.FocusHandle(); return Div().TrackFocus(fh).W(10).H(10).OnAction<Save>((_, _, _) => { }); });
-                cx.Update(app => app.BindKeys(new KeyBinding("cmd-s", new Save())));
-                cx.Update(app => fh.Focus(cx.Window!)); cx.RunUntilParked();
+                var cx = OpenFocused(fh => Div().TrackFocus(fh).W(10).H(10).OnAction<Save>((_, _, _) => { }),
+                    app => app.BindKeys(new KeyBinding("cmd-s", new Save())));
                 Assert.True(cx.SimulateKeystroke(Keystroke.Parse("cmd-k")).Propagate, "no binding: platform gets it (interpretKeyEvents)");
                 Assert.False(cx.SimulateKeystroke(Keystroke.Parse("cmd-s")).Propagate);
             });

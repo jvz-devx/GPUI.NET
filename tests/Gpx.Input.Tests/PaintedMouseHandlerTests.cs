@@ -4,11 +4,6 @@ namespace Gpx.Input.Tests;
 // state object. These tests pin their capture/bubble order against the element's own listeners and bound their allocations.
 static class PaintedMouseHandlerTests
 {
-    sealed class View(Func<IIntoElement> render) : IRender<View>
-    {
-        public IIntoElement Render(Window window, Context<View> cx) => render();
-    }
-
     static readonly Rgba Black = Rgba.FromRgb(0x000000), White = Rgba.FromRgb(0xffffff), Green = Rgba.FromRgb(0x00ff00),
         Gray = Rgba.FromRgb(0x808080);
 
@@ -26,27 +21,41 @@ static class PaintedMouseHandlerTests
                 .OnAnyMouseUp((_, _, _) => log.Add($"{name} up bubble"))
                 .OnClick((_, _, _) => log.Add($"{name} click"))
                 .OnHover((hovered, _, _) => log.Add($"{name} hover {hovered}"));
-            var window = cx.OpenWindow(() => new View(() => Div().Id("root").SizeFull().FlexRow()
+            var window = cx.OpenWindow(() => new TestView((_, _) => Div().Id("root").SizeFull().FlexRow()
                 .Child(Logged(Div().Id("parent").W(100).H(100).Bg(Gray).Active(s => s.Bg(White)), "parent")
                     .Child(Logged(Div().Id("child").Size(40).Bg(Black).TrackFocus(focus).Active(s => s.Bg(Green)), "child")))
                 .Child(Div().Id("other").Size(40).Bg(Black).OnMouseDownOut((_, _, _) => log.Add("other down out"))))).Window;
 
-            void Step(string label, Action act)
+            var expected = new List<string>();
+            void Step(string label, Action act, string state, params string[] events)
             {
                 log.Add($"-- {label}");
                 act();
                 var quads = cx.Scene(window)!.Quads.AsSpan();
                 log.Add($"   parent={Name(quads[0].Background.Color0)} child={Name(quads[1].Background.Color0)} focused={focus.IsFocused(window)}");
+                expected.Add($"-- {label}");
+                expected.AddRange(events);
+                expected.Add(state);
             }
-            Step("move onto child", () => cx.SimulateMouseMove(new Point(20, 20), window: window));
-            Step("press child", () => cx.SimulateMouseDown(new Point(20, 20), window: window));
-            Step("release child", () => cx.SimulateMouseUp(new Point(20, 20), window: window));
-            Step("move onto parent", () => cx.SimulateMouseMove(new Point(70, 70), window: window));
-            Step("press parent", () => cx.SimulateMouseDown(new Point(70, 70), window: window));
-            Step("release on child", () => cx.SimulateMouseUp(new Point(20, 20), window: window));
-            Step("press other", () => cx.SimulateMouseDown(new Point(120, 20), window: window));
-            Step("release other", () => cx.SimulateMouseUp(new Point(120, 20), window: window));
-            Assert.SequenceEqual(Expected, log, "log:\n" + string.Join("\n", log));
+
+            var child = new Point(20, 20);
+            var parent = new Point(70, 70);
+            var other = new Point(120, 20);
+            const string focused = "   parent=gray child=black focused=True";
+            Step("move onto child", () => cx.SimulateMouseMove(child, window: window), "   parent=gray child=black focused=False",
+                "child hover True", "parent hover True");
+            Step("press child", () => cx.SimulateMouseDown(child, window: window), "   parent=gray child=green focused=True",
+                "parent down capture", "child down capture", "other down out", "child down bubble", "parent down bubble");
+            Step("release child", () => cx.SimulateMouseUp(child, window: window), focused,
+                "parent up capture", "child up capture", "child click", "child up bubble", "parent click", "parent up bubble");
+            Step("move onto parent", () => cx.SimulateMouseMove(parent, window: window), focused, "child hover False");
+            Step("press parent", () => cx.SimulateMouseDown(parent, window: window), "   parent=white child=black focused=True",
+                "parent down capture", "other down out", "parent down bubble");
+            Step("release on child", () => cx.SimulateMouseUp(child, window: window), focused,
+                "parent up capture", "child up capture", "child up bubble", "parent click", "parent up bubble");
+            Step("press other", () => cx.SimulateMouseDown(other, window: window), focused);
+            Step("release other", () => cx.SimulateMouseUp(other, window: window), focused);
+            Assert.SequenceEqual(expected, log, "log:\n" + string.Join("\n", log));
         });
 
         tests.Test("hover moves over 1000 hoverable divs allocate at most 200 bytes per div", () => VerifyHoverAllocations(click: false, limit: 200));
@@ -55,53 +64,11 @@ static class PaintedMouseHandlerTests
 
     static string Name(Rgba color) => color == Black ? "black" : color == White ? "white" : color == Green ? "green" : color == Gray ? "gray" : color.ToString();
 
-    static readonly string[] Expected =
-    [
-        "-- move onto child",
-        "child hover True",
-        "parent hover True",
-        "   parent=gray child=black focused=False",
-        "-- press child",
-        "parent down capture",
-        "child down capture",
-        "other down out",
-        "child down bubble",
-        "parent down bubble",
-        "   parent=gray child=green focused=True",
-        "-- release child",
-        "parent up capture",
-        "child up capture",
-        "child click",
-        "child up bubble",
-        "parent click",
-        "parent up bubble",
-        "   parent=gray child=black focused=True",
-        "-- move onto parent",
-        "child hover False",
-        "   parent=gray child=black focused=True",
-        "-- press parent",
-        "parent down capture",
-        "other down out",
-        "parent down bubble",
-        "   parent=white child=black focused=True",
-        "-- release on child",
-        "parent up capture",
-        "child up capture",
-        "child up bubble",
-        "parent click",
-        "parent up bubble",
-        "   parent=gray child=black focused=True",
-        "-- press other",
-        "   parent=gray child=black focused=True",
-        "-- release other",
-        "   parent=gray child=black focused=True",
-    ];
-
     static void VerifyHoverAllocations(bool click, int limit)
     {
         const int count = 1000, moves = 40;
         using var cx = TestAppContext.New(new Size(1280, 800));
-        var window = cx.OpenWindow(() => new View(() =>
+        var window = cx.OpenWindow(() => new TestView((_, _) =>
         {
             var children = new IIntoElement[count];
             for (int index = 0; index < count; index++)

@@ -2,11 +2,6 @@ namespace Gpx.Input.Tests;
 
 static class MouseDispatchStorageTests
 {
-    sealed class PointerView(Func<Window, IIntoElement> render) : IRender<PointerView>
-    {
-        public IIntoElement Render(Window window, Context<PointerView> cx) => render(window);
-    }
-
     public static void Register(TestRegistry tests) => tests.Group("mouse dispatch storage", group =>
     {
         group.Test("warm event allocations stay flat as listener counts rise", () =>
@@ -15,7 +10,7 @@ static class MouseDispatchStorageTests
             foreach (int listeners in new[] { 0, 100, 1000 })
             {
                 using var cx = TestAppContext.New();
-                var handle = cx.OpenWindow(() => new PointerView(_ => Ui.Canvas(static (_, _, _) => false, (_, _, window, _) =>
+                var handle = cx.OpenWindow(() => new TestView((_, _) => Ui.Canvas(static (_, _, _) => false, (_, _, window, _) =>
                 {
                     for (int index = 0; index < listeners; index++) window.OnMouseEvent<MouseMoveEvent>(static (_, _, _, _) => { });
                 }).SizeFull()));
@@ -36,7 +31,7 @@ static class MouseDispatchStorageTests
             int version = 0;
             var outer = new MouseMoveEvent(new Point(-1, -1), null, Modifiers.None);
             var nested = new MouseMoveEvent(new Point(-2, -2), null, Modifiers.None);
-            var handle = cx.OpenWindow(() => new PointerView(_ =>
+            var handle = cx.OpenWindow(() => new TestView((_, _) =>
             {
                 int painted = version;
                 return Ui.Canvas(static (_, _, _) => false, (_, _, window, _) =>

@@ -3,6 +3,14 @@ namespace Gpx.Testing.Tests;
 // Property tests for UI test driver suspects settled by R12-SUSPECTS: WaitFor strictness and the near-miss role.
 static class RegressLocatorSuspectsTests
 {
+    internal static Rig MatchingButtons(int count, int timeout, int hidden = 0) => Rig.Open((host, _, _) =>
+    {
+        var root = V.Root(host);
+        for (int i = 0; i < count; i++)
+            root.Child(V.Button(host, "b" + i, "Same", 10 + 90 * i, (hidden >> i & 1) != 0 ? -200 : 10));
+        return root;
+    }, new UiTestOptions { TimeoutFrames = timeout });
+
     public static void Register(TestRegistry t)
     {
         t.Group("regress/locator", t =>
@@ -11,13 +19,7 @@ static class RegressLocatorSuspectsTests
             t.Test("WaitFor is strict in every state: two or more matches fail at once without retrying", () =>
                 Prop.ForAll(g => (Count: g.Int(0, 3), State: g.Pick(Enum.GetValues<LocatorState>()), Hidden: g.Int(0, 7)), c =>
                 {
-                    using var r = Rig.Open((h, w, cx) =>
-                    {
-                        var root = V.Root(h);
-                        for (int i = 0; i < c.Count; i++)
-                            root.Child(V.Button(h, "b" + i, "Same", 10 + 90 * i, (c.Hidden >> i & 1) != 0 ? -200 : 10));
-                        return root;
-                    }, new UiTestOptions { TimeoutFrames = 3 });
+                    using var r = MatchingButtons(c.Count, 3, c.Hidden);
                     var loc = r.Ui.GetByRole(AccessibilityRole.Button, "Same");
                     int before = r.Ui.RetryFrames;
                     if (c.Count > 1)

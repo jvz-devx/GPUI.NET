@@ -13,11 +13,12 @@ static class NumericUpDownTests
     static void Press(TestAppContext cx, string label) => H.Act(cx, Button(cx, label));
 
     // Replaces the field's text the way a user does: select all, then type.
-    static void Type(TestAppContext cx, string text)
+    static void Type(TestAppContext cx, string text, string? then = null)
     {
         cx.SimulateKeystrokes("secondary-a");
         if (text.Length == 0) cx.SimulateKeystrokes("backspace"); else cx.SimulateInput(text);
         cx.RunUntilParked();
+        if (then != null) cx.SimulateKeystrokes(then);
     }
 
     // The tests run with InvariantGlobalization, which has no data for de-DE or nl-NL, so these cultures are the invariant one
@@ -67,22 +68,17 @@ static class NumericUpDownTests
                 Assert.SequenceEqual(new[] { 7.3 }, log, "Enter commits, rounded to one decimal");
                 Assert.Equal("7.3", Text(cx, "Amount"));
 
-                Type(cx, "-0");
-                cx.SimulateKeystrokes("enter");
+                Type(cx, "-0", "enter");
                 Assert.Equal("0.0", Text(cx, "Amount"), "-0 shows as 0");
-                Type(cx, "7.3");
-                cx.SimulateKeystrokes("enter");
+                Type(cx, "7.3", "enter");
 
-                Type(cx, "abc");
-                cx.SimulateKeystrokes("enter");
+                Type(cx, "abc", "enter");
                 Assert.Equal("7.3", Text(cx, "Amount"), "text that is no number goes back to the value");
-                Type(cx, "99");
-                cx.SimulateKeystrokes("escape");
+                Type(cx, "99", "escape");
                 Assert.Equal("7.3", Text(cx, "Amount"), "Escape throws the typing away");
                 Assert.Equal(3, log.Count);
 
-                Type(cx, "99");
-                cx.SimulateKeystrokes("tab");
+                Type(cx, "99", "tab");
                 Assert.Equal(10.0, v, "leaving the field commits, clamped to the maximum");
                 Assert.Equal("10.0", Text(cx, "Amount"));
                 Type(cx, "-3");
@@ -154,8 +150,7 @@ static class NumericUpDownTests
                 cx.SimulateKeystrokes("tab up");
                 Assert.Equal(1, calls);
                 Assert.Equal("1", Text(cx, "Fixed"), "the app kept 1, so the field shows 1 again");
-                Type(cx, "8");
-                cx.SimulateKeystrokes("enter");
+                Type(cx, "8", "enter");
                 Assert.Equal(2, calls);
                 Assert.Equal("1", Text(cx, "Fixed"), "a typed value the app did not take is replaced");
                 v = 42;
@@ -170,10 +165,8 @@ static class NumericUpDownTests
                 var cx = H.Open((w, app) => Div().P(10).Child(Kit.Dialog("d", open).Title("T")
                     .Child(Kit.NumericUpDown("n", v).AriaLabel("N").OnChange((x, w2, _) => { v = x; w2.Refresh(); }))
                     .OnOpenChange((x, w2, _) => { open = x; w2.Refresh(); })));
-                var tree = H.Ax(cx);
-                Assert.Equal("N", tree.Focused >= 0 ? tree.Nodes[tree.Focused].Label : null, "the dialog focuses the field");
-                Type(cx, "7");
-                cx.SimulateKeystrokes("escape");
+                Assert.Equal("N", H.FocusedLabel(cx), "the dialog focuses the field");
+                Type(cx, "7", "escape");
                 Assert.True(open, "the first Escape throws the typing away and keeps the dialog");
                 Assert.Equal("1", Text(cx, "N"));
                 cx.SimulateKeystrokes("escape");
@@ -258,12 +251,10 @@ static class NumericUpDownTests
                 {
                     H.Refresh(cx);
                     cx.SimulateKeystrokes("tab");
-                    Type(cx, "1.5");
-                    cx.SimulateKeystrokes("enter");
+                    Type(cx, "1.5", "enter");
                     Assert.Equal(1.5, v, "'.' is no thousands separator between 1 and 5");
                     Assert.Equal("1,50", Text(cx, "Price"));
-                    Type(cx, "1.500");
-                    cx.SimulateKeystrokes("enter");
+                    Type(cx, "1.500", "enter");
                     Assert.Equal(1500.0, v, "'.' in a group position is a thousands separator");
                 });
             });
@@ -292,8 +283,7 @@ static class NumericUpDownTests
                 show = true; H.Refresh(cx);
                 Assert.Equal("1", Text(cx, "N"), "mounted again, it shows the app's value");
                 cx.SimulateKeystrokes("tab");
-                Type(cx, "4");
-                cx.SimulateKeystrokes("enter");
+                Type(cx, "4", "enter");
                 Assert.SequenceEqual(new[] { 4.0 }, log, "and it reports again");
             }));
 
@@ -311,8 +301,7 @@ static class NumericUpDownTests
                 Assert.Equal("-3", Text(cx, "Ranged"));
 
                 cx.SimulateKeystrokes("tab");
-                Type(cx, "23");
-                cx.SimulateKeystrokes("home");
+                Type(cx, "23", "home");
                 cx.SimulateInput("1");
                 cx.SimulateKeystrokes("end");
                 cx.SimulateInput("9");
@@ -365,21 +354,21 @@ static class NumericUpDownTests
                 cx.SimulateMouseUp(at);
                 cx.RunUntilParked();
 
-                cx.SimulateMouseDown(at); cx.RunUntilParked();
-                disabled = true; H.Refresh(cx);
-                held = v;
-                Settled("disabled while held");
-                Assert.Equal(held, v);
-                cx.SimulateMouseUp(at);
-                disabled = false; H.Refresh(cx);
-
-                cx.SimulateMouseDown(at); cx.RunUntilParked();
-                show = false; H.Refresh(cx);
-                held = v;
-                Settled("unmounted while held");
-                Assert.Equal(held, v);
-                cx.SimulateMouseUp(at);
-                show = true; H.Refresh(cx);
+                void InterruptHold(string reason, Action<bool> set)
+                {
+                    cx.SimulateMouseDown(at);
+                    cx.RunUntilParked();
+                    set(true);
+                    H.Refresh(cx);
+                    double before = v;
+                    Settled(reason);
+                    Assert.Equal(before, v);
+                    cx.SimulateMouseUp(at);
+                    set(false);
+                    H.Refresh(cx);
+                }
+                InterruptHold("disabled while held", value => disabled = value);
+                InterruptHold("unmounted while held", value => show = !value);
 
                 v = 995; H.Refresh(cx);
                 cx.SimulateMouseDown(at); cx.RunUntilParked();
@@ -425,14 +414,23 @@ static class NumericUpDownTests
                     {
                         // Every op but typing ends with the value shown, except a press on a button that is off at a bound.
                         bool commits = op != "type";
-                        if (op is "inc" or "dec") commits = !Button(cx, op == "inc" ? "Increase P" : "Decrease P").Disabled;
-                        switch (op)
+                        if (op is "inc" or "dec")
                         {
-                            case "type": if (!inField) { cx.SimulateKeystrokes("shift-tab"); inField = true; } Type(cx, text); break;
-                            case "inc": Press(cx, "Increase P"); break;
-                            case "dec": Press(cx, "Decrease P"); break;
-                            case "leave": if (inField) { cx.SimulateKeystrokes("tab"); inField = false; } else { cx.SimulateKeystrokes("shift-tab"); inField = true; } break;
-                            default: if (!inField) { cx.SimulateKeystrokes("shift-tab"); inField = true; } cx.SimulateKeystrokes(op); break;
+                            string button = op == "inc" ? "Increase P" : "Decrease P";
+                            commits = !Button(cx, button).Disabled;
+                            Press(cx, button);
+                        }
+                        else if (op == "leave")
+                        {
+                            cx.SimulateKeystrokes(inField ? "tab" : "shift-tab");
+                            inField = !inField;
+                        }
+                        else
+                        {
+                            if (!inField) cx.SimulateKeystrokes("shift-tab");
+                            inField = true;
+                            if (op == "type") Type(cx, text);
+                            else cx.SimulateKeystrokes(op);
                         }
                         foreach (var r in reported)
                         {

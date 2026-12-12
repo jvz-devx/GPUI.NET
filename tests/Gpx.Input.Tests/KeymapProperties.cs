@@ -1,11 +1,12 @@
 namespace Gpx.Input.Tests;
 
+using static KeymapTests;
+
 // Mutation testing (R11) found these keymap, keystroke and key-context behaviours reachable by no test: the documented errors of
 // the parsers, Modifiers.Any per flag, the keymap's Version and first-key index, BindingsForAction with same-type actions and
 // unrelated later bindings, and the predicate evaluator on an empty path, under Not and in nested descendants.
 static class KeymapProperties
 {
-    static List<KeyContext> Ctx(params string[] s) => s.Select(KeyContext.Parse).ToList();
     static KeyBindingContextPredicate P(string s) => KeyBindingContextPredicate.Parse(s);
 
     public static void Register(TestRegistry t)

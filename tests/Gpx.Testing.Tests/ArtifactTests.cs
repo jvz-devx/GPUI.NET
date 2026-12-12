@@ -25,6 +25,16 @@ static class ArtifactTests
         return dir;
     }
 
+    internal static void CheckSecrets(string dir, params string[] secrets)
+    {
+        foreach (var f in Directory.GetFiles(dir))
+        {
+            var text = Encoding.UTF8.GetString(File.ReadAllBytes(f));
+            foreach (var secret in secrets)
+                Assert.False(text.Contains(secret, StringComparison.Ordinal), $"{Path.GetFileName(f)} contains '{secret}'");
+        }
+    }
+
     static Rig Scenario(string dir, string test, ArtifactPolicy policy = ArtifactPolicy.Always, bool recordText = true) =>
         Rig.Open((h, w, c) => V.Root(h).Child(V.Button(h, "go", "Go", 10, 10)).Child(V.Field(h, "name", 10, 60)).Child(V.Field(h, "pw", 10, 110)),
             new UiTestOptions { TestName = test, ArtifactsDirectory = dir, Artifacts = policy, RecordText = recordText },
@@ -131,12 +141,7 @@ static class ArtifactTests
                 Assert.True(r.Ui.RedactedEventCount > 0, "redacted events");
                 dir = r.Ui.WriteArtifacts();
             }
-            foreach (var f in Directory.GetFiles(dir))
-            {
-                var text = Encoding.UTF8.GetString(File.ReadAllBytes(f));
-                foreach (var secret in new[] { "hunter2", "Zq9", "xyz" })
-                    Assert.False(text.Contains(secret, StringComparison.Ordinal), $"{Path.GetFileName(f)} contains '{secret}'");
-            }
+            CheckSecrets(dir, "hunter2", "Zq9", "xyz");
             var rec = File.ReadAllText(Path.Combine(dir, "input-recording.json"));
             Assert.True(rec.Contains("\"text\": \"Ada\"", StringComparison.Ordinal), "non-secure text stays verbatim");
             Assert.True(rec.Contains("\"redacted\": true", StringComparison.Ordinal), "secure text is redacted");

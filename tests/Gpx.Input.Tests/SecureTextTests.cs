@@ -28,9 +28,7 @@ static class SecureTextTests
                 .Child(Div().Id("plain").Role(AccessibilityRole.TextInput).AriaLabel("Name").AriaValue("Ada"))
                 .Child(Div().Id("a").Role(AccessibilityRole.TextInput).AriaLabel("A").AriaValue("x").AriaSecure(false))
                 .Child(Div().Id("b").Role(AccessibilityRole.TextInput).AriaLabel("B").AriaSecure()));
-            cx.Window!.AccessibilityActive = true;
-            cx.RunUntilParked();
-            var tree = cx.Window!.AccessibilityTree;
+            var tree = cx.CollectTree();
             var pw = tree.Nodes.Single(n => n.Label == "Unlock");
             Assert.True(pw.IsSecure);
             Assert.Null(pw.Value, "secure value never exported");
@@ -83,18 +81,12 @@ static class SecureTextTests
         t.Test("textinput/the painted line is one bullet per grapheme; turning Secure off paints the real letters and exports the value again", () =>
         {
             var (cx, input) = OpenSecure("abcdef");
-            static List<uint> Tiles(TestAppContext cx)
-            {
-                var s = cx.Scene()!; var tiles = new List<uint>();
-                for (int i = 0; i < s.MonochromeSprites.Count; i++) tiles.Add(s.MonochromeSprites[i].Tile.TileId);
-                return tiles;
-            }
-            Assert.Equal(6, Tiles(cx).Count, "one glyph per grapheme");
+            Assert.Equal(6, cx.Scene()!.MonochromeSprites.Count, "one glyph per grapheme");
             Assert.Equal("\u2022\u2022\u2022\u2022\u2022\u2022", cx.Read(input).DisplayText, "the painted line is six bullets");
             cx.Update(app => input.Read(app).Secure = false);
             cx.Update(app => cx.Window!.Refresh());
             cx.RunUntilParked();
-            Assert.Equal(6, Tiles(cx).Count);
+            Assert.Equal(6, cx.Scene()!.MonochromeSprites.Count);
             Assert.Equal("abcdef", cx.Read(input).DisplayText);
             var node = InputNode(cx);
             Assert.False(node.IsSecure);
@@ -113,8 +105,7 @@ static class SecureTextTests
             cx.SimulateKeystrokes("secondary-x");
             Assert.Equal("clip", cx.ClipboardText, "cut is a no-op");
             Assert.Equal("s3cret", cx.Read(input).Text, "cut did not delete");
-            cx.SimulateKeystrokes("secondary-v");
-            Assert.Equal("clip", cx.Read(input).Text, "paste over the selection works");
+            cx.ExpectTextAfterKeys(input, "secondary-v", "clip", "paste over the selection works");
         });
 
         t.Test("textinput/word movement and word deletion jump to the ends; double click selects everything", () =>
@@ -124,11 +115,9 @@ static class SecureTextTests
             Assert.Equal(0, cx.Read(input).Model.Caret, Harness.Word + "-left goes to the start, not the previous word");
             cx.SimulateKeystrokes(Harness.Word + "-right");
             Assert.Equal(21, cx.Read(input).Model.Caret);
-            cx.SimulateKeystrokes(Harness.Word + "-backspace");
-            Assert.Equal("", cx.Read(input).Text, Harness.Word + "-backspace deletes to the start");
+            cx.ExpectTextAfterKeys(input, Harness.Word + "-backspace", "", Harness.Word + "-backspace deletes to the start");
             cx.SimulateInput("one two");
-            cx.SimulateKeystrokes(Harness.LineStart + " " + Harness.Word + "-delete");
-            Assert.Equal("", cx.Read(input).Text, Harness.Word + "-delete deletes to the end");
+            cx.ExpectTextAfterKeys(input, Harness.LineStart + " " + Harness.Word + "-delete", "", Harness.Word + "-delete deletes to the end");
             cx.SimulateInput("one two");
             var origin = cx.Read(input).LastBounds!.Value.Origin;
             cx.SimulateClick(new Point(origin.X + 8 + 1, origin.Y + 5));

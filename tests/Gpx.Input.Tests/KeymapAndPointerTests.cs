@@ -1,5 +1,7 @@
 namespace Gpx.Input.Tests;
 
+using static KeymapTests;
+
 // Lane C4 (N4, N5 keymap part): Unbind (gpui/src/action.rs:445, keymap.rs), restrict_scroll_to_axis (elements/div.rs:1589, gestures.rs
 // OngoingScroll), hoverable_tooltip + tooltip_show_delay (div.rs:738), on_drag_move (div.rs:359), on_mouse_down_out (div.rs:262) @7c643f45.
 sealed record OtherDragItem(int N);
@@ -12,8 +14,6 @@ sealed class LinkTooltip(Action onClick) : IRender<LinkTooltip>
 
 static class KeymapAndPointerTests
 {
-    static List<KeyContext> Ctx(params string[] s) => s.Select(KeyContext.Parse).ToList();
-    static List<Keystroke> Ks(string s) => s.Split(' ').Select(Keystroke.Parse).ToList();
     static string N(IAction a) => a.Name;
 
     public static void Register(TestRegistry t)
@@ -29,12 +29,10 @@ static class KeymapAndPointerTests
     {
         t.Test("resolve/Unbind removes only lower bindings of the named action; the target's context does not matter (upstream test_targeted_unbind_ignores_target_context)", () =>
         {
-            var km = new Keymap();
-            km.Add([
+            var km = Map(
                 new KeyBinding("tab", new Alpha(), "Sheet"),
                 new KeyBinding("tab", new Beta(), "Sheet && picker_up"),
-                new KeyBinding("tab", new Unbind(N(new Alpha())), "Sheet && hint_shown"),
-            ]);
+                new KeyBinding("tab", new Unbind(N(new Alpha())), "Sheet && hint_shown"));
             var (b, pending) = km.BindingsForInput(Ks("tab"), Ctx("Sheet picker_up hint_shown"));
             Assert.False(pending);
             Assert.SequenceEqual(new IAction[] { new Beta() }, b.Select(x => x.Action).ToArray(), "Alpha unbound, Beta kept");
@@ -43,50 +41,39 @@ static class KeymapAndPointerTests
         });
         t.Test("resolve/Unbind added before the binding, naming another action, or for other keystrokes removes nothing; NoAction removes everything", () =>
         {
-            var km = new Keymap();
-            km.Add([new KeyBinding("ctrl-x", new Unbind(N(new Alpha()))), new KeyBinding("ctrl-x", new Alpha())]);
+            var km = Map(new KeyBinding("ctrl-x", new Unbind(N(new Alpha()))), new KeyBinding("ctrl-x", new Alpha()));
             Assert.Equal(1, km.BindingsForInput(Ks("ctrl-x"), Ctx("Editor")).Bindings.Count, "a later (higher-precedence) binding is not unbound");
-            var km2 = new Keymap();
-            km2.Add([new KeyBinding("ctrl-x", new Alpha()), new KeyBinding("ctrl-x", new Unbind(N(new Gamma())))]);
+            var km2 = Map(new KeyBinding("ctrl-x", new Alpha()), new KeyBinding("ctrl-x", new Unbind(N(new Gamma()))));
             Assert.Equal(1, km2.BindingsForInput(Ks("ctrl-x"), Ctx("Editor")).Bindings.Count, "Unbind of another action");
             km2.Add(new KeyBinding("ctrl-x", new NoAction()));
             Assert.Equal(0, km2.BindingsForInput(Ks("ctrl-x"), Ctx("Editor")).Bindings.Count, "NoAction");
-            var km3 = new Keymap();
-            km3.Add([new KeyBinding("ctrl-x", new Alpha()), new KeyBinding("ctrl-y", new Unbind(N(new Alpha())))]);
+            var km3 = Map(new KeyBinding("ctrl-x", new Alpha()), new KeyBinding("ctrl-y", new Unbind(N(new Alpha()))));
             Assert.Equal(1, km3.BindingsForInput(Ks("ctrl-x"), Ctx("Editor")).Bindings.Count, "other keystrokes");
         });
         t.Test("for-action/BindingsForAction keeps a binding under a narrower Unbind, drops it under a broader one or a covering NoAction (upstream bindings_for_action tests)", () =>
         {
-            var narrow = new Keymap();
-            narrow.Add([
+            var narrow = Map(
                 new KeyBinding("tab", new Alpha(), "Sheet"),
                 new KeyBinding("tab", new Unbind(N(new Alpha())), "Sheet && hint_shown"),
-                new KeyBinding("tab", new Beta(), "Sheet && picker_up"),
-            ]);
+                new KeyBinding("tab", new Beta(), "Sheet && picker_up"));
             Assert.Equal(1, narrow.BindingsForAction(new Alpha()).Count(), "narrower Unbind context: Alpha keeps tab");
             Assert.Equal(1, narrow.BindingsForAction(new Beta()).Count());
-            var broad = new Keymap();
-            broad.Add([new KeyBinding("tab", new Alpha(), "Sheet && hint_shown"), new KeyBinding("tab", new Unbind(N(new Alpha())), "Sheet")]);
+            var broad = Map(new KeyBinding("tab", new Alpha(), "Sheet && hint_shown"), new KeyBinding("tab", new Unbind(N(new Alpha())), "Sheet"));
             Assert.Equal(0, broad.BindingsForAction(new Alpha()).Count(), "broader Unbind context removes it");
-            var global = new Keymap();
-            global.Add([new KeyBinding("tab", new Alpha(), "Sheet"), new KeyBinding("tab", new Unbind(N(new Alpha())))]);
+            var global = Map(new KeyBinding("tab", new Alpha(), "Sheet"), new KeyBinding("tab", new Unbind(N(new Alpha()))));
             Assert.Equal(0, global.BindingsForAction(new Alpha()).Count(), "Unbind without a context covers every context");
-            var nulled = new Keymap();
-            nulled.Add([new KeyBinding("cmd-w", new Alpha(), "Editor"), new KeyBinding("cmd-w", new NoAction(), "Editor"), new KeyBinding("cmd-q", new Alpha())]);
+            var nulled = Map(new KeyBinding("cmd-w", new Alpha(), "Editor"), new KeyBinding("cmd-w", new NoAction(), "Editor"), new KeyBinding("cmd-q", new Alpha()));
             Assert.SequenceEqual(new[] { "q" }, nulled.BindingsForAction(new Alpha()).Select(b => b.Keystrokes[0].Key).ToArray(), "NoAction in the same context hides cmd-w");
-            var scoped = new Keymap();
-            scoped.Add([new KeyBinding("cmd-w", new Alpha()), new KeyBinding("cmd-w", new NoAction(), "Editor")]);
+            var scoped = Map(new KeyBinding("cmd-w", new Alpha()), new KeyBinding("cmd-w", new NoAction(), "Editor"));
             Assert.Equal(1, scoped.BindingsForAction(new Alpha()).Count(), "a context-only NoAction does not hide a global binding from the action's list");
         });
         t.Test("pending/a later NoAction or Unbind for the same chord cancels its pending state; other chords keep it", () =>
         {
-            var km = new Keymap();
-            km.Add([new KeyBinding("ctrl-e x", new Alpha(), "Sheet"), new KeyBinding("ctrl-e x", new Unbind(N(new Alpha())), "Sheet")]);
+            var km = Map(new KeyBinding("ctrl-e x", new Alpha(), "Sheet"), new KeyBinding("ctrl-e x", new Unbind(N(new Alpha())), "Sheet"));
             Assert.False(km.BindingsForInput(Ks("ctrl-e"), Ctx("Sheet")).Pending, "only chord unbound: not pending");
             km.Add(new KeyBinding("ctrl-e y", new Beta(), "Sheet"));
             Assert.True(km.BindingsForInput(Ks("ctrl-e"), Ctx("Sheet")).Pending, "ctrl-e y still pending");
-            var km2 = new Keymap();
-            km2.Add([new KeyBinding("f9 n n", new Alpha(), "Shell"), new KeyBinding("f9 n n", new NoAction(), "Overlay")]);
+            var km2 = Map(new KeyBinding("f9 n n", new Alpha(), "Shell"), new KeyBinding("f9 n n", new NoAction(), "Overlay"));
             Assert.False(km2.BindingsForInput(Ks("f9 n"), Ctx("Shell", "Overlay")).Pending, "nulled in the deeper context");
             Assert.True(km2.BindingsForInput(Ks("f9 n"), Ctx("Shell")).Pending, "NoAction context not active");
         });
@@ -153,22 +140,21 @@ static class KeymapAndPointerTests
         t.Test("gesture/a trackpad gesture keeps its starting axis, unlocks on a clear turn; Ended or a 28 ms pause starts a new gesture; unrestricted, each delta goes to its larger axis", () =>
         {
             var (cx, h) = ScrollBox(true);
-            Gesture(cx, 0, -10, TouchPhase.Started);
-            Assert.Equal(new Point(0, -10), h.Offset, "vertical start");
-            Gesture(cx, -6, -5, TouchPhase.Moved);
-            Assert.Equal(new Point(0, -15), h.Offset, "locked vertical: the larger X is dropped");
-            Gesture(cx, -20, -2, TouchPhase.Moved);
-            Assert.Equal(new Point(-20, -15), h.Offset, "20 >= 1.9 x 2 and >= 6 px: unlocked, X dominates");
-            Gesture(cx, -3, -4, TouchPhase.Moved);
-            Assert.Equal(new Point(-20, -19), h.Offset, "unlocked; the smaller axis is still dropped (no concurrent scroll, as GPUI)");
+            void Check(Point delta, Point expected, string why, TouchPhase phase = TouchPhase.Moved)
+            {
+                Gesture(cx, delta.X, delta.Y, phase);
+                Assert.Equal(expected, h.Offset, why);
+            }
+
+            Check(new(0, -10), new(0, -10), "vertical start", TouchPhase.Started);
+            Check(new(-6, -5), new(0, -15), "locked vertical: the larger X is dropped");
+            Check(new(-20, -2), new(-20, -15), "20 >= 1.9 x 2 and >= 6 px: unlocked, X dominates");
+            Check(new(-3, -4), new(-20, -19), "unlocked; the smaller axis is still dropped (no concurrent scroll, as GPUI)");
             Gesture(cx, 0, 0, TouchPhase.Ended);
-            Gesture(cx, -6, -5, TouchPhase.Moved);
-            Assert.Equal(new Point(-26, -19), h.Offset, "after Ended the next delta starts a gesture: horizontal");
-            Gesture(cx, -3, -5, TouchPhase.Moved);
-            Assert.Equal(new Point(-29, -19), h.Offset, "locked horizontal: the larger Y (below 6 px) is dropped");
+            Check(new(-6, -5), new(-26, -19), "after Ended the next delta starts a gesture: horizontal");
+            Check(new(-3, -5), new(-29, -19), "locked horizontal: the larger Y (below 6 px) is dropped");
             cx.AdvanceClock(TimeSpan.FromMilliseconds(50));
-            Gesture(cx, -3, -5, TouchPhase.Moved);
-            Assert.Equal(new Point(-29, -24), h.Offset, "after a 50 ms pause a new gesture starts: vertical");
+            Check(new(-3, -5), new(-29, -24), "after a 50 ms pause a new gesture starts: vertical");
 
             // Control: the same first two deltas without RestrictScrollToAxis.
             var (plainCx, plain) = ScrollBox(false);

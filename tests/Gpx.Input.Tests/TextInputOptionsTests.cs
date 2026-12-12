@@ -5,8 +5,6 @@ namespace Gpx.Input.Tests;
 
 static class TextInputOptionsTests
 {
-    static string Text(TestAppContext cx, Entity<TextInput> e) => cx.Read(e).Text;
-
     static readonly string DocumentStart = OperatingSystem.IsMacOS() ? "cmd-up" : "ctrl-home";
 
     // Background colors of the quads the field painted in the last frame.
@@ -153,7 +151,7 @@ static class TextInputOptionsTests
             cx.SimulateKeystrokes("secondary-v secondary-z");
             cx.SimulateImeCompose("に");
             cx.SimulateImeCommit("日");
-            Assert.Equal("hello world", Text(cx, input));
+            Assert.Equal("hello world", cx.Read(input).Text);
             Assert.Equal(0, changes, "no TextInputChanged");
             Assert.True(cx.Read(input).FocusHandle.IsFocused(cx.Window!), "still focused");
 
@@ -164,11 +162,10 @@ static class TextInputOptionsTests
             cx.ClipboardText = "keep";
             cx.SimulateKeystrokes("secondary-x delete");
             Assert.Equal("keep", cx.ClipboardText, "cut does not reach the clipboard");
-            Assert.Equal("hello world", Text(cx, input));
+            Assert.Equal("hello world", cx.Read(input).Text);
 
             cx.Update(app => input.Update(app, (t, _) => t.ReadOnly = false));
-            cx.SimulateKeystrokes("backspace");
-            Assert.Equal("hello ", Text(cx, input), "editable again");
+            cx.ExpectTextAfterKeys(input, "backspace", "hello ", "editable again");
             Assert.Equal(1, changes);
         });
 
@@ -176,22 +173,18 @@ static class TextInputOptionsTests
         {
             var (cx, input) = Harness.OpenEditor("", t => t.MaxLength = 4);
             cx.SimulateInput("abcdef");
-            Assert.Equal("abcd", Text(cx, input));
-            cx.SimulateKeystrokes("x");
-            Assert.Equal("abcd", Text(cx, input));
-            cx.SimulateKeystrokes("backspace");
-            Assert.Equal("abc", Text(cx, input));
+            Assert.Equal("abcd", cx.Read(input).Text);
+            cx.ExpectTextAfterKeys(input, "x", "abcd");
+            cx.ExpectTextAfterKeys(input, "backspace", "abc");
             cx.ClipboardText = "\U0001F44Dz";
-            cx.SimulateKeystrokes("secondary-v");
-            Assert.Equal("abc", Text(cx, input), "the emoji does not fit in the one unit left");
+            cx.ExpectTextAfterKeys(input, "secondary-v", "abc", "the emoji does not fit in the one unit left");
             cx.ClipboardText = "zz";
-            cx.SimulateKeystrokes("secondary-v");
-            Assert.Equal("abcz", Text(cx, input));
+            cx.ExpectTextAfterKeys(input, "secondary-v", "abcz");
             cx.SimulateKeystrokes("backspace backspace");
             cx.SimulateImeCompose("にほん");
-            Assert.Equal("abにほん", Text(cx, input), "composing may run past the limit");
+            Assert.Equal("abにほん", cx.Read(input).Text, "composing may run past the limit");
             cx.SimulateImeCommit("日本語");
-            Assert.Equal("ab日本", Text(cx, input));
+            Assert.Equal("ab日本", cx.Read(input).Text);
         });
 
         t.Test("selection color/the classic blue by default and with the light theme, SelectionColor overrides, a dark theme uses its accent", () =>
@@ -233,7 +226,7 @@ static class TextInputOptionsTests
             cx.SimulateKeystrokes("shift-enter");
             cx.SimulateInput("third row");
             const string text = "first line\nab\nthird row";
-            Assert.Equal(text, Text(cx, input));
+            Assert.Equal(text, cx.Read(input).Text);
             Assert.Null(submitted, "enter does not submit");
             cx.SimulateKeystrokes("secondary-enter");
             Assert.Equal(text, submitted);
@@ -286,8 +279,7 @@ static class TextInputOptionsTests
             Assert.Equal<int?>(12, h.CharacterIndexForPoint(new Point(origin.X + 8 + 1, origin.Y + lh * 1.5f)));
 
             cx.ClipboardText = "p\r\nq";
-            cx.SimulateKeystrokes("secondary-v");
-            Assert.Equal("fip\nqrd row", Text(cx, input), "the paste replaces the selection; CRLF becomes LF");
+            cx.ExpectTextAfterKeys(input, "secondary-v", "fip\nqrd row", "the paste replaces the selection; CRLF becomes LF");
             Assert.Near(2 * lh, cx.Read(input).LastBounds!.Value.Height, 0.01f, "two lines now");
         });
 

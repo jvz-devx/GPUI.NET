@@ -111,16 +111,8 @@ static class RecorderSecureFocusTests
         t.Test("secure/an input handler that reports IsSecure counts without .AriaSecure(); IPlatformInputHandler.IsSecure says so", () =>
         {
             var pin = new PinHandler();
-            FocusHandle? handle = null;
-            var (cx, _) = Harness.Open((w, ctx) =>
-            {
-                handle ??= ctx.FocusHandle().TabStop(true);
-                var h = handle;
-                return Div().Id("pin").W(100).H(30).TrackFocus(h)
-                    .Child(Canvas((b, w2, a) => 0, (b, s, w2, a) => w2.HandleInput(h, pin, a)).W(100).H(30));
-            });
-            cx.Update(app => handle!.Focus(cx.Window!));
-            cx.RunUntilParked();
+            var cx = FocusKeyboardTests.OpenFocused(h => Div().Id("pin").W(100).H(30).TrackFocus(h)
+                .Child(Canvas((b, w2, a) => 0, (b, s, w2, a) => w2.HandleInput(h, pin, a)).W(100).H(30)), tabStop: true);
             var w = cx.Window!;
             Assert.True(w.CurrentInputHandler!.IsSecure, "platform handler forwards IElementInputHandler.IsSecure");
             Assert.True(w.FocusIsSecure, "Window.FocusIsSecure");

@@ -138,20 +138,17 @@ static class ComponentTests
                         .Footer(Kit.Button("Cancel").Outline().OnClick((_, w2, _) => { log.Add("cancel"); open = false; w2.Refresh(); }),
                                 Kit.Button("Delete").Destructive().OnClick((_, w2, _) => { log.Add("delete"); open = false; w2.Refresh(); }))
                         .OnOpenChange((v, w2, _) => { open = v; w2.Refresh(); })));
-                cx.SimulateKeystrokes("tab tab enter");
-                Assert.True(open, "opened from the keyboard");
+                var expectOpen = H.AfterKeys(cx, () => open);
+                expectOpen("tab tab enter", true, "opened from the keyboard");
                 Assert.True(H.HasOverlay(cx, "confirm"));
                 cx.SimulateKeystrokes("tab tab");
                 cx.SimulateKeystrokes("enter");
                 Assert.SequenceEqual(new[] { "cancel" }, log, "Cancel -> Delete -> Cancel: Tab stayed inside");
                 Assert.False(open);
-                cx.SimulateKeystrokes("enter");
-                Assert.True(open, "focus returned to the opener: Enter reopened");
-                cx.SimulateKeystrokes("escape");
-                Assert.False(open, "Escape closed");
+                expectOpen("enter", true, "focus returned to the opener: Enter reopened");
+                expectOpen("escape", false, "Escape closed");
                 Assert.False(H.HasOverlay(cx, "confirm"));
-                cx.SimulateKeystrokes("enter");
-                Assert.True(open, "focus returned to the opener after Escape too");
+                expectOpen("enter", true, "focus returned to the opener after Escape too");
             });
 
             t.Test("scrim blocks clicks behind it and closes on click; alert dialogs ignore scrim clicks", () =>
@@ -188,15 +185,13 @@ static class ComponentTests
             {
                 var log = new List<string>();
                 var cx = H.Open((w, app) => Div().P(10).Child(Kit.DropdownMenu("file", "File").Items(Items(log))));
-                cx.SimulateKeystrokes("tab enter");
-                Assert.True(H.HasOverlay(cx, "file"), "Enter on the trigger opens the menu");
+                var expectOpen = H.AfterKeys(cx, () => H.HasOverlay(cx, "file"));
+                expectOpen("tab enter", true, "Enter on the trigger opens the menu");
                 cx.SimulateKeystrokes("down down enter");
                 Assert.SequenceEqual(new[] { "quit" }, log, "New -> Open -> (Print disabled) Quit");
                 Assert.False(H.HasOverlay(cx, "file"), "closed after choosing");
-                cx.SimulateKeystrokes("down");
-                Assert.True(H.HasOverlay(cx, "file"), "Down on the refocused trigger reopens");
-                cx.SimulateKeystrokes("escape");
-                Assert.False(H.HasOverlay(cx, "file"));
+                expectOpen("down", true, "Down on the refocused trigger reopens");
+                expectOpen("escape", false);
                 cx.SimulateKeystrokes("space o enter");
                 Assert.Equal("open", log[^1], "typeahead 'o' -> Open");
             });

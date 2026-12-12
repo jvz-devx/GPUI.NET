@@ -31,9 +31,8 @@ static class FindingFixTests
         t.Test("Press on a button without a focus handle fails with a fix-it and never clicks it", () =>
         {
             using var r = Rig.Open((h, w, c) => V.Root(h).Child(V.Button(h, "plain", "Plain", 20, 20)));
-            var ex = Assert.Throws<LocatorException>(() => r.Ui.GetByRole(AccessibilityRole.Button, "Plain").Press("enter"));
-            Assert.True(ex.Message.Contains("cannot take keyboard focus", StringComparison.Ordinal) && ex.Message.Contains(".TrackFocus(handle)", StringComparison.Ordinal)
-                && ex.Message.Contains("does not click to focus", StringComparison.Ordinal), ex.Message);
+            Failure.Reports<LocatorException>(() => r.Ui.GetByRole(AccessibilityRole.Button, "Plain").Press("enter"),
+                "cannot take keyboard focus", ".TrackFocus(handle)", "does not click to focus");
             Assert.Equal(0, r.H.Clicks);
         });
 
@@ -57,8 +56,8 @@ static class FindingFixTests
             using var r = Rig.Open((h, w, c) => h.Get("gone", false) ? V.Root(h)
                 : V.Root(h).Child(V.Button(h, "shy", "Shy", 20, 20).OnHover((on, win, _) => { if (on) { h.State["gone"] = true; win.Refresh(); } })),
                 new UiTestOptions { TimeoutFrames = 3 });
-            var ex = Assert.Throws<ActionabilityTimeoutException>(() => r.Ui.GetByRole(AccessibilityRole.Button, "Shy").Click());
-            Assert.True(ex.Message.Contains("Condition that never held: attached", StringComparison.Ordinal), ex.Message);
+            Failure.Reports<ActionabilityTimeoutException>(() => r.Ui.GetByRole(AccessibilityRole.Button, "Shy").Click(),
+                "Condition that never held: attached");
             Assert.True(r.H.Get("gone", false), "hover removed it");
             Assert.Equal(0, r.H.Clicks);
             Assert.False(r.Ui.Recording()!.Events.Any(e => e.Kind == RecordedKind.MouseDown), "no press was sent");

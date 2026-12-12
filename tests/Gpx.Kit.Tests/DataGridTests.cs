@@ -85,9 +85,7 @@ static class DataGridTests
                 Assert.Equal(2, state.Selection.Cursor!.Value.Column, "clicking the revealed cell reaches column C");
                 // The B/C divider must move with the rows. Drag it while shifted to prove the hitbox moved too.
                 var edge = new Point(g.Right - 1 - ColW - 2, g.Top + Header / 2);
-                cx.SimulateMouseDown(edge);
-                cx.SimulateMouseMove(edge + new Point(20, 0), MouseButton.Left);
-                cx.SimulateMouseUp(edge + new Point(20, 0));
+                cx.DragOnce(edge, edge + new Point(20, 0));
                 Assert.Near(ColW + 20, state.ColumnWidth(1) ?? 0);
                 cx.SimulateScroll(right, new Point(1000, 0));
                 cx.RunUntilParked();
@@ -371,9 +369,7 @@ static class DataGridTests
                 state = new DataGridState<int>();
                 Refresh();
                 var edge = new Point(Head().Bounds.Right - 2, Head().Bounds.Center.Y);
-                cx.SimulateMouseDown(edge);
-                cx.SimulateMouseMove(new Point(edge.X + 30, edge.Y), MouseButton.Left);
-                cx.SimulateMouseUp(new Point(edge.X + 30, edge.Y));
+                cx.DragOnce(edge, new Point(edge.X + 30, edge.Y));
                 Assert.True(old.Resizing is null && old.ColumnWidth(0) is null, "the old state received no drag");
                 Assert.Near(width + 30, Head().Bounds.Width);
             });
@@ -386,9 +382,7 @@ static class DataGridTests
                     .Column("A", k => "a" + k).Column("B", k => "b" + k).AnchoredBy(a)));
                 var g = H.B(a);
                 var edge = new Point(g.Left + 1 + ColW - 2, g.Top + 1 + Header / 2);
-                cx.SimulateMouseDown(edge);
-                cx.SimulateMouseMove(new Point(edge.X + 60, edge.Y), MouseButton.Left);
-                cx.SimulateMouseUp(new Point(edge.X + 60, edge.Y));
+                cx.DragOnce(edge, new Point(edge.X + 60, edge.Y));
                 Assert.Near(ColW + 60, state.ColumnWidth(0) ?? 0);
                 // A click 30px into where column B used to be now hits column A.
                 cx.SimulateClick(new Point(g.Left + 1 + ColW + 30, Cell(g, 0, 0).Y));

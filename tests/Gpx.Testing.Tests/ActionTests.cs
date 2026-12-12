@@ -33,8 +33,7 @@ static class ActionTests
             r.Cx.Update(app => r.Cx.Window!.Focus(r.H.RootFocus!));
             ui.Keyboard.Press("cmd-s");
             Assert.True(r.H.Log.Contains("save"), string.Join(",", r.H.Log));
-            var ex = Assert.Throws<LocatorException>(() => ui.GetByRole(AccessibilityRole.Button, "Go").Fill("x"));
-            Assert.True(ex.Message.Contains("not editable", StringComparison.Ordinal), ex.Message);
+            Failure.Reports<LocatorException>(() => ui.GetByRole(AccessibilityRole.Button, "Go").Fill("x"), "not editable");
         });
 
         t.Test("clipboard is the private headless clipboard; paste into a field through its key binding", () =>
@@ -63,8 +62,7 @@ static class ActionTests
             var vol = ui.GetByRole(AccessibilityRole.Slider, "Volume");
             vol.Perform(AccessibilityAction.Increment);
             Assert.Equal(6.0, vol.Element().Node.NumericValue);
-            var ex = Assert.Throws<LocatorException>(() => vol.Perform(AccessibilityAction.Expand));
-            Assert.True(ex.Message.Contains("does not offer Expand", StringComparison.Ordinal), ex.Message);
+            Failure.Reports<LocatorException>(() => vol.Perform(AccessibilityAction.Expand), "does not offer Expand");
         });
 
         t.Test("Keys.Modifiers: 'cmd' is the platform modifier, 'secondary' maps to cmd on macOS and ctrl elsewhere, unknown names throw", () =>
@@ -88,8 +86,8 @@ static class ActionTests
             x.WaitFor(LocatorState.Detached);
             x.WaitFor(LocatorState.Hidden);
             r.Ui.WaitFor(() => r.H.Clicks == 0, "no clicks");
-            var ex = Assert.Throws<WaitTimeoutException>(() => r.Ui.WaitFor(() => false, "never", timeoutFrames: 2));
-            Assert.True(ex.Message.Contains("WaitFor(never) did not hold after 2 retry frames", StringComparison.Ordinal), ex.Message);
+            Failure.Reports<WaitTimeoutException>(() => r.Ui.WaitFor(() => false, "never", timeoutFrames: 2),
+                "WaitFor(never) did not hold after 2 retry frames");
         });
     });
 

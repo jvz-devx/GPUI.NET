@@ -6,6 +6,8 @@ namespace Gpx.Testing.Tests;
 // Property tests for bugs fixed in the headless platform and the UI test driver.
 static class RegressTestingTests
 {
+    static Rig OpenButton() => Rig.Open((host, _, _) => V.Root(host).Child(V.Button(host, "x", "X", 10, 10)));
+
     public static void Register(TestRegistry t)
     {
         t.Group("regress/headless", t =>
@@ -126,12 +128,7 @@ static class RegressTestingTests
             t.Test("ToBeAttached and its negation are strict: two or more matches fail at once without retrying", () =>
                 Prop.ForAll(g => (Matches: g.Int(0, 4), Negate: g.Bool()), c =>
                 {
-                    using var rig = Rig.Open((host, _, _) =>
-                    {
-                        var root = V.Root(host);
-                        for (int i = 0; i < c.Matches; i++) root.Child(V.Button(host, "b" + i, "Same", 10 + 90 * i, 10));
-                        return root;
-                    }, new UiTestOptions { TimeoutFrames = 2 });
+                    using var rig = RegressLocatorSuspectsTests.MatchingButtons(c.Matches, 2);
                     var ui = rig.Ui;
                     var expect = ui.Expect(ui.GetByRole(AccessibilityRole.Button, "Same"));
                     if (c.Negate) expect = expect.Not;
@@ -150,8 +147,8 @@ static class RegressTestingTests
             t.Test("a locator from another session is rejected by every operation before drawing or marking anything", () =>
                 Prop.ForAll(g => g.Int(0, 3), op =>
                 {
-                    using var a = Rig.Open((host, _, _) => V.Root(host).Child(V.Button(host, "x", "X", 10, 10)));
-                    using var b = Rig.Open((host, _, _) => V.Root(host).Child(V.Button(host, "x", "X", 10, 10)));
+                    using var a = OpenButton();
+                    using var b = OpenButton();
                     var foreign = b.Ui.GetByRole(AccessibilityRole.Button, "X");
                     var own = a.Ui.GetByRole(AccessibilityRole.Button, "X");
                     long framesA = a.Ui.FramesDrawn, framesB = b.Ui.FramesDrawn;
@@ -173,7 +170,7 @@ static class RegressTestingTests
             t.Test("every operation on a disposed session or context throws ObjectDisposedException and runs nothing", () =>
                 Prop.ForAll(g => (Op: g.Int(0, 7), DisposeContext: g.Bool()), c =>
                 {
-                    var rig = Rig.Open((host, _, _) => V.Root(host).Child(V.Button(host, "x", "X", 10, 10)));
+                    var rig = OpenButton();
                     var ui = rig.Ui; var cx = rig.Cx;
                     var button = ui.GetByRole(AccessibilityRole.Button, "X");
                     long frames = ui.FramesDrawn; var host = rig.H; int retries = ui.RetryFrames, clicks = host.Clicks;

@@ -100,16 +100,14 @@ static class BaseTests
                             .Trap().AutoFocus().Restore());
                     return page;
                 });
-                cx.SimulateKeystrokes("tab enter");
-                Assert.True(show, "Outside opened the scope");
+                var expectVisible = H.AfterKeys(cx, () => show);
+                expectVisible("tab enter", true, "Outside opened the scope");
                 cx.SimulateKeystrokes("enter");
                 Assert.SequenceEqual(new[] { "one" }, log, "autofocus moved to the first stop");
                 cx.SimulateKeystrokes("tab tab tab enter");
                 Assert.SequenceEqual(new[] { "one", "one" }, log, "Tab wrapped inside the trap (One, Two, Close, One)");
-                cx.SimulateKeystrokes("shift-tab enter");
-                Assert.False(show, "Shift-Tab from One wrapped to Close");
-                cx.SimulateKeystrokes("enter");
-                Assert.True(show, "focus returned to Outside, Enter reopened");
+                expectVisible("shift-tab enter", false, "Shift-Tab from One wrapped to Close");
+                expectVisible("enter", true, "focus returned to Outside, Enter reopened");
             });
 
             t.Test("focusscope/reusing a scope toggles Tab and both focus actions", () =>
