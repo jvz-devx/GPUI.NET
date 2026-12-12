@@ -1,7 +1,6 @@
 // Connects the Linux platform to the AT-SPI2 bridge.
 // The bridge is created when the first window hands over its accessibility tree (IWindowAccessibility.Accessibility); it reuses the
 // session bus of the desktop services (LinuxPlatform.Desktop.cs) and opens its own connection to the accessibility bus.
-using System.Runtime.Versioning;
 using Gpx.Platform.Linux.Accessibility;
 using Gpx.Platform.Linux.DBus;
 
@@ -19,30 +18,4 @@ public sealed partial class LinuxPlatform
         SessionBus,
         address => DBusConnection.Connect(address, _dispatcher.DispatchOnMainThread, TimeSpan.FromSeconds(2)),
         _dispatcher.DispatchOnMainThread));
-
-    internal AtspiWindow AttachAtspi(X11Window window, IPlatformAccessibility source) => new(A11yBridge, new X11AtspiHost(window), source);
-}
-
-/// <summary>IAtspiWindowHost over an X11Window.</summary>
-[SupportedOSPlatform("linux")]
-internal sealed class X11AtspiHost(X11Window w) : IAtspiWindowHost
-{
-    public string Title => w.Title;
-    public bool IsActive => w.IsActive;
-    public float ScaleFactor => w.ScaleFactor;
-    public (int X, int Y) ClientOriginOnScreen()
-    {
-        if (w.XWindow == 0) return (0, 0);
-        var b = w.ScreenBounds;
-        return ((int)MathF.Round(b.Left * w.ScaleFactor), (int)MathF.Round(b.Top * w.ScaleFactor));
-    }
-    public Size ContentSize => w.ContentSize;
-    public IPlatformInputHandler? InputHandler => w.InputHandler;
-    public string? ReadClipboardText() => w.Backend.ReadClipboardText();
-    public bool TryWriteClipboardText(string text)
-    {
-        w.Backend.WriteClipboardText(text);
-        return w.Backend.Clipboard.Owned(w.Backend.Atoms.CLIPBOARD) == text;
-    }
-    public bool IsUiThread => w.Platform.Dispatcher.IsMainThread;
 }

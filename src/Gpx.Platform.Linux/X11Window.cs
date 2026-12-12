@@ -4,6 +4,7 @@
 // Rendering uses the registered "wgpu" factory with an Xlib surface, or X11SoftwareRenderer with XPutImage.
 using System.Diagnostics;
 using System.Runtime.Versioning;
+using Gpx.Platform.Linux.Accessibility;
 using Gpx.Platform.Linux.Input;
 using Gpx.Platform.Linux.Interop;
 using Gpx.Platform.Linux.Rendering;
@@ -12,7 +13,7 @@ namespace Gpx.Platform.Linux;
 
 /// <summary>A top-level X11 window implementing <see cref="IPlatformWindow"/>.</summary>
 [SupportedOSPlatform("linux")]
-internal sealed unsafe class X11Window : IPlatformWindow, IWindowAccessibility
+internal sealed unsafe class X11Window : IPlatformWindow, IWindowAccessibility, IAtspiWindowHost
 {
     readonly X11Backend _backend;
     readonly LinuxPlatform _p;
@@ -268,11 +269,27 @@ internal sealed unsafe class X11Window : IPlatformWindow, IWindowAccessibility
             _atspi?.Dispose(); _atspi = null;
             _a11ySource = value;
             if (value is not null && !_disposed)
-                try { _atspi = Platform.AttachAtspi(this, value); } catch (Exception e) { LinuxPlatform.ReportException("AT-SPI attach", e); }
+                try { _atspi = new(Platform.A11yBridge, this, value); }
+                catch (Exception e) { LinuxPlatform.ReportException("AT-SPI attach", e); }
         }
     }
     /// <summary>The window's AT-SPI2 adapter (null until core handed over the accessibility tree, and after Dispose).</summary>
     internal Accessibility.AtspiWindow? Atspi => _atspi;
+
+    (int X, int Y) IAtspiWindowHost.ClientOriginOnScreen()
+    {
+        if (XWindow == 0) return (0, 0);
+        var b = ScreenBounds;
+        return ((int)MathF.Round(b.Left * ScaleFactor), (int)MathF.Round(b.Top * ScaleFactor));
+    }
+    IPlatformInputHandler? IAtspiWindowHost.InputHandler => InputHandler;
+    string? IAtspiWindowHost.ReadClipboardText() => Backend.ReadClipboardText();
+    bool IAtspiWindowHost.TryWriteClipboardText(string text)
+    {
+        Backend.WriteClipboardText(text);
+        return Backend.Clipboard.Owned(Backend.Atoms.CLIPBOARD) == text;
+    }
+    bool IAtspiWindowHost.IsUiThread => Platform.Dispatcher.IsMainThread;
 
     /// <summary>Local time when the first frame finished presenting (launch-to-first-frame measurements).</summary>
     public DateTime? FirstDrawAt { get; private set; }

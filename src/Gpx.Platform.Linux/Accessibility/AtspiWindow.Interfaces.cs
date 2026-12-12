@@ -12,8 +12,29 @@ internal sealed partial class AtspiWindow
     internal DBusMessage? Handle(int key, DBusMessage m)
     {
         var s = _s;
-        if (key < 0) return HandleFrame(s, m);
-        return s.ByKey.TryGetValue(key, out int i) ? HandleNode(s, i, m) : HandleGone(m);
+        int i = -1;
+        if (key >= 0 && !s.ByKey.TryGetValue(key, out i)) return HandleGone(m);
+        IReadOnlyList<string> interfaces = i < 0 ? FrameInterfaces : Interfaces(s, i);
+        if (m.Interface is not (null or Atspi.Properties or Atspi.Introspectable) && !interfaces.Contains(m.Interface))
+        {
+            if (i < 0) return NotImplemented(m);
+            return m.CreateError(Atspi.ErrorUnknownInterface, $"{m.Path} ({s.Tree.Nodes[i].Role}) does not implement {m.Interface}");
+        }
+        return m.Interface switch
+        {
+            Atspi.Properties => Properties(s, i, m, interfaces),
+            Atspi.Introspectable => AtspiProps.Introspect(m, interfaces),
+            Atspi.IAccessible or null => Accessible(s, i, m, interfaces),
+            Atspi.IComponent => Component(s, i, m),
+            Atspi.IAction => Action(s.Tree.Nodes[i], m),
+            Atspi.IText => Text(s, i, m),
+            Atspi.IHyperlink => Hyperlink(s, i, m),
+            Atspi.IEditableText => EditText(s, i, m),
+            Atspi.ISelection => Selection(s, i, m),
+            Atspi.ITable => Table(s, i, m),
+            Atspi.ITableCell => TableCell(s, i, m),
+            _ => NotImplemented(m), // Value has properties only
+        };
     }
 
     /// <summary>A removed (defunct) object: GetState answers {defunct}; everything else UnknownObject.</summary>
@@ -34,41 +55,26 @@ internal sealed partial class AtspiWindow
         return _host.IsActive ? st.With(AtspiState.Active) : st;
     }
 
-    DBusMessage? HandleFrame(Served s, DBusMessage m)
-    {
-        switch (m.Interface)
-        {
-            case Atspi.Properties: return AtspiProps.Handle(m, FrameInterfaces, (iface, name) => (iface, name) switch
-            {
-                (Atspi.IAccessible, "Name") => DBusVariant.Of(Title),
-                (Atspi.IAccessible, "Description" or "Locale" or "AccessibleId" or "HelpText") => DBusVariant.Of(""),
-                (Atspi.IAccessible, "Parent") => new DBusVariant("(so)", _bridge.Ref(Atspi.RootPath)),
-                (Atspi.IAccessible, "ChildCount") => DBusVariant.Of(s.Top.Count),
-                _ => null,
-            }, null);
-            case Atspi.Introspectable: return AtspiProps.Introspect(m, FrameInterfaces);
-            case Atspi.IComponent: return Component(s, -1, m);
-            case Atspi.IAccessible or null:
-                switch (m.Member)
-                {
-                    case "GetRole": return m.CreateReply("u", (uint)AtspiRole.Frame);
-                    case "GetRoleName" or "GetLocalizedRoleName": return m.CreateReply("s", AtspiMap.RoleName(AtspiRole.Frame));
-                    case "GetState": return m.CreateReply("au", FrameStates().ToWire());
-                    case "GetAttributes": return m.CreateReply("a{ss}", new Dictionary<string, string>());
-                    case "GetIndexInParent": return m.CreateReply("i", _bridge.IndexOf(this));
-                    case "GetInterfaces": return Atspi.Reply(m, "as", FrameInterfaces);
-                    default: return AccessibleCommon(s, -1, m);
-                }
-        }
-        return NotImplemented(m);
-    }
+    DBusMessage Properties(Served s, int i, DBusMessage m, IReadOnlyList<string> interfaces) =>
+        AtspiProps.Handle(m, interfaces, (iface, name) => Property(s, i, iface, name),
+            i < 0 ? null : (msg, iface, name, v) => SetNodeProperty(s, i, msg, iface, name, v));
 
-    /// <summary>Accessible methods shared by frame (i = -1) and nodes: children, relations, application.</summary>
-    DBusMessage AccessibleCommon(Served s, int i, DBusMessage m)
+    /// <summary>Accessible methods shared by the frame (i = -1) and nodes.</summary>
+    DBusMessage Accessible(Served s, int i, DBusMessage m, IReadOnlyList<string> interfaces)
     {
+        var n = i < 0 ? null : s.Tree.Nodes[i];
         var kids = s.ChildrenOf(i);
         switch (m.Member)
         {
+            case "GetRole": return m.CreateReply("u", (uint)(n is null ? AtspiRole.Frame : AtspiMap.Role(n)));
+            case "GetRoleName" or "GetLocalizedRoleName":
+                return m.CreateReply("s", AtspiMap.RoleName(n is null ? AtspiRole.Frame : AtspiMap.Role(n)));
+            case "GetState": return m.CreateReply("au", (n is null ? FrameStates() : AtspiMap.States(n)).ToWire());
+            case "GetAttributes":
+                return m.CreateReply("a{ss}", n is null ? new Dictionary<string, string>() :
+                    AtspiMap.Attributes(n, n.Role is AccessibilityRole.Row or AccessibilityRole.Cell ? s.RowOf[i] : n.RowIndex, n.ColumnIndex));
+            case "GetIndexInParent": return m.CreateReply("i", i < 0 ? _bridge.IndexOf(this) : s.IndexInParent(i));
+            case "GetInterfaces": return Atspi.Reply(m, "as", interfaces);
             case "GetChildAtIndex":
             {
                 int k = (int)m.ReadBody()[0];
@@ -103,7 +109,7 @@ internal sealed partial class AtspiWindow
     {
         var n = s.Tree.Nodes[i];
         var list = new List<string> { Atspi.IAccessible, Atspi.IComponent };
-        if (AtspiMap.Actions(n).Count > 0) list.Add(Atspi.IAction);
+        if (AtspiMap.ActionCount(n) > 0) list.Add(Atspi.IAction);
         if (AtspiMap.HasText(n)) list.Add(Atspi.IText);
         if (HasEditableText(n)) list.Add(Atspi.IEditableText);
         if (!string.IsNullOrEmpty(n.Url)) list.Add(Atspi.IHyperlink);
@@ -116,40 +122,6 @@ internal sealed partial class AtspiWindow
 
     static bool IsTableCell(Served s, int i) =>
         s.Tree.Nodes[i] is { Role: AccessibilityRole.Cell or AccessibilityRole.ColumnHeader, ColumnIndex: not null } && s.GridOf[i] >= 0;
-
-    DBusMessage? HandleNode(Served s, int i, DBusMessage m)
-    {
-        var n = s.Tree.Nodes[i];
-        var ifaces = Interfaces(s, i);
-        if (m.Interface is not null && m.Interface != Atspi.Properties && m.Interface != Atspi.Introspectable && !ifaces.Contains(m.Interface))
-            return m.CreateError(Atspi.ErrorUnknownInterface, $"{m.Path} ({n.Role}) does not implement {m.Interface}");
-        switch (m.Interface)
-        {
-            case Atspi.Properties: return AtspiProps.Handle(m, ifaces, (iface, name) => NodeProperty(s, i, iface, name), (msg, iface, name, v) => SetNodeProperty(s, i, msg, iface, name, v));
-            case Atspi.Introspectable: return AtspiProps.Introspect(m, ifaces);
-            case Atspi.IComponent: return Component(s, i, m);
-            case Atspi.IAction: return Action(n, m);
-            case Atspi.IText: return Text(s, i, m);
-            case Atspi.IHyperlink: return Hyperlink(s, i, m);
-            case Atspi.IEditableText: return EditText(s, i, m);
-            case Atspi.ISelection: return Selection(s, i, m);
-            case Atspi.ITable: return Table(s, i, m);
-            case Atspi.ITableCell: return TableCell(s, i, m);
-            case Atspi.IValue: return NotImplemented(m); // Value has properties only
-            case Atspi.IAccessible or null:
-                switch (m.Member)
-                {
-                    case "GetRole": return m.CreateReply("u", (uint)AtspiMap.Role(n));
-                    case "GetRoleName" or "GetLocalizedRoleName": return m.CreateReply("s", AtspiMap.RoleName(AtspiMap.Role(n)));
-                    case "GetState": return m.CreateReply("au", AtspiMap.States(n).ToWire());
-                    case "GetAttributes": return m.CreateReply("a{ss}", AtspiMap.Attributes(n, n.Role is AccessibilityRole.Row or AccessibilityRole.Cell ? s.RowOf[i] : n.RowIndex, n.ColumnIndex));
-                    case "GetIndexInParent": return m.CreateReply("i", s.IndexInParent(i));
-                    case "GetInterfaces": return Atspi.Reply(m, "as", ifaces.ToArray());
-                    default: return AccessibleCommon(s, i, m);
-                }
-        }
-        return NotImplemented(m);
-    }
 
     DBusMessage Hyperlink(Served s, int i, DBusMessage m)
     {
@@ -167,20 +139,29 @@ internal sealed partial class AtspiWindow
         }
     }
 
-    DBusVariant? NodeProperty(Served s, int i, string iface, string name)
+    DBusVariant? Property(Served s, int i, string iface, string name)
     {
+        if (iface == Atspi.IAccessible)
+        {
+            var node = i < 0 ? null : s.Tree.Nodes[i];
+            return name switch
+            {
+                "Name" => DBusVariant.Of(node is null ? Title : AtspiMap.Name(node)),
+                "Description" => DBusVariant.Of(node?.Description ?? ""),
+                "Parent" => new DBusVariant("(so)", _bridge.Ref(i < 0 ? Atspi.RootPath : ParentPath(s, i))),
+                "ChildCount" => DBusVariant.Of(s.ChildrenOf(i).Count),
+                "Locale" or "HelpText" => DBusVariant.Of(""),
+                "AccessibleId" => DBusVariant.Of(node?.AuthorId ?? ""),
+                _ => null,
+            };
+        }
+        if (i < 0) return null;
         var n = s.Tree.Nodes[i];
         switch (iface, name)
         {
-            case (Atspi.IAccessible, "Name"): return DBusVariant.Of(AtspiMap.Name(n));
-            case (Atspi.IAccessible, "Description"): return DBusVariant.Of(n.Description ?? "");
-            case (Atspi.IAccessible, "Parent"): return new DBusVariant("(so)", _bridge.Ref(ParentPath(s, i)));
-            case (Atspi.IAccessible, "ChildCount"): return DBusVariant.Of(s.Children[i].Count);
-            case (Atspi.IAccessible, "Locale" or "HelpText"): return DBusVariant.Of("");
-            case (Atspi.IAccessible, "AccessibleId"): return DBusVariant.Of(n.AuthorId ?? "");
             case (Atspi.IHyperlink, "NAnchors"): return DBusVariant.Of(1);
             case (Atspi.IHyperlink, "StartIndex" or "EndIndex"): return DBusVariant.Of(-1);
-            case (Atspi.IAction, "NActions"): return DBusVariant.Of(AtspiMap.Actions(n).Count);
+            case (Atspi.IAction, "NActions"): return DBusVariant.Of(AtspiMap.ActionCount(n));
             case (Atspi.IText, "CharacterCount"): return DBusVariant.Of(TextOf(n).Length);
             case (Atspi.IText, "CaretOffset"): return DBusVariant.Of(CaretOf(n));
             case (Atspi.IValue, "CurrentValue"): return new DBusVariant("d", n.NumericValue ?? 0);
@@ -224,34 +205,22 @@ internal sealed partial class AtspiWindow
         var n = i >= 0 ? s.Tree.Nodes[i] : null;
         switch (m.Member)
         {
-            case "GetExtents":
+            case "GetExtents" or "GetPosition" or "GetSize":
             {
-                var coord = (AtspiCoord)(uint)m.ReadBody()[0];
+                var coord = m.Member == "GetSize" ? AtspiCoord.Window : (AtspiCoord)(uint)m.ReadBody()[0];
                 var (x, y, w, h) = n is null ? FrameExtents(coord) : Extents(n.Bounds, coord, ParentBounds(s, i));
-                return Atspi.Reply(m, "(iiii)", new object[] { x, y, w, h });
+                return m.Member switch
+                {
+                    "GetSize" => m.CreateReply("ii", w, h),
+                    "GetPosition" => m.CreateReply("ii", x, y),
+                    _ => Atspi.Reply(m, "(iiii)", new object[] { x, y, w, h }),
+                };
             }
-            case "GetPosition":
-            {
-                var coord = (AtspiCoord)(uint)m.ReadBody()[0];
-                var (x, y, _, _) = n is null ? FrameExtents(coord) : Extents(n.Bounds, coord, ParentBounds(s, i));
-                return m.CreateReply("ii", x, y);
-            }
-            case "GetSize":
-            {
-                var (_, _, w, h) = n is null ? FrameExtents(AtspiCoord.Window) : Extents(n.Bounds, AtspiCoord.Window, null);
-                return m.CreateReply("ii", w, h);
-            }
-            case "Contains":
+            case "Contains" or "GetAccessibleAtPoint":
             {
                 var b = m.ReadBody();
                 var p = ToWindow((int)b[0], (int)b[1], (AtspiCoord)(uint)b[2], ParentBounds(s, i));
-                bool inside = n is null ? new Bounds(Point.Zero, _host.ContentSize).Contains(p) : n.Bounds.Contains(p);
-                return m.CreateReply("b", inside);
-            }
-            case "GetAccessibleAtPoint":
-            {
-                var b = m.ReadBody();
-                var p = ToWindow((int)b[0], (int)b[1], (AtspiCoord)(uint)b[2], ParentBounds(s, i));
+                if (m.Member == "Contains") return m.CreateReply("b", (n?.Bounds ?? new Bounds(Point.Zero, _host.ContentSize)).Contains(p));
                 int hit = HitTest(s, i, p);
                 return Atspi.Reply(m, "(so)", hit >= 0 ? _bridge.Ref(NodePath(s.Keys[hit])) : Atspi.Null);
             }
@@ -344,20 +313,15 @@ internal sealed partial class AtspiWindow
             }
             case "SetCaretOffset" or "AddSelection" or "RemoveSelection" or "SetSelection" or "ScrollSubstringTo" or "ScrollSubstringToPoint":
                 return m.CreateReply("b", false); // read-only text interface
-            case "GetAttributes": return m.CreateReply("a{ss}ii", new Dictionary<string, string>(), 0, text.Length);
-            case "GetAttributeRun": return m.CreateReply("a{ss}ii", new Dictionary<string, string>(), 0, text.Length);
+            case "GetAttributes" or "GetAttributeRun": return m.CreateReply("a{ss}ii", new Dictionary<string, string>(), 0, text.Length);
             case "GetAttributeValue": return m.CreateReply("s", "");
             case "GetDefaultAttributes" or "GetDefaultAttributeSet": return m.CreateReply("a{ss}", new Dictionary<string, string>());
             case "GetBoundedRanges": return Atspi.Reply(m, "a(iisv)", Array.Empty<object>());
-            case "GetCharacterExtents":
+            case "GetCharacterExtents" or "GetRangeExtents":
             {
-                int off = (int)b[0];
-                var (x, y, w, h) = RangeExtents(s, i, text, off, off + 1, (AtspiCoord)(uint)b[1]);
-                return m.CreateReply("iiii", x, y, w, h);
-            }
-            case "GetRangeExtents":
-            {
-                var (x, y, w, h) = RangeExtents(s, i, text, (int)b[0], (int)b[1], (AtspiCoord)(uint)b[2]);
+                int start = (int)b[0];
+                bool single = m.Member == "GetCharacterExtents";
+                var (x, y, w, h) = RangeExtents(s, i, text, start, single ? start + 1 : (int)b[1], (AtspiCoord)(uint)b[single ? 1 : 2]);
                 return m.CreateReply("iiii", x, y, w, h);
             }
             case "GetOffsetAtPoint":

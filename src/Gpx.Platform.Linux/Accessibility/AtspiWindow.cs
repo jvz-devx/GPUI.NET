@@ -36,8 +36,6 @@ internal sealed partial class AtspiWindow : IDisposable
     readonly IAtspiWindowHost _host;
     readonly IPlatformAccessibility _source;
     readonly object _lock = new();
-    readonly Dictionary<string, int> _keys = new();
-    int _nextKey = 1;
     volatile Served _s = Served.Empty;
     volatile TextSnapshot? _text;
     float _scale;
@@ -140,8 +138,8 @@ internal sealed partial class AtspiWindow : IDisposable
     /// <summary>Immutable view of one tree: node keys, lookup tables, children, and grid structure.</summary>
     internal sealed class Served
     {
-        public static readonly Served Empty = Create(new AccessibilityTree([], -1));
-        static Served Create(AccessibilityTree empty) => new(empty, empty, [], new(), new(), [], [], [], []);
+        public static readonly Served Empty = new(new AccessibilityTree([], -1));
+        readonly int _nextKey;
         /// <summary>The tree as the window handed it over (identity: has it changed?).</summary>
         public readonly AccessibilityTree Source;
         /// <summary>The tree served: Source with NUL cleaned out of its strings (AtspiMap.Clean).</summary>
@@ -158,53 +156,48 @@ internal sealed partial class AtspiWindow : IDisposable
         /// <summary>Effective 0-based row per node: its own RowIndex or the nearest Row ancestor's (null none).</summary>
         public readonly int?[] RowOf;
 
-        public Served(AccessibilityTree source, AccessibilityTree tree, int[] keys, Dictionary<int, int> byKey, Dictionary<string, int> byId, List<int>[] children, List<int> top, int[] gridOf, int?[] rowOf)
-        { Source = source; Tree = tree; Keys = keys; ByKey = byKey; ById = byId; Children = children; Top = top; GridOf = gridOf; RowOf = rowOf;
-            EffectiveLive = new AccessibilityLive[keys.Length];
-            for (int i = 0; i < keys.Length; i++)
+        public Served(AccessibilityTree source, Served? previous = null)
+        {
+            Source = source;
+            Tree = AtspiMap.Clean(source);
+            int count = Tree.Nodes.Count;
+            Keys = new int[count];
+            ByKey = new(count);
+            ById = new(count);
+            Children = new List<int>[count];
+            Top = [];
+            GridOf = new int[count];
+            RowOf = new int?[count];
+            EffectiveLive = new AccessibilityLive[count];
+            SiblingIndex = new int[count];
+            _nextKey = previous?._nextKey ?? 1;
+            for (int i = 0; i < count; i++)
             {
-                var node = tree.Nodes[i];
+                var node = Tree.Nodes[i];
+                // Only the last snapshot can supply an old key. Returning after a gap gets a fresh path.
+                int key = previous != null && previous.ById.TryGetValue(node.Id, out int old) ? previous.Keys[old]
+                    : ById.TryGetValue(node.Id, out int duplicate) ? Keys[duplicate] : _nextKey++;
+                Keys[i] = key;
+                ByKey[key] = i;
+                ById[node.Id] = i;
                 if (node.AuthorId is { Length: > 0 } id) ByAuthorId.TryAdd(id, i);
-                int parent = node.Parent;
-                EffectiveLive[i] = node.Live ?? (parent >= 0 && parent < i ? EffectiveLive[parent] : AccessibilityLive.Off);
+
+                // Parents precede children, so all inherited values and the sibling index are known on insertion.
+                int p = node.Parent >= 0 && node.Parent < i ? node.Parent : -1;
+                Children[i] = [];
+                var siblings = ChildrenOf(p);
+                SiblingIndex[i] = siblings.Count;
+                siblings.Add(i);
+                bool grid = p >= 0 && Tree.Nodes[p].Role is AccessibilityRole.Grid or AccessibilityRole.Table;
+                GridOf[i] = p < 0 ? -1 : grid ? p : GridOf[p];
+                RowOf[i] = node.RowIndex ?? (p >= 0 && !grid ? RowOf[p] : null);
+                EffectiveLive[i] = node.Live ?? (p >= 0 ? EffectiveLive[p] : AccessibilityLive.Off);
             }
-            SiblingIndex = new int[keys.Length];
-            foreach (var siblings in children.Append(top))
-                for (int index = 0; index < siblings.Count; index++) SiblingIndex[siblings[index]] = index;
         }
 
         public List<int> ChildrenOf(int i) => i < 0 ? Top : Children[i];
         readonly int[] SiblingIndex;
         public int IndexInParent(int i) => SiblingIndex[i];
-    }
-
-    Served Build(AccessibilityTree source)
-    {
-        var tree = AtspiMap.Clean(source);
-        int count = tree.Nodes.Count;
-        var keys = new int[count];
-        var byKey = new Dictionary<int, int>(count);
-        var byId = new Dictionary<string, int>(count);
-        var children = new List<int>[count];
-        var top = new List<int>();
-        var gridOf = new int[count];
-        var rowOf = new int?[count];
-        var live = new HashSet<string>();
-        for (int i = 0; i < count; i++)
-        {
-            var n = tree.Nodes[i];
-            if (!_keys.TryGetValue(n.Id, out int key)) { key = _nextKey++; _keys[n.Id] = key; }
-            keys[i] = key; byKey[key] = i; byId[n.Id] = i; live.Add(n.Id);
-            children[i] = [];
-            if (n.Parent < 0 || n.Parent >= i) top.Add(i); else children[n.Parent].Add(i);
-            // Parents precede children (paint order), so the parent's grid/row are already known.
-            int p = n.Parent >= 0 && n.Parent < i ? n.Parent : -1;
-            gridOf[i] = p < 0 ? -1 : tree.Nodes[p].Role is AccessibilityRole.Grid or AccessibilityRole.Table ? p : gridOf[p];
-            rowOf[i] = n.RowIndex ?? (p >= 0 && tree.Nodes[p].Role != AccessibilityRole.Grid && tree.Nodes[p].Role != AccessibilityRole.Table ? rowOf[p] : null);
-        }
-        // Retire keys of nodes that left the tree: a node that comes back gets a new object (new path).
-        if (_keys.Count != live.Count) foreach (var id in _keys.Keys.Where(k => !live.Contains(k)).ToArray()) _keys.Remove(id);
-        return new Served(source, tree, keys, byKey, byId, children, top, gridOf, rowOf);
     }
 
     void OnTreeChanged(AccessibilityTree tree)
@@ -226,7 +219,7 @@ internal sealed partial class AtspiWindow : IDisposable
             float scale = _host.ScaleFactor;
             bool scaleChanged = _scale != scale;
             if (reused && !scaleChanged) return;
-            var neu = reused ? old : Build(tree);
+            var neu = reused ? old : new Served(tree, old);
             // A client can query the new tree before AfterFrame samples the new caret and selection.
             if (_text is { } text && (!neu.ById.TryGetValue(text.NodeId, out int focused) || focused != tree.Focused
                 || tree.Nodes[focused].Role != AccessibilityRole.TextInput || tree.Nodes[focused].IsSecure != old.Tree.Nodes[old.Tree.Focused].IsSecure))
@@ -408,12 +401,6 @@ internal sealed partial class AtspiWindow : IDisposable
     }
 
     /// <summary>The frame's extents: the content area.</summary>
-    internal (int X, int Y, int W, int H) FrameExtents(AtspiCoord coord)
-    {
-        var sz = _host.ContentSize;
-        float s = _host.ScaleFactor;
-        int w = (int)MathF.Round(sz.Width * s), h = (int)MathF.Round(sz.Height * s);
-        if (coord == AtspiCoord.Screen) { var (ox, oy) = _host.ClientOriginOnScreen(); return (ox, oy, w, h); }
-        return (0, 0, w, h);
-    }
+    internal (int X, int Y, int W, int H) FrameExtents(AtspiCoord coord) =>
+        Extents(new Bounds(Point.Zero, _host.ContentSize), coord, null);
 }

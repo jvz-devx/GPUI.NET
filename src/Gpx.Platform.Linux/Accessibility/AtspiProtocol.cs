@@ -72,7 +72,12 @@ internal readonly record struct AtspiStateSet(ulong Bits)
     public AtspiStateSet With(AtspiState s) => new(Bits | (1UL << (int)s));
     /// <summary>The wire form 'au': [bits 0-31, bits 32-63].</summary>
     public uint[] ToWire() => [(uint)(Bits & 0xffffffff), (uint)(Bits >> 32)];
-    public static AtspiStateSet Of(params AtspiState[] states) { ulong b = 0; foreach (var s in states) b |= 1UL << (int)s; return new(b); }
+    public static AtspiStateSet Of(params ReadOnlySpan<AtspiState> states)
+    {
+        var set = new AtspiStateSet();
+        foreach (var state in states) set = set.With(state);
+        return set;
+    }
     public IEnumerable<AtspiState> States() { for (int i = 1; i < 64; i++) if ((Bits & (1UL << i)) != 0) yield return (AtspiState)i; }
 }
 
@@ -188,6 +193,9 @@ internal static class AtspiMap
         (AccessibilityAction.ScrollIntoView, AccessibilityActions.ScrollIntoView, "scroll-into-view", "Scrolls the element into view"),
         (AccessibilityAction.ShowMenu, AccessibilityActions.ShowMenu, "show-menu", "Opens the context menu"),
     ];
+
+    static readonly AccessibilityActions SupportedActions = ActionTable.Aggregate(AccessibilityActions.None, (mask, a) => mask | a.Flag);
+    public static int ActionCount(AccessibilityNode n) => System.Numerics.BitOperations.PopCount((uint)(n.Actions & SupportedActions));
 
     /// <summary>The node's actions in ActionTable order.</summary>
     public static List<(AccessibilityAction Action, string Name, string Description)> Actions(AccessibilityNode n)
