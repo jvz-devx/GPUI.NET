@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 static class RootReplacementTests
@@ -9,9 +6,8 @@ static class RootReplacementTests
 
     public static void Register(TestRegistry tests) => tests.Group("root replacement", tests =>
     {
-        tests.Test("releases intermediate views and stops their observers", () =>
+        tests.AppTest("releases intermediate views and stops their observers", test =>
         {
-            using var test = TestAppContext.New();
             var model = test.New(() => new Model());
             var observed = new List<EntityId>();
 
@@ -28,8 +24,7 @@ static class RootReplacementTests
             var second = handle.Window.ReplaceRoot<FnView>(test.App, (_, context) => Build(context));
             var current = handle.Window.ReplaceRoot<FnView>(test.App, (_, context) => Build(context));
 
-            test.Update(app => app.Notify(model.Id));
-            test.RunUntilParked();
+            test.UpdateAndDrain(app => app.Notify(model.Id));
             Assert.True(first.IsReleased);
             Assert.True(second.IsReleased);
             Assert.False(handle.RootView.IsReleased);

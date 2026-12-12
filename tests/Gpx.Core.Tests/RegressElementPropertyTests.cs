@@ -1,5 +1,3 @@
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 /// <summary>Property tests that pin bugs fixed in elements (lists, text, images, culling). Each names its fixing commit.</summary>
@@ -30,7 +28,7 @@ static class RegressElementPropertyTests
             {
                 var scroll = new ScrollHandle();
                 int child = 100 - 2 * (input.Padding + input.Border) + input.Extra;
-                var (cx, _) = H.Window((_, _, _) => Ui.Div().Size(100).P(input.Padding).Border(input.Border)
+                var cx = H.Window(out _, (_, _, _) => Ui.Div().Size(100).P(input.Padding).Border(input.Border)
                     .OverflowScroll().TrackScroll(scroll).Child(Ui.Div().Size(child).FlexNone()), 100, 100);
                 using (cx)
                 {
@@ -62,9 +60,8 @@ static class RegressElementPropertyTests
             Prop.ForAll(r => r.Int(1, 60), n =>
             {
                 var state = new ListState(0);
-                var (cx, _) = H.Window((_, _, _) => Ui.Div().W(Units.Px(200)).H(Units.Px(100)).Child(
+                using var cx = H.Window(out _, (_, _, _) => Ui.Div().W(Units.Px(200)).H(Units.Px(100)).Child(
                     Ui.List(state, (_, _, _) => Ui.Div().W(Units.Px(200)).H(Units.Px(20))).SizeFull()), 200, 100);
-                using var _c = cx;
                 state.Splice(0, 0, n);
                 cx.RunUntilParked();
                 Assert.Equal(0, state.VisibleRange.Start, $"{n} items spliced into an empty list");
@@ -226,8 +223,7 @@ static class RegressElementPropertyTests
                 Assert.Equal(frames + c.Refreshes, window.FrameCount, "one frame per refresh");
                 var dropped = sources.Where((_, i) => (c.Drop >> i & 1) != 0).ToArray();
                 foreach (var source in dropped) Assert.True(cx.App.DropImage(source), $"DropImage({source})");
-                window.Refresh();
-                cx.RunUntilParked();
+                cx.RefreshAndDrain(window);
                 Assert.Equal(c.Count + dropped.Length, decodes, "each dropped image decodes once more");
             }, cases: 60));
 
@@ -304,8 +300,7 @@ static class RegressElementPropertyTests
                     foreach (var text in texts)
                         Assert.Equal(1, text.Layout.Paragraphs.Sum(line => line.LineCount), $"frame {frame}: \"{text.Text}\" wrapped");
                     long reuses = diagnostics.LayoutReuses;
-                    cx.Update(app => handle.RootView.Notify(app));
-                    cx.RunUntilParked();
+                    cx.UpdateAndDrain(app => handle.RootView.Notify(app));
                     Assert.Equal(reuses + 1, diagnostics.LayoutReuses, "the root notify reuses layout");
                 }
             }, cases: 60));
@@ -324,7 +319,7 @@ static class RegressElementPropertyTests
         Div.CullOffscreenChildren = cull;
         try
         {
-            var (cx, _) = H.Window((_, _, _) => root(), 140, 100, scale);
+            var cx = H.Window(out _, (_, _, _) => root(), 140, 100, scale);
             using (cx) return cx.Scene()!;
         }
         finally { Div.CullOffscreenChildren = was; }

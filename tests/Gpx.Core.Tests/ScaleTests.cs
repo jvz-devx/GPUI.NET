@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // DX12 groundwork: a 100k-row virtualized grid keeps layout nodes and element state bounded by the viewport, and reuses
@@ -30,12 +27,11 @@ static class ScaleTests
             const int Rows = 100_000, Cols = 6;
             int created = 0;
             var handle = new UniformListScrollHandle();
-            var (cx, h) = H.Window((v, w, c) => Ui.UniformList("grid", Rows, (range, w2, c2) => range.Select(i =>
+            using var cx = H.Window(out var h, (v, w, c) => Ui.UniformList("grid", Rows, (range, w2, c2) => range.Select(i =>
                 Ui.Div().Id(("row", i)).H(20).Flex().FlexRow().Hover(s => s.Bg(Rgba.FromRgb(0xeeeeee)))
                     .Child(new StateProbe(i, () => created++))
                     .Children(Enumerable.Range(0, Cols).Select(cIx => Ui.Div().W(40).Child($"{i}:{cIx}")))))
                 .TrackScroll(handle).SizeFull(), 300, 200);
-            using var _ = cx;
             var d = h.Window.Diagnostics;
             int visible = handle.VisibleRange.Count;
             Assert.Equal(10, visible);

@@ -1,6 +1,3 @@
-using System.Runtime.CompilerServices;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 /// <summary>The turn queue the Linux and Windows dispatchers share: what one drain runs, in which order, and what closing drops. The

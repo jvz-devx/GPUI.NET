@@ -1,5 +1,3 @@
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // Differential: LayoutEngine keeps a frame's layout when the next frame requests the same tree (LayoutEngine.Reuse.cs), and keeps
@@ -12,45 +10,15 @@ static class DifferentialLayoutTests
     public static void Register(TestRegistry tests) => tests.Group("differential", tests =>
     {
         tests.Test("incremental layout: frames of random edits, request orders, rem, scale and space changes equal a fresh engine", () =>
-            Prop.ForAll(g => (Tree: NewTree(g, 3), Edits: g.List(1, 12, g => g.List(0, 3, NextEdit)), Seed: g.NextULong()), c =>
-            {
-                var engine = new LayoutEngine();
-                var root = c.Tree;
-                var frame = new FrameArgs(16, 1, AvailableSize.Definite(new Size(300, 200)), false);
-                var order = new Gen(c.Seed);
-                for (int f = 0; f <= c.Edits.Count; f++)
-                {
-                    if (f > 0) foreach (var edit in c.Edits[f - 1]) (root, frame) = edit.Apply(root, frame);
-                    ulong requestSeed = order.NextULong();
-                    var kept = Lay(engine, root, frame, requestSeed);
-                    var fresh = Lay(new LayoutEngine(), root, frame, requestSeed);
-                    for (int i = 0; i < fresh.Count; i++)
-                        if (!fresh[i].Equals(kept[i]))
-                            Assert.Fail($"frame {f} ({frame}), node {i} of {fresh.Count}: fresh engine {fresh[i]}, kept engine {kept[i]}\n{Show(root, 0)}");
-                }
-            }, cases: 150));
+            Prop.ForAll(g => (Tree: NewTree(g, 3), Edits: g.List(1, 12, g => g.List(0, 3, NextEdit)), Seed: g.NextULong()),
+                c => CheckEdits(c, mixed: false), cases: 150));
 
         // Text leaves hand the engine the element itself (ILeafMeasure) and window requests store a MeasureFunc as given, with
         // the window and app beside it, instead of a closure per request. A kept engine whose leaves switch between the three
         // kinds from frame to frame (so a reused node changes kind) must give the bounds a fresh engine of closures gives.
         tests.Test("incremental layout: leaves measured through a closure, a MeasureFunc or an ILeafMeasure, switching per frame, equal a fresh engine", () =>
-            Prop.ForAll(g => (Tree: NewTree(g, 3), Edits: g.List(1, 10, g => g.List(0, 3, NextEdit)), Seed: g.NextULong()), c =>
-            {
-                var engine = new LayoutEngine();
-                var root = c.Tree;
-                var frame = new FrameArgs(16, 1, AvailableSize.Definite(new Size(300, 200)), false);
-                var order = new Gen(c.Seed);
-                for (int f = 0; f <= c.Edits.Count; f++)
-                {
-                    if (f > 0) foreach (var edit in c.Edits[f - 1]) (root, frame) = edit.Apply(root, frame);
-                    ulong requestSeed = order.NextULong(), kindSeed = order.NextULong();
-                    var kept = Lay(engine, root, frame, requestSeed, kindSeed);
-                    var fresh = Lay(new LayoutEngine(), root, frame, requestSeed);
-                    for (int i = 0; i < fresh.Count; i++)
-                        if (!fresh[i].Equals(kept[i]))
-                            Assert.Fail($"frame {f} ({frame}), node {i} of {fresh.Count}: closures {fresh[i]}, mixed kinds {kept[i]}\n{Show(root, 0)}");
-                }
-            }, cases: 100));
+            Prop.ForAll(g => (Tree: NewTree(g, 3), Edits: g.List(1, 10, g => g.List(0, 3, NextEdit)), Seed: g.NextULong()),
+                c => CheckEdits(c, mixed: true), cases: 100));
 
         // The measure cache keys a node with a percentage min or max height by its parent's height. In a column flex container
         // with a definite height, an auto-height child's basis is measured with max-content available height, so the parent
@@ -80,6 +48,26 @@ static class DifferentialLayoutTests
                 }
             }, cases: 100));
     });
+
+    static void CheckEdits((N Tree, List<List<EditOp>> Edits, ulong Seed) c, bool mixed)
+    {
+        var engine = new LayoutEngine();
+        var root = c.Tree;
+        var frame = new FrameArgs(16, 1, AvailableSize.Definite(new Size(300, 200)), false);
+        var order = new Gen(c.Seed);
+        for (int f = 0; f <= c.Edits.Count; f++)
+        {
+            if (f > 0) foreach (var edit in c.Edits[f - 1]) (root, frame) = edit.Apply(root, frame);
+            ulong requestSeed = order.NextULong();
+            ulong? kindSeed = mixed ? order.NextULong() : null;
+            var kept = Lay(engine, root, frame, requestSeed, kindSeed);
+            var fresh = Lay(new LayoutEngine(), root, frame, requestSeed);
+            for (int i = 0; i < fresh.Count; i++)
+                if (!fresh[i].Equals(kept[i]))
+                    Assert.Fail($"frame {f} ({frame}), node {i} of {fresh.Count}: {(mixed ? "closures" : "fresh engine")} {fresh[i]}, " +
+                        $"{(mixed ? "mixed kinds" : "kept engine")} {kept[i]}\n{Show(root, 0)}");
+        }
+    }
 
     sealed record HeightCase(List<float> Heights, bool Min, float Fraction, float Content, ulong Seed)
     {

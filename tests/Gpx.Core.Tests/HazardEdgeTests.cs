@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // R11 edge-case hunt: branches no test reached before (coverage at ea37824), driven with extreme sizes and every DPI.

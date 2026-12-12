@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // Analyzer catalog GPX6005: Window input registrations write into the frame being built. Made outside a frame (a listener,
@@ -40,13 +37,11 @@ static class InputFrameGuardTests
 
         // The hazard itself: a key listener registered from an Update never fires. Without the guard this fails only on the
         // last assertion, after showing the listener was dropped.
-        tests.Test("guards/input-frame: a key listener registered outside a frame is reported, not silently dropped", () =>
+        tests.AppTest("guards/input-frame: a key listener registered outside a frame is reported, not silently dropped", new Size(100, 100), cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 100));
             var focus = cx.New<FocusHandle>(c => c.FocusHandle()).Read(cx.App);
             var window = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div().TrackFocus(focus).Size(10))).Window;
-            cx.Update(_ => focus.Focus(window));
-            cx.RunUntilParked();
+            cx.UpdateAndDrain(_ => focus.Focus(window));
             int fired = 0;
             bool threw = false;
             cx.Update(_ =>
@@ -54,8 +49,7 @@ static class InputFrameGuardTests
                 try { window.OnKeyEvent<KeyDownEvent>((_, _, _, _) => fired++); }
                 catch (InvalidOperationException) { threw = true; }
             });
-            window.Refresh();
-            cx.RunUntilParked();
+            cx.RefreshAndDrain(window);
             cx.SimulateKeystrokes("a", window);
             cx.RunUntilParked();
             Assert.Equal(0, fired, "a registration made outside a frame is dropped by the next frame");
@@ -90,8 +84,7 @@ static class InputFrameGuardTests
         if (nextFrame)
         {
             window.OnNextFrame(Attempt);
-            window.Refresh();
-            cx.RunUntilParked();
+            cx.RefreshAndDrain(window);
         }
         else cx.Update(app => Attempt(window, app));
         string where = nextFrame ? "a next-frame callback" : "an Update";

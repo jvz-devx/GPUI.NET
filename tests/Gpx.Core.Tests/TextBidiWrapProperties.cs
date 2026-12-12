@@ -1,5 +1,3 @@
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // Wrapping right-to-left and mixed-direction paragraphs (R14 review, axis 2 finding 1). A bidi-aware platform returns a

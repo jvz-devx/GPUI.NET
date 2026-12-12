@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // Differential: plain view reuse (Window.ViewReuse) keeps a view's element tree while nothing its Render read changed and replays
@@ -186,10 +183,8 @@ static class DifferentialViewReuseTests
             ];
             for (int i = 0; i < steps.Length; i++)
             {
-                reused.Cx.Update(app => steps[i](app, reused));
-                reused.Cx.RunUntilParked();
-                plain.Cx.Update(app => { steps[i](app, plain); plain.Window.Refresh(); });
-                plain.Cx.RunUntilParked();
+                reused.Cx.UpdateAndDrain(app => steps[i](app, reused));
+                plain.Cx.UpdateAndDrain(app => { steps[i](app, plain); plain.Window.Refresh(); });
                 var want = Rows(plain.Cx.Scene(plain.Window)!);
                 var got = Rows(reused.Cx.Scene(reused.Window)!);
                 if (i is >= 0 and <= 3) Assert.True(want.Count > closed, $"step {i}: the dialog is painted on the side that renders every view");
@@ -317,8 +312,7 @@ static class DifferentialViewReuseTests
         {
             foreach (var side in new[] { reused, plain }) ops[step].Apply(side);
             reused.Cx.RunUntilParked();
-            plain.Cx.Update(_ => plain.Window.Refresh());
-            plain.Cx.RunUntilParked();
+            plain.Cx.UpdateAndDrain(_ => plain.Window.Refresh());
             Check(step, ops[step], reused, plain);
         }
         after?.Invoke(reused);

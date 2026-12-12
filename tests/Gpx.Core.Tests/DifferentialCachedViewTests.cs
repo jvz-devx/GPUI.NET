@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // Differential: cached views (AnyView.Cached) skip Render, layout, prepaint and paint on a hit and replay what they recorded. Two
@@ -111,8 +108,7 @@ static class DifferentialCachedViewTests
                 {
                     foreach (var side in new[] { cached, plain }) ops[step].Apply(side);
                     cached.Cx.RunUntilParked();
-                    plain.Cx.Update(_ => plain.Window.Refresh());
-                    plain.Cx.RunUntilParked();
+                    plain.Cx.UpdateAndDrain(_ => plain.Window.Refresh());
                     var want = Rows(plain.Cx.Scene(plain.Window)!);
                     var got = Rows(cached.Cx.Scene(cached.Window)!);
                     int at = 0;

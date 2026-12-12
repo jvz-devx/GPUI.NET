@@ -1,6 +1,3 @@
-using System.Runtime.CompilerServices;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 static class NativeAtlasPressureTests

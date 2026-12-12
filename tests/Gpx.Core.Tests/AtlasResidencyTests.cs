@@ -1,9 +1,6 @@
 using System.Collections;
 using System.Diagnostics.Tracing;
 using System.Reflection;
-using System.Runtime.CompilerServices;
-using Gpx.Headless;
-using Gpx.Testing;
 
 namespace Gpx.Core.Tests;
 
@@ -23,8 +20,7 @@ static class AtlasResidencyTests
             foreach (var expected in new[] { new IntSize(4095, 3071), new IntSize(4095, 4095) })
             {
                 selected++;
-                imageWindow.Window.Refresh();
-                images.RunUntilParked();
+                images.RefreshAndDrain(imageWindow.Window);
                 var scene = images.PlatformWindow().LastScene!;
                 Assert.Equal(1, scene.PolychromeSprites.Count);
                 var tile = scene.PolychromeSprites[0].Tile;
@@ -32,9 +28,8 @@ static class AtlasResidencyTests
             }
         });
 
-        t.Test("atlas residency bounds a thousand paint-only glyph sizes", () =>
+        t.AppTest("atlas residency bounds a thousand paint-only glyph sizes", new Size(80, 80), cx =>
         {
-            using var cx = TestAppContext.New(new Size(80, 80));
             var text = cx.App.TextSystem;
             text.RasterCacheLimit = 64;
             var font = text.ResolveFont(new Font(Font.SystemUi));
@@ -49,8 +44,7 @@ static class AtlasResidencyTests
             {
                 long blocking = GC.GetGCMemoryInfo(GCKind.FullBlocking).Index;
                 fontSize = 12f + index * 0.001f;
-                handle.Window.RefreshPaint();
-                cx.RunUntilParked();
+                cx.RepaintAndDrain(handle.Window);
                 Assert.Equal(blocking, GC.GetGCMemoryInfo(GCKind.FullBlocking).Index);
                 peak = Math.Max(peak, atlas.TileCount);
                 if (index % 64 == 0)
@@ -72,9 +66,8 @@ static class AtlasResidencyTests
                 $"atlas residency: {tileCount} tiles, {rasterCount} recipes, {RasterCount(text)} recipes after close");
         });
 
-        t.Test("software image tiles follow the displayed size and leave the active atlas after replacement", () =>
+        t.AppTest("software image tiles follow the displayed size and leave the active atlas after replacement", new Size(192, 192), cx =>
         {
-            using var cx = TestAppContext.New(new Size(192, 192));
             var pixels = new byte[1024 * 1024 * 4];
             int id = 0, edge = 64;
             var handle = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Img(ImageSource.Image(new RgbaImage(1024, 1024, pixels), $"frame-{id}"))
@@ -83,23 +76,20 @@ static class AtlasResidencyTests
             var first = cx.Scene()!.PolychromeSprites[0].Tile;
             Assert.Equal(new IntSize(64, 64), first.Bounds.Size);
             edge = 128;
-            handle.Window.Refresh();
-            cx.RunUntilParked();
+            cx.RefreshAndDrain(handle.Window);
             Assert.Equal(new IntSize(128, 128), cx.Scene()!.PolychromeSprites[0].Tile.Bounds.Size);
 
             for (id = 1; id <= 24; id++)
             {
-                handle.Window.Refresh();
-                cx.RunUntilParked();
+                cx.RefreshAndDrain(handle.Window);
                 Assert.Equal(1, atlas.TileCount);
             }
             Assert.Null(atlas.TilePixels(first.TileId));
             GC.KeepAlive(first);
         });
 
-        t.Test("atlas residency releases the last tile while idle without a draw or lookup", () =>
+        t.AppTest("atlas residency releases the last tile while idle without a draw or lookup", new Size(64, 64), cx =>
         {
-            using var cx = TestAppContext.New(new Size(64, 64));
             var atlas = CloseWithRetainedScene(cx);
             Collect();
             Assert.True(SpinWait.SpinUntil(() => atlas.TileCount == 0, TimeSpan.FromSeconds(5)),
@@ -222,19 +212,16 @@ static class AtlasResidencyTests
             GC.KeepAlive(residency);
         });
 
-        t.Test("atlas residency preserves public scene copies through image replacement", () =>
+        t.AppTest("atlas residency preserves public scene copies through image replacement", new Size(64, 64), cx =>
         {
-            using var cx = TestAppContext.New(new Size(64, 64));
             var window = RunImageReplacement(cx);
             Collect();
-            window.Refresh();
-            cx.RunUntilParked();
+            cx.RefreshAndDrain(window);
             Assert.Equal(0, cx.PlatformWindow().Atlas.TileCount, "a dead public scene releases its tile on an empty frame");
         });
 
-        t.Test("atlas residency releases unmounted scoped images without DropImage", () =>
+        t.AppTest("atlas residency releases unmounted scoped images without DropImage", new Size(64, 64), cx =>
         {
-            using var cx = TestAppContext.New(new Size(64, 64));
             bool mounted = true;
             int color = 0;
             var handle = cx.OpenWindow(() => new FnView((_, _, _) => mounted
@@ -243,24 +230,19 @@ static class AtlasResidencyTests
             for (int index = 0; index < 32; index++)
             {
                 mounted = false;
-                handle.Window.Refresh();
-                cx.RunUntilParked();
+                cx.RefreshAndDrain(handle.Window);
                 mounted = true;
-                handle.Window.Refresh();
-                cx.RunUntilParked();
+                cx.RefreshAndDrain(handle.Window);
             }
             mounted = false;
-            handle.Window.Refresh();
-            cx.RunUntilParked();
+            cx.RefreshAndDrain(handle.Window);
             Collect();
-            handle.Window.Refresh();
-            cx.RunUntilParked();
+            cx.RefreshAndDrain(handle.Window);
             Assert.Equal(0, atlas.TileCount, "atlas residency after unmount");
         });
 
-        t.Test("atlas residency keeps a cached-view image after its decoded entry is dropped", () =>
+        t.AppTest("atlas residency keeps a cached-view image after its decoded entry is dropped", new Size(64, 64), cx =>
         {
-            using var cx = TestAppContext.New(new Size(64, 64));
             var source = Solid(43);
             var handle = cx.OpenWindow((_, app) =>
             {
@@ -274,8 +256,7 @@ static class AtlasResidencyTests
             for (int index = 0; index < 3; index++)
             {
                 Collect();
-                cx.Update(app => handle.RootView.Update(app, (_, context) => context.Notify()));
-                cx.RunUntilParked();
+                cx.UpdateAndDrain(app => handle.RootView.Update(app, (_, context) => context.Notify()));
                 Assert.Equal((byte)43, cx.Capture()!.Pixels[0]);
             }
             Assert.True(handle.Window.CachedViewReplays > 0, "the image subtree was replayed");
@@ -421,9 +402,8 @@ static class AtlasResidencyTests
             GC.KeepAlive(held);
         });
 
-        t.Test("atlas residency releases the glyph tiles of the last presented scene after the window closes", () =>
+        t.AppTest("atlas residency releases the glyph tiles of the last presented scene after the window closes", new Size(800, 600), cx =>
         {
-            using var cx = TestAppContext.New(new Size(800, 600));
             var font = cx.App.TextSystem.ResolveFont(new Font(Font.SystemUi));
             var handle = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Canvas(static (_, _, _) => false, (_, _, window, _) =>
             {
@@ -433,8 +413,7 @@ static class AtlasResidencyTests
             var atlas = cx.PlatformWindow().Atlas;
             for (int frame = 0; frame < 3; frame++)
             {
-                handle.Window.RefreshPaint();
-                cx.RunUntilParked();
+                cx.RepaintAndDrain(handle.Window);
             }
             Assert.Equal(3000, atlas.BuildCount);
             handle.Window.Close();
@@ -443,9 +422,8 @@ static class AtlasResidencyTests
             Assert.True(SpinWait.SpinUntil(() => atlas.TileCount == 0, TimeSpan.FromSeconds(5)), $"{atlas.TileCount} tiles still live after close");
         });
 
-        t.Test("SVG sources and glyph recipes stay bounded until the last window closes", () =>
+        t.AppTest("SVG sources and glyph recipes stay bounded until the last window closes", new Size(80, 80), cx =>
         {
-            using var cx = TestAppContext.New(new Size(80, 80));
             var assets = new SvgAssets();
             cx.App.AssetSource = assets;
             cx.Platform.SvgRasterizer = (_, size) => new RgbaImage(size.Width, size.Height, new byte[size.Width * size.Height * 4]);
@@ -456,8 +434,7 @@ static class AtlasResidencyTests
             for (int index = 1; index < 257; index++)
             {
                 path = $"large/{index}.svg";
-                cx.Update(app => handle.RootView.Update(app, (_, context) => context.Notify()));
-                cx.RunUntilParked();
+                cx.UpdateAndDrain(app => handle.RootView.Update(app, (_, context) => context.Notify()));
                 peakBytes = Math.Max(peakBytes, sourceCache.Values.Sum(static data => data?.LongLength ?? 0));
             }
             Assert.Equal(257, assets.Loads);
@@ -466,8 +443,7 @@ static class AtlasResidencyTests
             var rasterizations = cx.Platform.SvgRasterizations;
             for (int index = 0; index < 30; index++)
             {
-                handle.Window.RefreshPaint();
-                cx.RunUntilParked();
+                cx.RepaintAndDrain(handle.Window);
             }
             Assert.Equal(257, assets.Loads);
             Assert.Equal(rasterizations, cx.Platform.SvgRasterizations);
@@ -547,8 +523,7 @@ static class AtlasResidencyTests
         int blocking = InducedCollections(atlas, listener);
         for (frame = 1; frame <= 300; frame++)
         {
-            handle.Window.RefreshPaint();
-            cx.RunUntilParked();
+            cx.RepaintAndDrain(handle.Window);
             int current = InducedCollections(atlas, listener);
             if (current != blocking)
                 Assert.Equal(blocking, current, $"Induced blocking Gen2 during glyph churn (zoom={zoom}, frame={frame})");
@@ -714,15 +689,13 @@ static class AtlasResidencyTests
         {
             cx.App.DropImage(source!);
             source = Solid(index);
-            handle.Window.Refresh();
-            cx.RunUntilParked();
+            cx.RefreshAndDrain(handle.Window);
             Assert.Equal((byte)index, cx.Capture()!.Pixels[0]);
             if (index % 32 == 0) Collect();
         }
         cx.App.DropImage(source!);
         source = null;
-        handle.Window.Refresh();
-        cx.RunUntilParked();
+        cx.RefreshAndDrain(handle.Window);
         Assert.Null(atlas.TilePixels(held.PolychromeSprites[0].Tile.TileId), "the old tile still occupies the active atlas lookup");
         Collect();
         Assert.Equal((byte)1, SoftwareRaster.Render(held, atlas).Pixels[0]);

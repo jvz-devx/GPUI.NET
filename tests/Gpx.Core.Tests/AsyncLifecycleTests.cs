@@ -1,7 +1,4 @@
 using System.Diagnostics;
-using System.Runtime.CompilerServices;
-using Gpx.Headless;
-using Gpx.Testing;
 
 namespace Gpx.Core.Tests;
 
@@ -9,9 +6,8 @@ static class AsyncLifecycleTests
 {
     public static void Register(TestRegistry tests)
     {
-        tests.Test("spawn cancellation/entity release frees a gate for another spawn", () =>
+        tests.AppTest("spawn cancellation/entity release frees a gate for another spawn", harness =>
         {
-            using var harness = TestAppContext.New();
             using var gate = new SemaphoreSlim(1, 1);
             var owner = harness.New(() => new object());
             var first = owner.Update(harness.App, (_, context) => context.Spawn(async (_, app) =>
@@ -37,9 +33,8 @@ static class AsyncLifecycleTests
             Assert.True(second.IsCompletedSuccessfully);
         });
 
-        tests.Test("async lifecycle: advancing the clock starts queued spawns before moving time", () =>
+        tests.AppTest("async lifecycle: advancing the clock starts queued spawns before moving time", harness =>
         {
-            using var harness = TestAppContext.New();
             var task = harness.App.Spawn(app => app.BackgroundExecutor.Timer(TimeSpan.FromMilliseconds(250)));
 
             harness.AdvanceClock(TimeSpan.FromMilliseconds(300));
@@ -48,10 +43,9 @@ static class AsyncLifecycleTests
         });
 
         // 31555dd: a timer resumed through the thread pool, so AdvanceClock passed the next deadline before the chained timer was armed.
-        tests.Test("regress/async: chained timers resume at each deadline before AdvanceClock reaches its target", () =>
-            Prop.ForAll(g => (Delays: g.List(1, 8, g => g.Int(1, 500)), Slack: g.Int(0, 300)), c =>
+        tests.AppProperty("regress/async: chained timers resume at each deadline before AdvanceClock reaches its target",
+            g => (Delays: g.List(1, 8, g => g.Int(1, 500)), Slack: g.Int(0, 300)), (c, harness) =>
             {
-                using var harness = TestAppContext.New();
                 var deadlines = new List<TimeSpan>();
                 var task = harness.App.Spawn(async app =>
                 {
@@ -68,11 +62,10 @@ static class AsyncLifecycleTests
                 Assert.SequenceEqual(c.Delays.Select(delay => TimeSpan.FromMilliseconds(sum += delay)), deadlines);
                 Assert.True(task.IsCompletedSuccessfully);
                 Assert.Equal(target, harness.Dispatcher.Now);
-            }, cases: 100));
+            }, cases: 100);
 
-        tests.Test("async lifecycle: entity release unwinds a spawn waiting on a timer", () =>
+        tests.AppTest("async lifecycle: entity release unwinds a spawn waiting on a timer", harness =>
         {
-            using var harness = TestAppContext.New();
             var entity = harness.New(() => new object());
             var cleanup = new Cleanup();
             var task = entity.Update(harness.App, (_, context) => context.Spawn((_, app) => Wait(app, cleanup)));
@@ -84,9 +77,8 @@ static class AsyncLifecycleTests
             CheckCleanup(task, cleanup);
         });
 
-        tests.Test("async lifecycle: app quit unwinds a spawn waiting on a timer", () =>
+        tests.AppTest("async lifecycle: app quit unwinds a spawn waiting on a timer", harness =>
         {
-            using var harness = TestAppContext.New();
             var cleanup = new Cleanup();
             var task = harness.App.Spawn(app => Wait(app, cleanup));
             harness.RunUntilParked();
@@ -96,9 +88,8 @@ static class AsyncLifecycleTests
             CheckCleanup(task, cleanup);
         });
 
-        tests.Test("async lifecycle: releasing an entity cancels its wait for background work", () =>
+        tests.AppTest("async lifecycle: releasing an entity cancels its wait for background work", seed: 7, harness =>
         {
-            using var harness = TestAppContext.New(seed: 7);
             var entity = harness.New(() => new object());
             var work = new TaskCompletionSource<int>();
             var cleanup = new Cleanup();
@@ -123,9 +114,8 @@ static class AsyncLifecycleTests
             harness.RunUntilParked();
         });
 
-        tests.Test("async lifecycle: a timer retry loop parks after the first cancellation", () =>
+        tests.AppTest("async lifecycle: a timer retry loop parks after the first cancellation", harness =>
         {
-            using var harness = TestAppContext.New();
             var entity = harness.New(() => new object());
             int iterations = 0, cancellations = 0;
             var task = entity.Update(harness.App, (_, context) => context.Spawn(async (weak, app) =>
@@ -152,9 +142,8 @@ static class AsyncLifecycleTests
             Assert.Equal(beforeRelease + 1, iterations);
         });
 
-        tests.Test("async lifecycle: quit drops foreign continuations without inline recursion", () =>
+        tests.AppTest("async lifecycle: quit drops foreign continuations without inline recursion", harness =>
         {
-            using var harness = TestAppContext.New();
             var gate = new TaskCompletionSource();
             int iterations = 0, firstDepth = 0, lastDepth = 0;
             var task = harness.App.Spawn(async _ =>
@@ -178,9 +167,8 @@ static class AsyncLifecycleTests
             Assert.Equal(0, iterations);
         });
 
-        tests.Test("async lifecycle: quit unwinds pending waits without running their continuations inline", () =>
+        tests.AppTest("async lifecycle: quit unwinds pending waits without running their continuations inline", harness =>
         {
-            using var harness = TestAppContext.New();
             var entity = harness.New(() => new object());
             int cleanupCount = 0, yields = 0;
             int cleanupDuringCancellation = -1;
@@ -204,9 +192,8 @@ static class AsyncLifecycleTests
             Assert.Equal(1, yields);
         });
 
-        tests.Test("async lifecycle: fire-and-forget spawn faults reach stderr", () =>
+        tests.AppTest("async lifecycle: fire-and-forget spawn faults reach stderr", harness =>
         {
-            using var harness = TestAppContext.New();
             harness.FailOnSpawnFault = false;
             var stderr = Console.Error;
             using var capture = new StringWriter();
@@ -221,30 +208,26 @@ static class AsyncLifecycleTests
             Assert.True(capture.ToString().Contains("IndexOutOfRangeException: spawn regression probe"), capture.ToString());
         });
 
-        tests.Test("async lifecycle: an awaited and handled Spawn fault is not reported", () =>
+        tests.AppTest("async lifecycle: an awaited and handled Spawn fault is not reported", harness =>
         {
-            using var harness = TestAppContext.New();
             var failure = new FormatException("handled spawn fault");
             Assert.SequenceEqual(Array.Empty<Exception>(), CaptureSpawnFaults(harness, () => AwaitAndHandleSpawn(harness, failure)));
         });
 
-        tests.Test("async lifecycle: an awaited Spawn fault reports only at the unobserved outer task", () =>
+        tests.AppTest("async lifecycle: an awaited Spawn fault reports only at the unobserved outer task", harness =>
         {
-            using var harness = TestAppContext.New();
             var failure = new FormatException("nested spawn fault");
             Assert.SequenceEqual(new Exception[] { failure }, CaptureSpawnFaults(harness, () => StartNestedSpawn(harness, failure)));
         });
 
-        tests.Test("async lifecycle: an unobserved generic Spawn fault reaches the hook once", () =>
+        tests.AppTest("async lifecycle: an unobserved generic Spawn fault reaches the hook once", harness =>
         {
-            using var harness = TestAppContext.New();
             var failure = new FormatException("generic spawn fault");
             Assert.SequenceEqual(new Exception[] { failure }, CaptureSpawnFaults(harness, () => StartGenericSpawn(harness, failure)));
         });
 
-        tests.Test("async lifecycle: a dispatched observer failure reaches the callback hook once", () =>
+        tests.AppTest("async lifecycle: a dispatched observer failure reaches the callback hook once", harness =>
         {
-            using var harness = TestAppContext.New();
             var entity = harness.New(() => new object());
             var failure = new FormatException("observer regression probe");
             using var subscription = harness.App.Observe(entity, (Action<Entity<object>, App>)((_, _) => throw failure));

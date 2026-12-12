@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // Differential: several hover watches can watch one hitbox (a group's own hover style and every member's group-hover style

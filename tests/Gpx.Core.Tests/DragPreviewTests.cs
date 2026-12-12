@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 static class DragPreviewTests
@@ -9,9 +6,8 @@ static class DragPreviewTests
 
     public static void Register(TestRegistry tests) => tests.Group("drag previews", tests =>
     {
-        tests.Test("releases a newly built preview after drop cancel and close", () =>
+        tests.AppTest("releases a newly built preview after drop cancel and close", new Size(400, 300), test =>
         {
-            using var test = TestAppContext.New(new Size(400, 300));
             int drops = 0;
             var window = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div().Flex()
                 .Child(Ui.Div().Id("source").W(60).H(30).OnDrag("payload", (_, _, _, app) => app.New(Preview)))
@@ -40,9 +36,8 @@ static class DragPreviewTests
             Assert.Equal(0, test.App.EntityCount);
         });
 
-        tests.Test("releases the file drag preview on exit submit and close", () =>
+        tests.AppTest("releases the file drag preview on exit submit and close", new Size(400, 300), test =>
         {
-            using var test = TestAppContext.New(new Size(400, 300));
             var window = test.OpenWindow(Preview).Window;
             int baseline = test.App.EntityCount;
             var point = new Point(10, 10);
@@ -66,9 +61,8 @@ static class DragPreviewTests
             Assert.Equal(0, test.App.EntityCount);
         });
 
-        tests.Test("does not release a preexisting preview from the caller", () =>
+        tests.AppTest("does not release a preexisting preview from the caller", test =>
         {
-            using var test = TestAppContext.New();
             var shared = test.New(Preview);
             var window = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div().Id("source").W(60).H(30)
                 .OnDrag("payload", (_, _, _, _) => shared))).Window;
@@ -82,9 +76,8 @@ static class DragPreviewTests
             Assert.False(shared.IsReleased);
         });
 
-        tests.Test("keeps drops working when a lazy builder returns a released preview", () =>
+        tests.AppTest("keeps drops working when a lazy builder returns a released preview", test =>
         {
-            using var test = TestAppContext.New();
             Entity<FnView>? cached = null;
             List<string> drops = [];
             var window = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div().Flex()
@@ -107,9 +100,8 @@ static class DragPreviewTests
             Assert.SequenceEqual(new[] { "payload", "payload" }, drops);
         });
 
-        tests.Test("ends the drag on repaint after the caller has released its preview", () =>
+        tests.AppTest("ends the drag on repaint after the caller has released its preview", test =>
         {
-            using var test = TestAppContext.New();
             var shared = test.New(Preview);
             int drops = 0;
             var window = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div().Flex()
@@ -119,8 +111,7 @@ static class DragPreviewTests
             BeginDrag(test);
             Assert.Equal(shared.Id, Assert.NotNull(window.ActiveDrag).View.EntityId);
             test.Update(app => shared.Release(app));
-            window.Refresh();
-            test.RunUntilParked();
+            test.RefreshAndDrain(window);
 
             Assert.Null(window.ActiveDrag);
             var target = new Point(80, 10);

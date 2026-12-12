@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // Painter's-order-preserving batch coalescing (Scene.Finish, BatchCoalescer): fewer batches, byte-identical SoftwareRaster pixels,
@@ -14,8 +11,7 @@ static class SceneBatchCoalescingTests
     {
         t.Test("500 bordered cards with labels: 1,001 batches become 3 with identical pixels", () =>
         {
-            var (cx, _) = H.Window((v, w, c) => Cards(500, 60, 22), 1280, 800);
-            using var _c = cx;
+            using var cx = H.Window(out _, (v, w, c) => Cards(500, 60, 22), 1280, 800);
             var (before, after) = Pair(cx.Scene()!);
             int was = before.Batches().Count(), now = after.Batches().Count();
             Assert.Equal(1001, was, "bg quad, label, border quad per card in paint order");
@@ -25,14 +21,13 @@ static class SceneBatchCoalescingTests
 
         t.Test("modal, tooltip and translucent scrim over a card grid stay on top, pixels identical", () =>
         {
-            var (cx, _) = H.Window((v, w, c) => Ui.Div().SizeFull().Bg(Rgba.White)
+            using var cx = H.Window(out _, (v, w, c) => Ui.Div().SizeFull().Bg(Rgba.White)
                 .Child(Cards(160, 70, 24))
                 .Child(Ui.Div().Absolute().Top(Length.Px(0)).Left(Length.Px(0)).SizeFull().Bg(new Rgba(0, 0, 0, 0.35f)))
                 .Child(Ui.Div().Absolute().Top(Length.Px(80)).Left(Length.Px(90)).W(Length.Px(220)).H(Length.Px(120)).Bg(Rgba.White)
                     .Rounded(Length.Px(8)).Border1().BorderColor(Ink).ShadowLg().P(Length.Px(8)).Child("Discard changes?").Child("Cancel"))
                 .Child(Ui.Div().Absolute().Top(Length.Px(30)).Left(Length.Px(40)).Bg(new Rgba(0.1f, 0.1f, 0.1f, 0.9f)).P(Length.Px(4))
                     .TextColor(Rgba.White).Child("Tooltip over a label")), 640, 400);
-            using var _c = cx;
             var (before, after) = Pair(cx.Scene()!);
             int was = before.Batches().Count(), now = after.Batches().Count();
             Assert.True(was > 300 && now < 20, $"batches {was} -> {now}");
@@ -41,8 +36,7 @@ static class SceneBatchCoalescingTests
 
         t.Test("rows clipped by a scrolled container coalesce without leaking past the clip", () =>
         {
-            var (cx, _) = H.Window((v, w, c) => Clipped(-37, 13), 640, 400, scale: 2);
-            using var _c = cx;
+            using var cx = H.Window(out _, (v, w, c) => Clipped(-37, 13), 640, 400, scale: 2);
             var (before, after) = Pair(cx.Scene()!);
             int was = before.Batches().Count(), now = after.Batches().Count();
             Assert.True(now <= 3 && was > 80, $"rows and cards share batches: {was} -> {now}: " +
@@ -54,8 +48,7 @@ static class SceneBatchCoalescingTests
         {
             // At 1.5x, rows 18 px tall start at fractional device rows, so each row's background shares a pixel row with the previous
             // row's border: those pairs really overlap and form a chain the coalescer must keep (pixel parity proves it does).
-            var (cx, _) = H.Window((v, w, c) => Clipped(-37.5f, 13.25f), 640, 400, scale: 1.5f);
-            using var _c = cx;
+            using var cx = H.Window(out _, (v, w, c) => Clipped(-37.5f, 13.25f), 640, 400, scale: 1.5f);
             var (before, after) = Pair(cx.Scene()!);
             Assert.True(after.Batches().Count() <= before.Batches().Count(), "never more batches than insertion order");
             Verify(before, after, cx.PlatformWindow().Atlas);
@@ -188,8 +181,7 @@ static class SceneBatchCoalescingTests
 
         t.Test("Insert, Replay and Clone after Finish keep painter's order", () =>
         {
-            var (cx, _) = H.Window((v, w, c) => Cards(120, 60, 22), 640, 400);
-            using var _c = cx;
+            using var cx = H.Window(out _, (v, w, c) => Cards(120, 60, 22), 640, 400);
             var atlas = cx.PlatformWindow().Atlas;
             var (before, after) = Pair(cx.Scene()!);
             Assert.True(after.Batches().Count() <= 3, "coalesced");
@@ -207,8 +199,7 @@ static class SceneBatchCoalescingTests
 
         t.Test("steady-state Finish and batch walk allocate nothing", () =>
         {
-            var (cx, _) = H.Window((v, w, c) => Cards(500, 60, 22), 1280, 800);
-            using var _c = cx;
+            using var cx = H.Window(out _, (v, w, c) => Cards(500, 60, 22), 1280, 800);
             var (source, _) = Pair(cx.Scene()!);
             var sequence = new List<(PrimitiveKind Kind, int Index)>();
             foreach (var b in source.Batches()) for (int i = b.Start; i < b.Start + b.Count; i++) sequence.Add((b.Kind, i));

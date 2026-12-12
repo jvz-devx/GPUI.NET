@@ -1,16 +1,11 @@
-using System.Runtime.CompilerServices;
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 static class LayoutNodeRetentionTests
 {
     public static void Register(TestRegistry tests) => tests.Group("layout node retention", group =>
     {
-        group.Test("shrinking the full layout releases discarded measurement payloads", () =>
+        group.AppTest("shrinking the full layout releases discarded measurement payloads", seed: 1, context =>
         {
-            using var context = TestAppContext.New(seed: 1);
             var payloads = new List<WeakReference<byte[]>>();
             int rows = 0;
             var window = context.OpenWindow(() => new FnView((_, _, _) =>
@@ -27,7 +22,7 @@ static class LayoutNodeRetentionTests
             for (int frame = 0; frame < 60; frame++) window.Draw();
             Assert.Equal(1, window.Diagnostics.LayoutNodes);
             Assert.Equal(512, payloads.Count);
-            ForceCollection();
+            H.ForceCollection();
             Assert.Equal(0, payloads.Count(payload => payload.TryGetTarget(out _)), "live removed measurement payloads");
             GC.KeepAlive(window);
         });
@@ -39,7 +34,7 @@ static class LayoutNodeRetentionTests
             engine.ComputeLayout(root, AvailableSize.MaxContent, 1);
             var shot = AddMeasuredNode(engine);
             engine.Truncate(1);
-            ForceCollection();
+            H.ForceCollection();
             Assert.Equal(0, shot.Count(reference => reference.TryGetTarget(out _)), "live paint-only node references");
             engine.Clear();
             root = engine.RequestLayout(new Style(), 16, []);
@@ -94,13 +89,6 @@ static class LayoutNodeRetentionTests
         var reuseKey = new object();
         engine.RequestMeasuredLayout(style, 16, (_, _) => new Size(1, payload.Length), reuseKey);
         return [new(style), new(payload), new(reuseKey)];
-    }
-
-    static void ForceCollection()
-    {
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-        GC.Collect();
     }
 
     sealed class Measured : Element<bool, bool>

@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // Lane C1: frame-rate limits (GPUI window.rs @7c643f45: minimum_frame_interval, FramePacer, InputRateTracker, the on_request_frame
@@ -257,9 +254,8 @@ static class FrameThrottleTests
             Assert.Null(r.W.MinimumFrameInterval);
         });
 
-        t.Test("App exposes thermal state and power mode with change observers on the main thread", () =>
+        t.AppTest("App exposes thermal state and power mode with change observers on the main thread", cx =>
         {
-            using var cx = TestAppContext.New();
             int thermal = 0, power = 0;
             var sub = cx.App.OnThermalStateChange(app => { Assert.True(cx.Dispatcher.IsMainThread); Assert.Equal(ThermalState.Critical, app.ThermalState); thermal++; });
             cx.App.OnPowerModeChange(app => { Assert.Equal(PowerMode.LowPower, app.PowerMode); power++; });

@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // Runtime paint-phase guards on the paint methods that had none (analyzer catalog GPX6002). Each call is made outside a frame

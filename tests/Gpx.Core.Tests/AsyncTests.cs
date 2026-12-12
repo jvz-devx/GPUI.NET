@@ -1,15 +1,11 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 static class AsyncTests
 {
     public static void Register(TestRegistry t) => t.Group("async", t =>
     {
-        t.Test("spawn runs on main thread after dispatch; awaits resume on main thread", () =>
+        t.AppTest("spawn runs on main thread after dispatch; awaits resume on main thread", cx =>
         {
-            using var cx = TestAppContext.New();
             var e = cx.New(() => new Counter());
             var log = new List<string>();
             Task? task = null;
@@ -32,9 +28,8 @@ static class AsyncTests
             Assert.Equal(9, cx.Read(e).Count);
         });
 
-        t.Test("weak entity update after release throws EntityReleasedException in task", () =>
+        t.AppTest("weak entity update after release throws EntityReleasedException in task", cx =>
         {
-            using var cx = TestAppContext.New();
             cx.FailOnSpawnFault = false;
             var e = cx.New(() => new Counter());
             Task? task = null;

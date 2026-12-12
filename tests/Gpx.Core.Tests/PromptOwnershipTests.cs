@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 static class PromptOwnershipTests
@@ -12,9 +9,8 @@ static class PromptOwnershipTests
 
     public static void Register(TestRegistry tests) => tests.Group("prompt ownership", tests =>
     {
-        tests.Test("answering five prompts releases each fallback view", () =>
+        tests.AppTest("answering five prompts releases each fallback view", test =>
         {
-            using var test = TestAppContext.New();
             var window = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div())).Window;
             test.RunUntilParked();
             int baseline = test.App.EntityCount;
@@ -31,9 +27,8 @@ static class PromptOwnershipTests
             }
         });
 
-        tests.Test("replacement and close release their fallback views", () =>
+        tests.AppTest("replacement and close release their fallback views", test =>
         {
-            using var test = TestAppContext.New();
             var window = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div())).Window;
             var survivor = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div())).Window;
             test.RunUntilParked();
@@ -52,9 +47,8 @@ static class PromptOwnershipTests
             Assert.Equal(baseline + 1, countAfterReplacement);
         });
 
-        tests.Test("answering and closing leave a caller-owned prompt view alive", () =>
+        tests.AppTest("answering and closing leave a caller-owned prompt view alive", test =>
         {
-            using var test = TestAppContext.New();
             var window = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div())).Window;
             test.OpenWindow(() => new FnView((_, _, _) => Ui.Div()));
             var focus = test.App.FocusHandle();

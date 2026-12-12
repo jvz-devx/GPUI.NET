@@ -1,6 +1,3 @@
-using System.Runtime.CompilerServices;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 /// <summary>Property tests that pin bugs fixed in the layout engine. Each names its fixing commit.</summary>
@@ -274,7 +271,7 @@ static class RegressLayoutPropertyTests
                 }
                 engine.Clear();
                 var live = Frame(engine, c.Last);
-                ForceCollection();
+                H.ForceCollection();
                 Assert.Equal(0, dropped.Count(w => w.TryGetTarget(out _)), "payloads of nodes no longer in the layout");
                 GC.KeepAlive(live);
             }, cases: 40));
@@ -303,12 +300,5 @@ static class RegressLayoutPropertyTests
         var reuseKey = new object();
         engine.RequestMeasuredLayout(style, 16, (_, _) => new Size(1, payload.Length), reuseKey);
         return [new(style), new(payload), new(reuseKey)];
-    }
-
-    static void ForceCollection()
-    {
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-        GC.Collect();
     }
 }

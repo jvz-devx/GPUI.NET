@@ -1,5 +1,4 @@
 #pragma warning disable GPXRENDER
-using Gpx.Testing;
 
 namespace Gpx.Core.Tests;
 

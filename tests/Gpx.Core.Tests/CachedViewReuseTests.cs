@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // A cached view that prepaints again on a hit (scroll, RefreshPaint) refills its previous state, captures and paint record
@@ -13,9 +10,8 @@ static class CachedViewReuseTests
 
     public static void Register(TestRegistry tests) => tests.Group("cached view reuse", tests =>
     {
-        tests.Test("a top-level paint record that owns its buffer is refilled in place, one with children is not", () =>
+        tests.AppTest("a top-level paint record that owns its buffer is refilled in place, one with children is not", new Size(100, 100), cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 100));
             PaintRecord? owned = null, parent = null;
             var color = Rgba.White;
             cx.OpenWindow(() => new FnView((_, _, _) => Ui.Canvas(static (_, _, _) => true, (bounds, _, window, _) =>
@@ -50,9 +46,8 @@ static class CachedViewReuseTests
             Assert.Equal(Rgba.White, firstParent.Buffer.Scene.Quads[0].Background.Color0);
         });
 
-        tests.Test("a paint record that owns its buffer is not refilled while another record captures", () =>
+        tests.AppTest("a paint record that owns its buffer is not refilled while another record captures", new Size(100, 100), cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 100));
             PaintRecord? loose = null, nested = null;
             cx.OpenWindow(() => new FnView((_, _, _) => Ui.Canvas(static (_, _, _) => true, (bounds, _, window, _) =>
             {
@@ -107,9 +102,8 @@ static class CachedViewReuseTests
             Assert.Equal(ulong.MaxValue, record.GroupBinding);
         });
 
-        tests.Test("after RefreshPaint frames, a clean frame replays what the last one painted", () =>
+        tests.AppTest("after RefreshPaint frames, a clean frame replays what the last one painted", new Size(100, 100), cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 100));
             var color = Rgba.White;
             int paints = 0;
             var pane = cx.New(() => new FnView((_, _, _) => Ui.Canvas(static (_, _, _) => true, (bounds, _, window, _) =>
@@ -124,8 +118,7 @@ static class CachedViewReuseTests
             foreach (var next in Colors)
             {
                 color = next;
-                window.RefreshPaint();
-                cx.RunUntilParked();
+                cx.RepaintAndDrain(window);
                 Assert.Equal(next, Shown());
             }
             int replays = window.CachedViewReplays, painted = paints;
@@ -169,9 +162,8 @@ static class CachedViewReuseTests
             }
         });
 
-        tests.Test("a nested cached view's paint dependency invalidates after its parent scrolls, replays and refreshes paint", () =>
+        tests.AppTest("a nested cached view's paint dependency invalidates after its parent scrolls, replays and refreshes paint", new Size(120, 120), cx =>
         {
-            using var cx = TestAppContext.New(new Size(120, 120));
             var scroll = new ScrollHandle();
             var model = cx.New(() => new Counter());
             var child = cx.New(() => new FnView((_, _, _) => Ui.Canvas(static (_, _, _) => true,
@@ -185,8 +177,7 @@ static class CachedViewReuseTests
             int value = 0;
             void Check(string when)
             {
-                cx.Update(app => model.Update(app, (m, c) => { m.Value = ++value; c.Notify(); }));
-                cx.RunUntilParked();
+                cx.UpdateAndDrain(app => model.Update(app, (m, c) => { m.Value = ++value; c.Notify(); }));
                 Assert.Equal(Colors[value % Colors.Length], Shown(), when);
             }
 
@@ -197,10 +188,8 @@ static class CachedViewReuseTests
             for (int tick = 0; tick < 2; tick++) { handle.RootView.Notify(cx.App); cx.RunUntilParked(); }
             Assert.True(window.CachedViewReplays > 0, "the parent replays");
             Check("after the parent replays");
-            window.RefreshPaint();
-            cx.RunUntilParked();
-            window.RefreshPaint();
-            cx.RunUntilParked();
+            cx.RepaintAndDrain(window);
+            cx.RepaintAndDrain(window);
             Check("after RefreshPaint frames");
             cx.SimulateScroll(new Point(10, 10), new Point(0, -5), default, window);
             Check("after another scroll frame");

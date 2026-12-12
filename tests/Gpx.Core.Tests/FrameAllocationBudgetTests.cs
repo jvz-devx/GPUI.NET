@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // Steady-state allocation budgets for a frame, per element. A data grid redraws hundreds of cells per frame, and the cell recipe
@@ -34,8 +31,7 @@ static class FrameAllocationBudgetTests
             var window = handle.Window;
             void Frame()
             {
-                cx.Update(_ => window.Refresh());
-                cx.RunUntilParked();
+                cx.UpdateAndDrain(_ => window.Refresh());
             }
             const int steps = 24;
             for (int warmup = 0; warmup < steps; warmup++) Frame();

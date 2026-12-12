@@ -1,5 +1,4 @@
 using System.Text.Json.Serialization;
-using Gpx.Testing;
 
 namespace Gpx.Core.Tests;
 

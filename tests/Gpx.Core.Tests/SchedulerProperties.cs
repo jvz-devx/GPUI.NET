@@ -1,6 +1,3 @@
-using System.Runtime.CompilerServices;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // Mutation testing (R11) found DispatcherTimers' delay bounds, alarm arming and rounding, Post and Close untested, and
@@ -244,9 +241,7 @@ static class SchedulerProperties
             var timers = new DispatcherTimers(clock, _ => throw new InvalidOperationException("nothing is due"));
             var (work, alarm) = ScheduleTracked(timers, clock);
             timers.Close();
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-            GC.Collect();
+            H.ForceCollection();
             Assert.False(work.IsAlive, "the waiting work is still referenced after Close");
             Assert.False(alarm.IsAlive, "the disposed alarm is still referenced after Close");
             GC.KeepAlive(timers);
@@ -300,9 +295,7 @@ static class SchedulerProperties
             turns.Submit(() => ran.Add(99));
             turns.Drain();
             Assert.SequenceEqual(new[] { 0, 1, 2, 3, 4, 99, 10, 11, 12 }, ran);
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-            GC.Collect();
+            H.ForceCollection();
             Assert.True(refs.All(r => !r.IsAlive), $"{refs.Count(r => r.IsAlive)} of {refs.Count} finished items still referenced");
             GC.KeepAlive(turns);
         });

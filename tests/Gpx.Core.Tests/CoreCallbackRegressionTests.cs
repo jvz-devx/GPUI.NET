@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 static class CoreCallbackRegressionTests
@@ -32,9 +29,8 @@ static class CoreCallbackRegressionTests
 
     public static void Register(TestRegistry tests) => tests.Group("core-callback-regressions", tests =>
     {
-        tests.Test("quit inside an entity update waits for the lease", () =>
+        tests.AppTest("quit inside an entity update waits for the lease", test =>
         {
-            using var test = TestAppContext.New();
             int hookCalls = 0;
             var entity = NewWithQuitHook(test, () => hookCalls++);
             entity.Update(test.App, (_, context) =>
@@ -48,9 +44,8 @@ static class CoreCallbackRegressionTests
             AssertQuit(test, hookCalls);
         });
 
-        tests.Test("quit inside a listener lets the handler finish", () =>
+        tests.AppTest("quit inside a listener lets the handler finish", test =>
         {
-            using var test = TestAppContext.New();
             int hookCalls = 0, afterQuit = 0;
             test.OpenWindow((_, app) => app.New<FnView>(context =>
             {
@@ -68,9 +63,8 @@ static class CoreCallbackRegressionTests
             Assert.Equal(1, afterQuit);
         });
 
-        tests.Test("deferred quit finishes when update throws and preserves the original error", () =>
+        tests.AppTest("deferred quit finishes when update throws and preserves the original error", test =>
         {
-            using var test = TestAppContext.New();
             int hookCalls = 0;
             var entity = NewWithQuitHook(test, () => hookCalls++);
             var expected = new FormatException("after Quit");
@@ -83,9 +77,8 @@ static class CoreCallbackRegressionTests
             AssertQuit(test, hookCalls);
         });
 
-        tests.Test("worker close leaves window and root intact until UI close", () =>
+        tests.AppTest("worker close leaves window and root intact until UI close", test =>
         {
-            using var test = TestAppContext.New();
             int released = 0, closed = 0, tabChanges = 0;
             test.App.OnWindowClosed((_, _) => closed++);
             using var tabs = test.App.SystemWindowTabs.Observe(_ => tabChanges++);
@@ -116,9 +109,8 @@ static class CoreCallbackRegressionTests
             Assert.False(test.Platform.OpenWindows.Contains(platform));
         });
 
-        tests.Test("worker title change leaves platform title and subsequent tab notifications intact", () =>
+        tests.AppTest("worker title change leaves platform title and subsequent tab notifications intact", test =>
         {
-            using var test = TestAppContext.New();
             int tabChanges = 0;
             var tabs = test.App.SystemWindowTabs;
             using var tabObserver = tabs.Observe(_ => tabChanges++);
@@ -141,9 +133,8 @@ static class CoreCallbackRegressionTests
             Assert.Equal(tabBaseline + 2, tabChanges);
         });
 
-        tests.Test("worker window mutators and quit-hook registration reject before writing", () =>
+        tests.AppTest("worker window mutators and quit-hook registration reject before writing", test =>
         {
-            using var test = TestAppContext.New();
             var window = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div())).Window;
             var platform = test.PlatformWindow(window);
             var originalSize = platform.ContentSize;
@@ -171,9 +162,8 @@ static class CoreCallbackRegressionTests
             Assert.Equal(0, hookCalls);
         });
 
-        tests.Test("activation delivers observers, updates last-active and retries a deferred frame after an error", () =>
+        tests.AppTest("activation delivers observers, updates last-active and retries a deferred frame after an error", test =>
         {
-            using var test = TestAppContext.New();
             test.App.Core.FrameThrottling = true;
             var anchor = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div())).Window;
             var other = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div())).Window;
@@ -212,9 +202,8 @@ static class CoreCallbackRegressionTests
             Assert.Equal(priorRenders + 1, view.Renders, "activation retries the frame before the deadline");
         });
 
-        tests.Test("keyboard layout delivers every observer each time and preserves the first error", () =>
+        tests.AppTest("keyboard layout delivers every observer each time and preserves the first error", test =>
         {
-            using var test = TestAppContext.New();
             List<int> calls = [];
             var expected = new FormatException("first layout observer");
             var secondary = new ArgumentException("second layout observer");
@@ -231,9 +220,8 @@ static class CoreCallbackRegressionTests
             Assert.SequenceEqual([1, 2, 3, 4, 1, 2, 3, 4], calls);
         });
 
-        tests.Test("raw headless input captures UI context and restores the caller's context", () =>
+        tests.AppTest("raw headless input captures UI context and restores the caller's context", test =>
         {
-            using var test = TestAppContext.New();
             var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var finished = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
             int mainThread = Environment.CurrentManagedThreadId, handlerThread = 0;

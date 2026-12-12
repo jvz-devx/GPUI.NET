@@ -1,15 +1,11 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 static class PlatformCallbackOrderingTests
 {
     public static void Register(TestRegistry tests) => tests.Group("platform callback ordering", tests =>
     {
-        tests.Test("resize and move observe the view only after its update", () =>
+        tests.AppTest("resize and move observe the view only after its update", new Size(300, 200), test =>
         {
-            using var test = TestAppContext.New(new Size(300, 200));
             var observed = new List<Size>();
             var handle = test.OpenWindow((window, app) => app.New<FnView>(cx =>
             {
@@ -34,9 +30,8 @@ static class PlatformCallbackOrderingTests
             Assert.Equal(3, observed.Count);
         });
 
-        tests.Test("activation observes the view only after its update", () =>
+        tests.AppTest("activation observes the view only after its update", test =>
         {
-            using var test = TestAppContext.New();
             int calls = 0;
             var handle = test.OpenWindow((window, app) => app.New<FnView>(cx =>
             {
@@ -59,8 +54,7 @@ static class PlatformCallbackOrderingTests
 
         tests.Test("forced resize frame waits for the update and presents the new size", () =>
         {
-            var (test, handle) = H.Window((_, _, _) => Ui.Div().SizeFull(), w: 300, h: 200);
-            using var context = test;
+            using var test = H.Window(out var handle, (_, _, _) => Ui.Div().SizeFull(), w: 300, h: 200);
             var window = handle.Window;
             var platform = test.PlatformWindow(window);
             test.RunUntilParked();
@@ -84,7 +78,7 @@ static class PlatformCallbackOrderingTests
         {
             HeadlessWindow platform = null!;
             bool requestAgain = false;
-            var (test, handle) = H.Window((_, _, _) =>
+            var test = H.Window(out var handle, (_, _, _) =>
             {
                 if (requestAgain)
                 {

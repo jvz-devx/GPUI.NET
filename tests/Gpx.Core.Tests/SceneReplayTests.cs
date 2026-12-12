@@ -1,5 +1,3 @@
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // Scene.Capture and Scene.Replay, the scene half of cached-view replay: a captured range replayed into a later scene draws the

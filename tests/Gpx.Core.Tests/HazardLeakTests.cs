@@ -1,8 +1,5 @@
 using System.Collections;
 using System.Reflection;
-using System.Runtime.CompilerServices;
-using Gpx.Headless;
-using Gpx.Testing;
 
 namespace Gpx.Core.Tests;
 
@@ -18,12 +15,11 @@ static class HazardLeakTests
         // notify, emit and release while delivery is in progress.
         tests.Test("hazard/leak: subscribe, dispose and release from inside callbacks leaves no registry growth and nothing fires after dispose", () =>
             Prop.ForAll(g => g.List(1, 30, g => (Op: g.Int(0, 9), A: g.Int(0, 99), B: g.Int(0, 99))), RunReentrant, cases: 80));
-        tests.Test("hazard/leak: released entity state and closed windows become collectable", CollectReleased);
+        tests.AppTest("hazard/leak: released entity state and closed windows become collectable", CollectReleased);
         // fix "R11-HAZ: Drop an OnReleaseIn callback, and its window, when the window closes"
-        tests.Test("regress/leak: OnReleaseIn on a long-lived entity drops its callback and the window when the window closes", () =>
-            Prop.ForAll(g => (Windows: g.Int(1, 8), Calls: g.Int(1, 3), KeepOpen: g.Int(0, 2)), input =>
+        tests.AppProperty("regress/leak: OnReleaseIn on a long-lived entity drops its callback and the window when the window closes",
+            g => (Windows: g.Int(1, 8), Calls: g.Int(1, 3), KeepOpen: g.Int(0, 2)), (input, test) =>
             {
-                using var test = TestAppContext.New();
                 var model = test.New(() => new Counter());
                 int fired = 0;
                 var (open, closed) = ReleaseInChurn(test, model, input.Windows, input.Calls, input.KeepOpen, () => fired++);
@@ -32,16 +28,14 @@ static class HazardLeakTests
                 // OnReleaseIn): a probe window takes that place so only the windows under test are checked.
                 var probe = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div().Size(10))).Window;
                 test.RunUntilParked();
-                test.Update(_ => probe.Close());
-                test.RunUntilParked();
-                GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+                test.UpdateAndDrain(_ => probe.Close());
+                H.ForceCollection();
                 Assert.Equal(0, closed.Count(weak => weak.IsAlive), "closed windows kept alive by OnReleaseIn");
                 int retained = model.Slot.ReleaseCallbacks?.Count ?? 0;
                 Assert.Equal(open.Count * input.Calls, retained, "release callbacks retained for closed windows");
-                test.Update(app => model.Release(app));
-                test.RunUntilParked();
+                test.UpdateAndDrain(app => model.Release(app));
                 Assert.Equal(open.Count * input.Calls, fired, "callbacks run once for each window still open");
-            }, cases: 30));
+            }, cases: 30);
         // fix "R11-HAZ: Bound the standalone text line cache when no frames are drawn"
         tests.Test("regress/leak: shaping unique lines outside any frame keeps the line cache bounded and recent lines cached", () =>
             Prop.ForAll(g => (Lines: g.Int(1, 12_000), Size: g.Float(8, 40), Repeat: g.Int(1, 3)), input =>
@@ -199,8 +193,7 @@ static class HazardLeakTests
         for (int round = 0; round < steps.Count; round++)
         {
             int at = round;
-            test.Update(app => { Act(steps[at], app, null, null); Act(steps[(at * 7 + 3) % steps.Count], app, null, null); });
-            test.RunUntilParked();
+            test.UpdateAndDrain(app => { Act(steps[at], app, null, null); Act(steps[(at * 7 + 3) % steps.Count], app, null, null); });
         }
         test.Update(app =>
         {
@@ -221,8 +214,7 @@ static class HazardLeakTests
         for (int i = 0; i < windows; i++)
         {
             var window = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div().Size(10))).Window;
-            test.Update(app => model.Update(app, (_, cx) => { for (int c = 0; c < calls; c++) cx.OnReleaseIn(window, (_, _, _) => fired()); }));
-            test.RunUntilParked();
+            test.UpdateAndDrain(app => model.Update(app, (_, cx) => { for (int c = 0; c < calls; c++) cx.OnReleaseIn(window, (_, _, _) => fired()); }));
             if (i >= windows - keepOpen) { open.Add(window); continue; }
             test.Update(_ => window.Close());
             closed.Add(new WeakReference(window));
@@ -230,12 +222,11 @@ static class HazardLeakTests
         return (open, closed);
     }
 
-    static void CollectReleased()
+    static void CollectReleased(TestAppContext test)
     {
-        using var test = TestAppContext.New();
         var refs = Churn(test);
         test.RunUntilParked();
-        GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+        H.ForceCollection();
         var alive = refs.Where(r => r.Weak.IsAlive).Select(r => r.Name).ToArray();
         Assert.True(alive.Length == 0, "still reachable after release/close: " + string.Join(", ", alive.Distinct()));
     }
@@ -275,8 +266,7 @@ static class HazardLeakTests
                 foreach (var w in app.Core.Windows.ToArray()) w.Close();
             });
             test.RunUntilParked();
-            test.Update(app => models[^1].Release(app));
-            test.RunUntilParked();
+            test.UpdateAndDrain(app => models[^1].Release(app));
         }
         models.Clear();
         return refs;

@@ -1,15 +1,11 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 static class ScrollThreadAffinityTests
 {
     public static void Register(TestRegistry tests) => tests.Group("scroll thread affinity", tests =>
     {
-        tests.Test("entity, window and focus handles reject the worker calls from the affinity probe", () =>
+        tests.AppTest("entity, window and focus handles reject the worker calls from the affinity probe", test =>
         {
-            using var test = TestAppContext.New();
             var handle = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div()));
             var entity = handle.RootView;
             var weak = entity.Downgrade();
@@ -38,9 +34,8 @@ static class ScrollThreadAffinityTests
             }).GetAwaiter().GetResult();
         });
 
-        tests.Test("worker scroll writes leave attached and detached state unchanged", () =>
+        tests.AppTest("worker scroll writes leave attached and detached state unchanged", test =>
         {
-            using var test = TestAppContext.New();
             var scroll = new ScrollHandle();
             var detached = new ScrollHandle();
             var window = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div().SizeFull().OverflowYScroll()
@@ -77,8 +72,7 @@ static class ScrollThreadAffinityTests
             Assert.Equal(content, scroll.ContentSize);
             Assert.True(ReferenceEquals(window, scroll.Window));
             Assert.Equal("", string.Join(",", failures));
-            window.Refresh();
-            test.RunUntilParked();
+            test.RefreshAndDrain(window);
             Assert.Equal(Point.Zero, scroll.Offset);
         });
 
@@ -99,9 +93,8 @@ static class ScrollThreadAffinityTests
                 Assert.Equal(before, scroll.Deferred);
             });
 
-        tests.Test("variable-list worker requests preserve layout and logical scroll state", () =>
+        tests.AppTest("variable-list worker requests preserve layout and logical scroll state", test =>
         {
-            using var test = TestAppContext.New();
             var window = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div())).Window;
             var list = new ListState(5) { Window = window };
             var top = new ListOffset(2, 5);

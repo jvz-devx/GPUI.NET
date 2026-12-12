@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 static class TextAllocationTests
@@ -17,9 +14,8 @@ static class TextAllocationTests
             Assert.Equal(1L, text.CacheMisses);
             Assert.Equal(0L, bytes);
         });
-        group.Test("warm glyph atlas hits allocate nothing", () =>
+        group.AppTest("warm glyph atlas hits allocate nothing", new Size(100, 100), app =>
         {
-            using var app = TestAppContext.New(new Size(100, 100));
             var view = app.AddEmptyWindow();
             var atlas = view.PlatformWindow.Atlas;
             int builds = atlas.BuildCount;

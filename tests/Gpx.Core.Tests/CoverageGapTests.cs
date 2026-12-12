@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // R12-COVER: reachable core paths that no suite reached before (Linux headless coverage union). Each test asserts the
@@ -214,8 +211,7 @@ static class CoverageGapTests
             {
                 string source = string.Join("\n", lines);
                 StyledText? text = null;
-                var (cx, _) = H.Window((_, _, _) => Ui.Div().P(Length.Px(3)).W(400).Child(text = new StyledText(source)), 500, 400);
-                using var _c = cx;
+                using var cx = H.Window(out _, (_, _, _) => Ui.Div().P(Length.Px(3)).W(400).Child(text = new StyledText(source)), 500, 400);
                 var layout = text!.Layout;
                 float lh = layout.LineHeight, left = layout.Bounds.Left, top = layout.Bounds.Top;
                 Assert.True(lh > 0, "line height");
@@ -254,7 +250,7 @@ static class CoverageGapTests
             }, c =>
             {
                 const float cell = 10;
-                var (cx, _) = H.Window((_, _, _) =>
+                var cx = H.Window(out _, (_, _, _) =>
                 {
                     var item = Ui.Div().Bg(new Rgba(0, 1, 0, 1));
                     if (c.Row)
@@ -431,8 +427,7 @@ static class CoverageGapTests
                     if (i + 1 < sizes.Count) div = div.Child(Level(i + 1));
                     return div.Child(texts[i] = new StyledText("t" + i));
                 }
-                var (cx, _) = H.Window((_, _, _) => Level(0), 400, 2000);
-                using var _c = cx;
+                using var cx = H.Window(out _, (_, _, _) => Level(0), 400, 2000);
                 float expected = 16;
                 for (int i = 0; i < sizes.Count; i++)
                 {
@@ -449,9 +444,8 @@ static class CoverageGapTests
             {
                 const float row = 20, viewport = 90; // not a whole number of rows, so offsets land between rows
                 var handle = new UniformListScrollHandle();
-                var (cx, _) = H.Window((_, _, _) => Ui.Div().Size(viewport).Child(
+                using var cx = H.Window(out _, (_, _, _) => Ui.Div().Size(viewport).Child(
                     Ui.UniformList("list", c.Count, (range, _, _) => range.Select(i => Ui.Div().H(row).Child("r" + i))).TrackScroll(handle).SizeFull()), 200, 200);
-                using var _c = cx;
                 float max = Math.Max(0, c.Count * row - viewport);
                 foreach (var step in c.Steps)
                 {

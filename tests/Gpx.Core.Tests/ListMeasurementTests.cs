@@ -1,5 +1,3 @@
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 static class ListMeasurementTests
@@ -36,7 +34,7 @@ static class ListMeasurementTests
         {
             var state = new ListState(10);
             float changedHeight = 20;
-            var (cx, _) = H.Window((view, window, app) => Ui.List(state, (index, w, c) =>
+            var cx = H.Window(out _, (view, window, app) => Ui.List(state, (index, w, c) =>
                 Ui.Div().H(Units.Px(index == 1 ? changedHeight : 20))).SizeFull(), 200, 80);
             using (cx)
             {

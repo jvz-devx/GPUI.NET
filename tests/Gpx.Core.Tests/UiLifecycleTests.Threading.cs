@@ -1,7 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
-using Gpx.Headless;
-using Gpx.Testing;
 
 namespace Gpx.Core.Tests;
 
@@ -17,9 +15,8 @@ static partial class UiLifecycleTests
 
     static void RegisterThreadTests(TestRegistry tests)
     {
-        tests.Test("public UI mutators reject a worker", () =>
+        tests.AppTest("public UI mutators reject a worker", test =>
         {
-            using var test = TestAppContext.New();
             var app = test.App;
             var window = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div())).Window;
             var platform = test.PlatformWindow(window);
@@ -91,9 +88,8 @@ static partial class UiLifecycleTests
             if (platform.NativePrompts.Count != 0) failures.Add("Window.Prompt opened a native dialog before rejecting a worker");
             Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
         });
-        tests.Test("tracked paint rejects a worker before requesting a frame", () =>
+        tests.AppTest("tracked paint rejects a worker before requesting a frame", test =>
         {
-            using var test = TestAppContext.New();
             var window = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div())).Window;
             var platform = test.PlatformWindow(window);
             test.RunUntilParked();
@@ -102,9 +98,8 @@ static partial class UiLifecycleTests
             Assert.True(failure is null, failure ?? "");
             Assert.Equal(requests, platform.RequestFrameCount);
         });
-        tests.Test("worker disposal cannot race UI callback delivery", () =>
+        tests.AppTest("worker disposal cannot race UI callback delivery", test =>
         {
-            using var test = TestAppContext.New();
             var entity = test.New(() => new Counter());
             int calls = 0;
             using var start = new Barrier(2);

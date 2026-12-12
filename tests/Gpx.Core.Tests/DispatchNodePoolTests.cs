@@ -1,7 +1,4 @@
 using System.Reflection;
-using System.Runtime.CompilerServices;
-using Gpx.Headless;
-using Gpx.Testing;
 
 namespace Gpx.Core.Tests;
 
@@ -13,9 +10,8 @@ static class DispatchNodePoolTests
 
     public static void Register(TestRegistry tests) => tests.Group("dispatch node pool", tests =>
     {
-        tests.Test("a recycled dispatch node has every field cleared and its old listener lists stay intact", () =>
+        tests.AppTest("a recycled dispatch node has every field cleared and its old listener lists stay intact", new Size(40, 40), cx =>
         {
-            using var cx = TestAppContext.New(new Size(40, 40));
             var focus = cx.Update(app => app.FocusHandle());
             var tree = new DispatchTree();
             int parent = tree.PushNode();
@@ -88,9 +84,8 @@ static class DispatchNodePoolTests
             Assert.Equal(0, tree.PooledNodes);
         });
 
-        tests.Test("an exception mid-frame keeps the aborted frame's key and action listeners out of dispatch", () =>
+        tests.AppTest("an exception mid-frame keeps the aborted frame's key and action listeners out of dispatch", new Size(100, 40), cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 40));
             var focus = cx.Update(app => app.FocusHandle());
             var log = new List<string>();
             bool boom = false;
@@ -105,8 +100,7 @@ static class DispatchNodePoolTests
                     .Child(Ui.Canvas((_, _, _) => 0, (_, _, _, _) => { if (boom) throw new InvalidOperationException("dispatch pool boom"); }).Size(5));
             }));
             var window = cx.OpenWindow((_, _) => root).Window;
-            cx.Update(_ => window.Focus(focus));
-            cx.RunUntilParked();
+            cx.UpdateAndDrain(_ => window.Focus(focus));
             cx.SimulateKeystrokes("a", window);
             Assert.SequenceEqual(["key0"], log);
 
@@ -116,24 +110,21 @@ static class DispatchNodePoolTests
             bool threw = false;
             try
             {
-                cx.Update(app => root.Notify(app));
-                cx.RunUntilParked();
+                cx.UpdateAndDrain(app => root.Notify(app));
             }
             catch (InvalidOperationException error) when (error.Message == "dispatch pool boom") { threw = true; }
             Assert.True(threw, "the frame should abort");
 
             boom = false;
             generation = 2;
-            cx.Update(app => root.Notify(app));
-            cx.RunUntilParked();
+            cx.UpdateAndDrain(app => root.Notify(app));
             cx.SimulateKeystrokes("a", window);
             cx.Update(app => window.DispatchActionNow(new PoolAction(), app));
             Assert.SequenceEqual(["key2", "action2"], log);
         });
 
-        tests.Test("a closed window releases its dispatch nodes and their pools", () =>
+        tests.AppTest("a closed window releases its dispatch nodes and their pools", new Size(200, 200), cx =>
         {
-            using var cx = TestAppContext.New(new Size(200, 200));
             var window = cx.OpenWindow(() => new FnView((_, _, _) =>
             {
                 var children = new IIntoElement[300];
@@ -143,9 +134,8 @@ static class DispatchNodePoolTests
             for (int frame = 0; frame < 4; frame++) cx.Draw(window);
             var nodes = TrackNodes(window);
             Assert.True(nodes.Count > 300, $"tracked {nodes.Count} nodes");
-            cx.Update(_ => window.Close());
-            cx.RunUntilParked();
-            ForceCollection();
+            cx.UpdateAndDrain(_ => window.Close());
+            H.ForceCollection();
             Assert.Equal(0, nodes.Count(node => node.TryGetTarget(out _)), "live dispatch nodes after close");
             GC.KeepAlive(window);
         });
@@ -172,12 +162,5 @@ static class DispatchNodePoolTests
             }
         }
         return list;
-    }
-
-    static void ForceCollection()
-    {
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-        GC.Collect();
     }
 }

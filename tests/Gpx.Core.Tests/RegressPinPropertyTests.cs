@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // Property tests that pin fixes R9-CORETESTS left open (R12-PIN). Each test names the fixing commit above it.
@@ -11,10 +8,9 @@ static class RegressPinPropertyTests
         // Any mix of full, paint-only, animation and next-frame demands, pumps and a close. IsDirty must say exactly whether
         // the next pump draws: true after any demand until a frame took it, false once drawn or closed.
         // fix 198a84f: IsDirty read only the full-frame flag, so a pending paint-only or animation frame reported clean
-        tests.Test("regress/frame demand: IsDirty is true exactly while a demanded frame is still to be drawn", () =>
-            Prop.ForAll(g => g.List(1, 10, g => g.Pick("refresh", "paint", "animation", "next-frame", "pump", "pump", "close")), ops =>
+        tests.AppProperty("regress/frame demand: IsDirty is true exactly while a demanded frame is still to be drawn",
+            g => g.List(1, 10, g => g.Pick("refresh", "paint", "animation", "next-frame", "pump", "pump", "close")), (ops, test) =>
             {
-                using var test = TestAppContext.New();
                 var window = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div().Size(10).Bg(Rgba.Black))).Window;
                 var platform = test.PlatformWindow(window);
                 test.RunUntilParked();
@@ -40,7 +36,7 @@ static class RegressPinPropertyTests
                     }
                     Assert.Equal(pending, window.IsDirty, $"IsDirty after {op}");
                 }
-            }));
+            });
 
         // A uniform list of 20 px rows with unique text in a 200 px window, scrolled (paint-only frames) by runs of page jumps
         // and short row steps, with full frames mixed in. The shaped-line cache must hold at most two frames of rows after
@@ -99,8 +95,7 @@ static class RegressPinPropertyTests
                             Assert.True(text.CacheHits - hits >= viewport - moved, $"a step of {moved} reused {text.CacheHits - hits} rows");
                             break;
                         default:
-                            window.Refresh();
-                            test.RunUntilParked();
+                            test.RefreshAndDrain(window);
                             full = top;
                             layouts = window.Diagnostics.LayoutPasses;
                             paintOnly = window.Diagnostics.PaintOnlyFrames;
@@ -119,16 +114,15 @@ static class RegressPinPropertyTests
         // activation still re-renders the window after a failing observer.
         // fix 4399ad0: a throwing window observer stopped the rest (and the activation frame); a throwing window appearance
         // observer stopped the other windows and the app's appearance observers
-        tests.Test("regress/window observers: every observer of a platform event runs once and the first failure surfaces", () =>
-            Prop.ForAll(g =>
+        tests.AppProperty("regress/window observers: every observer of a platform event runs once and the first failure surfaces",
+            g =>
             {
                 var kind = g.Pick("activation", "move", "resize", "visibility", "appearance");
                 var failing = Enumerable.Range(0, kind == "appearance" ? 3 : 1).Select(_ => g.List(0, 4, g => g.Chance(0.4))).ToList();
                 if (failing.All(list => !list.Contains(true))) failing[0].Insert(g.Int(0, failing[0].Count), true);
                 return (Kind: kind, Failing: failing);
-            }, c =>
+            }, (c, test) =>
             {
-                using var test = TestAppContext.New();
                 int renders = 0;
                 var windows = Enumerable.Range(0, 2).Select(_ => test.OpenWindow(() => new FnView((_, _, _) => { renders++; return Ui.Div().Size(10); })).Window).ToArray();
                 test.RunUntilParked();
@@ -178,23 +172,22 @@ static class RegressPinPropertyTests
                     Assert.True(kept.Contains(failures[i]), $"{c.Kind}: {failures[i].Message} was not kept as a cleanup error");
                 test.RunUntilParked();
                 if (c.Kind is "activation" or "resize" or "appearance") Assert.True(renders > rendersBefore, $"{c.Kind} did not re-render after a failing observer");
-            }));
+            });
 
         // Nested updates whose innermost body notifies some entities and may then throw, with notify observers that may throw.
         // The notifications queued before the throw are still delivered, every observer of a notified entity runs once, and the
         // caller gets the body's own exception with the observer failures attached as cleanup errors; without a throw it gets the
         // observer failure (an AggregateException in run order for several).
         // fix dddf196 (update finish): an effect flush that threw after a failed update replaced the update's exception
-        tests.Test("regress/update failure: a throwing update keeps its exception and still delivers what it notified", () =>
-            Prop.ForAll(g =>
+        tests.AppProperty("regress/update failure: a throwing update keeps its exception and still delivers what it notified",
+            g =>
             {
                 int entities = g.Int(1, 3);
                 var observers = g.List(1, 5, g => (Entity: g.Int(0, entities - 1), Throws: g.Chance(0.4)));
                 var notified = g.List(1, 4, g => g.Int(0, entities - 1));
                 return (Entities: entities, Observers: observers, Notified: notified, Depth: g.Int(1, 3), Throws: g.Chance(0.6));
-            }, c =>
+            }, (c, test) =>
             {
-                using var test = TestAppContext.New();
                 var models = Enumerable.Range(0, c.Entities).Select(_ => test.New(() => new Counter())).ToArray();
                 var log = new List<int>();
                 var failures = c.Observers.Select((_, i) => new InvalidOperationException($"observer {i}")).ToArray();
@@ -238,16 +231,15 @@ static class RegressPinPropertyTests
                 }
                 else Assert.SequenceEqual(raised, Flatten(error), "observer failures surfaced");
                 Assert.Equal(0, test.App.Diagnostics.PendingEffects);
-            }));
+            });
 
         // Frames that keep a random subset of five element states, some of whose Dispose throws. Every state a frame no longer
         // touches is disposed exactly once, kept states never, and a failing dispose surfaces from the frame without stopping
         // the other disposals.
         // fix dddf196 (element state drop): the first throwing Dispose stopped disposal of the other dropped states
-        tests.Test("regress/element-state drop: every dropped state is disposed once even when some disposals throw", () =>
-            Prop.ForAll(g => g.List(1, 6, g => Enumerable.Range(0, 5).Where(_ => g.Chance(0.5)).ToArray()), frames =>
+        tests.AppProperty("regress/element-state drop: every dropped state is disposed once even when some disposals throw",
+            g => g.List(1, 6, g => Enumerable.Range(0, 5).Where(_ => g.Chance(0.5)).ToArray()), (frames, test) =>
             {
-                using var test = TestAppContext.New();
                 var ids = Enumerable.Range(0, 5).Select(i => new GlobalElementId(new ElementId("regress-drop-" + i))).ToArray();
                 var all = new List<ThrowingState>();
                 int[] keep = [0, 1, 2, 3, 4];
@@ -289,17 +281,16 @@ static class RegressPinPropertyTests
                 try { window.Close(); }
                 catch (InvalidOperationException) { }   // a kept state's failing dispose surfaces from the close
                 foreach (var state in all) Assert.Equal(1, state.Disposals, "disposals after close");
-            }));
+            });
 
         // Visibility and native-tab observers registered and disposed in any order on an open window, with visibility changes in
         // between. A change runs each live visibility observer once and no disposed one; after a collection every disposed
         // observer's capture is gone and every live one's is still there, while the window stays open.
         // fix f0afbbd: the platform callbacks were lambdas in the Observe methods and shared a closure with the first observer
         // of each kind, so the platform window kept that observer's captures alive after its subscription was disposed
-        tests.Test("regress/platform observer captures: a disposed visibility or tab observer is collectable while its window is open", () =>
-            Prop.ForAll(g => g.List(1, 12, g => (Op: g.Pick("visibility", "tab", "dispose", "dispose", "change"), Pick: g.Int(0, 99))), ops =>
+        tests.AppProperty("regress/platform observer captures: a disposed visibility or tab observer is collectable while its window is open",
+            g => g.List(1, 12, g => (Op: g.Pick("visibility", "tab", "dispose", "dispose", "change"), Pick: g.Int(0, 99))), (ops, test) =>
             {
-                using var test = TestAppContext.New();
                 var window = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div())).Window;
                 var platform = test.PlatformWindow(window);
                 var live = new List<(Subscription Token, WeakReference Capture, bool Visibility, int Id)>();
@@ -330,22 +321,21 @@ static class RegressPinPropertyTests
                             break;
                     }
                 }
-                GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+                H.ForceCollection();
                 Assert.False(window.IsClosed);
                 Assert.Equal(0, disposed.Count(capture => capture.IsAlive), "captures of disposed observers still reachable");
                 Assert.Equal(live.Count, live.Count(e => e.Capture.IsAlive), "captures of live observers collected");
                 GC.KeepAlive(live);
-            }, cases: 60));
+            }, cases: 60);
 
         // Windows showing one image open and close while its only fetch is still in flight. Once collected, every closed window
         // is gone though the fetch still holds its waiters; when the fetch completes, every open window draws again and the
         // image was requested once.
         // fix 30071ff: in-flight image waiters were a strong set, so a pending fetch kept every closed consumer window alive
-        tests.Test("regress/image waiters: a pending fetch keeps no closed window alive and wakes every open one", () =>
-            Prop.ForAll(g => g.List(1, 10, g => (Op: g.Pick("open", "open", "close", "pump"), Pick: g.Int(0, 99))), ops =>
+        tests.AppProperty("regress/image waiters: a pending fetch keeps no closed window alive and wakes every open one",
+            g => g.List(1, 10, g => (Op: g.Pick("open", "open", "close", "pump"), Pick: g.Int(0, 99))), (ops, test) =>
             {
-                using var test = TestAppContext.New();
-                var http = new HeldHttp();
+                var http = new PendingHttp();
                 test.App.HttpClient = http;
                 var source = ImageSource.Uri("https://example.test/regress-waiters.png");
                 var open = new List<Window>();
@@ -361,23 +351,22 @@ static class RegressPinPropertyTests
                 }
                 test.RunUntilParked();
                 if (open.Count + closed.Count > 0) Assert.Equal(ImageLoadState.Loading, test.App.ImageState(source));
-                GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+                H.ForceCollection();
                 Assert.Equal(0, closed.Count(window => window.IsAlive), "closed windows the pending fetch still reaches");
                 var frames = open.Select(window => window.FrameCount).ToArray();
                 http.Completion.SetResult(HeadlessPng.Encode(new RgbaImage(1, 1, [255, 0, 0, 255])));
                 test.RunUntilParked();
                 for (int i = 0; i < open.Count; i++) Assert.True(open[i].FrameCount > frames[i], $"open window {i} did not draw the loaded image");
                 Assert.Equal(open.Count + closed.Count > 0 ? 1 : 0, http.Requests, "image requests");
-            }, cases: 15));
+            }, cases: 15);
 
         // Preloads and drops of 1 to 4 MiB images into the app cache with a null budget or into a RetainAllImageCache. Every
         // completed image stays until it is dropped, however far the total passes the 8 MiB default budget.
         // fix 2120c92 (unbounded half): the default budget bounds the app cache, while a null budget and retain-all caches keep everything
-        tests.Test("regress/retain-all images: a null budget or a retain-all cache keeps every image past the default budget until dropped", () =>
-            Prop.ForAll(g => new RetainCase(g.Chance(0.5), Enumerable.Range(0, 10).Select(_ => g.Int(512, 1024)).ToArray(),
-                g.List(1, 30, g => (Drop: g.Chance(0.2), Key: g.Int(0, 9)))), x =>
+        tests.AppProperty("regress/retain-all images: a null budget or a retain-all cache keeps every image past the default budget until dropped",
+            g => new RetainCase(g.Chance(0.5), Enumerable.Range(0, 10).Select(_ => g.Int(512, 1024)).ToArray(),
+                g.List(1, 30, g => (Drop: g.Chance(0.2), Key: g.Int(0, 9)))), (x, test) =>
             {
-                using var test = TestAppContext.New();
                 var app = test.App;
                 var retainAll = x.RetainAll ? new RetainAllImageCache() : null;
                 if (retainAll is null) app.DecodedImageCacheBudget = null;
@@ -401,7 +390,7 @@ static class RegressPinPropertyTests
                             cache.Peek(Source(k).Key)?.State ?? ImageLoadState.None, $"step {step}: image {k}");
                     Assert.Equal(kept.Sum(k => 4L * x.Sides[k] * x.Sides[k]), cache.DecodedBytes, $"step {step}: decoded bytes");
                 }
-            }, cases: 40));
+            }, cases: 40);
 
         // A prompt takes focus; its view is then answered, released (the next frame's prepaint cancels the prompt and may move
         // focus back) or outlived by focus moves, blurs, draws and parks in any order, including a focus move in the update
@@ -498,11 +487,10 @@ static class RegressPinPropertyTests
         // entity's observers run once per flush while it is alive and never after its release, and their subscriptions turn
         // inactive with it; the controls run on every flush.
         // fix "R12-PIN: Stop tab-model observers registered from an entity when the entity is released"
-        tests.Test("regress/lifetime: tab-model observers registered from an entity run per flush while it lives and never after its release", () =>
-            Prop.ForAll(g => g.List(1, 10, h => h.Pick("change", "change twice", "change+release 0", "change+release 1", "release 0", "release 1",
-                "dispose 0", "dispose 1", "register 0", "register 1")), steps =>
+        tests.AppProperty("regress/lifetime: tab-model observers registered from an entity run per flush while it lives and never after its release",
+            g => g.List(1, 10, h => h.Pick("change", "change twice", "change+release 0", "change+release 1", "release 0", "release 1",
+                "dispose 0", "dispose 1", "register 0", "register 1")), (steps, test) =>
             {
-                using var test = TestAppContext.New();
                 var tabs = test.App.SystemWindowTabs;
                 var owners = new[] { test.New(() => new Counter()), test.New(() => new Counter()) };
                 var contexts = new Context<Counter>[2];
@@ -566,7 +554,7 @@ static class RegressPinPropertyTests
                     Assert.Equal(flushes, rootCalls, $"{step}: the root App's observer runs on every flush");
                     Assert.Equal(flushes, controllerCalls, $"{step}: the controller's owner-less observer runs on every flush");
                 }
-            }, cases: 150));
+            }, cases: 150);
     }
 
     sealed class FocusPromptView(FocusHandle focus, FocusHandle inner) : IRender<FocusPromptView>, IEventEmitter<PromptResponse>
@@ -597,17 +585,6 @@ static class RegressPinPropertyTests
         open.RemoveAt(index);
         window.Close();
         return new WeakReference(window);
-    }
-
-    sealed class HeldHttp : IHttpClient
-    {
-        public readonly TaskCompletionSource<byte[]> Completion = new();
-        public int Requests;
-        public Task<byte[]> GetBytesAsync(Uri uri, CancellationToken cancellationToken = default)
-        {
-            Requests++;
-            return Completion.Task;
-        }
     }
 
     // Registers an observer whose closure holds an object only it references, so a collection shows whether anything still

@@ -1,26 +1,21 @@
-using System.Runtime.CompilerServices;
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 static class SpawnLifetimeTests
 {
     public static void Register(TestRegistry tests)
     {
-        tests.Test("spawn lifetime/terminal spawns are collectible before quit", CollectTerminalSpawns);
-        tests.Test("entity Spawn and SpawnToken reject workers before creating a scope", RejectWorker);
-        tests.Test("spawn faults/headless pump rethrows the original first fault once", ReportSpawnFault);
-        tests.Test("spawn faults/headless pump reports a worker-thread update", ReportWorkerFault);
+        tests.AppTest("spawn lifetime/terminal spawns are collectible before quit", CollectTerminalSpawns);
+        tests.AppTest("entity Spawn and SpawnToken reject workers before creating a scope", RejectWorker);
+        tests.AppTest("spawn faults/headless pump rethrows the original first fault once", ReportSpawnFault);
+        tests.AppTest("spawn faults/headless pump reports a worker-thread update", ReportWorkerFault);
     }
 
-    static void CollectTerminalSpawns()
+    static void CollectTerminalSpawns(TestAppContext harness)
     {
-        using var harness = TestAppContext.New();
         harness.FailOnSpawnFault = false;
         var pending = harness.App.Spawn(_ => new TaskCompletionSource().Task);
         var references = FinishSpawns(harness);
-        GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+        H.ForceCollection();
         Assert.Equal(0, references.Count(reference => reference.IsAlive), "retained result or terminal tasks");
         Assert.False(pending.IsCompleted);
         harness.Quit();
@@ -40,9 +35,8 @@ static class SpawnLifetimeTests
         Assert.True(canceled.IsCanceled);
         return [new(success.GetAwaiter().GetResult()), new(faulted), new(thrown), new(canceled)];
     }
-    static void RejectWorker()
+    static void RejectWorker(TestAppContext harness)
     {
-        using var harness = TestAppContext.New();
         var entity = harness.New(() => new object());
         var context = entity.Update(harness.App, (_, context) => context);
         bool started = false;
@@ -63,9 +57,8 @@ static class SpawnLifetimeTests
         Assert.False(started);
     }
 
-    static void ReportSpawnFault()
+    static void ReportSpawnFault(TestAppContext harness)
     {
-        using var harness = TestAppContext.New();
         var entity = harness.New(() => new object());
         var failure = new FormatException("spawn regression: boom");
         entity.Update(harness.App, (value, context) =>
@@ -81,9 +74,8 @@ static class SpawnLifetimeTests
         harness.RunUntilParked();
     }
 
-    static void ReportWorkerFault()
+    static void ReportWorkerFault(TestAppContext harness)
     {
-        using var harness = TestAppContext.New();
         using var releaseWorker = new ManualResetEventSlim();
         var entity = harness.New(() => new object());
         entity.Update(harness.App, (value, context) =>

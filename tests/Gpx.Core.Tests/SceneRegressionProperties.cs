@@ -1,7 +1,3 @@
-using System.Runtime.CompilerServices;
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // Property tests for bugs fixed in src/Gpx/Scene (batch coalescing, pixel footprints). Each test names the commit whose fix it
@@ -107,7 +103,7 @@ static class SceneRegressionProperties
             {
                 var atlas = new HeadlessAtlas();
                 var kept = Present(atlas, x.Count, x.Seed);
-                GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+                H.ForceCollection();
                 int builds = atlas.BuildCount;
                 foreach (int i in kept) atlas.GetOrInsertWith(GlyphKey(i), () => (new IntSize(2, 2), new byte[4]));
                 Assert.Equal(builds, atlas.BuildCount, $"glyphs of the presented scene rebuilt after a GC ({kept.Count} kept of {x.Count})");

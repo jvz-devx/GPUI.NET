@@ -1,9 +1,7 @@
 using System.Globalization;
-using System.Runtime.CompilerServices;
 using System.Text;
 using Gpx.Components;
 using Gpx.TestShared;
-using Gpx.Testing;
 
 namespace Gpx.Core.Tests;
 

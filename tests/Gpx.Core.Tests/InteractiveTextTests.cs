@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // PARITY 2.6 (B part): InteractiveText — click ranges, hover index, pointer cursor.
@@ -13,10 +10,9 @@ static class InteractiveTextTests
             var clicked = new List<int>();
             var hovered = new List<int?>();
             // Headless glyphs are 0.5em = 8px wide at the default 16px: "docs" = [9,13) spans x 72..104, "FAQ" = [21,24) x 168..192.
-            var (cx, h) = H.Window((v, w, c) => Ui.InteractiveText("t", Ui.Text("Read the docs or the FAQ"))
+            using var cx = H.Window(out var h, (v, w, c) => Ui.InteractiveText("t", Ui.Text("Read the docs or the FAQ"))
                 .OnClick([(9, 13), (21, 24)], (ix, ww, app) => clicked.Add(ix))
                 .OnHover((ix, e, ww, app) => hovered.Add(ix)), 400, 100);
-            using var _ = cx;
             float y = 8;
             cx.SimulateClick(new Point(80, y));
             cx.SimulateClick(new Point(180, y));

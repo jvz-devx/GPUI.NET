@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 static class LayoutTests
@@ -11,7 +8,7 @@ static class LayoutTests
     /// <summary>Renders root inside a 400×300 window and returns the logical bounds of the quad painted with color C(i).</summary>
     static Func<int, Bounds> Layout(Func<Div> root, float w = 400, float h = 300, float scale = 1)
     {
-        var (cx, _) = H.Window((v, win, c) => root(), w, h, scale);
+        var cx = H.Window(out _, (v, win, c) => root(), w, h, scale);
         var scene = cx.Scene()!;
         cx.Dispose();
         return i =>

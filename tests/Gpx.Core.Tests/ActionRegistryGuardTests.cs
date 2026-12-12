@@ -1,5 +1,3 @@
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // ActionRegistry used to overwrite a name silently, so a keymap entry built whichever type registered last
@@ -18,39 +16,8 @@ static class ActionRegistryGuardTests
     public static void Register(TestRegistry tests)
     {
         tests.Test("guards/action-registry: a name keeps its first type, another type throws, the same type re-registers", () =>
-            Prop.ForAll(g => g.List(1, 12, g => (Type: g.Int(0, 2), Name: g.Pick<string?>(null, "a::X", "a::Y"), Form: g.Int(0, 2))), ops =>
-            {
-                var registry = new ActionRegistry();
-                var owner = new Dictionary<string, Type>(StringComparer.Ordinal);
-                var nameOf = new Dictionary<Type, string>();
-                foreach (var (typeIndex, explicitName, form) in ops)
-                {
-                    IAction sample = typeIndex switch { 0 => new Editor.Copy(), 1 => new Terminal.Copy(), _ => new Save() };
-                    var type = sample.GetType();
-                    string name = explicitName ?? sample.Name;
-                    Action register = sample switch
-                    {
-                        Editor.Copy a => Registration(registry, explicitName, form, a),
-                        Terminal.Copy a => Registration(registry, explicitName, form, a),
-                        Save a => Registration(registry, explicitName, form, a),
-                        _ => throw new InvalidOperationException(),
-                    };
-                    bool conflict = owner.TryGetValue(name, out var first) && first != type;
-                    if (conflict)
-                    {
-                        var error = Assert.Throws<ArgumentException>(register);
-                        Assert.True(error.Message.Contains($"'{name}'") && error.Message.Contains("Fix:"), error.Message);
-                    }
-                    else
-                    {
-                        register();
-                        owner[name] = type;
-                        nameOf[type] = name;
-                    }
-                    foreach (var (n, t) in owner) Assert.Equal(t, registry.Build(n).GetType(), n);
-                    foreach (var (t, n) in nameOf) Assert.Equal(n, registry.NameOf(t), t.Name);
-                }
-            }));
+            Prop.ForAll(g => g.List(1, 12, g => (Type: g.Int(0, 2), Name: g.Pick<string?>(null, "a::X", "a::Y"), Form: g.Int(0, 2))),
+                ops => CheckRegistrations(ops.Select(op => (op.Type, op.Name, op.Form, false)), checkMessage: true)));
 
         tests.Test("guards/action-registry: two action types with the same default name cannot both register", () =>
         {
@@ -64,29 +31,8 @@ static class ActionRegistryGuardTests
 
         // Gap in 55b6c522: the conflict was keyed on the declared type, so Register<IAction>(...) never conflicted.
         tests.Test("regress/action-registry: factories declared as IAction keep a name's first runtime type like concrete ones", () =>
-            Prop.ForAll(g => g.List(1, 12, g => (Type: g.Int(0, 2), Name: g.Pick<string?>(null, "a::X", "a::Y"), Form: g.Int(0, 2), Declared: g.Bool())), ops =>
-            {
-                var registry = new ActionRegistry();
-                var owner = new Dictionary<string, Type>(StringComparer.Ordinal);
-                var nameOf = new Dictionary<Type, string>();
-                foreach (var (typeIndex, explicitName, form, declared) in ops)
-                {
-                    IAction sample = typeIndex switch { 0 => new Editor.Copy(), 1 => new Terminal.Copy(), _ => new Save() };
-                    var type = sample.GetType();
-                    string name = explicitName ?? sample.Name;
-                    Action register = declared ? Registration<IAction>(registry, explicitName, form, sample) : sample switch
-                    {
-                        Editor.Copy a => Registration(registry, explicitName, form, a),
-                        Terminal.Copy a => Registration(registry, explicitName, form, a),
-                        Save a => Registration(registry, explicitName, form, a),
-                        _ => throw new InvalidOperationException(),
-                    };
-                    if (owner.TryGetValue(name, out var first) && first != type) Assert.Throws<ArgumentException>(register);
-                    else { register(); owner[name] = type; nameOf[type] = name; }
-                    foreach (var (n, t) in owner) Assert.Equal(t, registry.Build(n).GetType(), n);
-                    foreach (var (t, n) in nameOf) Assert.Equal(n, registry.NameOf(t), t.Name);
-                }
-            }));
+            Prop.ForAll(g => g.List(1, 12, g => (Type: g.Int(0, 2), Name: g.Pick<string?>(null, "a::X", "a::Y"), Form: g.Int(0, 2), Declared: g.Bool())),
+                ops => CheckRegistrations(ops, checkMessage: false)));
 
 #pragma warning disable GPX8003 // the deliberate conflicts these tests check at run time
         // R13-REVIEW5 finding 3: 33dd5829 let a factory that needs arguments replace (or be replaced under) a name before its first
@@ -155,6 +101,40 @@ static class ActionRegistryGuardTests
                 foreach (var (n, entry) in model) Assert.Equal(entry.Builds, registry.Build(n, args).GetType(), $"{n} builds the first registration's type");
             }, cases: 300));
 #pragma warning restore GPX8003
+    }
+
+    static void CheckRegistrations(IEnumerable<(int Type, string? Name, int Form, bool Declared)> ops, bool checkMessage)
+    {
+        var registry = new ActionRegistry();
+        var owner = new Dictionary<string, Type>(StringComparer.Ordinal);
+        var nameOf = new Dictionary<Type, string>();
+        foreach (var (typeIndex, explicitName, form, declared) in ops)
+        {
+            IAction sample = typeIndex switch { 0 => new Editor.Copy(), 1 => new Terminal.Copy(), _ => new Save() };
+            var type = sample.GetType();
+            string name = explicitName ?? sample.Name;
+            Action register = declared ? Registration<IAction>(registry, explicitName, form, sample) : sample switch
+            {
+                Editor.Copy a => Registration(registry, explicitName, form, a),
+                Terminal.Copy a => Registration(registry, explicitName, form, a),
+                Save a => Registration(registry, explicitName, form, a),
+                _ => throw new InvalidOperationException(),
+            };
+            bool conflict = owner.TryGetValue(name, out var first) && first != type;
+            if (conflict)
+            {
+                var error = Assert.Throws<ArgumentException>(register);
+                if (checkMessage) Assert.True(error.Message.Contains($"'{name}'") && error.Message.Contains("Fix:"), error.Message);
+            }
+            else
+            {
+                register();
+                owner[name] = type;
+                nameOf[type] = name;
+            }
+            foreach (var (n, t) in owner) Assert.Equal(t, registry.Build(n).GetType(), n);
+            foreach (var (t, n) in nameOf) Assert.Equal(n, registry.NameOf(t), t.Name);
+        }
     }
 
     // Each public Register overload, with the action's concrete type as A.

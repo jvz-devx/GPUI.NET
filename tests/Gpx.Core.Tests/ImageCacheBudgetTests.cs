@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 static class ImageCacheBudgetTests
@@ -10,9 +7,8 @@ static class ImageCacheBudgetTests
 
     public static void Register(TestRegistry tests) => tests.Group("decoded image budget", group =>
     {
-        group.Test("preload deduplicates loads and evicts old decoded images", () =>
+        group.AppTest("preload deduplicates loads and evicts old decoded images", seed: 1, cx =>
         {
-            using var cx = TestAppContext.New(seed: 1);
             int decodes = 0;
             cx.Platform.ImageDecoder = _ =>
             {
@@ -40,9 +36,8 @@ static class ImageCacheBudgetTests
             Assert.Equal(1025, decodes);
         });
 
-        group.Test("zero cache budget still renders a deduplicated background load", () =>
+        group.AppTest("zero cache budget still renders a deduplicated background load", seed: 2, cx =>
         {
-            using var cx = TestAppContext.New(seed: 2);
             cx.App.DecodedImageCacheBudget = 0;
             int decodes = 0;
             cx.Platform.ImageDecoder = _ =>
@@ -57,9 +52,8 @@ static class ImageCacheBudgetTests
             Assert.Equal(2, cx.Scene()!.PolychromeSprites.Count);
         });
 
-        group.Test("visible images over budget settle across refresh and can be dropped", () =>
+        group.AppTest("visible images over budget settle across refresh and can be dropped", seed: 2, cx =>
         {
-            using var cx = TestAppContext.New(seed: 2);
             int decodes = 0;
             cx.Platform.ImageDecoder = bytes =>
             {
@@ -74,23 +68,20 @@ static class ImageCacheBudgetTests
             var handle = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div()
                 .Child(Ui.Img(first).W(24).H(24)).Child(Ui.Img(second).W(24).H(24))));
             long frames = handle.Window.FrameCount;
-            handle.Window.Refresh();
-            cx.RunUntilParked();
+            cx.RefreshAndDrain(handle.Window);
             Assert.Equal(2, cx.Scene()!.PolychromeSprites.Count);
             Assert.Equal(2, decodes);
             Assert.Equal(frames + 1, handle.Window.FrameCount);
 
             Assert.True(cx.App.DropImage(first));
             Assert.True(cx.App.DropImage(second));
-            handle.Window.Refresh();
-            cx.RunUntilParked();
+            cx.RefreshAndDrain(handle.Window);
             Assert.Equal(2, cx.Scene()!.PolychromeSprites.Count);
             Assert.Equal(4, decodes);
         });
 
-        group.Test("explicit retain-all survives pressure until the caller drops it", () =>
+        group.AppTest("explicit retain-all survives pressure until the caller drops it", cx =>
         {
-            using var cx = TestAppContext.New();
             cx.App.DecodedImageCacheBudget = null;
             var first = ImageSource.Image(new RgbaImage(256, 256, new byte[FixtureBytes]), "first");
             cx.App.PreloadImage(first);

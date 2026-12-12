@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 /// <summary>Stateful property tests for cached-view replay. Each case runs a random sequence of operations on a small tree of
@@ -69,6 +66,17 @@ static class RegressReplayPropertyTests
         public bool Hidden, ChildMounted = true, OuterGroup, Pressed, AllowDrop = true;
         public int CanvasColor;
         public Point Mouse = new(195, 135);
+
+        public Arm Start(WindowHandle<FnView> handle)
+        {
+            Window = handle.Window;
+            Root = handle.RootView;
+            Window.CachedViewReplay = Replay;
+            Cx.SimulateMouseMove(Mouse);
+            Cx.RunUntilParked();
+            return this;
+        }
+
         public void Dispose() => Cx.Dispose();
     }
 
@@ -123,23 +131,29 @@ static class RegressReplayPropertyTests
                 .Child(Ui.Div().W(130).H(140).FlexNone().FlexCol().Child(outer).Child(source))
                 .Child(Ui.Div().W(60).H(140).FlexNone().FlexCol().Child(Embed(arm.Other, 60, 60)).Child(Embed(arm.Quiet, 60, 40)));
         }));
-        arm.Window = handle.Window;
-        arm.Root = handle.RootView;
-        arm.Window.CachedViewReplay = replay;
-        cx.SimulateMouseMove(arm.Mouse);
-        cx.RunUntilParked();
-        return arm;
+        return arm.Start(handle);
     }
 
     static void Bump(Arm arm, Entity<FnView> view) => arm.Cx.Update(app => view.Update(app, (v, c) => { v.Value++; c.Notify(); }));
 
-    static void Apply(Arm arm, Op op)
+    enum Scenario { Tree, Scroll, InnerGroup }
+
+    static void Apply(Arm arm, Op op, Scenario scenario)
     {
         var cx = arm.Cx;
+        Point Target() => scenario switch
+        {
+            Scenario.Scroll => new Point(MouseX[op.A], op.F),
+            Scenario.InnerGroup => CellPoints[op.A],
+            _ => Points[op.A],
+        };
+
         switch (op.Kind)
         {
+            case Kind.Scroll: arm.Scroll.Offset = new Point(0, op.F); break;
+            case Kind.Wheel: cx.SimulateScroll(new Point(100, 100), new Point(0, op.F)); break;
             case Kind.Move:
-                arm.Mouse = Points[op.A];
+                arm.Mouse = Target();
                 cx.SimulateMouseMove(arm.Mouse, arm.Pressed ? MouseButton.Left : null);
                 break;
             case Kind.Press:
@@ -149,12 +163,14 @@ static class RegressReplayPropertyTests
                 break;
             case Kind.Click:
                 if (arm.Pressed) { cx.SimulateMouseUp(arm.Mouse); arm.Pressed = false; }
-                arm.Mouse = Points[op.A];
+                arm.Mouse = Target();
                 cx.SimulateClick(arm.Mouse);
                 break;
             case Kind.NotifyRoot: Bump(arm, arm.Root); break;
             case Kind.NotifyParent: Bump(arm, arm.Parent); break;
-            case Kind.NotifyChild: Bump(arm, arm.Child); break;
+            case Kind.NotifyChild:
+                Bump(arm, scenario == Scenario.Scroll ? arm.Rows[op.A % arm.Rows.Count] : arm.Child);
+                break;
             case Kind.NotifyLeaf: Bump(arm, arm.Leaf); break;
             case Kind.NotifyOther: Bump(arm, arm.Other); break;
             case Kind.Model: arm.Source.Update(cx.App, (model, app) => { model.Color++; app.Notify(); }); break;
@@ -169,7 +185,7 @@ static class RegressReplayPropertyTests
                 cx.PlatformWindow(arm.Window).SimulateResize(op.A == 0 ? new Size(200, 140) : new Size(220, 150), op.F);
                 break;
             case Kind.RefreshPaint:
-                arm.CanvasColor++;   // untracked: only a repaint shows it
+                if (scenario == Scenario.Tree) arm.CanvasColor++;   // untracked: only a repaint shows it
                 arm.Window.RefreshPaint();
                 break;
             case Kind.Collect:
@@ -190,19 +206,23 @@ static class RegressReplayPropertyTests
     }
 
     // Runs ops in a replaying window and a fully refreshed one and compares after every step. Returns the replays it saw.
-    static int Run(Shape shape, float scale, List<Op> ops)
+    static int Run(List<Op> ops, Func<bool, Arm> open, Scenario scenario)
     {
-        using var on = Open(shape, scale, replay: true);
-        using var off = Open(shape, scale, replay: false);
+        using var on = open(true);
+        using var off = open(false);
         Same(on, off, "first frame");
-        int replays = on.Window.CachedViewReplays;
+        int Count() => scenario == Scenario.Scroll ? on.Window.CachedViewTranslations : on.Window.CachedViewReplays;
+        int initial = Count();
         for (int i = 0; i < ops.Count; i++)
         {
-            Apply(on, ops[i]);
-            Apply(off, ops[i]);
+            int before = Count();
+            Apply(on, ops[i], scenario);
+            Apply(off, ops[i], scenario);
             Same(on, off, $"step {i + 1} {ops[i]}");
+            if (scenario == Scenario.InnerGroup && ops[i].Kind == Kind.NotifyRoot)
+                Assert.Equal(before + 2, Count(), $"step {i + 1}: the cell and the unrelated view replay");
         }
-        return on.Window.CachedViewReplays - replays;
+        return Count() - initial;
     }
 
     static Op Pick(Gen g, (Kind Kind, int Weight)[] weights, int[]? points = null)
@@ -233,7 +253,7 @@ static class RegressReplayPropertyTests
     {
         int replays = 0;
         Prop.ForAll(g => { var (shape, scale, ops) = generate(g); return new Case(shape, scale, ops); },
-            c => replays += Run(c.Shape, c.Scale, c.Ops), cases);
+            c => replays += Run(c.Ops, replay => Open(c.Shape, c.Scale, replay), Scenario.Tree), cases);
         Assert.True(replays > 0, "no cached view ever replayed: the property does not reach the replay path");
     }
 
@@ -279,34 +299,7 @@ static class RegressReplayPropertyTests
             .Child(Ui.Div().H(c.Space).FlexNone())
             .Child(Ui.Div().Id("column").W(280).H(180).FlexNone().OverflowYScroll().TrackScroll(arm.Scroll).FlexCol().Gap(4)
                 .Children(rows.Select(v => (IIntoElement)Embed(v, 240, 40))))));
-        arm.Window = handle.Window;
-        arm.Root = handle.RootView;
-        arm.Window.CachedViewReplay = replay;
-        arm.Cx.SimulateMouseMove(arm.Mouse);
-        arm.Cx.RunUntilParked();
-        return arm;
-    }
-
-    static void ApplyScroll(Arm arm, Op op)
-    {
-        var cx = arm.Cx;
-        switch (op.Kind)
-        {
-            case Kind.Scroll: arm.Scroll.Offset = new Point(0, op.F); break;
-            case Kind.Wheel: cx.SimulateScroll(new Point(100, 100), new Point(0, op.F)); break;
-            case Kind.Move:
-                arm.Mouse = new Point(MouseX[op.A], op.F);
-                cx.SimulateMouseMove(arm.Mouse);
-                break;
-            case Kind.Click:
-                arm.Mouse = new Point(MouseX[op.A], op.F);
-                cx.SimulateClick(arm.Mouse);
-                break;
-            case Kind.NotifyChild: Bump(arm, arm.Rows[op.A % arm.Rows.Count]); break;
-            case Kind.RefreshPaint: arm.Window.RefreshPaint(); break;
-        }
-        if (!arm.Replay) arm.Window.Refresh();
-        cx.RunUntilParked();
+        return arm.Start(handle);
     }
 
     static Op PickScroll(Gen g)
@@ -358,32 +351,7 @@ static class RegressReplayPropertyTests
             .Child(Ui.Div().Id("outer").Group(c.OuterSameName ? "cell" : "other").FlexRow().Bg(Color(view.Value + 6))
                 .Child(Embed(cell, 160, 120)).Child(Ui.Div().Size(60).FlexNone().Bg(Rgba.Black)))
             .Child(Embed(arm.Other, 20, 20))));
-        arm.Window = handle.Window;
-        arm.Root = handle.RootView;
-        arm.Window.CachedViewReplay = replay;
-        arm.Cx.SimulateMouseMove(arm.Mouse);
-        arm.Cx.RunUntilParked();
-        return arm;
-    }
-
-    static void ApplyInner(Arm arm, Op op)
-    {
-        var cx = arm.Cx;
-        switch (op.Kind)
-        {
-            case Kind.Move:
-                arm.Mouse = CellPoints[op.A];
-                cx.SimulateMouseMove(arm.Mouse, arm.Pressed ? MouseButton.Left : null);
-                break;
-            case Kind.Press:
-                if (arm.Pressed) cx.SimulateMouseUp(arm.Mouse);
-                else cx.SimulateMouseDown(arm.Mouse);
-                arm.Pressed = !arm.Pressed;
-                break;
-            default: Bump(arm, arm.Root); break;
-        }
-        if (!arm.Replay) arm.Window.Refresh();
-        cx.RunUntilParked();
+        return arm.Start(handle);
     }
 
     // ---- headless surface host: native targets created after CPU frames ----
@@ -426,8 +394,7 @@ static class RegressReplayPropertyTests
                     shown = c;
                     break;
             }
-            cx.Update(app => handle.RootView.Notify(app));
-            cx.RunUntilParked();
+            cx.UpdateAndDrain(app => handle.RootView.Notify(app));
             if (shown is { } expected) Assert.Equal(expected, cx.Capture(handle.Window)!.GetPixel(20, 20), $"step {i + 1}");
         }
     }
@@ -435,20 +402,7 @@ static class RegressReplayPropertyTests
     static void CheckScroll(Func<Gen, ScrollCase> generate, int cases)
     {
         int moves = 0;
-        Prop.ForAll(generate, c =>
-        {
-            using var on = OpenScroll(c, replay: true);
-            using var off = OpenScroll(c, replay: false);
-            Same(on, off, "first frame");
-            int before = on.Window.CachedViewTranslations;
-            for (int i = 0; i < c.Ops.Count; i++)
-            {
-                ApplyScroll(on, c.Ops[i]);
-                ApplyScroll(off, c.Ops[i]);
-                Same(on, off, $"step {i + 1} {c.Ops[i]}");
-            }
-            moves += on.Window.CachedViewTranslations - before;
-        }, cases);
+        Prop.ForAll(generate, c => moves += Run(c.Ops, replay => OpenScroll(c, replay), Scenario.Scroll), cases);
         Assert.True(moves > 0, "no row was ever replayed moved: the property does not reach the moved-replay path");
     }
 
@@ -502,21 +456,7 @@ static class RegressReplayPropertyTests
                     0 or 1 => new Op(Kind.Move, x.Int(0, CellPoints.Length - 1), 0),
                     2 => new Op(Kind.Press, 0, 0),
                     _ => new Op(Kind.NotifyRoot, 0, 0),
-                })), c =>
-            {
-                using var on = OpenInner(c, replay: true);
-                using var off = OpenInner(c, replay: false);
-                Same(on, off, "first frame");
-                for (int i = 0; i < c.Ops.Count; i++)
-                {
-                    int replays = on.Window.CachedViewReplays;
-                    ApplyInner(on, c.Ops[i]);
-                    ApplyInner(off, c.Ops[i]);
-                    Same(on, off, $"step {i + 1} {c.Ops[i]}");
-                    if (c.Ops[i].Kind == Kind.NotifyRoot)
-                        Assert.Equal(replays + 2, on.Window.CachedViewReplays, $"step {i + 1}: the cell and the unrelated view replay");
-                }
-            }, cases: 60));
+                })), c => Run(c.Ops, replay => OpenInner(c, replay), Scenario.InnerGroup), cases: 60));
 
         // R12-REPLAY headless fix: HeadlessWindow kept a surface's CPU frame when a native target was created and then threw on the
         // re-upload of that frame which core sends after creating a target (the wgpu store replaces the entry).

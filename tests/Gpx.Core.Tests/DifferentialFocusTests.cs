@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // Differential: the accessibility tree settles which node is focused at the end of each frame. It takes the node whose element
@@ -71,8 +68,7 @@ static class DifferentialFocusTests
                             break;
                     }
                     bool paintOnly = op is Frame { PaintOnly: true };
-                    cx.Update(_ => { if (paintOnly) window.RefreshPaint(); else window.Refresh(); });
-                    cx.RunUntilParked();
+                    cx.UpdateAndDrain(_ => { if (paintOnly) window.RefreshPaint(); else window.Refresh(); });
 
                     var tree = window.AccessibilityTree;
                     string where = $"step {step} ({op})";

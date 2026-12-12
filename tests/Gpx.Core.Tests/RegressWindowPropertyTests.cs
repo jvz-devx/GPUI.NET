@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // Property tests that pin fixed window lifecycle and frame scheduling bugs. Each test names the fixing commits above it.
@@ -9,10 +6,9 @@ static class RegressWindowPropertyTests
     public static void Register(TestRegistry tests)
     {
         // fix 418db0f, 32941b1, 36bd74f: a close stopped too late, a throw skipped later callbacks or stranded pending work
-        tests.Test("regress/next-frame: callbacks run once in order up to a close and a failure never strands pending work", () =>
-            Prop.ForAll(g => (Notify: g.Bool(), Ops: g.List(1, 6, g => g.Pick("ok", "throw", "notify", "close"))), input =>
+        tests.AppProperty("regress/next-frame: callbacks run once in order up to a close and a failure never strands pending work",
+            g => (Notify: g.Bool(), Ops: g.List(1, 6, g => g.Pick("ok", "throw", "notify", "close"))), (input, test) =>
             {
-                using var test = TestAppContext.New();
                 var model = test.New(() => new Counter());
                 int renders = 0;
                 var window = test.OpenWindow(() => new FnView((_, _, cx) =>
@@ -63,9 +59,7 @@ static class RegressWindowPropertyTests
                     // 418db0f: a closed window takes no new callback (it would never run, and the window would keep it alive).
                     var late = RegisterLate(window);
                     test.RunUntilParked();
-                    GC.Collect();
-                    GC.WaitForPendingFinalizers();
-                    GC.Collect();
+                    H.ForceCollection();
                     Assert.False(late.TryGetTarget(out _), "a callback registered after the close is still held by the window");
                     Assert.False(window.IsDirty, "a callback registered after the close made the window dirty");
                     Assert.Equal(drawsBefore, platform.DrawCount);
@@ -75,7 +69,7 @@ static class RegressWindowPropertyTests
                 Assert.False(window.IsDirty, "the window is still dirty after the pump");
                 Assert.True(platform.DrawCount > drawsBefore, "no frame was presented after the callbacks");
                 Assert.Equal(10f + model.Read(test.App).Count, platform.LastScene!.Quads[0].Bounds.Width);
-            }, cases: 100));
+            }, cases: 100);
 
         // fix 0bc7a6f, 82a6a29, 7acb2ed, 4d46380: platform callbacks and frames ran inside an update or an input walk, or a
         // frame blocked by an input walk waited for a later turn
@@ -127,8 +121,7 @@ static class RegressWindowPropertyTests
                 var window = handle.Window;
                 platform = test.PlatformWindow(window);
                 test.RunUntilParked();
-                test.Update(_ => focus.Focus(window));
-                test.RunUntilParked();
+                test.UpdateAndDrain(_ => focus.Focus(window));
 
                 foreach (var (kind, steps) in script)
                 {
@@ -172,11 +165,10 @@ static class RegressWindowPropertyTests
 
         // fix 7e66a4a, fa7d80c: a throwing focus listener skipped later listeners and the present; a failing present lost the
         // focus listener errors
-        tests.Test("regress/focus-events: each matching listener runs once per change, the frame presents and errors are kept", () =>
-            Prop.ForAll(g => (Listeners: g.List(1, 6, g => (Target: g.Int(0, 3), In: g.Bool(), Throws: g.Chance(0.4))),
-                Moves: g.List(1, 5, g => (Target: g.Int(-1, 2), PresentFails: g.Chance(0.25)))), input =>
+        tests.AppProperty("regress/focus-events: each matching listener runs once per change, the frame presents and errors are kept",
+            g => (Listeners: g.List(1, 6, g => (Target: g.Int(0, 3), In: g.Bool(), Throws: g.Chance(0.4))),
+                Moves: g.List(1, 5, g => (Target: g.Int(-1, 2), PresentFails: g.Chance(0.25)))), (input, test) =>
             {
-                using var test = TestAppContext.New();
                 var handles = Enumerable.Range(0, 4).Select(_ => test.App.FocusHandle()).ToArray();
                 var window = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div().Size(100).TrackFocus(handles[3])
                     .Child(Ui.Div().Size(10).TrackFocus(handles[0]))
@@ -236,13 +228,12 @@ static class RegressWindowPropertyTests
                     else if (raised.Count > 0) Assert.True(ReferenceEquals(raised[0], thrown), $"expected {raised[0].Message}, got {thrown?.Message ?? "nothing"}");
                     test.RunUntilParked();
                 }
-            }, cases: 100));
+            }, cases: 100);
 
         // fix 62bb6ba: replaced, answered and closed fallback prompts leaked their views
-        tests.Test("regress/prompts: fallback views live only while shown, caller views survive and every prompt completes", () =>
-            Prop.ForAll(g => g.List(1, 8, g => g.Pick("fallback", "owned", "answer", "pump")), ops =>
+        tests.AppProperty("regress/prompts: fallback views live only while shown, caller views survive and every prompt completes",
+            g => g.List(1, 8, g => g.Pick("fallback", "owned", "answer", "pump")), (ops, test) =>
             {
-                using var test = TestAppContext.New();
                 var window = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div())).Window;
                 test.OpenWindow(() => new FnView((_, _, _) => Ui.Div()));
                 var focus = test.App.FocusHandle();
@@ -280,14 +271,13 @@ static class RegressWindowPropertyTests
                 if (shown is { } last) Assert.True(last.Task.IsCanceled, "closing did not cancel the shown prompt");
                 Assert.Equal(baseline - 1, test.App.EntityCount);
                 Assert.False(view.IsReleased, "the caller-owned prompt view was released");
-            }, cases: 60));
+            }, cases: 60);
 
         // fix 4a6b9a7, 6bd03ca: replacing a root leaked the previous replacement or released the typed root, and replacement
         // roots outlived their window
-        tests.Test("regress/replace-root: only the current replacement and the typed root stay alive and close releases both", () =>
-            Prop.ForAll(g => g.List(0, 5, g => g.Pick("replace", "nested", "close-inside")), ops =>
+        tests.AppProperty("regress/replace-root: only the current replacement and the typed root stay alive and close releases both",
+            g => g.List(0, 5, g => g.Pick("replace", "nested", "close-inside")), (ops, test) =>
             {
-                using var test = TestAppContext.New();
                 var handle = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div()));
                 var window = handle.Window;
                 test.RunUntilParked();
@@ -326,13 +316,12 @@ static class RegressWindowPropertyTests
                 test.RunUntilParked();
                 Assert.Equal(0, test.App.EntityCount);
                 Assert.True(handle.RootView.IsReleased && (current?.IsReleased ?? true), "close did not release the roots");
-            }));
+            });
 
         // fix abd1c00: element state was lost on a throw, leaked when the window closed inside its callback, or borrowed twice
-        tests.Test("regress/element-state: each state is disposed exactly once and a throw keeps the prior state", () =>
-            Prop.ForAll(g => g.List(1, 10, g => (Key: g.Int(0, 2), Op: g.Pick("keep", "replace", "throw", "nested", "close", "close-throw"))), ops =>
+        tests.AppProperty("regress/element-state: each state is disposed exactly once and a throw keeps the prior state",
+            g => g.List(1, 10, g => (Key: g.Int(0, 2), Op: g.Pick("keep", "replace", "throw", "nested", "close", "close-throw"))), (ops, test) =>
             {
-                using var test = TestAppContext.New();
                 var window = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div())).Window;
                 var ids = Enumerable.Range(0, 3).Select(i => new GlobalElementId(new ElementId("regress-state-" + i))).ToArray();
                 var held = new OwnedState?[3];
@@ -369,7 +358,7 @@ static class RegressWindowPropertyTests
                 }
                 if (!window.IsClosed) window.Close();
                 foreach (var state in all) Assert.Equal(1, state.Disposals, "disposals after close");
-            }));
+            });
 
         // fix 75242a8, a608634: drag previews built for a drag leaked after it ended, and a released preview broke drops
         tests.Test("regress/drag-preview: owned previews are released when a drag ends, caller previews survive and drops still land", () =>
@@ -415,8 +404,7 @@ static class RegressWindowPropertyTests
                     {
                         test.Update(app => shared.Release(app));
                         baseline--;
-                        window.Refresh();
-                        test.RunUntilParked();
+                        test.RefreshAndDrain(window);
                         Assert.Null(window.ActiveDrag);
                         test.SimulateMouseMove(target, MouseButton.Left);
                         test.SimulateMouseUp(target);
@@ -473,8 +461,7 @@ static class RegressWindowPropertyTests
                         case "wait": test.AdvanceClock(TimeSpan.FromMilliseconds(ms)); break;
                         default:
                             ownerVisible = !ownerVisible;
-                            window.Refresh();
-                            test.RunUntilParked();
+                            test.RefreshAndDrain(window);
                             break;
                     }
                     var tooltip = window.ActiveTooltip;
@@ -491,11 +478,10 @@ static class RegressWindowPropertyTests
 
         // fix abd1c00: a failed frame, a close or a dispose inside Resized left surface attachments, native targets or a
         // non-final status behind
-        tests.Test("regress/surface: renderer copies and native targets exist only for a surface painted by a committed open frame", () =>
-            Prop.ForAll(g => g.List(1, 10, g => (Op: g.Pick("show", "hide", "size", "submit", "fail", "draw"), Size: g.Int(4, 40),
-                OnResize: g.Pick("none", "none", "target", "target", "throw", "close", "dispose"))), ops =>
+        tests.AppProperty("regress/surface: renderer copies and native targets exist only for a surface painted by a committed open frame",
+            g => g.List(1, 10, g => (Op: g.Pick("show", "hide", "size", "submit", "fail", "draw"), Size: g.Int(4, 40),
+                OnResize: g.Pick("none", "none", "target", "target", "throw", "close", "dispose"))), (ops, test) =>
             {
-                using var test = TestAppContext.New();
                 using var source = SurfaceSource.Create(test.App);
                 var failure = new InvalidOperationException("paint failed");
                 bool show = false, fail = false;
@@ -548,13 +534,12 @@ static class RegressWindowPropertyTests
                 if (!window.IsClosed) window.Close();
                 Assert.Equal(0, platform.Surfaces.Count);
                 Assert.Equal(0, platform.NativeTargetCount);
-            }));
+            });
 
         // fix ca1a82d: a window closed inside its builder was published (tabs, first frame) and never reported as closed
-        tests.Test("regress/window open: a window closed while it builds is never listed and is reported closed once", () =>
-            Prop.ForAll(g => g.List(1, 5, g => g.Bool()), closes =>
+        tests.AppProperty("regress/window open: a window closed while it builds is never listed and is reported closed once",
+            g => g.List(1, 5, g => g.Bool()), (closes, test) =>
             {
-                using var test = TestAppContext.New();
                 test.App.SetQuitMode(QuitMode.Explicit);
                 var reported = new List<WindowId>();
                 test.App.OnWindowClosed((Action<App, WindowId>)((_, id) => reported.Add(id)));
@@ -573,14 +558,13 @@ static class RegressWindowPropertyTests
                     if (close) expected.Add(window.Id);
                 }
                 Assert.SequenceEqual(expected, reported, "closed windows reported");
-            }));
+            });
 
         // fix dddf196: a release that failed during window close stopped the teardown, so later entities stayed alive and
         // the close was never reported
-        tests.Test("regress/window close: a failing release never stops teardown and the first failure surfaces", () =>
-            Prop.ForAll(g => g.List(1, 6, g => g.Bool()), throws =>
+        tests.AppProperty("regress/window close: a failing release never stops teardown and the first failure surfaces",
+            g => g.List(1, 6, g => g.Bool()), (throws, test) =>
             {
-                using var test = TestAppContext.New();
                 test.App.SetQuitMode(QuitMode.Explicit);
                 int reported = 0;
                 test.App.OnWindowClosed((Action<App, WindowId>)((_, _) => reported++));
@@ -610,7 +594,7 @@ static class RegressWindowPropertyTests
                 Assert.True(window.IsClosed, "window closed");
                 Assert.False(test.App.Windows.Contains(window), "window unlisted");
                 Assert.Equal(1, reported, "close reported");
-            }));
+            });
     }
 
     sealed class FailingInspector(Exception failure) : IWindowInspector

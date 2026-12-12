@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 /// <summary>Property tests that pin bugs where a cached view or reused layout showed stale content. Each compares the cached
@@ -63,8 +60,7 @@ static class RegressCachedPropertyTests
                 if (c.Wrapper == 3)
                 {
                     cx.Platform.ImageDecoder = _ => null;
-                    cx.Update(app => app.PreloadImage(image));
-                    cx.RunUntilParked();
+                    cx.UpdateAndDrain(app => app.PreloadImage(image));
                 }
                 var pane = cx.New(() => new FnView((_, _, _) => Ui.Div().Size(30).FlexNone().Bg(new Rgba(0.9f, 0.2f, 0.1f, 1))));
                 IIntoElement Embed() => cached ? pane.ToAnyView().Cached(s => s.Size(30).FlexNone()) : pane.ToAnyView();

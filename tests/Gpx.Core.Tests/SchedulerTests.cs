@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // PARITY 2.3 test scheduling (GPUI: TestDispatcher seed / #[gpui::test(iterations)]): seeded deterministic interleaving of
@@ -34,9 +31,8 @@ static class SchedulerTests
             Assert.True(orders.Count >= 4, "seeds explore orders: " + orders.Count);
         });
 
-        t.Test("seeded background work runs on the test thread but counts as off the main thread; async awaits stay deterministic", () =>
+        t.AppTest("seeded background work runs on the test thread but counts as off the main thread; async awaits stay deterministic", seed: 3, cx =>
         {
-            using var cx = TestAppContext.New(seed: 3);
             var counter = cx.New<Counter>(c => new Counter());
             bool sawBackground = false;
 #pragma warning disable GPX3001 // this test reads the entity from background work on purpose to check that the thread guard throws

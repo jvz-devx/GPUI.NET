@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // S-B-style-model #10: TextOverflow TruncateStart / TruncateMiddle (GPUI text_ellipsis_start / text_ellipsis_middle).
@@ -9,8 +6,7 @@ static class TruncateTests
     static string Shown(Func<Div, Div> style, string text, float width)
     {
         StyledText? el = null;
-        var (cx, h) = H.Window((v, w, c) => Ui.Div().Child(style(Ui.Div().W(Units.Px(width)).WhitespaceNowrap().OverflowHidden()).Child(el = Ui.Text(text))), 400, 100);
-        using var _ = cx;
+        using var cx = H.Window(out var h, (v, w, c) => Ui.Div().Child(style(Ui.Div().W(Units.Px(width)).WhitespaceNowrap().OverflowHidden()).Child(el = Ui.Text(text))), 400, 100);
         return el!.Layout.Text;
     }
 

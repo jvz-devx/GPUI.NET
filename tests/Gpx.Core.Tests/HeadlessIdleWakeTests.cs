@@ -1,6 +1,4 @@
 using System.Runtime.ExceptionServices;
-using Gpx.Headless;
-using Gpx.Testing;
 
 namespace Gpx.Core.Tests;
 

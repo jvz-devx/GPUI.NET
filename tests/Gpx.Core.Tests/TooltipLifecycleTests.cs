@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 static class TooltipLifecycleTests
@@ -11,9 +8,8 @@ static class TooltipLifecycleTests
 
     public static void Register(TestRegistry tests) => tests.Group("tooltip lifecycle", tests =>
     {
-        tests.Test("hides and releases a shown tooltip when its owner is removed", () =>
+        tests.AppTest("hides and releases a shown tooltip when its owner is removed", new Size(400, 300), test =>
         {
-            using var test = TestAppContext.New(new Size(400, 300));
             bool ownerVisible = true;
             var window = test.OpenWindow(() => new FnView((_, _, _) => ownerVisible ? Owner().Tooltip("tip") : Ui.Div())).Window;
             int baseline = test.App.EntityCount;
@@ -22,8 +18,7 @@ static class TooltipLifecycleTests
             var tooltip = Assert.NotNull(window.ActiveTooltip).View.Entity;
 
             ownerVisible = false;
-            window.Refresh();
-            test.RunUntilParked();
+            test.RefreshAndDrain(window);
             Assert.Null(window.ActiveTooltip);
             Assert.True(tooltip.IsReleased);
             Assert.Equal(baseline, test.App.EntityCount);
@@ -32,9 +27,8 @@ static class TooltipLifecycleTests
             Assert.Null(window.ActiveTooltip);
         });
 
-        tests.Test("cancels the tooltip timer when its owner is removed", () =>
+        tests.AppTest("cancels the tooltip timer when its owner is removed", new Size(400, 300), test =>
         {
-            using var test = TestAppContext.New(new Size(400, 300));
             bool ownerVisible = true;
             int builds = 0;
             var window = test.OpenWindow(() => new FnView((_, _, _) => ownerVisible ? Owner().Tooltip((_, app) =>
@@ -45,16 +39,14 @@ static class TooltipLifecycleTests
             test.SimulateMouseMove(OwnerPoint);
             test.AdvanceClock(TimeSpan.FromMilliseconds(50));
             ownerVisible = false;
-            window.Refresh();
-            test.RunUntilParked();
+            test.RefreshAndDrain(window);
             test.AdvanceClock(ShowDelay);
             Assert.Equal(0, builds);
             Assert.Null(window.ActiveTooltip);
         });
 
-        tests.Test("releases a text tooltip when the window closes", () =>
+        tests.AppTest("releases a text tooltip when the window closes", new Size(400, 300), test =>
         {
-            using var test = TestAppContext.New(new Size(400, 300));
             int baseline = test.App.EntityCount;
             var window = test.OpenWindow(() => new FnView((_, _, _) => Owner().Tooltip("tip"))).Window;
             test.SimulateMouseMove(OwnerPoint);
@@ -66,9 +58,8 @@ static class TooltipLifecycleTests
             Assert.Equal(baseline, test.App.EntityCount);
         });
 
-        tests.Test("keeps a caller owned tooltip reusable after hide", () =>
+        tests.AppTest("keeps a caller owned tooltip reusable after hide", new Size(400, 300), test =>
         {
-            using var test = TestAppContext.New(new Size(400, 300));
             var shared = test.New(() => new TextTooltip("shared"));
             var window = test.OpenWindow(() => new FnView((_, _, _) => Owner().Tooltip((_, _) => shared.ToAnyView()))).Window;
             test.SimulateMouseMove(OwnerPoint);
@@ -84,9 +75,8 @@ static class TooltipLifecycleTests
             Assert.False(shared.IsReleased);
         });
 
-        tests.Test("keeps a tooltip owner that is replayed from the view cache", () =>
+        tests.AppTest("keeps a tooltip owner that is replayed from the view cache", new Size(400, 300), test =>
         {
-            using var test = TestAppContext.New(new Size(400, 300));
             var owner = test.New(() => new FnView((_, _, _) => Owner().Tooltip("tip")));
             var cached = owner.ToAnyView().Cached(style => style.W(60).H(30));
             var handle = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div().Child(cached)));

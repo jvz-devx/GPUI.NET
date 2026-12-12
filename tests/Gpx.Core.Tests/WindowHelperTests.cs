@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 sealed record HelperSave : IAction;
@@ -33,9 +30,8 @@ static class WindowHelperTests
 
     public static void Register(TestRegistry t) => t.Group("window-helpers", t =>
     {
-        t.Test("binding queries: highest precedence for the focused element, for another focus handle, and in a given key context", () =>
+        t.AppTest("binding queries: highest precedence for the focused element, for another focus handle, and in a given key context", new Size(100, 100), cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 100));
             var h = cx.OpenWindow(() => new Root());
             var w = h.Window;
             cx.Update(app => app.BindKeys(
@@ -45,8 +41,7 @@ static class WindowHelperTests
                 new KeyBinding("ctrl-p", new HelperSave(), "Panel")));
             cx.RunUntilParked();
             var root = cx.Read(h.RootView);
-            cx.Update(app => root.Panel!.Focus(w));
-            cx.RunUntilParked();
+            cx.UpdateAndDrain(app => root.Panel!.Focus(w));
             cx.Update(app =>
             {
                 Assert.Equal("ctrl-p", Keys(w.BindingsForAction(new HelperSave(), app)[^1]), "focused panel: its binding wins over the global one");
@@ -59,9 +54,8 @@ static class WindowHelperTests
             });
         });
 
-        t.Test("ListenerFor / HandlerFor update the entity through its context; ReplaceRoot renders the new root view", () =>
+        t.AppTest("ListenerFor / HandlerFor update the entity through its context; ReplaceRoot renders the new root view", new Size(100, 100), cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 100));
             var h = cx.OpenWindow(() => new Root());
             var w = h.Window;
             Entity<Counter> counter = null!;
@@ -71,15 +65,13 @@ static class WindowHelperTests
             var listener = w.ListenerFor<Counter, int>(counter, (v, e, win, c) => { v.N += e; c.Notify(); });
             var handler = w.HandlerFor(counter, (v, win, c) => { v.N *= 10; c.Notify(); });
             cx.Update(app => listener(3, w, app));
-            cx.Update(app => handler(w, app));
-            cx.RunUntilParked();
+            cx.UpdateAndDrain(app => handler(w, app));
             Assert.Equal(30, cx.Read(counter).N, "listener then handler ran against the entity");
             Assert.True(notified >= 1, "Notify went through the entity's context");
 
             Assert.True(cx.Capture(w)!.GetPixel(50, 50).R > 0.9f, "old root red");
             Entity<Other> other = null!;
-            cx.Update(app => other = w.ReplaceRoot<Other>(app, (win, c) => { Assert.True(ReferenceEquals(win, w), "build gets the window"); return new Other(); }));
-            cx.RunUntilParked();
+            cx.UpdateAndDrain(app => other = w.ReplaceRoot<Other>(app, (win, c) => { Assert.True(ReferenceEquals(win, w), "build gets the window"); return new Other(); }));
             Assert.Equal(other.Id, w.Root!.EntityId, "window root replaced");
             Assert.Equal(1, cx.Read(other).Renders, "new root rendered");
             var px = cx.Capture(w)!.GetPixel(50, 50);

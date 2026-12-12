@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // Differential: the decoded image cache keeps completed images in a linked recency list with a running byte total, moves an

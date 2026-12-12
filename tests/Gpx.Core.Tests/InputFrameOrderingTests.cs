@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 static class InputFrameOrderingTests
@@ -35,8 +32,7 @@ static class InputFrameOrderingTests
                 var window = handle.Window;
                 platform = test.PlatformWindow(window);
                 test.RunUntilParked();
-                test.Update(_ => focus.Focus(window));
-                test.RunUntilParked();
+                test.UpdateAndDrain(_ => focus.Focus(window));
                 var before = window.FrameCount;
 
                 switch (route)

@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 using Gpx.Rendering;
-using Gpx.Testing;
+using SoftwareRaster = Gpx.Rendering.SoftwareRaster;
 
 namespace Gpx.Core.Tests;
 

@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // DX13: app-produced surfaces (fake producers on the headless host).
@@ -19,9 +16,8 @@ static class SurfaceTests
 
     public static void Register(TestRegistry t) => t.Group("surface", t =>
     {
-        t.Test("new frame is shown through a paint-only frame; size reported in device px", () =>
+        t.AppTest("new frame is shown through a paint-only frame; size reported in device px", new Size(200, 100), 2, cx =>
         {
-            using var cx = TestAppContext.New(new Size(200, 100), 2);
             var src = SurfaceSource.Create(cx.App);
             var h = cx.OpenWindow(() => new FnView((v, w, c) => Ui.Div().Size(200).Bg(Rgba.White).Child(Ui.Surface(src).Size(50))));
             Assert.Equal(new IntSize(100, 100), src.Size, "device px at scale 2");
@@ -45,9 +41,8 @@ static class SurfaceTests
             Assert.Equal(1, cx.PlatformWindow(h.Window).SurfaceUploads);
         });
 
-        t.Test("clipped by overflow and rounded corners; drawn between background and border", () =>
+        t.AppTest("clipped by overflow and rounded corners; drawn between background and border", new Size(200, 200), 1, cx =>
         {
-            using var cx = TestAppContext.New(new Size(200, 200), 1);
             var src = SurfaceSource.Create(cx.App);
             var h = cx.OpenWindow(() => new FnView((v, w, c) => Ui.Div().Size(200).Bg(Rgba.White).Child(
                 Ui.Div().W(Units.Px(60)).H(Units.Px(200)).OverflowHidden().Child(
@@ -65,9 +60,8 @@ static class SurfaceTests
             Assert.True(s.Surfaces[0].Order < s.Quads[^1].Order, "border quad after surface");
         });
 
-        t.Test("back-pressure: max frames in flight, overtaken frames dropped, only the newest generation shown", () =>
+        t.AppTest("back-pressure: max frames in flight, overtaken frames dropped, only the newest generation shown", new Size(100, 100), 1, cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 100), 1);
             var src = SurfaceSource.Create(cx.App, maxFramesInFlight: 2);
             var h = cx.OpenWindow(() => new FnView((v, w, c) => Ui.Surface(src).Size(10)));
             var a = src.TryBeginFrame()!; var b = src.TryBeginFrame()!;
@@ -85,9 +79,8 @@ static class SurfaceTests
             Assert.Equal(b.Generation, cx.PlatformWindow(h.Window).Surfaces[src.Id].Generation);
         });
 
-        t.Test("background producer at full speed, then dispose while it runs", () =>
+        t.AppTest("background producer at full speed, then dispose while it runs", new Size(100, 100), 1, cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 100), 1);
             var src = SurfaceSource.Create(cx.App, maxFramesInFlight: 3);
             var h = cx.OpenWindow(() => new FnView((v, w, c) => Ui.Surface(src).Size(32)));
             int maxSeen = 0;
@@ -139,9 +132,8 @@ static class SurfaceTests
             Assert.Equal(0, cx.Scene(h.Window)!.Surfaces.Count, "disposed surface no longer drawn");
         });
 
-        t.Test("renderer without ISurfaceHost reports Unsupported instead of drawing", () =>
+        t.AppTest("renderer without ISurfaceHost reports Unsupported instead of drawing", new Size(100, 100), 1, cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 100), 1);
             var src = SurfaceSource.Create(cx.App);
             var h = cx.OpenWindow((w, app) => { cx.PlatformWindow(w).SupportsSurfaces = false; return app.New(() => new FnView((v, ww, c) => Ui.Surface(src).Size(10))); });
             var f = src.TryBeginFrame()!; FillFrame(f, 9, 9, 9); f.Submit();
@@ -151,9 +143,8 @@ static class SurfaceTests
             Assert.Equal(0, cx.Scene(h.Window)!.Surfaces.Count);
         });
 
-        t.Test("window resize reports the new device size; surface owned by an entity is disposed on release", () =>
+        t.AppTest("window resize reports the new device size; surface owned by an entity is disposed on release", new Size(100, 100), 1, cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 100), 1);
             var viewer = cx.New<Viewer>(c => new Viewer { Src = SurfaceSource.Create(c) });
             var src = cx.Read(viewer).Src!;
             var sizes = new List<IntSize>();
@@ -166,9 +157,8 @@ static class SurfaceTests
             Assert.True(src.IsDisposed);
         });
 
-        t.Test("GPU target (phase 2): producer thread renders into a renderer-owned target, presents, paint-only frame, no CPU upload", () =>
+        t.AppTest("GPU target (phase 2): producer thread renders into a renderer-owned target, presents, paint-only frame, no CPU upload", new Size(100, 100), 1, cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 100), 1);
             var src = SurfaceSource.Create(cx.App);
             var h = cx.OpenWindow(() => new FnView((v, w, c) => Ui.Div().Size(100).Bg(Rgba.White).Child(Ui.Surface(src).Size(40))));
             var pw = cx.PlatformWindow(h.Window);
@@ -208,9 +198,8 @@ static class SurfaceTests
             Assert.Equal(2, pw.NativePresents);
         });
 
-        t.Test("GPU target: reasons when unavailable, replaced and disposed targets refuse presents, resize recreates", () =>
+        t.AppTest("GPU target: reasons when unavailable, replaced and disposed targets refuse presents, resize recreates", new Size(100, 100), 1, cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 100), 1);
             using var unpainted = SurfaceSource.Create(cx.App);
             Assert.True(unpainted.TryCreateNativeTarget(out var r0) is null);
             Assert.True(r0!.Contains("not been painted"), r0);
@@ -243,9 +232,8 @@ static class SurfaceTests
             Assert.True(src.NativeTarget is null);
         });
 
-        t.Test("surface element is interactive (click) and focusable", () =>
+        t.AppTest("surface element is interactive (click) and focusable", new Size(100, 100), 1, cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 100), 1);
             var src = SurfaceSource.Create(cx.App);
             int clicks = 0;
             var h = cx.OpenWindow(() => new FnView((v, w, c) => Ui.Surface(src).Id("viewport").Size(50).OnClick((e, ww, app) => clicks++)));

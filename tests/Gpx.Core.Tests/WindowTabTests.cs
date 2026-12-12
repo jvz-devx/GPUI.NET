@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // Lane C1: the app-wide native tab model (GPUI app.rs SystemWindowTabController @7c643f45), headless. The first three tests are the
@@ -10,13 +7,12 @@ static class WindowTabTests
 {
     static IIntoElement Empty(FnView v, Window w, Context<FnView> c) => Ui.Div();
 
-    static (TestAppContext cx, Window[] ws, SystemWindowTab[] tabs) Windows(int n, WindowOptions? options = null)
+    static (Window[] Windows, SystemWindowTab[] Tabs, SystemWindowTabController Controller) Windows(TestAppContext cx, int count)
     {
-        var cx = TestAppContext.New();
-        var ws = new Window[n];
-        for (int i = 0; i < n; i++) ws[i] = cx.OpenWindow(() => new FnView(Empty), options).Window;
-        var tabs = ws.Select((w, i) => new SystemWindowTab($"tab {i}", w.Handle)).ToArray();
-        return (cx, ws, tabs);
+        var windows = new Window[count];
+        for (int i = 0; i < count; i++) windows[i] = cx.OpenWindow(() => new FnView(Empty)).Window;
+        var tabs = windows.Select((w, i) => new SystemWindowTab($"tab {i}", w.Handle)).ToArray();
+        return (windows, tabs, cx.App.SystemWindowTabs);
     }
 
     static ulong[] Ids(SystemWindowTabController c, Window w) => Assert.NotNull(c.Tabs(w.Id), $"window {w.Id.Value} recorded").Select(t => t.Handle.Id.Value).ToArray();
@@ -24,11 +20,9 @@ static class WindowTabTests
 
     public static void Register(TestRegistry t) => t.Group("window-tabs", t =>
     {
-        t.Test("every opened window is a group of one; closing a window removes its tab", () =>
+        t.AppTest("every opened window is a group of one; closing a window removes its tab", cx =>
         {
-            var (cx, ws, _) = Windows(3);
-            using var _cx = cx;
-            var c = cx.App.SystemWindowTabs;
+            var (ws, _, c) = Windows(cx, 3);
             Assert.Equal(3, c.TabGroups.Count);
             foreach (var w in ws) Assert.SequenceEqual(Ids(w), Ids(c, w));
             ws[1].Close();
@@ -36,11 +30,9 @@ static class WindowTabTests
             Assert.Null(c.Tabs(ws[1].Id));
         });
 
-        t.Test("upstream: sync_tab_group follows the platform's grouping; an unchanged membership is left alone", () =>
+        t.AppTest("upstream: sync_tab_group follows the platform's grouping; an unchanged membership is left alone", cx =>
         {
-            var (cx, ws, tabs) = Windows(2);
-            using var _cx = cx;
-            var c = cx.App.SystemWindowTabs;
+            var (ws, tabs, c) = Windows(cx, 2);
             c.SyncTabGroup([tabs[0], tabs[1]]);
             Assert.Equal(1, c.TabGroups.Count);
             Assert.SequenceEqual(Ids(ws[0], ws[1]), Ids(c, ws[0]));
@@ -52,11 +44,9 @@ static class WindowTabTests
             Assert.Equal(1, c.Tabs(ws[1].Id)!.Count);
         });
 
-        t.Test("upstream: sync keeps an order the app set (dragged tabs); windows joining take the platform's positions", () =>
+        t.AppTest("upstream: sync keeps an order the app set (dragged tabs); windows joining take the platform's positions", cx =>
         {
-            var (cx, ws, tabs) = Windows(3);
-            using var _cx = cx;
-            var c = cx.App.SystemWindowTabs;
+            var (ws, tabs, c) = Windows(cx, 3);
             c.AddTab(ws[1].Id, [tabs[0], tabs[1]]);   // second joins first's group
             Assert.Equal(2, c.TabGroups.Count, "second left its own group (Gpx: a window is in one group)");
             c.UpdateTabPosition(ws[1].Id, 0);
@@ -68,11 +58,9 @@ static class WindowTabTests
             Assert.SequenceEqual(Ids(ws[1], ws[2], ws[0]), Ids(c, ws[0]));
         });
 
-        t.Test("upstream: add_tab after a sync keeps the existing groups", () =>
+        t.AppTest("upstream: add_tab after a sync keeps the existing groups", cx =>
         {
-            var (cx, ws, tabs) = Windows(4);
-            using var _cx = cx;
-            var c = cx.App.SystemWindowTabs;
+            var (ws, tabs, c) = Windows(cx, 4);
             c.SyncTabGroup([tabs[0], tabs[1]]);
             c.AddTab(ws[3].Id, [tabs[3]]);
             Assert.Equal(3, c.TabGroups.Count);
@@ -81,11 +69,9 @@ static class WindowTabTests
             Assert.SequenceEqual(Ids(ws[3]), Ids(c, ws[3]));
         });
 
-        t.Test("merge, move out, remove; merged group is group 0 with the acting window's tabs first", () =>
+        t.AppTest("merge, move out, remove; merged group is group 0 with the acting window's tabs first", cx =>
         {
-            var (cx, ws, tabs) = Windows(4);
-            using var _cx = cx;
-            var c = cx.App.SystemWindowTabs;
+            var (ws, tabs, c) = Windows(cx, 4);
             c.SyncTabGroup([tabs[2], tabs[3]]);
             c.MergeAllWindows(ws[2].Id);
             Assert.Equal(1, c.TabGroups.Count);
@@ -99,11 +85,9 @@ static class WindowTabTests
             Assert.Null(c.RemoveTab(ws[0].Id), "already removed");
         });
 
-        t.Test("next/previous tab wrap around; SelectNextTab/SelectPreviousTab activate that window (app-drawn tab bars)", () =>
+        t.AppTest("next/previous tab wrap around; SelectNextTab/SelectPreviousTab activate that window (app-drawn tab bars)", cx =>
         {
-            var (cx, ws, tabs) = Windows(3);
-            using var _cx = cx;
-            var c = cx.App.SystemWindowTabs;
+            var (ws, tabs, c) = Windows(cx, 3);
             c.SyncTabGroup([tabs[0], tabs[1], tabs[2]]);
             Assert.Equal(ws[1].Handle, c.NextTab(ws[0].Id)!.Handle);
             Assert.Equal(ws[0].Handle, c.NextTab(ws[2].Id)!.Handle, "wraps forward");
@@ -116,11 +100,9 @@ static class WindowTabTests
             Assert.True(ws[2].IsActive);
         });
 
-        t.Test("next/previous tab group window: group-id order, wrapping, the group's most recently active tab", () =>
+        t.AppTest("next/previous tab group window: group-id order, wrapping, the group's most recently active tab", cx =>
         {
-            var (cx, ws, tabs) = Windows(4);
-            using var _cx = cx;
-            var c = cx.App.SystemWindowTabs;
+            var (ws, tabs, c) = Windows(cx, 4);
             c.SyncTabGroup([tabs[0], tabs[1]]);   // groups: [w2] [w3] [w0 w1]
             cx.PlatformWindow(ws[1]).Activate(); cx.RunUntilParked();
             cx.PlatformWindow(ws[3]).Activate(); cx.RunUntilParked();
@@ -132,9 +114,8 @@ static class WindowTabTests
             Assert.Equal(ws[0].Handle, c.NextTabGroupWindow(ws[3].Id), "w0 is now the most recent of its group");
         });
 
-        t.Test("system Window menu actions (headless platform performs them, then reports): merge by tabbing identifier, move out, toggle bar", () =>
+        t.AppTest("system Window menu actions (headless platform performs them, then reports): merge by tabbing identifier, move out, toggle bar", cx =>
         {
-            using var cx = TestAppContext.New();
             var doc = new WindowOptions { TabbingIdentifier = "doc" };
             var a = cx.OpenWindow(() => new FnView(Empty), doc).Window;
             var b = cx.OpenWindow(() => new FnView(Empty), doc).Window;
@@ -161,9 +142,8 @@ static class WindowTabTests
             Assert.Equal(!before, c.IsVisible, "visibility follows the platform's tab bar");
         });
 
-        t.Test("Show Next/Previous Tab from the system menu: the platform switches, the model does not activate anything (no fight with AppKit)", () =>
+        t.AppTest("Show Next/Previous Tab from the system menu: the platform switches, the model does not activate anything (no fight with AppKit)", cx =>
         {
-            using var cx = TestAppContext.New();
             var doc = new WindowOptions { TabbingIdentifier = "doc" };
             var a = cx.OpenWindow(() => new FnView(Empty), doc).Window;
             var b = cx.OpenWindow(() => new FnView(Empty), doc).Window;
@@ -188,9 +168,8 @@ static class WindowTabTests
             Assert.Equal(0, activations);
         });
 
-        t.Test("activation re-syncs a grouping changed outside Gpx (platform merge without a menu action)", () =>
+        t.AppTest("activation re-syncs a grouping changed outside Gpx (platform merge without a menu action)", cx =>
         {
-            using var cx = TestAppContext.New();
             var doc = new WindowOptions { TabbingIdentifier = "doc" };
             var a = cx.OpenWindow(() => new FnView(Empty), doc).Window;
             var b = cx.OpenWindow(() => new FnView(Empty), doc).Window;
@@ -203,9 +182,8 @@ static class WindowTabTests
             Assert.SequenceEqual(Ids(b, a), Ids(c, a), "platform order for a new group");
         });
 
-        t.Test("Window.SetTitle renames the tab; a window opened into an existing platform group joins its record", () =>
+        t.AppTest("Window.SetTitle renames the tab; a window opened into an existing platform group joins its record", cx =>
         {
-            using var cx = TestAppContext.New();
             var doc = new WindowOptions { TabbingIdentifier = "doc" };
             var a = cx.OpenWindow(() => new FnView(Empty), doc).Window;
             var b = cx.OpenWindow(() => new FnView(Empty), doc).Window;

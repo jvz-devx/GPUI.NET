@@ -1,9 +1,6 @@
-using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
-using Gpx.Headless;
-using Gpx.Testing;
 
 namespace Gpx.Core.Tests;
 
@@ -31,8 +28,7 @@ static class SubtreeCullingTests
 
     static void RefreshPaint(TestAppContext cx, Window window)
     {
-        cx.Update(_ => window.RefreshPaint());
-        cx.RunUntilParked();
+        cx.UpdateAndDrain(_ => window.RefreshPaint());
     }
 
     static void Notify(TestAppContext cx, Side side)
@@ -268,8 +264,7 @@ static class SubtreeCullingTests
             for (int tick = 0; tick < 2; tick++) twin.Step($"root frame after scrolling {tick}", (cx, _, side) => Notify(cx, side));
             twin.Step("list renders", (cx, _, side) =>
             {
-                cx.Update(app => side.Views[0].Update(app, (view, c) => { view.Value++; c.Notify(); }));
-                cx.RunUntilParked();
+                cx.UpdateAndDrain(app => side.Views[0].Update(app, (view, c) => { view.Value++; c.Notify(); }));
             });
             twin.Step("paint-only frame after the list renders", (cx, window, _) => RefreshPaint(cx, window));
         });
@@ -314,9 +309,8 @@ static class SubtreeCullingTests
             Assert.SequenceEqual(culled.Where(row => row != 24), twin.CulledRows(30), "the row with a listener is painted");
         });
 
-        tests.Test("the inspector, diagnostics and input node collection turn culling off", () =>
+        tests.AppTest("the inspector, diagnostics and input node collection turn culling off", new Size(120, 80), cx =>
         {
-            using var cx = TestAppContext.New(new Size(120, 80));
             var window = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div().SizeFull()
                 .Child(Ui.Div().Id("list").W(100).H(50).FlexCol().OverflowHidden().Children(Rows(0, 30))))).Window;
             long Culled(Action frame)

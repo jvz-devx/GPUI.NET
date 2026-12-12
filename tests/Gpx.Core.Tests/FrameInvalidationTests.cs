@@ -1,5 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
 using static Gpx.Ui;
 
 namespace Gpx.Core.Tests;
@@ -10,20 +8,19 @@ static class FrameInvalidationTests
 
     public static void Register(TestRegistry tests) => tests.Group("frame invalidation", tests =>
     {
-        tests.Test("tracked scroll replays a stable sibling and updates scrolled and notified content", CachedScroll);
-        tests.Test("cached render tracks a scroll offset before its container attaches", ReadScrollOffset);
+        tests.AppTest("tracked scroll replays a stable sibling and updates scrolled and notified content", new Size(140, 80), CachedScroll);
+        tests.AppTest("cached render tracks a scroll offset before its container attaches", new Size(100, 40), ReadScrollOffset);
         tests.Test("rem changes before tracked scrolling match a redraw without replay", () => RemChange(scrollFrame: true));
         tests.Test("rem changes before root notify match a redraw without replay", () => RemChange(scrollFrame: false));
         tests.Test("list scroll invalidates a cached render that reads logical scroll top", () => ReadListScrollState(followingTail: false));
         tests.Test("list scroll invalidates a cached render that reads tail following", () => ReadListScrollState(followingTail: true));
-        tests.Test("surface submission uploads the new pixels and replays a stable cached sibling", SurfacePresent);
-        tests.Test("mutable div refinement is applied on subsequent paint-only frames", MutableStyle);
-        tests.Test("nested stack scopes unwind on throw and restore borrowed element state", ScopeUnwind);
+        tests.AppTest("surface submission uploads the new pixels and replays a stable cached sibling", new Size(80, 40), SurfacePresent);
+        tests.AppTest("mutable div refinement is applied on subsequent paint-only frames", new Size(80, 40), MutableStyle);
+        tests.AppTest("nested stack scopes unwind on throw and restore borrowed element state", new Size(100, 100), ScopeUnwind);
     });
 
-    static void CachedScroll()
+    static void CachedScroll(TestAppContext cx)
     {
-        using var cx = TestAppContext.New(new Size(140, 80));
         var scroll = new ScrollHandle();
         var scroller = cx.New(() => new FnView((_, _, _) => Div().W(60).H(40).OverflowYScroll().TrackScroll(scroll)
             .Child(Div().H(30).Bg(Red)).Child(Div().H(30).Bg(Blue)).Child(Div().H(30).Bg(Green))));
@@ -57,24 +54,21 @@ static class FrameInvalidationTests
         Assert.Equal(Green, image.GetPixel(110, 10));
     }
 
-    static void MutableStyle()
+    static void MutableStyle(TestAppContext cx)
     {
-        using var cx = TestAppContext.New(new Size(80, 40));
         var first = Div().W(40).H(40).Bg(Red);
         var second = Div().W(40).H(40).Bg(Red);
         var window = cx.OpenWindow(() => new FnView((_, _, _) => Div().SizeFull().Flex().Child(first).Child(second))).Window;
         Assert.Equal(Red, cx.Capture(window)!.GetPixel(10, 10));
         first.Style.Background = Background.Solid(Blue);
-        window.RefreshPaint();
-        cx.RunUntilParked();
+        cx.RepaintAndDrain(window);
         var image = cx.Capture(window)!;
         Assert.Equal(Blue, image.GetPixel(10, 10));
         Assert.Equal(Red, image.GetPixel(50, 10));
     }
 
-    static void ReadScrollOffset()
+    static void ReadScrollOffset(TestAppContext cx)
     {
-        using var cx = TestAppContext.New(new Size(100, 40));
         var scroll = new ScrollHandle();
         var readout = cx.New(() => new FnView((_, _, _) => Div().SizeFull().Bg(scroll.Offset.Y == 0 ? Red : Blue)));
         var window = cx.OpenWindow(() => new FnView((_, _, _) => Div().SizeFull().Flex()
@@ -134,9 +128,8 @@ static class FrameInvalidationTests
         Assert.Equal(Blue, cx.Capture(window)!.GetPixel(70, 10));
     }
 
-    static void SurfacePresent()
+    static void SurfacePresent(TestAppContext cx)
     {
-        using var cx = TestAppContext.New(new Size(80, 40));
         using var source = SurfaceSource.Create(cx.App);
         var surface = cx.New(() => new FnView((_, _, _) => Surface(source).Size(40)));
         var stable = cx.New(() => new FnView((_, _, _) => Div().SizeFull().Bg(Green)));
@@ -156,9 +149,8 @@ static class FrameInvalidationTests
 
     sealed class State;
 
-    static void ScopeUnwind()
+    static void ScopeUnwind(TestAppContext cx)
     {
-        using var cx = TestAppContext.New(new Size(100, 100));
         var window = cx.OpenWindow(() => new FnView((_, _, _) => Div())).Window;
         var id = new GlobalElementId(new ElementId("prepaint-scope"));
         var prior = new State();

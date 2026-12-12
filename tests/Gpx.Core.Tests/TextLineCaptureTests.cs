@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 /// <summary>Line captures record the shaped lines a scope used so a cached view can keep them in the line cache while it

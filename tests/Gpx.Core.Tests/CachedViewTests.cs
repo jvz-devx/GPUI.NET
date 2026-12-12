@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // PARITY 2.4b: AnyView.Cached — Render runs only when the view (or a view inside it) is notified, its bounds/mask/text
@@ -30,9 +27,8 @@ static class CachedViewTests
 
     public static void Register(TestRegistry t) => t.Group("cached", t =>
     {
-        t.Test("cached view skips Render when its parent re-renders; notify, resize and refresh re-render it", () =>
+        t.AppTest("cached view skips Render when its parent re-renders; notify, resize and refresh re-render it", new Size(300, 100), cx =>
         {
-            using var cx = TestAppContext.New(new Size(300, 100));
             Entity<Pane> pane = null!;
             var h = cx.OpenWindow((w, app) => { pane = app.New(() => new Pane()); return app.New(() => new Shell { Pane = pane }); });
             var shell = h.RootView;
@@ -48,25 +44,21 @@ static class CachedViewTests
             Assert.True(cx.Scene()!.MonochromeSprites.Count > 0, "reused subtree painted its text");
 
             // Notifying the pane re-renders it. Its ancestor renders too without view reuse; with it, the ancestor keeps its tree.
-            cx.Update(app => pane.Update(app, (p, c) => { p.Text = "changed"; c.Notify(); }));
-            cx.RunUntilParked();
+            cx.UpdateAndDrain(app => pane.Update(app, (p, c) => { p.Text = "changed"; c.Notify(); }));
             Assert.Equal(2, cx.Read(pane).Renders);
             Assert.Equal(h.Window.ViewReuse ? 4 : 5, cx.Read(shell).Renders, "ancestor view of a notified view");
 
             // Bounds change → re-render.
-            cx.Update(app => shell.Update(app, (s, c) => { s.PaneWidth = 120; c.Notify(); }));
-            cx.RunUntilParked();
+            cx.UpdateAndDrain(app => shell.Update(app, (s, c) => { s.PaneWidth = 120; c.Notify(); }));
             Assert.Equal(3, cx.Read(pane).Renders, "new bounds");
 
             // Window.Refresh() invalidates all caches.
-            h.Window.Refresh();
-            cx.RunUntilParked();
+            cx.RefreshAndDrain(h.Window);
             Assert.Equal(4, cx.Read(pane).Renders, "refresh");
         });
 
-        t.Test("an animation inside a cached view keeps advancing", () =>
+        t.AppTest("an animation inside a cached view keeps advancing", new Size(300, 100), cx =>
         {
-            using var cx = TestAppContext.New(new Size(300, 100));
             var values = new List<float>();
             Entity<FnView> inner = null!;
             var h = cx.OpenWindow((w, app) =>

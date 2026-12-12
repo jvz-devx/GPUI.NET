@@ -1,6 +1,4 @@
 using System.Diagnostics;
-using Gpx.Headless;
-using Gpx.Testing;
 
 namespace Gpx.Core.Tests;
 
@@ -16,9 +14,8 @@ static class InspectorTests
 {
     public static void Register(TestRegistry t) => t.Group("inspector", t =>
     {
-        t.Test("frame reports name the entity that notified and paint-only reasons", () =>
+        t.AppTest("frame reports name the entity that notified and paint-only reasons", new Size(400, 300), cx =>
         {
-            using var cx = TestAppContext.New(new Size(400, 300));
             var model = cx.New(() => new Counter());
             var h = cx.OpenWindow(() => new FnView((v, w, c) => Ui.Div().Size(100).Child("n=" + model.Read(c).Count)));
             var insp = new RecordingInspector(false);
@@ -31,8 +28,7 @@ static class InspectorTests
             Assert.False(f.PaintOnly);
             Assert.SequenceEqual(new[] { new InvalidationReason(InvalidationKind.EntityNotified, model.Id, "Counter") }, f.Reasons);
             Assert.True(f.LayoutNodes > 0 && f.Primitives > 0 && f.TotalMs >= f.PaintMs, f.TotalMs + " " + f.PaintMs);
-            h.Window.RefreshPaint();
-            cx.RunUntilParked();
+            cx.RepaintAndDrain(h.Window);
             Assert.True(insp.Frames[^1].PaintOnly, "paint-only frame: " + string.Join(",", insp.Frames[^1].Reasons));
             Assert.Equal(InvalidationKind.RefreshPaint, insp.Frames[^1].Reasons[0].Kind);
             cx.PlatformWindow(h.Window).SimulateResize(new Size(300, 200), 2);
@@ -40,9 +36,8 @@ static class InspectorTests
             Assert.Equal("Resize (300x200@2)", insp.Frames[^1].Reasons[0].ToString());
         });
 
-        t.Test("total frame time includes next-frame callbacks", () =>
+        t.AppTest("total frame time includes next-frame callbacks", cx =>
         {
-            using var cx = TestAppContext.New();
             var window = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div())).Window;
             var inspector = new RecordingInspector(false);
             window.Inspector = inspector;
@@ -62,8 +57,7 @@ static class InspectorTests
 
         t.Test("refresh during input is reported as Input with the event type", () =>
         {
-            var (cx, h) = H.Window((v, w, c) => Ui.Div().Size(400).Child(Ui.Div().Id("hot").Size(50).OnMouseMove((e, w, app) => w.RefreshPaint())));
-            using var _ = cx;
+            using var cx = H.Window(out var h, (v, w, c) => Ui.Div().Size(400).Child(Ui.Div().Id("hot").Size(50).OnMouseMove((e, w, app) => w.RefreshPaint())));
             var insp = new RecordingInspector(false);
             h.Window.Inspector = insp;
             cx.Draw(h.Window);
@@ -77,8 +71,7 @@ static class InspectorTests
 
         t.Test("per-node bounds, clip, layout style and root constraints", () =>
         {
-            var (cx, h) = H.Window((v, w, c) => Ui.Div().Size(200).P4().OverflowHidden().Child(Ui.Div().Id("inner").W(Units.Px(300)).H(40)));
-            using var _ = cx;
+            using var cx = H.Window(out var h, (v, w, c) => Ui.Div().Size(200).P4().OverflowHidden().Child(Ui.Div().Id("inner").W(Units.Px(300)).H(40)));
             var insp = new RecordingInspector(true);
             h.Window.Inspector = insp;
             cx.Draw(h.Window);
@@ -100,8 +93,7 @@ static class InspectorTests
 
         t.Test("Diagnostics.Enabled: nodes, hit test, last invalidation, overlay paints on top", () =>
         {
-            var (cx, h) = H.Window((v, w, c) => Ui.Div().Size(200).Bg(Rgba.White).Child(Ui.Div().Id("box").Size(50).Bg(Rgba.Black)));
-            using var _ = cx;
+            using var cx = H.Window(out var h, (v, w, c) => Ui.Div().Size(200).Bg(Rgba.White).Child(Ui.Div().Id("box").Size(50).Bg(Rgba.Black)));
             var d = h.Window.Diagnostics;
             Assert.True(d.LastFrame is null && d.Nodes.Count == 0, "nothing recorded while off");
             d.Enabled = true;
@@ -123,8 +115,7 @@ static class InspectorTests
 
         t.Test("inspector nodes link a Div's Interactivity (hover refinement visible); other elements have none", () =>
         {
-            var (cx, h) = H.Window((v, w, c) => Ui.Div().Id("card").Size(Units.Px(40)).Hover(s => s.Bg(Rgba.White)).Child("t"), 200, 100);
-            using var _ = cx;
+            using var cx = H.Window(out var h, (v, w, c) => Ui.Div().Id("card").Size(Units.Px(40)).Hover(s => s.Bg(Rgba.White)).Child("t"), 200, 100);
             var insp = new RecordingInspector(true);
             h.Window.Inspector = insp; h.Window.Refresh(); cx.RunUntilParked();
             var nodes = insp.Frames[^1].Nodes;
@@ -133,9 +124,8 @@ static class InspectorTests
             Assert.True(nodes.Any(n => n.ElementType != "Div" && n.Interactivity is null), "non-interactive element has none");
         });
 
-        t.Test("app diagnostics count entities, windows, subscriptions back to baseline", () =>
+        t.AppTest("app diagnostics count entities, windows, subscriptions back to baseline", cx =>
         {
-            using var cx = TestAppContext.New();
             var baseline = cx.App.Diagnostics;
             var hs = Enumerable.Range(0, 3).Select(_ => cx.OpenWindow((w, app) =>
             {

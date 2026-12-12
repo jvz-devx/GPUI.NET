@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // R11 race hunt: cross-thread entry points of the executor, deterministic and fast enough for the portable gate.

@@ -1,12 +1,22 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 /// <summary>Text elements skip lines outside the content mask; the scene must equal the one painting every line gives.</summary>
 static class TextLineCullingTests
 {
     static readonly string Lines = string.Join("\n", Enumerable.Range(0, 60).Select(row => $"Line {row:D2} gjpqy ÁÉÍ"));
+
+    static void CheckScroll(TestAppContext cx, float width, float height, float[] offsets, Func<Div> content)
+    {
+        var scroll = new ScrollHandle();
+        var handle = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div().Id("scroll").W(width).H(height).FlexCol().OverflowYScroll()
+            .TrackScroll(scroll).Child(content())));
+        foreach (float offset in offsets)
+        {
+            scroll.Offset = new Point(0, offset);
+            cx.RefreshAndDrain(handle.Window);
+            TextPaint.AssertParity(cx, handle.Window, $"offset {offset}");
+        }
+    }
 
     public static void Register(TestRegistry tests) => tests.Group("text line culling", group =>
     {
@@ -18,23 +28,14 @@ static class TextLineCullingTests
                 var handle = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div().Size(240).Child(
                     Ui.Div().Absolute().Top(13.3f).W(200).H(41.7f).OverflowHidden().Child(
                         Ui.Div().Mt(-7.6f).TextSize(13).LineHeight(9.5f).Child(Lines)))));
-                AssertParity(cx, handle.Window, $"scale {scale}");
+                TextPaint.AssertParity(cx, handle.Window, $"scale {scale}");
             }
         });
 
-        group.Test("scrolled lines paint like every line at every offset", () =>
+        group.AppTest("scrolled lines paint like every line at every offset", new Size(240, 200), cx =>
         {
-            using var cx = TestAppContext.New(new Size(240, 200));
-            var scroll = new ScrollHandle();
-            var handle = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div().Id("scroll").W(200).H(97.5f).FlexCol().OverflowYScroll()
-                .TrackScroll(scroll).Child(Ui.Div().FlexNone().TextSize(14).LineHeight(17).Child(Lines))));
-            foreach (float offset in new[] { 0f, -0.5f, -137.25f, -400f, -401.3f, -9.9f, -700f })
-            {
-                scroll.Offset = new Point(0, offset);
-                handle.Window.Refresh();
-                cx.RunUntilParked();
-                AssertParity(cx, handle.Window, $"offset {offset}");
-            }
+            CheckScroll(cx, 200, 97.5f, [0f, -0.5f, -137.25f, -400f, -401.3f, -9.9f, -700f],
+                () => Ui.Div().FlexNone().TextSize(14).LineHeight(17).Child(Lines));
         });
 
         group.Test("an empty or zero-height clip paints like every line", () =>
@@ -45,7 +46,7 @@ static class TextLineCullingTests
                 var handle = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div().Size(240).Child(
                     Ui.Div().Absolute().Top(31.7f).W(200).H(height).OverflowHidden().Child(
                         Ui.Div().TextSize(12).LineHeight(14).Child(Lines)))));
-                AssertParity(cx, handle.Window, $"height {height}");
+                TextPaint.AssertParity(cx, handle.Window, $"height {height}", allowEmpty: true);
             }
         });
 
@@ -54,32 +55,15 @@ static class TextLineCullingTests
             string text = string.Join("\n", Enumerable.Range(0, 30).Select(row =>
                 $"Paragraph {row} wraps over several visual lines of words, {new string('x', row % 7 * 9)} and more words"));
             using var cx = TestAppContext.New(new Size(240, 200));
-            var scroll = new ScrollHandle();
-            var handle = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div().Id("scroll").W(130).H(90).FlexCol().OverflowYScroll()
-                .TrackScroll(scroll).Child(Ui.Div().FlexNone().W(120).TextSize(11).Child(text))));
-            foreach (float offset in new[] { -3.5f, -250f, -611.75f })
-            {
-                scroll.Offset = new Point(0, offset);
-                handle.Window.Refresh();
-                cx.RunUntilParked();
-                AssertParity(cx, handle.Window, $"offset {offset}");
-            }
+            CheckScroll(cx, 130, 90, [-3.5f, -250f, -611.75f],
+                () => Ui.Div().FlexNone().W(120).TextSize(11).Child(text));
         });
 
-        group.Test("decorations and glyphs taller than the line height paint like every line", () =>
+        group.AppTest("decorations and glyphs taller than the line height paint like every line", new Size(240, 200), 2, cx =>
         {
-            using var cx = TestAppContext.New(new Size(240, 200), 2);
-            var scroll = new ScrollHandle();
-            var handle = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div().Id("scroll").W(200).H(61.3f).FlexCol().OverflowYScroll()
-                .TrackScroll(scroll).Child(Ui.Div().FlexNone().TextSize(24).LineHeight(7).TextBg(Rgba.White).LineThrough()
-                    .Underline(new UnderlineStyle(5, null, true)).Child(Lines))));
-            foreach (float offset in new[] { 0f, -33.3f, -120.5f, -300f })
-            {
-                scroll.Offset = new Point(0, offset);
-                handle.Window.Refresh();
-                cx.RunUntilParked();
-                AssertParity(cx, handle.Window, $"offset {offset}");
-            }
+            CheckScroll(cx, 200, 61.3f, [0f, -33.3f, -120.5f, -300f],
+                () => Ui.Div().FlexNone().TextSize(24).LineHeight(7).TextBg(Rgba.White).LineThrough()
+                    .Underline(new UnderlineStyle(5, null, true)).Child(Lines));
         });
 
         group.Test("glyphs offset far from the baseline paint like every line", () =>
@@ -102,9 +86,8 @@ static class TextLineCullingTests
             foreach (float offset in new[] { 0f, -45.5f, -100f, -173.3f, 17f })
             {
                 top = offset;
-                handle.Window.RefreshPaint();
-                cx.RunUntilParked();
-                AssertParity(cx, handle.Window, $"top {offset}");
+                cx.RepaintAndDrain(handle.Window);
+                TextPaint.AssertParity(cx, handle.Window, $"top {offset}");
             }
         });
 
@@ -118,25 +101,31 @@ static class TextLineCullingTests
             Assert.Equal(6f, One("𐤀", 0x10900).XForIndex(0), "a right-to-left surrogate pair stays right to left");
         });
     });
+}
 
-    // Compares the scene after a culled paint with the scene after a paint of every line (same layout, paint-only frames).
-    static void AssertParity(TestAppContext cx, Window window, string label)
+static class TextPaint
+{
+    public static void AssertParity(TestAppContext cx, Window window, string label, bool allowEmpty = false)
+    {
+        var (culled, every) = Compare(cx, window);
+        Assert.Equal(every.Length, culled.Length, $"{label}: primitive count");
+        for (int index = 0; index < every.Length; index++) Assert.Equal(every[index], culled[index], $"{label}: primitive {index}");
+        Assert.True(every.Length > 0 || allowEmpty, $"{label}: the case paints something");
+    }
+
+    // Same layout, paint-only frames. The first paint records each line's ink.
+    public static (string[] Culled, string[] Every) Compare(TestAppContext cx, Window window)
     {
         var text = cx.App.TextSystem;
-        window.RefreshPaint();
-        cx.RunUntilParked();
+        cx.RepaintAndDrain(window);
         var culled = Snapshot(cx.Scene(window)!);
         text.CullOffscreenLines = false;
         try
         {
-            window.RefreshPaint();
-            cx.RunUntilParked();
+            cx.RepaintAndDrain(window);
         }
         finally { text.CullOffscreenLines = true; }
-        var every = Snapshot(cx.Scene(window)!);
-        Assert.Equal(every.Length, culled.Length, $"{label}: primitive count");
-        for (int index = 0; index < every.Length; index++) Assert.Equal(every[index], culled[index], $"{label}: primitive {index}");
-        Assert.True(every.Length > 0 || label.StartsWith("height"), $"{label}: the case paints something");
+        return (culled, Snapshot(cx.Scene(window)!));
     }
 
     // Every primitive text paints, without atlas tile placement (which depends on what earlier frames rasterized).

@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // Seeded property tests that pin text bugs fixed in the past. Each names the fixing commit; it fails with that fix reverted.

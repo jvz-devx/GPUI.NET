@@ -1,5 +1,3 @@
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // Mutation testing (R11) found LayoutEngine.Flex's justify-content and align-content distribution, line breaking, cross alignment,

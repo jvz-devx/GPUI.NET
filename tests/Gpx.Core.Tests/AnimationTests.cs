@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // PARITY 2.12: with_animation / with_animations / easing / repeat / steps / max fps / reduce motion / spring.

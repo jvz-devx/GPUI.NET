@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // Lane C4: observe_displays (gpui/src/app.rs:2010) with headless SimulateDisplayAdded/Removed/Changed, open_with_system
@@ -37,9 +34,8 @@ static class PlatformElementIntegrationTests
 
     static void RegisterDisplays(TestRegistry t)
     {
-        t.Test("hot-plug: observers see Added, Changed (bounds, refresh rate) and Removed after the platform reports; removed first; no-difference reports and disposed observers see nothing", () =>
+        t.AppTest("hot-plug: observers see Added, Changed (bounds, refresh rate) and Removed after the platform reports; removed first; no-difference reports and disposed observers see nothing", new Size(100, 100), 1, cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 100), 1);
             var log = new List<string>();
             var sub = cx.App.ObserveDisplays((e, app) => log.Add($"{e.Kind}:{e.DisplayId}:{e.Changes}:{app.Displays.Count}"));
             cx.Platform.SimulateDisplayAdded(D(2, 1920));
@@ -74,9 +70,8 @@ static class PlatformElementIntegrationTests
 
     static void RegisterContainerQuery(TestRegistry t)
     {
-        t.Test("renders from its laid-out size, fills its parent by default, follows a resize; the content is placed at its origin", () =>
+        t.AppTest("renders from its laid-out size, fills its parent by default, follows a resize; the content is placed at its origin", new Size(400, 200), 1, cx =>
         {
-            using var cx = TestAppContext.New(new Size(400, 200), 1);
             var sizes = new List<Size>(); Bounds content = default;
             float width = 200;
             var h = cx.OpenWindow(() => new FnView((v, w, c) => Ui.Div().Flex().FlexRow().Size(Length.Full)
@@ -92,9 +87,8 @@ static class PlatformElementIntegrationTests
             Assert.Equal(new Size(100, 100), sizes[^1]);
             Assert.Equal(new Bounds(40, 0, 10, 5), content, "narrow branch after the parent shrank");
         });
-        t.Test("its size comes from its style and parent only: larger content does not grow it", () =>
+        t.AppTest("its size comes from its style and parent only: larger content does not grow it", new Size(400, 300), 1, cx =>
         {
-            using var cx = TestAppContext.New(new Size(400, 300), 1);
             Bounds below = default; Size given = default;
             cx.OpenWindow(() => new FnView((v, w, c) => Ui.Div().Flex().FlexCol().Size(Length.Full)
                 .Child(Ui.ContainerQuery((s, _, _) => { given = s; return Ui.Div().W(500).H(500); }).W(120).H(30))
@@ -103,9 +97,8 @@ static class PlatformElementIntegrationTests
             Assert.Equal(30f, below.Top, "the next sibling starts right below the 30 px element");
         });
         // R14-FLEX: its default height is 100%, which needs a parent of definite height (CSS flexbox §9.8)
-        t.Test("inside an item that an items-center row does not stretch its 100% height acts as auto (0 tall, not the item's content height); stretching the item gives it the row's height", () =>
+        t.AppTest("inside an item that an items-center row does not stretch its 100% height acts as auto (0 tall, not the item's content height); stretching the item gives it the row's height", new Size(400, 200), 1, cx =>
         {
-            using var cx = TestAppContext.New(new Size(400, 200), 1);
             Size given = default; bool stretch = false;
             var h = cx.OpenWindow(() => new FnView((v, w, c) => Ui.Div().Flex().FlexRow().ItemsCenter().Size(Length.Full)
                 .Child(Ui.Div().Flex().W(200).When(stretch, d => d.SelfStretch())
@@ -119,9 +112,8 @@ static class PlatformElementIntegrationTests
 
     static void RegisterImageCache(TestRegistry t)
     {
-        t.Test("Img inside Ui.ImageCache(entity) loads into that cache, not the app's; each cache loads once; Remove makes the next frame reload", () =>
+        t.AppTest("Img inside Ui.ImageCache(entity) loads into that cache, not the app's; each cache loads once; Remove makes the next frame reload", new Size(100, 100), 1, cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 100), 1);
             int decodes = 0;
             cx.Platform.ImageDecoder = bytes => { Interlocked.Increment(ref decodes); return HeadlessPng.Decode(bytes); };
             var src = ImageSource.Bytes("cached-dot", Png(255));
@@ -144,9 +136,8 @@ static class PlatformElementIntegrationTests
             cx.Read(b).Clear();
             Assert.Equal(0, cx.Read(b).Count);
         });
-        t.Test("the innermost ImageCache wins, Img.ImageCache overrides it; Ui.RetainAll keeps one cache per element id while the element is rendered", () =>
+        t.AppTest("the innermost ImageCache wins, Img.ImageCache overrides it; Ui.RetainAll keeps one cache per element id while the element is rendered", new Size(100, 100), 1, cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 100), 1);
             int decodes = 0;
             cx.Platform.ImageDecoder = bytes => { Interlocked.Increment(ref decodes); return HeadlessPng.Decode(bytes); };
             var one = ImageSource.Bytes("cached-one", Png(10)); var two = ImageSource.Bytes("cached-two", Png(20)); var three = ImageSource.Bytes("cached-three", Png(30));

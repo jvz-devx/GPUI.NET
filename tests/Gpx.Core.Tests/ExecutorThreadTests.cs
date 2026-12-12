@@ -1,6 +1,4 @@
 using System.Diagnostics;
-using Gpx.Headless;
-using Gpx.Testing;
 
 namespace Gpx.Core.Tests;
 
@@ -22,9 +20,8 @@ static class ExecutorThreadTests
 
     public static void Register(TestRegistry t) => t.Group("executor-threads", t =>
     {
-        t.Test("a second background worker runs while the first is held", () =>
+        t.AppTest("a second background worker runs while the first is held", cx =>
         {
-            using var cx = TestAppContext.New();
             var firstStarted = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
             var releaseFirst = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var first = cx.App.BackgroundExecutor.Run(() =>
@@ -44,9 +41,8 @@ static class ExecutorThreadTests
             Assert.Equal(0, cx.App.BackgroundExecutor.PendingCount);
         });
 
-        t.Test("entity access off the main thread throws with a fix; dispatching to the main thread is thread-safe and FIFO per sender", () =>
+        t.AppTest("entity access off the main thread throws with a fix; dispatching to the main thread is thread-safe and FIFO per sender", cx =>
         {
-            using var cx = TestAppContext.New();
             var e = cx.New(() => new Counter());
             Exception? offThread = null;
 #pragma warning disable GPX3001 // this test calls Update off the main thread on purpose to check that the thread guard throws
@@ -70,9 +66,8 @@ static class ExecutorThreadTests
                 Assert.SequenceEqual(Enumerable.Range(0, Each), seen.Where(x => x.Sender == s).Select(x => x.Seq), $"sender {s} in order");
         });
 
-        t.Test("results from pool threads reach entities through the main thread; timers stay on the virtual clock", () =>
+        t.AppTest("results from pool threads reach entities through the main thread; timers stay on the virtual clock", cx =>
         {
-            using var cx = TestAppContext.New();
             var e = cx.New(() => new Counter());
             Task? task = null;
             cx.Update(app => e.Update(app, (c, ecx) =>
@@ -99,9 +94,8 @@ static class ExecutorThreadTests
             Assert.Equal(-1, cx.Read(e).Count);
         });
 
-        t.Test("App PRIMARY selection wrappers round-trip on the headless platform and stay apart from the clipboard", () =>
+        t.AppTest("App PRIMARY selection wrappers round-trip on the headless platform and stay apart from the clipboard", cx =>
         {
-            using var cx = TestAppContext.New();
             var app = cx.App;
             Assert.Null(app.ReadFromPrimary());
             app.WritePrimaryText("middle-click me");

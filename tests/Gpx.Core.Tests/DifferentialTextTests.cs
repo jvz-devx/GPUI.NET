@@ -1,7 +1,5 @@
 #pragma warning disable GPXRENDER
 using System.Text;
-using Gpx.Headless;
-using Gpx.Testing;
 
 namespace Gpx.Core.Tests;
 
@@ -31,16 +29,7 @@ static class DifferentialTextTests
                         Ui.Div().Absolute().Left(c.ClipLeft).Top(c.ClipTop).W(c.ClipW).H(c.ClipH).OverflowHidden().Child(
                             Decorate(Ui.Div().Absolute().Left(c.TextLeft).Top(c.TextTop).TextSize(c.Size).LineHeight(c.LineHeight), c)
                                 .Child(string.Join("\n", c.Lines))))));
-                    var window = handle.Window;
-                    // The first paint records each line's ink; the paint-only frame after it culls with it.
-                    window.RefreshPaint();
-                    cx.RunUntilParked();
-                    var culled = SceneRows(cx.Scene(window)!);
-                    var text = cx.App.TextSystem;
-                    text.CullOffscreenLines = false;
-                    try { window.RefreshPaint(); cx.RunUntilParked(); }
-                    finally { text.CullOffscreenLines = true; }
-                    var every = SceneRows(cx.Scene(window)!);
+                    var (culled, every) = TextPaint.Compare(cx, handle.Window);
                     Assert.Equal(string.Join("\n", every), string.Join("\n", culled), "culled scene against the scene of every line");
                 }, cases: 400));
 
@@ -147,17 +136,6 @@ static class DifferentialTextTests
             3 => div.LineThrough().TextBg(new Rgba(0, 0, 1, 0.5f)),
             _ => div,
         };
-    }
-
-    // Every primitive text paints, without atlas tile placement (which depends on what earlier frames rasterized).
-    static List<string> SceneRows(Scene scene)
-    {
-        var rows = new List<string>();
-        foreach (var q in scene.Quads.AsSpan()) rows.Add($"quad {q.Order} {q.Bounds} {q.ContentMask} {q.Background.Color0}");
-        foreach (var u in scene.Underlines.AsSpan()) rows.Add($"underline {u.Order} {u.Bounds} {u.ContentMask} {u.Color} {u.Thickness} {u.Wavy}");
-        foreach (var m in scene.MonochromeSprites.AsSpan()) rows.Add($"glyph {m.Order} {m.Bounds} {m.ContentMask} {m.Color}");
-        foreach (var p in scene.PolychromeSprites.AsSpan()) rows.Add($"emoji {p.Order} {p.Bounds} {p.ContentMask} {p.Opacity}");
-        return rows;
     }
 
     // ---------------------------------------------------------------- shaping cache

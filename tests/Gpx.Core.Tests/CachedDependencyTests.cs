@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 static class CachedDependencyTests
@@ -294,8 +291,7 @@ static class CachedDependencyTests
                 (bounds, color, w, _) => w.PaintQuad(new PaintQuad { Bounds = bounds, Background = color })).SizeFull());
             var handle = Open(cx, (_, app) => { layout.Read(app); return Cached(pane); });
             active = next;
-            handle.Window.RefreshPaint();
-            cx.RunUntilParked();
+            cx.RepaintAndDrain(handle.Window);
             Assert.Equal(1, Count(cx, handle.Window, Changed));
             long frames = handle.Window.FrameCount;
             previous.Notify(cx.App); cx.RunUntilParked();

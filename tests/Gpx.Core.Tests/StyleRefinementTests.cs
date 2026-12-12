@@ -1,6 +1,4 @@
-using Gpx.Headless;
 using Gpx.Styling;
-using Gpx.Testing;
 
 namespace Gpx.Core.Tests;
 
@@ -13,9 +11,8 @@ static class StyleRefinementTests
 
     public static void Register(TestRegistry tests) => tests.Group("style refinement", tests =>
     {
-        tests.Test("a textless div with state styles does not create text refinements on full and paint-only frames", () =>
+        tests.AppTest("a textless div with state styles does not create text refinements on full and paint-only frames", new Size(100, 40), cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 40));
             var target = Ui.Div().Id("t").Size(20).Bg(Black).Hover(s => s.Bg(White)).Active(s => s.Bg(Blue)).OnClick((_, _, _) => { });
             var texted = Ui.Div().Size(20).TextColor(Red);
             var window = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div().FlexRow().SizeFull().Child(target).Child(texted))).Window;

@@ -1,6 +1,5 @@
 using System.Runtime.InteropServices;
 using Gpx.Rendering;
-using Gpx.Testing;
 
 namespace Gpx.Core.Tests;
 

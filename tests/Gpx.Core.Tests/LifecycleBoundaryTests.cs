@@ -1,7 +1,3 @@
-using System.Runtime.CompilerServices;
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 static class LifecycleBoundaryTests
@@ -34,8 +30,8 @@ static class LifecycleBoundaryTests
         // it re-notifies; a second flush runs it again. A failing observer stops re-notifying after 8 calls, so a regressed
         // build ends too.
         // d46e913, c9968da
-        tests.Test("effects: a failing notify observer runs once per flush and never stops the observers after it", () =>
-            Prop.ForAll(g =>
+        tests.AppProperty("effects: a failing notify observer runs once per flush and never stops the observers after it",
+            g =>
             {
                 int entities = g.Int(2, 4);
                 var observers = g.List(1, 6, g =>
@@ -47,9 +43,8 @@ static class LifecycleBoundaryTests
                     return (Entity: entity, Throws: throws, Targets: targets);
                 });
                 return (Entities: entities, Observers: observers, Start: g.Int(0, entities - 1));
-            }, c =>
+            }, (c, harness) =>
             {
-                using var harness = TestAppContext.New();
                 var models = Enumerable.Range(0, c.Entities).Select(_ => harness.New(() => new Model())).ToArray();
                 var errors = c.Observers.Select((_, index) => new InvalidOperationException($"observer {index}")).ToArray();
                 var calls = new int[c.Observers.Count];
@@ -109,33 +104,32 @@ static class LifecycleBoundaryTests
                     else Assert.SequenceEqual(raised, (actual as AggregateException)?.InnerExceptions ?? (IEnumerable<Exception>)[actual!], $"errors in flush {flush}");
                     Assert.Equal(0, harness.App.Diagnostics.PendingEffects);
                 }
-            }));
+            });
     }
 
     static void RegisterBoundaries(TestRegistry group)
     {
-        group.Test("foreign entity and window handles fail without side effects", ForeignHandles);
-        group.Test("closing a provisional first window cannot quit its owner", RejectedOpen);
-        group.Test("close finishes disposal after a throwing element state", ThrowingClose);
-        group.Test("quit is one-shot and completes teardown after a throwing callback", ThrowingQuit);
-        group.Test("throwing spawn cancellation cleans both entities and observers", ThrowingCancellation);
-        group.Test("construction rollback runs child cleanup and preserves the builder error", ConstructionRollback);
-        group.Test("nested replacement roots stay with the target until close", ReplacementRoots);
-        group.Test("closing inside a replacement builder does not publish its view", CloseDuringReplacement);
-        group.Test("a released context cannot lazily start a new scope", LateScope);
-        group.Test("observer disposal, endpoint release and window close unlink captures", ObserverLifetimes);
-        group.Test("disposed first visibility and tab observers collect before window close", FirstWindowObserverLifetimes);
-        group.Test("failed observers do not strand queued notifications or retry forever", FailedNotify);
-        group.Test("failed global observer does not repeat on its own update", FailedGlobalObserver);
-        group.Test("failed event subscriber does not repeat on its own emission", FailedEventSubscriber);
-        group.Test("headless Send stops waiting at quit without running the delegate", HeadlessSend);
-        group.Test("paint redraw is pending without layout and PaintQuad requires paint", FrameDemand);
-        group.Test("off-thread guidance uses the public background executor", ThreadGuidance);
+        group.AppTest("foreign entity and window handles fail without side effects", seed: 1, ForeignHandles);
+        group.AppTest("closing a provisional first window cannot quit its owner", RejectedOpen);
+        group.AppTest("close finishes disposal after a throwing element state", ThrowingClose);
+        group.AppTest("quit is one-shot and completes teardown after a throwing callback", ThrowingQuit);
+        group.AppTest("throwing spawn cancellation cleans both entities and observers", ThrowingCancellation);
+        group.AppTest("construction rollback runs child cleanup and preserves the builder error", ConstructionRollback);
+        group.AppTest("nested replacement roots stay with the target until close", ReplacementRoots);
+        group.AppTest("closing inside a replacement builder does not publish its view", CloseDuringReplacement);
+        group.AppTest("a released context cannot lazily start a new scope", LateScope);
+        group.AppTest("observer disposal, endpoint release and window close unlink captures", ObserverLifetimes);
+        group.AppTest("disposed first visibility and tab observers collect before window close", FirstWindowObserverLifetimes);
+        group.AppTest("failed observers do not strand queued notifications or retry forever", FailedNotify);
+        group.AppTest("failed global observer does not repeat on its own update", FailedGlobalObserver);
+        group.AppTest("failed event subscriber does not repeat on its own emission", FailedEventSubscriber);
+        group.AppTest("headless Send stops waiting at quit without running the delegate", HeadlessSend);
+        group.AppTest("paint redraw is pending without layout and PaintQuad requires paint", FrameDemand);
+        group.AppTest("off-thread guidance uses the public background executor", seed: 4, ThreadGuidance);
     }
 
-    static void ForeignHandles()
+    static void ForeignHandles(TestAppContext owner)
     {
-        using var owner = TestAppContext.New(seed: 1);
         using var other = TestAppContext.New(seed: 2);
         var foreign = owner.New(() => new Model());
         var local = other.New(() => new Model());
@@ -189,9 +183,8 @@ static class LifecycleBoundaryTests
         Assert.False(local.IsReleased);
     }
 
-    static void RejectedOpen()
+    static void RejectedOpen(TestAppContext owner)
     {
-        using var owner = TestAppContext.New();
         using var other = TestAppContext.New();
         owner.App.SetQuitMode(QuitMode.LastWindowClosed);
         var local = owner.New(() => new Model());
@@ -218,9 +211,8 @@ static class LifecycleBoundaryTests
         Assert.Equal(1, local.Read(owner.App).Value);
     }
 
-    static void ThrowingClose()
+    static void ThrowingClose(TestAppContext harness)
     {
-        using var harness = TestAppContext.New();
         var failure = new FormatException("first disposer failed");
         int attempts = 0, closed = 0;
         harness.App.OnWindowClosed((_, _) => closed++);
@@ -246,9 +238,8 @@ static class LifecycleBoundaryTests
     static void SetState(Window window, string key, Action dispose) => window.WithElementId(key, id =>
         window.WithElementState<ElementState, int>(id!, (cached, _) => (0, cached ?? new ElementState(dispose))));
 
-    static void ThrowingQuit()
+    static void ThrowingQuit(TestAppContext harness)
     {
-        using var harness = TestAppContext.New();
         var disposalFailure = new InvalidOperationException("element disposer failed during quit");
         var handle = harness.OpenWindow(() => new View((_, _) => Ui.Canvas(
             (_, _, _) => 0,
@@ -281,9 +272,8 @@ static class LifecycleBoundaryTests
         Assert.Equal(0, harness.Platform.OpenWindows.Count);
     }
 
-    static void ThrowingCancellation()
+    static void ThrowingCancellation(TestAppContext harness)
     {
-        using var harness = TestAppContext.New();
         Entity<Model>? child = null;
         int released = 0, ownerCancelled = 0;
         var failure = new FormatException("cancel failed");
@@ -310,9 +300,8 @@ static class LifecycleBoundaryTests
         Assert.Equal(1, ownerCancelled);
     }
 
-    static void ConstructionRollback()
+    static void ConstructionRollback(TestAppContext harness)
     {
-        using var harness = TestAppContext.New();
         var primary = new FormatException("builder failed");
         int released = 0, observed = 0, partial = 0;
         Subscription? childObserver = null, parentObserver = null;
@@ -338,9 +327,8 @@ static class LifecycleBoundaryTests
         Assert.Equal(0, harness.App.Diagnostics.PendingEffects);
     }
 
-    static void ReplacementRoots()
+    static void ReplacementRoots(TestAppContext harness)
     {
-        using var harness = TestAppContext.New();
         var handle = harness.OpenWindow(View.Empty);
         Entity<View>? inner = null;
         Task? pending = null;
@@ -367,9 +355,8 @@ static class LifecycleBoundaryTests
         Assert.Equal(1, closedRejections);
     }
 
-    static void CloseDuringReplacement()
+    static void CloseDuringReplacement(TestAppContext harness)
     {
-        using var harness = TestAppContext.New();
         var handle = harness.OpenWindow(View.Empty);
         var window = handle.Window;
         var original = window.Root;
@@ -382,9 +369,8 @@ static class LifecycleBoundaryTests
         Assert.Equal(0, harness.App.EntityCount);
     }
 
-    static void LateScope()
+    static void LateScope(TestAppContext harness)
     {
-        using var harness = TestAppContext.New();
         Context<Model>? captured = null;
         var entity = harness.New<Model>(context => { captured = context; return new Model(); });
         entity.Release(harness.App);
@@ -395,13 +381,12 @@ static class LifecycleBoundaryTests
         Assert.Equal(0, started);
     }
 
-    static void ObserverLifetimes()
+    static void ObserverLifetimes(TestAppContext harness)
     {
-        using var harness = TestAppContext.New();
         foreach (string unsubscribe in new[] { "dispose", "publisher", "subscriber", "window" })
         {
             var result = RegisterAndUnlink(harness.App, unsubscribe);
-            GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+            H.ForceCollection();
             Assert.False(result.Payload.IsAlive, unsubscribe + " retained callback captures");
             if (result.ClosedWindow is { } closed) Assert.False(closed.IsAlive, "quiet publisher retained a closed window");
             foreach (var registration in result.Registrations) Assert.False(registration.IsActive);
@@ -439,9 +424,8 @@ static class LifecycleBoundaryTests
         return (reference, null, [subscription]);
     }
 
-    static void FirstWindowObserverLifetimes()
+    static void FirstWindowObserverLifetimes(TestAppContext harness)
     {
-        using var harness = TestAppContext.New();
         var visibility = new WeakReference(null);
         var tabAction = new WeakReference(null);
         var visibilityToken = Subscription.Inactive;
@@ -456,7 +440,7 @@ static class LifecycleBoundaryTests
         visibilityToken.Dispose();
         tabActionToken.Dispose();
         Assert.False(visibilityToken.IsActive || tabActionToken.IsActive);
-        GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+        H.ForceCollection();
         bool visibilityAlive = visibility.IsAlive, tabActionAlive = tabAction.IsAlive;
         GC.KeepAlive(visibilityToken);
         GC.KeepAlive(tabActionToken);
@@ -473,9 +457,8 @@ static class LifecycleBoundaryTests
         return observe((_, _, _) => GC.KeepAlive(payload));
     }
 
-    static void FailedNotify()
+    static void FailedNotify(TestAppContext harness)
     {
-        using var harness = TestAppContext.New();
         var source = harness.New(() => new Model());
         var before = harness.New(() => new Model());
         var after = harness.New(() => new Model());
@@ -501,9 +484,8 @@ static class LifecycleBoundaryTests
         Assert.Equal(2, failures);
     }
 
-    static void FailedGlobalObserver()
+    static void FailedGlobalObserver(TestAppContext harness)
     {
-        using var harness = TestAppContext.New();
         var app = harness.App;
         app.SetGlobal(new Model());
         var failure = new FormatException("global observer failed");
@@ -523,9 +505,8 @@ static class LifecycleBoundaryTests
         Assert.Equal(0, app.Diagnostics.PendingEffects);
     }
 
-    static void FailedEventSubscriber()
+    static void FailedEventSubscriber(TestAppContext harness)
     {
-        using var harness = TestAppContext.New();
         var app = harness.App;
         var source = harness.New(() => new Model());
         var failure = new FormatException("event subscriber failed");
@@ -545,9 +526,8 @@ static class LifecycleBoundaryTests
         Assert.Equal(0, app.Diagnostics.PendingEffects);
     }
 
-    static void HeadlessSend()
+    static void HeadlessSend(TestAppContext harness)
     {
-        using var harness = TestAppContext.New();
         SynchronizationContext? captured = null;
         var spawn = harness.App.Spawn(_ => { captured = SynchronizationContext.Current; return Task.CompletedTask; });
         harness.RunUntilParked();
@@ -571,9 +551,8 @@ static class LifecycleBoundaryTests
         return thread;
     }
 
-    static void FrameDemand()
+    static void FrameDemand(TestAppContext harness)
     {
-        using var harness = TestAppContext.New();
         var window = harness.OpenWindow(View.Empty).Window;
         var paints = window.Diagnostics.PaintOnlyFrames;
         var layouts = window.Diagnostics.RenderPasses;
@@ -589,9 +568,8 @@ static class LifecycleBoundaryTests
         Assert.True(error.Message.Contains("Canvas paint callback"));
     }
 
-    static void ThreadGuidance()
+    static void ThreadGuidance(TestAppContext harness)
     {
-        using var harness = TestAppContext.New(seed: 4);
         var model = harness.New(() => new Model());
         Exception? failure = null;
         var worker = Worker(() =>

@@ -1,7 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
-using Gpx.Headless;
-using Gpx.Testing;
 
 namespace Gpx.Core.Tests;
 
@@ -12,9 +10,8 @@ static class DifferentialStyleTests
 {
     public static void Register(TestRegistry tests) => tests.Group("differential", tests =>
     {
-        tests.Test("div style cache: random refinements, in-place edits and previous styles resolve to what a fresh Style.Refine gives", () =>
+        tests.AppTest("div style cache: random refinements, in-place edits and previous styles resolve to what a fresh Style.Refine gives", new Size(40, 30), cx =>
         {
-            using var cx = TestAppContext.New(new Size(40, 30));
             var window = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div().Size(10))).Window;
             Prop.ForAll(g => g.List(1, 60, NextOp), ops =>
             {

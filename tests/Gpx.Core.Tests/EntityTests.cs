@@ -1,15 +1,11 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 static class EntityTests
 {
     public static void Register(TestRegistry t) => t.Group("entities", t =>
     {
-        t.Test("notify delivers observers after outermost update", () =>
+        t.AppTest("notify delivers observers after outermost update", cx =>
         {
-            using var cx = TestAppContext.New();
             var log = new List<string>();
             var a = cx.New(() => new Counter());
             var b = cx.New<Counter>(bcx => { bcx.Observe(a, (self, ae, c) => { self.Log.Add("observed " + ae.Read(c).Count); log.Add("obs"); }); return new Counter(); });
@@ -22,9 +18,8 @@ static class EntityTests
             Assert.SequenceEqual(["observed 2"], cx.Read(b).Log);
         });
 
-        t.Test("emit/subscribe with typed events, FIFO effects", () =>
+        t.AppTest("emit/subscribe with typed events, FIFO effects", cx =>
         {
-            using var cx = TestAppContext.New();
             var a = cx.New(() => new Counter());
             var got = new List<string>();
             var b = cx.New<Counter>(bcx =>
@@ -43,9 +38,8 @@ static class EntityTests
             Assert.SequenceEqual(["count 1", "str hello", "count 2"], got);
         });
 
-        t.Test("subscription dispose stops delivery", () =>
+        t.AppTest("subscription dispose stops delivery", cx =>
         {
-            using var cx = TestAppContext.New();
             var a = cx.New(() => new Counter());
             int n = 0;
             var sub = cx.Update(app => app.Subscribe<Counter, CountChanged>(a, (e, ev, c) => n++));
@@ -55,9 +49,8 @@ static class EntityTests
             Assert.Equal(1, n);
         });
 
-        t.Test("explicit release: OnRelease, ObserveRelease, Upgrade null, use throws", () =>
+        t.AppTest("explicit release: OnRelease, ObserveRelease, Upgrade null, use throws", cx =>
         {
-            using var cx = TestAppContext.New();
             var log = new List<string>();
             var a = cx.New<Counter>(acx => { acx.OnRelease((c, app) => log.Add("a released " + c.Count)); return new Counter { Count = 7 }; });
             var obs = cx.New<Counter>(ocx => { ocx.ObserveRelease(a, (self, released, app) => log.Add("observer saw " + released.Count)); return new Counter(); });
@@ -73,9 +66,8 @@ static class EntityTests
             Assert.False(weak.TryUpdate(cx.App, (c, _) => { }));
         });
 
-        t.Test("owner release releases owned entities in reverse creation order", () =>
+        t.AppTest("owner release releases owned entities in reverse creation order", cx =>
         {
-            using var cx = TestAppContext.New();
             var log = new List<string>();
             Entity<Counter>? c1 = null, c2 = null;
             var parent = cx.New<Counter>(pcx =>
@@ -92,9 +84,8 @@ static class EntityTests
             Assert.Equal(before - 3, cx.App.EntityCount);
         });
 
-        t.Test("subscriptions cancelled when subscriber released", () =>
+        t.AppTest("subscriptions cancelled when subscriber released", cx =>
         {
-            using var cx = TestAppContext.New();
             var a = cx.New(() => new Counter());
             int n = 0;
             var b = cx.New<Counter>(bcx => { bcx.Observe(a, (s, e, c) => n++); return new Counter(); });
@@ -104,9 +95,8 @@ static class EntityTests
             Assert.Equal(1, n);
         });
 
-        t.Test("window close releases root view tree", () =>
+        t.AppTest("window close releases root view tree", cx =>
         {
-            using var cx = TestAppContext.New();
             var log = new List<string>();
             Entity<Counter>? model = null;
             var handle = cx.OpenWindow((w, app) =>
@@ -136,15 +126,13 @@ static class EntityTests
             Assert.True(cx.Platform.IsQuit);
         });
 
-        t.Test("entity shared across windows notifies both", () =>
+        t.AppTest("entity shared across windows notifies both", new Size(100, 100), cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 100));
             var model = cx.New(() => new Counter());
             var h1 = cx.OpenWindow((w, app) => app.New(() => new FnView((v, w2, c) => Ui.Div().Child(model.Read(c).Count.ToString()))));
             var h2 = cx.OpenWindow((w, app) => app.New(() => new FnView((v, w2, c) => Ui.Div().Child(model.Read(c).Count.ToString()))));
             long f1 = h1.Window.FrameCount, f2 = h2.Window.FrameCount;
-            cx.Update(app => model.Update(app, (m, mcx) => { m.Count++; mcx.Notify(); }));
-            cx.RunUntilParked();
+            cx.UpdateAndDrain(app => model.Update(app, (m, mcx) => { m.Count++; mcx.Notify(); }));
             Assert.Equal(f1 + 1, h1.Window.FrameCount);
             Assert.Equal(f2 + 1, h2.Window.FrameCount);
         });

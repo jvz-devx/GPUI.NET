@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // PARITY 3.3.4 (GPUI: Window::prompt, App::set_prompt_builder, window/prompts.rs).
@@ -32,8 +29,7 @@ static class PromptTests
         var w = h.Window;
         w.CollectInputNodes = true;
         cx.RunUntilParked();
-        cx.Update(app => cx.Read(h.RootView).Field!.Focus(w));
-        cx.RunUntilParked();
+        cx.UpdateAndDrain(app => cx.Read(h.RootView).Field!.Focus(w));
         return (cx, h, w, h.RootView);
     }
 
@@ -85,16 +81,13 @@ static class PromptTests
             var (cx, h, w, page) = Open();
             using var _ = cx;
             Task<int> a = null!, b = null!, c = null!;
-            cx.Update(app => a = w.Prompt(PromptLevel.Info, "Save?", null, "Other", PromptButton.Ok("Save"), PromptButton.Cancel("Cancel")));
-            cx.RunUntilParked();
+            cx.UpdateAndDrain(app => a = w.Prompt(PromptLevel.Info, "Save?", null, "Other", PromptButton.Ok("Save"), PromptButton.Cancel("Cancel")));
             cx.SimulateKeystrokes("enter"); cx.RunUntilParked();
             Assert.Equal(1, a.Result, "Enter = Ok button");
-            cx.Update(app => b = w.Prompt(PromptLevel.Info, "Save?", null, "Other", PromptButton.Ok("Save"), PromptButton.Cancel("Cancel")));
-            cx.RunUntilParked();
+            cx.UpdateAndDrain(app => b = w.Prompt(PromptLevel.Info, "Save?", null, "Other", PromptButton.Ok("Save"), PromptButton.Cancel("Cancel")));
             cx.SimulateKeystrokes("escape"); cx.RunUntilParked();
             Assert.Equal(2, b.Result, "Escape = Cancel button");
-            cx.Update(app => c = w.Prompt(PromptLevel.Critical, "Failed", null, "Retry", "Quit"));
-            cx.RunUntilParked();
+            cx.UpdateAndDrain(app => c = w.Prompt(PromptLevel.Critical, "Failed", null, "Retry", "Quit"));
             cx.SimulateKeystrokes("escape"); cx.RunUntilParked();
             Assert.False(c.IsCompleted, "no Cancel button: Escape does nothing");
             cx.SimulateKeystrokes("enter"); cx.RunUntilParked();
@@ -108,8 +101,7 @@ static class PromptTests
             using var _ = cx;
             w.AccessibilityActive = true;
             Task<int> task = null!;
-            cx.Update(app => task = w.Prompt(PromptLevel.Critical, "Disk full", "Free some space.", "Retry", PromptButton.Cancel("Quit")));
-            cx.RunUntilParked();
+            cx.UpdateAndDrain(app => task = w.Prompt(PromptLevel.Critical, "Disk full", "Free some space.", "Retry", PromptButton.Cancel("Quit")));
             var tree = w.AccessibilityTree;
             var dlg = tree.Nodes.Single(n => n.Role == AccessibilityRole.AlertDialog);
             Assert.Equal(("Disk full", "Free some space."), (dlg.Label, dlg.Description), "dialog name and description");
@@ -120,8 +112,7 @@ static class PromptTests
             Assert.True(w.PerformAccessibilityAction(quit.Id, AccessibilityAction.Click, cx.App), "button action handled");
             cx.RunUntilParked();
             Assert.Equal(1, task.Result, "answered through the accessibility action");
-            cx.Update(app => task = w.Prompt(PromptLevel.Info, "Hi", null, "Ok"));
-            cx.RunUntilParked();
+            cx.UpdateAndDrain(app => task = w.Prompt(PromptLevel.Info, "Hi", null, "Ok"));
             Assert.True(w.AccessibilityTree.Nodes.Any(n => n.Role == AccessibilityRole.Dialog && n.Label == "Hi"), "Info/Warning: plain dialog role");
         });
 
@@ -132,8 +123,7 @@ static class PromptTests
             var hw = cx.PlatformWindow(w);
             hw.PromptResponder = (level, msg, detail, answers) => Task.FromResult(answers.Count - 1);
             Task<int> task = null!;
-            cx.Update(app => task = w.Prompt(PromptLevel.Critical, "Disk full", "Free some space.", "Retry", PromptButton.Cancel("Quit")));
-            cx.RunUntilParked();
+            cx.UpdateAndDrain(app => task = w.Prompt(PromptLevel.Critical, "Disk full", "Free some space.", "Retry", PromptButton.Cancel("Quit")));
             Assert.Equal(1, task.Result, "native answer");
             Assert.False(w.HasActivePrompt, "no in-window prompt");
             Assert.Equal(1, hw.NativePrompts.Count, "native prompt shown once");
@@ -142,14 +132,12 @@ static class PromptTests
             Assert.True(np.Answers[1].IsCancel && np.Answers[0].Label == "Retry", "buttons passed through with kinds");
             // A custom builder wins over the native dialog (GPUI: PromptBuilder::Custom skips platform_window.prompt).
             cx.Update(app => app.SetPromptBuilder(FallbackPrompt.Builder));
-            cx.Update(app => task = w.Prompt(PromptLevel.Info, "Hi", null, "Ok"));
-            cx.RunUntilParked();
+            cx.UpdateAndDrain(app => task = w.Prompt(PromptLevel.Info, "Hi", null, "Ok"));
             Assert.True(w.HasActivePrompt && hw.NativePrompts.Count == 1, "FallbackPrompt.Builder forces the in-window prompt");
             cx.SimulateKeystrokes("enter"); cx.RunUntilParked();
             Assert.Equal(0, task.Result, "answered in-window");
             cx.Update(app => app.ResetPromptBuilder());
-            cx.Update(app => task = w.Prompt(PromptLevel.Info, "Hi", null, "Ok", "No"));
-            cx.RunUntilParked();
+            cx.UpdateAndDrain(app => task = w.Prompt(PromptLevel.Info, "Hi", null, "Ok", "No"));
             Assert.True(!w.HasActivePrompt && hw.NativePrompts.Count == 2 && task.Result == 1, "reset: native again");
         });
 
@@ -167,27 +155,21 @@ static class PromptTests
                 return handle.WithView(view, focus, win, a);
             }));
             Task<int> first = null!, second = null!;
-            cx.Update(app => first = w.Prompt(PromptLevel.Warning, "First", "d", "A", "B"));
-            cx.RunUntilParked();
+            cx.UpdateAndDrain(app => first = w.Prompt(PromptLevel.Warning, "First", "d", "A", "B"));
             Assert.Equal((PromptLevel.Warning, "First", "d", 2), seen!.Value, "builder got the request");
             Assert.True(w.InputSnapshot().Nodes.Any(n => n.Id?.ToString()?.Contains("custom") == true), "custom view drawn");
             Assert.True(cx.Read(view!).Focus.IsFocused(w), "custom view focused");
             var firstView = view!;
-            cx.Update(app => second = w.Prompt(PromptLevel.Info, "Second", null, "X", "Y"));
-            cx.RunUntilParked();
+            cx.UpdateAndDrain(app => second = w.Prompt(PromptLevel.Info, "Second", null, "X", "Y"));
             Assert.True(first.IsCanceled, "replaced prompt's Task is cancelled");
-            cx.Update(app => firstView.Update(app, (_, c) => c.Emit(new PromptResponse(0))));
-            cx.RunUntilParked();
+            cx.UpdateAndDrain(app => firstView.Update(app, (_, c) => c.Emit(new PromptResponse(0))));
             Assert.True(w.HasActivePrompt && !second.IsCompleted, "the replaced view's late answer is ignored");
-            cx.Update(app => view!.Update(app, (_, c) => c.Emit(new PromptResponse(1))));
-            cx.RunUntilParked();
+            cx.UpdateAndDrain(app => view!.Update(app, (_, c) => c.Emit(new PromptResponse(1))));
             Assert.Equal(1, second.Result, "custom view's PromptResponse answers");
             Assert.False(w.HasActivePrompt, "removed");
             Task<int> third = null!;
-            cx.Update(app => third = w.Prompt(PromptLevel.Info, "Third", null, "Z"));
-            cx.RunUntilParked();
-            cx.Update(app => w.Close());
-            cx.RunUntilParked();
+            cx.UpdateAndDrain(app => third = w.Prompt(PromptLevel.Info, "Third", null, "Z"));
+            cx.UpdateAndDrain(app => w.Close());
             Assert.True(third.IsCanceled, "closing the window cancels its prompt");
         });
     });

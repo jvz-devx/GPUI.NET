@@ -1,7 +1,3 @@
-using System.Runtime.CompilerServices;
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 /// <summary>Semantics of the allocation-free entity paths: the direct Update overloads, the reused Context, state-passing
@@ -10,9 +6,8 @@ static class EntityHotPathTests
 {
     public static void Register(TestRegistry t) => t.Group("entity hot path", t =>
     {
-        t.Test("update overloads share the entity context and keep ownership", () =>
+        t.AppTest("update overloads share the entity context and keep ownership", cx =>
         {
-            using var cx = TestAppContext.New();
             var e = cx.New(() => new Counter { Count = 1 });
             Context<Counter>? first = null;
             Entity<Counter>? child = null;
@@ -25,9 +20,8 @@ static class EntityHotPathTests
             Assert.True(child!.IsReleased, "entities created through the context are owned by the entity");
         });
 
-        t.Test("re-entrant update throws on every overload and leaves the entity usable", () =>
+        t.AppTest("re-entrant update throws on every overload and leaves the entity usable", cx =>
         {
-            using var cx = TestAppContext.New();
             var e = cx.New(() => new Counter());
 #pragma warning disable GPX1001 // deliberate re-entrant updates: the test checks the runtime guard that GPX1001 reports earlier
             Assert.Throws<EntityAlreadyBorrowedException>(() => cx.Update(app => e.Update(app, (c, ecx) => e.Update(ecx, (_, _) => { }))));
@@ -39,9 +33,8 @@ static class EntityHotPathTests
             Assert.Equal(0, cx.App.Diagnostics.PendingEffects);
         });
 
-        t.Test("released entity throws on every overload", () =>
+        t.AppTest("released entity throws on every overload", cx =>
         {
-            using var cx = TestAppContext.New();
             var e = cx.New(() => new Counter());
             var weak = e.Downgrade();
             cx.Update(app => e.Release(app));
@@ -51,9 +44,8 @@ static class EntityHotPathTests
             Assert.False(cx.Update(app => weak.TryUpdate(app, (_, _) => { })));
         });
 
-        t.Test("throwing update unwinds the lease and still flushes its effects", () =>
+        t.AppTest("throwing update unwinds the lease and still flushes its effects", cx =>
         {
-            using var cx = TestAppContext.New();
             var a = cx.New(() => new Counter());
             var b = cx.New<Counter>(bcx => { bcx.Observe(a, (self, _, _) => self.Count++); return new Counter(); });
             var boom = new InvalidOperationException("boom");
@@ -74,9 +66,8 @@ static class EntityHotPathTests
             Assert.Equal(0, cx.App.Diagnostics.PendingEffects);
         });
 
-        t.Test("nested observer notify chains run in FIFO order after the outermost update", () =>
+        t.AppTest("nested observer notify chains run in FIFO order after the outermost update", cx =>
         {
-            using var cx = TestAppContext.New();
             var log = new List<string>();
             var a = cx.New(() => new Counter());
             var b = cx.New<Counter>(bcx =>
@@ -131,9 +122,8 @@ static class EntityHotPathTests
             }
         });
 
-        t.Test("events reach subscribers in order and skip released subscribers", () =>
+        t.AppTest("events reach subscribers in order and skip released subscribers", cx =>
         {
-            using var cx = TestAppContext.New();
             var emitter = cx.New(() => new Counter());
             var got = new List<string>();
             Entity<Counter>? second = null;
@@ -158,8 +148,7 @@ static class EntityHotPathTests
 
         t.Test("listener, DeferIn and OnNextFrame pass their arguments and stop after release", () =>
         {
-            var (cx, handle) = H.Window((v, w, c) => Ui.Div());
-            using var _ = cx;
+            using var cx = H.Window(out var handle, (v, w, c) => Ui.Div());
             var window = handle.Window;
             Action<int, Window, App>? listener = null;
             var log = new List<string>();
@@ -171,8 +160,7 @@ static class EntityHotPathTests
             }));
             listener!(4, window, cx.App);
             Assert.Throws<EntityAlreadyBorrowedException>(() => cx.Update(app => handle.RootView.Update(app, (_, _) => listener!(1, window, app))));
-            window.Refresh();
-            cx.RunUntilParked();
+            cx.RefreshAndDrain(window);
             Assert.Equal(4, handle.Read(cx.App).Value);
             Assert.SequenceEqual(["defer True", "listener 4 True", "next frame True"], log);
             window.Close();
@@ -180,15 +168,12 @@ static class EntityHotPathTests
             Assert.Equal(3, log.Count);
         });
 
-        t.Test("closed window retains no entities, windows or callback state", () =>
+        t.AppTest("closed window retains no entities, windows or callback state", cx =>
         {
-            using var cx = TestAppContext.New();
             var model = cx.New(() => new Counter());
             var baseline = cx.App.Diagnostics;
             var (view, window, state) = OpenUseAndClose(cx, model);
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-            GC.Collect();
+            H.ForceCollection();
             Assert.False(view.IsAlive, "view entity handle collected");
             Assert.False(state.IsAlive, "view state collected");
             Assert.False(window.IsAlive, "window collected");
@@ -216,8 +201,7 @@ static class EntityHotPathTests
         cx.RunUntilParked();
         for (int i = 0; i < 3; i++)
         {
-            cx.Update(app => model.Update(app, (m, mcx) => { m.Count++; mcx.Notify(); mcx.Emit(new CountChanged(1)); }));
-            cx.RunUntilParked();
+            cx.UpdateAndDrain(app => model.Update(app, (m, mcx) => { m.Count++; mcx.Notify(); mcx.Emit(new CountChanged(1)); }));
         }
         listener!(3, handle.Window, cx.App);
         cx.Update(app => handle.RootView.Update(app, (v, c) =>

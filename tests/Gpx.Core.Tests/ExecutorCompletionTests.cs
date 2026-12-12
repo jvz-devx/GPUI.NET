@@ -1,7 +1,4 @@
 using System.Diagnostics;
-using System.Runtime.CompilerServices;
-using Gpx.Headless;
-using Gpx.Testing;
 
 namespace Gpx.Core.Tests;
 
@@ -38,9 +35,8 @@ static class ExecutorCompletionTests
 
     public static void Register(TestRegistry t)
     {
-        t.Test("regress/spawn completion: a spawned Task that throws OperationCanceledException ends cancelled, at once or after an await, and reports no fault", () =>
+        t.AppTest("regress/spawn completion: a spawned Task that throws OperationCanceledException ends cancelled, at once or after an await, and reports no fault", cx =>
         {
-            using var cx = TestAppContext.New();
             var now = cx.App.Spawn(_ => throw new OperationCanceledException());
             var later = cx.App.Spawn(async _ => { await Task.Yield(); throw new OperationCanceledException(); });
             // A task faulted with the exception (not cancelled by an async method) is a cancellation too.
@@ -53,9 +49,8 @@ static class ExecutorCompletionTests
             Assert.Equal(0, cx.PendingSpawnCount, "all spawns finished");
         });
 
-        t.Test("regress/spawn scope: a continuation that wakes after its spawn was cancelled is dropped, also on the thread that cancelled it", () =>
+        t.AppTest("regress/spawn scope: a continuation that wakes after its spawn was cancelled is dropped, also on the thread that cancelled it", cx =>
         {
-            using var cx = TestAppContext.New();
             var entity = cx.New(() => new object());
             var gate = new TaskCompletionSource();
             bool resumed = false;
@@ -69,9 +64,8 @@ static class ExecutorCompletionTests
             Assert.True(task.IsCanceled, $"spawn status {task.Status}");
         });
 
-        t.Test("regress/background executor: seeded work that throws OperationCanceledException fails a plain Run and cancels an async Run, and neither stays pending", () =>
+        t.AppTest("regress/background executor: seeded work that throws OperationCanceledException fails a plain Run and cancels an async Run, and neither stays pending", seed: 5, cx =>
         {
-            using var cx = TestAppContext.New(seed: 5);
             Task<int>? plain = null, awaited = null;
             var spawn = cx.App.Spawn(async app =>
             {
@@ -86,9 +80,8 @@ static class ExecutorCompletionTests
             Assert.Equal(0, cx.App.BackgroundExecutor.PendingCount);
         });
 
-        t.Test("regress/executor contexts: the main-thread context, a spawn scope and the background context copy as themselves", () =>
+        t.AppTest("regress/executor contexts: the main-thread context, a spawn scope and the background context copy as themselves", seed: 2, cx =>
         {
-            using var cx = TestAppContext.New(seed: 2);
             var main = cx.App.Core.SyncContext;
             Assert.True(ReferenceEquals(main, main.CreateCopy()), "main-thread context");
             Assert.True(ReferenceEquals(cx.App.Core.AppScope, cx.App.Core.AppScope.CreateCopy()), "spawn scope");
@@ -100,21 +93,17 @@ static class ExecutorCompletionTests
             Assert.True(ReferenceEquals(background, copy), "background context");
         });
 
-        t.Test("regress/background executor: a timer that fired lets go of its task, though the spawn scope that owns its token lives on", () =>
+        t.AppTest("regress/background executor: a timer that fired lets go of its task, though the spawn scope that owns its token lives on", cx =>
         {
-            using var cx = TestAppContext.New();
             var timer = StartTimer(cx);
             cx.RunUntilParked();
             cx.AdvanceClock(TimeSpan.FromSeconds(2));
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-            GC.Collect();
+            H.ForceCollection();
             Assert.False(timer.IsAlive, "the fired timer's task is collectable");
         });
 
-        t.Test("regress/spawn completion: a spawned Task<T> that throws ends faulted with that exception, and the pump reports the exception itself", () =>
+        t.AppTest("regress/spawn completion: a spawned Task<T> that throws ends faulted with that exception, and the pump reports the exception itself", cx =>
         {
-            using var cx = TestAppContext.New();
             var task = cx.App.Spawn<int>(async _ => { await Task.Yield(); throw new InvalidOperationException("late"); });
             Assert.Equal("late", Assert.Throws<InvalidOperationException>(cx.RunUntilParked).Message, "the pump reports the exception, not an aggregate of it");
             Assert.True(task.IsFaulted, $"status {task.Status}");
@@ -123,9 +112,8 @@ static class ExecutorCompletionTests
             Assert.Equal(0, cx.PendingSpawnCount);
         });
 
-        t.Test("regress/spawn completion: a spawned task carrying several exceptions ends faulted with all of them, and the pump reports them together", () =>
+        t.AppTest("regress/spawn completion: a spawned task carrying several exceptions ends faulted with all of them, and the pump reports them together", cx =>
         {
-            using var cx = TestAppContext.New();
             var task = cx.App.Spawn(_ => Task.WhenAll(Task.FromException(new InvalidOperationException("a")), Task.FromException(new InvalidOperationException("b"))));
             var reported = Assert.Throws<AggregateException>(cx.RunUntilParked);
             Assert.SequenceEqual(["a", "b"], reported.InnerExceptions.Select(e => e.Message), "reported");
@@ -134,9 +122,8 @@ static class ExecutorCompletionTests
             Assert.Equal(0, cx.PendingSpawnCount);
         });
 
-        t.Test("regress/background executor: Run from a spawn that is being cancelled returns a task that never runs its work", () =>
+        t.AppTest("regress/background executor: Run from a spawn that is being cancelled returns a task that never runs its work", cx =>
         {
-            using var cx = TestAppContext.New();
             var entity = cx.New(() => new object());
             Task<int>? plain = null, awaited = null;
             bool ran = false;
@@ -159,9 +146,8 @@ static class ExecutorCompletionTests
             Assert.False(ran, "the work did not run");
         });
 
-        t.Test("regress/main context: Send from a pool thread runs the callback on the main thread and waits for it; on the main thread it runs inline; after quit it does nothing", () =>
+        t.AppTest("regress/main context: Send from a pool thread runs the callback on the main thread and waits for it; on the main thread it runs inline; after quit it does nothing", cx =>
         {
-            using var cx = TestAppContext.New();
             var main = cx.App.Core.SyncContext;
             var ran = new List<string>();
 

@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // Differential: between frames the window answers mouse moves from an index of the last frame's hitboxes and hover watches

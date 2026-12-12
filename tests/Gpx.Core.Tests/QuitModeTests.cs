@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // PARITY 2.1.9: QuitMode × platform family. Upstream (crates/gpui/src/app.rs, window removal):
@@ -65,9 +62,8 @@ static class QuitModeTests
                 }
         });
 
-        t.Test("Default on Windows: window-closed observers run before the quit, and one that opens a window keeps the app running", () =>
+        t.AppTest("Default on Windows: window-closed observers run before the quit, and one that opens a window keeps the app running", cx =>
         {
-            using var cx = TestAppContext.New();
             cx.App.Core.QuitPlatform = QuitPlatformKind.Windows;
             var order = new List<string>();
             bool reopen = true;
@@ -86,9 +82,8 @@ static class QuitModeTests
             Assert.SequenceEqual(new[] { "closed", "closed", "quit" }, order);
         });
 
-        t.Test("Explicit on Windows: App.Quit still quits, closing windows does not", () =>
+        t.AppTest("Explicit on Windows: App.Quit still quits, closing windows does not", cx =>
         {
-            using var cx = TestAppContext.New();
             cx.App.Core.QuitPlatform = QuitPlatformKind.Windows;
             cx.App.SetQuitMode(QuitMode.Explicit);
             var a = cx.OpenWindow(() => new FnView(Empty));
@@ -98,9 +93,8 @@ static class QuitModeTests
             Assert.True(cx.Platform.IsQuit);
         });
 
-        t.Test("a vetoed close (OnShouldClose = false) never quits, even in LastWindowClosed", () =>
+        t.AppTest("a vetoed close (OnShouldClose = false) never quits, even in LastWindowClosed", cx =>
         {
-            using var cx = TestAppContext.New();
             cx.App.SetQuitMode(QuitMode.LastWindowClosed);
             var a = cx.OpenWindow(() => new FnView(Empty));
             a.Window.OnShouldClose((_, _) => false);

@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // PARITY 2.13 (B part): Img / Svg elements, image cache, object-fit, animated frames, assets. Headless decodes PNG with its own
@@ -40,9 +37,8 @@ static class ImageTests
 
     public static void Register(TestRegistry t) => t.Group("image", t =>
     {
-        t.Test("img: http(s) URLs load through App.HttpClient (string converts to Uri); no client → failed with a fix; errors become the image error", () =>
+        t.AppTest("img: http(s) URLs load through App.HttpClient (string converts to Uri); no client → failed with a fix; errors become the image error", new Size(100, 100), 1, cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 100), 1);
             var png = HeadlessPng.Encode(SolidImg(8, 4, Red));
             var client = new FakeHttp(png);
             var src = (ImageSource)"https://example.test/a.png";
@@ -72,9 +68,8 @@ static class ImageTests
             Assert.True(cx.App.ImageError(bad)!.Contains("404"), cx.App.ImageError(bad)!);
         });
 
-        t.Test("img: decodes in the background, shows loading content first, then the image at its natural size; one load per source", () =>
+        t.AppTest("img: decodes in the background, shows loading content first, then the image at its natural size; one load per source", new Size(100, 100), 1, cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 100), 1);
             int decodes = 0;
             cx.Platform.ImageDecoder = bytes => { Interlocked.Increment(ref decodes); return HeadlessPng.Decode(bytes); };
             var png = HeadlessPng.Encode(Halves(20, 10));
@@ -125,9 +120,8 @@ static class ImageTests
             Assert.True(Is(cap.GetPixel(1, 51), Rgba.White), "rounded corner cut");
         });
 
-        t.Test("failed load shows the fallback and reports why; Path reads App.AssetSource; DropImage loads again", () =>
+        t.AppTest("failed load shows the fallback and reports why; Path reads App.AssetSource; DropImage loads again", new Size(100, 100), 1, cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 100), 1);
             var assets = new MemoryAssetSource().Add("icons/logo.png", HeadlessPng.Encode(SolidImg(10, 10, Blue)));
             cx.App.AssetSource = assets;
             var h = cx.OpenWindow(() => new FnView((v, w, c) => Ui.Div().Size(100).Bg(Rgba.White).Flex()
@@ -140,14 +134,12 @@ static class ImageTests
             Assert.True(cx.App.ImageError("icons/missing.png")!.Contains("no data"), cx.App.ImageError("icons/missing.png"));
             assets.Add("icons/missing.png", HeadlessPng.Encode(SolidImg(20, 20, Red)));
             Assert.True(cx.App.DropImage("icons/missing.png"));
-            h.Window.Refresh();
-            cx.RunUntilParked();
+            cx.RefreshAndDrain(h.Window);
             Assert.True(Is(cx.Capture(h.Window)!.GetPixel(10, 10), Red), "reloaded after DropImage");
         });
 
-        t.Test("animated frames follow the app clock; frames are requested only for animated images", () =>
+        t.AppTest("animated frames follow the app clock; frames are requested only for animated images", new Size(50, 50), 1, cx =>
         {
-            using var cx = TestAppContext.New(new Size(50, 50), 1);
             var anim = new DecodedImage([new ImageFrame(SolidImg(10, 10, Red), TimeSpan.FromMilliseconds(100)), new ImageFrame(SolidImg(10, 10, Blue), TimeSpan.FromMilliseconds(100))]);
             var h = cx.OpenWindow(() => new FnView((v, w, c) => Ui.Div().Size(50).Child(Ui.Img(ImageSource.Image(anim, "anim")).Size(20))));
             Assert.True(Is(cx.Capture(h.Window)!.GetPixel(5, 5), Red), "frame 0");
@@ -162,9 +154,8 @@ static class ImageTests
             Assert.Equal(frames, still.PlatformWindow(h2.Window).RequestFrameCount, "a still image requests no frames");
         });
 
-        t.Test("svg: rasterized at device size, tinted with the text color, cached per size; no rasterizer draws nothing", () =>
+        t.AppTest("svg: rasterized at device size, tinted with the text color, cached per size; no rasterizer draws nothing", new Size(60, 60), 2, cx =>
         {
-            using var cx = TestAppContext.New(new Size(60, 60), 2);
             var sizes = new List<IntSize>();
             // Fake rasterizer: opaque left half, transparent right half.
             cx.Platform.SvgRasterizer = (svg, size) =>

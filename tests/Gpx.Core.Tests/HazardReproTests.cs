@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // Reproductions of analyzer catalog hazards that have no runtime guard, so the rules' severity rests on observed
@@ -13,9 +10,8 @@ static class HazardReproTests
         // phase): no frame is requested and no observer runs. The first frame is the exception, because the view is not yet
         // displayed then, so its notify takes the normal path and draws one more frame. After that the view sits idle until
         // something else asks for a frame, and that frame renders it again.
-        tests.Test("hazards/GPX2002: a view that notifies itself in Render draws one extra frame, then waits for another cause", () =>
+        tests.AppTest("hazards/GPX2002: a view that notifies itself in Render draws one extra frame, then waits for another cause", new Size(100, 100), cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 100));
             // Bounded so the old behavior (a frame after every frame) fails here instead of never parking.
             const int Bound = 25;
             int renders = 0, observed = 0;
@@ -29,8 +25,7 @@ static class HazardReproTests
             Assert.Equal(2, renders);
             Assert.False(handle.Window.IsDirty);
             int observedBefore = observed;
-            handle.Window.Refresh();
-            cx.RunUntilParked();
+            cx.RefreshAndDrain(handle.Window);
             Assert.Equal(3, renders);
             Assert.Equal(observedBefore, observed);
             Assert.False(handle.Window.IsDirty);
@@ -38,9 +33,8 @@ static class HazardReproTests
 
         // GPX3003. Spawn starts its body on a later dispatcher turn of the main thread, so the main thread blocking on the
         // task stops the only thread that could run it: the wait times out (an untimed .Wait()/.Result never returns).
-        tests.Test("hazards/GPX3003: a main-thread wait on a Spawn task cannot complete until the main thread is released", () =>
+        tests.AppTest("hazards/GPX3003: a main-thread wait on a Spawn task cannot complete until the main thread is released", cx =>
         {
-            using var cx = TestAppContext.New();
             bool started = false;
             Task? task = null;
             bool completedDuringWait = true;
@@ -60,9 +54,8 @@ static class HazardReproTests
         // GPX0001 probe. `(e, w, app) => SaveAsync()` is not async and returns Task, which does not convert to ValueTask, so
         // it skips the [Obsolete] ValueTask guard and binds to the Action overload: the click runs SaveAsync and drops the
         // task, and its fault is lost (a Spawn fault would be rethrown by RunUntilParked).
-        tests.Test("hazards/GPX0001: a Task-returning expression lambda binds to OnClick's Action overload and its fault is lost", () =>
+        tests.AppTest("hazards/GPX0001: a Task-returning expression lambda binds to OnClick's Action overload and its fault is lost", new Size(100, 100), cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 100));
             var dropped = new List<Task>();
             Task FailAsync() { var task = Task.FromException(new InvalidOperationException("lost")); dropped.Add(task); return task; }
             Action<ClickEvent, Window, App> bound = (_, _, _) => FailAsync();

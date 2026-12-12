@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 static class SurfaceLifecycleTests
@@ -9,9 +6,9 @@ static class SurfaceLifecycleTests
     {
         group.Test("first resize throw aborts a pending attachment", () => AbortPending(afterUpload: false));
         group.Test("paint throw after upload destroys a pending attachment", () => AbortPending(afterUpload: true));
-        group.Test("close during first resize releases the pending native target", CloseDuringResize);
-        group.Test("dispose during resize leaves Disposed final", DisposeDuringResize);
-        group.Test("native producer reacquires a target after same-size host recovery", NativeRecovery);
+        group.AppTest("close during first resize releases the pending native target", CloseDuringResize);
+        group.AppTest("dispose during resize leaves Disposed final", DisposeDuringResize);
+        group.AppTest("native producer reacquires a target after same-size host recovery", NativeRecovery);
     });
 
     static void AbortPending(bool afterUpload)
@@ -51,9 +48,8 @@ static class SurfaceLifecycleTests
         Assert.Equal(0, platform.Surfaces.Count);
     }
 
-    static void CloseDuringResize()
+    static void CloseDuringResize(TestAppContext cx)
     {
-        using var cx = TestAppContext.New();
         using var source = SurfaceSource.Create(cx.App);
         INativeSurfaceTarget? target = null;
         var handle = cx.App.OpenWindow(new WindowOptions(), (_, app) => app.New(() => new FnView((_, _, _) => Ui.Surface(source).Size(16))));
@@ -66,9 +62,8 @@ static class SurfaceLifecycleTests
         Assert.Equal(0, window.PaintedSurfaces.Count);
     }
 
-    static void DisposeDuringResize()
+    static void DisposeDuringResize(TestAppContext cx)
     {
-        using var cx = TestAppContext.New();
         using var source = SurfaceSource.Create(cx.App);
         source.Resized += (surface, _) => surface.Dispose();
         var window = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Surface(source).Size(16))).Window;
@@ -76,9 +71,8 @@ static class SurfaceLifecycleTests
         Assert.Equal(0, window.PaintedSurfaces.Count);
     }
 
-    static void NativeRecovery()
+    static void NativeRecovery(TestAppContext cx)
     {
-        using var cx = TestAppContext.New();
         using var source = SurfaceSource.Create(cx.App);
         int resizes = 0;
         void Acquire(SurfaceSource surface)
@@ -92,13 +86,11 @@ static class SurfaceLifecycleTests
         var original = source.NativeTarget!;
         Assert.True(original.IsValid);
         platform.SupportsSurfaces = false;
-        window.RefreshPaint();
-        cx.RunUntilParked();
+        cx.RepaintAndDrain(window);
         Assert.False(original.IsValid);
         Assert.Equal(SurfaceStatus.Unsupported, source.Status);
         platform.SupportsSurfaces = true;
-        window.RefreshPaint();
-        cx.RunUntilParked();
+        cx.RepaintAndDrain(window);
         Assert.Equal(1, resizes);
         Assert.Equal(SurfaceStatus.Active, source.Status);
         Assert.True(source.NativeTarget is { IsValid: true });

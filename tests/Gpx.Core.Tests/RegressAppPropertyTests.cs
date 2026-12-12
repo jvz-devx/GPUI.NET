@@ -1,8 +1,5 @@
 using System.Collections;
 using System.Reflection;
-using System.Runtime.CompilerServices;
-using Gpx.Headless;
-using Gpx.Testing;
 
 namespace Gpx.Core.Tests;
 
@@ -23,7 +20,7 @@ static class RegressAppPropertyTests
             input =>
             {
                 var (app, weak, ids) = CreateWeakAndQuit(input.Count, input.Release, input.Owned);
-                Collect();
+                H.ForceCollection();
                 Assert.False(app.IsAlive, "weak entity handles retained the quit app");
                 for (int i = 0; i < weak.Count; i++)
                 {
@@ -40,40 +37,38 @@ static class RegressAppPropertyTests
             {
                 var (app, pending, tasks) = StartForeignAndQuit(plan);
                 for (int i = 0; i < tasks.Count; i++) Assert.True(tasks[i].IsCanceled, $"spawn {i} was not cancelled by quit");
-                Collect();
+                H.ForceCollection();
                 Assert.False(app.IsAlive, "a pending foreign task retained the quit app");
                 foreach (var tcs in pending) tcs.SetResult(1);
             }, cases: 20));
 
         // fix 7565f22: completed spawns stayed registered on the scope token, so the app scope retained every finished task and result
-        tests.Test("regress/spawn retention: finished spawns are collectible while their scope lives", () => Prop.ForAll(
+        tests.AppProperty("regress/spawn retention: finished spawns are collectible while their scope lives",
             g => g.List(1, 6, g => g.Int(0, 4)),
-            kinds =>
+            (kinds, cx) =>
             {
-                using var cx = TestAppContext.New();
                 cx.FailOnSpawnFault = false;
                 var pending = cx.App.Spawn(_ => new TaskCompletionSource().Task);
                 var references = FinishSpawns(cx, kinds);
-                Collect();
+                H.ForceCollection();
                 for (int i = 0; i < references.Count; i++)
                     Assert.False(references[i].IsAlive, $"finished spawn {i} (kind {kinds[i]}) or its result is retained by the app scope");
                 Assert.False(pending.IsCompleted);
                 cx.Quit();
                 Assert.True(pending.IsCanceled);
-            }, cases: 15));
+            }, cases: 15);
 
         // comment AppCore.cs:669 ("cleared: the pool must not keep callbacks alive"): a pooled observer snapshot returned uncleared
         // keeps disposed subscription entries reachable from the shared ArrayPool
-        tests.Test("regress/subscription retention: notify snapshots do not keep disposed entries alive", () => Prop.ForAll(
+        tests.AppProperty("regress/subscription retention: notify snapshots do not keep disposed entries alive",
             g => (Observers: g.Int(2, 8), Notifies: g.Int(1, 3)),
-            input =>
+            (input, cx) =>
             {
-                using var cx = TestAppContext.New();
                 var entity = cx.New(() => new Counter());
                 var entries = NotifyAndDispose(cx, entity, input.Observers, input.Notifies);
-                Collect();
+                H.ForceCollection();
                 for (int i = 0; i < entries.Count; i++) Assert.False(entries[i].IsAlive, $"disposed subscription entry {i} is still reachable");
-            }, cases: 15));
+            }, cases: 15);
 
         // ---------------- Spawn: cancellation and unwinding ----------------
 
@@ -131,11 +126,10 @@ static class RegressAppPropertyTests
             }, cases: 60));
 
         // fix ca1a82d: a context first used after its entity was released created a live scope, so late spawns ran
-        tests.Test("regress/spawn cancellation: a scope first used after release is cancelled and runs nothing", () => Prop.ForAll(
+        tests.AppProperty("regress/spawn cancellation: a scope first used after release is cancelled and runs nothing",
             g => (Spawn: g.Bool(), ReleaseFirst: g.Bool()),
-            input =>
+            (input, harness) =>
             {
-                using var harness = TestAppContext.New();
                 Context<Counter>? captured = null;
                 var entity = harness.New<Counter>(context => { captured = context; return new Counter(); });
                 if (input.ReleaseFirst) entity.Release(harness.App);
@@ -147,17 +141,16 @@ static class RegressAppPropertyTests
                 Assert.True(token.IsCancellationRequested, "the scope token is cancelled");
                 Assert.Equal(0, started, "spawns started");
                 if (task is not null) Assert.True(task.IsCanceled, "the spawn task is cancelled");
-            }, cases: 20));
+            }, cases: 20);
 
         // fix 2ef05fa: a cancelled scope ran every later post inline (foreign continuations, cleanup loops) instead of only the
         // cleanup woken by the cancelling thread
         // comment Executor.cs Timer/Run remarks ("Calls from an already-cancelled Spawn return a task that does not resume the caller"):
         // a cancelled-scope Timer returned Task.FromCanceled, so a retry loop spun instead of parking
-        tests.Test("regress/spawn cancellation: a cancelled scope drops foreign continuations and parks retry loops", () => Prop.ForAll(
+        tests.AppProperty("regress/spawn cancellation: a cancelled scope drops foreign continuations and parks retry loops",
             g => (Scenario: g.Pick("foreign", "cleanup-yields", "retry-loop"), Entity: g.Bool(), Limit: g.Int(2, 32), Quit: g.Bool()),
-            input =>
+            (input, cx) =>
             {
-                using var cx = TestAppContext.New();
                 var owner = cx.New(() => new Counter());
                 Task Start(Func<App, Task> body) => input.Entity
                     ? owner.Update(cx.App, (_, c) => c.Spawn((_, app) => body(app)))
@@ -227,29 +220,27 @@ static class RegressAppPropertyTests
                         break;
                     }
                 }
-            }, cases: 90));
+            }, cases: 90);
 
         // ---------------- Spawn: completion within the pump ----------------
 
         // fix c2ca634: Spawn completed its task through a thread-pool continuation, so a spawn returning a timer task directly
         // could still be pending when AdvanceClock returned
-        tests.Test("regress/spawn pump: spawns returning timer tasks complete within AdvanceClock", () => Prop.ForAll(
+        tests.AppProperty("regress/spawn pump: spawns returning timer tasks complete within AdvanceClock",
             g => g.List(1, 5, g => g.Int(1, 50)),
-            delays =>
+            (delays, cx) =>
             {
-                using var cx = TestAppContext.New();
                 var tasks = delays.Select(d => cx.App.Spawn(app => app.BackgroundExecutor.Timer(TimeSpan.FromMilliseconds(d)))).ToList();
                 cx.AdvanceClock(TimeSpan.FromMilliseconds(delays.Max()));
                 for (int i = 0; i < tasks.Count; i++)
                     Assert.True(tasks[i].IsCompletedSuccessfully, $"spawn {i} ({delays[i]} ms) still {tasks[i].Status} after AdvanceClock");
-            }, cases: 60));
+            }, cases: 60);
 
         // fix 31555dd: Timer completed through WaitAsync on the thread pool, so chained timers missed their deadlines inside one AdvanceClock
-        tests.Test("regress/spawn pump: chained timers resume at each deadline within one AdvanceClock", () => Prop.ForAll(
+        tests.AppProperty("regress/spawn pump: chained timers resume at each deadline within one AdvanceClock",
             g => (Delays: g.List(1, 4, g => g.Int(1, 40)), Extra: g.Int(0, 20), Entity: g.Bool()),
-            input =>
+            (input, cx) =>
             {
-                using var cx = TestAppContext.New();
                 var owner = cx.New(() => new Counter());
                 var seen = new List<TimeSpan>();
                 var start = cx.Dispatcher.Now;
@@ -270,7 +261,7 @@ static class RegressAppPropertyTests
                 foreach (var d in input.Delays) expected.Add(TimeSpan.FromMilliseconds(sum += d));
                 Assert.SequenceEqual(expected, seen, "timer deadlines");
                 Assert.True(task.IsCompletedSuccessfully, $"chain still {task.Status}");
-            }, cases: 60));
+            }, cases: 60);
 
         // fix 03b7ab6: an async lambda passed to BackgroundExecutor.Run bound to Run<Task>(Func<Task>), so awaiting it returned at the
         // lambda's first await instead of when its work finished
@@ -299,11 +290,10 @@ static class RegressAppPropertyTests
 
         // fix 788021b: faults of fire-and-forget spawns were never reported
         // fix ae13e02: awaited or handled spawn faults were reported too (only unobserved ones must be)
-        tests.Test("regress/spawn faults: exactly the unobserved faults are reported, once each", () => Prop.ForAll(
+        tests.AppProperty("regress/spawn faults: exactly the unobserved faults are reported, once each",
             g => g.List(1, 6, g => (Kind: g.Pick("abandoned", "handled", "observed", "success", "awaited-unhandled"), Generic: g.Bool())),
-            plan =>
+            (plan, cx) =>
             {
-                using var cx = TestAppContext.New();
                 cx.FailOnSpawnFault = false;
                 var failures = new List<Exception>();
                 var reports = new List<Exception>();
@@ -323,19 +313,18 @@ static class RegressAppPropertyTests
                     int expected = plan[i].Kind is "abandoned" or "awaited-unhandled" ? 1 : 0;
                     Assert.Equal(expected, count, $"spawn {i} ({plan[i].Kind}) report count");
                 }
-            }, cases: 12));
+            }, cases: 12);
 
         // fix 561a06a: the headless pump swallowed spawn faults; it must rethrow the original first fault of each pump
-        tests.Test("regress/spawn faults: each pump rethrows the original fault that happened in it", () => Prop.ForAll(
+        tests.AppProperty("regress/spawn faults: each pump rethrows the original fault that happened in it",
             g =>
             {
                 int n = g.Int(1, 5);
                 var delays = Enumerable.Range(1, 8).OrderBy(_ => g.NextULong()).Take(n).ToList();
                 return delays.Select(d => (Delay: d, Fail: g.Bool(), Generic: g.Bool())).ToList();
             },
-            plan =>
+            (plan, cx) =>
             {
-                using var cx = TestAppContext.New();
                 var failures = new Exception?[plan.Count];
                 for (int i = 0; i < plan.Count; i++)
                 {
@@ -365,14 +354,13 @@ static class RegressAppPropertyTests
                     Assert.True(ReferenceEquals(expected, error),
                         $"step {step}: expected {(expected is null ? "no fault" : "the original fault of spawn " + index)} but got {error?.GetType().Name ?? "nothing"}");
                 }
-            }, cases: 60));
+            }, cases: 60);
 
         // fix ed16d66: the headless harness had no count of unfinished spawns to explain a timeout; it must match the live tasks
-        tests.Test("regress/spawn faults: PendingSpawnCount equals the spawns not yet finished", () => Prop.ForAll(
+        tests.AppProperty("regress/spawn faults: PendingSpawnCount equals the spawns not yet finished",
             g => g.List(1, 8, g => g.Pick("completed", "faulted", "thrown", "canceled", "gate", "released", "timer")),
-            kinds =>
+            (kinds, cx) =>
             {
-                using var cx = TestAppContext.New();
                 cx.FailOnSpawnFault = false;
                 var gate = new TaskCompletionSource<int>();
                 var owner = cx.New(() => new Counter());
@@ -405,7 +393,7 @@ static class RegressAppPropertyTests
                 cx.AdvanceClock(TimeSpan.FromSeconds(1));
                 Check("timers fired");
                 Assert.Equal(0, cx.PendingSpawnCount, "every spawn finished");
-            }, cases: 80));
+            }, cases: 80);
 
         // ---------------- thread affinity ----------------
 
@@ -447,11 +435,10 @@ static class RegressAppPropertyTests
             input => CheckSubscriptionModel(input.Entities, input.Subs, input.Ops), cases: 150));
 
         // fix 9508582: disposing an ObserveNew subscription neither skipped queued deliveries nor reported IsActive correctly
-        tests.Test("regress/subscriptions: ObserveNew delivers only to observers still subscribed at flush", () => Prop.ForAll(
+        tests.AppProperty("regress/subscriptions: ObserveNew delivers only to observers still subscribed at flush",
             g => (Observers: g.Int(1, 3), Batches: g.List(1, 5, g => g.List(1, 4, g => g.Chance(0.6) ? -1 : g.Int(0, 2)))),
-            input =>
+            (input, cx) =>
             {
-                using var cx = TestAppContext.New();
                 int m = input.Observers;
                 var delivered = new int[m];
                 var expected = new int[m];
@@ -488,14 +475,13 @@ static class RegressAppPropertyTests
                         Assert.Equal(!disposed[i], subscriptions[i].IsActive, $"observer {i} IsActive");
                     }
                 }
-            }));
+            });
 
         // fix 62a3cf5: quit callbacks registered through an entity context outlived the entity and could not be disposed
-        tests.Test("regress/subscriptions: quit callbacks end with their owner entity or disposal", () => Prop.ForAll(
+        tests.AppProperty("regress/subscriptions: quit callbacks end with their owner entity or disposal",
             g => (Owners: g.List(0, 4, g => g.Int(0, 2)), AppLevel: g.Int(0, 2), Released: g.Int(0, 15), Disposed: g.Int(0, 255)),
-            input =>
+            (input, cx) =>
             {
-                using var cx = TestAppContext.New();
                 var ran = new List<int>();
                 var subs = new List<(Subscription Sub, int Owner)>();
                 var owners = new List<Entity<Counter>>();
@@ -529,10 +515,10 @@ static class RegressAppPropertyTests
                 Assert.SequenceEqual(expected, ran, "quit callbacks that ran");
                 for (int i = 0; i < subs.Count; i++) Assert.False(subs[i].Sub.IsActive, $"quit subscription {i} active after quit");
                 Assert.Equal(0, cx.App.Core.QuitCallbacks.Count, "quit callbacks left after quit");
-            }));
+            });
 
         // fix d46e913: one throwing observer stopped the remaining observers of the same notification
-        tests.Test("regress/effects: a throwing observer does not skip the other observers of a notification", () => Prop.ForAll(
+        tests.AppProperty("regress/effects: a throwing observer does not skip the other observers of a notification",
             g =>
             {
                 int k = g.Int(2, 6);
@@ -540,9 +526,8 @@ static class RegressAppPropertyTests
                 failing[g.Int(0, k - 2)] = true;
                 return failing;
             },
-            failing =>
+            (failing, cx) =>
             {
-                using var cx = TestAppContext.New();
                 var entity = cx.New(() => new Counter());
                 var calls = new int[failing.Length];
                 var failures = new List<Exception>();
@@ -562,15 +547,14 @@ static class RegressAppPropertyTests
                 var thrown = error is AggregateException aggregate ? aggregate.InnerExceptions.ToList() : error is null ? [] : [error];
                 Assert.Equal(failures.Count, thrown.Count, "surfaced observer errors");
                 for (int i = 0; i < failures.Count; i++) Assert.True(ReferenceEquals(failures[i], thrown[i]), $"surfaced error {i} is not the original");
-            }));
+            });
 
         // fix c9968da (and d46e913 for observers): a failing callback that re-triggers its own source ran again in the same flush
         // (observers, event subscribers and global observers), looping until something else stopped it
-        tests.Test("regress/effects: a failing callback runs once per flush even when it re-triggers its source", () => Prop.ForAll(
+        tests.AppProperty("regress/effects: a failing callback runs once per flush even when it re-triggers its source",
             g => (Source: g.Pick("notify", "emit", "global"), Healthy: g.Int(0, 3), Failing: g.Int(1, 2), Cap: g.Int(2, 6)),
-            input =>
+            (input, cx) =>
             {
-                using var cx = TestAppContext.New();
                 var entity = cx.New(() => new Counter());
                 cx.App.SetGlobal(new RegressGlobal());
                 var failingCalls = new int[input.Failing];
@@ -610,19 +594,18 @@ static class RegressAppPropertyTests
                         Assert.Equal(flush, failingCalls[i], $"flush {flush}: failing {input.Source} callback {i} calls");
                 }
                 if (input.Healthy > 0) Assert.True(healthyCalls >= 2 * input.Healthy, "healthy callbacks were skipped");
-            }));
+            });
 
         // fix 4399ad0: the first throwing system observer (appearance, keyboard layout, displays) stopped delivery to the rest
-        tests.Test("regress/effects: system observers all run before the first error surfaces", () => Prop.ForAll(
+        tests.AppProperty("regress/effects: system observers all run before the first error surfaces",
             g =>
             {
                 var failing = g.List(2, 6, g => g.Chance(0.5));
                 failing[g.Int(0, failing.Count - 2)] = true;
                 return (Kind: g.Pick("appearance", "keyboard", "displays"), Failing: failing);
             },
-            input =>
+            (input, cx) =>
             {
-                using var cx = TestAppContext.New();
                 var calls = new int[input.Failing.Count];
                 var failures = new List<Exception>();
                 for (int i = 0; i < calls.Length; i++)
@@ -652,16 +635,15 @@ static class RegressAppPropertyTests
                 };
                 for (int i = 0; i < calls.Length; i++) Assert.Equal(1, calls[i], $"{input.Kind} observer {i} calls");
                 CheckPrimary(failures, error, input.Kind);
-            }));
+            });
 
         // ---------------- lifecycle and quit ----------------
 
         // fix 76b9216: Quit inside an entity update released the leased entity (and its tree) before the update finished
-        tests.Test("regress/quit: Quit inside nested updates waits until the outermost update returns", () => Prop.ForAll(
+        tests.AppProperty("regress/quit: Quit inside nested updates waits until the outermost update returns",
             g => (Depth: g.Int(1, 4), Outer: g.Bool()),
-            input =>
+            (input, cx) =>
             {
-                using var cx = TestAppContext.New();
                 var finals = new int[input.Depth];
                 var entities = new List<Entity<Counter>>();
                 for (int i = 0; i < input.Depth; i++)
@@ -686,19 +668,13 @@ static class RegressAppPropertyTests
                 else Level(cx.App, 0);
                 Assert.True(cx.Platform.IsQuit, "deferred quit did not run");
                 for (int i = 0; i < input.Depth; i++) Assert.Equal(2, finals[i], $"entity {i} final state at release");
-            }));
+            });
 
         // fix cb89522: when quit callbacks (or window disposal) failed, Quit threw an AggregateException instead of the original failure
-        tests.Test("regress/quit: Quit rethrows the first quit failure and keeps the others as cleanup errors", () => Prop.ForAll(
-            g =>
+        tests.AppProperty("regress/quit: Quit rethrows the first quit failure and keeps the others as cleanup errors",
+            g => Failures(g, 0.6),
+            (failing, cx) =>
             {
-                var failing = g.List(1, 5, g => g.Chance(0.6));
-                failing[g.Int(0, failing.Count - 1)] = true;
-                return failing;
-            },
-            failing =>
-            {
-                using var cx = TestAppContext.New();
                 var calls = new int[failing.Count];
                 var failures = new List<Exception>();
                 for (int i = 0; i < failing.Count; i++)
@@ -713,19 +689,13 @@ static class RegressAppPropertyTests
                 Assert.True(cx.Platform.IsQuit, "platform did not quit");
                 CheckPrimary(failures, error, "quit");
                 Assert.True(Catch(cx.App.Quit) is null, "a second Quit threw");
-            }));
+            });
 
         // fix 9508582: a throwing window-closed observer skipped the remaining observers and the last-window auto-quit
-        tests.Test("regress/quit: window-closed failures still run every observer and the last-window quit", () => Prop.ForAll(
-            g =>
+        tests.AppProperty("regress/quit: window-closed failures still run every observer and the last-window quit",
+            g => Failures(g, 0.5),
+            (failing, cx) =>
             {
-                var failing = g.List(1, 5, g => g.Chance(0.5));
-                failing[g.Int(0, failing.Count - 1)] = true;
-                return failing;
-            },
-            failing =>
-            {
-                using var cx = TestAppContext.New();
                 cx.App.SetQuitMode(QuitMode.LastWindowClosed);
                 var calls = new int[failing.Count];
                 var failures = new List<Exception>();
@@ -742,7 +712,7 @@ static class RegressAppPropertyTests
                 for (int i = 0; i < calls.Length; i++) Assert.Equal(1, calls[i], $"close observer {i} calls");
                 Assert.True(cx.Platform.IsQuit, "closing the last window did not quit after an observer failed");
                 CheckPrimary(failures, error, "window closed");
-            }));
+            });
 
         // fix 9508582: Application.Run left its main-thread SynchronizationContext installed on the caller's thread
         tests.Test("regress/quit: Application.Run restores the caller's context and shuts down", () => Prop.ForAll(
@@ -800,11 +770,10 @@ static class RegressAppPropertyTests
             }, cases: 30));
 
         // fix 74f577a: App.Windows exposed the live list, so closing windows while enumerating it threw
-        tests.Test("regress/quit: closing windows while enumerating App.Windows keeps a stable snapshot", () => Prop.ForAll(
+        tests.AppProperty("regress/quit: closing windows while enumerating App.Windows keeps a stable snapshot",
             g => (Count: g.Int(1, 4), Close: g.Int(1, 15)),
-            input =>
+            (input, cx) =>
             {
-                using var cx = TestAppContext.New();
                 var opened = new List<Window>();
                 for (int i = 0; i < input.Count; i++) opened.Add(cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div())).Window);
                 var snapshot = cx.App.Windows;
@@ -819,7 +788,7 @@ static class RegressAppPropertyTests
                 Assert.Null(error, $"enumerating App.Windows while closing threw {error?.GetType().Name}");
                 Assert.SequenceEqual(opened, snapshot, "earlier snapshot changed");
                 Assert.Equal(input.Count - closed, cx.App.Windows.Count, "open windows after closing");
-            }, cases: 60));
+            }, cases: 60);
 
         // fix ab335c9: a worker's synchronous Send blocked forever when the app quit before the UI thread ran it
         tests.Test("regress/quit: synchronous Sends complete at quit without running", () => Prop.ForAll(
@@ -1212,6 +1181,13 @@ static class RegressAppPropertyTests
         catch (Exception error) { return error; }
     }
 
+    static List<bool> Failures(Gen g, double chance)
+    {
+        var failing = g.List(1, 5, g => g.Chance(chance));
+        failing[g.Int(0, failing.Count - 1)] = true;
+        return failing;
+    }
+
     static void CheckPrimary(List<Exception> failures, Exception? error, string what)
     {
         Assert.True(failures.Count > 0 && ReferenceEquals(failures[0], error),
@@ -1220,8 +1196,6 @@ static class RegressAppPropertyTests
         for (int i = 1; i < failures.Count; i++)
             Assert.True(cleanup is not null && cleanup.Contains(failures[i]), $"{what}: failure {i} was not kept as a cleanup error");
     }
-
-    static void Collect() { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); }
 
     static int RasterCount(TextSystem text) => ((IDictionary)typeof(TextSystem)
         .GetField("_rasters", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(text)!).Count;

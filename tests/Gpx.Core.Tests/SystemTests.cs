@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // PARITY 2.1 (window bounds/positioning, minimized/maximized, display) and the core facade of 3.3 (appearance, displays,
@@ -14,9 +11,8 @@ static class SystemTests
 {
     public static void Register(TestRegistry t) => t.Group("system", t =>
     {
-        t.Test("appearance change re-renders windows, runs window observers then app observers; unchanged appearance does nothing", () =>
+        t.AppTest("appearance change re-renders windows, runs window observers then app observers; unchanged appearance does nothing", new Size(100, 100), 1, cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 100), 1);
             int renders = 0;
             var order = new List<string>();
             var h = cx.OpenWindow(() => new FnView((v, w, c) => { renders++; return Ui.Div().Size(10).Child(w.Appearance.ToString()); }));
@@ -41,9 +37,8 @@ static class SystemTests
             Assert.SequenceEqual(new[] { "window:Dark", "app:Dark", "app:Dark" }, order);
         });
 
-        t.Test("moving a window runs bounds observers (GPUI on_moved); no move, no callback; no re-render", () =>
+        t.AppTest("moving a window runs bounds observers (GPUI on_moved); no move, no callback; no re-render", new Size(100, 100), 1, cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 100), 1);
             int renders = 0, moved = 0;
             var h = cx.OpenWindow(() => new FnView((v, w, c) => { renders++; return Ui.Div().SizeFull(); }));
             var win = h.Window;
@@ -61,9 +56,8 @@ static class SystemTests
             Assert.Equal(2, moved, "same position: no callback");
             Assert.Equal(before, renders, "a move alone does not re-render");
         });
-        t.Test("WindowOptions start state, display, restore bounds and platform hints (GPUI WindowBounds, display_id, app_id, tabbing_identifier)", () =>
+        t.AppTest("WindowOptions start state, display, restore bounds and platform hints (GPUI WindowBounds, display_id, app_id, tabbing_identifier)", new Size(100, 100), 1, cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 100), 1);
             cx.Platform.SimulatedDisplays.Add(new PlatformDisplay(2, false, new Bounds(new Point(1920, 0), new Size(1280, 800)),
                 new Bounds(new Point(1920, 0), new Size(1280, 800)), 1, 120));
             var centered = cx.OpenWindow(() => new FnView((v, w, c) => Ui.Div().SizeFull()), new WindowOptions { DisplayId = 2 });
@@ -87,9 +81,8 @@ static class SystemTests
             Assert.True(pw.Options is { AppId: "dev.gpx.test", TabbingIdentifier: "docs", Decorations: WindowDecorations.Client, Minimizable: false }, "hints reach the platform");
         });
 
-        t.Test("WindowBounds round-trips state and restore bounds; pixel snapping; WithRemSize; system bell", () =>
+        t.AppTest("WindowBounds round-trips state and restore bounds; pixel snapping; WithRemSize; system bell", new Size(100, 100), 2, cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 100), 2);
             var restore = new Bounds(new Point(100, 80), new Size(300, 200));
             var h = cx.OpenWindow(() => new FnView((v, w, c) => Ui.Div().SizeFull()), new WindowOptions { Bounds = restore });
             var w = h.Window;
@@ -108,9 +101,8 @@ static class SystemTests
             Assert.Equal(1, cx.PlatformWindow(w).SystemBells, "bell reaches the platform");
         });
 
-        t.Test("screen bounds, positioning, display lookup, minimize and zoom state", () =>
+        t.AppTest("screen bounds, positioning, display lookup, minimize and zoom state", new Size(100, 100), 2, cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 100), 2);
             cx.Platform.SimulatedDisplays.Add(new PlatformDisplay(2, false, new Bounds(new Point(1920, 0), new Size(1280, 800)),
                 new Bounds(new Point(1920, 0), new Size(1280, 800)), 1, 120));
             var h = cx.OpenWindow(() => new FnView((v, w, c) => Ui.Div().SizeFull()),
@@ -136,9 +128,8 @@ static class SystemTests
             Assert.False(win.IsMinimized);
         });
 
-        t.Test("open_url validates, reveal_path, path prompts (answered and cancelled), keyboard layout observer, auto-hide scrollbars", () =>
+        t.AppTest("open_url validates, reveal_path, path prompts (answered and cancelled), keyboard layout observer, auto-hide scrollbars", new Size(100, 100), 1, cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 100), 1);
             var app = cx.App;
             app.OpenUrl("https://zed.dev/docs");
             Assert.SequenceEqual(new[] { "https://zed.dev/docs" }, cx.Platform.OpenedUrls);
@@ -165,9 +156,8 @@ static class SystemTests
             Assert.True(app.ShouldAutoHideScrollbars);
         });
 
-        t.Test("menu validation follows the focused path / app listeners; dock menu; window background, edited flag, window move", () =>
+        t.AppTest("menu validation follows the focused path / app listeners; dock menu; window background, edited flag, window move", new Size(100, 100), 1, cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 100), 1);
             Assert.False(cx.Platform.SimulateValidateMenuAction(new SysPing()), "no listener anywhere: disabled");
             cx.App.OnAction<SysPing>((a, app) => { });
             Assert.True(cx.Platform.SimulateValidateMenuAction(new SysPing()), "app-level listener: enabled (no window)");
@@ -191,9 +181,8 @@ static class SystemTests
         });
 
         // Lane M: native tab actions from the system Window menu and WindowKind.AnchoredPopup (upstream @7c643f45), headless.
-        t.Test("system tabs: Window-menu tab actions (merge, next/previous with wrap, tab bar toggle, move) reach ObserveSystemWindowTabActions", () =>
+        t.AppTest("system tabs: Window-menu tab actions (merge, next/previous with wrap, tab bar toggle, move) reach ObserveSystemWindowTabActions", new Size(100, 100), 1, cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 100), 1);
             WindowHandle<FnView> Open(string title) => cx.OpenWindow(() => new FnView((v, w, c) => Ui.Div().SizeFull()), new WindowOptions { Title = title, TabbingIdentifier = "docs" });
             var a = Open("A"); var b = Open("B"); var c = Open("C");
             var pa = cx.PlatformWindow(a.Window); var pb = cx.PlatformWindow(b.Window); var pc = cx.PlatformWindow(c.Window);
@@ -221,9 +210,8 @@ static class SystemTests
             Assert.Equal(6, seen.Count, "disposed subscription: no call");
         });
 
-        t.Test("window kind: WindowKind.AnchoredPopup is rejected like upstream (PopupNotSupportedException); PopupOptions defaults", () =>
+        t.AppTest("window kind: WindowKind.AnchoredPopup is rejected like upstream (PopupNotSupportedException); PopupOptions defaults", new Size(100, 100), 1, cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 100), 1);
             var parent = cx.OpenWindow(() => new FnView((v, w, c) => Ui.Div().SizeFull()), new WindowOptions { Title = "parent" });
             var popup = new PopupOptions(parent.Window.Handle, new Bounds(10, 20, 80, 24), PopupAnchor.BottomLeft, PopupGravity.BottomRight,
                 PopupConstraintAdjustment.FlipY | PopupConstraintAdjustment.SlideX);
@@ -239,9 +227,8 @@ static class SystemTests
         });
 
         // M2 window chrome (lead): core forwarders + headless simulation of the GPUI PlatformWindow members (upstream @7c643f45).
-        t.Test("M2 chrome: title, document path, titlebar double-click per setting, traffic lights, titlebar visibility, controls, decorations", () =>
+        t.AppTest("M2 chrome: title, document path, titlebar double-click per setting, traffic lights, titlebar visibility, controls, decorations", new Size(100, 100), 1, cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 100), 1);
             var h = cx.OpenWindow(() => new FnView((v, w, c) => Ui.Div().SizeFull()), new WindowOptions { Title = "Doc", Bounds = new Bounds(10, 10, 300, 200) });
             var w = h.Window; var pw = cx.PlatformWindow(w);
             Assert.Equal("Doc", w.WindowTitle(), "window_title");
@@ -286,9 +273,8 @@ static class SystemTests
             Assert.Equal(WindowDecorations.Client, w.WindowDecorations().Kind, "request_decorations (headless grants it like a compositor would)");
         });
 
-        t.Test("M2 chrome: visibility observers, request_attention only while inactive, native tabs merge/move, native window state round-trip", () =>
+        t.AppTest("M2 chrome: visibility observers, request_attention only while inactive, native tabs merge/move, native window state round-trip", new Size(100, 100), 1, cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 100), 1);
             var a = cx.OpenWindow(() => new FnView((v, w, c) => Ui.Div().SizeFull()), new WindowOptions { Title = "A", TabbingIdentifier = "docs", Bounds = new Bounds(10, 10, 300, 200) });
             var b = cx.OpenWindow(() => new FnView((v, w, c) => Ui.Div().SizeFull()), new WindowOptions { Title = "B", TabbingIdentifier = "docs" });
             var other = cx.OpenWindow(() => new FnView((v, w, c) => Ui.Div().SizeFull()), new WindowOptions { Title = "C", TabbingIdentifier = "other" });
@@ -364,9 +350,8 @@ static class SystemTests
             Assert.Equal("no clipboard is available to read from", new ClipboardReadException(ClipboardReadError.Unavailable).Message);
         });
 
-        t.Test("clipboard: headless clipboard, Find pasteboard and PRIMARY keep items as written; App wrappers; async read delay and error", () =>
+        t.AppTest("clipboard: headless clipboard, Find pasteboard and PRIMARY keep items as written; App wrappers; async read delay and error", cx =>
         {
-            using var cx = TestAppContext.New();
             var app = cx.App;
             var item = ClipboardItem.FromStringWithMetadata("needle", "{\"case\":true}");
             app.WriteToClipboard(item);
@@ -403,9 +388,8 @@ static class SystemTests
                 && e.Message == "the platform refused to let the app read the clipboard: user declined", "permission-gated read fails with ClipboardReadError.Denied");
         });
 
-        t.Test("system notifications: thermal/power simulation notifies deferred on the main thread; frame-interval policy and WindowOptions defaults as upstream", () =>
+        t.AppTest("system notifications: thermal/power simulation notifies deferred on the main thread; frame-interval policy and WindowOptions defaults as upstream", cx =>
         {
-            using var cx = TestAppContext.New();
             IPlatformBackend ip = cx.Platform;
             Assert.True(ip.ThermalState == ThermalState.Nominal && ip.PowerMode == PowerMode.Unknown, "defaults");
             int thermal = 0, power = 0;

@@ -1,5 +1,3 @@
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // Rgba and Hsla convert, compare and hash on hot paths (every style resolve compares colors). Hsla.ToRgba computes its three

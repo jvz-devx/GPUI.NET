@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // PARITY 2.1 (App/Window lifecycle), 2.2 (entity/context semantics), 2.3 (executor/task cancellation).
@@ -10,9 +7,8 @@ static class LifecycleTests
 
     public static void Register(TestRegistry t) => t.Group("lifecycle", t =>
     {
-        t.Test("open/close N windows releases window-owned entities", () =>
+        t.AppTest("open/close N windows releases window-owned entities", cx =>
         {
-            using var cx = TestAppContext.New();
             var handles = new List<WindowHandle<FnView>>();
             var children = new List<Entity<Counter>>();
             for (int i = 0; i < 5; i++)
@@ -38,9 +34,8 @@ static class LifecycleTests
             Assert.Equal(2, cx.Platform.OpenWindows.Count, "platform windows closed");
         });
 
-        t.Test("AnyWindowHandle downcast/update and active window tracking", () =>
+        t.AppTest("AnyWindowHandle downcast/update and active window tracking", cx =>
         {
-            using var cx = TestAppContext.New();
             var a = cx.OpenWindow(() => new FnView(Empty));
             var b = cx.OpenWindow(() => new FnView(Empty));
             Assert.True(cx.App.ActiveWindow == b.Window, "newest focused window is active");
@@ -58,9 +53,8 @@ static class LifecycleTests
             a.Window.ToggleFullscreen(); Assert.True(a.Window.IsFullscreen);
         });
 
-        t.Test("min size clamps resize; bounds and activation observers", () =>
+        t.AppTest("min size clamps resize; bounds and activation observers", cx =>
         {
-            using var cx = TestAppContext.New();
             var h = cx.OpenWindow(() => new FnView(Empty), new WindowOptions { Bounds = new Bounds(new Point(0, 0), new Size(300, 200)), MinSize = new Size(200, 150) });
             var log = new List<string>();
             h.Update(cx.App, (v, w, c) =>
@@ -75,9 +69,8 @@ static class LifecycleTests
             Assert.SequenceEqual(["bounds 200x400", "active False"], log);
         });
 
-        t.Test("observe_new sees entities with their window", () =>
+        t.AppTest("observe_new sees entities with their window", cx =>
         {
-            using var cx = TestAppContext.New();
             var seen = new List<string>();
             var sub = cx.App.ObserveNew<Counter>((c, w, ccx) => { c.Count = 7; seen.Add(w is null ? "no window" : "window " + w.Id.Value); });
             var e = cx.New(() => new Counter());
@@ -88,9 +81,8 @@ static class LifecycleTests
             Assert.SequenceEqual(["no window", "window " + h.Id.Value], seen);
         });
 
-        t.Test("observe_self, subscribe_self, defer_in, on_release_in", () =>
+        t.AppTest("observe_self, subscribe_self, defer_in, on_release_in", cx =>
         {
-            using var cx = TestAppContext.New();
             var h = cx.OpenWindow(() => new FnView(Empty));
             var log = new List<string>();
             var e = cx.New<Counter>(c =>
@@ -110,9 +102,8 @@ static class LifecycleTests
             Assert.SequenceEqual(["update end", "self notified 3", "self event hi", "deferred in " + h.Id.Value, "released in window " + h.Id.Value], log);
         });
 
-        t.Test("globals: set/update/observe_global/clear", () =>
+        t.AppTest("globals: set/update/observe_global/clear", cx =>
         {
-            using var cx = TestAppContext.New();
             var log = new List<string>();
             cx.App.ObserveGlobal<List<int>>(app => log.Add("changed " + (app.TryGlobal<List<int>>()?.Count ?? -1)));
             cx.App.SetGlobal(new List<int> { 1 });
@@ -124,9 +115,8 @@ static class LifecycleTests
             Assert.True(ex.Message.Contains("Fix:") && ex.Message.Contains("SetGlobal"), ex.Message);
         });
 
-        t.Test("child entity task survives sibling release; entity tasks independent", () =>
+        t.AppTest("child entity task survives sibling release; entity tasks independent", cx =>
         {
-            using var cx = TestAppContext.New();
             var a = cx.New(() => new Counter());
             var b = cx.New(() => new Counter());
             Task? ta = null, tb = null;

@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 static class CachedViewLayoutTests
@@ -29,9 +26,8 @@ static class CachedViewLayoutTests
         tests.Test("display-none image fallback does not replay paint from before a hidden scroll",
             () => VerifySkippedPaint(static child => child, imageFallback: true));
 
-        tests.Test("scroll inside cached view keeps layout until its entity is notified", () =>
+        tests.AppTest("scroll inside cached view keeps layout until its entity is notified", new Size(100, 100), cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 100));
             var scroll = new ScrollHandle();
             int requests = 0;
             var color = Rgba.White;
@@ -41,8 +37,7 @@ static class CachedViewLayoutTests
             Bounds BoundsFor(Rgba target) => cx.Scene()!.Quads.AsSpan().ToArray().Single(quad => quad.Background.Color0 == target).Bounds;
             var old = BoundsFor(color);
             int replays = window.CachedViewReplays;
-            cx.Update(_ => scroll.Offset = new Point(0, -5));
-            cx.RunUntilParked();
+            cx.UpdateAndDrain(_ => scroll.Offset = new Point(0, -5));
             Assert.Equal(1, requests, "layout is not requested when paint replay misses on scroll");
             Assert.Equal(replays, window.CachedViewReplays);
             Assert.Equal(old.Top - 5, BoundsFor(color).Top);
@@ -55,9 +50,8 @@ static class CachedViewLayoutTests
             Assert.Equal(old.Top - 5, BoundsFor(color).Top);
         });
 
-        tests.Test("an inert hitbox under the pointer does not stop sibling scroll replay", () =>
+        tests.AppTest("an inert hitbox under the pointer does not stop sibling scroll replay", new Size(120, 100), cx =>
         {
-            using var cx = TestAppContext.New(new Size(120, 100));
             var scroll = new ScrollHandle();
             int clicks = 0;
             var pane = cx.New(() => new FnView((_, _, _) => Ui.Div().Size(50).Id("button").OnClick((_, _, _) => clicks++)));
@@ -66,16 +60,14 @@ static class CachedViewLayoutTests
                 .Child(Ui.Div().Size(50).Id("scroll").OverflowYScroll().TrackScroll(scroll).Child(Ui.Div().Size(150))))).Window;
             cx.SimulateMouseMove(new Point(10, 10));
             int replays = window.CachedViewReplays;
-            cx.Update(_ => scroll.Offset = new Point(0, -5));
-            cx.RunUntilParked();
+            cx.UpdateAndDrain(_ => scroll.Offset = new Point(0, -5));
             Assert.Equal(replays + 1, window.CachedViewReplays);
             cx.SimulateClick(new Point(10, 10));
             Assert.Equal(1, clicks);
         });
 
-        tests.Test("scrolling a cached view translates its kept layout and hitboxes without rendering", () =>
+        tests.AppTest("scrolling a cached view translates its kept layout and hitboxes without rendering", new Size(100, 100), cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 100));
             var scroll = new ScrollHandle();
             int requests = 0, clicks = 0;
             var pane = cx.New(() => new FnView((_, _, _) => Ui.Div().Size(60).Id("row").OnClick((_, _, _) => clicks++)
@@ -97,9 +89,8 @@ static class CachedViewLayoutTests
             Assert.Equal(1, clicks);
         });
 
-        tests.Test("reusing cached paint storage does not overwrite shared scene and dispatch ranges", () =>
+        tests.AppTest("reusing cached paint storage does not overwrite shared scene and dispatch ranges", new Size(100, 100), cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 100));
             PaintRecord? parent = null, child = null, standalone = null;
             int frame = 0;
             cx.OpenWindow(() => new FnView((_, _, _) => Ui.Canvas(static (_, _, _) => true, (bounds, _, window, _) =>
@@ -188,8 +179,7 @@ static class CachedViewLayoutTests
         if (imageFallback)
         {
             cx.Platform.ImageDecoder = _ => null;
-            cx.Update(app => app.PreloadImage(image));
-            cx.RunUntilParked();
+            cx.UpdateAndDrain(app => app.PreloadImage(image));
             Assert.Equal(ImageLoadState.Failed, cx.App.ImageState(image));
         }
         bool hidden = false;
@@ -219,19 +209,15 @@ static class CachedViewLayoutTests
         var initial = cx.Capture(window)!.Pixels;
 
         hidden = true;
-        cx.Update(root.Notify);
-        cx.RunUntilParked();
+        cx.UpdateAndDrain(root.Notify);
         Assert.False(initial.AsSpan().SequenceEqual(cx.Capture(window)!.Pixels), "hide must paint a different frame");
-        cx.Update(_ => scroll.Offset = new Point(0, -45));
-        cx.RunUntilParked();
+        cx.UpdateAndDrain(_ => scroll.Offset = new Point(0, -45));
         hidden = false;
-        cx.Update(root.Notify);
-        cx.RunUntilParked();
+        cx.UpdateAndDrain(root.Notify);
         var shown = cx.Capture(window)!.Pixels;
         cx.SimulateClick(new Point(20, 5));
 
-        cx.Update(_ => window.Refresh());
-        cx.RunUntilParked();
+        cx.UpdateAndDrain(_ => window.Refresh());
         var fresh = cx.Capture(window)!.Pixels;
         Assert.False(initial.AsSpan().SequenceEqual(fresh), "fresh render must reflect the hidden scroll");
         bool samePixels = shown.AsSpan().SequenceEqual(fresh);

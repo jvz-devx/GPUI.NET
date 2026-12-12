@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // R11 lifetime hunt: callbacks must not outlive the entity, window or app that registered them.
@@ -9,10 +6,9 @@ static class HazardLifetimeTests
     public static void Register(TestRegistry tests)
     {
         // fix "R11-HAZ: Cancel app-level observers when the entity that registered them is released"
-        tests.Test("regress/lifetime: app observers registered from an entity context stop when the entity is released", () =>
-            Prop.ForAll(g => (Kind: g.Int(0, 5), FireBefore: g.Bool(), Owned: g.Bool()), input =>
+        tests.AppProperty("regress/lifetime: app observers registered from an entity context stop when the entity is released",
+            g => (Kind: g.Int(0, 5), FireBefore: g.Bool(), Owned: g.Bool()), (input, test) =>
             {
-                using var test = TestAppContext.New();
                 int calls = 0, fired = 0;
                 Subscription? sub = null;
                 var parent = test.New(() => new Counter());
@@ -27,19 +23,17 @@ static class HazardLifetimeTests
                     Fire(test, input.Kind, ref fired);
                     Assert.Equal(1, calls, "a live entity's observer runs");
                 }
-                test.Update(app => (input.Owned ? (AnyEntity)parent : observer).Release(app));
-                test.RunUntilParked();
+                test.UpdateAndDrain(app => (input.Owned ? (AnyEntity)parent : observer).Release(app));
                 int before = calls;
                 Fire(test, input.Kind, ref fired);
                 Assert.Equal(before, calls, $"observer kind {input.Kind} ran after its entity was released");
                 Assert.False(sub!.IsActive, "subscription still active after its entity was released");
-            }, cases: 60));
+            }, cases: 60);
 
         // fix "R11-HAZ: Load cached images outside the requesting spawn's scope"
-        tests.Test("regress/lifetime: an image first requested from a cancelled spawn still finishes loading", () =>
-            Prop.ForAll(g => (DelayMs: g.Int(1, 5000), Pixels: g.Int(1, 8)), input =>
+        tests.AppProperty("regress/lifetime: an image first requested from a cancelled spawn still finishes loading",
+            g => (DelayMs: g.Int(1, 5000), Pixels: g.Int(1, 8)), (input, test) =>
             {
-                using var test = TestAppContext.New();
                 var source = ImageSource.Bytes($"cancelled-{input.Pixels}", HeadlessPng.Encode(new RgbaImage(input.Pixels, 1, new byte[input.Pixels * 4])));
                 var owner = test.New(() => new Counter());
                 test.Update(app => owner.Update(app, (_, cx) => cx.Spawn(async (_, a) =>
@@ -48,19 +42,17 @@ static class HazardLifetimeTests
                     catch (OperationCanceledException) { a.PreloadImage(source); }
                 })));
                 test.RunUntilParked();
-                test.Update(app => owner.Release(app));
-                test.RunUntilParked();
+                test.UpdateAndDrain(app => owner.Release(app));
                 Assert.True(test.App.ImageState(source) != ImageLoadState.None, "the cancelled spawn's cleanup requested the image");
                 test.AdvanceClock(TimeSpan.FromSeconds(10));
                 test.RunUntilParked();
                 Assert.Equal(ImageLoadState.Loaded, test.App.ImageState(source), "a shared image load must not die with the requesting spawn");
-            }, cases: 40));
+            }, cases: 40);
 
         // fix "R11-HAZ: Run release callbacks before the platform stops when quit is queued inside an update"
-        tests.Test("regress/lifetime: quit runs quit hooks, then release callbacks, then stops the platform, from any depth", () =>
-            Prop.ForAll(g => (Where: g.Int(0, 3), Entities: g.Int(1, 5), DeferAfter: g.Bool()), input =>
+        tests.AppProperty("regress/lifetime: quit runs quit hooks, then release callbacks, then stops the platform, from any depth",
+            g => (Where: g.Int(0, 3), Entities: g.Int(1, 5), DeferAfter: g.Bool()), (input, test) =>
             {
-                using var test = TestAppContext.New();
                 var log = new List<string>();
                 var core = test.App.Core;
                 test.Platform.OnQuit(() => log.Add("platform"));
@@ -94,13 +86,12 @@ static class HazardLifetimeTests
                 var order = log.Where(entry => entry != "defer").ToArray();
                 var expected = Enumerable.Repeat("hook", input.Entities).Concat(Enumerable.Repeat("release", input.Entities)).Append("platform").ToArray();
                 Assert.Equal(string.Join(",", expected), string.Join(",", order));
-            }, cases: 80));
+            }, cases: 80);
 
         // fix "R11-HAZ: Close a window whose root view is released"
-        tests.Test("regress/lifetime: releasing a window's current root view closes the window instead of failing every frame", () =>
-            Prop.ForAll(g => (Kind: g.Int(0, 2), DrawFirst: g.Bool(), InEffect: g.Bool(), Others: g.Int(0, 2)), input =>
+        tests.AppProperty("regress/lifetime: releasing a window's current root view closes the window instead of failing every frame",
+            g => (Kind: g.Int(0, 2), DrawFirst: g.Bool(), InEffect: g.Bool(), Others: g.Int(0, 2)), (input, test) =>
             {
-                using var test = TestAppContext.New();
                 var others = Enumerable.Range(0, input.Others).Select(_ => test.OpenWindow(() => new FnView((_, _, _) => Ui.Div().Size(10))).Window).ToList();
                 var handle = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div().Size(20)));
                 var window = handle.Window;
@@ -123,7 +114,7 @@ static class HazardLifetimeTests
                 Assert.Equal(current ? 1 : 0, closed, "window-closed observers");
                 if (!current) { test.Draw(window); test.RunUntilParked(); }
                 foreach (var other in others) { Assert.False(other.IsClosed, "other windows stay open"); test.Draw(other); }
-            }, cases: 40));
+            }, cases: 40);
 
         // fix "R11-HAZ: Cancel an in-window prompt whose caller-owned view was released"
         tests.Test("regress/lifetime: releasing a caller-owned prompt view cancels the prompt and frames keep drawing", () =>
@@ -237,10 +228,9 @@ static class HazardLifetimeTests
             }, cases: 120));
 
         // fix "R11-HAZ: Run no app code from platform callbacks or posted continuations after quit"
-        tests.Test("regress/lifetime: after quit, menu actions, reopen, posted continuations and focus listeners run no app code", () =>
-            Prop.ForAll(g => (Kind: g.Int(0, 3), Nested: g.Bool(), Repeat: g.Int(1, 3)), input =>
+        tests.AppProperty("regress/lifetime: after quit, menu actions, reopen, posted continuations and focus listeners run no app code",
+            g => (Kind: g.Int(0, 3), Nested: g.Bool(), Repeat: g.Int(1, 3)), (input, test) =>
             {
-                using var test = TestAppContext.New();
                 var window = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div().Size(20))).Window;
                 test.RunUntilParked();
                 int ran = 0;
@@ -267,7 +257,7 @@ static class HazardLifetimeTests
                     test.RunUntilParked();
                 }
                 Assert.Equal(0, ran, $"kind {input.Kind} ran app code after quit");
-            }, cases: 40));
+            }, cases: 40);
     }
 
 #pragma warning disable GPX8003 // test-local action, never registered by name

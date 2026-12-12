@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // Img and Svg run their layout, prepaint and paint callbacks without closures, share the window's base styles in prepaint and
@@ -44,9 +41,8 @@ static class ImageElementAllocationTests
             Assert.True(svg.Full <= div.Full + FullExtraBytes, $"a full frame allocated {svg.Full:F0} B per svg, {div.Full:F0} B per div");
         });
 
-        group.Test("an image's natural size stays out of the styles it shares with other elements", () =>
+        group.AppTest("an image's natural size stays out of the styles it shares with other elements", new Size(200, 200), cx =>
         {
-            using var cx = TestAppContext.New(new Size(200, 200));
             var wide = ImageSource.Image(Solid(20, 10, 255, 0, 0), "shared-wide");
             var square = ImageSource.Image(Solid(6, 6, 0, 0, 255), "shared-square");
             var blue = Rgba.FromRgb(0x0000ff);
@@ -76,9 +72,8 @@ static class ImageElementAllocationTests
             Check("third full frame");
         });
 
-        group.Test("one image under several styles keeps each element's own size, also after the styles swap or the image is replaced", () =>
+        group.AppTest("one image under several styles keeps each element's own size, also after the styles swap or the image is replaced", new Size(200, 200), cx =>
         {
-            using var cx = TestAppContext.New(new Size(200, 200));
             var wide = ImageSource.Image(Solid(20, 10, 255, 0, 0), "sized-wide");
             var blue = Rgba.FromRgb(0x0000ff);
             // The natural-size layout style is kept with the cached image; these five elements share one image under four styles.
@@ -124,16 +119,14 @@ static class ImageElementAllocationTests
             Check("repeated styles, second frame");
 
             // The same key with other pixels after DropImage is another image with another natural size.
-            cx.Update(app => { Assert.True(app.DropImage(wide)); source = ImageSource.Image(Solid(30, 6, 0, 255, 0), "sized-wide"); window.Refresh(); });
-            cx.RunUntilParked();
+            cx.UpdateAndDrain(app => { Assert.True(app.DropImage(wide)); source = ImageSource.Image(Solid(30, 6, 0, 255, 0), "sized-wide"); window.Refresh(); });
             Assert.SequenceEqual(new[] { new Bounds(0, 0, 30, 6) }, H.Quads(cx.Scene(window)!).Select(quad => quad.Bounds).ToArray(), "replaced image");
             cx.Update(_ => window.Refresh()); cx.RunUntilParked();
             Assert.SequenceEqual(new[] { new Bounds(0, 0, 30, 6) }, H.Quads(cx.Scene(window)!).Select(quad => quad.Bounds).ToArray(), "replaced image, second frame");
         });
 
-        group.Test("the tile builder of a cached image is reused until the image or the tile size changes", () =>
+        group.AppTest("the tile builder of a cached image is reused until the image or the tile size changes", new Size(100, 100), cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 100));
             var image = Solid(4, 4, 9, 9, 9);
             var handle = cx.OpenWindow(() => new FnView((_, _, _) => new Canvas<bool>((_, _, _) => true, (_, _, window, _) =>
             {

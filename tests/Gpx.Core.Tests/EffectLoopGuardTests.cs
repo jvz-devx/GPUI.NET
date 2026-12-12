@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // Analyzer catalog GPX2003: an observer that re-triggers its own source re-queues the effect that runs it, so FlushEffects
@@ -38,10 +35,9 @@ static class EffectLoopGuardTests
             }
         });
 
-        tests.Test("guards/effect-loop: converging observer chains and wide notify batches never trip the depth limit", () =>
-            Prop.ForAll(g => (Steps: g.Int(0, 200), Width: g.Int(1, 2000)), input =>
+        tests.AppProperty("guards/effect-loop: converging observer chains and wide notify batches never trip the depth limit",
+            g => (Steps: g.Int(0, 200), Width: g.Int(1, 2000)), (input, cx) =>
             {
-                using var cx = TestAppContext.New();
                 var source = cx.New(() => new Counter());
                 var subscriptions = new List<Subscription>();
                 // A self-observer that notifies until its state settles: Steps notifies in a chain.
@@ -56,7 +52,7 @@ static class EffectLoopGuardTests
                 });
                 Assert.Equal(input.Steps, source.Read(cx.App).Count);
                 Assert.Equal(input.Width, delivered);
-            }, cases: 40));
+            }, cases: 40);
     }
 
     static Action SetUp(TestAppContext cx, string kind, Func<bool> again, List<Subscription> keep)

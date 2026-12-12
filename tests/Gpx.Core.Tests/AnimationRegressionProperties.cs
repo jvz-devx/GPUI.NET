@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // Property tests for the failure modes the comments in src/Gpx/Animation/Animation.cs describe. Those guards came in with the first

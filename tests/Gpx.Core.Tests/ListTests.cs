@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // PARITY 2.7: variable-height list + ListState.
@@ -13,7 +10,7 @@ static class ListTests
         var state = new ListState(count, align);
         var rendered = new List<int>();
         hf ??= Hgt;
-        var (cx, h) = H.Window((v, w, c) => Ui.Div().Size(Units.Px(200)).H(Units.Px(height)).Child(
+        var cx = H.Window(out var h, (v, w, c) => Ui.Div().Size(Units.Px(200)).H(Units.Px(height)).Child(
             Ui.List(state, (ix, ww, app) => { rendered.Add(ix); return Ui.Div().W(Units.Px(200)).H(Units.Px(hf(ix))); }).SizeFull()), 200, height);
         return (cx, h, state, rendered);
     }
@@ -115,8 +112,7 @@ static class ListTests
         t.Test("width change remeasures (wrapped text gets taller)", () =>
         {
             var state = new ListState(100);
-            var (cx, h) = H.Window((v, w, c) => Ui.List(state, (ix, ww, app) => Ui.Div().Child("word word word word word word word word")).SizeFull(), 400, 100);
-            using var _ = cx;
+            using var cx = H.Window(out var h, (v, w, c) => Ui.List(state, (ix, ww, app) => Ui.Div().Child("word word word word word word word word")).SizeFull(), 400, 100);
             float before = state.BoundsForItem(0)!.Value.Height;
             cx.PlatformWindow(h.Window).SimulateResize(new Size(100, 100), 1);
             cx.RunUntilParked();

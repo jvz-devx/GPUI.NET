@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // Notify during a draw follows upstream GPUI (window.rs WindowInvalidator::invalidate_view): a notify of an entity the drawing
@@ -98,15 +95,13 @@ static class NotifyDuringDrawTests
         int observed = 0;
         using var observer = cx.App.Observe(model, (_, _) => observed++);
 
-        cx.Update(app => trigger.Update(app, (m, c) => { m.Count = 1; c.Notify(); }));
-        cx.RunUntilParked();
+        cx.UpdateAndDrain(app => trigger.Update(app, (m, c) => { m.Count = 1; c.Notify(); }));
         Assert.Equal(1, model.Read(cx.App).Count, "the draw synced the model");
         Assert.False(window.IsDirty, "a notify during the draw scheduled a frame");
         Assert.Equal(0, shown, "the reader drawn before the sync shows the old value until another frame");
         Assert.Equal(0, observed, "observers of the synced model");
 
-        cx.Update(app => other.Update(app, (_, c) => c.Notify()));
-        cx.RunUntilParked();
+        cx.UpdateAndDrain(app => other.Update(app, (_, c) => c.Notify()));
         Assert.Equal(1, shown, "the next frame shows the synced value");
         Assert.Equal(0, observed, "observers stay skipped");
         Assert.False(window.IsDirty, "settled");
@@ -130,16 +125,14 @@ static class NotifyDuringDrawTests
         using var sub = cx.App.Observe(model, (_, app) => { observed++; copy = model.Read(app).Count; b.RootView.Notify(app); });
         cx.RunUntilParked();
         arm = true;
-        cx.Update(_ => a.Window.Refresh());
-        cx.RunUntilParked();
+        cx.UpdateAndDrain(_ => a.Window.Refresh());
         Assert.True(!arm, "paint ran");
         Assert.Equal(1, model.Read(cx.App).Count, "model changed");
         Assert.Equal(0, observed, "an observer of a model changed in paint, kept for another window");
         Assert.Equal(0, shownInB, "window B keeps the copy it had");
         Assert.False(a.Window.IsDirty || b.Window.IsDirty, "no window scheduled a frame");
 
-        cx.Update(app => model.Update(app, (_, c) => c.Notify()));
-        cx.RunUntilParked();
+        cx.UpdateAndDrain(app => model.Update(app, (_, c) => c.Notify()));
         Assert.Equal(1, observed, "a notify outside the draw runs the observer once");
         Assert.Equal(1, shownInB, "window B shows the observed copy");
     }
@@ -163,8 +156,7 @@ static class NotifyDuringDrawTests
         cx.RunUntilParked();
         Assert.Equal(0, shownInB, "first frame");
         arm = phase;
-        cx.Update(_ => a.Window.Refresh());
-        cx.RunUntilParked();
+        cx.UpdateAndDrain(_ => a.Window.Refresh());
         Assert.True(arm is null, "the armed phase ran");
         Assert.Equal(1, model.Read(cx.App).Count, "model changed");
         Assert.Equal(1, observed, "observers run once");

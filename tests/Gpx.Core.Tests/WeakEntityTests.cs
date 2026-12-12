@@ -1,7 +1,3 @@
-using System.Runtime.CompilerServices;
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 static class WeakEntityTests
@@ -15,7 +11,7 @@ static class WeakEntityTests
                 using var harness = TestAppContext.New();
                 var pending = new TaskCompletionSource<int>();
                 var (payload, result) = StartAndRelease(harness, pending.Task, inherited, generic);
-                Collect();
+                H.ForceCollection();
                 Assert.False(payload.IsAlive, "pending spawn retained released payload");
                 Assert.Equal(!inherited, result.IsCanceled);
                 pending.SetResult(1);
@@ -28,19 +24,18 @@ static class WeakEntityTests
                 var pending = new TaskCompletionSource<int>();
                 var (app, result) = StartAndQuit(pending.Task, generic);
                 Assert.True(result.IsCanceled);
-                Collect();
+                H.ForceCollection();
                 Assert.False(app.IsAlive, "pending external task retained the quit app");
                 pending.SetResult(1);
             });
 
-        tests.Test("weak entity/registry roots a live entity but weak handle does not retain released payload", () =>
+        tests.AppTest("weak entity/registry roots a live entity but weak handle does not retain released payload", harness =>
         {
-            using var harness = TestAppContext.New();
             var weak = Create(harness.App, out var payload);
             var id = weak.Id;
-            Collect();
+            H.ForceCollection();
             Release(weak, harness.App);
-            Collect();
+            H.ForceCollection();
             Assert.Null(weak.Upgrade());
             Assert.Equal(id, weak.Id);
             Assert.Throws<EntityReleasedException>(() => weak.Read(harness.App, (value, _) => value.Length));
@@ -73,8 +68,6 @@ static class WeakEntityTests
         harness.Quit();
         return (new(harness.App), result);
     }
-
-    static void Collect() { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     static WeakEntity<byte[]> Create(App app, out WeakReference payload)

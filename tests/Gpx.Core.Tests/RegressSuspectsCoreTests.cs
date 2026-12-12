@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // Property tests for suspects settled by R12-SUSPECTS (surface buffer sizes that do not fit in one array) and R13-SUSPECTS (the
@@ -63,10 +60,9 @@ static class RegressSuspectsCoreTests
             // R13-SUSPECTS item 1: FocusHandle.DispatchAction went to Window.DispatchActionFrom without the UI-thread check that every
             // other Window entry point makes. A worker thread recorded the action and started the dispatch walk before a deeper guard
             // (App.PropagateEvent) threw, naming an API the caller never called.
-            t.Test("FocusHandle.DispatchAction from a worker throws the thread guard and runs no listener; on the UI thread it dispatches", () =>
-                Prop.ForAll(g => (Focused: g.Bool(), Calls: g.Int(1, 3)), c =>
+            t.AppProperty("FocusHandle.DispatchAction from a worker throws the thread guard and runs no listener; on the UI thread it dispatches",
+                g => (Focused: g.Bool(), Calls: g.Int(1, 3)), (c, cx) =>
                 {
-                    using var cx = TestAppContext.New();
                     var focus = cx.Update(app => app.FocusHandle());
                     int handled = 0;
                     var window = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div().Id("target").Size(10).TrackFocus(focus)
@@ -78,7 +74,7 @@ static class RegressSuspectsCoreTests
                     Assert.Equal(0, handled, "no listener ran for the rejected worker calls");
                     cx.Update(a => focus.DispatchAction(new SuspectPing(), window, a));
                     Assert.Equal(1, handled, "the same call on the UI thread reaches the listener");
-                }, cases: 20));
+                }, cases: 20);
         });
 
         t.Group("regress/rgba-image", t =>
@@ -126,10 +122,9 @@ static class RegressSuspectsCoreTests
             // R13-SUSPECTS items 8 and 9: the tab model's mutators had no thread check. UpdateLastActive changed state from any
             // thread; the others changed the record and then let Changed() set its queued flag before cx.Defer's thread check
             // threw, so the record was changed and no later change ever notified observers again.
-            t.Test("a worker call to any tab-model mutator throws the thread guard, changes nothing, and later changes still notify", () =>
-                Prop.ForAll(g => g.Int(0, 9), op =>
+            t.AppProperty("a worker call to any tab-model mutator throws the thread guard, changes nothing, and later changes still notify",
+                g => g.Int(0, 9), (op, cx) =>
                 {
-                    using var cx = TestAppContext.New();
                     var a = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div())).Window;
                     var b = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div())).Window;
                     var c = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div())).Window;
@@ -159,10 +154,9 @@ static class RegressSuspectsCoreTests
                     Assert.Equal(before, TabModel(tabs, c.Id), api + " off the UI thread changed nothing");
                     cx.RunUntilParked();
                     Assert.Equal(0, notified, "no notification for the rejected call");
-                    cx.Update(_ => tabs.UpdateTabTitle(a.Id, "on the UI thread"));
-                    cx.RunUntilParked();
+                    cx.UpdateAndDrain(_ => tabs.UpdateTabTitle(a.Id, "on the UI thread"));
                     Assert.Equal(1, notified, "a change on the UI thread afterwards still notifies");
-                }, cases: 40));
+                }, cases: 40);
         });
 
         t.Group("regress/animation-zero-repeat", t =>
@@ -185,7 +179,7 @@ static class RegressSuspectsCoreTests
                     Assert.True(wrong.Message.Contains("Duration", StringComparison.Ordinal), wrong.Message);
 
                     var values = new List<float>();
-                    var (cx, h) = H.Window((_, _, _) => Ui.Div().Size(10).WithAnimation("once", zero, (d, v) => { values.Add(v); return d; }));
+                    var cx = H.Window(out var h, (_, _, _) => Ui.Div().Size(10).WithAnimation("once", zero, (d, v) => { values.Add(v); return d; }));
                     using (cx)
                     {
                         cx.RunUntilParked();
@@ -210,7 +204,7 @@ static class RegressSuspectsCoreTests
                         if (local) anchored.PositionMode(AnchoredPositionMode.Local).Position(new Point(c.PX, c.PY));
                         else anchored.Position(new Point(c.OX + c.PX, c.OY + c.PY));
                         anchored.Child(Ui.Div().W(c.W).H(c.H).Bg(Marker));
-                        var (cx, h) = H.Window((_, _, _) => Ui.Div().Size(400).Relative()
+                        var cx = H.Window(out var h, (_, _, _) => Ui.Div().Size(400).Relative()
                             .Child(Ui.Div().Absolute().Left(c.OX).Top(c.OY).Size(1).Child(anchored)), 400, 300);
                         using (cx) return H.Quads(cx.Scene(h.Window)!).Single(q => q.Background.Color0 == Marker).Bounds.Origin;
                     }
@@ -228,7 +222,7 @@ static class RegressSuspectsCoreTests
                     const string Text = "Read the docs or the FAQ";   // 24 headless glyphs of 8 px at the default 16 px
                     var clicked = new List<int>();
                     int end = Math.Min(Text.Length, c.Start + c.Length);
-                    var (cx, h) = H.Window((_, _, _) =>
+                    var cx = H.Window(out var h, (_, _, _) =>
                     {
                         var text = Ui.InteractiveText("t", Ui.Text(Text)).OnClick([(c.Start, end)], (ix, _, _) => clicked.Add(ix));
                         Assert.Throws<ArgumentOutOfRangeException>(() => text.OnClick([(c.BadStart, c.BadStart + 1), (5, Text.Length + 3)], (ix, _, _) => clicked.Add(100 + ix)));

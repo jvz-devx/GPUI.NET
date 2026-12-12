@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // PARITY 2.13 paths: PathBuilder geometry, Window.PaintPath → Scene.Paths, headless raster (non-zero winding, curves).
@@ -11,8 +8,7 @@ static class PathTests
 
     static RgbaImage Draw(Action<Bounds, Window> paint, float scale = 1, int size = 100)
     {
-        var (cx, h) = H.Window((v, w, c) => Ui.Div().Size(size).Bg(Rgba.White).Child(Ui.Canvas((b, w2, c2) => 0, (b, s, w2, c2) => paint(b, w2)).SizeFull()), size, size);
-        using var _ = cx;
+        using var cx = H.Window(out var h, (v, w, c) => Ui.Div().Size(size).Bg(Rgba.White).Child(Ui.Canvas((b, w2, c2) => 0, (b, s, w2, c2) => paint(b, w2)).SizeFull()), size, size);
         if (scale != 1) { cx.PlatformWindow(h.Window).SimulateResize(new Size(size, size), scale); cx.RunUntilParked(); }
         return cx.Capture(h.Window)!;
     }

@@ -1,5 +1,3 @@
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // Incremental layout: a frame whose tree differs from the previous one keeps the results of unchanged subtrees. Every frame here
@@ -93,6 +91,14 @@ static class LayoutIncrementalTests
         return f;
     }
 
+    static (LayoutEngine, Frame) FirstFrame()
+    {
+        var engine = new LayoutEngine();
+        var frame = Sample();
+        Same(engine, frame, "first frame");
+        return (engine, frame);
+    }
+
     public static void Register(TestRegistry tests) => tests.Group("layout incremental", group =>
     {
         group.Test("randomized frames match a fresh engine (flex, grid, wrap, absolute, measured leaves)", () =>
@@ -114,9 +120,7 @@ static class LayoutIncrementalTests
 
         group.Test("a style change deep in the tree, then the original style again", () =>
         {
-            var engine = new LayoutEngine();
-            var f = Sample();
-            Same(engine, f, "first frame");
+            var (engine, f) = FirstFrame();
             var leaf = f.Root.Kids[2].Kids[0].Kids[0];
             var old = leaf.Style;
             leaf.Style = new Style { Width = Length.Px(31), Height = Length.Px(8) };
@@ -128,9 +132,7 @@ static class LayoutIncrementalTests
 
         group.Test("children inserted, removed and reordered", () =>
         {
-            var engine = new LayoutEngine();
-            var f = Sample();
-            Same(engine, f, "first frame");
+            var (engine, f) = FirstFrame();
             f.Root.Kids[1].Kids.Insert(1, Leaf(13, 4));
             Same(engine, f, "insert");
             f.Root.Kids[1].Kids.RemoveAt(0);
@@ -143,9 +145,7 @@ static class LayoutIncrementalTests
 
         group.Test("a new reuse key measures the leaf again; a missing key always does", () =>
         {
-            var engine = new LayoutEngine();
-            var f = Sample();
-            Same(engine, f, "first frame");
+            var (engine, f) = FirstFrame();
             f.Root.Kids[0].Kids[1] = Words(99, 12);
             Same(engine, f, "new key, new size");
             f.Root.Kids[3].Kids[1] = Words(5, 2, keyed: false);
@@ -196,9 +196,7 @@ static class LayoutIncrementalTests
 
         group.Test("display none hides a kept subtree and shows it again", () =>
         {
-            var engine = new LayoutEngine();
-            var f = Sample();
-            Same(engine, f, "first frame");
+            var (engine, f) = FirstFrame();
             var row = f.Root.Kids[1];
             var shown = row.Style;
             row.Style = new Style { Display = Display.None };
@@ -210,9 +208,7 @@ static class LayoutIncrementalTests
 
         group.Test("a child listed by two parents", () =>
         {
-            var engine = new LayoutEngine();
-            var f = Sample();
-            Same(engine, f, "first frame");
+            var (engine, f) = FirstFrame();
             // Row 3's cell also lists a leaf of row 0's cell, so row 3's placement of it comes last. When only row 0's cell
             // changes, that leaf must not keep row 0's placement.
             var shared = f.Root.Kids[0].Kids[0].Kids[0];
@@ -272,9 +268,7 @@ static class LayoutIncrementalTests
 
         group.Test("a paint-only frame between full frames", () =>
         {
-            var engine = new LayoutEngine();
-            var f = Sample();
-            Same(engine, f, "first frame");
+            var (engine, f) = FirstFrame();
             engine.Truncate(engine.NodeCount);
             var popup = new List<N>();
             var popupRoot = Box(Col(), Words(3, 4), Leaf(8, 8));
@@ -286,9 +280,7 @@ static class LayoutIncrementalTests
 
         group.Test("a measure that throws, then a normal frame", () =>
         {
-            var engine = new LayoutEngine();
-            var f = Sample();
-            Same(engine, f, "first frame");
+            var (engine, f) = FirstFrame();
             var good = f.Root.Kids[2].Kids[1];
             f.Root.Kids[2].Kids[1] = new N { Measure = (_, _) => throw new InvalidOperationException("measure failed"), Key = "boom" };
             Assert.Throws<InvalidOperationException>(() => Lay(engine, f));

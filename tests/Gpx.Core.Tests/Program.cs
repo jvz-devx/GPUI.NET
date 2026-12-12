@@ -1,5 +1,4 @@
 using Gpx.Core.Tests;
-using Gpx.Testing;
 
 return TestRunner.Run("Gpx.Core.Tests", args,
     EntityTests.Register,

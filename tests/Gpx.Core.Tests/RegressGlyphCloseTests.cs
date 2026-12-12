@@ -1,5 +1,4 @@
-using Gpx.Headless;
-using Gpx.Testing;
+using static Gpx.Core.Tests.GlyphRasterCacheTests;
 
 namespace Gpx.Core.Tests;
 
@@ -59,7 +58,7 @@ static class RegressGlyphCloseTests
                 return (Limit: limit, Windows: g.Int(2, 14), Own: g.Int(limit / 16, limit * 5 / 8), Frames: g.Int(2, 6), Steady: g.Int(0, limit / 2));
             }, c =>
             {
-                var platform = new CountingText();
+                var platform = new CountingText(recordMisses: true);
                 var text = new TextSystem(platform) { RasterCacheLimit = c.Limit };
                 var font = text.ResolveFont(new Font(Font.SystemUi));
                 var cached = (System.Collections.IDictionary)typeof(TextSystem)
@@ -93,38 +92,4 @@ static class RegressGlyphCloseTests
                 }
             }, cases: 100));
     });
-
-    // Draws like Window.DrawFrame (as GlyphRasterCacheTests.DrawWindow): the window's line frame is active while it paints and finishes.
-    static void DrawWindow(TextSystem text, TextSystem.LineFrame lines, Action paint)
-    {
-        var previous = text.SetLineFrame(lines);
-        try
-        {
-            paint();
-            text.FinishFrame(paintOnly: false);
-        }
-        finally
-        {
-            text.DiscardCurrentLines(lines);
-            text.SetLineFrame(previous);
-        }
-    }
-
-    static RenderGlyphParams Glyph(FontId font, int index) => new(font, new GlyphId((uint)index), 12, 0, 0, 1, false);
-
-    sealed class CountingText : IPlatformTextSystem
-    {
-        readonly HeadlessTextSystem _inner = new();
-        public long Bounds;
-        public readonly List<RenderGlyphParams> Missed = [];
-        public void AddFonts(IEnumerable<byte[]> fonts) => _inner.AddFonts(fonts);
-        public IReadOnlyList<string> AllFontNames() => _inner.AllFontNames();
-        public FontId ResolveFont(Font font) => _inner.ResolveFont(font);
-        public FontMetrics GetFontMetrics(FontId font) => _inner.GetFontMetrics(font);
-        public float Advance(FontId font, GlyphId glyph, float fontSize) => _inner.Advance(font, glyph, fontSize);
-        public GlyphId? GlyphForChar(FontId font, int codePoint) => _inner.GlyphForChar(font, codePoint);
-        public IntBounds GlyphRasterBounds(in RenderGlyphParams p) { Bounds++; Missed.Add(p); return _inner.GlyphRasterBounds(p); }
-        public byte[]? RasterizeGlyph(in RenderGlyphParams p, IntBounds rasterBounds) => _inner.RasterizeGlyph(p, rasterBounds);
-        public LineLayout LayoutLine(string text, float fontSize, ReadOnlySpan<FontRun> runs) => _inner.LayoutLine(text, fontSize, runs);
-    }
 }

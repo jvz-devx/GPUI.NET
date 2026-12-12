@@ -1,6 +1,4 @@
-using Gpx.Headless;
 using Gpx.Styling;
-using Gpx.Testing;
 
 namespace Gpx.Core.Tests;
 
@@ -14,9 +12,8 @@ static class DivStyleSharingTests
             () => VerifyAllocations(paintOnly: false, limit: 640));
         tests.Test("4000 distinct div styles stay within the paint-only frame budget",
             () => VerifyAllocations(paintOnly: true, limit: 16));
-        tests.Test("divs with the same shadow preset share one cached style across frames", () =>
+        tests.AppTest("divs with the same shadow preset share one cached style across frames", new Size(100, 40), cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 40));
             Div a = null!, b = null!, plain = null!, custom = null!;
             var window = cx.OpenWindow(() => new FnView((_, _, _) =>
             {
@@ -35,8 +32,7 @@ static class DivStyleSharingTests
             Assert.True(ReferenceEquals(new StyleRefinement().ShadowMd().BoxShadows, a.Style.BoxShadows), "presets are one shared list");
             Assert.Equal(5, cx.Scene(window)!.Shadows.Count, "2 + 2 preset layers, 1 custom; the plain div has none");
 
-            cx.Update(_ => window.Refresh());
-            cx.RunUntilParked();
+            cx.UpdateAndDrain(_ => window.Refresh());
             Assert.True(ReferenceEquals(first, Resolve(a)), "rebuilt divs find the style cached on the first frame");
             Assert.True(ReferenceEquals(first, Resolve(b)));
             Assert.Equal(5, cx.Scene(window)!.Shadows.Count);
@@ -55,9 +51,8 @@ static class DivStyleSharingTests
             }
         });
 
-        tests.Test("focus, hover and active layers refine a copy and leave the base style shared with a sibling unchanged", () =>
+        tests.AppTest("focus, hover and active layers refine a copy and leave the base style shared with a sibling unchanged", new Size(100, 40), cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 40));
             FocusHandle focus = null!;
             cx.Update(app => focus = app.FocusHandle());
             var target = Ui.Div().Id("s").Size(20).Bg(Rgba.Black).TrackFocus(focus).OnClick((_, _, _) => { })
@@ -76,8 +71,7 @@ static class DivStyleSharingTests
 
             cx.SimulateMouseMove(new Point(90, 30));
             Verify(Rgba.Black, 0);
-            cx.Update(_ => window.Focus(focus));
-            cx.RunUntilParked();
+            cx.UpdateAndDrain(_ => window.Focus(focus));
             Verify(Rgba.Black, 4);
             cx.SimulateMouseMove(new Point(10, 10));
             Verify(Rgba.White, 4);
@@ -85,8 +79,7 @@ static class DivStyleSharingTests
             Verify(Blue, 4);
             cx.SimulateMouseUp(new Point(10, 10));
             Verify(Rgba.White, 4);
-            cx.Update(_ => window.Blur());
-            cx.RunUntilParked();
+            cx.UpdateAndDrain(_ => window.Blur());
             Verify(Rgba.White, 0);
             cx.SimulateMouseMove(new Point(90, 30));
             Verify(Rgba.Black, 0);
@@ -141,9 +134,8 @@ static class DivStyleSharingTests
             finally { StyleProvenance.Enabled = was; }
         });
 
-        tests.Test("div style refinements do not leak to siblings sharing a base style", () =>
+        tests.AppTest("div style refinements do not leak to siblings sharing a base style", new Size(100, 100), cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 100));
             var window = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div().FlexRow().SizeFull()
                 .Child(Ui.Div().Id("hover").Size(20).Bg(Rgba.Black).Hover(style => style.Bg(Rgba.White).Rounded(Units.Px(8))))
                 .Child(Ui.Div().Size(20).Bg(Rgba.Black))
@@ -193,8 +185,7 @@ static class DivStyleSharingTests
         Action<App> invalidate = paintOnly ? _ => window.RefreshPaint() : _ => window.Refresh();
         void Draw()
         {
-            cx.Update(invalidate);
-            cx.RunUntilParked();
+            cx.UpdateAndDrain(invalidate);
         }
 
         for (int frame = 0; frame < 20; frame++) Draw();

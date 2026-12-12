@@ -1,4 +1,3 @@
-using Gpx.Testing;
 using Gpx.TestShared;
 
 namespace Gpx.Core.Tests;

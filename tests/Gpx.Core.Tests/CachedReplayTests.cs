@@ -1,7 +1,3 @@
-using System.Runtime.CompilerServices;
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 sealed record ReplayPing : IAction;
@@ -73,8 +69,7 @@ static class CachedReplayTests
 
     static void Tick(TestAppContext cx, Entity<Shell> shell)
     {
-        cx.Update(app => shell.Update(app, (s, c) => { s.Ticks++; c.Notify(); }));
-        cx.RunUntilParked();
+        cx.UpdateAndDrain(app => shell.Update(app, (s, c) => { s.Ticks++; c.Notify(); }));
     }
 
     static Entity<FnView> View(TestAppContext cx, Func<IIntoElement> build) => cx.New(() => new FnView((_, _, _) => build()));
@@ -142,18 +137,16 @@ static class CachedReplayTests
 
     public static void Register(TestRegistry t) => t.Group("cached-replay", t =>
     {
-        t.Test("invalidated plain views release old listeners even when they render every frame", () =>
+        t.AppTest("invalidated plain views release old listeners even when they render every frame", cx =>
         {
-            using var cx = TestAppContext.New();
             var old = ReplaceRecordedListener(cx);
             CollectReplayGarbage();
             Assert.False(old.IsAlive, "the last replay still holds a retired callback");
             GC.KeepAlive(cx);
         });
 
-        t.Test("rework: replayed children don't retain the buffers from 24 bulky sibling generations", () =>
+        t.AppTest("rework: replayed children don't retain the buffers from 24 bulky sibling generations", new Size(100, 100), cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 100));
             const int generations = 24, bulk = 4096;
             var children = new List<IIntoElement>();
             bool bulky = true;
@@ -180,9 +173,8 @@ static class CachedReplayTests
             Assert.True(retired.All(old => !old.Owners.IsAlive && !old.Paint.IsAlive), "obsolete owner and paint buffers collect too");
         });
 
-        t.Test("rework: replaying a child outside its old capture group releases the old group", () =>
+        t.AppTest("rework: replaying a child outside its old capture group releases the old group", new Size(100, 100), cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 100));
             var child = View(cx, () => Hitboxes(1));
             bool withBulk = true;
             var parent = View(cx, () => Ui.Div().Size(40).Children(Cache(child), Hitboxes(withBulk ? 4096 : 0)));
@@ -198,9 +190,8 @@ static class CachedReplayTests
             Assert.True(!obsolete.Hitboxes.IsAlive && !obsolete.Owners.IsAlive && !obsolete.Paint.IsAlive);
         });
 
-        t.Test("rework: warm replay preserves live path identity and evicts an unmounted path", () =>
+        t.AppTest("rework: warm replay preserves live path identity and evicts an unmounted path", new Size(100, 100), cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 100));
             WeakReference<GlobalElementId>? first = null;
             bool sawOriginal = false, mounted = true;
             var leaf = View(cx, () => mounted ? Ui.Canvas((_, window, _) => window.WithElementId("leaf-path", id =>
@@ -225,16 +216,14 @@ static class CachedReplayTests
             Assert.False(first!.TryGetTarget(out _), "the genuinely unmounted path must collect while the enclosing cache still replays");
         });
 
-        t.Test("cache hit replays hit testing, listeners, cursor, focus/tab stops, key dispatch and the scene with no Render, layout, prepaint or paint of the subtree", () =>
+        t.AppTest("cache hit replays hit testing, listeners, cursor, focus/tab stops, key dispatch and the scene with no Render, layout, prepaint or paint of the subtree", new Size(300, 100), cx =>
         {
-            using var cx = TestAppContext.New(new Size(300, 100));
             Entity<Pane> pane = null!;
             var h = cx.OpenWindow((w, app) => { pane = app.New(() => new Pane()); return app.New(() => new Shell { Cached = pane.ToAnyView().Cached(s => s.SizeFull()) }); });
             var w = h.Window;
             cx.Update(app => app.BindKeys(new KeyBinding("ctrl-p", new ReplayPing(), "Pane")));
             cx.SimulateMouseMove(new Point(60, 5));           // over the button (pane starts at x = 50)
-            cx.Update(app => cx.Read(pane).Field!.Focus(w));
-            cx.RunUntilParked();
+            cx.UpdateAndDrain(app => cx.Read(pane).Field!.Focus(w));
             int renders = cx.Read(pane).Renders;
             var before = cx.Scene()!; int prims = before.PrimitiveCount, quads = before.Quads.Count;
             Probe.Reset();
@@ -261,9 +250,8 @@ static class CachedReplayTests
             Assert.True(replays >= 2, $"replayed frames before the click: {replays}");
         });
 
-        t.Test("replay is skipped (kept tree laid out and painted again) in paint-only frames, after RefreshPaint, or when turned off; a11y on still replays", () =>
+        t.AppTest("replay is skipped (kept tree laid out and painted again) in paint-only frames, after RefreshPaint, or when turned off; a11y on still replays", new Size(300, 100), cx =>
         {
-            using var cx = TestAppContext.New(new Size(300, 100));
             Entity<Pane> pane = null!;
             var h = cx.OpenWindow((w, app) => { pane = app.New(() => new Pane()); return app.New(() => new Shell { Cached = pane.ToAnyView().Cached(s => s.SizeFull()) }); });
             var w = h.Window;
@@ -272,8 +260,7 @@ static class CachedReplayTests
             Assert.True(Probe.Paints == 1 && w.CachedViewReplays == 0, "paint-only frame paints the kept tree");
             // A RefreshPaint absorbed by a full frame also disables replay for that frame.
             Probe.Reset();
-            cx.Update(app => { h.RootView.Update(app, (s, c) => { s.Ticks++; c.Notify(); }); w.RefreshPaint(); });
-            cx.RunUntilParked();
+            cx.UpdateAndDrain(app => { h.RootView.Update(app, (s, c) => { s.Ticks++; c.Notify(); }); w.RefreshPaint(); });
             Assert.True(Probe.Layouts == 1 && Probe.Paints == 1 && w.CachedViewReplays == 0, $"full frame after RefreshPaint: layouts {Probe.Layouts}, paints {Probe.Paints}, replays {w.CachedViewReplays}");
             Probe.Reset(); Tick(cx, h.RootView);
             Assert.True(Probe.Paints == 0 && w.CachedViewReplays == 1, "next clean frame replays");
@@ -287,9 +274,8 @@ static class CachedReplayTests
             Assert.True(Probe.Paints == 0, "with a11y on (its Refresh re-recorded the subtree with nodes), the next frame replays");
         });
 
-        t.Test("with accessibility on, a replayed subtree keeps its accessibility nodes, focus and actions", () =>
+        t.AppTest("with accessibility on, a replayed subtree keeps its accessibility nodes, focus and actions", new Size(300, 100), cx =>
         {
-            using var cx = TestAppContext.New(new Size(300, 100));
             Entity<FnView> pane = null!;
             int pressed = 0;
             var h = cx.OpenWindow((w, app) =>
@@ -312,9 +298,8 @@ static class CachedReplayTests
             Assert.Equal(1, pressed, "click through the replayed accessibility action");
         });
 
-        t.Test("a view nested in a replayed subtree still re-renders the cached view when notified", () =>
+        t.AppTest("a view nested in a replayed subtree still re-renders the cached view when notified", new Size(300, 100), cx =>
         {
-            using var cx = TestAppContext.New(new Size(300, 100));
             Entity<FnView> inner = null!, outer = null!;
             string text = "one";
             var h = cx.OpenWindow((w, app) =>
@@ -329,14 +314,12 @@ static class CachedReplayTests
             Tick(cx, h.RootView);
             int before = cx.Read(outer).Renders;
             text = "two";
-            cx.Update(app => inner.Update(app, (v, c) => c.Notify()));
-            cx.RunUntilParked();
+            cx.UpdateAndDrain(app => inner.Update(app, (v, c) => c.Notify()));
             Assert.Equal(before + 1, cx.Read(outer).Renders, "the cached outer view rendered again after its nested view notified");
         });
 
-        t.Test("text shaped by a replayed subtree stays in the line cache, so its next render does not reshape", () =>
+        t.AppTest("text shaped by a replayed subtree stays in the line cache, so its next render does not reshape", new Size(300, 100), cx =>
         {
-            using var cx = TestAppContext.New(new Size(300, 100));
             Entity<FnView> pane = null!;
             int version = 0;
             var h = cx.OpenWindow((w, app) =>
@@ -349,14 +332,12 @@ static class CachedReplayTests
             Assert.True(h.Window.CachedViewReplays >= 4, "replayed");
             long misses = cx.App.Core.TextSystem.CacheMisses;
             version++;
-            cx.Update(app => pane.Update(app, (v, c) => c.Notify()));
-            cx.RunUntilParked();
+            cx.UpdateAndDrain(app => pane.Update(app, (v, c) => c.Notify()));
             Assert.Equal(misses, cx.App.Core.TextSystem.CacheMisses, "re-render after replays reuses the shaped lines");
         });
 
-        t.Test("a large unchanged cached subtree (1600 cells) replays every cell's text without rendering, like a re-layout/paint of the kept tree", () =>
+        t.AppTest("a large unchanged cached subtree (1600 cells) replays every cell's text without rendering, like a re-layout/paint of the kept tree", new Size(800, 600), cx =>
         {
-            using var cx = TestAppContext.New(new Size(800, 600));
             Entity<Grid> grid = null!;
             var h = cx.OpenWindow((w, app) => { grid = app.New(() => new Grid()); return app.New(() => new Shell { Cached = grid.ToAnyView().Cached(s => s.SizeFull()) }); });
             var w = h.Window;

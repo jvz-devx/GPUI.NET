@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // What an animation, a spring and the small utility elements (canvas, empty, container query, anchored) allocate per frame.
@@ -33,8 +30,7 @@ static class AnimationAllocationTests
             void Frame()
             {
                 if (clock) { cx.AdvanceClock(Ms(16)); return; }
-                cx.Update(_ => { if (paintOnly) window.RefreshPaint(); else window.Refresh(); });
-                cx.RunUntilParked();
+                cx.UpdateAndDrain(_ => { if (paintOnly) window.RefreshPaint(); else window.Refresh(); });
             }
             const int steps = 24;
             for (int warmup = 0; warmup < steps; warmup++) Frame();
@@ -94,9 +90,8 @@ static class AnimationAllocationTests
             Assert.True(attached <= div + AnchoredExtraBytes, $"an attached div allocated {attached:F0} B per frame, the div alone {div:F0} B");
         });
 
-        group.Test("a canvas paints inside its own text style and leaves the one outside untouched", () =>
+        group.AppTest("a canvas paints inside its own text style and leaves the one outside untouched", new Size(100, 100), cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 100));
             var red = Rgba.FromRgb(0xff0000);
             var seen = new List<(Rgba Color, Bounds Bounds, int State)>();
             Rgba? after = null;

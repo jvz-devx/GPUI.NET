@@ -1,7 +1,3 @@
-using System.Runtime.CompilerServices;
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 static class CoreBoundaryTests
@@ -10,22 +6,22 @@ static class CoreBoundaryTests
 
     public static void Register(TestRegistry tests) => tests.Group("core-boundaries", tests =>
     {
-        tests.Test("handoff counts a completed worker until its UI post is delivered", GatedHandoff);
+        tests.AppTest("handoff counts a completed worker until its UI post is delivered", GatedHandoff);
         tests.Test("single pump resumes 400 fresh unseeded apps", SinglePumpProbe);
         tests.Test("single pump completes nested context-free awaits", () => ContextFreeAwait(yieldAfterAwait: false));
         tests.Test("single pump completes nested context-free awaits followed by a yield", () => ContextFreeAwait(yieldAfterAwait: true));
         tests.Test("pump parks during a suspended background await", SuspendedBackground);
         tests.Test("background cancellation matches the delegate overload", BackgroundCancellation);
-        tests.Test("Spawn can apply an awaited result with a fresh synchronous Update", SyncUpdateAfterSpawn);
+        tests.AppTest("Spawn can apply an awaited result with a fresh synchronous Update", SyncUpdateAfterSpawn);
         tests.Test("normal Run restores the caller context and shuts down once", () => RunApplication(fail: false));
         tests.Test("exceptional Run restores the caller context and keeps the original failure", () => RunApplication(fail: true));
         tests.Test("window-close failures do not skip observers or auto-quit", () => WindowClosed(replace: false));
         tests.Test("a later close observer can replace the last window after a failure", () => WindowClosed(replace: true));
-        tests.Test("Defer rejects the worker and preserves owner-thread FIFO order", Defer);
-        tests.Test("DeferIn rejects the worker before adding an effect", DeferIn);
-        tests.Test("disposed new-entity observers release captures and skip queued delivery", ObserveNewLifetime);
-        tests.Test("disposed new-entity registrations do not enqueue effects", DisposedObserveNew);
-        tests.Test("callback-backed subscriptions are active until disposed", ObserveNewActivity);
+        tests.AppTest("Defer rejects the worker and preserves owner-thread FIFO order", Defer);
+        tests.AppTest("DeferIn rejects the worker before adding an effect", DeferIn);
+        tests.AppTest("disposed new-entity observers release captures and skip queued delivery", ObserveNewLifetime);
+        tests.AppTest("disposed new-entity registrations do not enqueue effects", DisposedObserveNew);
+        tests.AppTest("callback-backed subscriptions are active until disposed", ObserveNewActivity);
     });
 
     sealed class GatedPost(SynchronizationContext inner, ManualResetEventSlim entered, ManualResetEventSlim release) : SynchronizationContext
@@ -46,9 +42,8 @@ static class CoreBoundaryTests
         finally { SynchronizationContext.SetSynchronizationContext(previous); }
     }
 
-    static void GatedHandoff()
+    static void GatedHandoff(TestAppContext cx)
     {
-        using var cx = TestAppContext.New();
         using var releaseWorker = new ManualResetEventSlim();
         using var enteredPost = new ManualResetEventSlim();
         using var releasePost = new ManualResetEventSlim();
@@ -173,9 +168,8 @@ static class CoreBoundaryTests
         }
     }
 
-    static void SyncUpdateAfterSpawn()
+    static void SyncUpdateAfterSpawn(TestAppContext cx)
     {
-        using var cx = TestAppContext.New();
         var entity = cx.New(() => new Counter());
         var gate = new TaskCompletionSource<int>();
         var task = cx.App.Spawn(async app =>
@@ -255,9 +249,8 @@ static class CoreBoundaryTests
         Assert.Equal(!replace, cx.Platform.IsQuit);
     }
 
-    static void Defer()
+    static void Defer(TestAppContext cx)
     {
-        using var cx = TestAppContext.New();
         var order = new List<string>();
         var failure = Task.Run(() => Assert.Throws<InvalidOperationException>(() => cx.App.Defer(_ => order.Add("worker")))).GetAwaiter().GetResult();
         Assert.True(failure.Message.Contains("not the main (UI) thread", StringComparison.Ordinal));
@@ -270,9 +263,8 @@ static class CoreBoundaryTests
         Assert.SequenceEqual(["body", "first", "second", "last"], order);
     }
 
-    static void DeferIn()
+    static void DeferIn(TestAppContext cx)
     {
-        using var cx = TestAppContext.New();
         var entity = cx.New(() => new Counter());
         var window = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div())).Window;
         var order = new List<string>();
@@ -299,25 +291,21 @@ static class CoreBoundaryTests
         return new WeakReference(payload);
     }
 
-    static void ObserveNewLifetime()
+    static void ObserveNewLifetime(TestAppContext cx)
     {
-        using var cx = TestAppContext.New();
         int delivered = 0;
         cx.Update(_ =>
         {
             var capture = ObserveAndDispose(cx, () => delivered++);
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-            GC.Collect();
+            H.ForceCollection();
             Assert.False(capture.IsAlive, "neither the app nor a queued delivery should retain the callback capture");
         });
         Assert.Equal(0, delivered);
         GC.KeepAlive(cx);
     }
 
-    static void ObserveNewActivity()
+    static void ObserveNewActivity(TestAppContext cx)
     {
-        using var cx = TestAppContext.New();
         int delivered = 0;
         using var subscription = cx.App.ObserveNew<Counter>((_, _, _) => delivered++);
         Assert.True(subscription.IsActive);
@@ -330,9 +318,8 @@ static class CoreBoundaryTests
         Assert.Equal(1, delivered);
     }
 
-    static void DisposedObserveNew()
+    static void DisposedObserveNew(TestAppContext cx)
     {
-        using var cx = TestAppContext.New();
         for (int attempt = 0; attempt < 100; attempt++) cx.App.ObserveNew<Counter>(static (_, _, _) => { }).Dispose();
         cx.Update(app =>
         {

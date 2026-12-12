@@ -1,8 +1,5 @@
 using System.Collections;
 using System.Reflection;
-using System.Runtime.CompilerServices;
-using Gpx.Headless;
-using Gpx.Testing;
 
 namespace Gpx.Core.Tests;
 
@@ -10,19 +7,19 @@ static class WindowLifecycleTests
 {
     public static void Register(TestRegistry tests) => tests.Group("window lifecycle", group =>
     {
-        group.Test("nested cached labels plateau during 1000 paint refreshes and replay after rebuild", CachedLabels);
+        group.AppTest("nested cached labels plateau during 1000 paint refreshes and replay after rebuild", CachedLabels);
         foreach (var mode in new[] { "direct", "next frame", "dispatch" })
             group.Test($"closed handle releases paint listener after {mode} close", () => InputClose(mode));
-        group.Test("alternating windows retain lines independently", AlternatingText);
+        group.AppTest("alternating windows retain lines independently", AlternatingText);
         foreach (var mode in new[] { "direct", "render", "next frame" })
             group.Test($"last {mode} close drops all shaped lines", () => LastTextClose(mode));
-        group.Test("pending image fetch does not retain a closed window and still wakes its survivor", ImageWaiters);
+        group.AppTest("pending image fetch does not retain a closed window and still wakes its survivor", seed: 1, ImageWaiters);
         group.Test("accessibility rejects a foreign app", () => AccessibilityActionGuard("foreign"));
         group.Test("accessibility clears actions on disable and close", () => AccessibilityActionGuard("inactive"));
         group.Test("accessibility rejects actions after close", () => AccessibilityActionGuard("closed"));
-        group.Test("a thrown state callback restores the borrowed state", StateThrow);
-        group.Test("closing during a state callback disposes the borrow once", StateClose);
-        group.Test("state cleanup preserves the callback exception after close", StateCloseThrow);
+        group.AppTest("a thrown state callback restores the borrowed state", StateThrow);
+        group.AppTest("closing during a state callback disposes the borrow once", StateClose);
+        group.AppTest("state cleanup preserves the callback exception after close", StateCloseThrow);
     });
 
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_nextState")]
@@ -56,9 +53,8 @@ static class WindowLifecycleTests
         });
     }
 
-    static void CachedLabels()
+    static void CachedLabels(TestAppContext cx)
     {
-        using var cx = TestAppContext.New();
         Entity<FnView>? child = null;
         for (int depth = 7; depth >= 0; depth--)
         {
@@ -76,8 +72,7 @@ static class WindowLifecycleTests
         long heap = GC.GetTotalMemory(forceFullCollection: true);
         for (int frame = 1; frame <= 1000; frame++)
         {
-            window.RefreshPaint();
-            cx.RunUntilParked();
+            cx.RepaintAndDrain(window);
             Assert.Equal(initial, CountCapturedLines(window), $"frame {frame} capture size");
             Assert.Equal(32, RetainedLines(cx.App.TextSystem));
         }
@@ -95,8 +90,7 @@ static class WindowLifecycleTests
             Assert.Equal(renders, pane.Read(cx.App, (view, _) => view.Renders));
             Assert.Equal(initial, CountCapturedLines(window));
             Assert.Equal(32, RetainedLines(cx.App.TextSystem));
-            window.RefreshPaint();
-            cx.RunUntilParked();
+            cx.RepaintAndDrain(window);
             Assert.Equal(initial, CountCapturedLines(window));
         }
     }
@@ -138,9 +132,8 @@ static class WindowLifecycleTests
     static IIntoElement Labels(string prefix) => Ui.Div().Flex().FlexCol().Children(Enumerable.Range(0, 100)
         .Select(index => (IIntoElement)Ui.Div().Child($"{prefix} {index}")));
 
-    static void AlternatingText()
+    static void AlternatingText(TestAppContext cx)
     {
-        using var cx = TestAppContext.New();
         var left = cx.OpenWindow(() => new FnView((_, _, _) => Labels("left"))).Window;
         var right = cx.OpenWindow(() => new FnView((_, _, _) => Labels("right"))).Window;
         long misses = cx.App.TextSystem.CacheMisses;
@@ -183,17 +176,6 @@ static class WindowLifecycleTests
         Assert.Equal(0, RetainedLines(cx.App.TextSystem));
     }
 
-    sealed class PendingHttp : IHttpClient
-    {
-        public readonly TaskCompletionSource<byte[]> Completion = new();
-        public int Requests;
-        public Task<byte[]> GetBytesAsync(Uri uri, CancellationToken cancellationToken = default)
-        {
-            Requests++;
-            return Completion.Task;
-        }
-    }
-
     [MethodImpl(MethodImplOptions.NoInlining)]
     static (WeakReference Window, WeakReference Payload, Window Survivor) CloseImageConsumer(TestAppContext cx, ImageSource source)
     {
@@ -204,9 +186,8 @@ static class WindowLifecycleTests
         return (new WeakReference(handle.Window), payload, survivor);
     }
 
-    static void ImageWaiters()
+    static void ImageWaiters(TestAppContext cx)
     {
-        using var cx = TestAppContext.New(seed: 1);
         var client = new PendingHttp();
         cx.App.HttpClient = client;
         var source = ImageSource.Uri("https://example.test/in-flight.png");
@@ -255,9 +236,8 @@ static class WindowLifecycleTests
 
     static readonly GlobalElementId StateId = new(new ElementId("window-lifecycle-state"));
 
-    static void StateThrow()
+    static void StateThrow(TestAppContext cx)
     {
-        using var cx = TestAppContext.New();
         var state = new OwnedState();
         var failure = new InvalidOperationException("state callback failed");
         bool breaking = false;
@@ -277,9 +257,8 @@ static class WindowLifecycleTests
         Assert.Equal(1, state.Disposals);
     }
 
-    static void StateClose()
+    static void StateClose(TestAppContext cx)
     {
-        using var cx = TestAppContext.New();
         var window = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div())).Window;
         var state = new OwnedState();
         window.WithElementState<OwnedState, bool>(StateId, (_, _) => (true, state));
@@ -295,9 +274,8 @@ static class WindowLifecycleTests
         Assert.Equal(0, NextState(window).Count);
     }
 
-    static void StateCloseThrow()
+    static void StateCloseThrow(TestAppContext cx)
     {
-        using var cx = TestAppContext.New();
         var window = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div())).Window;
         var primary = new InvalidOperationException("primary");
         var cleanup = new ApplicationException("dispose");

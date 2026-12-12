@@ -1,4 +1,3 @@
-using Gpx.Testing;
 using GpxApiTool;
 using GpxPackaging;
 using Gx;

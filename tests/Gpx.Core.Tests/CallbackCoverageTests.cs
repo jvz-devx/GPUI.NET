@@ -3,7 +3,6 @@ using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using Gpx.ComponentKit.Base;
 using Gpx.Components;
-using Gpx.Testing;
 using GpxApiTool;
 
 namespace Gpx.Core.Tests;

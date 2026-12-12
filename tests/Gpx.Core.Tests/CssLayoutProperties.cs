@@ -1,5 +1,3 @@
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // Layout bugs the R14 review found against Chromium (axis 2), each pinned by a property that holds in CSS. The corpus in

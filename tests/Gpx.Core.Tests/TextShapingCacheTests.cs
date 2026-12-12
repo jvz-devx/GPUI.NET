@@ -1,19 +1,16 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 static class TextShapingCacheTests
 {
     public static void Register(TestRegistry tests)
     {
-        tests.Test("text shaping cache: paint-only frames do not reshape after layout reuse or notify", PaintOnlyReuse);
+        tests.AppTest("text shaping cache: paint-only frames do not reshape after layout reuse or notify", new Size(1000, 800), PaintOnlyReuse);
         tests.Test("text shaping cache: public results reject writes and snapshot constructor arrays", ReadOnlyResults);
         tests.Test("text shaping cache: shaped line and wrapped text cache hits allocate at most 64 bytes", ShapeAllocations);
-        tests.Test("text shaping cache: unchanged wrapped paragraphs stay within the notify allocation budget", ParagraphAllocations);
+        tests.AppTest("text shaping cache: unchanged wrapped paragraphs stay within the notify allocation budget", new Size(800, 6000), ParagraphAllocations);
         tests.Test("text shaping cache: shaped results honor style, wrap and clamp and age out with their frame", ShapeCacheLifetime);
         tests.Test("text shaping cache: standalone shaped and wrapped caches evict without frame boundaries", StandaloneEviction);
-        tests.Test("text shaping cache: full frame reuses shaped text after three paint-only frames", PaintOnlyCacheLifetime);
+        tests.AppTest("text shaping cache: full frame reuses shaped text after three paint-only frames", new Size(240, 160), PaintOnlyCacheLifetime);
     }
 
     sealed class Grid : IRender<Grid>
@@ -34,17 +31,15 @@ static class TextShapingCacheTests
         }
     }
 
-    static void PaintOnlyReuse()
+    static void PaintOnlyReuse(TestAppContext app)
     {
-        using var app = TestAppContext.New(new Size(1000, 800));
         var view = app.OpenWindow(() => new Grid());
         var window = view.Window;
         var text = window.TextSystem;
 
         void Paint()
         {
-            app.Update(_ => window.RefreshPaint());
-            app.RunUntilParked();
+            app.UpdateAndDrain(_ => window.RefreshPaint());
         }
 
         (long Lookups, long BytesPerFrame) MeasurePaint()
@@ -60,13 +55,11 @@ static class TextShapingCacheTests
 
         var opened = MeasurePaint();
         long reuses = window.Diagnostics.LayoutReuses;
-        app.Update(_ => window.Refresh());
-        app.RunUntilParked();
+        app.UpdateAndDrain(_ => window.Refresh());
         Assert.Equal(reuses + 1, window.Diagnostics.LayoutReuses);
         var refreshed = MeasurePaint();
 
-        app.Update(appContext => view.RootView.Update(appContext, (state, context) => { state.Tick++; context.Notify(); }));
-        app.RunUntilParked();
+        app.UpdateAndDrain(appContext => view.RootView.Update(appContext, (state, context) => { state.Tick++; context.Notify(); }));
         Assert.Equal(reuses + 2, window.Diagnostics.LayoutReuses);
         var notified = MeasurePaint();
 
@@ -219,9 +212,8 @@ static class TextShapingCacheTests
         }
     }
 
-    static void PaintOnlyCacheLifetime()
+    static void PaintOnlyCacheLifetime(TestAppContext app)
     {
-        using var app = TestAppContext.New(new Size(240, 160));
         var state = new PaintOnlyParagraph();
         var view = app.OpenWindow(() => state);
         var window = view.Window;
@@ -235,16 +227,14 @@ static class TextShapingCacheTests
         long misses = text.CacheMisses;
         for (int frame = 0; frame < 3; frame++)
         {
-            app.Update(_ => window.RefreshPaint());
-            app.RunUntilParked();
+            app.UpdateAndDrain(_ => window.RefreshPaint());
         }
         Assert.Equal(paintFrames + 3, window.Diagnostics.PaintOnlyFrames);
         Assert.Equal(hits, text.CacheHits);
         Assert.Equal(misses, text.CacheMisses);
         Assert.True(pixels.AsSpan().SequenceEqual(app.Capture(window)!.Pixels));
 
-        app.Update(cx => view.RootView.Update(cx, (_, context) => context.Notify()));
-        app.RunUntilParked();
+        app.UpdateAndDrain(cx => view.RootView.Update(cx, (_, context) => context.Notify()));
         Assert.Equal(renders + 1, window.Diagnostics.RenderPasses);
         Assert.Equal(misses, text.CacheMisses);
         Assert.True(ReferenceEquals(wrapped, state.Wrapped), "full frame must reuse the wrapped result");
@@ -266,14 +256,12 @@ static class TextShapingCacheTests
         }
     }
 
-    static void ParagraphAllocations()
+    static void ParagraphAllocations(TestAppContext app)
     {
-        using var app = TestAppContext.New(new Size(800, 6000));
         var view = app.OpenWindow(() => new Paragraphs());
         void Notify()
         {
-            app.Update(appContext => view.RootView.Update(appContext, (state, context) => { state.Tick++; context.Notify(); }));
-            app.RunUntilParked();
+            app.UpdateAndDrain(appContext => view.RootView.Update(appContext, (state, context) => { state.Tick++; context.Notify(); }));
         }
 
         for (int warmup = 0; warmup < 20; warmup++) Notify();

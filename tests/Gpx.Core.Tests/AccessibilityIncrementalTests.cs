@@ -1,9 +1,6 @@
 using System.Globalization;
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using System.Text;
-using Gpx.Headless;
-using Gpx.Testing;
 
 namespace Gpx.Core.Tests;
 
@@ -62,8 +59,7 @@ static class AccessibilityIncrementalTests
 
         public void Frame(Model model, bool paintOnly)
         {
-            Cx.Update(_ => { if (paintOnly) W.RefreshPaint(); else W.Refresh(); });
-            Cx.RunUntilParked();
+            Cx.UpdateAndDrain(_ => { if (paintOnly) W.RefreshPaint(); else W.Refresh(); });
             SyncFocus(model);
         }
 
@@ -71,8 +67,7 @@ static class AccessibilityIncrementalTests
         {
             if (model.Focus == _focused) return;
             _focused = model.Focus;
-            Cx.Update(app => { if (model.Focus is { } key) Handle(key, app.FocusHandle).Focus(W); else W.Blur(); });
-            Cx.RunUntilParked();
+            Cx.UpdateAndDrain(app => { if (model.Focus is { } key) Handle(key, app.FocusHandle).Focus(W); else W.Blur(); });
         }
 
         FocusHandle Handle(string key, Func<FocusHandle> make)
@@ -186,8 +181,7 @@ static class AccessibilityIncrementalTests
 
     static AccessibilityTree Frame(TestAppContext cx, Window w, bool paintOnly = false)
     {
-        cx.Update(_ => { if (paintOnly) w.RefreshPaint(); else w.Refresh(); });
-        cx.RunUntilParked();
+        cx.UpdateAndDrain(_ => { if (paintOnly) w.RefreshPaint(); else w.Refresh(); });
         return w.AccessibilityTree;
     }
 
@@ -452,9 +446,8 @@ static class AccessibilityIncrementalTests
             Assert.True(ReferenceEquals(nan, a.W.AccessibilityTree), "NaN with the same bits keeps the tree");
         });
 
-        tests.Test("a replayed cached view keeps the published tree and its handlers keep working", () =>
+        tests.AppTest("a replayed cached view keeps the published tree and its handlers keep working", new Size(300, 200), cx =>
         {
-            using var cx = TestAppContext.New(new Size(300, 200));
             int pressed = 0;
             Entity<FnView> pane = null!;
             var h = cx.OpenWindow((w, app) =>
@@ -477,8 +470,7 @@ static class AccessibilityIncrementalTests
             for (int i = 0; i < 3; i++)
             {
                 int replays = w.CachedViewReplays;
-                cx.Update(app => h.RootView.Update(app, (s, c) => { s.Ticks++; c.Notify(); }));
-                cx.RunUntilParked();
+                cx.UpdateAndDrain(app => h.RootView.Update(app, (s, c) => { s.Ticks++; c.Notify(); }));
                 Assert.Equal(replays + 1, w.CachedViewReplays, "the pane replayed");
                 Assert.True(ReferenceEquals(tree, w.AccessibilityTree), "replayed nodes are matched by value: same tree instance");
             }
@@ -486,8 +478,7 @@ static class AccessibilityIncrementalTests
             Assert.True(cx.Update(app => w.PerformAccessibilityAction(tree.Nodes[3].Id, AccessibilityAction.Click, app)));
             cx.RunUntilParked();
             Assert.Equal(1, pressed, "replayed handler clicks");
-            cx.Update(app => pane.Update(app, (v, c) => { v.Value++; c.Notify(); }));
-            cx.RunUntilParked();
+            cx.UpdateAndDrain(app => pane.Update(app, (v, c) => { v.Value++; c.Notify(); }));
             Assert.Equal(1, events, "a re-rendered pane with a new label changes the tree once");
             Assert.Equal("Items 1", w.AccessibilityTree.Nodes[0].Label);
             Assert.True(ReferenceEquals(tree.Nodes[5], w.AccessibilityTree.Nodes[5]), "unchanged nodes keep their objects");
@@ -597,8 +588,7 @@ static class AccessibilityIncrementalTests
                 const int Frames = 16;
                 long perFrame = Alloc.Measure(() => { for (int i = 0; i < Frames; i++) Frame(cx, w, paintOnly); }) / Frames;
                 Assert.Equal(active ? Count + 1 : 0, w.AccessibilityTree.Nodes.Count);
-                cx.Update(_ => w.Close());
-                cx.RunUntilParked();
+                cx.UpdateAndDrain(_ => w.Close());
                 return perFrame;
             }
             foreach (var (paintOnly, clickable) in new[] { (true, true), (false, false) })
@@ -609,9 +599,8 @@ static class AccessibilityIncrementalTests
             }
         });
 
-        tests.Test("switching collection off or closing the window releases nodes, keys and handlers", () =>
+        tests.AppTest("switching collection off or closing the window releases nodes, keys and handlers", new Size(600, 2000), cx =>
         {
-            using var cx = TestAppContext.New(new Size(600, 2000));
             int count = 2000;
             var w = cx.OpenWindow(() => new FnView((_, _, c) =>
             {
@@ -631,7 +620,7 @@ static class AccessibilityIncrementalTests
             for (int i = 0; i < 10; i++) Frame(cx, w);
             Assert.True(((List<AccessibilityNode>)Field(w, "_a11yNext")!).Capacity <= 256, "node list shed");
             Assert.True(((Array)Field(w, "_a11ySlots")!).Length <= 256 && ((Array)Field(w, "_a11ySlotsNext")!).Length <= 256, "slots shed");
-            Collect();
+            H.ForceCollection();
             Assert.True(weak.All(r => !r.IsAlive), "nodes and handlers of removed elements are collectable");
 
             var events = new List<int>();
@@ -644,8 +633,7 @@ static class AccessibilityIncrementalTests
             w.AccessibilityActive = true;
             cx.RunUntilParked();
             Assert.Equal(10, w.AccessibilityTree.Nodes.Count, "collection restarts from scratch");
-            cx.Update(_ => w.Close());
-            cx.RunUntilParked();
+            cx.UpdateAndDrain(_ => w.Close());
             AssertReleased(w);
             Assert.Equal(0, w.AccessibilityTree.Nodes.Count);
 
@@ -687,13 +675,6 @@ static class AccessibilityIncrementalTests
         foreach (var node in w.AccessibilityTree.Nodes.Skip(20)) weak.Add(new WeakReference(node));
         foreach (System.Collections.DictionaryEntry entry in (System.Collections.IDictionary)Field(w, "_a11yActions")!)
             if (((ValueTuple<string, AccessibilityAction>)entry.Key).Item1.EndsWith("/1500", StringComparison.Ordinal)) weak.Add(new WeakReference(entry.Value));
-    }
-
-    static void Collect()
-    {
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-        GC.Collect();
     }
 
     static string Escape(string s) => string.Concat(s.Select(ch => ch < 128 && !char.IsControl(ch) ? ch.ToString() : $"\\u{(int)ch:X4}"));

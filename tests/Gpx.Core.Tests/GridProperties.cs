@@ -1,5 +1,3 @@
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // Mutation testing (R11) left 213 of LayoutEngine.Grid.cs's 494 mutants undetected: line resolution, auto placement, track sizing

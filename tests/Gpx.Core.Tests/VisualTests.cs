@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // PARITY 3.5 (B part): VisualTestContext — window-bound context, element bounds by id, standalone element drawing.
@@ -20,9 +17,8 @@ static class VisualTests
 
     public static void Register(TestRegistry t) => t.Group("visual", t =>
     {
-        t.Test("AddWindowView: find an element by id, click it, read the view", () =>
+        t.AppTest("AddWindowView: find an element by id, click it, read the view", new Size(200, 200), cx =>
         {
-            using var cx = TestAppContext.New(new Size(200, 200));
             var (view, vcx) = cx.AddWindowView<ClickCounter>((w, c) => new ClickCounter());
             var inc = vcx.BoundsOf("inc");
             Assert.Equal(new Bounds(0, 30, 40, 40), inc!.Value);
@@ -33,9 +29,8 @@ static class VisualTests
             Assert.False(vcx.Window.Diagnostics.Enabled, "BoundsOf restores diagnostics");
         });
 
-        t.Test("Draw renders one element standalone at an origin and returns its bounds", () =>
+        t.AppTest("Draw renders one element standalone at an origin and returns its bounds", new Size(200, 200), cx =>
         {
-            using var cx = TestAppContext.New(new Size(200, 200));
             var vcx = cx.AddEmptyWindow();
             var b = vcx.Draw(new Point(10, 20), AvailableSize.Definite(new Size(100, 100)), (w, app) => Ui.Div().Size(Units.Px(30)).Bg(Rgba.FromRgb(0xff0000)));
             Assert.Equal(new Bounds(10, 20, 30, 30), b);
@@ -49,9 +44,8 @@ static class VisualTests
             Assert.Equal(0, vcx.Scene!.Quads.Count);
         });
 
-        t.Test("Update and Resize run until parked", () =>
+        t.AppTest("Update and Resize run until parked", new Size(200, 200), cx =>
         {
-            using var cx = TestAppContext.New(new Size(200, 200));
             var (view, vcx) = cx.AddWindowView<ClickCounter>((w, c) => new ClickCounter());
             vcx.Update(view, (v, c) => { v.Count = 5; c.Notify(); return 0; });
             Assert.Equal(5, vcx.Read(view).Count);

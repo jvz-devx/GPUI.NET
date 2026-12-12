@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // Layout reuse: a full frame whose layout tree equals the previous frame's reuses the layout.
@@ -35,15 +32,13 @@ static class LayoutReuseTests
 
     public static void Register(TestRegistry t) => t.Group("layout-reuse", t =>
     {
-        t.Test("theme switch re-renders but reuses layout: identical geometry, new colors; text change or resize lays out again", () =>
+        t.AppTest("theme switch re-renders but reuses layout: identical geometry, new colors; text change or resize lays out again", new Size(300, 200), cx =>
         {
-            using var cx = TestAppContext.New(new Size(300, 200));
             var h = cx.OpenWindow(() => new Themed());
             var d = h.Window.Diagnostics;
             var before = Geometry(cx.Scene()!);
             long renders = d.RenderPasses, layouts = d.LayoutPasses, reuses = d.LayoutReuses;
-            cx.Update(app => h.RootView.Update(app, (v, c) => { v.Dark = true; c.Notify(); }));
-            cx.RunUntilParked();
+            cx.UpdateAndDrain(app => h.RootView.Update(app, (v, c) => { v.Dark = true; c.Notify(); }));
             Assert.Equal(renders + 1, d.RenderPasses, "theme switch re-renders");
             Assert.Equal(layouts, d.LayoutPasses, "no layout pass");
             Assert.Equal(reuses + 1, d.LayoutReuses);
@@ -52,8 +47,7 @@ static class LayoutReuseTests
             Assert.True(H.Quads(cx.Scene()!).Any(q => q.Background.Color0 == Rgba.Black), "dark background painted");
             Assert.True(cx.Scene()!.MonochromeSprites.AsSpan().ToArray().All(g => g.Color == Rgba.White), "text recolored");
 
-            cx.Update(app => h.RootView.Update(app, (v, c) => { v.Label = "short"; c.Notify(); }));
-            cx.RunUntilParked();
+            cx.UpdateAndDrain(app => h.RootView.Update(app, (v, c) => { v.Label = "short"; c.Notify(); }));
             Assert.Equal(layouts + 1, d.LayoutPasses, "text change lays out");
             h.Window.Refresh(); cx.RunUntilParked();
             Assert.Equal(layouts + 1, d.LayoutPasses, "refresh with nothing changed reuses");
@@ -71,22 +65,19 @@ static class LayoutReuseTests
                 var d = h.Window.Diagnostics;
                 var before = Geometry(cx.Scene()!);
                 long reuses = d.LayoutReuses;
-                cx.Update(app => h.RootView.Update(app, (v, c) => { v.Tick++; c.Notify(); }));
-                cx.RunUntilParked();
+                cx.UpdateAndDrain(app => h.RootView.Update(app, (v, c) => { v.Tick++; c.Notify(); }));
                 Assert.Equal(reuses + 1, d.LayoutReuses, $"scale {scale}: layout reused");
                 var after = Geometry(cx.Scene()!);
                 Assert.SequenceEqual(before, after, $"scale {scale}: same glyph positions as the measured frame (no text wrapped in prepaint)");
             }
         });
 
-        t.Test("a measured element without a reuse key (uniform list) always lays out", () =>
+        t.AppTest("a measured element without a reuse key (uniform list) always lays out", new Size(300, 200), cx =>
         {
-            using var cx = TestAppContext.New(new Size(300, 200));
             var h = cx.OpenWindow(() => new Themed { WithList = true });
             var d = h.Window.Diagnostics;
             long layouts = d.LayoutPasses;
-            cx.Update(app => h.RootView.Update(app, (v, c) => { v.Dark = true; c.Notify(); }));
-            cx.RunUntilParked();
+            cx.UpdateAndDrain(app => h.RootView.Update(app, (v, c) => { v.Dark = true; c.Notify(); }));
             Assert.Equal(layouts + 1, d.LayoutPasses);
             Assert.Equal(0L, d.LayoutReuses);
         });

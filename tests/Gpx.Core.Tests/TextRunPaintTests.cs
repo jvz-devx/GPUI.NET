@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 /// <summary>
@@ -25,9 +22,8 @@ static class TextRunPaintTests
                 foreach (float offset in new[] { 0f, -0.5f, -137.25f, -400f, -803.3f, -1500f, -1777.7f })
                 {
                     scroll.Offset = new Point(offset, 0);
-                    handle.Window.Refresh();
-                    cx.RunUntilParked();
-                    AssertParity(cx, handle.Window, $"scale {scale} offset {offset}");
+                    cx.RefreshAndDrain(handle.Window);
+                    TextPaint.AssertParity(cx, handle.Window, $"scale {scale} offset {offset}");
                 }
             }
         });
@@ -47,9 +43,8 @@ static class TextRunPaintTests
             foreach (float offset in new[] { 0f, -12.5f, -300.3f, -1000f, 40f, 60f, -2000f })
             {
                 x = offset;
-                handle.Window.RefreshPaint();
-                cx.RunUntilParked();
-                AssertParity(cx, handle.Window, $"x {offset}");
+                cx.RepaintAndDrain(handle.Window);
+                TextPaint.AssertParity(cx, handle.Window, $"x {offset}");
             }
         });
 
@@ -152,11 +147,9 @@ static class TextRunPaintTests
             var handle = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div().TextColor(color).Child(Ui.Div().TextSize(14).Child("colored words"))));
             AssertGlyphColors(cx, handle.Window, Red, "first frame");
             color = Blue;
-            handle.Window.Refresh();
-            cx.RunUntilParked();
+            cx.RefreshAndDrain(handle.Window);
             AssertGlyphColors(cx, handle.Window, Blue, "after the change");
-            handle.Window.RefreshPaint();
-            cx.RunUntilParked();
+            cx.RepaintAndDrain(handle.Window);
             AssertGlyphColors(cx, handle.Window, Blue, "paint-only frame");
         });
 
@@ -216,36 +209,5 @@ static class TextRunPaintTests
         var sprites = cx.Scene(window)!.MonochromeSprites.AsSpan().ToArray();
         Assert.True(sprites.Length > 0, $"{label}: glyphs painted");
         foreach (var sprite in sprites) Assert.Equal(color, sprite.Color, label);
-    }
-
-    // Compares the scene after a culled paint with the scene after a paint of every glyph (same layout, paint-only frames).
-    static void AssertParity(TestAppContext cx, Window window, string label)
-    {
-        var text = cx.App.TextSystem;
-        window.RefreshPaint();
-        cx.RunUntilParked();
-        var culled = Snapshot(cx.Scene(window)!);
-        text.CullOffscreenLines = false;
-        try
-        {
-            window.RefreshPaint();
-            cx.RunUntilParked();
-        }
-        finally { text.CullOffscreenLines = true; }
-        var every = Snapshot(cx.Scene(window)!);
-        Assert.Equal(every.Length, culled.Length, $"{label}: primitive count");
-        for (int index = 0; index < every.Length; index++) Assert.Equal(every[index], culled[index], $"{label}: primitive {index}");
-        Assert.True(every.Length > 0, $"{label}: the case paints something");
-    }
-
-    // Every primitive text paints, without atlas tile placement (which depends on what earlier frames rasterized).
-    static string[] Snapshot(Scene scene)
-    {
-        var rows = new List<string>();
-        foreach (var q in scene.Quads.AsSpan()) rows.Add($"quad {q.Order} {q.Bounds} {q.ContentMask} {q.Background.Color0}");
-        foreach (var u in scene.Underlines.AsSpan()) rows.Add($"underline {u.Order} {u.Bounds} {u.ContentMask} {u.Color} {u.Thickness} {u.Wavy}");
-        foreach (var m in scene.MonochromeSprites.AsSpan()) rows.Add($"glyph {m.Order} {m.Bounds} {m.ContentMask} {m.Color}");
-        foreach (var p in scene.PolychromeSprites.AsSpan()) rows.Add($"emoji {p.Order} {p.Bounds} {p.ContentMask} {p.Opacity}");
-        return rows.ToArray();
     }
 }

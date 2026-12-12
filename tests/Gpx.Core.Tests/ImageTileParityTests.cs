@@ -1,5 +1,3 @@
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // Window.BuildImageTile turns a decoded image into the premultiplied BGRA pixels of its atlas tile, scaled down when the atlas

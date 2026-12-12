@@ -1,6 +1,4 @@
 using System.Globalization;
-using Gpx.Headless;
-using Gpx.Testing;
 
 namespace Gpx.Core.Tests;
 
@@ -84,9 +82,8 @@ static class TextElementAllocationTests
             Assert.SequenceEqual(sideRuns, endRuns);
         });
 
-        group.Test("inspected text leaves get private layout styles", () =>
+        group.AppTest("inspected text leaves get private layout styles", new Size(400, 300), cx =>
         {
-            using var cx = TestAppContext.New(new Size(400, 300));
             var handle = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div().FlexCol().Child("first").Child("second")));
             var inspector = new RecordingInspector(true);
             handle.Window.Inspector = inspector;

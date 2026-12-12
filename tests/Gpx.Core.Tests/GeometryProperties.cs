@@ -1,5 +1,3 @@
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // Mutation testing (R11) found the Geometry value types' edges untested: Contains and Intersects at a shared edge, IsEmpty at zero

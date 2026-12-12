@@ -1,7 +1,3 @@
-using System.Runtime.CompilerServices;
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 static partial class UiLifecycleTests
@@ -15,9 +11,8 @@ static partial class UiLifecycleTests
     static void RegisterLifecycle(TestRegistry tests) => tests.Group("ui lifecycle", tests =>
     {
         RegisterThreadTests(tests);
-        tests.Test("throwing prepaint restores the previous absolute offset", () =>
+        tests.AppTest("throwing prepaint restores the previous absolute offset", test =>
         {
-            using var test = TestAppContext.New();
             var window = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div())).Window;
             var previous = new Point(11, 13);
             var origin = new Point(17, 19);
@@ -36,9 +31,8 @@ static partial class UiLifecycleTests
             });
             Assert.Equal(Point.Zero, window.ElementOffset);
         });
-        tests.Test("next-frame failure runs other callbacks and leaves Refresh schedulable", () =>
+        tests.AppTest("next-frame failure runs other callbacks and leaves Refresh schedulable", test =>
         {
-            using var test = TestAppContext.New();
             var window = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div())).Window;
             var platform = test.PlatformWindow(window);
             test.RunUntilParked();
@@ -50,15 +44,13 @@ static partial class UiLifecycleTests
 
             Assert.Equal(failure, Assert.Throws<InvalidOperationException>(test.RunUntilParked));
             Assert.True(secondRan);
-            window.Refresh();
-            test.RunUntilParked();
+            test.RefreshAndDrain(window);
             Assert.Equal(draws + 1, platform.DrawCount);
         });
         tests.Test("next-frame failure does not stall an animation", () => CheckFrameLoop(window => window.RequestAnimationFrame()));
         tests.Test("next-frame failure does not stall coalesced refreshes", () => CheckFrameLoop(window => window.Refresh()));
-        tests.Test("next-frame failure keeps a notified model dirty until it is drawn", () =>
+        tests.AppTest("next-frame failure keeps a notified model dirty until it is drawn", test =>
         {
-            using var test = TestAppContext.New();
             var model = test.New(() => new Counter());
             var window = test.OpenWindow(() => new FnView((_, _, context) =>
                 Ui.Div().Size(10 + model.Read(context).Count).Bg(Rgba.Black))).Window;
@@ -78,9 +70,8 @@ static partial class UiLifecycleTests
             Assert.Equal(17f, platform.LastScene!.Quads[0].Bounds.Width);
             Assert.False(window.IsDirty);
         });
-        tests.Test("presentation failure retains focus listener errors", () =>
+        tests.AppTest("presentation failure retains focus listener errors", test =>
         {
-            using var test = TestAppContext.New();
             var focus = test.App.FocusHandle();
             var window = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div().Size(10).TrackFocus(focus))).Window;
             var focusFailure = new InvalidOperationException("focus listener failed");
@@ -102,9 +93,8 @@ static partial class UiLifecycleTests
                 .GetAwaiter().GetResult();
             Assert.True(error.Message.Contains("platform's main (UI) thread", StringComparison.Ordinal), error.Message);
         });
-        tests.Test("focus listener failure runs other listeners and presents the frame", () =>
+        tests.AppTest("focus listener failure runs other listeners and presents the frame", test =>
         {
-            using var test = TestAppContext.New();
             var focus = test.App.FocusHandle();
             var window = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div().Size(10).TrackFocus(focus))).Window;
             var platform = test.PlatformWindow(window);
@@ -120,21 +110,17 @@ static partial class UiLifecycleTests
             Assert.True(secondRan);
             Assert.True(platform.DrawCount > presents);
         });
-        tests.Test("entity release drops the quit callback capture even with a retained token", () =>
+        tests.AppTest("entity release drops the quit callback capture even with a retained token", test =>
         {
-            using var test = TestAppContext.New();
             var (entity, subscription, capture) = RegisterEntityQuit(test);
             entity.Release(test.App);
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-            GC.Collect();
+            H.ForceCollection();
             Assert.False(subscription.IsActive);
             Assert.False(capture.IsAlive);
             GC.KeepAlive(test);
         });
-        tests.Test("quit and window-closed subscriptions can be disposed", () =>
+        tests.AppTest("quit and window-closed subscriptions can be disposed", test =>
         {
-            using var test = TestAppContext.New();
             var window = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div())).Window;
             int quitCalls = 0, closeCalls = 0;
             var quit = test.App.OnQuit(_ => quitCalls++);
@@ -154,10 +140,9 @@ static partial class UiLifecycleTests
     });
 
     // 74f577a: App.Windows was the live list, so closing or opening a window while enumerating it threw.
-    static void RegisterRegressions(TestRegistry tests) => tests.Test("regress/app: App.Windows is a snapshot that survives closing and opening windows during enumeration", () =>
-        Prop.ForAll(g => (Open: g.Int(1, 6), Steps: g.List(1, 6, g => g.Int(0, 2))), c =>
+    static void RegisterRegressions(TestRegistry tests) => tests.AppProperty("regress/app: App.Windows is a snapshot that survives closing and opening windows during enumeration",
+            g => (Open: g.Int(1, 6), Steps: g.List(1, 6, g => g.Int(0, 2))), (c, test) =>
         {
-            using var test = TestAppContext.New();
             Window Open() => test.OpenWindow(() => new FnView((_, _, _) => Ui.Div())).Window;
             var expected = Enumerable.Range(0, c.Open).Select(_ => Open()).ToList();
             var snapshot = test.App.Windows;
@@ -172,7 +157,7 @@ static partial class UiLifecycleTests
             }
             Assert.SequenceEqual(before, snapshot, "a snapshot keeps its windows");
             Assert.SequenceEqual(expected, test.App.Windows, "the new snapshot lists open windows in opening order");
-        }, cases: 100));
+        }, cases: 100);
 
     sealed class FailingFrameInspector(Exception failure) : IWindowInspector
     {

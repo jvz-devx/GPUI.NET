@@ -1,5 +1,3 @@
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // Property tests for bugs fixed in src/Gpx/Platform (dispatcher timers, renderer selection, atlas budgets). Each test names the

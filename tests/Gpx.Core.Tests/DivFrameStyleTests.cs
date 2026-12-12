@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // A div checks its base style against its refinement once per frame and reuses it in the later phases of that frame.
@@ -12,9 +9,8 @@ static class DivFrameStyleTests
 
     public static void Register(TestRegistry tests) => tests.Group("div frame style", tests =>
     {
-        tests.Test("hover and unhover on paint-only frames show a base color changed while hovered", () =>
+        tests.AppTest("hover and unhover on paint-only frames show a base color changed while hovered", new Size(100, 40), cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 40));
             var target = Ui.Div().Id("t").Size(20).Bg(Black).Hover(s => s.Bg(White));
             var window = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div().FlexRow().SizeFull()
                 .Child(target).Child(Ui.Div().Size(20).Bg(Black)))).Window;
@@ -34,9 +30,8 @@ static class DivFrameStyleTests
             AssertColors(cx, window, Blue, Black);
         });
 
-        tests.Test("press and release show a base color changed while active", () =>
+        tests.AppTest("press and release show a base color changed while active", new Size(100, 40), cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 40));
             var target = Ui.Div().Id("a").Size(20).Bg(Black).Active(s => s.Bg(Green)).OnClick((_, _, _) => { });
             var window = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div().FlexRow().SizeFull()
                 .Child(target).Child(Ui.Div().Size(20).Bg(Black)))).Window;
@@ -55,9 +50,8 @@ static class DivFrameStyleTests
             AssertColors(cx, window, Blue, Black);
         });
 
-        tests.Test("group hover restyles a member and a base color changed meanwhile shows when the group is left", () =>
+        tests.AppTest("group hover restyles a member and a base color changed meanwhile shows when the group is left", new Size(100, 40), cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 40));
             var member = Ui.Div().Size(20).Bg(Black).GroupHover("g", s => s.Bg(White));
             var window = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div().FlexRow().SizeFull()
                 .Child(Ui.Div().Id("group").Group("g").W(60).H(40).Child(member))
@@ -83,9 +77,8 @@ static class DivFrameStyleTests
             }
         });
 
-        tests.Test("an opacity changed between paint-only frames applies to plain and hovered divs", () =>
+        tests.AppTest("an opacity changed between paint-only frames applies to plain and hovered divs", new Size(100, 40), cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 40));
             var plain = Ui.Div().Size(20).Bg(Black).Opacity(1f);
             var hovered = Ui.Div().Id("h").Size(20).Bg(Black).Opacity(1f).Hover(s => s.Opacity(0.25f));
             var window = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div().FlexRow().SizeFull().Child(plain).Child(hovered))).Window;
@@ -110,9 +103,8 @@ static class DivFrameStyleTests
             }
         });
 
-        tests.Test("rem-sized divs follow rem size and refinement changes across full and paint-only frames", () =>
+        tests.AppTest("rem-sized divs follow rem size and refinement changes across full and paint-only frames", new Size(200, 40), cx =>
         {
-            using var cx = TestAppContext.New(new Size(200, 40));
             var plain = Ui.Div().W(Length.Rems(2)).H(10).Bg(Black);
             var interactive = Ui.Div().Id("i").W(Length.Rems(1)).H(10).Bg(Blue).Hover(s => s.Bg(White));
             var window = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div().FlexRow().SizeFull().Child(plain).Child(interactive))).Window;
@@ -130,8 +122,7 @@ static class DivFrameStyleTests
             AssertWidths(60, 40);
             // A paint-only request after a rem change lays out again.
             long paintFrames = window.Diagnostics.PaintOnlyFrames;
-            cx.Update(_ => { window.RemSize = 10; window.RefreshPaint(); });
-            cx.RunUntilParked();
+            cx.UpdateAndDrain(_ => { window.RemSize = 10; window.RefreshPaint(); });
             Assert.Equal(paintFrames, window.Diagnostics.PaintOnlyFrames);
             AssertWidths(30, 20);
 
@@ -144,9 +135,8 @@ static class DivFrameStyleTests
             }
         });
 
-        tests.Test("a refinement changed between frames reaches plain and interactive divs on paint-only and full frames", () =>
+        tests.AppTest("a refinement changed between frames reaches plain and interactive divs on paint-only and full frames", new Size(100, 40), cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 40));
             var plain = Ui.Div().Size(20).Bg(Black);
             var twin = Ui.Div().Size(20).Bg(Black);
             var interactive = Ui.Div().Id("i").Size(20).Bg(Black).Hover(s => s.Bg(White));
@@ -178,9 +168,8 @@ static class DivFrameStyleTests
         // The rule Div.Style documents: a div resolves its base style once per frame. A parent that restyles it before forwarding
         // its layout shows the change in that frame; one that restyles it after its layout (here in prepaint) shows it from the
         // next frame, full or paint-only, which resolves the style again.
-        tests.Test("a div restyled before its layout shows the change in that frame and one restyled after it from the next frame", () =>
+        tests.AppTest("a div restyled before its layout shows the change in that frame and one restyled after it from the next frame", new Size(100, 40), cx =>
         {
-            using var cx = TestAppContext.New(new Size(100, 40));
             var target = Ui.Div().Size(20).Bg(Black);
             Rgba? beforeLayout = null, afterLayout = null;
             var window = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div().FlexRow().SizeFull()
@@ -203,9 +192,8 @@ static class DivFrameStyleTests
             AssertColors(cx, window, White, Black);
         });
 
-        tests.Test("outside a frame every base style lookup checks the refinement again", () =>
+        tests.AppTest("outside a frame every base style lookup checks the refinement again", new Size(40, 40), cx =>
         {
-            using var cx = TestAppContext.New(new Size(40, 40));
             var window = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div().SizeFull())).Window;
             var refinement = new StyleRefinement { Background = Background.Solid(Black) };
             var frame = new DivFrameState();
@@ -241,8 +229,7 @@ static class DivFrameStyleTests
     static void RefreshPaint(TestAppContext cx, Window window)
     {
         long paintFrames = window.Diagnostics.PaintOnlyFrames;
-        cx.Update(_ => window.RefreshPaint());
-        cx.RunUntilParked();
+        cx.UpdateAndDrain(_ => window.RefreshPaint());
         Assert.Equal(paintFrames + 1, window.Diagnostics.PaintOnlyFrames);
     }
 

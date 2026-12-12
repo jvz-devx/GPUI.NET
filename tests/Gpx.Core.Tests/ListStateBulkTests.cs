@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 /// <summary>ListState sets its unmeasured items in one pass (constructor and Reset); the items must be the ones adding each gave.</summary>
@@ -83,7 +80,7 @@ static class ListStateBulkTests
 
     static (TestAppContext Cx, ListState State) Open(ListState state)
     {
-        var (cx, _) = H.Window((_, _, _) => Ui.Div().Size(Units.Px(200)).H(Units.Px(100)).Child(
+        var cx = H.Window(out _, (_, _, _) => Ui.Div().Size(Units.Px(200)).H(Units.Px(100)).Child(
             Ui.List(state, (index, _, _) => Ui.Div().W(Units.Px(200)).H(Units.Px(10 + index % 4 * 7))).SizeFull()), 200, 100);
         return (cx, state);
     }

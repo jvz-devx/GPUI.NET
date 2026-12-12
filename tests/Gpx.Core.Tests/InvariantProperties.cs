@@ -1,5 +1,4 @@
 using Gpx.Components;
-using Gpx.Testing;
 
 namespace Gpx.Core.Tests;
 

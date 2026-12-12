@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Core.Tests;
 
 // Mutation testing (R11) found ListState's splice, reset, remeasure and scroll bookkeeping reached through rendered frames only,
@@ -182,9 +179,8 @@ static class ListStateProperties
                     (st.BorderTop, st.BorderRight, st.BorderBottom, st.BorderLeft) = (x.Border, x.Border, x.Border, x.Border);
                     return list;
                 }
-                var (cx, handle) = H.Window((_, _, _) => Ui.Div().W(Units.Px(200)).H(Units.Px(viewport + 2 * inset)).Child(
+                using var cx = H.Window(out var handle, (_, _, _) => Ui.Div().W(Units.Px(200)).H(Units.Px(viewport + 2 * inset)).Child(
                     Styled(Ui.List(state, (ix, _, _) => Ui.Div().W(Units.Px(200 - 2 * inset)).H(Units.Px(heights[ix]))).SizeFull())), 200, 300);
-                using var _c = cx;
                 cx.RunUntilParked();
                 int? reveal = null;
                 for (int i = 0; i < x.Steps.Count; i++)
@@ -218,8 +214,7 @@ static class ListStateProperties
                     // What the frame starts from: the logical top, tail following and a pending reveal.
                     var top = state.Top;
                     bool follow = state.FollowTail;
-                    cx.Update(app => handle.RootView.Update(app, (_, c) => c.Notify()));
-                    cx.RunUntilParked();
+                    cx.UpdateAndDrain(app => handle.RootView.Update(app, (_, c) => c.Notify()));
                     n = heights.Count;
                     string at = $"step {i} ({kind}, {a}, {b}) heights [{string.Join(",", heights)}] viewport {viewport}";
                     if (n == 0 || viewport == 0)
@@ -262,9 +257,8 @@ static class ListStateProperties
         t.Test("regress/list layout: a reveal left past the end by a splice reveals the last item", () =>
         {
             var state = new ListState(10);
-            var (cx, _) = H.Window((_, _, _) => Ui.Div().W(Units.Px(200)).H(Units.Px(100)).Child(
+            using var cx = H.Window(out _, (_, _, _) => Ui.Div().W(Units.Px(200)).H(Units.Px(100)).Child(
                 Ui.List(state, (_, _, _) => Ui.Div().W(Units.Px(200)).H(Units.Px(20))).SizeFull()), 200, 200);
-            using var _c = cx;
             cx.RunUntilParked();
             state.ScrollToRevealItem(9);
             state.Splice(3, 7, 0);
@@ -278,10 +272,9 @@ static class ListStateProperties
         {
             var state = new ListState(20);
             bool stop = false;
-            var (cx, handle) = H.Window((_, _, _) => Ui.Div().W(Units.Px(200)).H(Units.Px(100)).Child(
+            using var cx = H.Window(out var handle, (_, _, _) => Ui.Div().W(Units.Px(200)).H(Units.Px(100)).Child(
                 Ui.List(state, (ix, _, _) => Ui.Div().Id($"row{ix}").W(Units.Px(200)).H(Units.Px(20))
                     .OnScrollWheel((_, _, app) => { if (stop) app.StopPropagation(); })).SizeFull()), 200, 200);
-            using var _c = cx;
             cx.RunUntilParked();
             var expected = new ListState(20);
             for (int i = 0; i < 20; i++) expected.SetHeight(i, 20);
