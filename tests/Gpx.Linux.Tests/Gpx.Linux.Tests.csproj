@@ -11,6 +11,7 @@
     <Using Include="Gpx.Testing" />
     <Using Include="Gpx.Platform.Linux" />
     <Using Include="System.Runtime.Versioning" />
+    <Compile Include="../Shared/ExecutionModeCheck.cs" Link="Shared/ExecutionModeCheck.cs" />
     <Compile Include="../Shared/DispatcherTurnChecks.cs" Link="Shared/DispatcherTurnChecks.cs" />
     <Compile Include="../Shared/ExecutorChecks.cs" Link="Shared/ExecutorChecks.cs" />
     <Compile Include="../Shared/ClickSequence.cs" Link="Shared/ClickSequence.cs" />
