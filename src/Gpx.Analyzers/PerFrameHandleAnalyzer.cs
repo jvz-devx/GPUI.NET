@@ -31,7 +31,7 @@ public sealed class PerFrameHandleAnalyzer : DiagnosticAnalyzer
                     _ => null,
                 };
                 if (what is null || StoredInMember(created)) return;
-                if (!FrameContexts.IsUnconditionalInRender(created)) return;
+                if (!ExecutionContexts.IsUnconditionalInRender(created)) return;
                 operation.ReportDiagnostic(Diagnostic.Create(GpxRules.HandleCreatedInRender,
                     created is IInvocationOperation call ? CallName.Location(call) : created.Syntax.GetLocation(), what));
             }, OperationKind.ObjectCreation, OperationKind.Invocation);

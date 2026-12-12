@@ -17,7 +17,7 @@ public sealed class RenderRegistrationAnalyzer : DiagnosticAnalyzer
         {
             var call = (IInvocationOperation)operation.Operation;
             if (!IsRegistration(call.TargetMethod, symbols)) return;
-            if (!FrameContexts.IsUnconditionalInRender(call)) return;
+            if (!ExecutionContexts.IsUnconditionalInRender(call)) return;
             operation.ReportDiagnostic(Diagnostic.Create(GpxRules.RegistrationInRender, CallName.Location(call),
                 call.TargetMethod.ContainingType.Name + "." + call.TargetMethod.Name));
         }, OperationKind.Invocation);

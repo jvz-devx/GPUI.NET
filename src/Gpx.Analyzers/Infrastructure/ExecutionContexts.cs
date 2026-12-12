@@ -26,10 +26,6 @@ internal readonly struct ExecutionContext
 
     public bool IsKnown => Timing != CallbackTiming.Unknown;
 
-    /// <summary>A frame phase: layout, layout or prepaint, prepaint or paint.</summary>
-    public bool IsFrame => Timing is CallbackTiming.FrameLayout or CallbackTiming.FrameLayoutOrPrepaint or CallbackTiming.FramePrepaint or
-        CallbackTiming.FramePaint;
-
     public override string ToString() => $"{Timing}{(Parameter is null ? "" : $" via {Parameter.ContainingSymbol.Name}({Parameter.Name})")}";
 }
 
@@ -48,6 +44,14 @@ internal readonly struct ExecutionContext
 /// (catalog ground rule 2), so Unknown means silence.</summary>
 internal static class ExecutionContexts
 {
+    /// <summary>True when <paramref name="operation"/> is directly in the body of a method that runs on every frame's layout (Render or
+    /// an <c>Element.RequestLayout</c> override), not in a lambda or local function, and not under a branch or loop.</summary>
+    public static bool IsUnconditionalInRender(IOperation operation)
+    {
+        var context = Classify(operation, CallbackTimingTable.Default);
+        return context is { Function: null, Timing: CallbackTiming.FrameLayout } && Statements.IsUnconditional(operation);
+    }
+
     /// <summary>The context of <paramref name="operation"/>.</summary>
     public static ExecutionContext Classify(IOperation operation, CallbackTimingTable table) => Classify(operation, table, depth: 0);
 

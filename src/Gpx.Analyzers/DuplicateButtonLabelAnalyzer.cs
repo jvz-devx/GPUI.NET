@@ -85,7 +85,7 @@ public sealed class DuplicateButtonLabelAnalyzer : DiagnosticAnalyzer
         public List<IOperation> Claims(IOperation created, IOperation body)
         {
             var claims = new List<IOperation>();
-            if (!FrameContexts.IsUnconditionalInRender(created)) return claims;
+            if (!ExecutionContexts.IsUnconditionalInRender(created)) return claims;
             if (OwnChain(created) is not { } current) return claims;
             var value = current;
             while (value.Parent is IConversionOperation { IsImplicit: true } conversion) value = conversion;
@@ -98,7 +98,7 @@ public sealed class DuplicateButtonLabelAnalyzer : DiagnosticAnalyzer
                         // An id set through any use applies to every use, and a helper the button is passed to could set one; a
                         // reassigned local may hold another button. Any of these leaves the local alone.
                         if (OwnChain(reference) is not { } end || IsWritten(reference) || !ReachesTree(end)) return claims;
-                        if (FrameContexts.IsUnconditionalInRender(reference)) uses.Add(reference);
+                        if (ExecutionContexts.IsUnconditionalInRender(reference)) uses.Add(reference);
                     }
                 claims.AddRange(uses);
             }

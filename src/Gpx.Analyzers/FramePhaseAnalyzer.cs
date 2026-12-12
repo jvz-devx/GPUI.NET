@@ -9,20 +9,20 @@ namespace Gpx.Analyzers;
 public sealed class FramePhaseAnalyzer : DiagnosticAnalyzer
 {
     // Rule, the Window (or text line) methods it covers, and the contexts where they fail.
-    static readonly (DiagnosticDescriptor Rule, string[] Methods, FrameContext[] Bad)[] s_table =
+    static readonly (DiagnosticDescriptor Rule, string[] Methods, CallbackTiming[] Bad)[] s_table =
     [
         (GpxRules.PaintOutsidePaint,
             ["PaintQuad", "PaintPath", "PaintSurface", "PaintImage", "PaintSvg", "PaintShadows", "PaintInsetShadows", "PaintUnderline",
              "PaintStrikethrough", "PaintGlyph", "PaintEmoji"],
-            [FrameContext.Layout, FrameContext.Prepaint, FrameContext.LayoutOrPrepaint, FrameContext.Deferred, FrameContext.Spawn]),
+            [CallbackTiming.FrameLayout, CallbackTiming.FramePrepaint, CallbackTiming.FrameLayoutOrPrepaint, CallbackTiming.Deferred, CallbackTiming.SpawnBody]),
         (GpxRules.DeferDrawOutsidePrepaint, ["DeferDraw"],
-            [FrameContext.Layout, FrameContext.Paint, FrameContext.Deferred, FrameContext.Spawn]),
+            [CallbackTiming.FrameLayout, CallbackTiming.FramePaint, CallbackTiming.Deferred, CallbackTiming.SpawnBody]),
         (GpxRules.UseStateOutsideRender, ["UseState", "UseKeyedState"],
-            [FrameContext.Paint, FrameContext.Deferred, FrameContext.Spawn]),
+            [CallbackTiming.FramePaint, CallbackTiming.Deferred, CallbackTiming.SpawnBody]),
         (GpxRules.RegistrationOutsideFrame,
             ["OnMouseEvent", "OnKeyEvent", "OnModifiersChanged", "OnAction", "OnActionListener", "SetKeyContext", "SetFocusHandle",
              "HandleInput", "InsertHitbox", "SetCursorStyle", "SetWindowCursorStyle"],
-            [FrameContext.Deferred, FrameContext.Spawn]),
+            [CallbackTiming.Deferred, CallbackTiming.SpawnBody]),
     ];
 
     /// <inheritdoc/>
@@ -52,11 +52,25 @@ public sealed class FramePhaseAnalyzer : DiagnosticAnalyzer
                 var call = (IInvocationOperation)operation.Operation;
                 if (!rules.TryGetValue(call.TargetMethod.OriginalDefinition, out int index)) return;
                 var (rule, _, bad) = s_table[index];
-                var where = FrameContexts.Of(call);
+                var where = ExecutionContexts.Effective(call, CallbackTimingTable.Default).Timing;
+                // The lease matters to borrow checks, not to the frame phase.
+                if (where == CallbackTiming.DeferredLeased) where = CallbackTiming.Deferred;
                 if (System.Array.IndexOf(bad, where) < 0) return;
                 operation.ReportDiagnostic(Diagnostic.Create(rule, CallName.Location(call),
-                    call.TargetMethod.ContainingType.Name + "." + call.TargetMethod.Name, FrameContexts.Describe(where)));
+                    call.TargetMethod.ContainingType.Name + "." + call.TargetMethod.Name, Describe(where)));
             }, OperationKind.Invocation);
         });
     }
+
+    /// <summary>"during layout (Render)" and so on, for diagnostic messages.</summary>
+    static string Describe(CallbackTiming context) => context switch
+    {
+        CallbackTiming.FrameLayout => "during layout (Render or RequestLayout)",
+        CallbackTiming.FramePrepaint => "during prepaint (Prepaint or the first Ui.Canvas callback)",
+        CallbackTiming.FrameLayoutOrPrepaint => "while elements are built (a list item builder or ContainerQuery)",
+        CallbackTiming.FramePaint => "during paint (Paint or the second Ui.Canvas callback)",
+        CallbackTiming.Deferred => "in an event listener, observer or deferred callback, outside any frame",
+        CallbackTiming.SpawnBody => "in a Spawn body, outside any frame",
+        _ => "in an unknown context",
+    };
 }
