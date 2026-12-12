@@ -68,7 +68,7 @@ public sealed class Context<T> : App where T : class
     public Subscription Observe<U>(Entity<U> entity, Action<T, Entity<U>, Context<T>> f) where U : class
     {
         var self = _entity;
-        return Core.AddObserver(entity.Slot, self.Slot, app => { if (!self.IsReleased) self.UpdateWith(app, f, entity); });
+        return Core.Subscriptions.AddObserver(entity.Slot, self.Slot, app => { if (!self.IsReleased) self.UpdateWith(app, f, entity); });
     }
 
     /// <summary>Like Observe, but also passes the window (skipped once the window has closed).</summary>
@@ -84,7 +84,7 @@ public sealed class Context<T> : App where T : class
     {
         window.CheckApp(this);
         var self = _entity;
-        return Core.AddObserver(entity.Slot, self.Slot, app => self.UpdateWith(app, f, entity, window), window);
+        return Core.Subscriptions.AddObserver(entity.Slot, self.Slot, app => self.UpdateWith(app, f, entity, window), window);
     }
 
     /// <summary>Calls f(this, emitter, event, cx) for every event E the emitter emits.</summary>
@@ -110,7 +110,7 @@ public sealed class Context<T> : App where T : class
     public Subscription Subscribe<U, E>(Entity<U> emitter, Action<T, Entity<U>, E, Context<T>> f) where U : class, IEventEmitter<E>
     {
         var self = _entity;
-        return Core.AddEventHandler(emitter.Slot, self.Slot, (ev, app) =>
+        return Core.Subscriptions.AddEventHandler(emitter.Slot, self.Slot, (ev, app) =>
         {
             if (ev is E e && !self.IsReleased) self.UpdateWith(app, f, emitter, e);
         });
@@ -129,7 +129,7 @@ public sealed class Context<T> : App where T : class
     {
         window.CheckApp(this);
         var self = _entity;
-        return Core.AddEventHandler(emitter.Slot, self.Slot, (ev, app) =>
+        return Core.Subscriptions.AddEventHandler(emitter.Slot, self.Slot, (ev, app) =>
         {
             if (ev is E e) self.UpdateWith(app, f, emitter, e, window);
         }, window);
@@ -159,7 +159,7 @@ public sealed class Context<T> : App where T : class
     Subscription ObserveRelease<U>(Entity<U> other, Action<T, U, App> f, Window? window) where U : class
     {
         var self = _entity;
-        return Core.AddReleaseObserver(other.Slot, self.Slot, (v, app) =>
+        return Core.Subscriptions.AddReleaseObserver(other.Slot, self.Slot, (v, app) =>
         {
             if (self.IsReleased) return;
             // The observer must not be leased here: release callbacks run as effects outside any update.
@@ -364,7 +364,7 @@ public sealed class Context<T> : App where T : class
     public Subscription ObserveSelf(Action<T, Context<T>> f)
     {
         var self = _entity;
-        return Core.AddObserver(self.Slot, self.Slot, app => { if (!self.IsReleased) self.Update(app, f); });
+        return Core.Subscriptions.AddObserver(self.Slot, self.Slot, app => { if (!self.IsReleased) self.Update(app, f); });
     }
 
     /// <summary>Calls f for every event E this entity emits (GPUI: subscribe_self).</summary>
@@ -376,7 +376,7 @@ public sealed class Context<T> : App where T : class
     public Subscription SubscribeSelf<E>(Action<T, E, Context<T>> f)
     {
         var self = _entity;
-        return Core.AddEventHandler(self.Slot, self.Slot, (ev, app) => { if (ev is E e && !self.IsReleased) self.UpdateWith(app, f, e); });
+        return Core.Subscriptions.AddEventHandler(self.Slot, self.Slot, (ev, app) => { if (ev is E e && !self.IsReleased) self.UpdateWith(app, f, e); });
     }
 
     /// <summary>Runs f with this entity and the window after the current update (GPUI: defer_in).</summary>
@@ -416,7 +416,7 @@ public sealed class Context<T> : App where T : class
         Core.CheckThread(nameof(OnReleaseIn));
         window.CheckApp(this);
         if (window.IsClosed || _entity.IsReleased) return;
-        var entry = new SubEntry { Fn = (value, app) => f((T)value!, window, app) };
+        var entry = new SubEntry((value, app) => f((T)value!, window, app));
         window.TrackSubscription(entry);
         // The release callback holds only the entry, and closing the window removes it from the entity: a long-lived entity
         // keeps neither a growing list nor every window it was ever registered in.

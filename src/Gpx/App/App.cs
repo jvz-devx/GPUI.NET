@@ -68,7 +68,7 @@ public partial class App
     /// <summary>Number of live (not released) entities. Useful in tests.</summary>
     public int EntityCount => Core.LiveEntityCount;
     /// <summary>Lifecycle counters for leak checks (live entities, open windows, active subscriptions, pending effects and background work).</summary>
-    public AppDiagnostics Diagnostics => new(Core.LiveEntityCount, Core.Windows.Count, Core.ActiveSubscriptionCount(), Core.PendingEffectCount, Core.Background.PendingCount);
+    public AppDiagnostics Diagnostics => new(Core.LiveEntityCount, Core.Windows.Count, Core.Subscriptions.ActiveCount, Core.PendingEffectCount, Core.Background.PendingCount);
 
     /// <summary>
     /// Creates an entity (GPUI: cx.new). When called on a Context&lt;T&gt; the new entity is owned by T and is released
@@ -125,7 +125,7 @@ public partial class App
     /// <exception cref="InvalidOperationException">Called off the UI thread, or <paramref name="entity"/> belongs to another
     /// application.</exception>
     public Subscription Observe<U>(Entity<U> entity, Action<Entity<U>, App> f) where U : class
-        => Core.AddObserver(entity.Slot, OwnerSlot, app => f(entity, app));
+        => Core.Subscriptions.AddObserver(entity.Slot, OwnerSlot, app => f(entity, app));
 
     /// <summary>Calls f for every event of type E that entity emits.</summary>
     /// <typeparam name="U">The emitting entity's state type.</typeparam>
@@ -138,7 +138,7 @@ public partial class App
     /// <exception cref="InvalidOperationException">Called off the UI thread, or <paramref name="entity"/> belongs to another
     /// application.</exception>
     public Subscription Subscribe<U, E>(Entity<U> entity, Action<Entity<U>, E, App> f) where U : class, IEventEmitter<E>
-        => Core.AddEventHandler(entity.Slot, OwnerSlot, (ev, app) => { if (ev is E e) f(entity, e, app); });
+        => Core.Subscriptions.AddEventHandler(entity.Slot, OwnerSlot, (ev, app) => { if (ev is E e) f(entity, e, app); });
 
     /// <summary>Calls f with the entity's final state when it is released.</summary>
     /// <typeparam name="U">The observed entity's state type.</typeparam>
@@ -148,7 +148,7 @@ public partial class App
     /// <exception cref="InvalidOperationException">Called off the UI thread, or <paramref name="entity"/> belongs to another
     /// application.</exception>
     public Subscription ObserveRelease<U>(Entity<U> entity, Action<U, App> f) where U : class
-        => Core.AddReleaseObserver(entity.Slot, OwnerSlot, (v, app) => f((U)v!, app));
+        => Core.Subscriptions.AddReleaseObserver(entity.Slot, OwnerSlot, (v, app) => f((U)v!, app));
 
     /// <summary>Runs f after the current outermost update completes (GPUI: cx.defer).</summary>
     /// <param name="f">Called once on the UI thread. Inside an update it runs after the outermost update completes; with no update or
@@ -192,8 +192,7 @@ public partial class App
     /// <returns>A subscription: dispose it to stop. Made through a <see cref="Context{T}"/>, it also ends when that entity is released.</returns>
     /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public Subscription ObserveNew<T>(Action<T, Window?, Context<T>> f) where T : class
-        => Core.AddNewObserver(typeof(T), (entity, window, app) =>
-            ((Entity<T>)entity).Update(app, (state, context) => f(state, window, context)), OwnerSlot);
+        => Core.Subscriptions.ObserveNew(f, OwnerSlot);
 
     /// <summary>When the app quits by itself (GPUI: set_quit_mode / QuitMode).</summary>
     /// <param name="mode">When the app quits by itself; see <see cref="QuitMode"/>.</param>
@@ -215,28 +214,28 @@ public partial class App
     /// <summary>Removes every global (GPUI: clear_globals).</summary>
     /// <remarks>Observers of each removed global run.</remarks>
     /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
-    public void ClearGlobals() => Core.ClearGlobals();
+    public void ClearGlobals() => Core.Globals.Clear();
 
     // ---------------- globals (GPUI: cx.set_global / cx.global / cx.update_global) ----------------
     /// <summary>Sets (or replaces) the global of type G and notifies its observers.</summary>
     /// <typeparam name="G">The global's key type: one global per type.</typeparam>
     /// <param name="value">The new value.</param>
     /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
-    public void SetGlobal<G>(G value) where G : class => Core.SetGlobal(typeof(G), value);
+    public void SetGlobal<G>(G value) where G : class => Core.Globals.Set(value);
     /// <summary>The global of type G; throws with a fix message when it was never set.</summary>
     /// <typeparam name="G">The global's key type.</typeparam>
     /// <returns>The value set for <typeparamref name="G"/>.</returns>
     /// <exception cref="InvalidOperationException">No global of type <typeparamref name="G"/> is set.</exception>
     public G Global<G>() where G : class
-        => Core.TryGetGlobal(typeof(G), out var v) ? (G)v! : throw new InvalidOperationException($"no global of type {typeof(G).Name} is set. Fix: call cx.SetGlobal(new {typeof(G).Name}(..)) at startup, or use TryGlobal/GlobalOrDefault.");
+        => Core.Globals.Get<G>();
     /// <summary>The global of type G, or null.</summary>
     /// <typeparam name="G">The global's key type.</typeparam>
     /// <returns>The value set for <typeparamref name="G"/>, or null when none is set.</returns>
-    public G? TryGlobal<G>() where G : class => Core.TryGetGlobal(typeof(G), out var v) ? (G)v! : null;
+    public G? TryGlobal<G>() where G : class => Core.Globals.TryGet<G>();
     /// <summary>True when a global of type G is set.</summary>
     /// <typeparam name="G">The global's key type.</typeparam>
     /// <returns>True when a value is set for <typeparamref name="G"/>.</returns>
-    public bool HasGlobal<G>() where G : class => Core.TryGetGlobal(typeof(G), out _);
+    public bool HasGlobal<G>() where G : class => Core.Globals.Has<G>();
     /// <summary>The global of type G, created with the factory when missing.</summary>
     /// <typeparam name="G">The global's key type.</typeparam>
     /// <param name="create">Called only when no global of type <typeparamref name="G"/> is set; its result is set as the global, which
@@ -244,11 +243,7 @@ public partial class App
     /// <returns>The existing or newly created global.</returns>
     /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public G GlobalOrDefault<G>(Func<G> create) where G : class
-    {
-        Core.CheckThread(nameof(GlobalOrDefault));
-        if (Core.TryGetGlobal(typeof(G), out var v)) return (G)v!;
-        var g = create(); Core.SetGlobal(typeof(G), g); return g;
-    }
+        => Core.Globals.GetOrCreate(create);
     /// <summary>Updates the global of type G and notifies its observers; returns the callback result.</summary>
     /// <typeparam name="G">The global's key type.</typeparam>
     /// <typeparam name="R">The callback's result type.</typeparam>
@@ -257,13 +252,7 @@ public partial class App
     /// <remarks>The global's observers run after <paramref name="f"/> returns, even when it changed nothing.</remarks>
     /// <exception cref="InvalidOperationException">Called off the UI thread, or no global of type <typeparamref name="G"/> is set.</exception>
     public R UpdateGlobal<G, R>(Func<G, App, R> f) where G : class
-    {
-        Core.CheckThread(nameof(UpdateGlobal));
-        var g = Global<G>();
-        var r = Core.Batch(() => f(g, this));
-        Core.NotifyGlobal(typeof(G));
-        return r;
-    }
+        => Core.Globals.Update(this, f);
     /// <summary>Updates the global of type G and notifies its observers.</summary>
     /// <typeparam name="G">The global's key type.</typeparam>
     /// <param name="f">Called once with the global and this app; mutate the global in place.</param>
@@ -273,13 +262,13 @@ public partial class App
     /// <typeparam name="G">The global's key type.</typeparam>
     /// <returns>True when a global was set and removed (its observers then run); false when none was set.</returns>
     /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
-    public bool RemoveGlobal<G>() where G : class => Core.RemoveGlobal(typeof(G));
+    public bool RemoveGlobal<G>() where G : class => Core.Globals.Remove<G>();
     /// <summary>Calls f whenever global G is set or updated.</summary>
     /// <typeparam name="G">The global's key type.</typeparam>
     /// <param name="f">Called on the UI thread after the global is set, updated, removed or cleared.</param>
     /// <returns>A subscription: dispose it to stop. Made through a <see cref="Context{T}"/>, it also ends when that entity is released.</returns>
     /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
-    public Subscription ObserveGlobal<G>(Action<App> f) where G : class => Core.AddGlobalObserver(typeof(G), f, OwnerSlot);
+    public Subscription ObserveGlobal<G>(Action<App> f) where G : class => Core.Subscriptions.AddGlobalObserver(typeof(G), f, OwnerSlot);
 
     // ---------------- windows ----------------
     /// <summary>

@@ -1,7 +1,6 @@
 // Shared application state behind every App / Context<T> facade (GPUI: App's fields; gpui/src/app.rs).
 // Effect queue semantics mirror GPUI's flush_effects: notifications, events and release callbacks queued during an
 // update are delivered after the outermost update completes, in FIFO order (callbacks may enqueue more).
-using System.Buffers;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 
@@ -49,33 +48,6 @@ internal struct CallbackErrors
             if (primary.Data[key] is not List<Exception> errors) primary.Data[key] = errors = [];
             errors.Add(cleanup);
         }
-    }
-}
-
-internal sealed class SubEntry
-{
-    Action<object?, App>? _callback;
-    public bool Active => _callback is not null;
-    public bool Cancelled { get; private set; }
-    public EntitySlot? Subscriber;
-    public required Action<object?, App> Fn { get => _callback!; init => _callback = value; }
-    public Action<SubEntry>? Unlink;
-
-    public Action<object?, App>? Detach()
-    {
-        var callback = _callback;
-        _callback = null;
-        Subscriber = null;
-        var unlink = Unlink;
-        Unlink = null;
-        unlink?.Invoke(this);
-        return callback;
-    }
-
-    public void Cancel()
-    {
-        Cancelled = true;
-        Detach();
     }
 }
 
@@ -145,14 +117,9 @@ internal sealed class AppCore
     bool _flushing;
     // Causal depth of the effect FlushEffects is running, plus one (0 outside it): the depth an effect queued now gets.
     int _effectDepth;
-    HashSet<SubEntry>? _failedEffectCallbacks;
     CallbackErrors _effectErrors;
-    readonly Dictionary<EntityId, List<SubEntry>> _observers = new();
-    readonly Dictionary<EntityId, List<SubEntry>> _eventHandlers = new();
-    readonly Dictionary<EntityId, List<SubEntry>> _releaseObservers = new();
-    readonly Dictionary<EntitySlot, List<SubEntry>> _bySubscriber = new(ReferenceEqualityComparer.Instance);
-    readonly Dictionary<Type, object> _globals = new();
-    readonly Dictionary<Type, List<SubEntry>> _globalObservers = new();
+    public readonly AppSubscriptions Subscriptions;
+    public readonly AppGlobals Globals;
     readonly List<Window> _windows = new();
     public List<Window> Windows => _windows;
     public IReadOnlyList<Window> WindowSnapshot { get; private set; } = Array.Empty<Window>();
@@ -177,40 +144,6 @@ internal sealed class AppCore
     public SpawnScope AppScope = null!;
     /// <summary>Custom in-window prompt renderer (App.SetPromptBuilder); null = native prompt, else the built-in fallback.</summary>
     public PromptBuilder? PromptBuilder;
-    sealed class NewObserver(Action<AnyEntity, Window?, App> callback)
-    {
-        public Action<AnyEntity, Window?, App>? Callback = callback;
-    }
-
-    readonly Lock _newObserversLock = new();
-    readonly Dictionary<Type, List<NewObserver>> _newObservers = new();
-
-    public Subscription AddNewObserver(Type type, Action<AnyEntity, Window?, App> callback, EntitySlot? subscriber)
-    {
-        CheckThread(nameof(App.ObserveNew));
-        if (subscriber is { Released: true }) return InactiveSubscription;
-        var observer = new NewObserver(callback);
-        lock (_newObserversLock)
-        {
-            if (!_newObservers.TryGetValue(type, out var observers)) _newObservers[type] = observers = new();
-            observers.Add(observer);
-        }
-        var entry = new SubEntry
-        {
-            Fn = static (_, _) => { },
-            Unlink = _ =>
-            {
-                Interlocked.Exchange(ref observer.Callback, null);
-                lock (_newObserversLock)
-                {
-                    if (_newObservers.TryGetValue(type, out var observers) && observers.Remove(observer) && observers.Count == 0)
-                        _newObservers.Remove(type);
-                }
-            },
-        };
-        TrackSubscriber(entry, subscriber);
-        return new Subscription(Affinity, entry);
-    }
     ulong _nextWindowId = 1;
     /// <summary>Set while an OpenWindow builder runs: unowned entities created then belong to that window.</summary>
     public Window? BuildingWindow;
@@ -242,6 +175,8 @@ internal sealed class AppCore
         Platform = platform;
         Affinity = new ThreadAffinity(platform.Dispatcher as IDeterministicScheduler);
         QuitPlatform = QuitPolicy.KindOf(platform);
+        Subscriptions = new AppSubscriptions(this);
+        Globals = new AppGlobals(this);
         Root = new App(this);
         WindowTabs = new SystemWindowTabController(this);
         // GPX_FRAME_THROTTLE=0 turns the inactive/low-power/thermal frame limits off process-wide (the bench driver sets it so
@@ -320,11 +255,9 @@ internal sealed class AppCore
     {
         CheckThread("Observe");
         if (subscriber is { Released: true } || window is { IsClosed: true }) return InactiveSubscription;
-        var entry = new SubEntry { Fn = callback, Unlink = item => list.Remove(item) };
+        var entry = new SubEntry(callback) { Unlink = item => list.Remove(item) };
         list.Add(entry);
-        TrackSubscriber(entry, subscriber);
-        window?.TrackSubscription(entry);
-        return new Subscription(Affinity, entry);
+        return Subscriptions.Track(entry, subscriber, window);
     }
     internal void RunListObservers(List<SubEntry> list)
     {
@@ -339,8 +272,8 @@ internal sealed class AppCore
         foreach (var entry in list.ToArray())
         {
             if (window is { IsClosed: true }) break;
-            if (!entry.Active) continue;
-            try { entry.Fn(payload, Root); }
+            if (entry.Callback is not { } callback) continue;
+            try { callback(payload, Root); }
             catch (Exception error) { errors.Add(error); }
         }
     }
@@ -348,14 +281,6 @@ internal sealed class AppCore
     public ulong NextWindowId() => _nextWindowId++;
     public int LiveEntityCount => _slots.Count;
     public Type? EntityTypeOf(EntityId id) => _slots.TryGetValue(id, out var s) ? s.Type : null;
-    /// <summary>Active observers, event handlers, release observers and global observers.</summary>
-    public int ActiveSubscriptionCount()
-    {
-        int n = 0;
-        foreach (var d in new[] { _observers, _eventHandlers, _releaseObservers }) foreach (var l in d.Values) foreach (var e in l) if (e.Active) n++;
-        foreach (var l in _globalObservers.Values) foreach (var e in l) if (e.Active) n++;
-        return n;
-    }
     public int PendingEffectCount => _effects.Count;
 
     // ---------------- entities ----------------
@@ -406,15 +331,7 @@ internal sealed class AppCore
             throw;
         }
         finally { slot.Leased = false; }
-        NewObserver[] newObservers;
-        lock (_newObserversLock)
-            newObservers = _newObservers.TryGetValue(typeof(T), out var observers) ? observers.ToArray() : [];
-        if (newObservers.Length > 0)
-        {
-            var observerWindow = window ?? DrawingWindow;
-            foreach (var observer in newObservers)
-                EnqueueEffect(() => { if (!slot.Released) Volatile.Read(ref observer.Callback)?.Invoke(entity, observerWindow, Root); });
-        }
+        Subscriptions.EntityCreated(entity, window ?? DrawingWindow);
         return entity;
     }
 
@@ -479,41 +396,17 @@ internal sealed class AppCore
         {
             s.Released = true;
             _slots.Remove(s.Id);
-            CancelEntries(_observers, s.Id);
-            CancelEntries(_eventHandlers, s.Id);
+            Subscriptions.Retire(s);
             _pendingNotify.Remove(s.Id);
-            CancelEntries(_bySubscriber, s);
             s.Owner = null;
             s.OwnerWindow = null;
             s.Children = null;
         }
         foreach (var s in order)
         {
-            var callbacks = s.ReleaseCallbacks;
-            _releaseObservers.Remove(s.Id, out var observers);
-            var value = s.Value;
+            Subscriptions.QueueRelease(s.Id, s.Value, s.ReleaseCallbacks);
             s.Value = null;
             s.ReleaseCallbacks = null;
-            if (value is null)
-            {
-                if (observers is not null) foreach (var observer in observers) observer.Cancel();
-                continue;
-            }
-            if (callbacks is null && observers is null) continue;
-            List<(SubEntry Entry, EntitySlot? Subscriber, Action<object?, App> Callback)>? release = null;
-            if (observers is not null) foreach (var observer in observers)
-            {
-                var subscriber = observer.Subscriber;
-                if (observer.Detach() is { } callback) (release ??= []).Add((observer, subscriber, callback));
-            }
-            EnqueueEffect(() =>
-            {
-                var errors = new CallbackErrors();
-                if (callbacks is not null) foreach (var cb in callbacks) errors.Run(() => cb(value, Root));
-                if (release is not null) foreach (var (entry, subscriber, callback) in release)
-                    if (!entry.Cancelled && subscriber is not { Released: true }) errors.Run(() => callback(value, Root));
-                errors.Throw();
-            });
         }
         var errors = new CallbackErrors();
         DependencyRevision++;
@@ -543,71 +436,10 @@ internal sealed class AppCore
         errors.Throw();
     }
 
-    // ---------------- subscriptions ----------------
-    static void Link<TKey>(Dictionary<TKey, List<SubEntry>> map, TKey key, SubEntry entry) where TKey : notnull
-    {
-        if (!map.TryGetValue(key, out var list)) map[key] = list = new();
-        list.Add(entry);
-        entry.Unlink += item =>
-        {
-            if (!map.TryGetValue(key, out var current) || !ReferenceEquals(current, list)) return;
-            list.Remove(item);
-            if (list.Count == 0) map.Remove(key);
-        };
-    }
-
-    static void CancelEntries<TKey>(Dictionary<TKey, List<SubEntry>> map, TKey key) where TKey : notnull
-    {
-        if (map.Remove(key, out var list)) foreach (var entry in list) entry.Cancel();
-    }
-
-    void TrackSubscriber(SubEntry entry, EntitySlot? subscriber)
-    {
-        if (subscriber is null) return;
-        entry.Subscriber = subscriber;
-        Link(_bySubscriber, subscriber, entry);
-    }
-
-    Subscription Add(Dictionary<EntityId, List<SubEntry>> map, EntitySlot target, EntitySlot? subscriber, Action<object?, App> fn, Window? window)
-    {
-        CheckSubscriptionOwners(target, subscriber);
-        if (target.Released || subscriber is { Released: true } || window is { IsClosed: true }) return InactiveSubscription;
-        var entry = new SubEntry { Fn = fn };
-        Link(map, target.Id, entry);
-        TrackSubscriber(entry, subscriber);
-        window?.TrackSubscription(entry);
-        return new Subscription(Affinity, entry);
-    }
-
-    public Subscription AddObserver(EntitySlot target, EntitySlot? subscriber, Action<App> fn, Window? window = null)
-        => Add(_observers, target, subscriber, (_, app) => fn(app), window);
-
-    public Subscription AddEventHandler(EntitySlot emitter, EntitySlot? subscriber, Action<object?, App> fn, Window? window = null)
-        => Add(_eventHandlers, emitter, subscriber, fn, window);
-
-    public Subscription AddReleaseObserver(EntitySlot target, EntitySlot? subscriber, Action<object?, App> fn, Window? window = null)
-        => Add(_releaseObservers, target, subscriber, fn, window);
-
-    void CheckSubscriptionOwners(EntitySlot target, EntitySlot? subscriber)
-    {
-        CheckOwner(target);
-        if (subscriber is not null) CheckOwner(subscriber);
-        CheckThread("Subscribe");
-    }
-
     public void Notify(EntitySlot slot)
     {
         CheckOwner(slot);
         Notify(slot.Id);
-    }
-    public Subscription AddGlobalObserver(Type t, Action<App> fn, EntitySlot? subscriber)
-    {
-        CheckThread(nameof(App.ObserveGlobal));
-        if (subscriber is { Released: true }) return InactiveSubscription;
-        var e = new SubEntry { Fn = (_, app) => fn(app) };
-        Link(_globalObservers, t, e);
-        TrackSubscriber(e, subscriber);
-        return new Subscription(Affinity, e);
     }
 
     // ---------------- effects ----------------
@@ -628,7 +460,7 @@ internal sealed class AppCore
     /// otherwise spin inside FlushEffects forever.</summary>
     internal const int MaxEffectDepth = 10_000;
 
-    void EnqueueEffect(Action callback) => _effects.Enqueue(new Effect(EffectKind.Callback, default, callback, _effectDepth));
+    internal void EnqueueEffect(Action callback) => _effects.Enqueue(new Effect(EffectKind.Callback, default, callback, _effectDepth));
 
     void Enqueue(EffectKind kind, EntityId entity, object? payload, object? subject)
     {
@@ -656,8 +488,10 @@ internal sealed class AppCore
         switch (effect.Kind)
         {
             case EffectKind.Notify: ProcessNotify(effect.Entity); break;
-            case EffectKind.Emit: ProcessEmit(effect.Entity, effect.Payload!); break;
-            case EffectKind.NotifyGlobal: DeliverEffectCallbacks((List<SubEntry>)effect.Payload!, null, skipReleasedSubscribers: false); break;
+            case EffectKind.Emit:
+                if (IsAlive(effect.Entity)) Subscriptions.DeliverEvent(effect.Entity, effect.Payload!, ref _effectErrors);
+                break;
+            case EffectKind.NotifyGlobal: Subscriptions.Deliver((List<SubEntry>)effect.Payload!, null, ref _effectErrors); break;
             case EffectKind.Defer: ((Action<App>)effect.Payload!)(Root); break;
             default: ((Action)effect.Payload!)(); break;
         }
@@ -679,7 +513,7 @@ internal sealed class AppCore
     {
         _pendingNotify.Remove(id);
         if (!_slots.TryGetValue(id, out var slot)) return;
-        if (_observers.TryGetValue(id, out var list)) DeliverEffectCallbacks(list, null, skipReleasedSubscribers: false);
+        Subscriptions.DeliverNotify(id, ref _effectErrors);
         if (!slot.Released) slot.NotifyRevision = ++DependencyRevision;
         // WindowSnapshot is replaced, never mutated, when a window opens or closes, so it is a stable copy of Windows here.
         var windows = WindowSnapshot;
@@ -690,55 +524,11 @@ internal sealed class AppCore
         }
     }
 
-    /// <summary>Delivers payload to the entries of list as they were when delivery started: entries added meanwhile wait for the
-    /// next delivery, and entries cancelled meanwhile are skipped (their callback is gone). The snapshot is a pooled array.</summary>
-    void DeliverEffectCallbacks(List<SubEntry> list, object? payload, bool skipReleasedSubscribers)
-    {
-        int count = list.Count;
-        if (count == 0) return;
-        if (count == 1)
-        {
-            var only = list[0];
-            if (!(skipReleasedSubscribers && only.Subscriber is { Released: true })) DeliverEffectCallback(only, payload);
-            return;
-        }
-        var snapshot = ArrayPool<SubEntry>.Shared.Rent(count);
-        try
-        {
-            list.CopyTo(snapshot);
-            for (int i = 0; i < count; i++)
-            {
-                var entry = snapshot[i];
-                if (skipReleasedSubscribers && entry.Subscriber is { Released: true }) continue;
-                DeliverEffectCallback(entry, payload);
-            }
-        }
-        finally { ArrayPool<SubEntry>.Shared.Return(snapshot, clearArray: true); } // cleared: the pool must not keep callbacks alive
-    }
-
-    void DeliverEffectCallback(SubEntry entry, object? payload)
-    {
-        var callback = entry.Fn;
-        if (callback is null || _failedEffectCallbacks?.Contains(entry) == true) return;
-        try { callback(payload, Root); }
-        catch (Exception error)
-        {
-            (_failedEffectCallbacks ??= []).Add(entry);
-            _effectErrors.Add(error);
-        }
-    }
-
     public void Emit(EntityId emitter, object ev)
     {
         CheckThread("Emit");
         Enqueue(EffectKind.Emit, emitter, ev, ev);
         if (UpdateDepth == 0) FlushEffects();
-    }
-
-    void ProcessEmit(EntityId emitter, object ev)
-    {
-        if (!IsAlive(emitter) || !_eventHandlers.TryGetValue(emitter, out var list)) return;
-        DeliverEffectCallbacks(list, ev, skipReleasedSubscribers: true);
     }
 
     public void Defer(Action<App> f)
@@ -757,7 +547,7 @@ internal sealed class AppCore
         if (_flushing) return;
         _flushing = true;
         try { RunQueuedEffects(); }
-        finally { _flushing = false; _failedEffectCallbacks?.Clear(); }
+        finally { _flushing = false; Subscriptions.EndFlush(); }
         var errors = _effectErrors;
         _effectErrors = default;
         errors.Throw();
@@ -798,23 +588,6 @@ internal sealed class AppCore
         catch (Exception cleanup) when (primary is not null) { CallbackErrors.PreservePrimary(primary, cleanup); }
     }
 
-    // ---------------- globals ----------------
-    public void SetGlobal(Type t, object value) { CheckThread(nameof(SetGlobal)); _globals[t] = value; NotifyGlobal(t); }
-    public bool TryGetGlobal(Type t, out object? value) => _globals.TryGetValue(t, out value);
-    public void ClearGlobals()
-    {
-        CheckThread(nameof(ClearGlobals));
-        var keys = _globals.Keys.ToList();
-        _globals.Clear();
-        foreach (var key in keys) NotifyGlobal(key);
-    }
-    public bool RemoveGlobal(Type t)
-    {
-        CheckThread(nameof(RemoveGlobal));
-        var removed = _globals.Remove(t);
-        if (removed) NotifyGlobal(t);
-        return removed;
-    }
     /// <summary>Counts global sets, updates and removals. Reading a global records nothing, so a frame after a change renders every
     /// plain view again (see Window.ViewReuse), as it would without view reuse.</summary>
     internal ulong GlobalRevision { get; private set; }
@@ -822,7 +595,7 @@ internal sealed class AppCore
     public void NotifyGlobal(Type t)
     {
         GlobalRevision++;
-        if (!_globalObservers.TryGetValue(t, out var list)) return;
+        if (Subscriptions.GlobalObservers(t) is not { } list) return;
         Enqueue(EffectKind.NotifyGlobal, default, list, t);
         if (UpdateDepth == 0) FlushEffects();
     }
