@@ -16,7 +16,7 @@ static class FrameThrottleTests
         public Rig(WindowOptions? options = null, bool throttle = true, bool notifyOnMouseMove = false)
         {
             Cx = TestAppContext.New();
-            Cx.App.Core.FrameThrottling = throttle;
+            Cx.App.Core.SetFrameThrottlingForTest(throttle);
             H = Cx.OpenWindow(() => new FnView((v, w, c) =>
             {
                 Frames.Add(c.Now);

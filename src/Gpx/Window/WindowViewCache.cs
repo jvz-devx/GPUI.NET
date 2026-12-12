@@ -22,7 +22,12 @@ internal sealed class WindowViewCache(Window window, AppCore core)
     [ThreadStatic] static AccessCapture? t_paintInputCapture;
 
     static readonly bool s_viewReuseDefault = Environment.GetEnvironmentVariable("GPX_VIEW_REUSE") != "0";
-    internal bool ViewReuse { get; set; } = s_viewReuseDefault;
+    internal bool ViewReuse { get; private set; } = s_viewReuseDefault;
+    internal void SetViewReuse(bool enabled)
+    {
+        _core.CheckThread("Window.ViewReuse");
+        ViewReuse = enabled;
+    }
     /// <summary>Plain views whose Render was skipped (their last element tree was kept).</summary>
     internal int ViewReuseHits { get; private set; }
     /// <summary>Plain views that replayed their prepaint and paint records.</summary>

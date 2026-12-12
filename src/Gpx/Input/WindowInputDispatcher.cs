@@ -7,7 +7,8 @@ internal sealed class WindowInputDispatcher
     internal readonly WindowPointer Pointer = new();
     internal Modifiers Modifiers { get; private set; }
     internal bool LastInputWasKeyboard { get; private set; }
-    internal bool DefaultPrevented { get; set; }
+    internal bool DefaultPrevented { get; private set; }
+    internal void PreventDefault() => DefaultPrevented = true;
     internal bool HasPendingKeystrokes => _pending is not null;
     internal IReadOnlyList<Keystroke> PendingKeystrokeList => _pending?.Keystrokes ?? (IReadOnlyList<Keystroke>)[];
 
@@ -43,13 +44,13 @@ internal sealed class WindowInputDispatcher
 
         switch (e)
         {
-            case MouseMoveEvent mm: Pointer.Position = mm.Position; Modifiers = mm.Modifiers; Pointer.Dispatch(window, frame, e, cx); break;
-            case MouseDownEvent md: Pointer.Position = md.Position; Modifiers = md.Modifiers; Pointer.Dispatch(window, frame, e, cx); break;
-            case MouseUpEvent mu: Pointer.Position = mu.Position; Modifiers = mu.Modifiers; Pointer.Dispatch(window, frame, e, cx); break;
+            case MouseMoveEvent mm: Modifiers = mm.Modifiers; Pointer.DispatchAt(mm.Position, window, frame, e, cx); break;
+            case MouseDownEvent md: Modifiers = md.Modifiers; Pointer.DispatchAt(md.Position, window, frame, e, cx); break;
+            case MouseUpEvent mu: Modifiers = mu.Modifiers; Pointer.DispatchAt(mu.Position, window, frame, e, cx); break;
             case MouseExitEvent mx: Modifiers = mx.Modifiers; Pointer.Dispatch(window, frame, e, cx); break;
-            case ScrollWheelEvent sw: Pointer.Position = sw.Position; Modifiers = sw.Modifiers; Pointer.Dispatch(window, frame, e, cx); break;
+            case ScrollWheelEvent sw: Modifiers = sw.Modifiers; Pointer.DispatchAt(sw.Position, window, frame, e, cx); break;
             case MousePressureEvent mp: Modifiers = mp.Modifiers; Pointer.Dispatch(window, frame, e, cx); break;
-            case PinchEvent pe: Pointer.Position = pe.Position; Modifiers = pe.Modifiers; Pointer.Dispatch(window, frame, e, cx); break;
+            case PinchEvent pe: Modifiers = pe.Modifiers; Pointer.DispatchAt(pe.Position, window, frame, e, cx); break;
             case FileDropEvent fd: return DispatchFileDrop(window, frame, fd, cx);
             case ModifiersChangedEvent mc: Modifiers = mc.Modifiers; DispatchKey(window, frame, e, cx); break;
             case KeyDownEvent kd: Modifiers = kd.Keystroke.Modifiers; DispatchKey(window, frame, e, cx); break;

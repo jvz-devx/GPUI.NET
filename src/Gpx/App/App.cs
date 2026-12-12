@@ -53,13 +53,7 @@ public partial class App
     public bool ReduceMotion
     {
         get => Core.ReduceMotion;
-        set
-        {
-            Core.CheckThread(nameof(ReduceMotion));
-            if (Core.ReduceMotion == value) return;
-            Core.ReduceMotion = value;
-            RefreshWindows();
-        }
+        set => Core.SetReduceMotion(value);
     }
     /// <summary>Shared text system (font cache, line layout cache, wrapping).</summary>
     public TextSystem TextSystem => Core.TextSystem;
@@ -197,7 +191,7 @@ public partial class App
     /// <summary>When the app quits by itself (GPUI: set_quit_mode / QuitMode).</summary>
     /// <param name="mode">When the app quits by itself; see <see cref="QuitMode"/>.</param>
     /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
-    public void SetQuitMode(QuitMode mode) { Core.CheckThread(nameof(SetQuitMode)); Core.QuitMode = mode; }
+    public void SetQuitMode(QuitMode mode) => Core.SetQuitMode(mode);
     /// <summary>Calls f after a window closed. Dispose the subscription to stop listening.</summary>
     /// <param name="f">Called on the UI thread with the closed window's id, after the window and the entities it owned were released and
     /// before the quit mode is applied.</param>
@@ -207,7 +201,7 @@ public partial class App
     public Subscription OnWindowClosed(Action<App, WindowId> f)
     {
         Core.CheckThread(nameof(OnWindowClosed));
-        return Core.Quitting ? Core.InactiveSubscription : Core.AddListObserver(Core.WindowClosedCallbacks, (id, app) => f(app, (WindowId)id!), OwnerSlot);
+        return Core.OnWindowClosed(f, OwnerSlot);
     }
     /// <summary>Handles of the open windows (GPUI: cx.windows()).</summary>
     public IReadOnlyList<AnyWindowHandle> WindowHandles => Core.Windows.Select(w => w.Handle).ToList();
@@ -300,7 +294,7 @@ public partial class App
         => Window.Open(Core, options, build);
 
     /// <summary>Open windows, in opening order.</summary>
-    public IReadOnlyList<Window> Windows => Core.WindowSnapshot;
+    public IReadOnlyList<Window> Windows => Core.Windows;
     /// <summary>The active (key) window, if any.</summary>
     public Window? ActiveWindow => Core.Windows.FirstOrDefault(w => w.IsActive);
     /// <summary>Open windows front to back (GPUI: window_stack). Gpx orders by the most recent activation or opening, which
@@ -311,7 +305,7 @@ public partial class App
     public void RefreshWindows()
     {
         Core.CheckThread(nameof(RefreshWindows));
-        foreach (var window in Core.Windows) window.Refresh();
+        foreach (var window in Core.WindowRegistry.Open) window.Refresh();
     }
 
     // ---------------- platform passthrough ----------------
@@ -329,7 +323,7 @@ public partial class App
     public Subscription OnQuit(Action<App> f)
     {
         Core.CheckThread(nameof(OnQuit));
-        return Core.Quitting ? Core.InactiveSubscription : Core.AddListObserver(Core.QuitCallbacks, (_, app) => f(app), OwnerSlot);
+        return Core.OnQuit(f, OwnerSlot);
     }
     /// <summary>Brings the application to the front.</summary>
     /// <param name="ignoringOtherApps">macOS: activate even when another app is frontmost (NSApplication activateIgnoringOtherApps).

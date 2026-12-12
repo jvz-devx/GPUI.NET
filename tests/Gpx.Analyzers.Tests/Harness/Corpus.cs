@@ -10,6 +10,8 @@ public sealed class CorpusProject(string path)
 {
     public string Path { get; } = path;
     public string AssemblyName { get; set; } = "";
+    public bool ArchitectureChecks { get; set; }
+    public bool AotChecks { get; set; }
     public string OutputType { get; set; } = "Library";
     public List<string> Defines { get; } = [];
     /// <summary>NoWarn IDs, suppressed as the build suppresses them (GPXRENDER, the experimental renderer API, is one).</summary>
@@ -33,6 +35,16 @@ public sealed class Corpus
 
     public static Corpus Load() => s_corpus.Value;
 
+    // Test IDs belong to the checkout MSBuild evaluated, not the output directory.
+    public string SourceRoot
+    {
+        get
+        {
+            const string core = "src/Gpx/Gpx.csproj";
+            return Project(core).Path[..^core.Length];
+        }
+    }
+
     static Corpus Read()
     {
         var corpus = new Corpus();
@@ -53,6 +65,8 @@ public sealed class Corpus
             switch (parts[1])
             {
                 case "assembly": project.AssemblyName = value; break;
+                case "architecture": project.ArchitectureChecks |= value == "Gpx.Architecture.Analyzers"; break;
+                case "aot": project.AotChecks = parts.Length == 5 && parts.Skip(2).All(v => string.Equals(v, "true", StringComparison.OrdinalIgnoreCase)); break;
                 case "output": project.OutputType = value; break;
                 case "define": project.Defines.AddRange(value.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)); break;
                 case "nowarn": project.NoWarn.AddRange(value.Split([';', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)); break;

@@ -30,6 +30,14 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
+      - name: Require an explicit record for the exact public API
+        if: matrix.lane == 'checks'
+        run: |
+          tree=$(git rev-parse HEAD:api)
+          if ! grep -Eq "^- $tree [^[:space:]]+ : .+" docs/API-REVIEWS.md; then
+            echo "::error::API tree $tree has no review record. Review the baseline diff and follow docs/VERSIONING.md."
+            exit 1
+          fi
       # pr-check runs proofs/check.sh and proofs/selftest.sh with the flake's Dafny.
       - uses: cachix/install-nix-action@bb0495a1086c46893eee56f32fd192dfe4a15bb9 # v32.0.0
       - name: Configure the Boat build

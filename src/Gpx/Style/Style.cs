@@ -150,13 +150,13 @@ public sealed partial class Style
         if (Visibility == Visibility.Hidden) return;
 #if DEBUG
         // gpui/src/style.rs Style::paint: debug_below sets a flag for the subtree; debug (or the flag) paints a red outline first.
-        if (DebugBelow) window.DebugBelowDepth++;
+        if (DebugBelow) window.PushDebugBelow();
         try
         {
             if (Debug || window.DebugBelowDepth > 0) window.PaintQuad(Ui.Outline(bounds, Rgba.FromRgb(0xFF0000)));
             PaintCore(bounds, window, cx, args, continuation);
         }
-        finally { if (DebugBelow) window.DebugBelowDepth--; }
+        finally { if (DebugBelow) window.PopDebugBelow(); }
 #else
         PaintCore(bounds, window, cx, args, continuation);
 #endif

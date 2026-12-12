@@ -1,5 +1,3 @@
-using System.Reflection;
-
 namespace Gpx.Core.Tests;
 
 // Dispatch nodes (one per painted element per frame) are pooled per dispatch tree. These tests check that a recycled node
@@ -145,22 +143,23 @@ static class DispatchNodePoolTests
     static List<WeakReference<DispatchNode>> TrackNodes(Window window)
     {
         var list = new List<WeakReference<DispatchNode>>();
-        foreach (var name in new[] { "_renderedInput", "_nextInput" })
-        {
-            var frame = (InputFrame)typeof(Window).GetField(name, BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(window)!;
-            var tree = frame.Dispatch;
-            // Steady frames: the rendered tree rented every pooled node, so its nodes are all listed here.
-            if (name == "_renderedInput") Assert.Equal(0, tree.PooledNodes);
-            for (int id = 0; id < tree.Count; id++) list.Add(new(tree.Node(id)));
-            // Pooled nodes: rent them all, then hand them back by clearing the tree again (only for the idle next frame).
-            if (name == "_nextInput")
-            {
-                int pooled = tree.PooledNodes;
-                for (int index = 0; index < pooled; index++) { tree.PushNode(); tree.PopNode(); }
-                for (int id = 0; id < tree.Count; id++) list.Add(new(tree.Node(id)));
-                tree.Clear();
-            }
-        }
+        var rendered = H.RenderedInput(window).Dispatch;
+        Assert.Equal(0, rendered.PooledNodes);
+        Track(rendered);
+
+        // Only the idle input buffer can be disturbed. Rent its pool so we can
+        // track those nodes too, then return them before closing the window.
+        var next = window.ReplayInput.Dispatch;
+        Track(next);
+        int pooled = next.PooledNodes;
+        for (int i = 0; i < pooled; i++) { next.PushNode(); next.PopNode(); }
+        Track(next);
+        next.Clear();
         return list;
+
+        void Track(DispatchTree tree)
+        {
+            for (int id = 0; id < tree.Count; id++) list.Add(new(tree.Node(id)));
+        }
     }
 }

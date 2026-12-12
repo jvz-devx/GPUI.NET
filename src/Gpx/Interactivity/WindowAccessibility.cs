@@ -3,7 +3,7 @@ namespace Gpx;
 /// <summary>Owns the published accessibility tree, the next frame and the native bridge for one window.</summary>
 internal sealed class WindowAccessibility(Window _window, AppCore _core) : IPlatformAccessibility
 {
-    public bool Active { get => _accessibilityActive; set => _core.Batch(() => AccessibilityActive = value); }
+    bool IPlatformAccessibility.Active { get => _accessibilityActive; set => _core.Batch(() => SetActive(value)); }
     public AccessibilityTree Tree => _a11yTree;
     public event Action<AccessibilityTree>? TreeChanged;
     public bool Perform(string nodeId, AccessibilityAction action) =>
@@ -35,17 +35,14 @@ internal sealed class WindowAccessibility(Window _window, AppCore _core) : IPlat
         public readonly AccessibilityFocusAction? Focus = focus;
     }
 
-    internal bool AccessibilityActive
+    internal bool AccessibilityActive => _accessibilityActive;
+    internal void SetActive(bool value)
     {
-        get => _accessibilityActive;
-        set
-        {
-            _core.CheckThread("Window.AccessibilityActive");
-            if (_window.IsClosed || _accessibilityActive == value) return;
-            _accessibilityActive = value;
-            if (!value) ClearAccessibilityActions();
-            _window.Refresh();
-        }
+        _core.CheckThread("Window.AccessibilityActive");
+        if (_window.IsClosed || _accessibilityActive == value) return;
+        _accessibilityActive = value;
+        if (!value) ClearAccessibilityActions();
+        _window.Refresh();
     }
 
     readonly HashSet<string> _a11yWarned = [];

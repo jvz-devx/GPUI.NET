@@ -187,7 +187,7 @@ public sealed partial class Window
         if (NativeTabs?.TabbedWindows is not { } tabs) return null;
         var result = new List<SystemWindowTab>(tabs.Count);
         foreach (var pw in tabs)
-            foreach (var w in _core.Windows)
+            foreach (var w in _core.WindowRegistry.Open)
                 if (ReferenceEquals(w.PlatformWindow, pw)) { result.Add(new SystemWindowTab(pw.Title, w.Handle)); break; }
         return result;
     }

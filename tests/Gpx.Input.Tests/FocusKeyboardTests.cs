@@ -115,19 +115,14 @@ static class FocusKeyboardTests
             t.Test("diagnostics/unhandled action names the dispatch path", () =>
             {
                 var lines = new List<string>();
-                var oldOn = Window.DebugInput; var oldSink = Window.DebugInputSink;
-                Window.DebugInput = true; Window.DebugInputSink = lines.Add;
-                try
-                {
-                    using var cx = Harness.Open((w, ctx) => Div().KeyContext("Workspace").W(10).H(10));
-                    Assert.False(cx.DispatchAction(new Save()));
-                    Assert.Equal(1, lines.Count);
-                    Assert.True(lines[0].Contains("Save") && lines[0].Contains("Workspace") && lines[0].Contains(".OnAction<Save>"), lines[0]);
-                    cx.Update(app => app.BindKeys(new KeyBinding("cmd-e", new Save(), "Editor")));
-                    cx.SimulateKeystrokes("cmd-e");
-                    Assert.True(lines.Count == 2 && lines[1].Contains("Nothing is focused") && lines[1].Contains(".TrackFocus"), string.Join("\n", lines));
-                }
-                finally { Window.DebugInput = oldOn; Window.DebugInputSink = oldSink; }
+                using var cx = Harness.Open((w, ctx) => Div().KeyContext("Workspace").W(10).H(10));
+                cx.Window!.TraceInput(lines.Add);
+                Assert.False(cx.DispatchAction(new Save()));
+                Assert.Equal(1, lines.Count);
+                Assert.True(lines[0].Contains("Save") && lines[0].Contains("Workspace") && lines[0].Contains(".OnAction<Save>"), lines[0]);
+                cx.Update(app => app.BindKeys(new KeyBinding("cmd-e", new Save(), "Editor")));
+                cx.SimulateKeystrokes("cmd-e");
+                Assert.True(lines.Count == 2 && lines[1].Contains("Nothing is focused") && lines[1].Contains(".TrackFocus"), string.Join("\n", lines));
             });
             t.Test("keymap json/LoadKeymap binds registered actions by name", () =>
             {

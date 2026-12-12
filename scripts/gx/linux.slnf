@@ -2,6 +2,7 @@
   "solution": {
     "path": "../../Gpx.slnx",
     "projects": [
+      "tools/Gpx.Architecture.Analyzers/Gpx.Architecture.Analyzers.csproj",
       "examples/CounterTests/CounterTests.csproj",
       "examples/KitGalleryLinux/KitGalleryLinux.csproj",
       "examples/WorkbenchLinux/WorkbenchLinux.csproj",

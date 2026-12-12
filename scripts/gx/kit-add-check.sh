@@ -90,6 +90,7 @@ if [ "$PACK" = 1 ]; then
   FEED="$WORK/feed"; mkdir -p "$FEED" "$WORK/pack"
   { echo "<Solution>"
     for p in Gpx Gpx.Components Gpx.Kit Gpx.Analyzers Gpx.Analyzers.CodeFixes; do echo "  <Project Path=\"$ROOT/src/$p/$p.csproj\" />"; done
+    echo "  <Project Path=\"$ROOT/tools/Gpx.Architecture.Analyzers/Gpx.Architecture.Analyzers.csproj\" />"
     echo "</Solution>"; } > "$WORK/pack/KitPack.slnx"
   say "dotnet pack Gpx Gpx.Components Gpx.Kit $VERSION -> $FEED"
   set +e

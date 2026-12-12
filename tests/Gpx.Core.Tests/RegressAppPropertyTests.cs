@@ -508,11 +508,11 @@ static class RegressAppPropertyTests
                     Assert.Equal(live, subs[i].Sub.IsActive, $"quit subscription {i} IsActive before quit");
                     if (live) expected.Add(i);
                 }
-                Assert.Equal(expected.Count, cx.App.Core.QuitCallbacks.Count, "registered quit callbacks before quit");
+                Assert.Equal(expected.Count, cx.App.Core.QuitCallbackCount, "registered quit callbacks before quit");
                 cx.Quit();
                 Assert.SequenceEqual(expected, ran, "quit callbacks that ran");
                 for (int i = 0; i < subs.Count; i++) Assert.False(subs[i].Sub.IsActive, $"quit subscription {i} active after quit");
-                Assert.Equal(0, cx.App.Core.QuitCallbacks.Count, "quit callbacks left after quit");
+                Assert.Equal(0, cx.App.Core.QuitCallbackCount, "quit callbacks left after quit");
             });
 
         // fix d46e913: one throwing observer stopped the remaining observers of the same notification
@@ -931,9 +931,9 @@ static class RegressAppPropertyTests
             "RemoveGlobal" => (() => app.RemoveGlobal<RegressGlobal>(), () => $"{app.HasGlobal<RegressGlobal>()}"),
             "RefreshWindows" => (app.RefreshWindows, () => $"{platform.RequestFrameCount}"),
             "OnRelease" => (() => context.OnRelease((_, _) => { }), () => $"{entity.Slot.ReleaseCallbacks?.Count ?? 0}"),
-            "OnQuit" => (() => app.OnQuit(_ => { }), () => $"{app.Core.QuitCallbacks.Count}"),
-            "OnWindowClosed" => (() => app.OnWindowClosed((_, _) => { }), () => $"{app.Core.WindowClosedCallbacks.Count}"),
-            "OnAppQuit" => (() => context.OnAppQuit((_, _) => { }), () => $"{app.Core.QuitCallbacks.Count}"),
+            "OnQuit" => (() => app.OnQuit(_ => { }), () => $"{app.Core.QuitCallbackCount}"),
+            "OnWindowClosed" => (() => app.OnWindowClosed((_, _) => { }), () => $"{app.Core.WindowClosedCallbackCount}"),
+            "OnAppQuit" => (() => context.OnAppQuit((_, _) => { }), () => $"{app.Core.QuitCallbackCount}"),
             "ObserveNew" => (() => app.ObserveNew<Counter>((_, _, _) => { }), () => ""),
             "Defer" => (() => app.Defer(_ => deferred = true), () => $"{deferred}/{app.Diagnostics.PendingEffects}"),
             "OpenUrl" => (() => app.OpenUrl("https://example.com/regress"), () => $"{cx.Platform.OpenedUrls.Count}"),

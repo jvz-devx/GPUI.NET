@@ -614,7 +614,7 @@ public sealed partial class Window
     public bool AccessibilityActive
     {
         get => Accessibility.AccessibilityActive;
-        set => Accessibility.AccessibilityActive = value;
+        set => Accessibility.SetActive(value);
     }
 
     /// <summary>

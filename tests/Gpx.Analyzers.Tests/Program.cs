@@ -3,6 +3,7 @@ using Gpx.Testing;
 
 return TestRunner.Run("Gpx.Analyzers.Tests", args,
     ConventionTests.Register,
+    ArchitectureTests.Register,
     InfrastructureTests.Register,
     Gpx0001Tests.Register,
     Gpx2002Tests.Register,

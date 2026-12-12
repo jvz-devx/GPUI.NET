@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Text;
 
 namespace Gpx.Core.Tests;
@@ -15,7 +14,6 @@ static class ScrollReplayTests
         Rgba.FromRgb(0x339999), Rgba.FromRgb(0x999933), Rgba.FromRgb(0x663399), Rgba.FromRgb(0xcc6633),
     ];
     static readonly Rgba HoverColor = Rgba.FromRgb(0xffcc00);
-    static readonly FieldInfo RenderedInput = typeof(Window).GetField("_renderedInput", BindingFlags.NonPublic | BindingFlags.Instance)!;
 
     // One window of a pair. Views and state live per arm so the arms never share an entity.
     sealed class Arm : IDisposable
@@ -151,7 +149,7 @@ static class ScrollReplayTests
     // Hitbox geometry in order (ids differ between the arms), registration counts and what the mouse hovers.
     internal static string InputText(Window window, bool dispatch = true)
     {
-        var input = (InputFrame)RenderedInput.GetValue(window)!;
+        var input = H.RenderedInput(window);
         var text = new StringBuilder();
         foreach (var hitbox in input.Hitboxes) text.Append(hitbox.Bounds).Append('|').Append(hitbox.ContentMask).Append('|').Append(hitbox.Behavior).Append(';');
         var snapshot = window.InputSnapshot();

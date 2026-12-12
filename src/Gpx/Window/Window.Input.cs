@@ -133,7 +133,7 @@ public sealed partial class Window
     // ---------------------------------------------------------------- drag & drop, groups
 
     /// <summary>The drag in progress (started by an element's OnDrag), or null. Ends on the next mouse up.</summary>
-    internal ActiveDrag? ActiveDrag { get; set; }
+    internal ActiveDrag? ActiveDrag { get; private set; }
     /// <summary>True while a drag started by OnDrag is in progress.</summary>
     public bool HasActiveDrag => ActiveDrag is not null;
     AnyEntity? _ownedDragPreview;
@@ -242,7 +242,7 @@ public sealed partial class Window
     AnyEntity? _ownedTooltip;
 
     /// <summary>How long the mouse must rest on an element before its tooltip appears (GPUI: TOOLTIP_SHOW_DELAY, 500 ms).</summary>
-    internal static TimeSpan TooltipDelay { get; set; } = TimeSpan.FromMilliseconds(500);
+    internal static TimeSpan TooltipDelay { get; } = TimeSpan.FromMilliseconds(500);
     /// <summary>How long a hoverable tooltip stays after the mouse left both its element and the tooltip (GPUI: HOVERABLE_TOOLTIP_HIDE_DELAY,
     /// 500 ms).</summary>
     internal static TimeSpan HoverableTooltipHideDelay { get; } = TimeSpan.FromMilliseconds(500);
@@ -421,10 +421,10 @@ public sealed partial class Window
     /// <summary>Routes all mouse events to this hitbox (it counts as hovered) until the next mouse up or ReleasePointer.</summary>
     /// <param name="id">The hitbox to capture to; it replaces any earlier capture.</param>
     /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
-    public void CapturePointer(HitboxId id) { _core.CheckThread("Window.CapturePointer"); _input.Pointer.Captured = id; }
+    public void CapturePointer(HitboxId id) { _core.CheckThread("Window.CapturePointer"); _input.Pointer.Capture(id); }
     /// <summary>Stops routing mouse events to the captured hitbox.</summary>
     /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
-    public void ReleasePointer() { _core.CheckThread("Window.ReleasePointer"); _input.Pointer.Captured = null; }
+    public void ReleasePointer() { _core.CheckThread("Window.ReleasePointer"); _input.Pointer.Capture(null); }
 
     // ---------------------------------------------------------------- listener registration (paint)
 
@@ -556,7 +556,7 @@ public sealed partial class Window
 
     /// <summary>Marks the event's default action as handled (e.g. a focusable parent should not take focus).</summary>
     /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
-    public void PreventDefault() { _core.CheckThread("Window.PreventDefault"); _input.DefaultPrevented = true; }
+    public void PreventDefault() { _core.CheckThread("Window.PreventDefault"); _input.PreventDefault(); }
     /// <summary>True when a listener called PreventDefault for the current event.</summary>
     public bool DefaultPrevented => _input.DefaultPrevented;
 
@@ -622,10 +622,11 @@ public sealed partial class Window
     /// Prints input diagnostics to stderr: actions nobody handled (with the dispatch path) and keystrokes that have bindings
     /// whose context never matched (with the likely fix). On when the environment variable GPX_DEBUG_INPUT=1 is set.
     /// </summary>
-    internal static bool DebugInput { get; set; } = Environment.GetEnvironmentVariable("GPX_DEBUG_INPUT") == "1";
+    static readonly Action<string>? DefaultInputTrace = Environment.GetEnvironmentVariable("GPX_DEBUG_INPUT") == "1"
+        ? line => Console.Error.WriteLine(line) : null;
+    Action<string>? _inputTrace = DefaultInputTrace;
 
-    /// <summary>Called with each diagnostic line when <see cref="DebugInput"/> is on (default: write to stderr).</summary>
-    internal static Action<string> DebugInputSink { get; set; } = line => Console.Error.WriteLine(line);
+    internal void TraceInput(Action<string> sink) => _inputTrace = sink;
 
     /// <summary>The key-context path and focus state used for dispatch, e.g. <c>Workspace &gt; Editor mode=full (focus #3)</c>.</summary>
     internal string DescribeDispatchPath()
@@ -639,15 +640,15 @@ public sealed partial class Window
 
     internal void ReportUnhandledAction(IAction action)
     {
-        if (!DebugInput) return;
+        if (_inputTrace is not { } trace) return;
         var name = action.GetType().Name;
-        DebugInputSink($"[gpx input] action {action.Name} was dispatched but nothing handled it. Dispatch path: {DescribeDispatchPath()}. " +
+        trace($"[gpx input] action {action.Name} was dispatched but nothing handled it. Dispatch path: {DescribeDispatchPath()}. " +
                        $"Handle it with .OnAction<{name}>(...) on the focused element or one of its ancestors, or app-wide with cx.OnAction<{name}>(...).");
     }
 
     internal void ReportUnmatchedKeystroke(Keystroke k)
     {
-        if (!DebugInput) return;
+        if (_inputTrace is not { } trace) return;
         var candidates = _core.Root.Keymap.Bindings.Where(b => b.Classify([k]) != KeySequenceMatch.None && b.Action is not (NoAction or Unbind)).Take(4).ToList();
         if (candidates.Count == 0) return;
         var wants = string.Join("; ", candidates.Select(b => $"{b.Action.Name} in \"{b.Context}\""));
@@ -656,6 +657,6 @@ public sealed partial class Window
             : !IsFocusRendered(FocusedHandle)
                 ? "The focused handle is not attached to any painted element: add .TrackFocus(handle) to the element with the .KeyContext(...)."
                 : "The focused element is not inside an element with that .KeyContext(...).";
-        DebugInputSink($"[gpx input] '{k}' has bindings ({wants}) but none match the current context path {DescribeDispatchPath()}. {hint}");
+        trace($"[gpx input] '{k}' has bindings ({wants}) but none match the current context path {DescribeDispatchPath()}. {hint}");
     }
 }

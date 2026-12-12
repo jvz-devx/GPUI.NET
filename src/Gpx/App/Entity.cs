@@ -218,7 +218,7 @@ public sealed class Entity<T> : AnyEntity, IIntoElement where T : class
         var core = cx.Core;
         core.Lease(Slot);
         core.RecordAccess(Slot);
-        core.UpdateDepth++;
+        core.BeginUpdate();
         return core;
     }
 

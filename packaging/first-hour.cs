@@ -199,7 +199,8 @@ static class FirstHour
         string packDir = Path.Combine(work, "pack");
         Directory.CreateDirectory(packDir);
         string slnx = Path.Combine(packDir, "FirstHour.slnx");
-        File.WriteAllLines(slnx, ["<Solution>", .. projects.Select(p => $"  <Project Path=\"{Path.Combine(checkout, "src", p, p + ".csproj")}\" />"), "</Solution>"]);
+        File.WriteAllLines(slnx, ["<Solution>", .. projects.Select(p => $"  <Project Path=\"{Path.Combine(checkout, "src", p, p + ".csproj")}\" />"),
+            $"  <Project Path=\"{Path.Combine(checkout, "tools", "Gpx.Architecture.Analyzers", "Gpx.Architecture.Analyzers.csproj")}\" />", "</Solution>"]);
         string noNative = Path.Combine(packDir, "no-mac-shim") + Path.DirectorySeparatorChar;
         return Step("pack feed from checkout", packDir, ["pack", slnx, "-c", "Release", "-p:GpxPack=true", "-p:GpxMacNative=false",
             $"-p:GpxPackNativeDir={noNative}", $"-p:ArtifactsPath={Path.Combine(packDir, "msbuild")}{Path.DirectorySeparatorChar}", "-o", feed],

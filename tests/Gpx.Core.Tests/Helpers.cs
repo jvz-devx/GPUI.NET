@@ -22,6 +22,9 @@ sealed record CountChanged(int Value);
 
 static class H
 {
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_renderedInput")]
+    internal static extern ref InputFrame RenderedInput(Window window);
+
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_renderedState")]
     internal static extern ref Dictionary<(GlobalElementId, Type), object?> RenderedState(Window window);
 

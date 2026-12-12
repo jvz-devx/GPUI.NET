@@ -102,9 +102,10 @@ internal sealed class AppCore
     public readonly MainThreadSynchronizationContext SyncContext;
     readonly CancellationTokenSource _shutdown = new();
     internal CancellationToken ShutdownToken => _shutdown.Token;
-    public int UpdateDepth;
-    public Window? DrawingWindow;
-    public bool Quitting, ShutDown;
+    internal int UpdateDepth { get; private set; }
+    internal void BeginUpdate() => UpdateDepth++;
+    internal bool Quitting { get; private set; }
+    internal bool ShutDown { get; private set; }
     bool _quitRequested;
 
     ulong _nextEntityId = 1;
@@ -120,44 +121,44 @@ internal sealed class AppCore
     CallbackErrors _effectErrors;
     public readonly AppSubscriptions Subscriptions;
     public readonly AppGlobals Globals;
-    readonly List<Window> _windows = new();
-    public List<Window> Windows => _windows;
-    public IReadOnlyList<Window> WindowSnapshot { get; private set; } = Array.Empty<Window>();
+    internal readonly AppWindows WindowRegistry = new();
+    internal IReadOnlyList<Window> Windows => WindowRegistry.Snapshot;
+    readonly List<SubEntry> _quitCallbacks = new();
+    readonly List<SubEntry> _windowClosedCallbacks = new();
+    internal int QuitCallbackCount => _quitCallbacks.Count;
+    internal int WindowClosedCallbackCount => _windowClosedCallbacks.Count;
+    internal Subscription OnQuit(Action<App> callback, EntitySlot? owner) =>
+        Quitting ? InactiveSubscription : AddListObserver(_quitCallbacks, callback, owner);
+    internal Subscription OnWindowClosed(Action<App, WindowId> callback, EntitySlot? owner) =>
+        Quitting ? InactiveSubscription : AddListObserver(_windowClosedCallbacks, (id, app) => callback(app, (WindowId)id!), owner);
 
-    public void AddWindow(Window window)
-    {
-        _windows.Add(window);
-        WindowSnapshot = Array.AsReadOnly(_windows.ToArray());
-    }
-
-    public void RemoveWindow(Window window)
-    {
-        _windows.Remove(window);
-        WindowSnapshot = _windows.Count == 0 ? Array.Empty<Window>() : Array.AsReadOnly(_windows.ToArray());
-    }
-    public readonly List<SubEntry> QuitCallbacks = new();
-    public readonly List<SubEntry> WindowClosedCallbacks = new();
-    public QuitMode QuitMode = QuitMode.Default;
+    internal QuitMode QuitMode { get; private set; } = QuitMode.Default;
+    internal void SetQuitMode(QuitMode mode) { CheckThread(nameof(SetQuitMode)); QuitMode = mode; }
     /// <summary>Which platform family decides what <see cref="QuitMode.Default"/> means (set from the platform in the constructor;
     /// tests override it to check every family on one host).</summary>
-    internal QuitPlatformKind QuitPlatform;
-    public SpawnScope AppScope = null!;
+    internal QuitPlatformKind QuitPlatform { get; private set; }
+    internal void SetQuitPlatformForTest(QuitPlatformKind kind) => QuitPlatform = kind;
+    public readonly SpawnScope AppScope;
     /// <summary>Custom in-window prompt renderer (App.SetPromptBuilder); null = native prompt, else the built-in fallback.</summary>
-    public PromptBuilder? PromptBuilder;
-    ulong _nextWindowId = 1;
-    /// <summary>Set while an OpenWindow builder runs: unowned entities created then belong to that window.</summary>
-    public Window? BuildingWindow;
+    internal PromptBuilder? PromptBuilder { get; private set; }
+    internal void SetPromptBuilder(PromptBuilder? builder) => PromptBuilder = builder;
 
     /// <summary>Shared clock origin for Animation.RepeatSynced.</summary>
-    public TimeSpan AnimationEpoch;
-    public bool ReduceMotion;
-    /// <summary>Counter for Window.StackSeq (window_stack order).</summary>
-    public long StackCounter;
+    public readonly TimeSpan AnimationEpoch;
+    internal bool ReduceMotion { get; private set; }
+    internal void SetReduceMotion(bool value)
+    {
+        CheckThread(nameof(ReduceMotion));
+        if (ReduceMotion == value) return;
+        ReduceMotion = value;
+        Root.RefreshWindows();
+    }
     /// <summary>App-wide record of native window tab groups (App.SystemWindowTabs).</summary>
     public readonly SystemWindowTabController WindowTabs;
     /// <summary>Whether windows apply their frame-rate limits (WindowOptions.InactiveFrameInterval and the others). Off on the headless
     /// test platform, as upstream's test mode draws without platform frame throttling; tests that check throttling turn it on.</summary>
-    internal bool FrameThrottling;
+    internal bool FrameThrottling { get; private set; }
+    internal void SetFrameThrottlingForTest(bool enabled) => FrameThrottling = enabled;
 
     internal readonly ThreadAffinity Affinity;
     internal Subscription InactiveSubscription => new(Affinity, (SubEntry?)null);
@@ -203,16 +204,24 @@ internal sealed class AppCore
     void NotifyWindowsThenObservers(Action<Window> notify, List<SubEntry> observers)
     {
         var errors = new CallbackErrors();
-        foreach (var window in Windows.ToArray()) errors.Run(() => notify(window));
+        foreach (var window in WindowRegistry.Open) errors.Run(() => notify(window));
         RunListObservers(observers, null, ref errors);
         errors.ThrowPrimary();
     }
 
     // ---- assets and images (Assets.cs, Elements/Img.cs)
-    public IAssetSource? Assets;
-    public IHttpClient? Http;
+    internal IAssetSource? Assets { get; private set; }
+    internal IHttpClient? Http { get; private set; }
+    internal void SetAssetSource(IAssetSource? source) { CheckThread(nameof(App.AssetSource)); Assets = source; }
+    internal void SetHttpClient(IHttpClient? client) { CheckThread(nameof(App.HttpClient)); Http = client; }
     public readonly ImageCache Images = new();
-    public readonly Dictionary<string, byte[]?> SvgData = new(StringComparer.Ordinal);
+    SvgSourceCache? _svg;
+    internal SvgSourceCache Svg => _svg ??= new(this);
+    internal void ClearSvg()
+    {
+        _svg?.Clear();
+        _svg = null;
+    }
     public byte[]? LoadAsset(string path)
     {
         if (Assets?.Load(path) is { } d) return d;
@@ -222,8 +231,14 @@ internal sealed class AppCore
     }
 
     // ---- system service observers (App.System.cs)
-    public readonly List<SubEntry> AppearanceObservers = new(), KeyboardLayoutObservers = new(), ThermalStateObservers = new(), PowerModeObservers = new();
-    public readonly List<SubEntry> DisplayObservers = new(); // Entries receive a DisplayEvent.
+    readonly List<SubEntry> AppearanceObservers = new(), KeyboardLayoutObservers = new(), ThermalStateObservers = new(), PowerModeObservers = new();
+    readonly List<SubEntry> DisplayObservers = new();
+    internal Subscription ObserveAppearance(Action<App> f, EntitySlot? owner) => AddListObserver(AppearanceObservers, f, owner);
+    internal Subscription ObserveKeyboardLayout(Action<App> f, EntitySlot? owner) => AddListObserver(KeyboardLayoutObservers, f, owner);
+    internal Subscription OnThermalStateChange(Action<App> f, EntitySlot? owner) => AddListObserver(ThermalStateObservers, f, owner);
+    internal Subscription OnPowerModeChange(Action<App> f, EntitySlot? owner) => AddListObserver(PowerModeObservers, f, owner);
+    internal Subscription ObserveDisplays(Action<DisplayEvent, App> f, EntitySlot? owner) =>
+        AddListObserver(DisplayObservers, (arg, app) => f((DisplayEvent)arg!, app), owner);
     List<(uint Id, Bounds Bounds, float RefreshHz)> _displays;
     static List<(uint Id, Bounds Bounds, float RefreshHz)> ReadDisplays(IPlatformBackend p) => [.. p.Displays.Select(d => (d.Id, d.Bounds, d.RefreshHz))];
     /// <summary>Compares the platform's displays with the last snapshot and reports removed, then added or changed displays to the
@@ -278,7 +293,6 @@ internal sealed class AppCore
         }
     }
 
-    public ulong NextWindowId() => _nextWindowId++;
     public int LiveEntityCount => _slots.Count;
     public Type? EntityTypeOf(EntityId id) => _slots.TryGetValue(id, out var s) ? s.Type : null;
     public int PendingEffectCount => _effects.Count;
@@ -300,7 +314,7 @@ internal sealed class AppCore
             CheckOwner(owner);
             if (owner.Released) throw ReleasedError(owner);
         }
-        var window = ownerWindow ?? BuildingWindow;
+        var window = ownerWindow ?? WindowRegistry.Building;
         if (owner is null && window is { IsClosed: true }) throw new InvalidOperationException(
             $"Cannot create {typeof(T).Name} for window {window.Id.Value}: the window is closed, and the entity would be released with it at once. " +
             "Fix: check window.IsClosed first, or create the entity from a live window or with App.New outside the window's callbacks.");
@@ -313,7 +327,7 @@ internal sealed class AppCore
         var entity = new Entity<T>(slot);
         slot.Handle = entity;
         if (owner is not null) { slot.Owner = owner; (owner.Children ??= new()).Add(slot); }
-        else if (window is not null) { slot.OwnerWindow = window; window.OwnedEntities.Add(slot); }
+        else if (window is not null) { slot.OwnerWindow = window; window.OwnEntity(slot); }
         _slots[slot.Id] = slot;
         slot.Leased = true;
         try
@@ -331,7 +345,7 @@ internal sealed class AppCore
             throw;
         }
         finally { slot.Leased = false; }
-        Subscriptions.EntityCreated(entity, window ?? DrawingWindow);
+        Subscriptions.EntityCreated(entity, window ?? WindowRegistry.Drawing);
         return entity;
     }
 
@@ -359,7 +373,7 @@ internal sealed class AppCore
     public static EntityReleasedException ReleasedError(Type? type, EntityId id) => new(
         $"{type?.Name}#{id.Value} was released (Release was called, or its owner entity/window was released, or the app quit). Fix: where it may already be gone, hold a WeakEntity<T> and call TryUpdate (or check entity.IsReleased first), or keep its owner alive.");
 
-    public void RecordAccess(EntitySlot slot) => DrawingWindow?.RecordEntityAccess(slot.Id, slot.NotifyRevision);
+    public void RecordAccess(EntitySlot slot) => WindowRegistry.Drawing?.RecordEntityAccess(slot.Id, slot.NotifyRevision);
 
     internal ulong DependencyRevision { get; private set; }
     internal bool IsCurrentDependency(EntityId id, ulong revision) =>
@@ -391,7 +405,7 @@ internal sealed class AppCore
         var order = new List<EntitySlot>();
         Collect(slot, order);
         if (slot.Owner is { } o) o.Children?.Remove(slot);
-        if (slot.OwnerWindow is { } w) w.OwnedEntities.Remove(slot);
+        if (slot.OwnerWindow is { } w) w.ForgetEntity(slot);
         foreach (var s in order)
         {
             s.Released = true;
@@ -412,7 +426,7 @@ internal sealed class AppCore
         DependencyRevision++;
         if (Windows.Count != 0)
         {
-            foreach (var window in Windows.ToArray())
+            foreach (var window in WindowRegistry.Open)
                 errors.Run(() => window.OnEntitiesRetired(order));
         }
         foreach (var s in order)
@@ -502,7 +516,7 @@ internal sealed class AppCore
         CheckThread("Notify");
         // GPUI parity (App::notify + WindowInvalidator::invalidate_view): during render, prepaint or paint a notify of an entity
         // the drawing window displays only invalidates it for the next frame. It schedules no frame and runs no observers.
-        if (DrawingWindow is { } drawing && drawing.InvalidateDuringDraw(id, WindowSnapshot)) return;
+        if (WindowRegistry.Drawing is { } drawing && drawing.InvalidateDuringDraw(id, Windows)) return;
         if (_effectDepth > MaxEffectDepth && !_pendingNotify.Contains(id)) ThrowEffectLoop(EffectKind.Notify, id, null);
         if (!_pendingNotify.Add(id)) return;
         _effects.Enqueue(new Effect(EffectKind.Notify, id, null, _effectDepth));
@@ -515,8 +529,8 @@ internal sealed class AppCore
         if (!_slots.TryGetValue(id, out var slot)) return;
         Subscriptions.DeliverNotify(id, ref _effectErrors);
         if (!slot.Released) slot.NotifyRevision = ++DependencyRevision;
-        // WindowSnapshot is replaced, never mutated, when a window opens or closes, so it is a stable copy of Windows here.
-        var windows = WindowSnapshot;
+        // Opening or closing a window publishes a new snapshot without changing this walk.
+        var windows = Windows;
         for (int i = 0; i < windows.Count; i++)
         {
             try { windows[i].OnEntityNotified(id); }
@@ -614,7 +628,7 @@ internal sealed class AppCore
         Defer(app =>
         {
             var errors = new CallbackErrors();
-            RunListObservers(WindowClosedCallbacks, id, ref errors);
+            RunListObservers(_windowClosedCallbacks, id, ref errors);
             if (QuitPolicy.QuitsWhenLastWindowCloses(QuitMode, QuitPlatform) && Windows.Count == 0 && !Quitting) errors.Run(app.Quit);
             errors.ThrowPrimary();
         });
@@ -629,10 +643,10 @@ internal sealed class AppCore
         errors.Run(_shutdown.Cancel);
         errors.Run(() => Batch(() =>
         {
-            RunListObservers(QuitCallbacks, null, ref errors);
-            while (QuitCallbacks.Count > 0) QuitCallbacks[^1].Cancel();
-            while (WindowClosedCallbacks.Count > 0) WindowClosedCallbacks[^1].Cancel();
-            foreach (var w in Windows.ToArray()) errors.Run(() => w.CloseInternal(fromPlatform: false));
+            RunListObservers(_quitCallbacks, null, ref errors);
+            while (_quitCallbacks.Count > 0) _quitCallbacks[^1].Cancel();
+            while (_windowClosedCallbacks.Count > 0) _windowClosedCallbacks[^1].Cancel();
+            foreach (var w in WindowRegistry.Open) errors.Run(() => w.CloseInternal(fromPlatform: false));
             errors.Run(ReleaseAll);
         }));
         // A quit queued inside an update runs as an effect, so the Batch above could not flush: run the release callbacks

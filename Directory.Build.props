@@ -40,6 +40,11 @@
     <ProjectReference Include="$(MSBuildThisFileDirectory)src/Gpx.Analyzers/Gpx.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <ProjectReference Include="$(MSBuildThisFileDirectory)src/Gpx.Analyzers.CodeFixes/Gpx.Analyzers.CodeFixes.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
+  <!-- Framework policy is not part of the analyzer package used by applications. -->
+  <ItemGroup Condition="$(_GpxProjectDir.StartsWith('$(_GpxRootDir)src/')) and !$(_GpxProjectDir.StartsWith('$(_GpxRootDir)src/Gpx.Analyzers')) and !$(_GpxProjectDir.StartsWith('$(_GpxRootDir)src/Gpx.Templates/'))">
+    <ProjectReference Include="$(GpxRoot)tools/Gpx.Architecture.Analyzers/Gpx.Architecture.Analyzers.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+  </ItemGroup>
   <!-- lane N packaging (owner: lane N, see docs/PACKAGING.md). Inert unless -p:GpxPack=true, which only packaging/pack.sh and
        scripts/gx/kit-add-check.sh (its pack option) pass: normal build/test/publish runs never import it. -->
   <Import Project="$(MSBuildThisFileDirectory)packaging/nuget/Gpx.Packaging.props" Condition="'$(GpxPack)' == 'true'" />

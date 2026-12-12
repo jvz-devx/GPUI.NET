@@ -3,6 +3,12 @@ conventions/rule IDs are GPXnnnn and unique
 conventions/every help link points at the rule's anchor in docs/ANALYZERS.md, and the anchor exists
 conventions/every message ends with a 'Fix:' sentence and every rule has a title and category
 conventions/every rule is reported by exactly one analyzer
+architecture/runtime projects keep their dependency direction and build guards
+architecture/core and platform siblings reject even unused backend references
+architecture/state owners reject exposed fields setters and writable refs
+architecture/frame loops and UI waits distinguish deferred callbacks and cheap values
+architecture/private reflection is rejected and public type metadata stays usable
+architecture/subsystem complexity counts decisions and distinct services
 infrastructure/timing table: every public delegate parameter of Gpx, Components, Kit, Headless and Testing has a line
 infrastructure/timing table: every exact line names a parameter or method body that exists
 infrastructure/timing table: a malformed or duplicate line is rejected with its line number

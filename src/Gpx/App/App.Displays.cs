@@ -44,7 +44,7 @@ public partial class App
     public Subscription ObserveDisplays(Action<DisplayEvent, App> f)
     {
         Core.CheckThread("ObserveDisplays");
-        return Core.AddListObserver(Core.DisplayObservers, (arg, app) => f((DisplayEvent)arg!, app), OwnerSlot);
+        return Core.ObserveDisplays(f, OwnerSlot);
     }
 
     /// <summary>Opens a file or directory with the system's default application (GPUI: open_with_system). Returns at once; the platform

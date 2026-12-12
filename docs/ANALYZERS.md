@@ -11,6 +11,27 @@ guard overload. A build that turns the analyzers off still gets the guards' comp
 Related: [API guide](API-GUIDE.md) for the callback and `Spawn` patterns the rules enforce, and [Packaging](PACKAGING.md) for how
 the analyzer DLLs ship.
 
+## Repository checks
+
+The separate [architecture analyzer](../tools/Gpx.Architecture.Analyzers/ArchitectureAnalyzer.cs)
+runs on framework projects in this checkout. Applications and copied Kit components do not need it.
+It is a private build dependency, not one of the analyzers in the Gpx package.
+
+| ID | Severity | What fails or needs review |
+| --- | --- | --- |
+| GPA001 | Error | A forbidden Gpx assembly reference, even if no type is used. Core references no Gpx layer. Platform backends and the renderer depend only on core. Desktop combines the native implementations. Kit can depend on Components. Testing may use Headless, and Testing.Mac may use Testing and Mac. |
+| GPA002 | Error | An owner exposes a writable field, setter, writable ref, array or common mutable collection. A readonly list field still permits edits. Window has hand-written facade setters for checked or delegated changes. The owner list is explicit in `IsOwner`; add new owners there. This is not deep immutability. |
+| GPA003 | Error | Direct blocking calls such as `Task.Wait()`, `task.Result`, `Thread.Sleep` and awaiter `GetResult()` in owners or named frame methods. The rule does not follow calls into helpers, lambdas or local functions. |
+| GPA004 | Warning | Explicit array and collection construction or LINQ materialization inside a frame loop. This does not detect every allocation. Keep running allocation benchmarks. |
+| GPA005 | Warning | A subsystem constructor takes more than six distinct non-special reference types. |
+| GPA006 | Warning | A subsystem method has over 30 conditional, loop, switch arm, switch case or catch operations. This is a review signal, not a limit on file size. |
+| GPA007 | Error | Reflection on `System.Type` with constant non-public binding flags. The two debug-only hot reload probes inspect metadata intentionally. SDK trimming and AOT analysis remain enabled for cases the rule cannot infer. |
+
+CI promotes warnings to errors. The [architecture tests](../tests/Gpx.Analyzers.Tests/ArchitectureTests.cs)
+check the evaluated project graph, cycles and build settings, and compile positive and negative examples.
+Run `./gx test --suite Gpx.Analyzers.Tests --filter architecture/` from the checkout.
+See [the API change workflow](VERSIONING.md#workflow-for-a-public-api-change-now) for the separate review gate.
+
 ## Rules
 
 | ID | Severity | Title |

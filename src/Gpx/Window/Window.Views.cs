@@ -18,7 +18,7 @@ public sealed partial class Window
     /// records on a frame that did not render it (not on scroll-paint frames), so a view that renders every frame never records.
     /// Off: every frame renders every view, as GPUI does.
     /// </summary>
-    internal bool ViewReuse { get => ViewCache.ViewReuse; set { _core.CheckThread("Window.ViewReuse"); ViewCache.ViewReuse = value; } }
+    internal bool ViewReuse { get => ViewCache.ViewReuse; set => ViewCache.SetViewReuse(value); }
     internal int ViewReuseHits => ViewCache.ViewReuseHits;
     internal int ViewReuseReplays => ViewCache.ViewReuseReplays;
     internal int CachedViewHits => ViewCache.CachedViewHits;

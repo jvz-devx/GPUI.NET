@@ -23,7 +23,7 @@ public sealed partial class Window
     /// hitbox or clip edge crossing the view's content mask, on a geometry where the float math is exact); otherwise the view
     /// paints again.
     /// </summary>
-    internal bool CachedViewReplay { get => Replay.Enabled; set { _core.CheckThread("Window.CachedViewReplay"); Replay.Enabled = value; } }
+    internal bool CachedViewReplay { get => Replay.Enabled; set { _core.CheckThread("Window.CachedViewReplay"); Replay.SetEnabled(value); } }
     internal int CachedViewReplays => Replay.CachedViewReplays;
     internal int CachedViewTranslations => Replay.CachedViewTranslations;
 

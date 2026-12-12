@@ -427,7 +427,7 @@ static class AtlasResidencyTests
             cx.Platform.SvgRasterizer = (_, size) => new RgbaImage(size.Width, size.Height, new byte[size.Width * size.Height * 4]);
             string path = "large/0.svg";
             var handle = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Svg().Path(path).Size(16)));
-            var sourceCache = cx.App.Core.SvgData;
+            var sourceCache = cx.App.Core.Svg.Sources;
             long peakBytes = 0;
             for (int index = 1; index < 257; index++)
             {
@@ -447,11 +447,11 @@ static class AtlasResidencyTests
             Assert.Equal(rasterizations, cx.Platform.SvgRasterizations);
             Assert.Equal(1, handle.Window.Scene.MonochromeSprites.Count);
 
-            for (int index = 0; index < 257; index++) SvgSourceCache.Load(cx.App.Core, $"small/{index}.svg");
+            for (int index = 0; index < 257; index++) cx.App.Core.Svg.GetOrLoad($"small/{index}.svg");
             Assert.Equal(256, sourceCache.Count);
             Assert.False(sourceCache.ContainsKey("small/0.svg"));
             Assert.True(sourceCache.ContainsKey("small/256.svg"));
-            SvgSourceCache.Load(cx.App.Core, "oversize/icon.svg");
+            cx.App.Core.Svg.GetOrLoad("oversize/icon.svg");
             Assert.False(sourceCache.ContainsKey("oversize/icon.svg"));
 
             var text = cx.App.TextSystem;

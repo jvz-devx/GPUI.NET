@@ -10,7 +10,8 @@ internal sealed class WindowViewReplay(Window window)
     int _surfacePaints;
     PrepaintRecord? _activePrepaintRecord;
     PaintRecord? _activePaintRecord;
-    internal bool Enabled { get; set; } = true;
+    internal bool Enabled { get; private set; } = true;
+    internal void SetEnabled(bool enabled) => Enabled = enabled;
     /// <summary>Cache hits that were replayed (no layout, prepaint or paint of the subtree).</summary>
     internal int CachedViewReplays { get; private set; }
 

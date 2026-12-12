@@ -26,7 +26,9 @@ public sealed partial class Window
     readonly AppCore _core;
     readonly WindowSubscriptions _subscriptions;
     internal readonly IPlatformWindow PlatformWindow;
-    internal readonly List<EntitySlot> OwnedEntities = new();
+    readonly List<EntitySlot> _ownedEntities = new();
+    internal void OwnEntity(EntitySlot slot) => _ownedEntities.Add(slot);
+    internal void ForgetEntity(EntitySlot slot) => _ownedEntities.Remove(slot);
     AnyView? _root;
     readonly WindowFrameScheduler _frames;
     readonly Scene _scene = new();
@@ -71,7 +73,7 @@ public sealed partial class Window
         Accessibility = new WindowAccessibility(this, core);
         Id = id;
         Handle = new AnyWindowHandle(this);
-        StackSeq = ++core.StackCounter;
+        StackSeq = core.WindowRegistry.NextStackSequence();
         Diagnostics.Owner = this;
         _viewport = platformWindow.ContentSize;
         _scale = platformWindow.ScaleFactor;
@@ -99,7 +101,7 @@ public sealed partial class Window
         if (IsClosed) return;
         if (active)
         {
-            StackSeq = ++_core.StackCounter;
+            StackSeq = _core.WindowRegistry.NextStackSequence();
             if (_openAccepted) _core.WindowTabs.WindowActivated(this);
         }
         OnWindowActivationChanged(active, _core.Root);
@@ -135,26 +137,17 @@ public sealed partial class Window
     static WindowHandle<V> OpenCore<V>(AppCore core, WindowOptions options, Func<Window, App, Entity<V>> build) where V : class, IRender<V>
     {
         var pw = core.Platform.OpenWindow(options);
-        var window = new Window(core, pw, new WindowId(core.NextWindowId()), options);
+        var window = new Window(core, pw, core.WindowRegistry.NextId(), options);
         window._scene.ClearColor = options.BackgroundColor;
-        core.AddWindow(window);
-        var prev = core.BuildingWindow;
-        core.BuildingWindow = window;
+        core.WindowRegistry.Add(window);
         Entity<V> root;
-        try
-        {
-            root = build(window, core.Root);
-            core.CheckOwner(root.Slot);
-            if (!window.IsClosed && root.IsReleased) throw AppCore.ReleasedError(root.Slot);
-        }
+        try { root = core.WindowRegistry.BuildRoot(core, window, build); }
         catch (Exception error)
         {
-            core.BuildingWindow = prev;
             try { window.CloseInternal(fromPlatform: false); }
             catch (Exception cleanup) { CallbackErrors.PreservePrimary(error, cleanup); }
             throw;
         }
-        finally { core.BuildingWindow = prev; }
         window._root = root.ToAnyView();
         var handle = new WindowHandle<V>(window, root);
         window.Handle = handle;
@@ -405,12 +398,12 @@ public sealed partial class Window
         Accessibility.Close();
         errors.Run(ClearCompletedImages);
         TextSystem.ReleaseLineFrame(_textLines);
-        _core.RemoveWindow(this);
+        _core.WindowRegistry.Remove(this);
         if (_core.Windows.Count == 0)
         {
             TextSystem.ClearStandaloneLines();
             TextSystem.ClearRasterCache();
-            errors.Run(() => SvgSourceCache.Clear(_core));
+            errors.Run(_core.ClearSvg);
         }
         _scene.Clear(); _lastRoot = null;
         ViewCache.Close();
@@ -422,10 +415,10 @@ public sealed partial class Window
         }
         errors.Run(() => _core.WindowTabs.RemoveTab(Id));
         errors.Run(ClosePrompt);
-        var owned = OwnedEntities.ToArray();
+        var owned = _ownedEntities.ToArray();
         for (int index = owned.Length - 1; index >= 0; index--)
             errors.Run(() => _core.ReleaseEntity(owned[index]));
-        OwnedEntities.Clear();
+        _ownedEntities.Clear();
         errors.Run(() => DropElementStates(_renderedState));
         errors.Run(() => DropElementStates(_nextState));
         errors.Run(SurfacesClose);
@@ -446,7 +439,7 @@ public sealed partial class Window
     /// <summary>Renders, lays out, prepaints and paints the root view, then hands the scene to the platform.</summary>
     sealed record TestRoot(Func<Window, App, IIntoElement> Build, Point Origin, AvailableSize Space);
     TestRoot? _testRoot;
-    internal Bounds LastTestDrawBounds;
+    Bounds LastTestDrawBounds;
 
     /// <summary>Test support (VisualTestContext.Draw): runs one full frame that lays out build's element with space at origin
     /// instead of the root view, presents it, and returns the element's bounds. The next frame renders the root view.</summary>
@@ -502,8 +495,7 @@ public sealed partial class Window
             if (callbackStart is { } start) _t0 = start;
         }
 
-        var prevDrawing = _core.DrawingWindow;
-        _core.DrawingWindow = this;
+        var prevDrawing = _core.WindowRegistry.SwapDrawing(this);
         bool committed = false;
         var focusErrors = new CallbackErrors();
         Exception? primary = null;
@@ -606,7 +598,7 @@ public sealed partial class Window
         var errors = new CallbackErrors();
         if (!committed) errors.Run(SurfacesAbortPaint);
         errors.Run(() => EndViewFrame(committed));
-        _core.DrawingWindow = previous;
+        _core.WindowRegistry.SwapDrawing(previous);
         _phase = FramePhase.Idle;
         _inFrame = false;
         if (IsClosed)

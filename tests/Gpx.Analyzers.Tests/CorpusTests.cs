@@ -25,7 +25,6 @@ public static class CorpusTests
     public static void Register(TestRegistry t) => t.Group("corpus", t =>
     {
         var corpus = Corpus.Load();
-        string root = (TestFiles.SourceRoot() ?? "").Replace('\\', '/') + "/";
         t.Test("analyzer-corpus.txt lists the examples, Gpx, Gpx.Kit and Gpx.Components", () =>
         {
             Assert.True(corpus.FrameworkReferences.Count > 0, "no framework references in analyzer-corpus.txt");
@@ -34,7 +33,8 @@ public static class CorpusTests
         });
         foreach (var project in corpus.Projects.Values.OrderBy(p => p.Path, StringComparer.Ordinal))
         {
-            string name = project.Path.StartsWith(root, StringComparison.Ordinal) ? project.Path[root.Length..] : Path.GetFileName(project.Path);
+            string name = project.Path.StartsWith(corpus.SourceRoot, StringComparison.Ordinal)
+                ? project.Path[corpus.SourceRoot.Length..] : Path.GetFileName(project.Path);
             t.Test($"{name} has no error and no GPX diagnostic", () =>
             {
                 var compilation = corpus.Compile(project, s_generators.Value, out var generatorErrors);

@@ -15,8 +15,9 @@ internal sealed class WindowPointer
     bool _mouseExited;
     CursorStyle? _lastCursor;
 
-    internal Point Position { get; set; }
-    internal HitboxId? Captured { get; set; }
+    internal Point Position { get; private set; }
+    internal HitboxId? Captured { get; private set; }
+    internal void Capture(HitboxId? target) => Captured = target;
     internal CursorStyle Cursor => _lastCursor ?? CursorStyle.Arrow;
 
     internal void InvalidateHitTest() => _hitTestStale = true;
@@ -107,6 +108,13 @@ internal sealed class WindowPointer
             _lastCursor = style;
             cx.Backend.SetCursorStyle(style);
         }
+    }
+
+    // Exit and pressure events deliberately keep the last position.
+    internal void DispatchAt(Point position, Window window, InputFrame frame, PlatformInput e, App cx)
+    {
+        Position = position;
+        Dispatch(window, frame, e, cx);
     }
 
     internal void Dispatch(Window window, InputFrame frame, PlatformInput e, App cx)

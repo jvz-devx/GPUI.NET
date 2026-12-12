@@ -164,7 +164,7 @@ static class CoreCallbackRegressionTests
 
         tests.AppTest("activation delivers observers, updates last-active and retries a deferred frame after an error", test =>
         {
-            test.App.Core.FrameThrottling = true;
+            test.App.Core.SetFrameThrottlingForTest(true);
             var anchor = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div())).Window;
             var other = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div())).Window;
             var handle = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div()));

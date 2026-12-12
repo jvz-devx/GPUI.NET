@@ -41,7 +41,7 @@ static class QuitModeTests
                 {
                     string on = $"{m} on {k}";
                     using var cx = TestAppContext.New();
-                    cx.App.Core.QuitPlatform = k;   // simulate this platform family on the headless platform
+                    cx.App.Core.SetQuitPlatformForTest(k);   // simulate this platform family on the headless platform
                     cx.App.SetQuitMode(m);
                     var closed = new List<WindowId>();
                     cx.App.OnWindowClosed((_, id) => closed.Add(id));
@@ -64,7 +64,7 @@ static class QuitModeTests
 
         t.AppTest("Default on Windows: window-closed observers run before the quit, and one that opens a window keeps the app running", cx =>
         {
-            cx.App.Core.QuitPlatform = QuitPlatformKind.Windows;
+            cx.App.Core.SetQuitPlatformForTest(QuitPlatformKind.Windows);
             var order = new List<string>();
             bool reopen = true;
             cx.App.OnQuit(_ => order.Add("quit"));
@@ -84,7 +84,7 @@ static class QuitModeTests
 
         t.AppTest("Explicit on Windows: App.Quit still quits, closing windows does not", cx =>
         {
-            cx.App.Core.QuitPlatform = QuitPlatformKind.Windows;
+            cx.App.Core.SetQuitPlatformForTest(QuitPlatformKind.Windows);
             cx.App.SetQuitMode(QuitMode.Explicit);
             var a = cx.OpenWindow(() => new FnView(Empty));
             cx.PlatformWindow(a.Window).SimulateUserClose();

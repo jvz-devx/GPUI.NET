@@ -7,6 +7,9 @@
     </PropertyGroup>
     <ItemGroup>
       <_GpxCorpusInfo Include="$(_GpxCorpusKey)|assembly|$(AssemblyName)" />
+      <_GpxCorpusInfo Include="$(_GpxCorpusKey)|aot|$(IsAotCompatible)|$(EnableAotAnalyzer)|$(EnableTrimAnalyzer)" />
+      <_GpxCorpusInfo Include="$(_GpxCorpusKey)|architecture|%(ProjectReference.Filename)"
+                      Condition="'%(ProjectReference.OutputItemType)' == 'Analyzer' and '%(ProjectReference.ReferenceOutputAssembly)' == 'false' and '%(ProjectReference.PrivateAssets)' == 'all'" />
       <_GpxCorpusInfo Include="$(_GpxCorpusKey)|output|$(OutputType)" />
       <_GpxCorpusInfo Include="$(_GpxCorpusKey)|define|$([MSBuild]::Escape('$(DefineConstants)'))" />
       <_GpxCorpusInfo Include="$(_GpxCorpusKey)|nowarn|$([MSBuild]::Escape('$(NoWarn)'))" />

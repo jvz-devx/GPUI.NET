@@ -82,11 +82,11 @@ public partial class App
     public void SetPromptBuilder(PromptBuilder builder)
     {
         Core.CheckThread(nameof(SetPromptBuilder));
-        Core.PromptBuilder = builder ?? throw new ArgumentNullException(nameof(builder));
+        Core.SetPromptBuilder(builder ?? throw new ArgumentNullException(nameof(builder)));
     }
     /// <summary>Back to native dialogs with the built-in in-window prompt as fallback (GPUI: reset_prompt_builder).</summary>
     /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
-    public void ResetPromptBuilder() { Core.CheckThread(nameof(ResetPromptBuilder)); Core.PromptBuilder = null; }
+    public void ResetPromptBuilder() { Core.CheckThread(nameof(ResetPromptBuilder)); Core.SetPromptBuilder(null); }
 }
 
 /// <summary>

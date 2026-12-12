@@ -143,8 +143,12 @@ recorded in `record.json`).
 1. Change the code. `pack.sh` (or `api-check.sh --build`) fails and prints the diff.
 2. Decide whether the change is intended. Removals and changes are allowed before the first stable release, but must be
    deliberate.
-3. Run `packaging/api-check.sh --update`, read `git diff -- api/` and commit it with the code. That diff is the API
-   review record.
+3. Run `packaging/api-check.sh --update`, inspect `git diff -- api/`, and stage the intended baselines.
+4. After review, get the staged API tree with `git write-tree --prefix=api/`. Append
+   `- <tree> <reviewer> : <consumer impact and migration>` to [API-REVIEWS.md](API-REVIEWS.md).
+   Commit the record with the code and baselines. Headless CI checks this exact tree even when both
+   code and baselines changed. This records the decision, not an authenticated approval. Independent
+   human approval requires the repository's review policy.
 
 ## What the version promise does not cover
 

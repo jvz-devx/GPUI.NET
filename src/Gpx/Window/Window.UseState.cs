@@ -6,9 +6,11 @@ namespace Gpx;
 public sealed partial class Window
 {
     /// <summary>Depth of open debug_below scopes during paint (debug builds).</summary>
-    internal int DebugBelowDepth;
+    internal int DebugBelowDepth { get; private set; }
+    internal void PushDebugBelow() => DebugBelowDepth++;
+    internal void PopDebugBelow() => DebugBelowDepth--;
     /// <summary>Order key for App.WindowStack: set when the window opens or becomes active.</summary>
-    internal long StackSeq;
+    internal long StackSeq { get; private set; }
 
     /// <summary>
     /// An entity that lives as long as the calling element keeps being rendered (GPUI: window.use_keyed_state). The first call

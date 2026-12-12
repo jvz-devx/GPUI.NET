@@ -311,7 +311,7 @@ public partial class App
     {
         Core.CheckThread(nameof(DropImage));
         bool removed = Core.Images.Remove(source.Key);
-        foreach (var window in Core.Windows) removed |= window.Images.Discard(source.Key);
+        foreach (var window in Core.WindowRegistry.Open) removed |= window.Images.Discard(source.Key);
         return removed;
     }
     /// <summary>Number of entries kept by the default cache, including in-progress loads.</summary>
@@ -526,7 +526,7 @@ public sealed class Svg : Element<DivFrameState, DivFrameState>, IStyled, IState
             var (icon, bounds) = args;
             var data = icon._data;
             if (data is null && icon._path is { } p)
-                data = SvgSourceCache.Load(c.Core, p);
+                data = c.Core.Svg.GetOrLoad(p);
             if (data is null) return;
             using var text = w.PushTextStyleScope(style.Text);
             w.PaintSvg(bounds, icon._key, data, w.TextStyle().Color, icon.Pose(w, c));
@@ -534,30 +534,31 @@ public sealed class Svg : Element<DivFrameState, DivFrameState>, IStyled, IState
     }
 }
 
-internal sealed class SvgSourceCache(Dictionary<string, byte[]?> sources)
+internal sealed class SvgSourceCache(AppCore core)
 {
     const int EntryLimit = 256;
     const int ByteLimit = 4 * 1024 * 1024;
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<AppCore, SvgSourceCache> s_caches = new();
+    readonly Dictionary<string, byte[]?> _sources = new(StringComparer.Ordinal);
+    internal IReadOnlyDictionary<string, byte[]?> Sources => _sources.AsReadOnly();
     readonly LinkedList<string> _recency = new();
     readonly Dictionary<string, LinkedListNode<string>> _nodes = new(StringComparer.Ordinal);
     long _bytes;
 
-    internal static byte[]? Load(AppCore core, string path) =>
-        s_caches.GetValue(core, static app => new(app.SvgData)).GetOrLoad(core, path);
-
-    internal static void Clear(AppCore core)
+    internal void Clear()
     {
-        if (s_caches.Remove(core)) core.SvgData.Clear();
+        _sources.Clear();
+        _nodes.Clear();
+        _recency.Clear();
+        _bytes = 0;
     }
 
-    byte[]? GetOrLoad(AppCore core, string path)
+    internal byte[]? GetOrLoad(string path)
     {
         if (_nodes.TryGetValue(path, out var existing))
         {
             _recency.Remove(existing);
             _recency.AddLast(existing);
-            return sources[path];
+            return _sources[path];
         }
 
         // An asset source that throws is logged and remembered like a missing file, as a failed image load is (GPUI svg.rs:
@@ -576,15 +577,15 @@ internal sealed class SvgSourceCache(Dictionary<string, byte[]?> sources)
         var bytes = data?.LongLength ?? 0;
         if (bytes > ByteLimit) return data;
 
-        while (_recency.First is { } oldest && (sources.Count >= EntryLimit || _bytes + bytes > ByteLimit))
+        while (_recency.First is { } oldest && (_sources.Count >= EntryLimit || _bytes + bytes > ByteLimit))
         {
             _recency.RemoveFirst();
             _nodes.Remove(oldest.Value);
-            sources.Remove(oldest.Value, out var evicted);
+            _sources.Remove(oldest.Value, out var evicted);
             _bytes -= evicted?.LongLength ?? 0;
         }
         _bytes += bytes;
-        sources[path] = data;
+        _sources[path] = data;
         _nodes[path] = _recency.AddLast(path);
         return data;
     }

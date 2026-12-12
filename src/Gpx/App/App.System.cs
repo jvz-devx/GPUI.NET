@@ -12,7 +12,7 @@ public partial class App
     /// <param name="f">Called on the UI thread after each appearance change; read <see cref="Appearance"/> inside it.</param>
     /// <returns>A subscription: dispose it to stop. Made through a <see cref="Context{T}"/>, it also ends when that entity is released.</returns>
     /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
-    public Subscription ObserveAppearance(Action<App> f) => Core.AddListObserver(Core.AppearanceObservers, f, OwnerSlot);
+    public Subscription ObserveAppearance(Action<App> f) => Core.ObserveAppearance(f, OwnerSlot);
     /// <summary>Connected displays, primary first (GPUI: displays). Empty when the platform does not report them.</summary>
     public IReadOnlyList<PlatformDisplay> Displays => Core.Platform.Displays;
     /// <summary>The primary display (GPUI: primary_display), or null when unknown.</summary>
@@ -84,7 +84,7 @@ public partial class App
     /// <param name="f">Called on the UI thread after each layout change; read <see cref="KeyboardLayout"/> inside it.</param>
     /// <returns>A subscription: dispose it to stop. Made through a <see cref="Context{T}"/>, it also ends when that entity is released.</returns>
     /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
-    public Subscription ObserveKeyboardLayout(Action<App> f) => Core.AddListObserver(Core.KeyboardLayoutObservers, f, OwnerSlot);
+    public Subscription ObserveKeyboardLayout(Action<App> f) => Core.ObserveKeyboardLayout(f, OwnerSlot);
     /// <summary>True when the system wants overlay (auto-hiding) scrollbars (GPUI: should_auto_hide_scrollbars).</summary>
     public bool ShouldAutoHideScrollbars => Core.Platform.ShouldAutoHideScrollbars;
 
@@ -96,7 +96,7 @@ public partial class App
     /// <param name="f">Called on the UI thread after each reported change.</param>
     /// <returns>A subscription: dispose it to stop. Made through a <see cref="Context{T}"/>, it also ends when that entity is released.</returns>
     /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
-    public Subscription OnThermalStateChange(Action<App> f) => Core.AddListObserver(Core.ThermalStateObservers, f, OwnerSlot);
+    public Subscription OnThermalStateChange(Action<App> f) => Core.OnThermalStateChange(f, OwnerSlot);
     /// <summary>The OS energy/performance preference, or Unknown (GPUI: power_mode). Windows limit their frame rate in LowPower
     /// (WindowOptions.LowPowerFrameInterval).</summary>
     public PowerMode PowerMode => Core.Platform.PowerMode;
@@ -105,7 +105,7 @@ public partial class App
     /// <param name="f">Called on the UI thread after each reported change; read <see cref="PowerMode"/> inside it.</param>
     /// <returns>A subscription: dispose it to stop. Made through a <see cref="Context{T}"/>, it also ends when that entity is released.</returns>
     /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
-    public Subscription OnPowerModeChange(Action<App> f) => Core.AddListObserver(Core.PowerModeObservers, f, OwnerSlot);
+    public Subscription OnPowerModeChange(Action<App> f) => Core.OnPowerModeChange(f, OwnerSlot);
 
     /// <summary>The app-wide record of native window tab groups (GPUI: the SystemWindowTabController global).</summary>
     public SystemWindowTabController SystemWindowTabs => Core.WindowTabs;
