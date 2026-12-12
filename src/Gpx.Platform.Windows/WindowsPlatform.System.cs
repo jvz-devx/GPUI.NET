@@ -146,7 +146,7 @@ public sealed unsafe partial class WindowsPlatform
 
     // File dialogs (Common Item Dialog, as upstream) run on their own STA thread, owned by the active window; the task completes on
     // the UI thread with the result, or null when cancelled.
-    internal Task<IReadOnlyList<string>?> PromptForPaths(PathPromptOptions options)
+    Task<IReadOnlyList<string>?> IPlatformBackend.PromptForPaths(PathPromptOptions options)
     {
         uint fos = FD.FOS_FORCEFILESYSTEM | FD.FOS_PATHMUSTEXIST;
         if (options.Directories && !options.Files) fos |= FD.FOS_PICKFOLDERS;
@@ -174,7 +174,7 @@ public sealed unsafe partial class WindowsPlatform
         });
     }
 
-    internal Task<string?> PromptForNewPath(string directory, string? suggestedName = null) =>
+    Task<string?> IPlatformBackend.PromptForNewPath(string directory, string? suggestedName) =>
         RunDialog<string?>(open: false, FD.FOS_FORCEFILESYSTEM | FD.FOS_PATHMUSTEXIST | FD.FOS_OVERWRITEPROMPT, directory, suggestedName, null, d =>
         {
             Unk* item = null;
@@ -271,15 +271,13 @@ public sealed unsafe partial class WindowsPlatform
     }
 
     // ShellExecuteW: failures land in LastShellError (null after a success), not thrown (upstream logs them).
-    internal void OpenUrl(string url) => Shell("open", url, null);
-    internal void RevealPath(string path) => Shell("open", "explorer.exe", "/select,\"" + System.IO.Path.GetFullPath(path) + "\"");
+    void IPlatformBackend.OpenUrl(string url) => Shell(url);
+    void IPlatformBackend.RevealPath(string path) => Shell("explorer.exe", "/select,\"" + System.IO.Path.GetFullPath(path) + "\"");
     internal string? LastShellError { get; private set; }
 
-    void Shell(string op, string file, string? args)
+    void Shell(string file, string? args = null)
     {
-        nint r;
-        fixed (char* o = op) fixed (char* f = file) fixed (char* a = args)
-            r = Shell32.ShellExecuteW(0, o, f, a, null, User32.SW_SHOWNORMAL);
-        LastShellError = r <= 32 ? $"ShellExecuteW({op}, {file}) failed with code {r}" : null;
+        var request = new ShellExecuteRequest(0, "open", file, args, null, User32.SW_SHOWNORMAL);
+        LastShellError = ShellOpen.ErrorFor(request, ShellOpen.Execute(request));
     }
 }

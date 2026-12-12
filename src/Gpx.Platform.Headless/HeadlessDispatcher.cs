@@ -27,12 +27,9 @@ public sealed partial class HeadlessDispatcher : IPlatformDispatcher, IDetermini
     /// <summary>Seeded random source (null without a seed); tests may draw from it for their own randomized steps.</summary>
     public Random? Random { get; }
     /// <summary>True with a seed: background work runs on the test thread in seeded order (IDeterministicScheduler).</summary>
-    internal bool RunsBackgroundDeterministically => Seed is not null;
+    bool IDeterministicScheduler.RunsBackgroundDeterministically => Seed is not null;
     /// <summary>True while seeded background work runs (IDeterministicScheduler).</summary>
-    internal bool InBackground => _inBackground;
-    bool IDeterministicScheduler.RunsBackgroundDeterministically => RunsBackgroundDeterministically;
-    bool IDeterministicScheduler.InBackground => InBackground;
-    void IDeterministicScheduler.DispatchBackground(Action work) => DispatchBackground(work);
+    bool IDeterministicScheduler.InBackground => _inBackground;
     bool IDeterministicScheduler.RunAsMainThread(Action work)
     {
         if (!_inBackground || Environment.CurrentManagedThreadId != _mainThreadId) return false;
@@ -43,7 +40,7 @@ public sealed partial class HeadlessDispatcher : IPlatformDispatcher, IDetermini
     /// <summary>Background items queued (seeded mode).</summary>
     internal int BackgroundQueuedCount { get { lock (_backgroundLock) return _background.Count; } }
     /// <summary>Queues background work for the seeded scheduler (IDeterministicScheduler).</summary>
-    internal void DispatchBackground(Action work)
+    void IDeterministicScheduler.DispatchBackground(Action work)
     {
         lock (_backgroundLock) _background.Add(work);
         _signal.Release();
@@ -84,8 +81,7 @@ public sealed partial class HeadlessDispatcher : IPlatformDispatcher, IDetermini
         int n = 0;
         while (true)
         {
-            int bg;
-            lock (_backgroundLock) bg = _background.Count;
+            int bg = BackgroundQueuedCount;
             bool main = !_queue.IsEmpty;
             if (!main && bg == 0) return n;
             // Seeded: a coin flip between the next main-thread item and a random background item. Unseeded: main first.
@@ -122,37 +118,26 @@ public sealed partial class HeadlessDispatcher : IPlatformDispatcher, IDetermini
             target = Now + by;
 
         pump();
-        while (true)
-        {
-            lock (_timerLock)
-            {
-                if (!_timers.TryPeek(out _, out var deadline) || deadline.Due > target)
-                {
-                    if (target > Now) Now = target;
-                    return;
-                }
-                QueueTimersThrough(deadline.Due);
-            }
-            pump();
-        }
+        while (AdvanceToNextTimer(target)) pump();
     }
 
     /// <summary>Advances the clock to the next timer, if any. Returns false when there is none.</summary>
-    public bool AdvanceToNextTimer()
+    public bool AdvanceToNextTimer() => AdvanceToNextTimer(null);
+
+    bool AdvanceToNextTimer(TimeSpan? target)
     {
         lock (_timerLock)
         {
-            if (!_timers.TryPeek(out _, out var deadline)) return false;
-            QueueTimersThrough(deadline.Due);
+            if (!_timers.TryPeek(out _, out var deadline) || target is { } limit && deadline.Due > limit)
+            {
+                if (target is { } end && end > Now) Now = end;
+                return false;
+            }
+            if (deadline.Due > Now) Now = deadline.Due;
+            while (_timers.TryPeek(out _, out var next) && next.Due <= Now)
+                _queue.Enqueue(_timers.Dequeue());
             return true;
         }
-    }
-
-    void QueueTimersThrough(TimeSpan deadline)
-    {
-        if (deadline > Now) Now = deadline;
-        while (_timers.TryPeek(out _, out var next) && next.Due <= Now)
-            _queue.Enqueue(_timers.Dequeue());
     }
 
     internal bool Wait(TimeSpan timeout) => _signal.Wait(timeout);

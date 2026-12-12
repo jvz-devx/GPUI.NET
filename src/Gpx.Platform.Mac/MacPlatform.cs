@@ -62,7 +62,7 @@ public sealed unsafe partial class MacPlatform : IPlatformBackend
     /// <inheritdoc/>
     public string Name => "macos-appkit-metal";
     internal IPlatformDispatcher Dispatcher => _dispatcher;
-    internal IPlatformTextSystem TextSystem => _text ??= new MacTextSystem();
+    IPlatformTextSystem IPlatformBackend.TextSystem => _text ??= new MacTextSystem();
     internal Action<IAction>? OnMenuAction { get; set; }
     /// <summary>Oldest first.</summary>
     internal IReadOnlyList<IPlatformWindow> Windows => _windows;
@@ -95,7 +95,7 @@ public sealed unsafe partial class MacPlatform : IPlatformBackend
     // A background app has no main window. Tests can supply their own sheet host.
     internal MacWindow? MainWindowForSheets { get; set; }
 
-    /// <summary>Creates the AppKit platform: NSApplication setup (activation policy, menus, background mode) per <paramref name="options"/> (defaults when null). One instance per process is typical; <c>new MacPlatform()</c> is all a Hello app needs. <see cref="Run"/> starts the event loop.</summary>
+    /// <summary>Creates the AppKit platform: NSApplication setup (activation policy, menus, background mode) per <paramref name="options"/> (defaults when null). One instance per process is typical; <c>new MacPlatform()</c> is all a Hello app needs. <see cref="Application.Run(Action{App})"/> starts the event loop.</summary>
     public MacPlatform(MacPlatformOptions? options = null)
     {
         _dispatcher = new MacDispatcher();
@@ -145,13 +145,13 @@ public sealed unsafe partial class MacPlatform : IPlatformBackend
 
     internal string AppName => Options.AppName ?? (Path.GetFileNameWithoutExtension(Environment.ProcessPath) is { Length: > 0 } n ? n : "Gpx");
 
-    internal void Run(Action onFinishLaunching)
+    void IPlatformBackend.Run(Action onFinishLaunching)
     {
         if (!_dispatcher.IsMainThread) throw new InvalidOperationException("MacPlatform.Run must be called on the main thread");
         Current = this;
         _onFinishLaunching = onFinishLaunching;
         try { N.gpx_app_run(); }
-        finally { _dispatcher.Shutdown(); N.gpx_clipboard_release(); s_pasteboardName = null; s_findPasteboardName = null; }
+        finally { _dispatcher.Shutdown(); ReleasePrivatePasteboards(); }
     }
 
     internal void HandleFinishLaunching()
@@ -193,7 +193,7 @@ public sealed unsafe partial class MacPlatform : IPlatformBackend
     internal Func<IAction, bool>? OnValidateMenuAction { get; set; }
     internal bool HandleMenuValidate(int tag) => MenuActionForTag(tag) is not { } a || OnValidateMenuAction?.Invoke(a) != false;
 
-    internal void SetDockMenu(IReadOnlyList<PlatformMenuItem> items)
+    void IPlatformBackend.SetDockMenu(IReadOnlyList<PlatformMenuItem> items)
     {
         s_menuOwner = this;
         _dockActions.Clear();
@@ -232,10 +232,10 @@ public sealed unsafe partial class MacPlatform : IPlatformBackend
         _dispatcher.Shutdown();
         _quitNative();
     }
-    internal void Activate(bool ignoringOtherApps) { if (!NoActivate) N.gpx_app_activate(ignoringOtherApps ? 1 : 0); }
-    internal void Hide() => N.gpx_app_hide();
-    internal void OnQuit(Action callback) => _onQuit.Add(callback);
-    internal void OnReopen(Action callback) => _onReopen.Add(callback);
+    void IPlatformBackend.Activate(bool ignoringOtherApps) { if (!NoActivate) N.gpx_app_activate(ignoringOtherApps ? 1 : 0); }
+    void IPlatformBackend.Hide() => N.gpx_app_hide();
+    void IPlatformBackend.OnQuit(Action callback) => _onQuit.Add(callback);
+    void IPlatformBackend.OnReopen(Action callback) => _onReopen.Add(callback);
 
     internal IPlatformWindow OpenWindow(WindowOptions options)
     {
@@ -317,23 +317,15 @@ public sealed unsafe partial class MacPlatform : IPlatformBackend
 
     static void AddMenuItem(PlatformMenuItem item, List<IAction?> actions, int tagBase)
     {
-                if (item.Action is null && item.OsAction is null && item.Title == "-") { N.gpx_menu_add_separator(); return; }
-                string key = ""; uint mods = 0;
-                if (!string.IsNullOrEmpty(item.KeyEquivalent))
-                {
-                    var ks = Keystroke.Parse(item.KeyEquivalent);
-                    key = KeyEquivalentChar(ks.Key);
-                    if (ks.Modifiers.Control) mods |= Ev.Ctrl;
-                    if (ks.Modifiers.Alt) mods |= Ev.Alt;
-                    if (ks.Modifiers.Shift) mods |= Ev.Shift;
-                    if (ks.Modifiers.Platform) mods |= Ev.Cmd;
-                    if (ks.Modifiers.Function) mods |= Ev.Fn;
-                }
-                int tag = tagBase + actions.Count;
-                actions.Add(item.Action);
-                fixed (char* t = item.Title)
-                fixed (char* k = key)
-                    N.gpx_menu_add_item(t, item.Title.Length, k, key.Length, mods, tag, OsActionCode(item.OsAction));
+        if (item.Action is null && item.OsAction is null && item.Title == "-") { N.gpx_menu_add_separator(); return; }
+        var stroke = string.IsNullOrEmpty(item.KeyEquivalent) ? null : Keystroke.Parse(item.KeyEquivalent);
+        string key = stroke is null ? "" : KeyEquivalentChar(stroke.Key);
+        uint mods = stroke is null ? 0 : MacWindow.NativeMods(stroke.Modifiers);
+        int tag = tagBase + actions.Count;
+        actions.Add(item.Action);
+        fixed (char* t = item.Title)
+        fixed (char* k = key)
+            N.gpx_menu_add_item(t, item.Title.Length, k, key.Length, mods, tag, OsActionCode(item.OsAction));
     }
 
     static string KeyEquivalentChar(string key) => key switch
@@ -356,7 +348,7 @@ public sealed unsafe partial class MacPlatform : IPlatformBackend
     }
 
     CursorStyle? _cursor;
-    internal void SetCursorStyle(CursorStyle style)
+    void IPlatformBackend.SetCursorStyle(CursorStyle style)
     {
         if (_cursor == style) return;
         _cursor = style;
@@ -390,19 +382,7 @@ internal sealed class MacDispatcher : IPlatformDispatcher
     public void DispatchOnMainThread(Action action) => _timers.Post(action);
     public void DispatchAfter(TimeSpan delay, Action action) => _timers.Schedule(delay, action);
 
-    internal void Shutdown()
-    {
-        try { _timers.Close(); }
-        finally
-        {
-            if (!_timers.Gate.IsHeldByCurrentThread) DispatcherLifecycle.Stop(this);
-            else ThreadPool.UnsafeQueueUserWorkItem(static (MacDispatcher dispatcher) =>
-            {
-                lock (dispatcher._timers.Gate) { }
-                DispatcherLifecycle.Stop(dispatcher);
-            }, this, preferLocal: false);
-        }
-    }
+    internal void Shutdown() => _timers.Shutdown(this);
 
     static void PostNative(Action action)
     {

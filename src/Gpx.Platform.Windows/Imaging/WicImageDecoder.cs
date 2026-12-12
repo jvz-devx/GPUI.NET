@@ -45,7 +45,7 @@ internal static unsafe class WicImageDecoder
         var sizes = new (int W, int H)[count];
         for (uint i = 0; i < count; i++) sizes[i] = PageSize(decoder, i);
         foreach (int i in PageOrder(sizes))
-            if (Frame(factory, decoder, (uint)i, out _, out _) is { } page) return new DecodedImage([new ImageFrame(page, TimeSpan.Zero)]);
+            if (Frame(factory, decoder, (uint)i, out _) is { } page) return new DecodedImage([new ImageFrame(page, TimeSpan.Zero)]);
         return null;
     }
 
@@ -78,8 +78,8 @@ internal static unsafe class WicImageDecoder
         byte[]? canvas = null;
         for (uint i = 0; i < count; i++)
         {
-            var img = Frame(factory, decoder, i, out var meta, out bool ok); // drawn onto the canvas, then dropped: the canvas copies are the budget
-            if (!ok || img is null) continue;
+            // The canvas copies, not the temporary source images, count against the budget.
+            if (Frame(factory, decoder, i, out var meta) is not { } img) continue;
             if (canvas is null)
             {
                 if (width <= 0 || height <= 0) { width = meta.Left + img.Width; height = meta.Top + img.Height; }
@@ -101,9 +101,9 @@ internal static unsafe class WicImageDecoder
     record struct GifMeta(int Left, int Top, int Delay, int Disposal);
 
     // Null when the frame is over ImageLimits (before its pixels are allocated), WIC can't convert it, or its pixels can't be copied.
-    static RgbaImage? Frame(Unk* factory, Unk* decoder, uint index, out GifMeta meta, out bool ok)
+    static RgbaImage? Frame(Unk* factory, Unk* decoder, uint index, out GifMeta meta)
     {
-        meta = default; ok = false;
+        meta = default;
         Unk* frame = null, converter = null, reader = null;
         try
         {
@@ -118,7 +118,6 @@ internal static unsafe class WicImageDecoder
             if (Wic.GetSize(converter, &w, &h) < 0 || w > int.MaxValue || h > int.MaxValue || !ImageLimits.Fits((int)w, (int)h)) return null;
             var px = new byte[checked((int)(w * h * 4))];
             fixed (byte* b = px) if (Wic.CopyPixels(converter, w * 4, (uint)px.Length, b) < 0) return null;
-            ok = true;
             return new RgbaImage((int)w, (int)h, px);
         }
         finally { Com.Release(reader); Com.Release(converter); Com.Release(frame); }

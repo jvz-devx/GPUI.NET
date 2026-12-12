@@ -8,9 +8,9 @@ public sealed partial class MacPlatform
     // NSProcessInfo notifications are process-wide: every instance's callbacks run, like the appearance callbacks.
     static readonly List<Action> _onThermal = new(), _onPower = new();
 
-    internal ThermalState ThermalState => ThermalStateFromNative(N.gpx_thermal_state());
+    ThermalState IPlatformBackend.ThermalState => ThermalStateFromNative(N.gpx_thermal_state());
     /// <summary>Unknown unless Low Power Mode: macOS does not tell Automatic from High Power Mode.</summary>
-    internal PowerMode PowerMode => PowerModeFromNative(N.gpx_low_power_mode());
+    PowerMode IPlatformBackend.PowerMode => PowerModeFromNative(N.gpx_low_power_mode());
     /// <summary>Deferred to the main queue, never run inside the notification. All callbacks are kept (upstream keeps only the last).</summary>
     internal void OnThermalStateChange(Action callback) => _onThermal.Add(callback);
     internal void OnPowerModeChange(Action callback) => _onPower.Add(callback);

@@ -30,6 +30,7 @@ internal sealed unsafe partial class MacWindow : IPlatformWindow, IWindowAccessi
         _platform = platform;
         _stateOps = platform.WindowStateOps;
         _options = o;
+        TabbingIdentifier = o.TabbingIdentifier is { Length: > 0 } tab ? tab : null;
         _metal = platform.BuiltInMetal;
         var request = MacPlatform.RendererRequest(Renderers.EnvironmentOverride, o.Renderer, platform.Options.Renderer);
         var lane = SelectWindowRenderer(_metal is not null, request, Renderers.FindBackend, out var factory, out var reason);
@@ -508,7 +509,7 @@ internal sealed unsafe partial class MacWindow : IPlatformWindow, IWindowAccessi
 
     public PlatformInput? LastInput { get; private set; }
 
-    static uint NativeMods(Modifiers m) =>
+    internal static uint NativeMods(Modifiers m) =>
         (m.Control ? Ev.Ctrl : 0) | (m.Alt ? Ev.Alt : 0) | (m.Shift ? Ev.Shift : 0) | (m.Platform ? Ev.Cmd : 0) | (m.Function ? Ev.Fn : 0);
 
     /// <summary>US ANSI key codes through [NSWindow sendEvent:]; in-process, so no Accessibility permission.</summary>
@@ -535,8 +536,7 @@ internal sealed unsafe partial class MacWindow : IPlatformWindow, IWindowAccessi
                 " " => new Keystroke(default, "space", " "),
                 "\n" => new Keystroke(default, "enter"),
                 "\t" => new Keystroke(default, "tab"),
-                _ when s.Length == 1 && s[0] < 128 && KeyMap.TryEncode(new Keystroke(default, char.ToLowerInvariant(s[0]).ToString()), out _, out _, out _)
-                    => ShiftedKeystroke(s[0]),
+                _ when rune.IsAscii => KeyMap.TypedKeystroke(s[0]),
                 _ => null,
             };
             if (k is null) { pending.Append(s); continue; }
@@ -544,17 +544,6 @@ internal sealed unsafe partial class MacWindow : IPlatformWindow, IWindowAccessi
             SimulateKey(k, true); SimulateKey(k, false);
         }
         Flush();
-    }
-
-    static Keystroke? ShiftedKeystroke(char c)
-    {
-        // Find the key whose unshifted or shifted US character is c.
-        const string shifted = "~!@#$%^&*()_+{}|:\"<>?";
-        const string bases = "\u0060" + "1234567890-=[]\\;',./";
-        if (char.IsAsciiLetterUpper(c)) return new Keystroke(new Modifiers(Shift: true), char.ToLowerInvariant(c).ToString(), c.ToString());
-        int i = shifted.IndexOf(c);
-        if (i >= 0) return new Keystroke(new Modifiers(Shift: true), bases[i].ToString(), c.ToString());
-        return new Keystroke(default, c.ToString(), c.ToString());
     }
 
     internal void SimulateKey(Keystroke k, bool down, bool isRepeat = false)

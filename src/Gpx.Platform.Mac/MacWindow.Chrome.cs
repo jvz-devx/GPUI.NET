@@ -95,13 +95,11 @@ internal sealed unsafe partial class MacWindow
         !_closed && _native != 0 && N.gpx_window_send_tab_action(_native, (int)action) != 0;
     /// <summary>Not driven by the tests (it takes over the window's space on screen).</summary>
     public void ToggleWindowTabOverview() { if (!_closed && _native != 0) N.gpx_window_toggle_tab_overview(_native); }
-    string? _tabbingId;
-    bool _tabbingSet;
-    public string? TabbingIdentifier => _tabbingSet ? _tabbingId : _options.TabbingIdentifier is { Length: > 0 } t ? t : null;
+    public string? TabbingIdentifier { get; private set; }
     public void SetTabbingIdentifier(string? identifier)
     {
         if (_closed || _native == 0) return;
-        _tabbingSet = true; _tabbingId = identifier;
+        TabbingIdentifier = identifier;
         if (identifier is null) N.gpx_window_set_tabbing_identifier(_native, null, -1);
         else fixed (char* t = identifier) N.gpx_window_set_tabbing_identifier(_native, t, identifier.Length);
     }

@@ -8,7 +8,6 @@ public sealed partial class HeadlessPlatform : IPlatformBackend
 {
     static readonly TimeSpan BackgroundQuietPeriod = TimeSpan.FromMilliseconds(25);
 
-    internal readonly Dictionary<List<HeadlessWindow>, HeadlessWindow> TabSelection = new(ReferenceEqualityComparer.Instance);
     readonly HeadlessDispatcher _dispatcher;
     readonly HeadlessTextSystem _textSystem = new();
     readonly List<Action> _onQuit = new(), _onReopen = new();
@@ -30,9 +29,9 @@ public sealed partial class HeadlessPlatform : IPlatformBackend
     readonly List<Action> _appearanceCallbacks = new(), _layoutCallbacks = new();
     /// <summary>Displays reported to the app, primary first. Default: one 1920x1080 display (25 px menu bar) at the platform scale, 60 Hz.</summary>
     internal List<PlatformDisplay> SimulatedDisplays { get; }
-    internal IReadOnlyList<PlatformDisplay> Displays => SimulatedDisplays;
+    IReadOnlyList<PlatformDisplay> IPlatformBackend.Displays => SimulatedDisplays;
     internal WindowAppearance Appearance { get; private set; } = WindowAppearance.Light;
-    internal void OnAppearanceChange(Action callback) => _appearanceCallbacks.Add(callback);
+    void IPlatformBackend.OnAppearanceChange(Action callback) => _appearanceCallbacks.Add(callback);
     /// <summary>Simulates the system switching light/dark (call on the test thread).</summary>
     public void SimulateAppearanceChange(WindowAppearance appearance)
     {
@@ -45,20 +44,20 @@ public sealed partial class HeadlessPlatform : IPlatformBackend
     /// <summary>Paths passed to RevealPath.</summary>
     public IReadOnlyList<string> RevealedPaths => _revealedPaths;
     readonly List<string> _revealedPaths = new();
-    internal void OpenUrl(string url)
+    void IPlatformBackend.OpenUrl(string url)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out _)) throw new ArgumentException($"'{url}' is not an absolute URL", nameof(url));
         _openedUrls.Add(url);
     }
-    internal void RevealPath(string path) => _revealedPaths.Add(path);
+    void IPlatformBackend.RevealPath(string path) => _revealedPaths.Add(path);
     /// <summary>Paths passed to OpenWithSystem (nothing is opened).</summary>
     public IReadOnlyList<string> OpenedWithSystem => _openedWithSystem;
     readonly List<string> _openedWithSystem = new();
-    internal void OpenWithSystem(string path) => _openedWithSystem.Add(path);
+    void IPlatformBackend.OpenWithSystem(string path) => _openedWithSystem.Add(path);
 
     // parameters notification and the Win32/X11 display messages arrive from the run loop, not inside the call that changed displays.
     readonly List<Action> _displayCallbacks = new();
-    internal void OnDisplaysChange(Action callback) => _displayCallbacks.Add(callback);
+    void IPlatformBackend.OnDisplaysChange(Action callback) => _displayCallbacks.Add(callback);
     /// <summary>Simulates the OS reporting a display change after SimulatedDisplays was edited directly; the callbacks are queued on
     /// the main-thread queue (run them with RunUntilParked).</summary>
     public void SimulateDisplaysChanged() { foreach (var cb in _displayCallbacks.ToArray()) _dispatcher.DispatchOnMainThread(cb); }
@@ -90,14 +89,14 @@ public sealed partial class HeadlessPlatform : IPlatformBackend
     public Func<PathPromptOptions, IReadOnlyList<string>?>? PathPromptResponder { get; set; }
     /// <summary>Answers save-panel requests (directory, suggested name); null means cancelled.</summary>
     public Func<string, string?, string?>? NewPathPromptResponder { get; set; }
-    internal Task<IReadOnlyList<string>?> PromptForPaths(PathPromptOptions options)
+    Task<IReadOnlyList<string>?> IPlatformBackend.PromptForPaths(PathPromptOptions options)
     {
         _pathPrompts.Add(options);
         return Task.FromResult(PathPromptResponder?.Invoke(options));
     }
-    internal Task<string?> PromptForNewPath(string directory, string? suggestedName = null) => Task.FromResult(NewPathPromptResponder?.Invoke(directory, suggestedName));
+    Task<string?> IPlatformBackend.PromptForNewPath(string directory, string? suggestedName) => Task.FromResult(NewPathPromptResponder?.Invoke(directory, suggestedName));
     internal KeyboardLayout KeyboardLayout { get; private set; } = new("com.gpx.headless.us", "U.S.");
-    internal void OnKeyboardLayoutChange(Action callback) => _layoutCallbacks.Add(callback);
+    void IPlatformBackend.OnKeyboardLayoutChange(Action callback) => _layoutCallbacks.Add(callback);
     /// <summary>Simulates the user switching keyboard layouts.</summary>
     public void SimulateKeyboardLayoutChange(KeyboardLayout layout)
     {
@@ -107,21 +106,21 @@ public sealed partial class HeadlessPlatform : IPlatformBackend
     internal bool ShouldAutoHideScrollbars { get; set; }
     /// <summary>Decodes PNG (8-bit gray/RGB/gray-alpha/RGBA, non-interlaced) with a small built-in decoder; other formats return null.
     /// Tests can replace it with <see cref="ImageDecoder"/>.</summary>
-    internal DecodedImage? DecodeImage(ReadOnlySpan<byte> data) => ImageDecoder is { } d ? d(data.ToArray()) : HeadlessPng.Decode(data);
+    DecodedImage? IPlatformBackend.DecodeImage(ReadOnlySpan<byte> data) => ImageDecoder is { } d ? d(data.ToArray()) : HeadlessPng.Decode(data);
     /// <summary>Overrides DecodeImage (e.g. to return animated frames). Called on background threads.</summary>
     public Func<byte[], DecodedImage?>? ImageDecoder { get; set; }
     /// <summary>Headless has no SVG renderer: RasterizeSvg calls this (tests supply a fake), or returns null.</summary>
     public Func<byte[], IntSize, RgbaImage?>? SvgRasterizer { get; set; }
     /// <summary>SVG rasterizations requested (tests: one per distinct size).</summary>
     internal int SvgRasterizations { get; private set; }
-    internal RgbaImage? RasterizeSvg(ReadOnlySpan<byte> svg, IntSize size)
+    RgbaImage? IPlatformBackend.RasterizeSvg(ReadOnlySpan<byte> svg, IntSize size)
     {
         SvgRasterizations++;
         return SvgRasterizer?.Invoke(svg.ToArray(), size);
     }
     /// <summary>Dock menu last set by the app.</summary>
     public IReadOnlyList<PlatformMenuItem> DockMenu { get; private set; } = [];
-    internal void SetDockMenu(IReadOnlyList<PlatformMenuItem> items) => DockMenu = items;
+    void IPlatformBackend.SetDockMenu(IReadOnlyList<PlatformMenuItem> items) => DockMenu = items;
     internal Func<IAction, bool>? OnValidateMenuAction { get; set; }
     /// <summary>Asks the app whether a menu item for action is enabled, as a native menu does before it opens (true when nobody answers).</summary>
     public bool SimulateValidateMenuAction(IAction action) => OnValidateMenuAction?.Invoke(action) ?? true;
@@ -258,7 +257,7 @@ public sealed partial class HeadlessPlatform : IPlatformBackend
         return w;
     }
     internal void RemoveWindow(HeadlessWindow w) => _windows.Remove(w);
-    PlatformDisplay? FindDisplayAt(Point p)
+    internal PlatformDisplay? FindDisplayAt(Point p)
     {
         foreach (var d in SimulatedDisplays) if (d.Bounds.Contains(p)) return d;
         return SimulatedDisplays.Count > 0 ? SimulatedDisplays[0] : null;
@@ -278,14 +277,14 @@ public sealed partial class HeadlessPlatform : IPlatformBackend
     // An item with no entries clears the slot, as the real platforms do.
     static string? TextOf(ClipboardItem? item) => item is null ? null : item.Entries is [ClipboardString s] ? s.Text : item.Text;
     static ClipboardItem? Stored(ClipboardItem item) { ArgumentNullException.ThrowIfNull(item); return item.Entries.Count == 0 ? null : item; }
-    internal ClipboardItem? ReadFromClipboard() => _clipboard;
-    internal void WriteToClipboard(ClipboardItem item) => _clipboard = Stored(item);
-    /// <summary>When set, <see cref="ReadFromClipboardAsync"/> fails with this error (simulates a permission-gated clipboard, GPUI web).</summary>
+    ClipboardItem? IPlatformBackend.ReadFromClipboard() => _clipboard;
+    void IPlatformBackend.WriteToClipboard(ClipboardItem item) => _clipboard = Stored(item);
+    /// <summary>When set, <see cref="App.ReadFromClipboardAsync"/> fails with this error (simulates a permission-gated clipboard, GPUI web).</summary>
     public ClipboardReadException? SimulatedClipboardReadError { get; set; }
-    /// <summary>When set, <see cref="ReadFromClipboardAsync"/> completes only after this many virtual-clock milliseconds (simulates an
+    /// <summary>When set, <see cref="App.ReadFromClipboardAsync"/> completes only after this many virtual-clock milliseconds (simulates an
     /// asynchronous clipboard); null completes at once.</summary>
     public int? SimulatedClipboardReadDelayMs { get; set; }
-    internal Task<ClipboardItem?> ReadFromClipboardAsync()
+    Task<ClipboardItem?> IPlatformBackend.ReadFromClipboardAsync()
     {
         if (SimulatedClipboardReadDelayMs is not { } ms)
             return SimulatedClipboardReadError is { } e0 ? Task.FromException<ClipboardItem?>(e0) : Task.FromResult(_clipboard);
@@ -296,19 +295,19 @@ public sealed partial class HeadlessPlatform : IPlatformBackend
         });
         return tcs.Task;
     }
-    internal ClipboardItem? ReadFromFindPasteboard() => _findPasteboard;
-    internal void WriteToFindPasteboard(ClipboardItem item) => _findPasteboard = Stored(item);
-    internal string? ReadPrimaryText() => TextOf(_primary);
-    internal void WritePrimaryText(string text) => _primary = ClipboardItem.FromString(text);
-    internal ClipboardItem? ReadFromPrimary() => _primary;
-    internal void WriteToPrimary(ClipboardItem item) => _primary = Stored(item);
+    ClipboardItem? IPlatformBackend.ReadFromFindPasteboard() => _findPasteboard;
+    void IPlatformBackend.WriteToFindPasteboard(ClipboardItem item) => _findPasteboard = Stored(item);
+    string? IPlatformBackend.ReadPrimaryText() => TextOf(_primary);
+    void IPlatformBackend.WritePrimaryText(string text) => _primary = ClipboardItem.FromString(text);
+    ClipboardItem? IPlatformBackend.ReadFromPrimary() => _primary;
+    void IPlatformBackend.WriteToPrimary(ClipboardItem item) => _primary = Stored(item);
 
     // NSProcessInfo notification (it may arrive on any thread and must not re-enter the app synchronously).
     readonly List<Action> _thermalCallbacks = new(), _powerCallbacks = new();
     internal ThermalState ThermalState { get; private set; } = ThermalState.Nominal;
     internal PowerMode PowerMode { get; private set; } = PowerMode.Unknown;
-    internal void OnThermalStateChange(Action callback) => _thermalCallbacks.Add(callback);
-    internal void OnPowerModeChange(Action callback) => _powerCallbacks.Add(callback);
+    void IPlatformBackend.OnThermalStateChange(Action callback) => _thermalCallbacks.Add(callback);
+    void IPlatformBackend.OnPowerModeChange(Action callback) => _powerCallbacks.Add(callback);
     /// <summary>Simulates the OS reporting a thermal-state change: sets ThermalState now, queues the callbacks on the main-thread queue
     /// (run them with RunUntilParked). Every report notifies, also an unchanged state, like the macOS notification.</summary>
     public void SimulateThermalStateChange(ThermalState state)
@@ -336,6 +335,7 @@ public sealed partial class HeadlessWindow : IPlatformWindow, IWindowTitlebar, I
     {
         _platform = platform; Options = options; ContentSize = size; ScaleFactor = scale; Title = options.Title;
         IsActive = options.Focus;
+        TabbingIdentifier = options.TabbingIdentifier;
         _origin = options.Bounds?.Origin ?? Point.Zero;
         BackgroundAppearance = options.WindowBackground;
     }
@@ -350,25 +350,17 @@ public sealed partial class HeadlessWindow : IPlatformWindow, IWindowTitlebar, I
         _origin = origin;
         OnMoved?.Invoke();
     }
-    internal bool IsMaximized => IsZoomed;
-    internal uint DisplayId
-    {
-        get
-        {
-            var c = ScreenBounds.Center;
-            foreach (var d in _platform.SimulatedDisplays) if (d.Bounds.Contains(c)) return d.Id;
-            return _platform.SimulatedDisplays.Count > 0 ? _platform.SimulatedDisplays[0].Id : 0;
-        }
-    }
+    bool IPlatformWindow.IsMaximized => IsZoomed;
+    uint IPlatformWindow.DisplayId => _platform.FindDisplayAt(ScreenBounds.Center)?.Id ?? 0;
     internal WindowAppearance Appearance => _platform.Appearance;
     /// <summary>Background appearance: WindowOptions.WindowBackground, then the last SetBackgroundAppearance.</summary>
     public WindowBackgroundAppearance BackgroundAppearance { get; private set; }
-    internal void SetBackgroundAppearance(WindowBackgroundAppearance appearance) => BackgroundAppearance = appearance;
+    void IPlatformWindow.SetBackgroundAppearance(WindowBackgroundAppearance appearance) => BackgroundAppearance = appearance;
     /// <summary>Number of StartWindowMove calls.</summary>
     public int WindowMoveRequests { get; private set; }
-    internal void StartWindowMove() => WindowMoveRequests++;
+    void IPlatformWindow.StartWindowMove() => WindowMoveRequests++;
     internal bool IsEdited { get; private set; }
-    internal void SetEdited(bool edited) => IsEdited = edited;
+    void IPlatformWindow.SetEdited(bool edited) => IsEdited = edited;
 
     /// <summary>Options the window was opened with.</summary>
     public WindowOptions Options { get; }
@@ -378,13 +370,13 @@ public sealed partial class HeadlessWindow : IPlatformWindow, IWindowTitlebar, I
     internal Bounds RestoreBounds => IsZoomed || IsFullscreen ? _restore : ScreenBounds;
     /// <summary>Number of PlaySystemBell calls.</summary>
     public int SystemBells { get; private set; }
-    internal void PlaySystemBell() => SystemBells++;
+    void IPlatformWindow.PlaySystemBell() => SystemBells++;
     /// <summary>Answers native prompts (level, message, detail, answers → Task with the picked index). Null (the default) means
     /// the platform has no native prompt, so Window.Prompt draws its in-window prompt.</summary>
     public Func<PromptLevel, string, string?, IReadOnlyList<PromptButton>, Task<int>?>? PromptResponder { get; set; }
     /// <summary>Native prompts shown so far (only recorded while PromptResponder is set).</summary>
     internal List<(PromptLevel Level, string Message, string? Detail, PromptButton[] Answers)> NativePrompts { get; } = new();
-    internal Task<int>? Prompt(PromptLevel level, string message, string? detail, IReadOnlyList<PromptButton> answers)
+    Task<int>? IPlatformWindow.Prompt(PromptLevel level, string message, string? detail, IReadOnlyList<PromptButton> answers)
     {
         if (PromptResponder is not { } respond) return null;
         NativePrompts.Add((level, message, detail, answers.ToArray()));
@@ -404,16 +396,16 @@ public sealed partial class HeadlessWindow : IPlatformWindow, IWindowTitlebar, I
     internal string Title { get; private set; }
 
     // Window chrome simulates macOS behavior so core code paths are testable headless.
-    internal bool IsResizable => Options.Resizable;
-    internal bool IsMinimizable => Options.Minimizable;
+    bool IPlatformWindow.IsResizable => Options.Resizable;
+    bool IPlatformWindow.IsMinimizable => Options.Minimizable;
     internal string? DocumentPath { get; private set; }
-    internal void SetDocumentPath(string? path) => DocumentPath = string.IsNullOrEmpty(path) ? null : path;
+    void IWindowTitlebar.SetDocumentPath(string? path) => DocumentPath = string.IsNullOrEmpty(path) ? null : path;
     /// <summary>The simulated system setting TitlebarDoubleClick follows (macOS "AppleActionOnDoubleClick": "Maximize" (default),
     /// "Fill", "Minimize" or "None").</summary>
     public string TitlebarDoubleClickAction { get; set; } = "Maximize";
     /// <summary>Number of TitlebarDoubleClick calls.</summary>
     public int TitlebarDoubleClicks { get; private set; }
-    internal void TitlebarDoubleClick(bool resizable, bool minimizable)
+    void IWindowTitlebar.TitlebarDoubleClick(bool resizable, bool minimizable)
     {
         TitlebarDoubleClicks++;
         switch (TitlebarDoubleClickAction)
@@ -426,16 +418,16 @@ public sealed partial class HeadlessWindow : IPlatformWindow, IWindowTitlebar, I
     /// <summary>Last SetTrafficLightPosition value, or WindowOptions.Titlebar's position.</summary>
     public Point? TrafficLightPosition => _traffic ?? Options.Titlebar?.TrafficLightPosition;
     Point? _traffic;
-    internal void SetTrafficLightPosition(Point position) => _traffic = position;
+    void IWindowTitlebar.SetTrafficLightPosition(Point position) => _traffic = position;
     /// <summary>Last SetNativeTitlebarVisible value (default true).</summary>
     public bool NativeTitlebarVisible { get; private set; } = true;
-    internal void SetNativeTitlebarVisible(bool visible) => NativeTitlebarVisible = visible;
+    void IWindowTitlebar.SetNativeTitlebarVisible(bool visible) => NativeTitlebarVisible = visible;
     WindowDecorations? _requestedDecorations;
-    internal Decorations Decorations => (_requestedDecorations ?? Options.Decorations) == WindowDecorations.Client ? Decorations.Client() : Decorations.Server;
-    internal void RequestDecorations(WindowDecorations decorations) => _requestedDecorations = decorations;
+    Decorations IPlatformWindow.Decorations => (_requestedDecorations ?? Options.Decorations) == WindowDecorations.Client ? Decorations.Client() : Decorations.Server;
+    void IPlatformWindow.RequestDecorations(WindowDecorations decorations) => _requestedDecorations = decorations;
     /// <summary>Number of RequestAttention calls made while the window was not active (active windows ignore it, as on macOS).</summary>
     public int AttentionRequests { get; private set; }
-    internal void RequestAttention() { if (!IsActive) AttentionRequests++; }
+    void IPlatformWindow.RequestAttention() { if (!IsActive) AttentionRequests++; }
     internal WindowVisibility Visibility { get; private set; } = WindowVisibility.Visible;
     internal Action<WindowVisibility>? OnVisibilityChange { get; set; }
     /// <summary>Simulates the OS covering/uncovering the window: updates Visibility and calls OnVisibilityChange when it changed.</summary>
@@ -445,11 +437,15 @@ public sealed partial class HeadlessWindow : IPlatformWindow, IWindowTitlebar, I
         Visibility = visibility;
         OnVisibilityChange?.Invoke(visibility);
     }
-    List<HeadlessWindow>? _tabGroup;
-    string? _tabbingId;
-    bool _tabbingSet;
-    internal string? TabbingIdentifier => _tabbingSet ? _tabbingId : Options.TabbingIdentifier;
-    internal void SetTabbingIdentifier(string? identifier) { _tabbingSet = true; _tabbingId = identifier; }
+
+    sealed class TabGroup : List<HeadlessWindow>
+    {
+        internal HeadlessWindow? Selected;
+    }
+
+    TabGroup? _tabGroup;
+    internal string? TabbingIdentifier { get; private set; }
+    void IWindowTabs.SetTabbingIdentifier(string? identifier) => TabbingIdentifier = identifier;
     internal IReadOnlyList<IPlatformWindow>? TabbedWindows => _tabGroup is { Count: > 1 } g ? g.ToArray() : null;   // AppKit: nil when not tabbed
     internal bool TabBarVisible => _tabBarShown ?? _tabGroup is { Count: > 1 };
     bool? _tabBarShown;   // Set by a ToggleTabBar action; AppKit retains the toggled state.
@@ -475,7 +471,7 @@ public sealed partial class HeadlessWindow : IPlatformWindow, IWindowTitlebar, I
     // on_select_next_tab, on_select_previous_tab, on_toggle_tab_bar).
     internal Action<SystemWindowTabAction>? OnSystemWindowTabAction { get; set; }
     /// <summary>The selected tab of this window's tab group (AppKit: tabGroup.selectedWindow); this window when it is not tabbed.</summary>
-    public HeadlessWindow SelectedTab => _tabGroup is { Count: > 1 } g && _platform.TabSelection.TryGetValue(g, out var s) && g.Contains(s) ? s : this;
+    public HeadlessWindow SelectedTab => _tabGroup is { Count: > 1, Selected: { } s } g && g.Contains(s) ? s : this;
     /// <summary>Simulates the user choosing a native tab item in the Window menu (or its shortcut) on this window: does what AppKit does
     /// (move the tab out, merge, select the next/previous tab with wrap-around, toggle the tab bar), then calls OnSystemWindowTabAction.</summary>
     public void SimulateSystemWindowTabAction(SystemWindowTabAction action)
@@ -485,11 +481,11 @@ public sealed partial class HeadlessWindow : IPlatformWindow, IWindowTitlebar, I
             case SystemWindowTabAction.MoveTabToNewWindow: MoveTabToNewWindow(); break;
             case SystemWindowTabAction.MergeAllWindows:
                 MergeAllWindows();
-                if (_tabGroup is { } merged) _platform.TabSelection[merged] = this;
+                if (_tabGroup is { } merged) merged.Selected = this;
                 break;
             case SystemWindowTabAction.SelectNextTab or SystemWindowTabAction.SelectPreviousTab when _tabGroup is { Count: > 1 } g:
                 int i = g.IndexOf(SelectedTab), n = g.Count;
-                _platform.TabSelection[g] = g[(i + (action == SystemWindowTabAction.SelectNextTab ? 1 : n - 1)) % n];
+                g.Selected = g[(i + (action == SystemWindowTabAction.SelectNextTab ? 1 : n - 1)) % n];
                 break;
             case SystemWindowTabAction.ToggleTabBar: _tabBarShown = !TabBarVisible; break;
         }
@@ -497,10 +493,10 @@ public sealed partial class HeadlessWindow : IPlatformWindow, IWindowTitlebar, I
     }
     /// <summary>Number of ToggleWindowTabOverview calls.</summary>
     public int TabOverviewToggles { get; private set; }
-    internal void ToggleWindowTabOverview() => TabOverviewToggles++;
-    internal byte[]? NativeWindowState() =>
+    void IWindowTabs.ToggleWindowTabOverview() => TabOverviewToggles++;
+    byte[]? IWindowRestoration.NativeWindowState() =>
         IsFullscreen ? null : System.Text.Encoding.UTF8.GetBytes(FormattableString.Invariant($"gpx-headless-1;{_origin.X};{_origin.Y};{ContentSize.Width};{ContentSize.Height};{(IsZoomed ? 1 : 0)}"));
-    internal void RestoreNativeWindowState(ReadOnlySpan<byte> state)
+    void IWindowRestoration.RestoreNativeWindowState(ReadOnlySpan<byte> state)
     {
         // Invalid data is ignored as a whole (IPlatformWindow contract): every field is checked before anything is applied.
         var parts = System.Text.Encoding.UTF8.GetString(state).Split(';');
@@ -519,7 +515,7 @@ public sealed partial class HeadlessWindow : IPlatformWindow, IWindowTitlebar, I
     internal Point MousePosition { get; private set; }
     internal Modifiers Modifiers { get; private set; }
     internal bool IsActive { get; private set; }
-    internal string RendererName => "headless";
+    string IWindowPresentation.RendererName => "headless";
     /// <summary>True after Close.</summary>
     public bool IsClosed => _closed;
     /// <summary>True after Dispose.</summary>
@@ -544,9 +540,9 @@ public sealed partial class HeadlessWindow : IPlatformWindow, IWindowTitlebar, I
     internal IPlatformInputHandler? InputHandler { get; private set; }
     /// <summary>The window atlas.</summary>
     internal HeadlessAtlas Atlas { get; } = new();
-    internal IPlatformAtlas SpriteAtlas => Atlas;
+    IPlatformAtlas IWindowPresentation.SpriteAtlas => Atlas;
 
-    internal void SetTitle(string title) => Title = title;
+    void IPlatformWindow.SetTitle(string title) => Title = title;
     /// <summary>Activates this window and deactivates the others (like the OS key-window change).</summary>
     internal void Activate()
     {
@@ -561,9 +557,9 @@ public sealed partial class HeadlessWindow : IPlatformWindow, IWindowTitlebar, I
     internal bool IsFullscreen { get; private set; }
     internal void Minimize() { IsMinimized = true; SimulateActivation(false); }
     internal void Zoom() { if (!IsZoomed && !IsFullscreen) _restore = ScreenBounds; IsZoomed = !IsZoomed; }
-    internal void ToggleFullscreen() { if (!IsZoomed && !IsFullscreen) _restore = ScreenBounds; IsFullscreen = !IsFullscreen; }
+    void IPlatformWindow.ToggleFullscreen() { if (!IsZoomed && !IsFullscreen) _restore = ScreenBounds; IsFullscreen = !IsFullscreen; }
     /// <summary>Resizes, clamped to WindowOptions.MinSize like the OS does.</summary>
-    internal void Resize(Size contentSize)
+    void IPlatformWindow.Resize(Size contentSize)
     {
         if (Options.MinSize is { } min) contentSize = new Size(Math.Max(contentSize.Width, min.Width), Math.Max(contentSize.Height, min.Height));
         SimulateResize(contentSize, ScaleFactor);
@@ -572,7 +568,7 @@ public sealed partial class HeadlessWindow : IPlatformWindow, IWindowTitlebar, I
     {
         if (_closed) return;
         _closed = true;
-        _tabGroup?.Remove(this); _tabGroup = null;
+        MoveTabToNewWindow();
         _platform.RemoveWindow(this);
         OnClose?.Invoke();
     }
@@ -584,7 +580,7 @@ public sealed partial class HeadlessWindow : IPlatformWindow, IWindowTitlebar, I
     bool _animationTimerArmed;
     /// <summary>Like a display link: the frame comes one <see cref="FrameInterval"/> of virtual time later, so a running
     /// animation advances only when the test advances the clock (RunUntilParked never spins on it).</summary>
-    internal void RequestAnimationFrame()
+    void IWindowPresentation.RequestAnimationFrame()
     {
         AnimationFrameRequests++;
         if (_animationTimerArmed) return;
@@ -622,7 +618,7 @@ public sealed partial class HeadlessWindow : IPlatformWindow, IWindowTitlebar, I
             for (int i = kept; i < items.Length; i++) to.Add(in items[i]);
         }
     }
-    internal void SetInputHandler(IPlatformInputHandler? handler) => InputHandler = handler;
+    void IWindowInput.SetInputHandler(IPlatformInputHandler? handler) => InputHandler = handler;
     /// <summary>Rasterizes the last drawn scene, or null before the first frame.</summary>
     internal RgbaImage? CaptureFrame() { lock (_surfaceGate) return _presented is null ? null : SoftwareRaster.Render(_presented, Atlas, _surfaces); }
 
@@ -631,17 +627,14 @@ public sealed partial class HeadlessWindow : IPlatformWindow, IWindowTitlebar, I
     internal readonly object _surfaceGate = new(); // native presents arrive from producer threads
     /// <summary>Set false to simulate a renderer without surface support.</summary>
     public bool SupportsSurfaces { get; set; } = true;
-    internal ISurfaceHost? SurfaceHost => SupportsSurfaces ? this : null;
+    ISurfaceHost? IWindowPresentation.SurfaceHost => SupportsSurfaces ? this : null;
     /// <summary>Uploads received (tests: count frames handed to the "renderer").</summary>
     public int SurfaceUploads { get; private set; }
     /// <summary>Surfaces currently held.</summary>
     internal IReadOnlyDictionary<SurfaceId, SoftwareRaster.SurfaceImage> Surfaces => _surfaces;
-    void ISurfaceHost.UploadSurface(SurfaceId id, ulong generation, IntSize size, ReadOnlySpan<byte> rgba) => UploadSurface(id, generation, size, rgba);
-    void ISurfaceHost.DestroySurface(SurfaceId id) => DestroySurface(id);
-    INativeSurfaceTarget? INativeSurfaceHost.CreateNativeTarget(SurfaceId id, IntSize size) => CreateNativeTarget(id, size);
 
     /// <summary>Stores a CPU surface frame (ISurfaceHost); generations must increase.</summary>
-    internal void UploadSurface(SurfaceId id, ulong generation, IntSize size, ReadOnlySpan<byte> rgba)
+    void ISurfaceHost.UploadSurface(SurfaceId id, ulong generation, IntSize size, ReadOnlySpan<byte> rgba)
     {
         lock (_surfaceGate)
         {
@@ -652,7 +645,7 @@ public sealed partial class HeadlessWindow : IPlatformWindow, IWindowTitlebar, I
         }
     }
     /// <summary>Drops a surface and invalidates its native target (ISurfaceHost).</summary>
-    internal void DestroySurface(SurfaceId id)
+    void ISurfaceHost.DestroySurface(SurfaceId id)
     {
         lock (_surfaceGate)
         {
@@ -669,7 +662,7 @@ public sealed partial class HeadlessWindow : IPlatformWindow, IWindowTitlebar, I
     public int NativeTargetCount { get { lock (_surfaceGate) return _targets.Count; } }
     /// <summary>Creates a CPU-backed native target for id, invalidating an earlier one and dropping the surface's stored frame, as
     /// the wgpu store replaces its entry (INativeSurfaceHost). Core uploads its current CPU frame again after creating a target.</summary>
-    internal INativeSurfaceTarget? CreateNativeTarget(SurfaceId id, IntSize size)
+    INativeSurfaceTarget? INativeSurfaceHost.CreateNativeTarget(SurfaceId id, IntSize size)
     {
         // Like a GPU texture over the device limit, a size whose pixels do not fit in one array gets no target.
         if (!SupportsNativeSurfaces || IsDisposed || size.Width <= 0 || size.Height <= 0 || (long)size.Width * size.Height * 4 > Array.MaxLength)

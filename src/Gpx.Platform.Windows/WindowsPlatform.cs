@@ -206,14 +206,14 @@ public sealed unsafe partial class WindowsPlatform : IPlatformBackend
     }
 
     // Foregrounds the first window (Windows may flash the taskbar button instead). GPX_NO_ACTIVATE=1 disables it.
-    internal void Activate(bool ignoringOtherApps)
+    void IPlatformBackend.Activate(bool ignoringOtherApps)
     {
         if (Environment.GetEnvironmentVariable("GPX_NO_ACTIVATE") == "1") return;
         foreach (var w in Windows.Values) { w.Activate(); break; }
     }
 
     // Windows has no app-wide hide: minimize every window.
-    internal void Hide() { foreach (var w in Windows.Values) User32.ShowWindow(w.Hwnd, User32.SW_MINIMIZE); }
+    void IPlatformBackend.Hide() { foreach (var w in Windows.Values) User32.ShowWindow(w.Hwnd, User32.SW_MINIMIZE); }
 
     internal IPlatformWindow OpenWindow(WindowOptions options)
     {
@@ -227,7 +227,7 @@ public sealed unsafe partial class WindowsPlatform : IPlatformBackend
 
     internal IPlatformWindow? LastOpenedPlatformWindow { get; private set; }
     internal void OnQuit(Action callback) => _onQuit.Add(callback);
-    internal void OnReopen(Action callback) { } // Windows has no Dock re-open event
+    void IPlatformBackend.OnReopen(Action callback) { } // Windows has no Dock re-open event
 
     // ---- menus: one Win32 menu bar per window; items failing OnValidateMenuAction are grayed when their menu opens ----
     internal void SetMenus(IReadOnlyList<PlatformMenu> menus)
@@ -270,7 +270,7 @@ public sealed unsafe partial class WindowsPlatform : IPlatformBackend
     }
 
     // ---- cursor: the window re-applies it on every WM_SETCURSOR over its client area ----
-    internal void SetCursorStyle(CursorStyle style)
+    void IPlatformBackend.SetCursorStyle(CursorStyle style)
     {
         _cursor = style;
         User32.SetCursor(CursorHandle(style));

@@ -84,6 +84,14 @@ internal static class KeyMap
         return true;
     }
 
+    // Reverse the same US layout used to encode the event, including shifted punctuation.
+    internal static Keystroke? TypedKeystroke(char c)
+    {
+        if (!s_codeForChar.TryGetValue(c, out var code)) return null;
+        var (key, shifted) = s_us[code];
+        return new Keystroke(new Modifiers(Shift: c == shifted), KeyText.Char(key), KeyText.Char(c));
+    }
+
     /// <summary>US ANSI. Returns false for unknown keys.</summary>
     public static bool TryEncode(Keystroke k, out ushort code, out string chars, out string unmodified)
     {

@@ -15,18 +15,17 @@ public sealed unsafe partial class MacPlatform
     /// <summary>The private named pasteboard the Find pasteboard calls use, or null for the system Find pasteboard.</summary>
     public static string? FindPasteboardName => s_findPasteboardName;
 
-    static void UseClipboardPasteboard(string? name)
+    // Callers resolve defaults or validate the private names before selecting either board.
+    static void UseClipboardPasteboard(string name)
     {
-        s_pasteboardName = NonEmpty(name);
-        var n = s_pasteboardName ?? "";
-        fixed (char* p = n) N.gpx_clipboard_use_named(s_pasteboardName is null ? null : p, n.Length);
+        s_pasteboardName = name;
+        fixed (char* p = name) N.gpx_clipboard_use_named(p, name.Length);
     }
 
-    static void UseFindPasteboard(string? name)
+    static void UseFindPasteboard(string name)
     {
-        s_findPasteboardName = NonEmpty(name);
-        var n = s_findPasteboardName ?? "";
-        fixed (char* p = n) N.gpx_find_pasteboard_use_named(s_findPasteboardName is null ? null : p, n.Length);
+        s_findPasteboardName = name;
+        fixed (char* p = name) N.gpx_find_pasteboard_use_named(p, name.Length);
     }
 
     /// <summary>Both names required, so a test can never fall back to the user's pasteboards.</summary>
@@ -43,11 +42,11 @@ public sealed unsafe partial class MacPlatform
         s_pasteboardName = null; s_findPasteboardName = null;
     }
 
-    internal ClipboardItem? ReadFromClipboard() => MacPasteboard.Read(MacPasteboard.Clipboard);
-    internal void WriteToClipboard(ClipboardItem item) => MacPasteboard.Write(MacPasteboard.Clipboard, item);
+    ClipboardItem? IPlatformBackend.ReadFromClipboard() => MacPasteboard.Read(MacPasteboard.Clipboard);
+    void IPlatformBackend.WriteToClipboard(ClipboardItem item) => MacPasteboard.Write(MacPasteboard.Clipboard, item);
     // ReadFromClipboardAsync: the IPlatformBackend default, a completed task (the macOS clipboard is synchronous, as upstream).
-    internal ClipboardItem? ReadFromFindPasteboard() => MacPasteboard.Read(MacPasteboard.Find);
-    internal void WriteToFindPasteboard(ClipboardItem item) => MacPasteboard.Write(MacPasteboard.Find, item);
+    ClipboardItem? IPlatformBackend.ReadFromFindPasteboard() => MacPasteboard.Read(MacPasteboard.Find);
+    void IPlatformBackend.WriteToFindPasteboard(ClipboardItem item) => MacPasteboard.Write(MacPasteboard.Find, item);
 
     // Test hooks work on private pasteboards only.
     static int Which(bool find) => find ? MacPasteboard.Find : MacPasteboard.Clipboard;

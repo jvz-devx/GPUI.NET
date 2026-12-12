@@ -25,7 +25,7 @@ public sealed unsafe partial class MacPlatform
             return new(new string(id, 0, Math.Min(idLen, 256)), new string(name, 0, Math.Min(nameLen, 256)));
         }
     }
-    internal void OnKeyboardLayoutChange(Action callback) => _onKeyboard.Add(callback);
+    void IPlatformBackend.OnKeyboardLayoutChange(Action callback) => _onKeyboard.Add(callback);
     // Runs on a later main-queue turn; Displays already reflects the change.
     void IPlatformBackend.OnDisplaysChange(Action callback)
     {
@@ -69,7 +69,7 @@ public sealed unsafe partial class MacPlatform
         fixed (char* p = full) N.gpx_reveal_path(p, full.Length);
     }
 
-    internal Task<IReadOnlyList<string>?> PromptForPaths(PathPromptOptions options)
+    Task<IReadOnlyList<string>?> IPlatformBackend.PromptForPaths(PathPromptOptions options)
     {
         var tcs = new TaskCompletionSource<IReadOnlyList<string>?>(TaskCreationOptions.RunContinuationsAsynchronously);
         Begin(CreatePanel(options.Files, options.Directories, options.Multiple, save: false, options.Prompt, options.Directory, null),
@@ -77,7 +77,7 @@ public sealed unsafe partial class MacPlatform
         return tcs.Task;
     }
 
-    internal Task<string?> PromptForNewPath(string directory, string? suggestedName = null)
+    Task<string?> IPlatformBackend.PromptForNewPath(string directory, string? suggestedName)
     {
         var tcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
         Begin(CreatePanel(false, false, false, save: true, null, directory, suggestedName), s => tcs.TrySetResult(string.IsNullOrEmpty(s) ? null : s));

@@ -112,24 +112,5 @@ internal sealed class WindowsDispatcher : IPlatformDispatcher
 
     internal int Pending { get { lock (_timers.Gate) return _timers.IsClosed ? 0 : _turns.Count; } }
 
-    internal void Shutdown()
-    {
-        try
-        {
-            lock (_timers.Gate)
-            {
-                try { _timers.Close(); }
-                finally { _turns.Close(IsMainThread); }
-            }
-        }
-        finally
-        {
-            if (!_timers.Gate.IsHeldByCurrentThread) DispatcherLifecycle.Stop(this);
-            else ThreadPool.UnsafeQueueUserWorkItem(static (WindowsDispatcher dispatcher) =>
-            {
-                lock (dispatcher._timers.Gate) { }
-                DispatcherLifecycle.Stop(dispatcher);
-            }, this, preferLocal: false);
-        }
-    }
+    internal void Shutdown() => _timers.Shutdown(this, _turns);
 }

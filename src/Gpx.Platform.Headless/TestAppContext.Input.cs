@@ -13,7 +13,12 @@ public sealed partial class TestAppContext
     /// <summary>Double-click interval used to compute click counts (macOS default is about 0.5 s).</summary>
     public TimeSpan DoubleClickInterval { get; set; } = TimeSpan.FromMilliseconds(500);
 
-    HeadlessWindow Pw(Window? window) => PlatformWindow(window);
+    DispatchEventResult Send(HeadlessWindow window, PlatformInput input)
+    {
+        var result = window.SimulateInput(input);
+        RunUntilParked();
+        return result;
+    }
 
     /// <summary>
     /// Types keystrokes separated by spaces, like GPUI's <c>simulate_keystrokes</c>:
@@ -32,13 +37,12 @@ public sealed partial class TestAppContext
     /// <summary>Sends one keystroke (key down then key up) and runs until parked. Returns the key-down dispatch result. <code>var r = cx.SimulateKeystroke(Keystroke.Parse("cmd-s")); Assert(!r.Propagate);</code></summary>
     public DispatchEventResult SimulateKeystroke(Keystroke keystroke, Window? window = null)
     {
-        var pw = Pw(window);
+        var pw = PlatformWindow(window);
         var r = pw.SimulateInput(new KeyDownEvent(keystroke));
         if (r.Propagate && keystroke.KeyChar is { Length: > 0 } text && !keystroke.Modifiers.Control && !keystroke.Modifiers.Platform)
             pw.InputHandler?.ReplaceTextInRange(null, text);
         RunUntilParked();
-        pw.SimulateInput(new KeyUpEvent(keystroke));
-        RunUntilParked();
+        Send(pw, new KeyUpEvent(keystroke));
         return r;
     }
 
@@ -63,7 +67,7 @@ public sealed partial class TestAppContext
             }
             else
             {
-                Pw(window).InputHandler?.ReplaceTextInRange(null, g);
+                PlatformWindow(window).SimulateTextInsertion(g);
                 RunUntilParked();
             }
         }
@@ -73,7 +77,7 @@ public sealed partial class TestAppContext
     /// unless selectedRange (relative to the new text) is given. Example: <c>cx.SimulateImeCompose("にほ")</c>.</summary>
     public void SimulateImeCompose(string markedText, Utf16Range? selectedRange = null, Window? window = null)
     {
-        var h = Pw(window).InputHandler ?? throw new InvalidOperationException(NoHandler);
+        var h = PlatformWindow(window).InputHandler ?? throw new InvalidOperationException(NoHandler);
         h.ReplaceAndMarkTextInRange(null, markedText, selectedRange ?? new Utf16Range(markedText.Length, markedText.Length));
         RunUntilParked();
     }
@@ -81,7 +85,7 @@ public sealed partial class TestAppContext
     /// <summary>Simulates committing an IME composition with the final text (replaces the marked range). <code>cx.SimulateImeCompose("にほ"); cx.SimulateImeCommit("日本");</code></summary>
     public void SimulateImeCommit(string text, Window? window = null)
     {
-        var h = Pw(window).InputHandler ?? throw new InvalidOperationException(NoHandler);
+        var h = PlatformWindow(window).InputHandler ?? throw new InvalidOperationException(NoHandler);
         h.ReplaceTextInRange(null, text);
         RunUntilParked();
     }
@@ -90,31 +94,21 @@ public sealed partial class TestAppContext
 
     /// <summary>Moves the mouse to position (window logical px), optionally with a button held (dragging). <code>cx.SimulateMouseMove(new Point(40, 12)); // hover</code></summary>
     public DispatchEventResult SimulateMouseMove(Point position, MouseButton? pressed = null, Modifiers modifiers = default, Window? window = null)
-    {
-        var r = Pw(window).SimulateInput(new MouseMoveEvent(position, pressed, modifiers));
-        RunUntilParked();
-        return r;
-    }
+        => Send(PlatformWindow(window), new MouseMoveEvent(position, pressed, modifiers));
 
     /// <summary>Presses a mouse button at position. clickCount null = computed from the previous press as the desktop backends do: the
     /// same button within <see cref="DoubleClickInterval"/> and 4 px counts up (double/triple click). <code>cx.SimulateMouseDown(new Point(40, 12), MouseButton.Right);</code></summary>
     public DispatchEventResult SimulateMouseDown(Point position, MouseButton button = MouseButton.Left, Modifiers modifiers = default, int? clickCount = null, Window? window = null)
     {
-        var pw = Pw(window);
+        var pw = PlatformWindow(window);
         int count = clickCount ?? NextClickCount(position, button);
         _lastClickCount = count; _lastClickPos = position; _lastClickButton = button; _lastClickTime = Dispatcher.Now;
-        var r = pw.SimulateInput(new MouseDownEvent(button, position, modifiers, count));
-        RunUntilParked();
-        return r;
+        return Send(pw, new MouseDownEvent(button, position, modifiers, count));
     }
 
     /// <summary>Releases a mouse button at position (click count of the matching press). <code>cx.SimulateMouseUp(new Point(40, 12));</code></summary>
     public DispatchEventResult SimulateMouseUp(Point position, MouseButton button = MouseButton.Left, Modifiers modifiers = default, Window? window = null)
-    {
-        var r = Pw(window).SimulateInput(new MouseUpEvent(button, position, modifiers, Math.Max(1, _lastClickCount)));
-        RunUntilParked();
-        return r;
-    }
+        => Send(PlatformWindow(window), new MouseUpEvent(button, position, modifiers, Math.Max(1, _lastClickCount)));
 
     int NextClickCount(Point p, MouseButton button)
     {
@@ -150,39 +144,25 @@ public sealed partial class TestAppContext
 
     /// <summary>Scrolls by a pixel delta at position (positive Y = content moves down, i.e. scroll toward the top). <code>cx.SimulateScroll(new Point(50, 50), new Point(0, -120)); // scroll down 120 px</code></summary>
     public DispatchEventResult SimulateScroll(Point position, Point pixelDelta, Modifiers modifiers = default, Window? window = null)
-    {
-        var r = Pw(window).SimulateInput(new ScrollWheelEvent(position, new ScrollDelta(pixelDelta, true), modifiers));
-        RunUntilParked();
-        return r;
-    }
+        => Send(PlatformWindow(window), new ScrollWheelEvent(position, new ScrollDelta(pixelDelta, true), modifiers));
 
     /// <summary>Simulates force-touch trackpad pressure at position (window logical px).
     /// <code>cx.SimulateMousePressure(new Point(20, 10), 1f, PressureStage.Force);</code></summary>
     public DispatchEventResult SimulateMousePressure(Point position, float pressure, PressureStage stage, Modifiers modifiers = default, Window? window = null)
-    {
-        var r = Pw(window).SimulateInput(new MousePressureEvent(position, pressure, stage, modifiers));
-        RunUntilParked();
-        return r;
-    }
+        => Send(PlatformWindow(window), new MousePressureEvent(position, pressure, stage, modifiers));
 
     /// <summary>Simulates a trackpad pinch at position; delta &gt; 0 zooms in. <code>cx.SimulatePinch(new Point(100, 100), 0.25f);</code></summary>
     public DispatchEventResult SimulatePinch(Point position, float delta, TouchPhase phase = TouchPhase.Moved, Modifiers modifiers = default, Window? window = null)
-    {
-        var r = Pw(window).SimulateInput(new PinchEvent(position, delta, modifiers, phase));
-        RunUntilParked();
-        return r;
-    }
+        => Send(PlatformWindow(window), new PinchEvent(position, delta, modifiers, phase));
 
     /// <summary>Simulates files dragged in from the OS and hovering at position (FileDropEvent Entered + Pending). Nothing touches the
     /// file system. Follow with <see cref="SimulateFileDrop"/> or <see cref="SimulateFileDragExit"/>.
     /// <code>cx.SimulateFileDragOver(new Point(50, 50), ["/tmp/a.txt"]);</code></summary>
     public void SimulateFileDragOver(Point position, IReadOnlyList<string> paths, Window? window = null)
     {
-        var pw = Pw(window);
-        pw.SimulateInput(new FileDropEvent(FileDropPhase.Entered, position, new ExternalPaths(paths)));
-        RunUntilParked();
-        pw.SimulateInput(new FileDropEvent(FileDropPhase.Pending, position));
-        RunUntilParked();
+        var pw = PlatformWindow(window);
+        Send(pw, new FileDropEvent(FileDropPhase.Entered, position, new ExternalPaths(paths)));
+        Send(pw, new FileDropEvent(FileDropPhase.Pending, position));
     }
 
     /// <summary>Simulates dropping files from the OS at position (Entered, Pending, Submit). Returns true when a drop target
@@ -190,29 +170,21 @@ public sealed partial class TestAppContext
     public bool SimulateFileDrop(Point position, IReadOnlyList<string> paths, Window? window = null)
     {
         SimulateFileDragOver(position, paths, window);
-        var r = Pw(window).SimulateInput(new FileDropEvent(FileDropPhase.Submit, position));
-        RunUntilParked();
-        return !r.Propagate;
+        return !Send(PlatformWindow(window), new FileDropEvent(FileDropPhase.Submit, position)).Propagate;
     }
 
     /// <summary>Simulates an OS file drag leaving the window without a drop (cancels the drag). <code>cx.SimulateFileDragExit();</code></summary>
     public void SimulateFileDragExit(Window? window = null)
-    {
-        Pw(window).SimulateInput(new FileDropEvent(FileDropPhase.Exited, default));
-        RunUntilParked();
-    }
+        => Send(PlatformWindow(window), new FileDropEvent(FileDropPhase.Exited, default));
 
     /// <summary>Changes the held modifier keys (fires OnModifiersChanged listeners). <code>cx.SimulateModifiersChanged(Modifiers.Shift);</code></summary>
     public void SimulateModifiersChanged(Modifiers modifiers, Window? window = null)
-    {
-        Pw(window).SimulateInput(new ModifiersChangedEvent(modifiers));
-        RunUntilParked();
-    }
+        => Send(PlatformWindow(window), new ModifiersChangedEvent(modifiers));
 
     /// <summary>Activates or deactivates the window (focus is blurred while inactive and restored on activation). <code>cx.SimulateWindowActivation(false); cx.SimulateWindowActivation(true);</code></summary>
     public void SimulateWindowActivation(bool active, Window? window = null)
     {
-        Pw(window).SimulateActivation(active);
+        PlatformWindow(window).SimulateActivation(active);
         RunUntilParked();
     }
 
@@ -305,7 +277,7 @@ public sealed partial class TestAppContext
                     "new ReplayOptions { SecureTextPlaceholder = 'x' } to type that character for each redacted unit instead.");
             }
         }
-        var pw = Pw(w);
+        var pw = PlatformWindow(w);
         if (pw.ContentSize != recording.WindowSize) { pw.SimulateResize(recording.WindowSize, pw.ScaleFactor); RunUntilParked(); }
         double clock = 0;
         foreach (var e in recording.Events)
