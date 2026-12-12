@@ -161,14 +161,14 @@ internal sealed unsafe class X11Window : IPlatformWindow, IWindowAccessibility, 
     {
         if (_modalChildren.Contains(child)) return;
         _modalChildren.Add(child);
-        Count("blocked");
+        CountEvent("blocked");
         if (_modalChildren.Count == 1 && !_disposed) X.XDefineCursor(_backend.Display, XWindow, _backend.CursorFor(CursorStyle.Arrow));
     }
 
     void RemoveModalChild(X11Window child)
     {
         if (!_modalChildren.Remove(child) || _modalChildren.Count > 0 || _disposed) return;
-        Count("unblocked");
+        CountEvent("unblocked");
         X.XDefineCursor(_backend.Display, XWindow, _backend.CursorFor(Platform.CursorStyle));
         X.XFlush(_backend.Display);
     }
@@ -449,7 +449,7 @@ internal sealed unsafe class X11Window : IPlatformWindow, IWindowAccessibility, 
             iconic = *(nint*)data == 3; // IconicState
         if (data != null) X.XFree(data);
         _fullscreen = fs; _maximized = mv && mh; _minimized = iconic || hidden;
-        Count("wm-state");
+        CountEvent("wm-state");
     }
 
     void SendWmState(int action, nint a1, nint a2) =>
@@ -521,9 +521,8 @@ internal sealed unsafe class X11Window : IPlatformWindow, IWindowAccessibility, 
 
     /// <summary>X events this window translated, by kind (tests assert the real X path delivered them).</summary>
     internal Dictionary<string, int> EventCounts { get; } = new();
-    void Count(string k) => EventCounts[k] = EventCounts.TryGetValue(k, out var n) ? n + 1 : 1;
-    internal void CountEvent(string k) => Count(k);
-    internal DispatchEventResult SendInput(PlatformInput e) => Send(e);
+    internal void CountEvent(string name) =>
+        System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(EventCounts, name, out _)++;
 
     // ---- XInput 2 ---------------------------------------------------------------------------------------------------
     /// <summary>Core-like state bits (modifiers + Button1..3Mask) from an XI2 modifier state and button mask.</summary>
@@ -544,91 +543,106 @@ internal sealed unsafe class X11Window : IPlatformWindow, IWindowAccessibility, 
     {
         if (IsBlocked) return;
         var xi = _backend.XInput2;
-        switch (evtype)
+        if (evtype is XI.XI_Enter or XI.XI_Leave)
         {
-            case XI.XI_ButtonPress:
-            case XI.XI_ButtonRelease:
-            {
-                bool press = evtype == XI.XI_ButtonPress;
-                if (press) MousePressed();
-                uint btn = (uint)*(int*)(d + XOff.XIDev_detail);
-                uint st = XiState(d + XOff.XIDev_mods, d + XOff.XIDev_buttons);
-                var mods = X11InputMapping.ModifiersFromState(st);
-                var p = new Point((float)(*(double*)(d + XOff.XIDev_event_x) / ScaleFactor), (float)(*(double*)(d + XOff.XIDev_event_y) / ScaleFactor));
-                _mouse = p;
-                if (X11InputMapping.WheelLines(btn) is { } lines)
-                {
-                    if (!press) break;
-                    // A device with scroll valuators sends emulated wheel buttons next to its smooth XI_Motion events; the motion
-                    // events carry the scroll, so the emulated presses are skipped (as upstream does).
-                    if ((*(int*)(d + XOff.XIDev_flags) & XI.XIPointerEmulated) != 0) { Count("xi2-wheel-emulated-skipped"); break; }
-                    _mods = mods;
-                    Count("xi2-wheel");
-                    Send(new ScrollWheelEvent(p, new ScrollDelta(lines, false), mods));
-                    break;
-                }
-                if (X11InputMapping.Button(btn) is not { } b) break;
-                if (press)
-                {
-                    Count("xi2-button-press");
-                    _mods = mods;
-                    int clicks = X11InputMapping.RegisterClick(_clicks, b, p, _clock.ElapsedMilliseconds);
-                    Send(new MouseDownEvent(b, p, mods, clicks, FirstMouse: !_active));
-                    LastClickCount = clicks;
-                }
-                else
-                {
-                    Count("xi2-button-release");
-                    Send(new MouseUpEvent(b, p, mods, Math.Max(1, LastClickCount)));
-                }
-                break;
-            }
-            case XI.XI_Motion:
-            {
-                uint st = XiState(d + XOff.XIDev_mods, d + XOff.XIDev_buttons);
-                var mods = X11InputMapping.ModifiersFromState(st);
-                var p = new Point((float)(*(double*)(d + XOff.XIDev_event_x) / ScaleFactor), (float)(*(double*)(d + XOff.XIDev_event_y) / ScaleFactor));
-                byte* vs = d + XOff.XIDev_valuators;
-                int len = *(int*)(vs + XOff.XIValuatorState_mask_len);
-                byte* maskp = *(byte**)(vs + XOff.XIValuatorState_mask);
-                double* values = *(double**)(vs + XOff.XIValuatorState_values);
-                var mask = maskp == null ? ReadOnlySpan<byte>.Empty : new ReadOnlySpan<byte>(maskp, len);
-                int nvals = 0; for (int i = 0; i < len * 8; i++) if (Input.X11ScrollValuators.MaskBit(mask, i)) nvals++;
-                var vals = values == null ? ReadOnlySpan<double>.Empty : new ReadOnlySpan<double>(values, nvals);
-                _mouse = p; _mods = mods;
-                // Pointer motion only when x/y valuators (0/1) changed: scroll-only motion events must not look like moves.
-                if (Input.X11ScrollValuators.MaskBit(mask, 0) || Input.X11ScrollValuators.MaskBit(mask, 1))
-                {
-                    Count("xi2-motion");
-                    Send(new MouseMoveEvent(p, X11InputMapping.PressedButton(st), mods));
-                }
-                if (xi?.Scroll.Delta(*(int*)(d + XOff.XIDev_sourceid), mask, vals) is { } delta)
-                {
-                    Count("xi2-smooth-scroll");
-                    Send(new ScrollWheelEvent(p, new ScrollDelta(delta, false), mods));
-                }
-                break;
-            }
-            case XI.XI_Enter:
-            case XI.XI_Leave:
-            {
-                // The valuators are global: forget the last values so re-entering does not produce a jump.
-                xi?.Scroll.ResetAll();
-                if (*(int*)(d + XOff.XIEnter_mode) is 1 or 2) break; // NotifyGrab / NotifyUngrab
-                uint st = XiState(d + XOff.XIEnter_mods, d + XOff.XIEnter_buttons);
-                var p = new Point((float)(*(double*)(d + XOff.XIEnter_event_x) / ScaleFactor), (float)(*(double*)(d + XOff.XIEnter_event_y) / ScaleFactor));
-                _mouse = p;
-                if (evtype == XI.XI_Enter) { Count("xi2-enter"); Send(new MouseMoveEvent(p, X11InputMapping.PressedButton(st), X11InputMapping.ModifiersFromState(st))); }
-                else { Count("xi2-leave"); Count("leave"); Send(new MouseExitEvent(p, X11InputMapping.PressedButton(st), X11InputMapping.ModifiersFromState(st))); }
-                break;
-            }
+            // The valuators are global: forget the last values so re-entering does not produce a jump.
+            xi?.Scroll.ResetAll();
+            if (*(int*)(d + XOff.XIEnter_mode) is 1 or 2) return; // NotifyGrab / NotifyUngrab
+            bool leave = evtype == XI.XI_Leave;
+            CountEvent(leave ? "xi2-leave" : "xi2-enter");
+            MoveOrExit(XiPosition(d, XOff.XIEnter_event_x, XOff.XIEnter_event_y),
+                XiState(d + XOff.XIEnter_mods, d + XOff.XIEnter_buttons), leave);
+            return;
+        }
+        if (evtype is not (XI.XI_ButtonPress or XI.XI_ButtonRelease or XI.XI_Motion)) return;
+        if (evtype == XI.XI_ButtonPress) MousePressed();
+        uint st = XiState(d + XOff.XIDev_mods, d + XOff.XIDev_buttons);
+        var p = XiPosition(d, XOff.XIDev_event_x, XOff.XIDev_event_y);
+        if (evtype != XI.XI_Motion)
+        {
+            Button(*(uint*)(d + XOff.XIDev_detail), evtype == XI.XI_ButtonPress, p, st, *(int*)(d + XOff.XIDev_flags));
+            return;
+        }
+
+        var mods = X11InputMapping.ModifiersFromState(st);
+        byte* vs = d + XOff.XIDev_valuators;
+        int len = *(int*)(vs + XOff.XIValuatorState_mask_len);
+        byte* maskp = *(byte**)(vs + XOff.XIValuatorState_mask);
+        double* values = *(double**)(vs + XOff.XIValuatorState_values);
+        var mask = maskp == null ? ReadOnlySpan<byte>.Empty : new ReadOnlySpan<byte>(maskp, len);
+        int nvals = 0;
+        foreach (byte bits in mask) nvals += System.Numerics.BitOperations.PopCount(bits);
+        var vals = values == null ? ReadOnlySpan<double>.Empty : new ReadOnlySpan<double>(values, nvals);
+        _mouse = p; _mods = mods;
+        // Pointer motion only when x/y valuators (0/1) changed: scroll-only motion events must not look like moves.
+        if (Input.X11ScrollValuators.MaskBit(mask, 0) || Input.X11ScrollValuators.MaskBit(mask, 1))
+        {
+            CountEvent("xi2-motion");
+            SendInput(new MouseMoveEvent(p, X11InputMapping.PressedButton(st), mods));
+        }
+        if (xi?.Scroll.Delta(*(int*)(d + XOff.XIDev_sourceid), mask, vals) is { } delta)
+        {
+            CountEvent("xi2-smooth-scroll");
+            SendInput(new ScrollWheelEvent(p, new ScrollDelta(delta, false), mods));
         }
     }
 
-    // ---- event translation -----------------------------------------------------------------------------------------------------
-    DispatchEventResult Send(PlatformInput e)
+    Point XiPosition(byte* data, int x, int y) =>
+        new((float)(*(double*)(data + x) / ScaleFactor), (float)(*(double*)(data + y) / ScaleFactor));
+
+    void Button(uint number, bool press, Point p, uint state, int? xiFlags = null)
     {
-        if (IsBlocked) { Count("input-blocked"); return new DispatchEventResult(false, false); }
+        // Core counts raw buttons and remembers every press. XI2 remembers every position,
+        // but only updates modifiers and counts presses that produced input.
+        var mods = X11InputMapping.ModifiersFromState(state);
+        if (xiFlags is null)
+        {
+            CountEvent(press ? "button-press" : "button-release");
+            if (press) _mods = mods;
+        }
+        if (press || xiFlags.HasValue) _mouse = p;
+        if (press && X11InputMapping.WheelLines(number) is { } lines)
+        {
+            // Smooth XI_Motion already carries the delta for emulated wheel buttons.
+            if ((xiFlags.GetValueOrDefault() & XI.XIPointerEmulated) != 0)
+            {
+                CountEvent("xi2-wheel-emulated-skipped");
+                return;
+            }
+            _mods = mods;
+            CountEvent(xiFlags.HasValue ? "xi2-wheel" : "wheel");
+            SendInput(new ScrollWheelEvent(p, new ScrollDelta(lines, false), mods));
+            return;
+        }
+        if (X11InputMapping.Button(number) is not { } button) return;
+        if (xiFlags.HasValue) CountEvent(press ? "xi2-button-press" : "xi2-button-release");
+        if (press)
+        {
+            _mods = mods;
+            int clicks = X11InputMapping.RegisterClick(_clicks, button, p, _clock.ElapsedMilliseconds);
+            SendInput(new MouseDownEvent(button, p, mods, clicks, FirstMouse: !_active));
+            LastClickCount = clicks;
+        }
+        else
+        {
+            _mouse = p;
+            SendInput(new MouseUpEvent(button, p, mods, Math.Max(1, LastClickCount)));
+        }
+    }
+
+    void MoveOrExit(Point p, uint state, bool leave)
+    {
+        _mouse = p;
+        var button = X11InputMapping.PressedButton(state);
+        var mods = X11InputMapping.ModifiersFromState(state);
+        if (leave) CountEvent("leave");
+        SendInput(leave ? new MouseExitEvent(p, button, mods) : new MouseMoveEvent(p, button, mods));
+    }
+
+    // ---- event translation -----------------------------------------------------------------------------------------------------
+    internal DispatchEventResult SendInput(PlatformInput e)
+    {
+        if (IsBlocked) { CountEvent("input-blocked"); return new DispatchEventResult(false, false); }
         try { return OnInput?.Invoke(e) ?? DispatchEventResult.Unhandled; }
         catch (Exception ex) { LinuxPlatform.ReportException("OnInput " + e.GetType().Name, ex); return DispatchEventResult.Unhandled; }
     }
@@ -646,57 +660,22 @@ internal sealed unsafe class X11Window : IPlatformWindow, IWindowAccessibility, 
         switch (ev.Type)
         {
             case X.KeyPress: case X.KeyRelease: HandleKey(ref ev, ev.Type == X.KeyPress); break;
-            case X.ButtonPress:
-            {
-                if (IsBlocked) break;
-                MousePressed();
-                Count("button-press");
-                uint btn = ev.U32(XOff.Button_button);
-                var mods = X11InputMapping.ModifiersFromState(ev.U32(XOff.Button_state)); _mods = mods;
-                var p = Pos(ev.I32(XOff.Button_x), ev.I32(XOff.Button_y)); _mouse = p;
-                if (X11InputMapping.WheelLines(btn) is { } lines) { Count("wheel"); Send(new ScrollWheelEvent(p, new ScrollDelta(lines, false), mods)); break; }
-                if (X11InputMapping.Button(btn) is { } b)
+            case X.ButtonPress or X.ButtonRelease:
+                if (ev.Type == X.ButtonPress)
                 {
-                    int clicks = X11InputMapping.RegisterClick(_clicks, b, p, _clock.ElapsedMilliseconds);
-                    Send(new MouseDownEvent(b, p, mods, clicks, FirstMouse: !_active));
-                    LastClickCount = clicks;
+                    if (IsBlocked) break;
+                    MousePressed();
                 }
+                Button(ev.U32(XOff.Button_button), ev.Type == X.ButtonPress,
+                    Pos(ev.I32(XOff.Button_x), ev.I32(XOff.Button_y)), ev.U32(XOff.Button_state));
                 break;
-            }
-            case X.ButtonRelease:
-            {
-                Count("button-release");
-                uint btn = ev.U32(XOff.Button_button);
-                if (X11InputMapping.Button(btn) is { } b)
-                {
-                    var p = Pos(ev.I32(XOff.Button_x), ev.I32(XOff.Button_y)); _mouse = p;
-                    Send(new MouseUpEvent(b, p, X11InputMapping.ModifiersFromState(ev.U32(XOff.Button_state)), Math.Max(1, LastClickCount)));
-                }
-                break;
-            }
             case X.MotionNotify:
-            {
-                Count("motion");
-                uint st = ev.U32(XOff.Motion_state);
-                _mouse = Pos(ev.I32(XOff.Motion_x), ev.I32(XOff.Motion_y));
-                Send(new MouseMoveEvent(_mouse, X11InputMapping.PressedButton(st), X11InputMapping.ModifiersFromState(st)));
+                CountEvent("motion");
+                MoveOrExit(Pos(ev.I32(XOff.Motion_x), ev.I32(XOff.Motion_y)), ev.U32(XOff.Motion_state), false);
                 break;
-            }
-            case X.EnterNotify:
-            {
-                uint st = ev.U32(XOff.Crossing_state);
-                _mouse = Pos(ev.I32(XOff.Crossing_x), ev.I32(XOff.Crossing_y));
-                Send(new MouseMoveEvent(_mouse, X11InputMapping.PressedButton(st), X11InputMapping.ModifiersFromState(st)));
+            case X.EnterNotify or X.LeaveNotify:
+                MoveOrExit(Pos(ev.I32(XOff.Crossing_x), ev.I32(XOff.Crossing_y)), ev.U32(XOff.Crossing_state), ev.Type == X.LeaveNotify);
                 break;
-            }
-            case X.LeaveNotify:
-            {
-                Count("leave");
-                uint st = ev.U32(XOff.Crossing_state);
-                _mouse = Pos(ev.I32(XOff.Crossing_x), ev.I32(XOff.Crossing_y));
-                Send(new MouseExitEvent(_mouse, X11InputMapping.PressedButton(st), X11InputMapping.ModifiersFromState(st)));
-                break;
-            }
             case X.FocusIn: case X.FocusOut:
             {
                 int mode = ev.I32(XOff.Focus_mode);
@@ -704,7 +683,7 @@ internal sealed unsafe class X11Window : IPlatformWindow, IWindowAccessibility, 
                 bool active = ev.Type == X.FocusIn;
                 if (active == _active) break;
                 _active = active;
-                Count(active ? "focus-in" : "focus-out");
+                CountEvent(active ? "focus-in" : "focus-out");
                 if (!active) _downKeys.Clear();
                 if (active) _backend.KeyboardFocusedWindow = this;
                 else if (_backend.KeyboardFocusedWindow == this)
@@ -718,11 +697,11 @@ internal sealed unsafe class X11Window : IPlatformWindow, IWindowAccessibility, 
                 break;
             }
             case X.Expose:
-                Count("expose");
+                CountEvent("expose");
                 if (ev.I32(XOff.Expose_count) == 0) { (_renderer as X11SoftwareRenderer)?.Present(); ForceFrame = true; }
                 break;
             case X.MapNotify:
-                _mapped = true; Count("map");
+                _mapped = true; CountEvent("map");
                 if (_activationOnMap is {} activation)
                 {
                     _activationOnMap = null;
@@ -736,7 +715,7 @@ internal sealed unsafe class X11Window : IPlatformWindow, IWindowAccessibility, 
             {
                 int w = ev.I32(XOff.Configure_width), h = ev.I32(XOff.Configure_height);
                 if (w == _devW && h == _devH) break;
-                Count("resize");
+                CountEvent("resize");
                 _devW = Math.Max(1, w); _devH = Math.Max(1, h);
                 _renderer?.Resize(new IntSize(_devW, _devH), ScaleFactor);
                 try { OnResize?.Invoke(ContentSize, ScaleFactor); } catch (Exception e) { LinuxPlatform.ReportException("OnResize", e); }
@@ -765,7 +744,7 @@ internal sealed unsafe class X11Window : IPlatformWindow, IWindowAccessibility, 
             case X.ClientMessage:
                 if (ev.Ptr(XOff.Client_message_type) == _backend.Atoms.WM_PROTOCOLS && ev.Ptr(XOff.Client_data) == _backend.Atoms.WM_DELETE_WINDOW)
                 {
-                    Count("delete-request");
+                    CountEvent("delete-request");
                     bool close = true;
                     try { close = OnShouldClose?.Invoke() ?? true; } catch (Exception e) { LinuxPlatform.ReportException("OnShouldClose", e); }
                     if (close) Close();
@@ -782,7 +761,7 @@ internal sealed unsafe class X11Window : IPlatformWindow, IWindowAccessibility, 
 
     void HandleKey(ref XEvent ev, bool press)
     {
-        if (IsBlocked) { Count("input-blocked"); return; }
+        if (IsBlocked) { CountEvent("input-blocked"); return; }
         if (_backend.Ime is { } ime && ime.OfferKey(this, ref ev, press)) return; // The input method sees every key first.
         HandleKeyCore(ref ev, press);
     }
@@ -790,15 +769,15 @@ internal sealed unsafe class X11Window : IPlatformWindow, IWindowAccessibility, 
     /// <summary>Key handling without an input method (also the path for keys the IM did not consume).</summary>
     internal void HandleKeyCore(ref XEvent ev, bool press)
     {
-        if (IsBlocked) { Count("input-blocked"); return; }
+        if (IsBlocked) { CountEvent("input-blocked"); return; }
         uint keycode = ev.U32(XOff.Key_keycode);
         var before = X11InputMapping.ModifiersFromState(ev.U32(XOff.Key_state));
         var (sym, key, typed) = _backend.Keyboard.Translate(ref ev);
         if (X11InputMapping.ModifierOf(sym) is not null)
         {
             var after = X11InputMapping.Apply(before, sym, press);
-            Count("modifiers");
-            if (after != _mods) { _mods = after; Send(new ModifiersChangedEvent(after)); }
+            CountEvent("modifiers");
+            if (after != _mods) { _mods = after; SendInput(new ModifiersChangedEvent(after)); }
             return;
         }
         _mods = before;
@@ -808,30 +787,30 @@ internal sealed unsafe class X11Window : IPlatformWindow, IWindowAccessibility, 
         if (press)
         {
             composed = _backend.Keyboard.Compose.Press(sym, _inputHandler);
-            if (composed.Status != ComposeStatus.Nothing) Count("compose-" + composed.Status.ToString().ToLowerInvariant());
+            if (composed.Status != ComposeStatus.Nothing) CountEvent("compose-" + composed.Status.ToString().ToLowerInvariant());
             if (composed.TextChanged) RequestFrame();
             if (composed.Status == ComposeStatus.Composed && composed.KeyName is { } composedName) key = composedName;
         }
         key ??= _backend.Keyboard.Compose.KeysymName(sym);
-        if (key is null) { Count("key-unnamed"); return; }
+        if (key is null) { CountEvent("key-unnamed"); return; }
         if (!press)
         {
             _downKeys.Remove(keycode);
-            Count("key-up");
-            Send(new KeyUpEvent(new Keystroke(before, key)));
+            CountEvent("key-up");
+            SendInput(new KeyUpEvent(new Keystroke(before, key)));
             return;
         }
         bool held = !_downKeys.Add(keycode);
         string? keyChar = KeyText.KeyChar(composed.ReplacesKeyChar ? composed.KeyChar : typed, before);
         // Shift is part of the keystroke only where it changes meaning, as upstream does for named keys; the key name stays unshifted.
         var ks = new Keystroke(before, key, keyChar);
-        Count("key-down");
-        var r = Send(new KeyDownEvent(ks, held));
+        CountEvent("key-down");
+        var r = SendInput(new KeyDownEvent(ks, held));
         // Text of an unhandled key press goes straight to the focused input handler (GPUI's Linux clients do the same when no
         // input method is active, and for keys the input method passed through).
         if (r.Propagate && keyChar is not null && _inputHandler is { AcceptsTextInput: true } h)
         {
-            try { h.ReplaceTextInRange(null, keyChar); Count("text-inserted"); }
+            try { h.ReplaceTextInRange(null, keyChar); CountEvent("text-inserted"); }
             catch (Exception e) { LinuxPlatform.ReportException("input handler", e); }
         }
     }
