@@ -218,21 +218,21 @@ public static class InteractiveElementExtensions
     /// <param name="l">Called on the UI thread with the event, the window and the app. Each call adds a listener.</param>
     /// <returns><paramref name="e"/>, for chaining.</returns>
     public static T OnMouseDown<T>(this T e, MouseButton button, Action<MouseDownEvent, Window, App> l) where T : IInteractiveElement
-    { e.Interactivity.MouseDownListeners.Add(new(l, button)); return e; }
+    { e.Interactivity.OnPointer(l, button); return e; }
     /// <summary>Any mouse button pressed over the element (bubble phase).</summary>
     /// <typeparam name="T">The element type, kept so the call chains.</typeparam>
     /// <param name="e">The element.</param>
     /// <param name="l">Called on the UI thread with the event, the window and the app. Each call adds a listener.</param>
     /// <returns><paramref name="e"/>, for chaining.</returns>
     public static T OnAnyMouseDown<T>(this T e, Action<MouseDownEvent, Window, App> l) where T : IInteractiveElement
-    { e.Interactivity.MouseDownListeners.Add(new(l)); return e; }
+    { e.Interactivity.OnPointer(l); return e; }
     /// <summary>Any mouse button pressed over the element, capture phase (before descendants).</summary>
     /// <typeparam name="T">The element type, kept so the call chains.</typeparam>
     /// <param name="e">The element.</param>
     /// <param name="l">Called on the UI thread with the event, the window and the app. Each call adds a listener.</param>
     /// <returns><paramref name="e"/>, for chaining.</returns>
     public static T CaptureAnyMouseDown<T>(this T e, Action<MouseDownEvent, Window, App> l) where T : IInteractiveElement
-    { e.Interactivity.MouseDownListeners.Add(new(l, Phase: DispatchPhase.Capture)); return e; }
+    { e.Interactivity.OnPointer(l, phase: DispatchPhase.Capture); return e; }
     /// <summary>Mouse button released over the element (bubble phase).</summary>
     /// <typeparam name="T">The element type, kept so the call chains.</typeparam>
     /// <param name="e">The element.</param>
@@ -240,21 +240,21 @@ public static class InteractiveElementExtensions
     /// <param name="l">Called on the UI thread with the event, the window and the app. Each call adds a listener.</param>
     /// <returns><paramref name="e"/>, for chaining.</returns>
     public static T OnMouseUp<T>(this T e, MouseButton button, Action<MouseUpEvent, Window, App> l) where T : IInteractiveElement
-    { e.Interactivity.MouseUpListeners.Add(new(l, button)); return e; }
+    { e.Interactivity.OnPointer(l, button); return e; }
     /// <summary>Any mouse button released over the element (bubble phase).</summary>
     /// <typeparam name="T">The element type, kept so the call chains.</typeparam>
     /// <param name="e">The element.</param>
     /// <param name="l">Called on the UI thread with the event, the window and the app. Each call adds a listener.</param>
     /// <returns><paramref name="e"/>, for chaining.</returns>
     public static T OnAnyMouseUp<T>(this T e, Action<MouseUpEvent, Window, App> l) where T : IInteractiveElement
-    { e.Interactivity.MouseUpListeners.Add(new(l)); return e; }
+    { e.Interactivity.OnPointer(l); return e; }
     /// <summary>Any mouse button released over the element, capture phase.</summary>
     /// <typeparam name="T">The element type, kept so the call chains.</typeparam>
     /// <param name="e">The element.</param>
     /// <param name="l">Called on the UI thread with the event, the window and the app. Each call adds a listener.</param>
     /// <returns><paramref name="e"/>, for chaining.</returns>
     public static T CaptureAnyMouseUp<T>(this T e, Action<MouseUpEvent, Window, App> l) where T : IInteractiveElement
-    { e.Interactivity.MouseUpListeners.Add(new(l, Phase: DispatchPhase.Capture)); return e; }
+    { e.Interactivity.OnPointer(l, phase: DispatchPhase.Capture); return e; }
     /// <summary>Mouse down anywhere outside this element (capture phase). Not called while an in-window prompt is shown, so a click on
     /// the prompt does not close popovers behind it (GPUI: on_mouse_down_out checks has_active_prompt).</summary>
     /// <typeparam name="T">The element type, kept so the call chains.</typeparam>
@@ -262,28 +262,28 @@ public static class InteractiveElementExtensions
     /// <param name="l">Called on the UI thread with the event, the window and the app. Each call adds a listener. "Outside" means outside the element's bounds.</param>
     /// <returns><paramref name="e"/>, for chaining.</returns>
     public static T OnMouseDownOut<T>(this T e, Action<MouseDownEvent, Window, App> l) where T : IInteractiveElement
-    { e.Interactivity.MouseDownListeners.Add(new(l, Phase: DispatchPhase.Capture, Outside: true)); return e; }
+    { e.Interactivity.OnPointer(l, phase: DispatchPhase.Capture, region: Interactivity.Region.Outside); return e; }
     /// <summary>Mouse button released outside the element (for example to close a popover).</summary>
     /// <typeparam name="T">The element type, kept so the call chains.</typeparam>
     /// <param name="e">The element.</param>
     /// <param name="l">Called on the UI thread with the event, the window and the app. Each call adds a listener. "Outside" means outside the element's bounds; it runs in the capture phase.</param>
     /// <returns><paramref name="e"/>, for chaining.</returns>
     public static T OnMouseUpOut<T>(this T e, Action<MouseUpEvent, Window, App> l) where T : IInteractiveElement
-    { e.Interactivity.MouseUpListeners.Add(new(l, Phase: DispatchPhase.Capture, Outside: true)); return e; }
+    { e.Interactivity.OnPointer(l, phase: DispatchPhase.Capture, region: Interactivity.Region.Outside); return e; }
     /// <summary>Mouse moves while this element is hovered. See <see cref="OnAnyMouseMove{T}(T, Action{MouseMoveEvent, Window, App})"/> for window-wide moves.</summary>
     /// <typeparam name="T">The element type, kept so the call chains.</typeparam>
     /// <param name="e">The element.</param>
     /// <param name="l">Called on the UI thread with the event, the window and the app. Each call adds a listener.</param>
     /// <returns><paramref name="e"/>, for chaining.</returns>
     public static T OnMouseMove<T>(this T e, Action<MouseMoveEvent, Window, App> l) where T : IInteractiveElement
-    { e.Interactivity.MouseMoveListeners.Add((ev, p, h, w, cx) => { if (p == DispatchPhase.Bubble && h.IsHovered(w)) l(ev, w, cx); }); return e; }
+    { e.Interactivity.OnPointer(l); return e; }
     /// <summary>Mouse moves anywhere in the window (bubble), e.g. to track drags that leave the element.</summary>
     /// <typeparam name="T">The element type, kept so the call chains.</typeparam>
     /// <param name="e">The element.</param>
     /// <param name="l">Called on the UI thread with the event, the window and the app. Each call adds a listener.</param>
     /// <returns><paramref name="e"/>, for chaining.</returns>
     public static T OnAnyMouseMove<T>(this T e, Action<MouseMoveEvent, Window, App> l) where T : IInteractiveElement
-    { e.Interactivity.MouseMoveListeners.Add((ev, p, h, w, cx) => { if (p == DispatchPhase.Bubble) l(ev, w, cx); }); return e; }
+    { e.Interactivity.OnPointer(l, region: Interactivity.Region.Anywhere); return e; }
     /// <summary>The pointer left the window. Called for every painted element with this listener, wherever the pointer was
     /// (the listener does no hit test); read the event's position, or use <see cref="OnHover{T}(T, Action{bool, Window, App})"/>,
     /// to react only when the pointer was over the element.</summary>
@@ -292,14 +292,14 @@ public static class InteractiveElementExtensions
     /// <param name="l">Called on the UI thread with the event, the window and the app. Each call adds a listener.</param>
     /// <returns><paramref name="e"/>, for chaining.</returns>
     public static T OnMouseExit<T>(this T e, Action<MouseExitEvent, Window, App> l) where T : IInteractiveElement
-    { e.Interactivity.MouseExitListeners.Add((ev, p, h, w, cx) => { if (p == DispatchPhase.Bubble) l(ev, w, cx); }); return e; }
+    { e.Interactivity.OnPointer(l, region: Interactivity.Region.Anywhere); return e; }
     /// <summary>Scroll wheel or trackpad scroll over the element.</summary>
     /// <typeparam name="T">The element type, kept so the call chains.</typeparam>
     /// <param name="e">The element.</param>
     /// <param name="l">Called on the UI thread with the event, the window and the app. Each call adds a listener.</param>
     /// <returns><paramref name="e"/>, for chaining.</returns>
     public static T OnScrollWheel<T>(this T e, Action<ScrollWheelEvent, Window, App> l) where T : IInteractiveElement
-    { e.Interactivity.ScrollWheelListeners.Add((ev, p, h, w, cx) => { if (p == DispatchPhase.Bubble && h.ShouldHandleScroll(w)) l(ev, w, cx); }); return e; }
+    { e.Interactivity.OnPointer(l, region: Interactivity.Region.Scroll); return e; }
 
     /// <summary>Called with true/false when the mouse enters/leaves the element (needs an id).</summary>
     /// <typeparam name="T">The element type, kept so the call chains.</typeparam>
@@ -492,11 +492,11 @@ public static class InteractiveElementGenericExtensions
         /// targets. The event carries the move, this element's bounds and the dragged value.</summary>
         public T OnDragMove<V>(Action<DragMoveEvent<V>, Window, App> l)
         {
-            e.Interactivity.MouseMoveListeners.Add((ev, p, h, w, cx) =>
+            e.Interactivity.AddPointerHandler(new MouseHandler<MouseMoveEvent, Hitbox>((h, ev, p, w, cx) =>
             {
                 if (p == DispatchPhase.Capture && w.ActiveDrag is { } drag && drag.Value.GetType() == typeof(V))
                     l(new DragMoveEvent<V>(ev, h.Bounds, (V)drag.Value), w, cx);
-            });
+            }));
             return e;
         }
         /// <summary>Accepts a dragged value of type V dropped on this element.</summary>

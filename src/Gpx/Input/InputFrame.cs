@@ -1,10 +1,28 @@
 namespace Gpx;
 
-// Callback is what Dispatch gets back: the user's delegate (OnMouseEvent), or the per-paint state of a static handler.
-internal readonly record struct MouseListener(object Callback,
-    Action<object, PlatformInput, DispatchPhase, Window, App> Dispatch, bool Moves)
+// A listener pairs an immutable handler with the state from this paint. Replaying a
+// frame copies just these two references, never a new closure or hitbox wrapper.
+internal readonly record struct MouseListener(object State, MouseHandler Handler)
 {
-    public void Invoke(PlatformInput input, DispatchPhase phase, Window window, App app) => Dispatch(Callback, input, phase, window, app);
+    internal void Invoke(PlatformInput input, DispatchPhase phase, Window window, App app) =>
+        Handler.Invoke(State, input, phase, window, app);
+}
+
+internal abstract class MouseHandler(Type eventType)
+{
+    internal readonly Type EventType = eventType;
+    internal bool Moves => EventType == typeof(MouseMoveEvent) || EventType == typeof(PlatformInput);
+    internal abstract void Invoke(object state, PlatformInput input, DispatchPhase phase, Window window, App app);
+}
+
+internal sealed class MouseHandler<TEvent, TState>(Action<TState, TEvent, DispatchPhase, Window, App> handle)
+    : MouseHandler(typeof(TEvent))
+    where TEvent : PlatformInput
+{
+    internal override void Invoke(object state, PlatformInput input, DispatchPhase phase, Window window, App app)
+    {
+        if (input is TEvent e) handle((TState)state, e, phase, window, app);
+    }
 }
 
 internal sealed class MouseListenerList : List<MouseListener>
@@ -16,7 +34,7 @@ internal sealed class MouseListenerList : List<MouseListener>
     public new void Add(MouseListener listener)
     {
         base.Add(listener);
-        if (listener.Moves) Moves.Add(listener);
+        if (listener.Handler.Moves) Moves.Add(listener);
     }
 
     public new void Clear()

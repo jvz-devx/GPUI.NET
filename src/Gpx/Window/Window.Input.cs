@@ -445,18 +445,19 @@ public sealed partial class Window
     {
         _core.CheckThread("Window.OnMouseEvent");
         RequireFrame(nameof(OnMouseEvent));
-        _nextInput.MouseListeners.Add(new(listener, static (callback, input, phase, window, app) =>
-        {
-            if (input is TEvent matched) ((Action<TEvent, DispatchPhase, Window, App>)callback)(matched, phase, window, app);
-        }, typeof(TEvent) == typeof(MouseMoveEvent) || typeof(TEvent) == typeof(PlatformInput)));
+        _nextInput.MouseListeners.Add(new(listener, RawMouse<TEvent>.Handler));
     }
 
-    /// <summary>Registers a static mouse handler for the next frame: dispatch passes state back and the handler checks the
-    /// event type itself. TEvent only selects move-listener indexing, like <see cref="OnMouseEvent{TEvent}(Action{TEvent, DispatchPhase, Window, App})"/>.</summary>
-    internal void OnMouseEvent<TEvent>(object state, Action<object, PlatformInput, DispatchPhase, Window, App> handler) where TEvent : PlatformInput
+    static class RawMouse<TEvent> where TEvent : PlatformInput
+    {
+        internal static readonly MouseHandler<TEvent, Action<TEvent, DispatchPhase, Window, App>> Handler =
+            new(static (callback, e, phase, window, app) => callback(e, phase, window, app));
+    }
+
+    internal void RegisterMouseHandler(object state, MouseHandler handler)
     {
         _core.CheckThread("Window.OnMouseEvent");
-        _nextInput.MouseListeners.Add(new(state, handler, typeof(TEvent) == typeof(MouseMoveEvent) || typeof(TEvent) == typeof(PlatformInput)));
+        _nextInput.MouseListeners.Add(new(state, handler));
     }
 
     /// <summary>Rejects asynchronous callbacks.</summary>
