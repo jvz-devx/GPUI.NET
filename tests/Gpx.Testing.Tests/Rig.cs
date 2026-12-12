@@ -1,6 +1,3 @@
-using Gpx.Components;
-using Gpx.Headless;
-
 namespace Gpx.Testing.Tests;
 
 public sealed record SaveAction : IAction;
@@ -26,6 +23,10 @@ sealed class Rig : IDisposable
     public required UiSession Ui;
     public Host H => Cx.Read(Host);
     public void Dispose() { Ui.Dispose(); Cx.Dispose(); }
+
+    public static Rig OpenField(string key, string label, UiTestOptions? options = null, string text = "") =>
+        Open((host, _, _) => V.Root(host).Child(V.Field(host, key, 10, 10)), options,
+            init: (host, _, context) => V.Input(host, context, key, label, text: text));
 
     public static Rig Open(Func<Host, Window, Context<Host>, IIntoElement> body, UiTestOptions? options = null,
         Action<Host, Window, Context<Host>>? init = null, Size? size = null)
@@ -59,6 +60,16 @@ static class V
 {
     public static Div Root(Host h) => Ui.Div().Id("root").KeyContext("TestHost").TrackFocus(h.RootFocus!).Relative().Size(Length.Full)
         .OnAction<SaveAction>((_, w, _) => { h.Log.Add("save"); w.Refresh(); });
+
+    public static Div Field(Host h, string key, float x, float y) =>
+        Ui.Div().Absolute().Left(Length.Px(x)).Top(Length.Px(y)).W(Length.Px(200)).H(Length.Px(24)).Child((Entity<TextInput>)h.State[key]);
+
+    public static void Input(Host h, Context<Host> c, string key, string label, string text = "")
+    {
+        var e = TextInput.New(c, text, "");
+        if (label.Length > 0) e.Read(c).AccessibleLabel = label;
+        h.State[key] = e;
+    }
 
     public static Div Button(Host h, string id, string label, float x, float y, float w = 80, float hgt = 24) =>
         Ui.Div().Id(id).Role(AccessibilityRole.Button).AriaLabel(label).Absolute().Left(Length.Px(x)).Top(Length.Px(y))

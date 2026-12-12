@@ -1,10 +1,5 @@
 // Lane C2: secure (password) text. Core: .AriaSecure() keeps the value out of the exported accessibility node (IsSecure, ValueLength
 // only). Components: TextInput.Secure masks the display (one bullet per grapheme), disables copy/cut, hides word boundaries, keeps IME.
-using Gpx;
-using Gpx.Components;
-using Gpx.Headless;
-using Gpx.Testing;
-using static Gpx.Ui;
 
 namespace Gpx.Input.Tests;
 
@@ -12,24 +7,8 @@ static class SecureTextTests
 {
     const string Secret = "ab\u0301c d\U0001F44D\U0001F3FD";   // 6 graphemes: a, b+combining acute, c, space, d, thumbs-up+skin tone (10 UTF-16 units)
 
-    static (TestAppContext cx, Entity<TextInput> input) OpenSecure(string text = "", string placeholder = "Password")
-    {
-        Entity<TextInput> input = null!;
-        var (cx, _) = Harness.Open((w, ctx) =>
-        {
-            if (input is null) { input = TextInput.New(ctx, text, placeholder); input.Read(ctx).Secure = true; }
-            return Div().Id("form").W(300).H(30).Child(input);
-        });
-        cx.Window!.AccessibilityActive = true;
-        cx.Update(app => input.Read(app).FocusHandle.Focus(cx.Window!));
-        cx.RunUntilParked();
-        return (cx, input);
-    }
-
-    // Keys as TextInputActions.DefaultBindings binds them on this host: "secondary-" = cmd (macOS) / ctrl (Windows, Linux); word motion and
-    // word deletion use alt on macOS and ctrl on Windows/Linux; the line start is cmd-left on macOS and home on Windows/Linux.
-    static readonly string Word = OperatingSystem.IsMacOS() ? "alt" : "ctrl";
-    static readonly string LineStart = OperatingSystem.IsMacOS() ? "cmd-left" : "home";
+    static (TestAppContext cx, Entity<TextInput> input) OpenSecure(string text = "", string placeholder = "Password") =>
+        Harness.OpenInput(text, placeholder, () => Div().Id("form").W(300).H(30), field => field.Secure = true, accessibility: true);
 
     static AccessibilityNode InputNode(TestAppContext cx) => cx.Window!.AccessibilityTree.Nodes.Single(n => n.Role == AccessibilityRole.TextInput);
 
@@ -141,15 +120,15 @@ static class SecureTextTests
         t.Test("textinput/word movement and word deletion jump to the ends; double click selects everything", () =>
         {
             var (cx, input) = OpenSecure("correct horse battery");
-            cx.SimulateKeystrokes(Word + "-left");
-            Assert.Equal(0, cx.Read(input).Model.Caret, Word + "-left goes to the start, not the previous word");
-            cx.SimulateKeystrokes(Word + "-right");
+            cx.SimulateKeystrokes(Harness.Word + "-left");
+            Assert.Equal(0, cx.Read(input).Model.Caret, Harness.Word + "-left goes to the start, not the previous word");
+            cx.SimulateKeystrokes(Harness.Word + "-right");
             Assert.Equal(21, cx.Read(input).Model.Caret);
-            cx.SimulateKeystrokes(Word + "-backspace");
-            Assert.Equal("", cx.Read(input).Text, Word + "-backspace deletes to the start");
+            cx.SimulateKeystrokes(Harness.Word + "-backspace");
+            Assert.Equal("", cx.Read(input).Text, Harness.Word + "-backspace deletes to the start");
             cx.SimulateInput("one two");
-            cx.SimulateKeystrokes(LineStart + " " + Word + "-delete");
-            Assert.Equal("", cx.Read(input).Text, Word + "-delete deletes to the end");
+            cx.SimulateKeystrokes(Harness.LineStart + " " + Harness.Word + "-delete");
+            Assert.Equal("", cx.Read(input).Text, Harness.Word + "-delete deletes to the end");
             cx.SimulateInput("one two");
             var origin = cx.Read(input).LastBounds!.Value.Origin;
             cx.SimulateClick(new Point(origin.X + 8 + 1, origin.Y + 5));

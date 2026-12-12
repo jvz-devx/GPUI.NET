@@ -1,21 +1,7 @@
-using Gpx;
-using Gpx.ComponentKit;
-using Gpx.ComponentKit.Base;
-using Gpx.Headless;
-using Gpx.Testing;
-using static Gpx.Ui;
-
 namespace Gpx.ComponentKit.Tests;
 
 static class SliderTests
 {
-    static AccessibilityTree Ax(TestAppContext cx)
-    {
-        cx.Window!.AccessibilityActive = true;
-        cx.RunUntilParked();
-        return cx.Window!.AccessibilityTree;
-    }
-
     static bool OnStep(double v, double min, double step) =>
         step <= 0 || Math.Abs((v - min) / step - Math.Round((v - min) / step)) < 1e-6;
 
@@ -31,20 +17,14 @@ static class SliderTests
                     .Child(Kit.Slider("volume", v).Range(0, 100).Step(5).AriaLabel("Volume").OnChange((x, w2, _) => { log.Add(x); v = x; w2.Refresh(); }))
                     .Child(Kit.Slider("off", 10).Disabled().OnChange((x, _, _) => log.Add(-1))));
                 Assert.Equal(1, cx.Window!.TabOrder.Count, "the disabled slider is no tab stop");
-                cx.SimulateKeystrokes("tab right up");
-                Assert.Equal(60.0, v);
-                cx.SimulateKeystrokes("left down down");
-                Assert.Equal(45.0, v);
-                cx.SimulateKeystrokes("pageup");
-                Assert.Equal(55.0, v, "Page Up jumps a tenth of the range");
-                cx.SimulateKeystrokes("pagedown pagedown");
-                Assert.Equal(35.0, v);
-                cx.SimulateKeystrokes("end");
-                Assert.Equal(100.0, v);
-                cx.SimulateKeystrokes("right pageup");
-                Assert.Equal(100.0, v, "no change past the maximum");
-                cx.SimulateKeystrokes("home left");
-                Assert.Equal(0.0, v);
+                var expectValue = H.AfterKeys(cx, () => v);
+                expectValue("tab right up", 60.0);
+                expectValue("left down down", 45.0);
+                expectValue("pageup", 55.0, "Page Up jumps a tenth of the range");
+                expectValue("pagedown pagedown", 35.0);
+                expectValue("end", 100.0);
+                expectValue("right pageup", 100.0, "no change past the maximum");
+                expectValue("home left", 0.0);
                 Assert.SequenceEqual(new[] { 55.0, 60, 55, 50, 45, 55, 45, 35, 100, 0 }, log, "one call per change, none at the ends");
             });
 
@@ -109,7 +89,7 @@ static class SliderTests
                 double v = 0.3;
                 var cx = H.Open((w, app) => Div().P(10).W(300).Child(Kit.Slider("opacity", v).Range(0, 1).Step(0.1).AriaLabel("Opacity")
                     .ValueText(x => $"{x * 100:0} %").OnChange((x, w2, _) => { v = x; w2.Refresh(); })));
-                var tree = Ax(cx);
+                var tree = H.Ax(cx);
                 var n = tree.Nodes.Single(n => n.Role == AccessibilityRole.Slider);
                 Assert.Equal("Opacity", n.Label);
                 Assert.Equal(0.3, n.NumericValue); Assert.Equal(0.0, n.MinValue); Assert.Equal(1.0, n.MaxValue); Assert.Equal(0.1, n.Step);
@@ -118,7 +98,7 @@ static class SliderTests
                 Assert.True(cx.Update(app => cx.Window!.PerformAccessibilityAction(n.Id, AccessibilityAction.Increment, app)));
                 cx.RunUntilParked();
                 Assert.Equal(0.4, v, "Increment steps up, without float drift");
-                n = Ax(cx).Nodes.Single(n => n.Role == AccessibilityRole.Slider);
+                n = H.Ax(cx).Nodes.Single(n => n.Role == AccessibilityRole.Slider);
                 Assert.True(cx.Update(app => cx.Window!.PerformAccessibilityAction(n.Id, AccessibilityAction.Decrement, app)));
                 cx.Update(app => cx.Window!.PerformAccessibilityAction(n.Id, AccessibilityAction.Decrement, app));
                 cx.RunUntilParked();
@@ -130,7 +110,7 @@ static class SliderTests
                 var cx = H.Open((w, app) => Div().P(10).W(300).Flex().Gap(8)
                     .Child(Kit.Slider("h", 1).AriaLabel("H").OnChange((_, _, _) => { }))
                     .Child(Kit.Slider("v", 1).Vertical().AriaLabel("V").OnChange((_, _, _) => { })));
-                var tree = Ax(cx);
+                var tree = H.Ax(cx);
                 Assert.Equal<AccessibilityOrientation?>(AccessibilityOrientation.Horizontal, tree.Nodes.Single(n => n.Label == "H").Orientation);
                 Assert.Equal<AccessibilityOrientation?>(AccessibilityOrientation.Vertical, tree.Nodes.Single(n => n.Label == "V").Orientation);
             });
@@ -142,7 +122,7 @@ static class SliderTests
                 Assert.Throws<ArgumentOutOfRangeException>(() => Kit.Slider("s", 0).Step(-1));
                 Assert.Throws<ArgumentOutOfRangeException>(() => Kit.Slider("s", 0).PageStep(0));
                 var cx = H.Open((w, app) => Div().P(10).W(300).Child(Kit.Slider("s", 250).Range(0, 100)));
-                Assert.Equal(100.0, Ax(cx).Nodes.Single(n => n.Role == AccessibilityRole.Slider).NumericValue);
+                Assert.Equal(100.0, H.Ax(cx).Nodes.Single(n => n.Role == AccessibilityRole.Slider).NumericValue);
             });
 
             t.Test("regress/slider: a shown value is always in [min, max], on a step from min, and showing it again keeps it", () =>
@@ -198,7 +178,7 @@ static class SliderTests
                         }
                         else cx.SimulateKeystrokes(parts[0]);
                     }
-                    var node = Ax(cx).Nodes.Single(n => n.Role == AccessibilityRole.Slider);
+                    var node = H.Ax(cx).Nodes.Single(n => n.Role == AccessibilityRole.Slider);
                     Assert.Equal<AccessibilityOrientation?>(x.vertical ? AccessibilityOrientation.Vertical : AccessibilityOrientation.Horizontal, node.Orientation);
                     Assert.Equal<double?>(v, node.NumericValue, "the accessible value follows the last interaction");
                     foreach (var r in reported)

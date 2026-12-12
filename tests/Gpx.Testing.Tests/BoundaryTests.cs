@@ -1,4 +1,3 @@
-using Gpx.Headless;
 using Gpx.Testing.Mac;
 
 namespace Gpx.Testing.Tests;

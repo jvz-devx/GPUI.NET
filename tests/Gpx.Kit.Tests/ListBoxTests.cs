@@ -1,10 +1,4 @@
 using System.Collections;
-using Gpx;
-using Gpx.ComponentKit;
-using Gpx.ComponentKit.Base;
-using Gpx.Headless;
-using Gpx.Testing;
-using static Gpx.Ui;
 
 namespace Gpx.ComponentKit.Tests;
 
@@ -12,13 +6,6 @@ static class ListBoxTests
 {
     static readonly string[] s_fruit = ["Apple", "Banana", "Cherry", "Date", "Elderberry", "Fig", "Grape"];
     static readonly Modifiers Secondary = OperatingSystem.IsMacOS() ? new Modifiers(Platform: true) : new Modifiers(Control: true);
-
-    static AccessibilityTree Ax(TestAppContext cx)
-    {
-        cx.Window!.AccessibilityActive = true;
-        cx.RunUntilParked();
-        return cx.Window!.AccessibilityTree;
-    }
 
     static bool IsIn(AccessibilityTree tree, AccessibilityNode n, AccessibilityNode ancestor)
     {
@@ -53,28 +40,22 @@ static class ListBoxTests
                 var a = new KitAnchor();
                 var cx = H.Open((w, app) => Div().P(10).Child(Kit.ListBox("fruit", st, s_fruit, f => f).Height(Length.Px(4 * 32 + 10))
                     .OnSelectionChange((sel, _, _) => changes.Add(string.Join(",", sel))).OnActivate((f, _, _) => activated.Add(f)).AnchoredBy(a)));
-                cx.SimulateKeystrokes("tab down");
-                Assert.Equal("Apple", Sel(st, s_fruit), "Down with no cursor selects the first item");
-                cx.SimulateKeystrokes("down down");
-                Assert.Equal("Cherry", Sel(st, s_fruit));
-                cx.SimulateKeystrokes("shift-down");
-                Assert.Equal("Date", Sel(st, s_fruit), "Shift does not extend a single selection");
-                cx.SimulateKeystrokes("end");
-                Assert.Equal("Grape", Sel(st, s_fruit));
+                var expectSelection = H.AfterKeys(cx, () => Sel(st, s_fruit));
+                expectSelection("tab down", "Apple", "Down with no cursor selects the first item");
+                expectSelection("down down", "Cherry");
+                expectSelection("shift-down", "Date", "Shift does not extend a single selection");
+                expectSelection("end", "Grape");
                 Assert.True(st.ScrollHandle.VisibleRange.End == s_fruit.Length, $"End scrolls the cursor into view: {st.ScrollHandle.VisibleRange}");
                 cx.SimulateKeystrokes("pageup");
                 Assert.True(Array.IndexOf(s_fruit, st.FocusedItem) is >= 0 and < 5, $"Page Up moves up a page: {st.FocusedItem}");
-                cx.SimulateKeystrokes("home");
-                Assert.Equal("Apple", Sel(st, s_fruit));
-                cx.SimulateKeystrokes("f");
-                Assert.Equal("Fig", Sel(st, s_fruit), "typeahead");
+                expectSelection("home", "Apple");
+                expectSelection("f", "Fig", "typeahead");
                 cx.SimulateKeystrokes("enter");
                 Assert.SequenceEqual(new[] { "Fig" }, activated);
-                cx.SimulateKeystrokes("up");
-                Assert.Equal("Elderberry", Sel(st, s_fruit), "Up from the typeahead match");
+                expectSelection("up", "Elderberry", "Up from the typeahead match");
                 Assert.SequenceEqual(new[] { "Apple", "Banana", "Cherry", "Date", "Grape", changes[5], "Apple", "Fig", "Elderberry" }, changes);
                 st.ScrollHandle.ScrollToItem(0);
-                cx.Update(_ => cx.Window!.Refresh()); cx.RunUntilParked();
+                H.Refresh(cx);
                 cx.SimulateClick(Row(a, 1));
                 Assert.Equal("Banana", Sel(st, s_fruit));
                 cx.SimulateClick(Row(a, 1));
@@ -90,23 +71,17 @@ static class ListBoxTests
                 var a = new KitAnchor();
                 var cx = H.Open((w, app) => Div().P(10).Child(Kit.ListBox("fruit", st, s_fruit, f => f).SelectionMode(ListBoxSelectionMode.Multiple)
                     .Height(Length.Px(7 * 32 + 10)).OnSelectionChange((_, _, _) => changes++).AnchoredBy(a)));
-                cx.SimulateKeystrokes("tab down shift-down shift-down");
-                Assert.Equal("Apple,Banana,Cherry", Sel(st, s_fruit));
-                cx.SimulateKeystrokes("shift-up");
-                Assert.Equal("Apple,Banana", Sel(st, s_fruit), "Shift+Up shrinks the range back toward the anchor");
-                cx.SimulateKeystrokes("secondary-down secondary-down secondary-down");
-                Assert.Equal("Apple,Banana", Sel(st, s_fruit), "Ctrl/Cmd+arrows move the cursor only");
+                var expectSelection = H.AfterKeys(cx, () => Sel(st, s_fruit));
+                expectSelection("tab down shift-down shift-down", "Apple,Banana,Cherry");
+                expectSelection("shift-up", "Apple,Banana", "Shift+Up shrinks the range back toward the anchor");
+                expectSelection("secondary-down secondary-down secondary-down", "Apple,Banana", "Ctrl/Cmd+arrows move the cursor only");
                 Assert.Equal("Elderberry", st.FocusedItem);
-                cx.SimulateKeystrokes("space");
-                Assert.Equal("Apple,Banana,Elderberry", Sel(st, s_fruit), "Space toggles the cursor item on");
-                cx.SimulateKeystrokes("space");
-                Assert.Equal("Apple,Banana", Sel(st, s_fruit), "and off");
-                cx.SimulateKeystrokes("space secondary-down secondary-down shift-space");
-                Assert.Equal("Elderberry,Fig,Grape", Sel(st, s_fruit), "Shift+Space selects from the anchor to the cursor");
+                expectSelection("space", "Apple,Banana,Elderberry", "Space toggles the cursor item on");
+                expectSelection("space", "Apple,Banana", "and off");
+                expectSelection("space secondary-down secondary-down shift-space", "Elderberry,Fig,Grape", "Shift+Space selects from the anchor to the cursor");
                 cx.SimulateKeystrokes("secondary-a");
                 Assert.Equal(s_fruit.Length, st.Selected.Count, "Ctrl/Cmd+A selects every item");
-                cx.SimulateKeystrokes("home");
-                Assert.Equal("Apple", Sel(st, s_fruit), "a plain move selects only the cursor item");
+                expectSelection("home", "Apple", "a plain move selects only the cursor item");
 
                 cx.SimulateClick(Row(a, 2));
                 cx.SimulateClick(Row(a, 4), new Modifiers(Shift: true));
@@ -128,7 +103,7 @@ static class ListBoxTests
                 Assert.True(cx.Window!.Diagnostics.LayoutNodes < 200, $"nodes {cx.Window!.Diagnostics.LayoutNodes}");
                 Assert.True(labels < 40, $"labels built {labels}");
                 items.Reads = 0; labels = 0;
-                cx.Update(_ => cx.Window!.Refresh()); cx.RunUntilParked();
+                H.Refresh(cx);
                 Assert.True(items.Reads < 40 && labels < 40, $"a second frame read {items.Reads} items and {labels} labels");
                 cx.SimulateKeystrokes("tab end");
                 Assert.Equal(99_999, st.FocusedItem);
@@ -143,7 +118,7 @@ static class ListBoxTests
             {
                 var st = new ListBoxState<string>();
                 var cx = H.Open((w, app) => Div().P(10).Child(Kit.ListBox("fruit", st, s_fruit, f => f).AriaLabel("Fruit").Height(Length.Px(300))));
-                var tree = Ax(cx);
+                var tree = H.Ax(cx);
                 var list = tree.Nodes.Single(n => n.Role == AccessibilityRole.List && n.Label == "Fruit");
                 var items = tree.Nodes.Where(n => n.Role == AccessibilityRole.ListItem).ToList();
                 Assert.True(items.Count >= 7 && items.All(n => n.Selected == false), "items report unselected");
@@ -152,7 +127,7 @@ static class ListBoxTests
                 Assert.True(cx.Update(app => cx.Window!.PerformAccessibilityAction(items.Single(n => n.Label == "Cherry").Id, AccessibilityAction.Click, app)));
                 cx.RunUntilParked();
                 Assert.Equal("Cherry", Sel(st, s_fruit));
-                tree = Ax(cx);
+                tree = H.Ax(cx);
                 Assert.True(tree.Nodes.Single(n => n.Label == "Cherry" && n.Role == AccessibilityRole.ListItem).Selected == true, "selected after Click");
                 Assert.Equal("Cherry", tree.Focused >= 0 ? tree.Nodes[tree.Focused].Label : null, "the cursor item is the focused node");
             });
@@ -165,7 +140,7 @@ static class ListBoxTests
                 var cx = H.Open((w, app) => Div().P(10).Flex().Gap(8)
                     .Child(Kit.ListBox("m", multi, s_fruit, f => f).AriaLabel("Many").SelectionMode(ListBoxSelectionMode.Multiple).Height(Length.Px(300)))
                     .Child(Kit.ListBox("s", single, s_fruit, f => f).AriaLabel("One").Height(Length.Px(300))));
-                var tree = Ax(cx);
+                var tree = H.Ax(cx);
                 Assert.True(tree.Nodes.Single(n => n.Label == "Many").MultiSelectable, "multiple selection: multiselectable");
                 Assert.False(tree.Nodes.Single(n => n.Label == "One").MultiSelectable, "single selection: not");
                 var many = tree.Nodes.Single(n => n.Label == "Many");
@@ -184,10 +159,10 @@ static class ListBoxTests
                 var cx = H.Open((w, app) => Div().P(10).Child(Kit.ListBox("fruit", st, items, f => f).SelectionMode(mode)));
                 Assert.Equal(3, st.Selected.Count);
                 items = s_fruit.Where(f => f != "Date").ToArray();
-                cx.Update(_ => cx.Window!.Refresh()); cx.RunUntilParked();
+                H.Refresh(cx);
                 Assert.Equal("Banana,Fig", Sel(st, items), "Date left the list and the selection");
                 mode = ListBoxSelectionMode.Single;
-                cx.Update(_ => cx.Window!.Refresh()); cx.RunUntilParked();
+                H.Refresh(cx);
                 Assert.Equal("Banana", Sel(st, items), "single mode keeps the first selected item");
                 var dup = new ListBoxState<string>();
                 Assert.Throws<ArgumentException>(() => dup.Sync(["a", "b", "a"], ListBoxSelectionMode.Single));

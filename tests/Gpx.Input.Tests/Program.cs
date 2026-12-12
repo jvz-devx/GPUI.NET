@@ -1,5 +1,4 @@
 using Gpx.Input.Tests;
-using Gpx.Testing;
 
 return TestRunner.Run("Gpx.Input.Tests", args,
     KeymapTests.Register,

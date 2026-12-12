@@ -1,10 +1,4 @@
-using Gpx;
-using Gpx.ComponentKit;
-using Gpx.ComponentKit.Base;
-using Gpx.Headless;
 using Gpx.Styling;
-using Gpx.Testing;
-using static Gpx.Ui;
 
 namespace Gpx.ComponentKit.Tests;
 
@@ -30,8 +24,7 @@ static class RenderCostTests
 
     static void NextFrame(TestAppContext cx)
     {
-        cx.Update(_ => cx.Window!.Refresh());
-        cx.RunUntilParked();
+        H.Refresh(cx);
     }
 
     static bool SameRgb(Rgba a, Rgba b) => MathF.Abs(a.R - b.R) <= 0.005f && MathF.Abs(a.G - b.G) <= 0.005f && MathF.Abs(a.B - b.B) <= 0.005f;

@@ -1,8 +1,3 @@
-using Gpx;
-using Gpx.Components;
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Input.Tests;
 
 // Mutation testing (R11) found GridSelection's moves, toggles, select-all and refresh handling, and Tsv's quoting and line ends,
@@ -201,7 +196,6 @@ static class GridSelectionProperties
             var sel = new GridSelection<int>();
             var rows = GridRows.From(Enumerable.Range(0, 20).ToList());
             int columns = 3, renders = 0;
-            FocusHandle? focus = null;
             using var cx = TestAppContext.New(new Size(300, 200));
             cx.Update(app =>
             {
@@ -212,16 +206,12 @@ static class GridSelectionProperties
                 GridActions.EnsureBindings(app);
                 Assert.Equal(bound, app.Keymap.Bindings.Count, "EnsureBindings adds no defaults after UseBindings");
             });
-            cx.OpenWindow(() => new TestView((w, c) =>
+            Harness.OpenGrid(cx, grid =>
             {
                 renders++;
-                focus ??= c.FocusHandle().TabStop(true);
-                return GridActions.Wire(Ui.Div().Id("grid").KeyContext(GridActions.KeyContext).Size(Length.Full).TrackFocus(focus), sel, () => rows,
+                return GridActions.Wire(grid, sel, () => rows,
                     columnCount: columns, pageRows: () => 5, cell: (r, col) => $"{r}:{col}");
-            }));
-            cx.SimulateWindowActivation(true);
-            cx.Update(app => focus!.Focus(cx.Window!));
-            cx.RunUntilParked();
+            });
 
             cx.SimulateKeystrokes("cmd-c");
             Assert.Null(cx.ClipboardText, "nothing selected: nothing copied");

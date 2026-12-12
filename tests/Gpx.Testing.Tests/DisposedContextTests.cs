@@ -1,5 +1,3 @@
-using Gpx.Headless;
-
 namespace Gpx.Testing.Tests;
 
 static class DisposedContextTests
@@ -12,43 +10,39 @@ static class DisposedContextTests
 
     static void DisposedSession()
     {
-        var root = Path.Combine(Path.GetTempPath(), "gpx-disposed-session-" + Guid.NewGuid().ToString("N"));
-        try
-        {
-            using var rig = Rig.Open((host, _, _) => V.Root(host).Child(V.Button(host, "go", "Go", 0, 0)),
-                new UiTestOptions { Artifacts = ArtifactPolicy.Always, ArtifactsDirectory = root });
-            var session = rig.Ui;
-            var locator = session.GetByRole(AccessibilityRole.Button, "Go");
-            var assertion = session.Expect(locator);
-            var keyboard = session.Keyboard;
-            var clipboard = session.Clipboard;
-            var mouse = session.Mouse;
-            var snapshot = locator.Element();
+        using var artifacts = new TemporaryArtifacts("disposed-session");
+        using var rig = Rig.Open((host, _, _) => V.Root(host).Child(V.Button(host, "go", "Go", 0, 0)),
+            new UiTestOptions { Artifacts = ArtifactPolicy.Always, ArtifactsDirectory = artifacts.DirectoryPath });
+        var session = rig.Ui;
+        var locator = session.GetByRole(AccessibilityRole.Button, "Go");
+        var assertion = session.Expect(locator);
+        var keyboard = session.Keyboard;
+        var clipboard = session.Clipboard;
+        var mouse = session.Mouse;
+        var snapshot = locator.Element();
 
-            session.Dispose();
-            var frames = session.FramesDrawn;
-            var retries = session.RetryFrames;
-            var now = rig.Cx.Dispatcher.Now;
-            bool ran = false;
-            Action[] operations = [() => locator.Click(), locator.Focus, () => locator.Count(), () => session.Expect(locator),
-                assertion.ToBeVisible, () => session.GetByTestId("go"), () => session.Run(() => { ran = true; }),
-                () => session.WaitFor(() => ran = true, "callback"), () => keyboard.Press("a"), () => clipboard.ReadText(),
-                () => clipboard.WriteText("unwritten"), () => mouse.Click(Point.Zero), () => session.AdvanceClock(TimeSpan.FromSeconds(1)),
-                () => session.Frame(), session.Settle, () => session.WriteArtifacts()];
-            foreach (var operation in operations)
-                Assert.Equal(typeof(UiSession).FullName, Assert.Throws<ObjectDisposedException>(operation).ObjectName);
+        session.Dispose();
+        var frames = session.FramesDrawn;
+        var retries = session.RetryFrames;
+        var now = rig.Cx.Dispatcher.Now;
+        bool ran = false;
+        Action[] operations = [() => locator.Click(), locator.Focus, () => locator.Count(), () => session.Expect(locator),
+            assertion.ToBeVisible, () => session.GetByTestId("go"), () => session.Run(() => { ran = true; }),
+            () => session.WaitFor(() => ran = true, "callback"), () => keyboard.Press("a"), () => clipboard.ReadText(),
+            () => clipboard.WriteText("unwritten"), () => mouse.Click(Point.Zero), () => session.AdvanceClock(TimeSpan.FromSeconds(1)),
+            () => session.Frame(), session.Settle, () => session.WriteArtifacts()];
+        foreach (var operation in operations)
+            Assert.Equal(typeof(UiSession).FullName, Assert.Throws<ObjectDisposedException>(operation).ObjectName);
 
-            Assert.False(ran);
-            Assert.Equal(0, rig.H.Clicks);
-            Assert.Equal(now, rig.Cx.Dispatcher.Now);
-            Assert.Equal(frames, session.FramesDrawn);
-            Assert.Equal(retries, session.RetryFrames);
-            Assert.False(snapshot.Frame.IsSecure(snapshot.Node));
-            Assert.True(File.Exists(Path.Combine(Assert.NotNull(session.LastArtifactsDirectory), "metadata.json")));
-            session.Dispose();
-            Assert.Equal(frames, session.FramesDrawn);
-        }
-        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+        Assert.False(ran);
+        Assert.Equal(0, rig.H.Clicks);
+        Assert.Equal(now, rig.Cx.Dispatcher.Now);
+        Assert.Equal(frames, session.FramesDrawn);
+        Assert.Equal(retries, session.RetryFrames);
+        Assert.False(snapshot.Frame.IsSecure(snapshot.Node));
+        Assert.True(File.Exists(Path.Combine(Assert.NotNull(session.LastArtifactsDirectory), "metadata.json")));
+        session.Dispose();
+        Assert.Equal(frames, session.FramesDrawn);
     }
 
     static void DisposedTestApp()

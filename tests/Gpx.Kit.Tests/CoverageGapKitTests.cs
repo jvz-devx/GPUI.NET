@@ -1,9 +1,3 @@
-using Gpx;
-using Gpx.ComponentKit;
-using Gpx.ComponentKit.Base;
-using Gpx.Testing;
-using static Gpx.Ui;
-
 namespace Gpx.ComponentKit.Tests;
 
 // R12-COVER: Kit keyboard paths no suite reached before (Linux headless coverage union), checked against small models.
@@ -152,9 +146,8 @@ static class CoverageGapKitTests
                 }
                 return root;
             });
-            AccessibilityTree Tree() { cx.Window!.AccessibilityActive = true; cx.RunUntilParked(); return cx.Window!.AccessibilityTree; }
-            AccessibilityNode Trigger(string label) => Tree().Nodes.Single(n => n.Role == AccessibilityRole.Button && n.Label == label);
-            string Shown() => string.Join(",", Tree().Nodes.Where(n => n.Role == AccessibilityRole.Group).Select(n => n.Label));
+            AccessibilityNode Trigger(string label) => H.Ax(cx).Nodes.Single(n => n.Role == AccessibilityRole.Button && n.Label == label);
+            string Shown() => string.Join(",", H.Ax(cx).Nodes.Where(n => n.Role == AccessibilityRole.Group).Select(n => n.Label));
 
             Assert.Equal("Returns answer", Shown(), "each id starts at its own default");
             cx.SimulateClick(Trigger("Shipping").Bounds.Center);
@@ -182,8 +175,7 @@ static class CoverageGapKitTests
                 .Commands(Kit.Command("Open file").OnRun((_, _) => { }), Kit.Command("Toggle dark theme").OnRun((_, _) => { }),
                           Kit.Command("Sort rows").OnRun((_, _) => { }))
                 .OnOpenChange((v, w2, _) => { open = v; changes.Add(v); w2.Refresh(); })));
-            AccessibilityTree Tree() { cx.Window!.AccessibilityActive = true; cx.RunUntilParked(); return cx.Window!.AccessibilityTree; }
-            List<AccessibilityNode> Rows() => Tree().Nodes.Where(n => n.Role == AccessibilityRole.ListItem).ToList();
+            List<AccessibilityNode> Rows() => H.Ax(cx).Nodes.Where(n => n.Role == AccessibilityRole.ListItem).ToList();
             int Highlight() => Rows().FindIndex(r => r.Selected == true);
 
             int model = 0;
@@ -200,13 +192,13 @@ static class CoverageGapKitTests
                 cx.RunUntilParked();
                 Assert.Equal(i, Highlight(), $"hover row {i}");
             }
-            var query = Tree().Nodes.Single(n => n.Role == AccessibilityRole.TextInput);
+            var query = H.Ax(cx).Nodes.Single(n => n.Role == AccessibilityRole.TextInput);
             cx.SimulateClick(query.Bounds.Center);
             Assert.True(open, "a press inside the panel keeps it open");
             Assert.Equal(0, changes.Count);
             cx.SimulateClick(new Point(3, 3));
             Assert.SequenceEqual(new[] { false }, changes, "a press on the scrim closes once");
-            Assert.False(Tree().Nodes.Any(n => n.Role == AccessibilityRole.Dialog), "palette gone");
+            Assert.False(H.Ax(cx).Nodes.Any(n => n.Role == AccessibilityRole.Dialog), "palette gone");
         });
 
         // Select: Down or Up on the focused, closed trigger opens the list; modified arrows and other keys leave it closed.
@@ -214,9 +206,8 @@ static class CoverageGapKitTests
         {
             using var cx = H.Open((w, app) => Div().P(10).Child(Kit.Select("plan", "pro").AriaLabel("Plan")
                 .Option("free", "Free").Option("pro", "Pro").Option("team", "Team").OnChange((_, _, _) => { })));
-            AccessibilityTree Tree() { cx.Window!.AccessibilityActive = true; cx.RunUntilParked(); return cx.Window!.AccessibilityTree; }
-            bool? Expanded() => Tree().Nodes.Single(n => n.Role == AccessibilityRole.ComboBox).Expanded;
-            var combo = Tree().Nodes.Single(n => n.Role == AccessibilityRole.ComboBox).Id;
+            bool? Expanded() => H.Ax(cx).Nodes.Single(n => n.Role == AccessibilityRole.ComboBox).Expanded;
+            var combo = H.Ax(cx).Nodes.Single(n => n.Role == AccessibilityRole.ComboBox).Id;
             Assert.True(cx.Update(app => cx.Window!.PerformAccessibilityAction(combo, AccessibilityAction.Focus, app)));
             foreach (var key in new[] { "ctrl-down", "alt-up", "shift-down", "x", "left" })
             {
@@ -227,10 +218,10 @@ static class CoverageGapKitTests
             {
                 cx.SimulateKeystrokes(key);
                 Assert.Equal(true, Expanded(), key + " opens");
-                Assert.Equal("Pro", Tree() is var t2 && t2.Focused >= 0 ? t2.Nodes[t2.Focused].Label : null, "the selected option is highlighted");
+                Assert.Equal("Pro", H.FocusedLabel(cx), "the selected option is highlighted");
                 cx.SimulateKeystrokes("escape");
                 Assert.Equal(false, Expanded(), "escape closes");
-                Assert.Equal("Plan", Tree() is var t3 && t3.Focused >= 0 ? t3.Nodes[t3.Focused].Label : null, "focus back on the trigger");
+                Assert.Equal("Plan", H.FocusedLabel(cx), "focus back on the trigger");
             }
         });
     });

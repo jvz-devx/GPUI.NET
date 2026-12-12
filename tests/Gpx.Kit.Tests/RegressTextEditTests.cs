@@ -1,7 +1,3 @@
-using Gpx;
-using Gpx.Components;
-using Gpx.Testing;
-
 namespace Gpx.ComponentKit.Tests;
 
 // Property tests for bugs fixed in TextEditModel (the model behind TextInput and Kit's TextField).

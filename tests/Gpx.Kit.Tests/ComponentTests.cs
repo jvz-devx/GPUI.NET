@@ -1,10 +1,3 @@
-using Gpx;
-using Gpx.ComponentKit;
-using Gpx.ComponentKit.Base;
-using Gpx.Components;
-using Gpx.Testing;
-using static Gpx.Ui;
-
 namespace Gpx.ComponentKit.Tests;
 
 static class ComponentTests
@@ -32,11 +25,9 @@ static class ComponentTests
             Assert.Equal(Rgba.FromRgb(0x0a0a0a), cx.App.KitTheme().Colors.Background);
             Assert.Equal(custom, cx.App.KitTheme().Colors.Primary);
             open = true;
-            cx.Update(_ => cx.Window!.Refresh());
-            cx.RunUntilParked();
+            H.Refresh(cx);
             cx.AdvanceClock(TimeSpan.FromMilliseconds(60));
-            cx.Update(_ => cx.Window!.Refresh());
-            cx.RunUntilParked();
+            H.Refresh(cx);
             Assert.True(H.Overlay(cx, "preview").Appear is > 0 and < 1, "dialog fades in");
             cx.Update(app => { app.ReduceMotion = true; cx.Window!.Refresh(); });
             cx.RunUntilParked();
@@ -125,14 +116,11 @@ static class ComponentTests
                     .OnChange((v, w2, _) => { sel = v; w2.Refresh(); })
                     .Content(v => Div().Child("Panel " + v))));
                 cx.SimulateKeystrokes("tab");
-                cx.SimulateKeystrokes("right");
-                Assert.Equal("b", sel);
-                cx.SimulateKeystrokes("right");
-                Assert.Equal("d", sel, "disabled tab skipped");
-                cx.SimulateKeystrokes("home");
-                Assert.Equal("a", sel);
-                cx.SimulateKeystrokes("end");
-                Assert.Equal("d", sel);
+                var expectSelection = H.AfterKeys(cx, () => sel);
+                expectSelection("right", "b");
+                expectSelection("right", "d", "disabled tab skipped");
+                expectSelection("home", "a");
+                expectSelection("end", "d");
                 Assert.Equal(1, cx.Window!.TabOrder.Count, "the tab list is a single tab stop");
             });
         });
@@ -176,7 +164,7 @@ static class ComponentTests
                 cx.SimulateClick(H.Center(b));
                 Assert.Equal(0, behind, "click did not reach the button behind the scrim");
                 Assert.False(open, "scrim click closed the dialog");
-                open = true; alert = true; cx.Update(_ => cx.Window!.Refresh()); cx.RunUntilParked();
+                open = true; alert = true; H.Refresh(cx);
                 cx.SimulateClick(H.Center(b));
                 Assert.True(open, "alert dialog stays open");
                 var t = cx.App.KitTheme();
@@ -255,12 +243,10 @@ static class ComponentTests
                     .OnChange((v, w2, _) => { value = v; w2.Refresh(); })));
                 cx.SimulateKeystrokes("tab enter");
                 Assert.True(H.HasOverlay(cx, "fruit"));
-                cx.SimulateKeystrokes("down enter");
-                Assert.Equal("c", value, "Down from Banana -> Cherry");
-                cx.SimulateKeystrokes("space a enter");
-                Assert.Equal("a", value, "typeahead");
-                cx.SimulateKeystrokes("space down escape");
-                Assert.Equal("a", value, "Escape does not change the value");
+                var expectValue = H.AfterKeys(cx, () => value);
+                expectValue("down enter", "c", "Down from Banana -> Cherry");
+                expectValue("space a enter", "a", "typeahead");
+                expectValue("space down escape", "a", "Escape does not change the value");
                 Assert.False(H.HasOverlay(cx, "fruit"));
             });
         });
@@ -320,7 +306,7 @@ static class ComponentTests
                 Assert.Equal("Ada", cx.Read(input!).Text);
                 var ring = cx.App.KitTheme().Colors.Ring;
                 Assert.True(H.Shadows(cx).Any(s => H.Near(s.Color, KitColor.Fade(ring, 0.45f), 0.05f)), "focus ring around the field");
-                disabled = true; cx.Update(_ => cx.Window!.Refresh()); cx.RunUntilParked();
+                disabled = true; H.Refresh(cx);
                 Assert.Equal(1, cx.Window!.TabOrder.Count, "disabled field left the tab order");
                 Assert.Null(cx.Window!.FocusedHandle, "focus removed from the disabled field");
             });

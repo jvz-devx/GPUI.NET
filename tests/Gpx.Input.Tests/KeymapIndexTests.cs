@@ -1,7 +1,3 @@
-using Gpx;
-using Gpx.Testing;
-using static Gpx.Ui;
-
 namespace Gpx.Input.Tests;
 
 // Keymap lookups visit only the bindings whose first keystroke has the typed key or the typed character. These tests pin the

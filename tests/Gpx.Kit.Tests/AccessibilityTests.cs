@@ -1,11 +1,3 @@
-using Gpx;
-using Gpx.ComponentKit;
-using Gpx.ComponentKit.Base;
-using Gpx.Components;
-using Gpx.Headless;
-using Gpx.Testing;
-using static Gpx.Ui;
-
 namespace Gpx.ComponentKit.Tests;
 
 /// <summary>
@@ -15,14 +7,6 @@ namespace Gpx.ComponentKit.Tests;
 /// </summary>
 static class AccessibilityTests
 {
-    /// <summary>Turns tree collection on (as the platform does when an assistive client asks) and returns the current tree.</summary>
-    static AccessibilityTree Ax(TestAppContext cx)
-    {
-        cx.Window!.AccessibilityActive = true;
-        cx.RunUntilParked();
-        return cx.Window!.AccessibilityTree;
-    }
-
     static string Dump(AccessibilityTree t) => string.Join("; ", t.Nodes.Select(n => $"{n.Role}:{n.Label}"));
 
     static AccessibilityNode Node(AccessibilityTree t, AccessibilityRole role, string label)
@@ -68,7 +52,7 @@ static class AccessibilityTests
                     .Child(Kit.NumericUpDown("7", 90).AriaLabel("Second number"))
                     .Child(Kit.Splitter(("pane", 7), Div(), Div()).DefaultSplit(0.25).Height(Length.Px(80)).KeyStep(20).AriaLabel("First split"))
                     .Child(Kit.Splitter("pane-7", Div(), Div()).DefaultSplit(0.75).Height(Length.Px(80)).AriaLabel("Second split")));
-                var tree = Ax(cx);
+                var tree = H.Ax(cx);
                 tree = Do(cx, Node(tree, AccessibilityRole.Slider, "First slider"), AccessibilityAction.Increment);
                 Assert.Equal(11.0, slider);
                 Assert.Equal(80.0, Node(tree, AccessibilityRole.Slider, "Second slider").NumericValue);
@@ -90,7 +74,7 @@ static class AccessibilityTests
                     .Child(Kit.Tabs("7", "a").Tab("a", "String"))
                     .Child(Kit.RadioGroup("r", "x:radio:y").Option("x:radio:y", "Left"))
                     .Child(Kit.RadioGroup("r:radio:x", "y").Option("y", "Right")));
-                var tree = Ax(cx);
+                var tree = H.Ax(cx);
                 foreach (string label in new[] { "First", "Second", "Number", "String", "Left", "Right" })
                 {
                     var target = tree.Nodes.Single(n => n.Label == label);
@@ -113,7 +97,7 @@ static class AccessibilityTests
                     .Child(Div().Flex().Gap(8).Child("Bluetooth").Child(Kit.Switch("bt", false).AriaLabel("Bluetooth")))
                     .Child(Kit.Checkbox("row-3", true).AriaLabel("Select row 3"))
                     .Child(Kit.Checkbox("named", false).Label("Visible").AriaLabel("Spoken")));
-                var tree = Ax(cx);
+                var tree = H.Ax(cx);
                 var save = Node(tree, AccessibilityRole.Button, "Save");
                 Assert.True(save.Actions.HasFlag(AccessibilityActions.Click) && save.Actions.HasFlag(AccessibilityActions.Focus), $"save actions {save.Actions}");
                 Assert.True(Has(tree, AccessibilityRole.Button, "Close panel") && !Has(tree, AccessibilityRole.Button, "×"), "AriaLabel replaces the glyph label");
@@ -156,7 +140,7 @@ static class AccessibilityTests
                         .Child(Kit.TextField(name).Label("Name").Description("Shown on your profile"))
                         .Child(Kit.TextField(email).Label("Email").Error(error).Disabled(error is not null));
                 });
-                var tree = Ax(cx);
+                var tree = H.Ax(cx);
                 var input = Node(tree, AccessibilityRole.TextInput, "Name");
                 Assert.Equal("Ada", input.Value);
                 Assert.Equal("Shown on your profile", input.Description);
@@ -165,12 +149,12 @@ static class AccessibilityTests
                 tree = Do(cx, input, AccessibilityAction.Focus);
                 Assert.Equal(input.Id, Focused(tree)?.Id, "Focus action focuses the input");
                 cx.SimulateKeystrokes("secondary-a backspace G r a c e");   // cmd-a on macOS, ctrl-a on Windows/Linux
-                tree = Ax(cx);
+                tree = H.Ax(cx);
                 Assert.True(tree.Nodes.Any(n => n.Role == AccessibilityRole.TextInput && n.Value == "Grace"), "value follows typing");
 
                 error = "Enter a valid email address.";
                 cx.Update(_ => cx.Window!.Refresh());
-                tree = Ax(cx);
+                tree = H.Ax(cx);
                 var emailInput = Node(tree, AccessibilityRole.TextInput, "Email");
                 Assert.True(emailInput.Disabled, "disabled field");
                 Assert.Equal("Enter a valid email address.", emailInput.Description, "error replaces the description");
@@ -183,7 +167,7 @@ static class AccessibilityTests
                     .Tab("account", "Account").Tab("password", "Password").Tab("billing", "Billing", disabled: true)
                     .OnChange((v, w2, _) => { tab = v; w2.Refresh(); })
                     .Content(v => Div().Child("Panel " + v))));
-                var tree = Ax(cx);
+                var tree = H.Ax(cx);
                 var list = Node(tree, AccessibilityRole.TabList, "Settings");
                 var tabs = All(tree, AccessibilityRole.Tab);
                 Assert.SequenceEqual(new[] { "Account", "Password", "Billing" }, tabs.Select(x => x.Label));
@@ -213,7 +197,7 @@ static class AccessibilityTests
                         Kit.MenuItem("Wrap lines").Checked(true).OnSelect((_, _) => chosen.Add("wrap")),
                         Kit.MenuItem("Delete").Disabled()));
                 });
-                var tree = Ax(cx);
+                var tree = H.Ax(cx);
                 var trigger = Node(tree, AccessibilityRole.Button, "File");
                 Assert.Equal(false, trigger.Expanded);
                 Assert.False(tree.Nodes.Any(n => n.Role == AccessibilityRole.Menu), "no menu while closed");
@@ -232,7 +216,7 @@ static class AccessibilityTests
                 Assert.Equal("New file", Focused(tree)?.Label, "accessibility press opens with the first item highlighted (active descendant)");
 
                 cx.SimulateKeystrokes("down");
-                tree = Ax(cx);
+                tree = H.Ax(cx);
                 Assert.Equal("Duplicate", Focused(tree)?.Label, "highlight follows arrow keys");
 
                 tree = Do(cx, Node(tree, AccessibilityRole.MenuItem, "Wrap lines"), AccessibilityAction.Click);
@@ -247,7 +231,7 @@ static class AccessibilityTests
                 var chosen = new List<string>();
                 var cx = H.Open((w, app) => Div().P(20).Child(Kit.ContextMenu("ctx", Div().W(200).H(60).Child("Canvas")).AriaLabel("Canvas")
                     .Items(Kit.MenuItem("Back").OnSelect((_, _) => chosen.Add("back")), Kit.MenuItem("Reload").OnSelect((_, _) => chosen.Add("reload")))));
-                var tree = Ax(cx);
+                var tree = H.Ax(cx);
                 var area = Node(tree, AccessibilityRole.Group, "Canvas");
                 Assert.True(area.Actions.HasFlag(AccessibilityActions.ShowMenu), $"ShowMenu offered: {area.Actions}");
                 tree = Do(cx, area, AccessibilityAction.ShowMenu);
@@ -267,7 +251,7 @@ static class AccessibilityTests
                 var cx = H.Open((w, app) => Div().P(10).Child(Kit.Select("plan", plan).AriaLabel("Plan")
                     .Option("free", "Free").Option("pro", "Pro").Option("team", "Team").Option("ent", "Enterprise", disabled: true)
                     .OnChange((v, w2, _) => { plan = v; w2.Refresh(); })));
-                var tree = Ax(cx);
+                var tree = H.Ax(cx);
                 var combo = Node(tree, AccessibilityRole.ComboBox, "Plan");
                 Assert.Equal("Pro", combo.Value);
                 Assert.Equal(false, combo.Expanded);
@@ -296,7 +280,7 @@ static class AccessibilityTests
                     .Child(Kit.Dialog("confirm", open).Title("Delete project?").Description("This cannot be undone.").Alert(alert)
                         .Footer(Kit.Button("Cancel").Outline().OnClick((_, w2, _) => { open = false; w2.Refresh(); }), Kit.Button("Delete").Destructive())
                         .OnOpenChange((v, w2, _) => { open = v; w2.Refresh(); })));
-                var tree = Ax(cx);
+                var tree = H.Ax(cx);
                 Assert.False(tree.Nodes.Any(n => n.Role is AccessibilityRole.Dialog or AccessibilityRole.AlertDialog), "nothing while closed");
                 tree = Do(cx, Node(tree, AccessibilityRole.Button, "Delete project"), AccessibilityAction.Click);
                 var dialog = Node(tree, AccessibilityRole.Dialog, "Delete project?");
@@ -311,7 +295,7 @@ static class AccessibilityTests
 
                 alert = true; open = true;
                 cx.Update(_ => cx.Window!.Refresh());
-                tree = Ax(cx);
+                tree = H.Ax(cx);
                 Assert.Equal("This cannot be undone.", Node(tree, AccessibilityRole.AlertDialog, "Delete project?").Description);
             });
 
@@ -321,7 +305,7 @@ static class AccessibilityTests
                 var cx = H.Open((w, app) => Div().P(80).Flex().FlexRow().Gap(16)
                     .Child(Kit.Popover("filters", "Filters").Content(() => Div().Child(Kit.Checkbox("only-open", true).Label("Only open"))))
                     .Child(Kit.Tooltip("tip", Kit.Button("Save").AnchoredBy(a), "Save (⌘S)")));
-                var tree = Ax(cx);
+                var tree = H.Ax(cx);
                 var trigger = Node(tree, AccessibilityRole.Button, "Filters");
                 Assert.Equal(false, trigger.Expanded);
                 tree = Do(cx, trigger, AccessibilityAction.Click);
@@ -329,20 +313,20 @@ static class AccessibilityTests
                 Assert.True(Under(tree, Node(tree, AccessibilityRole.CheckBox, "Only open"), pop), "popover content inside the popover node");
                 Assert.Equal(true, Node(tree, AccessibilityRole.Button, "Filters").Expanded);
                 cx.SimulateKeystrokes("escape");
-                tree = Ax(cx);
+                tree = H.Ax(cx);
                 Assert.False(Has(tree, AccessibilityRole.Dialog, "Filters"), "escape closed the popover");
 
                 cx.SimulateMouseMove(H.Center(a));
                 cx.AdvanceClock(TimeSpan.FromMilliseconds(600));
-                tree = Ax(cx);
+                tree = H.Ax(cx);
                 Assert.True(Has(tree, AccessibilityRole.Tooltip, "Save (⌘S)"), "tooltip node while shown: " + Dump(tree));
                 cx.SimulateMouseMove(new Point(600, 400));
-                tree = Ax(cx);
+                tree = H.Ax(cx);
                 Assert.False(tree.Nodes.Any(n => n.Role == AccessibilityRole.Tooltip), "tooltip node gone");
 
                 cx.Update(app => app.ShowToast("Saved", "All changes stored.", duration: TimeSpan.Zero));
                 cx.Update(app => app.ShowToast("Upload failed", "Disk full.", ToastVariant.Destructive, TimeSpan.Zero));
-                tree = Ax(cx);
+                tree = H.Ax(cx);
                 var region = Node(tree, AccessibilityRole.Group, "Notifications");
                 var saved = Node(tree, AccessibilityRole.Group, "Saved");
                 var failed = Node(tree, AccessibilityRole.AlertDialog, "Upload failed");
@@ -364,7 +348,7 @@ static class AccessibilityTests
                               Kit.Command("Toggle dark theme").Group("View").OnRun((_, _) => ran.Add("dark")),
                               Kit.Command("Sort rows").Group("Data").OnRun((_, _) => ran.Add("sort")))
                     .OnOpenChange((v, w2, _) => { open = v; w2.Refresh(); })));
-                var tree = Ax(cx);
+                var tree = H.Ax(cx);
                 var dialog = Node(tree, AccessibilityRole.Dialog, "Command palette");
                 var query = tree.Nodes.Single(n => n.Role == AccessibilityRole.TextInput);
                 Assert.True(Under(tree, query, dialog), "query field inside the palette");
@@ -379,11 +363,11 @@ static class AccessibilityTests
                 Assert.Equal("File", rows[0].Description, "group as description");
                 Assert.SequenceEqual(new bool?[] { true, false, false }, rows.Select(r => r.Selected));
                 cx.SimulateKeystrokes("down");
-                tree = Ax(cx);
+                tree = H.Ax(cx);
                 Assert.SequenceEqual(new bool?[] { false, true, false }, All(tree, AccessibilityRole.ListItem).Select(r => r.Selected));
                 Assert.Equal("Toggle dark theme", Focused(tree)?.Label, "active descendant follows Down");
                 cx.SimulateInput("sort");
-                tree = Ax(cx);
+                tree = H.Ax(cx);
                 Assert.SequenceEqual(new[] { "Sort rows" }, All(tree, AccessibilityRole.ListItem).Select(r => r.Label), "list follows the query");
                 tree = Do(cx, Node(tree, AccessibilityRole.ListItem, "Sort rows"), AccessibilityAction.Click);
                 Assert.SequenceEqual(new[] { "sort" }, ran);
@@ -399,7 +383,7 @@ static class AccessibilityTests
                 var cx = H.Open((w, app) => Div().P(10).Child(Kit.DataGrid("people", state, new IndexRows(N)).AriaLabel("People")
                     .Column("Id", k => k.ToString()).Column("Name", k => "Row " + k).Column("Value", k => (k * 7 % 1000).ToString(), c => c.RightAligned())
                     .AnchoredBy(a)));
-                var tree = Ax(cx);
+                var tree = H.Ax(cx);
                 var grid = Node(tree, AccessibilityRole.Grid, "People");
                 Assert.Equal(N + 1, grid.RowCount, "header row + every data row, virtualized ones included");
                 Assert.Equal(3, grid.ColumnCount);
@@ -416,11 +400,11 @@ static class AccessibilityTests
                 Assert.True(Under(tree, c21, rowNodes.Single(r => r.RowIndex == 3)), "cell inside its row");
 
                 cx.SimulateClick(new Point(H.B(a).Left + 1 + 70, H.B(a).Top + 1 + 36 + 32 + 16));
-                tree = Ax(cx);
+                tree = H.Ax(cx);
                 var focused = Focused(tree);
                 Assert.True(focused is { Role: AccessibilityRole.Cell, RowIndex: 2, ColumnIndex: 0 }, $"cursor cell is the focused node, got {focused?.Role} {focused?.RowIndex},{focused?.ColumnIndex}");
                 cx.SimulateKeystrokes("shift-down");
-                tree = Ax(cx);
+                tree = H.Ax(cx);
                 Assert.SequenceEqual(new[] { 2, 3 }, All(tree, AccessibilityRole.Row).Where(r => r.Selected == true).Select(r => r.RowIndex ?? -1));
                 Assert.Equal(2, All(tree, AccessibilityRole.Cell).Count(c => c.Selected == true));
 
@@ -430,7 +414,7 @@ static class AccessibilityTests
 
                 cx.SimulateScroll(H.Center(a), new Point(0, -3200));
                 cx.RunUntilParked();
-                tree = Ax(cx);
+                tree = H.Ax(cx);
                 int first = state.ScrollHandle.VisibleRange.Start;
                 Assert.True(first > 50, $"scrolled to {first}");
                 Assert.True(All(tree, AccessibilityRole.Row).Count <= state.ScrollHandle.VisibleRange.Count + 1, "still only visible rows");
@@ -443,7 +427,7 @@ static class AccessibilityTests
                 IReadOnlyList<string> Kids(string n) => children.TryGetValue(n, out var k) ? k : [];
                 var state = new TreeState<string>();
                 var cx = H.Open((w, app) => Div().P(10).Child(Kit.Tree("files", state, ["src", "README.md"], Kids, n => n).AriaLabel("Files")));
-                var tree = Ax(cx);
+                var tree = H.Ax(cx);
                 var list = Node(tree, AccessibilityRole.List, "Files");
                 var src = Node(tree, AccessibilityRole.ListItem, "src");
                 Assert.True(src.Level == 1 && src.Expanded == false && src.PositionInSet == 1 && src.SizeOfSet == 2, $"src level {src.Level} expanded {src.Expanded} pos {src.PositionInSet}/{src.SizeOfSet}");
@@ -463,7 +447,7 @@ static class AccessibilityTests
                 Assert.Equal("app.cs", Focused(tree)?.Label, "the selected row is the focused node");
                 Assert.Equal(true, Node(tree, AccessibilityRole.ListItem, "app.cs").Selected);
                 cx.SimulateKeystrokes("down");
-                tree = Ax(cx);
+                tree = H.Ax(cx);
                 Assert.Equal("lib", Focused(tree)?.Label, "focus follows keyboard selection");
 
                 tree = Do(cx, Node(tree, AccessibilityRole.ListItem, "src"), AccessibilityAction.Collapse);

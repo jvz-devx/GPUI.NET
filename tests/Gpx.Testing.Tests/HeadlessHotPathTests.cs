@@ -2,7 +2,6 @@ using System.Buffers.Binary;
 using System.Globalization;
 using System.IO.Compression;
 using Gpx.DevTools;
-using Gpx.Headless;
 
 namespace Gpx.Testing.Tests;
 

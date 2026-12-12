@@ -1,17 +1,14 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Input.Tests;
+
+sealed class CachedTestView(Func<IIntoElement> render) : IRender<CachedTestView>
+{
+    public IIntoElement Render(Window window, Context<CachedTestView> cx) => render();
+}
 
 static class CachedViewInteractionTests
 {
     static readonly Rgba HoverColor = Rgba.FromRgb(0x1080de);
     static readonly Rgba ActiveColor = Rgba.FromRgb(0x12aa48);
-
-    sealed class View(Func<IIntoElement> render) : IRender<View>
-    {
-        public IIntoElement Render(Window window, Context<View> cx) => render();
-    }
 
     static bool HasColor(TestAppContext cx, Rgba color) => cx.Scene()!.Quads.AsSpan().ToArray().Any(quad => quad.Background.Color0 == color);
 
@@ -21,8 +18,8 @@ static class CachedViewInteractionTests
         {
             using var cx = TestAppContext.New(new Size(100, 100));
             int clicks = 0;
-            var button = cx.New(() => new View(() => Ui.Div().Size(20).Id("button").OnClick((_, _, _) => clicks++)));
-            var window = cx.OpenWindow(() => new View(() => Ui.Div().SizeFull().Child(button.ToAnyView().Cached(s => s.Size(20))))).Window;
+            var button = cx.New(() => new CachedTestView(() => Ui.Div().Size(20).Id("button").OnClick((_, _, _) => clicks++)));
+            var window = cx.OpenWindow(() => new CachedTestView(() => Ui.Div().SizeFull().Child(button.ToAnyView().Cached(s => s.Size(20))))).Window;
             var (frames, renders, misses) = (window.Diagnostics.Frames, window.Diagnostics.RenderPasses, window.CachedViewMisses);
             cx.SimulateMouseMove(new Point(80, 80));
             cx.SimulateClick(new Point(10, 10));
@@ -35,10 +32,10 @@ static class CachedViewInteractionTests
         tests.Test("hover enter, leave and active styles repaint only the affected cache", () =>
         {
             using var cx = TestAppContext.New(new Size(100, 100));
-            var button = cx.New(() => new View(() => Ui.Div().Size(30).Id("button").Bg(Rgba.White)
+            var button = cx.New(() => new CachedTestView(() => Ui.Div().Size(30).Id("button").Bg(Rgba.White)
                 .Hover(s => s.Bg(HoverColor)).Active(s => s.Bg(ActiveColor))));
-            var sibling = cx.New(() => new View(() => Ui.Div().Size(30)));
-            var window = cx.OpenWindow(() => new View(() => Ui.Div().SizeFull().FlexRow()
+            var sibling = cx.New(() => new CachedTestView(() => Ui.Div().Size(30)));
+            var window = cx.OpenWindow(() => new CachedTestView(() => Ui.Div().SizeFull().FlexRow()
                 .Child(button.ToAnyView().Cached(s => s.Size(30))).Child(sibling.ToAnyView().Cached(s => s.Size(30))))).Window;
             cx.SimulateMouseMove(new Point(90, 90));
             Assert.False(HasColor(cx, HoverColor));
@@ -64,8 +61,8 @@ static class CachedViewInteractionTests
         tests.Test("a layout-changing hover updates cached geometry without rendering the cache", () =>
         {
             using var cx = TestAppContext.New(new Size(100, 100));
-            var button = cx.New(() => new View(() => Ui.Div().W(20).H(20).Id("button").Bg(Rgba.White).Hover(s => s.W(40))));
-            var window = cx.OpenWindow(() => new View(() => button.ToAnyView().Cached(s => s.Size(60)))).Window;
+            var button = cx.New(() => new CachedTestView(() => Ui.Div().W(20).H(20).Id("button").Bg(Rgba.White).Hover(s => s.W(40))));
+            var window = cx.OpenWindow(() => new CachedTestView(() => button.ToAnyView().Cached(s => s.Size(60)))).Window;
             cx.SimulateMouseMove(new Point(90, 90));
             var misses = window.CachedViewMisses;
             cx.SimulateMouseMove(new Point(10, 10));
@@ -79,18 +76,18 @@ static class CachedViewInteractionTests
         {
             using var cx = TestAppContext.New(new Size(100, 100));
             int buttonRenders = 0, paneRenders = 0, clicks = 0;
-            var button = cx.New(() => new View(() =>
+            var button = cx.New(() => new CachedTestView(() =>
             {
                 buttonRenders++;
                 return Ui.Div().Size(20).Id("button").Bg(Rgba.Black).Child("row")
                     .Hover(style => style.Bg(HoverColor)).Active(style => style.Bg(ActiveColor)).OnClick((_, _, _) => clicks++);
             }));
-            var pane = cx.New(() => new View(() =>
+            var pane = cx.New(() => new CachedTestView(() =>
             {
                 paneRenders++;
                 return Ui.Div().Size(60).Child(button.ToAnyView().Cached(style => style.Size(20)));
             }));
-            var window = cx.OpenWindow(() => new View(() => Ui.Div().Id("scroll").Size(60).FlexCol().OverflowYScroll()
+            var window = cx.OpenWindow(() => new CachedTestView(() => Ui.Div().Id("scroll").Size(60).FlexCol().OverflowYScroll()
                 .Child(Ui.Div().W(60).H(40).FlexNone()).Child(pane.ToAnyView().Cached(style => style.Size(60).FlexNone())))).Window;
             Assert.Equal(40f, cx.Scene()!.Quads.AsSpan()[0].Bounds.Top);
 
@@ -119,15 +116,15 @@ static class CachedViewInteractionTests
                 var inside = new Point(10, 10);
                 var outside = new Point(90, 90);
                 int clicks = 0;
-                var pane = cx.New(() => new View(() => Ui.Div().Size(30).Id("row").Bg(Rgba.White)
+                var pane = cx.New(() => new CachedTestView(() => Ui.Div().Size(30).Id("row").Bg(Rgba.White)
                     .Hover(style => style.Bg(HoverColor).TextColor(Rgba.White)).OnClick((_, _, _) => clicks++).Child("row")));
                 bool hidden = false;
-                var root = cx.New(() => new View(() =>
+                var root = cx.New(() => new CachedTestView(() =>
                 {
                     var wrapper = Ui.Div().Size(30).Child(pane.ToAnyView().Cached(style => style.Size(30)));
                     return Ui.Div().SizeFull().Child(hidden ? wrapper.Invisible() : wrapper);
                 }));
-                var window = cx.OpenWindow(() => new View(() => root.ToAnyView())).Window;
+                var window = cx.OpenWindow(() => new CachedTestView(() => root.ToAnyView())).Window;
 
                 void SetHidden(bool value)
                 {
@@ -190,16 +187,16 @@ static class CachedViewInteractionTests
                 cx.RunUntilParked();
                 Assert.Equal(ImageLoadState.Failed, cx.App.ImageState(image));
             }
-            var pane = cx.New(() => new View(() => Ui.Div().Id("pane").Size(30).FlexNone()
+            var pane = cx.New(() => new CachedTestView(() => Ui.Div().Id("pane").Size(30).FlexNone()
                 .Bg(paneVersion == 0 ? HoverColor : ActiveColor).Child("pane").OnClick((_, _, _) => clicks++)));
-            var parent = cx.New(() => new View(Wrapper));
-            var handle = cx.OpenWindow(() => new View(() => Ui.Div().SizeFull().Bg(Rgba.White)
+            var parent = cx.New(() => new CachedTestView(Wrapper));
+            var handle = cx.OpenWindow(() => new CachedTestView(() => Ui.Div().SizeFull().Bg(Rgba.White)
                 .Child(Ui.Div().Id("group").Group("opacity").W(80).H(40).FlexRow()
                     .Child(scenario == "hover-wrapper-cached-parent" ? Embed(parent, 40) : Wrapper())
                     .Child(Ui.Div().Size(40).Bg(rootVersion == 0 ? Rgba.Black : Rgba.White)))));
             var window = handle.Window;
 
-            IIntoElement Embed(Entity<View> entity, float size) => cached
+            IIntoElement Embed(Entity<CachedTestView> entity, float size) => cached
                 ? entity.ToAnyView().Cached(style => style.Size(size).FlexNone())
                 : entity.ToAnyView();
 
@@ -232,7 +229,7 @@ static class CachedViewInteractionTests
                 snapshots.Add((step, cx.Capture()!.Pixels));
             }
 
-            void Notify(Entity<View> entity)
+            void Notify(Entity<CachedTestView> entity)
             {
                 cx.Update(entity.Notify);
                 cx.RunUntilParked();

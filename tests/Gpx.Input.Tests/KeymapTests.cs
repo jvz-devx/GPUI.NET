@@ -1,6 +1,3 @@
-using Gpx;
-using Gpx.Testing;
-
 namespace Gpx.Input.Tests;
 
 sealed record Undo : IAction;

@@ -10,28 +10,24 @@ static class SpawnFailureTests
 
     static void PreserveFault()
     {
-        var root = Path.Combine(Path.GetTempPath(), "gpx-spawn-failure-" + Guid.NewGuid().ToString("N"));
-        try
+        using var artifacts = new TemporaryArtifacts("spawn-failure");
+        using var rig = Rig.Open((_, _, _) => Ui.Empty(), new UiTestOptions { ArtifactsDirectory = artifacts.DirectoryPath, TestName = "spawn-failure" });
+        var failure = new InvalidOperationException("boom in spawn");
+        var error = Assert.Throws<UiTestFailedException>(() => rig.Ui.Run(() =>
         {
-            using var rig = Rig.Open((_, _, _) => Ui.Empty(), new UiTestOptions { ArtifactsDirectory = root, TestName = "spawn-failure" });
-            var failure = new InvalidOperationException("boom in spawn");
-            var error = Assert.Throws<UiTestFailedException>(() => rig.Ui.Run(() =>
+            _ = rig.Cx.App.Spawn(async app =>
             {
-                _ = rig.Cx.App.Spawn(async app =>
-                {
-                    await app.BackgroundExecutor.Timer(TimeSpan.FromMilliseconds(10));
-                    throw failure;
-                });
-                rig.Ui.AdvanceClock(TimeSpan.FromMilliseconds(10));
-            }));
-            Assert.Equal(failure, error.InnerException);
-            Assert.True(error.Message.Contains(failure.Message, StringComparison.Ordinal), error.Message);
-            var artifact = File.ReadAllText(Path.Combine(Assert.NotNull(error.ArtifactsDirectory), "failure.txt"));
-            Assert.True(artifact.Contains("System.InvalidOperationException: boom in spawn", StringComparison.Ordinal), artifact);
-            Assert.True(artifact.StartsWith("A task started with cx.Spawn faulted:\n", StringComparison.Ordinal), artifact);
-            Assert.True(artifact.Contains("   at ", StringComparison.Ordinal), artifact);
-        }
-        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+                await app.BackgroundExecutor.Timer(TimeSpan.FromMilliseconds(10));
+                throw failure;
+            });
+            rig.Ui.AdvanceClock(TimeSpan.FromMilliseconds(10));
+        }));
+        Assert.Equal(failure, error.InnerException);
+        Assert.True(error.Message.Contains(failure.Message, StringComparison.Ordinal), error.Message);
+        var artifact = File.ReadAllText(Path.Combine(Assert.NotNull(error.ArtifactsDirectory), "failure.txt"));
+        Assert.True(artifact.Contains("System.InvalidOperationException: boom in spawn", StringComparison.Ordinal), artifact);
+        Assert.True(artifact.StartsWith("A task started with cx.Spawn faulted:\n", StringComparison.Ordinal), artifact);
+        Assert.True(artifact.Contains("   at ", StringComparison.Ordinal), artifact);
     }
 
     static void ReportUnfinishedSpawn()

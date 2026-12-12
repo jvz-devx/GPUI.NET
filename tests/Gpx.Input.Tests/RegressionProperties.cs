@@ -1,8 +1,3 @@
-using Gpx;
-using Gpx.Components;
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Input.Tests;
 
 // Seeded property tests that pin input bugs fixed in the past. Each names the fixing commit; it fails with that fix reverted.
@@ -95,20 +90,15 @@ static class RegressionProperties
                 var rows = GridRows.From(Enumerable.Range(0, 8).ToList());
                 var sel = new GridSelection<int>();
                 int columns = x.Before;
-                FocusHandle? focus = null;
                 using var cx = TestAppContext.New(new Size(400, 300));
                 cx.Update(app => GridActions.UseBindings(app, GridActions.MacBindings));
-                cx.OpenWindow(() => new TestView((w, c) =>
+                Harness.OpenGrid(cx, grid =>
                 {
-                    focus ??= c.FocusHandle().TabStop(true);
                     int n = columns;
-                    return GridActions.Wire(Ui.Div().Id("grid").KeyContext(GridActions.KeyContext).Size(Length.Full).TrackFocus(focus), sel, () => rows,
+                    return GridActions.Wire(grid, sel, () => rows,
                         columnCount: n, pageRows: () => 4,
                         cell: (r, col) => col < n ? $"{r}:{col}" : throw new IndexOutOfRangeException($"column {col} of {n}"));
-                }));
-                cx.SimulateWindowActivation(true);
-                cx.Update(app => focus!.Focus(cx.Window!));
-                cx.RunUntilParked();
+                });
                 sel.Click(rows, new GridCell<int>(x.Row, Math.Min(x.Col, x.Before - 1)));
                 sel.Move(rows, GridMove.Right, extend: true, x.Before, 4);
                 columns = Math.Min(x.After, x.Before);
@@ -132,19 +122,7 @@ static class RegressionProperties
                     Points: g.List(1, 8, g => (X: g.Float(0, 120), Y: g.Float(0, 80))));
             }, x =>
             {
-                Entity<TextInput> input = null!;
-                var (cx, _) = Harness.Open((w, ctx) =>
-                {
-                    if (input is null)
-                    {
-                        input = TextInput.New(ctx, "", "");
-                        input.Read(ctx).MultiLine = x.MultiLine;
-                        input.Read(ctx).Model.SetText(x.Text);
-                    }
-                    return Ui.Div().W(200).H(120).Child(input);
-                });
-                cx.Update(app => input.Read(app).FocusHandle.Focus(cx.Window!));
-                cx.RunUntilParked();
+                var (cx, input) = Harness.OpenEditor(x.Text, field => field.MultiLine = x.MultiLine, height: 120);
                 var h = cx.PlatformWindow().InputHandler!;
                 int len = cx.Read(input).Text.Length, start = Math.Min(x.Start, len);
                 h.ReplaceTextInRange(new Utf16Range(start, Math.Min(start + x.Length, len)), x.Insert);
@@ -161,19 +139,7 @@ static class RegressionProperties
         tests.Test("ime bounds: the marked range's bounds right after an edit match the bounds after the next frame", () =>
             Prop.ForAll(g => (MultiLine: g.Bool(), Text: g.String(0, 8, "ab\n"), Insert: g.String(1, 6, "xy\n"), Mark: g.String(1, 3, "kq")), x =>
             {
-                Entity<TextInput> input = null!;
-                var (cx, _) = Harness.Open((w, ctx) =>
-                {
-                    if (input is null)
-                    {
-                        input = TextInput.New(ctx, "", "");
-                        input.Read(ctx).MultiLine = x.MultiLine;
-                        input.Read(ctx).Model.SetText(x.Text);
-                    }
-                    return Ui.Div().W(200).H(120).Child(input);
-                });
-                cx.Update(app => input.Read(app).FocusHandle.Focus(cx.Window!));
-                cx.RunUntilParked();
+                var (cx, input) = Harness.OpenEditor(x.Text, field => field.MultiLine = x.MultiLine, height: 120);
                 var h = cx.PlatformWindow().InputHandler!;
                 h.ReplaceTextInRange(null, x.Insert);
                 h.ReplaceAndMarkTextInRange(null, x.Mark, null);

@@ -1,10 +1,4 @@
 using System.Globalization;
-using Gpx;
-using Gpx.ComponentKit;
-using Gpx.ComponentKit.Base;
-using Gpx.Headless;
-using Gpx.Testing;
-using static Gpx.Ui;
 
 namespace Gpx.ComponentKit.Tests;
 
@@ -14,47 +8,21 @@ static class DatePickerTests
     const string DayFormat = "dddd, dd MMMM yyyy";
     static readonly DateOnly Today = new(2026, 12, 11);
 
-    static AccessibilityTree Ax(TestAppContext cx)
-    {
-        cx.Window!.AccessibilityActive = true;
-        cx.RunUntilParked();
-        return cx.Window!.AccessibilityTree;
-    }
-
     static string Name(DateOnly d) => d.ToString(DayFormat, CultureInfo.InvariantCulture);
     static DateOnly Parse(string label) => DateOnly.ParseExact(label, DayFormat, CultureInfo.InvariantCulture);
-
-    static string? FocusedLabel(TestAppContext cx)
-    {
-        var tree = Ax(cx);
-        return tree.Focused >= 0 ? tree.Nodes[tree.Focused].Label : null;
-    }
 
     // The day with the keyboard cursor: the grid's active descendant, which the tree reports as focused.
     static DateOnly Cursor(TestAppContext cx)
     {
-        var tree = Ax(cx);
+        var tree = H.Ax(cx);
         Assert.True(tree.Focused >= 0 && tree.Nodes[tree.Focused].Role == AccessibilityRole.Cell, "a day has the focus");
         return Parse(tree.Nodes[tree.Focused].Label!);
     }
 
     static AccessibilityNode Node(TestAppContext cx, AccessibilityRole role, string label) =>
-        Ax(cx).Nodes.Single(n => n.Role == role && n.Label == label);
+        H.Ax(cx).Nodes.Single(n => n.Role == role && n.Label == label);
 
-    static bool Has(TestAppContext cx, AccessibilityRole role, string label) => Ax(cx).Nodes.Any(n => n.Role == role && n.Label == label);
-
-    static void Act(TestAppContext cx, AccessibilityNode node, AccessibilityAction action = AccessibilityAction.Click)
-    {
-        cx.Update(app => cx.Window!.PerformAccessibilityAction(node.Id, action, app));
-        cx.RunUntilParked();
-    }
-
-    static void Invariant(Action body)
-    {
-        var old = CultureInfo.CurrentCulture;
-        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
-        try { body(); } finally { CultureInfo.CurrentCulture = old; }
-    }
+    static bool Has(TestAppContext cx, AccessibilityRole role, string label) => H.Ax(cx).Nodes.Any(n => n.Role == role && n.Label == label);
 
     // An independent model of the keys, on DateTime: one day, one week, the week's ends, one month or year (DateTime.AddMonths
     // keeps the day or takes the month's last), then into the range.
@@ -78,7 +46,7 @@ static class DatePickerTests
     {
         t.Group("calendar", t =>
         {
-            t.Test("arrows, Home/End and PageUp/PageDown (Shift: a year) move the cursor and the month; Enter and Space choose; the grid is one tab stop", () => Invariant(() =>
+            t.Test("arrows, Home/End and PageUp/PageDown (Shift: a year) move the cursor and the month; Enter and Space choose; the grid is one tab stop", () => H.Invariant(() =>
             {
                 DateOnly? value = new DateOnly(2026, 1, 31);
                 var log = new List<DateOnly>();
@@ -93,25 +61,17 @@ static class DatePickerTests
                 Assert.Equal(true, chosen.Selected, "the value is selected");
                 Assert.Equal(5, chosen.ColumnIndex, "Monday first: Saturday is the sixth column");
 
-                cx.SimulateKeystrokes("tab tab tab");
-                Assert.Equal(new DateOnly(2026, 1, 31), Cursor(cx), "the cursor starts on the value");
-                cx.SimulateKeystrokes("pagedown");
-                Assert.Equal(new DateOnly(2026, 2, 28), Cursor(cx), "a month on from the 31st: February's last day");
+                var expectCursor = H.AfterKeys(cx, () => Cursor(cx));
+                expectCursor("tab tab tab", new DateOnly(2026, 1, 31), "the cursor starts on the value");
+                expectCursor("pagedown", new DateOnly(2026, 2, 28), "a month on from the 31st: February's last day");
                 Assert.True(Has(cx, AccessibilityRole.Grid, "2026 February"), "the month follows the cursor");
-                cx.SimulateKeystrokes("pageup");
-                Assert.Equal(new DateOnly(2026, 1, 28), Cursor(cx));
-                cx.SimulateKeystrokes("shift-pagedown");
-                Assert.Equal(new DateOnly(2027, 1, 28), Cursor(cx), "Shift+PageDown: a year");
-                cx.SimulateKeystrokes("shift-pageup right");
-                Assert.Equal(new DateOnly(2026, 1, 29), Cursor(cx));
-                cx.SimulateKeystrokes("down");
-                Assert.Equal(new DateOnly(2026, 2, 5), Cursor(cx), "Down: a week, into the next month");
-                cx.SimulateKeystrokes("up left");
-                Assert.Equal(new DateOnly(2026, 1, 28), Cursor(cx));
-                cx.SimulateKeystrokes("home");
-                Assert.Equal(new DateOnly(2026, 1, 26), Cursor(cx), "Home: the Monday of the week");
-                cx.SimulateKeystrokes("end");
-                Assert.Equal(new DateOnly(2026, 2, 1), Cursor(cx), "End: the Sunday, in the next month");
+                expectCursor("pageup", new DateOnly(2026, 1, 28));
+                expectCursor("shift-pagedown", new DateOnly(2027, 1, 28), "Shift+PageDown: a year");
+                expectCursor("shift-pageup right", new DateOnly(2026, 1, 29));
+                expectCursor("down", new DateOnly(2026, 2, 5), "Down: a week, into the next month");
+                expectCursor("up left", new DateOnly(2026, 1, 28));
+                expectCursor("home", new DateOnly(2026, 1, 26), "Home: the Monday of the week");
+                expectCursor("end", new DateOnly(2026, 2, 1), "End: the Sunday, in the next month");
                 Assert.Equal(0, log.Count, "moving chooses nothing");
                 cx.SimulateKeystrokes("enter");
                 Assert.SequenceEqual(new[] { new DateOnly(2026, 2, 1) }, log, "Enter chooses");
@@ -119,11 +79,11 @@ static class DatePickerTests
                 cx.SimulateKeystrokes("left space");
                 Assert.SequenceEqual(new[] { new DateOnly(2026, 2, 1), new DateOnly(2026, 1, 31) }, log, "Space chooses");
                 cx.SimulateKeystrokes("tab");
-                Assert.Equal("After", FocusedLabel(cx), "Tab leaves the grid");
+                Assert.Equal("After", H.FocusedLabel(cx), "Tab leaves the grid");
 
-                Act(cx, Node(cx, AccessibilityRole.Button, "Next month"));
+                H.Act(cx, Node(cx, AccessibilityRole.Button, "Next month"));
                 Assert.True(Has(cx, AccessibilityRole.Grid, "2026 February"), "the next-month button shows the next month");
-                Act(cx, Node(cx, AccessibilityRole.Cell, Name(new DateOnly(2026, 2, 14))));
+                H.Act(cx, Node(cx, AccessibilityRole.Cell, Name(new DateOnly(2026, 2, 14))));
                 Assert.Equal(new DateOnly(2026, 2, 14), log[^1], "clicking a day chooses it");
                 Assert.Equal(new DateOnly(2026, 2, 14), Cursor(cx), "and focuses the grid on it");
                 Assert.Equal(false, Node(cx, AccessibilityRole.Cell, Name(new DateOnly(2026, 2, 15))).Selected, "only the value is selected");
@@ -137,7 +97,7 @@ static class DatePickerTests
                 Assert.Equal(new DateOnly(2030, 5, 6), Cursor(cx), "the same value again leaves the cursor where the keys put it");
             }));
 
-            t.Test("the cursor stays in the range; days outside it and a disabled calendar choose nothing; the first and last dates don't throw", () => Invariant(() =>
+            t.Test("the cursor stays in the range; days outside it and a disabled calendar choose nothing; the first and last dates don't throw", () => H.Invariant(() =>
             {
                 var log = new List<DateOnly>();
                 var min = new DateOnly(2026, 1, 10);
@@ -145,16 +105,14 @@ static class DatePickerTests
                 var cx = H.Open((w, app) => Div().P(10).Child(Kit.Calendar("cal", null).Today(new DateOnly(2026, 1, 5)).Range(min, max)
                     .OnChange((d, _, _) => log.Add(d))));
                 Assert.True(Node(cx, AccessibilityRole.Button, "Previous month").Disabled, "no month before the range");
-                cx.SimulateKeystrokes("tab tab");
-                Assert.Equal(min, Cursor(cx), "without a value the cursor starts on today, moved into the range");
-                cx.SimulateKeystrokes("left pageup shift-pageup home");
-                Assert.Equal(min, Cursor(cx), "nothing moves before the first day");
+                var expectCursor = H.AfterKeys(cx, () => Cursor(cx));
+                expectCursor("tab tab", min, "without a value the cursor starts on today, moved into the range");
+                expectCursor("left pageup shift-pageup home", min, "nothing moves before the first day");
                 var early = Node(cx, AccessibilityRole.Cell, Name(new DateOnly(2026, 1, 5)));
                 Assert.True(early.Disabled, "days before the range are disabled");
-                Act(cx, early);
+                H.Act(cx, early);
                 Assert.Equal(0, log.Count, "and choose nothing");
-                cx.SimulateKeystrokes("pagedown pagedown pagedown shift-pagedown end right");
-                Assert.Equal(max, Cursor(cx), "nothing moves past the last day");
+                expectCursor("pagedown pagedown pagedown shift-pagedown end right", max, "nothing moves past the last day");
                 Assert.True(Node(cx, AccessibilityRole.Button, "Next month").Disabled);
                 Assert.False(Node(cx, AccessibilityRole.Button, "Previous month").Disabled);
                 Assert.Throws<ArgumentException>(() => Kit.Calendar("x", null).Range(max, min));
@@ -171,30 +129,28 @@ static class DatePickerTests
                 var dx = H.Open((w, app) => Div().P(10).Child(Kit.Calendar("cal", Today).Today(Today).Disabled(disabled)
                     .OnChange((d, _, _) => log.Add(d))));
                 Assert.Equal(0, dx.Window!.TabOrder.Count, "a disabled calendar has no tab stops");
-                Act(dx, Node(dx, AccessibilityRole.Cell, Name(Today.AddDays(1))));
+                H.Act(dx, Node(dx, AccessibilityRole.Cell, Name(Today.AddDays(1))));
                 Assert.Equal(0, log.Count, "and ignores clicks");
                 Assert.True(Node(dx, AccessibilityRole.Grid, "2026 December").Disabled);
             }));
 
-            t.Test("right to left: the week runs from the right, Left moves forward, the month buttons swap; Home/End stay the week's ends", () => Invariant(() =>
+            t.Test("right to left: the week runs from the right, Left moves forward, the month buttons swap; Home/End stay the week's ends", () => H.Invariant(() =>
             {
                 var cx = H.Open((w, app) => Div().P(10).Child(Kit.Calendar("cal", Today).Today(Today).RightToLeft()));
-                var tree = Ax(cx);
+                var tree = H.Ax(cx);
                 var sunday = tree.Nodes.Single(n => n.Role == AccessibilityRole.ColumnHeader && n.Label == "Sunday");
                 var monday = tree.Nodes.Single(n => n.Role == AccessibilityRole.ColumnHeader && n.Label == "Monday");
                 Assert.True(sunday.Bounds.Left > monday.Bounds.Left, "Sunday, the first day, is on the right");
                 Assert.True(Node(cx, AccessibilityRole.Button, "Previous month").Bounds.Left > Node(cx, AccessibilityRole.Button, "Next month").Bounds.Left,
                     "the previous month is on the right");
                 cx.SimulateKeystrokes("tab tab tab");
-                cx.SimulateKeystrokes("left");
-                Assert.Equal(Today.AddDays(1), Cursor(cx), "Left: the next day");
-                cx.SimulateKeystrokes("right right");
-                Assert.Equal(Today.AddDays(-1), Cursor(cx));
-                cx.SimulateKeystrokes("home");
-                Assert.Equal(new DateOnly(2026, 12, 6), Cursor(cx), "Home: the Sunday");
+                var expectCursor = H.AfterKeys(cx, () => Cursor(cx));
+                expectCursor("left", Today.AddDays(1), "Left: the next day");
+                expectCursor("right right", Today.AddDays(-1));
+                expectCursor("home", new DateOnly(2026, 12, 6), "Home: the Sunday");
             }));
 
-            t.Test("regress/calendar: after any keys the cursor matches a DateTime model, stays in range, and its month shows each day once in weekday columns", () => Invariant(() =>
+            t.Test("regress/calendar: after any keys the cursor matches a DateTime model, stays in range, and its month shows each day once in weekday columns", () => H.Invariant(() =>
             {
                 string[] keys = ["left", "right", "up", "down", "home", "end", "pageup", "pagedown", "shift-pageup", "shift-pagedown"];
                 Prop.ForAll(g =>
@@ -217,7 +173,7 @@ static class DatePickerTests
                         expected = Model(expected, key, first, min, max);
                         var at = Cursor(cx);
                         Assert.Equal(expected, at, $"after {key}");
-                        var tree = Ax(cx);
+                        var tree = H.Ax(cx);
                         var grid = tree.Nodes.Single(n => n.Role == AccessibilityRole.Grid);
                         Assert.Equal(at.ToString("yyyy MMMM", CultureInfo.InvariantCulture), grid.Label, "the cursor's month shows");
                         var rows = tree.Nodes.Where(n => n.Parent == grid.Index && n.Role == AccessibilityRole.Row).ToArray();
@@ -245,7 +201,7 @@ static class DatePickerTests
 
         t.Group("date-picker", t =>
         {
-            t.Test("opens on the chosen day with the grid focused; choosing closes it, reports and returns focus; Escape and Down; reopening starts on the value", () => Invariant(() =>
+            t.Test("opens on the chosen day with the grid focused; choosing closes it, reports and returns focus; Escape and Down; reopening starts on the value", () => H.Invariant(() =>
             {
                 DateOnly? value = new DateOnly(2026, 3, 15);
                 var log = new List<DateOnly>();
@@ -256,7 +212,7 @@ static class DatePickerTests
                 Assert.Equal(Name(new DateOnly(2026, 3, 15)), trigger.Value, "the trigger shows the day as its value");
                 Assert.Equal(false, trigger.Expanded);
                 cx.SimulateKeystrokes("tab");
-                Assert.Equal("Due", FocusedLabel(cx));
+                Assert.Equal("Due", H.FocusedLabel(cx));
                 cx.SimulateKeystrokes("enter");
                 Assert.True(Has(cx, AccessibilityRole.Dialog, "Due"), "Enter opens the popover");
                 Assert.Equal(true, Node(cx, AccessibilityRole.Button, "Due").Expanded);
@@ -264,14 +220,14 @@ static class DatePickerTests
                 cx.SimulateKeystrokes("right enter");
                 Assert.SequenceEqual(new[] { new DateOnly(2026, 3, 16) }, log);
                 Assert.False(Has(cx, AccessibilityRole.Dialog, "Due"), "choosing closes it");
-                Assert.Equal("Due", FocusedLabel(cx), "focus returns to the trigger");
+                Assert.Equal("Due", H.FocusedLabel(cx), "focus returns to the trigger");
                 Assert.Equal(Name(new DateOnly(2026, 3, 16)), Node(cx, AccessibilityRole.Button, "Due").Value);
 
                 cx.SimulateKeystrokes("down");
                 Assert.Equal(new DateOnly(2026, 3, 16), Cursor(cx), "Down opens it too");
                 cx.SimulateKeystrokes("right right escape");
                 Assert.False(Has(cx, AccessibilityRole.Dialog, "Due"), "Escape closes it");
-                Assert.Equal("Due", FocusedLabel(cx));
+                Assert.Equal("Due", H.FocusedLabel(cx));
                 Assert.Equal(1, log.Count, "Escape chooses nothing");
                 cx.SimulateKeystrokes("space");
                 Assert.Equal(new DateOnly(2026, 3, 16), Cursor(cx), "reopened, the cursor is back on the value");
@@ -284,11 +240,11 @@ static class DatePickerTests
                 Assert.Equal("When?", off.Placeholder);
                 Assert.True(off.Disabled);
                 Assert.Equal(0, nx.Window!.TabOrder.Count, "a disabled picker is no tab stop");
-                Act(nx, off);
-                Assert.False(Ax(nx).Nodes.Any(n => n.Role == AccessibilityRole.Dialog), "and does not open");
+                H.Act(nx, off);
+                Assert.False(H.Ax(nx).Nodes.Any(n => n.Role == AccessibilityRole.Dialog), "and does not open");
             }));
 
-            t.Test("the trigger grows to fit the long date unless given a width; mouse clicks open the picker and choose a day", () => Invariant(() =>
+            t.Test("the trigger grows to fit the long date unless given a width; mouse clicks open the picker and choose a day", () => H.Invariant(() =>
             {
                 DateOnly? value = new DateOnly(2026, 9, 30);
                 var log = new List<DateOnly>();
@@ -308,16 +264,16 @@ static class DatePickerTests
                 cx.SimulateClick(day.Center);
                 Assert.SequenceEqual(new[] { new DateOnly(2026, 9, 10) }, log, "a click on a day chooses it, once");
                 Assert.False(Has(cx, AccessibilityRole.Dialog, "Long"), "and closes the picker");
-                Assert.Equal("Long", FocusedLabel(cx), "focus returns to the trigger");
+                Assert.Equal("Long", H.FocusedLabel(cx), "focus returns to the trigger");
             }));
 
-            t.Test("Escape in a picker inside a dialog closes only the picker", () => Invariant(() =>
+            t.Test("Escape in a picker inside a dialog closes only the picker", () => H.Invariant(() =>
             {
                 bool open = true;
                 var cx = H.Open((w, app) => Div().P(10).Child(Kit.Dialog("d", open).Title("T")
                     .Child(Kit.DatePicker("due", Today).Today(Today).AriaLabel("Due"))
                     .OnOpenChange((x, w2, _) => { open = x; w2.Refresh(); })));
-                Act(cx, Node(cx, AccessibilityRole.Button, "Due"));
+                H.Act(cx, Node(cx, AccessibilityRole.Button, "Due"));
                 Assert.Equal(Today, Cursor(cx));
                 cx.SimulateKeystrokes("escape");
                 Assert.False(Has(cx, AccessibilityRole.Dialog, "Due"), "the picker closed");

@@ -1,9 +1,3 @@
-using Gpx;
-using Gpx.ComponentKit;
-using Gpx.ComponentKit.Base;
-using Gpx.Testing;
-using static Gpx.Ui;
-
 namespace Gpx.ComponentKit.Tests;
 
 static class TreeTests
@@ -39,24 +33,18 @@ static class TreeTests
                 Assert.Equal("src", state.Selected);
                 cx.SimulateKeystrokes("right");
                 Assert.True(state.Expanded.Contains("src"), "right expands");
-                cx.SimulateKeystrokes("right");
-                Assert.Equal("app.cs", state.Selected);
-                cx.SimulateKeystrokes("down right right");
-                Assert.Equal("a.cs", state.Selected);
-                cx.SimulateKeystrokes("left");
-                Assert.Equal("lib", state.Selected);
+                var expectSelection = H.AfterKeys(cx, () => state.Selected);
+                expectSelection("right", "app.cs");
+                expectSelection("down right right", "a.cs");
+                expectSelection("left", "lib");
                 cx.SimulateKeystrokes("left");
                 Assert.False(state.Expanded.Contains("lib"), "left collapses");
-                cx.SimulateKeystrokes("left");
-                Assert.Equal("src", state.Selected);
-                cx.SimulateKeystrokes("b");
-                Assert.Equal("build.sh", state.Selected);
+                expectSelection("left", "src");
+                expectSelection("b", "build.sh");
                 cx.SimulateKeystrokes("enter");
                 Assert.SequenceEqual(new[] { "build.sh" }, activated);
-                cx.SimulateKeystrokes("end");
-                Assert.Equal("build.sh", state.Selected);
-                cx.SimulateKeystrokes("home");
-                Assert.Equal("src", state.Selected);
+                expectSelection("end", "build.sh");
+                expectSelection("home", "src");
                 state.ClearSelection();
                 Assert.False(state.HasSelection, "ClearSelection clears HasSelection");
                 Assert.Null(state.Selected, "no selected key after ClearSelection");

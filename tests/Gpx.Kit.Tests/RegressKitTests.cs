@@ -1,11 +1,4 @@
-using Gpx;
-using Gpx.ComponentKit;
-using Gpx.ComponentKit.Base;
-using Gpx.Components;
-using Gpx.Headless;
 using Gpx.Styling;
-using Gpx.Testing;
-using static Gpx.Ui;
 
 namespace Gpx.ComponentKit.Tests;
 
@@ -192,8 +185,7 @@ static class RegressKitTests
                     if (c.EditFirst) cx.SimulateKeystrokes(c.Key);
                     var editing = state.EditingCell;
                     columns = after;
-                    cx.Update(_ => cx.Window!.Refresh());
-                    cx.RunUntilParked();
+                    H.Refresh(cx);
                     if (c.EditFirst)
                     {
                         if (editing is { } ed && ed.Column >= after) Assert.Null(state.EditingCell, $"edit of column {ed.Column} after the grid shrank to {after}");
@@ -229,8 +221,7 @@ static class RegressKitTests
                     var edge = new Point(b.Left + 1 + 140 * (col + 1) - 2, b.Top + 1 + 18);   // default 140 px columns, 36 px header
                     cx.SimulateMouseDown(edge);
                     columns = after;
-                    cx.Update(_ => cx.Window!.Refresh());
-                    cx.RunUntilParked();
+                    H.Refresh(cx);
                     cx.SimulateMouseMove(new Point(edge.X + c.Dx, edge.Y), MouseButton.Left);
                     cx.SimulateMouseUp(new Point(edge.X + c.Dx, edge.Y));
                     string what = $"drag on column {col} of {c.Before}, grid shrank to {after}, dx {c.Dx}";

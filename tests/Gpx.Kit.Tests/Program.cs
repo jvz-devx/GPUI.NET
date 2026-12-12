@@ -1,5 +1,4 @@
 using Gpx.ComponentKit.Tests;
-using Gpx.Testing;
 
 return TestRunner.Run("Gpx.Kit.Tests", args,
     BaseTests.Register,

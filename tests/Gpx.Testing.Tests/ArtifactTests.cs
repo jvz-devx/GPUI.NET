@@ -1,8 +1,18 @@
 using System.Text;
 using System.Text.Json;
-using Gpx.Headless;
 
 namespace Gpx.Testing.Tests;
+
+// The session creates the directory only if it writes artifacts.
+sealed class TemporaryArtifacts(string name) : IDisposable
+{
+    public string DirectoryPath { get; } = Path.Combine(Path.GetTempPath(), $"gpx-{name}-{Guid.NewGuid():N}");
+
+    public void Dispose()
+    {
+        if (Directory.Exists(DirectoryPath)) Directory.Delete(DirectoryPath, recursive: true);
+    }
+}
 
 static class ArtifactTests
 {
@@ -16,9 +26,9 @@ static class ArtifactTests
     }
 
     static Rig Scenario(string dir, string test, ArtifactPolicy policy = ArtifactPolicy.Always, bool recordText = true) =>
-        Rig.Open((h, w, c) => V.Root(h).Child(V.Button(h, "go", "Go", 10, 10)).Child(LocatorTests.Field(h, "name", 10, 60)).Child(LocatorTests.Field(h, "pw", 10, 110)),
+        Rig.Open((h, w, c) => V.Root(h).Child(V.Button(h, "go", "Go", 10, 10)).Child(V.Field(h, "name", 10, 60)).Child(V.Field(h, "pw", 10, 110)),
             new UiTestOptions { TestName = test, ArtifactsDirectory = dir, Artifacts = policy, RecordText = recordText },
-            init: (h, w, c) => { LocatorTests.Input(h, c, "name", "Name"); LocatorTests.Input(h, c, "pw", "Password"); });
+            init: (h, w, c) => { V.Input(h, c, "name", "Name"); V.Input(h, c, "pw", "Password"); });
 
     static void Drive(UiSession ui)
     {
@@ -145,9 +155,7 @@ static class ArtifactTests
                 var dir = r.Ui.WriteArtifacts();
                 Assert.False(File.ReadAllText(Path.Combine(dir, "input-recording.json")).Contains("opensesame", StringComparison.Ordinal));
             }
-            using (var r = Rig.Open((h, w, c) => V.Root(h).Child(LocatorTests.Field(h, "card", 10, 10)),
-                new UiTestOptions { TestName = "rule", ArtifactsDirectory = root, IsSecure = n => n.Label == "Card number" },
-                init: (h, w, c) => LocatorTests.Input(h, c, "card", "Card number")))
+            using (var r = Rig.OpenField("card", "Card number", new UiTestOptions { TestName = "rule", ArtifactsDirectory = root, IsSecure = n => n.Label == "Card number" }))
             {
                 Assert.True(r.Ui.IsSecure(r.Ui.GetByLabel("Card number").Element().Node));
             }

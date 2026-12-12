@@ -1,10 +1,5 @@
 // Lane C2: Kit.TextField(...).Secure() puts its TextInput in secure mode (masked, no copy/cut, length-only accessibility node).
 // .ReadOnly() and .MaxLength() forward to TextInput.ReadOnly and TextInput.MaxLength the same way.
-using Gpx;
-using Gpx.ComponentKit;
-using Gpx.Components;
-using Gpx.Testing;
-using static Gpx.Ui;
 
 namespace Gpx.ComponentKit.Tests;
 
@@ -127,8 +122,7 @@ static class SecureTextFieldTests
             cx.SimulateInput("x");
             Assert.Equal("abc", cx.Read(code!).Text, "read-only");
             readOnly = false;
-            cx.Update(_ => cx.Window!.Refresh());
-            cx.RunUntilParked();
+            H.Refresh(cx);
             Assert.False(cx.Read(code!).ReadOnly);
             cx.SimulateInput("defgh");
             Assert.Equal("abcde", cx.Read(code!).Text, "at most 5");

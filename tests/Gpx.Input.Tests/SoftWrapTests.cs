@@ -1,11 +1,6 @@
 // Soft wrap in a multi-line TextInput: rows, Up/Down by row with a kept x, Home/End on the row, hit testing, selection quads
 // and IME bounds over wrapped rows. Headless glyphs advance 8 px; a 200 px field wraps at 198.5 px (room for the caret),
 // so a row holds 24 glyphs.
-using Gpx;
-using Gpx.Components;
-using Gpx.Headless;
-using Gpx.Testing;
-using static Gpx.Ui;
 
 namespace Gpx.Input.Tests;
 
@@ -23,6 +18,7 @@ static class SoftWrapTests
         public float Lh => T.LastLineHeight;
         public Bounds B => T.LastBounds!.Value;
         public int Caret => T.Model.Caret;
+
         public IPlatformInputHandler H => Cx.PlatformWindow().InputHandler!;
         public Bounds Ime(int s, int e) => H.BoundsForRange(new Utf16Range(s, e))!.Value;
         public void Refresh() { Cx.Update(_ => Cx.Window!.Refresh()); Cx.RunUntilParked(); }
@@ -31,21 +27,12 @@ static class SoftWrapTests
     static Rig Open(string text, bool wrap = true, float width = 200)
     {
         var r = new Rig { Width = width };
-        var (cx, _) = Harness.Open((w, ctx) =>
+        (r.Cx, r.Input) = Harness.OpenInput(container: () => Div().W(r.Width), configure: field =>
         {
-            if (r.Input is null)
-            {
-                r.Input = TextInput.New(ctx, "", "");
-                var t = r.Input.Read(ctx);
-                t.MultiLine = true;
-                t.SoftWrap = wrap;
-                t.Model.SetText(text);
-            }
-            return Div().W(r.Width).Child(r.Input);
+            field.MultiLine = true;
+            field.SoftWrap = wrap;
+            field.Model.SetText(text);
         });
-        r.Cx = cx;
-        cx.Update(app => r.Input.Read(app).FocusHandle.Focus(cx.Window!));
-        cx.RunUntilParked();
         return r;
     }
 
@@ -88,31 +75,26 @@ static class SoftWrapTests
             var r = Open(Word + "\nend");
             var o = r.B.Origin;
             r.Cx.Update(app => r.T.Model.MoveTo(3, false));
-            r.Cx.SimulateKeystrokes("end");
-            Assert.Equal(24, r.Caret, "end: after the 24th letter, not before it");
+            var expectCaret = Harness.CaretAfterKeys(r.Cx, r.Input);
+            expectCaret("end", 24, "end: after the 24th letter, not before it");
             var c = CaretQuad(r);
             Assert.Near(o.Y, c.Top, 0.01f, "the caret shows at the end of the first row");
             Assert.Near(o.X + 8 * 24, c.Left, 0.01f);
             var ime = r.Ime(24, 24);
             Assert.Near(o.Y, ime.Top, 0.01f, "the IME caret rectangle agrees");
             Assert.Near(o.X + 8 * 24, ime.Left, 0.01f);
-            r.Cx.SimulateKeystrokes("end");
-            Assert.Equal(24, r.Caret, "end again stays");
+            expectCaret("end", 24, "end again stays");
             Assert.Near(o.Y, CaretQuad(r).Top, 0.01f, "on the first row");
-            r.Cx.SimulateKeystrokes("home");
-            Assert.Equal(0, r.Caret, "home from there: the first row's start");
+            expectCaret("home", 0, "home from there: the first row's start");
             r.Cx.SimulateKeystrokes("shift-end");
             Assert.Equal(Word[..24], r.T.Model.SelectedText, "shift-end selects the whole row");
             r.Cx.SimulateKeystrokes("end down");
             Assert.Near(o.Y + r.Lh, CaretQuad(r).Top, 0.01f, "down from the row's end: one row lower");
             Assert.Equal(32, r.Caret, "at the kept x, the end of the short second row");
-            r.Cx.SimulateKeystrokes("up");
-            Assert.Equal(24, r.Caret, "up comes back to the first row's end");
+            expectCaret("up", 24, "up comes back to the first row's end");
             Assert.Near(o.Y, CaretQuad(r).Top, 0.01f);
-            r.Cx.SimulateKeystrokes("left");
-            Assert.Equal(23, r.Caret);
-            r.Cx.SimulateKeystrokes("right");
-            Assert.Equal(24, r.Caret);
+            expectCaret("left", 23);
+            expectCaret("right", 24);
             Assert.Near(o.Y + r.Lh, CaretQuad(r).Top, 0.01f, "arrived by Right, the index at the break shows on the next row");
             r.Cx.AdvanceClock(TimeSpan.FromSeconds(1));
             r.Cx.SimulateClick(new Point(o.X + 197, o.Y + r.Lh * 0.5f));
@@ -166,30 +148,21 @@ static class SoftWrapTests
             var r = Open(Long + "\nend");
             Assert.Near(3 * r.Lh, r.B.Height, 0.01f, "two rows for the long line, one for \"end\"");
             r.Cx.Update(app => r.T.Model.MoveTo(0, false));
-            r.Cx.SimulateKeystrokes("down");
-            Assert.Equal(24, r.Caret, "down: the start of the second row");
+            var expectCaret = Harness.CaretAfterKeys(r.Cx, r.Input);
+            expectCaret("down", 24, "down: the start of the second row");
             Assert.Near(r.B.Top + r.Lh, r.Ime(24, 24).Top, 0.01f, "the index at the soft break shows on the second row");
             Assert.Near(r.B.Left, r.Ime(24, 24).Left, 0.01f);
-            r.Cx.SimulateKeystrokes("down");
-            Assert.Equal(49, r.Caret, "down: the next paragraph");
-            r.Cx.SimulateKeystrokes("down");
-            Assert.Equal(52, r.Caret, "down on the last row: the end");
-            r.Cx.SimulateKeystrokes("up up up");
-            Assert.Equal(0, r.Caret);
+            expectCaret("down", 49, "down: the next paragraph");
+            expectCaret("down", 52, "down on the last row: the end");
+            expectCaret("up up up", 0);
 
-            r.Cx.SimulateKeystrokes("down right right right right right right");
-            Assert.Equal(30, r.Caret);
-            r.Cx.SimulateKeystrokes("up");
-            Assert.Equal(6, r.Caret, "up keeps x 48");
-            r.Cx.SimulateKeystrokes("down");
-            Assert.Equal(30, r.Caret, "and back");
-            r.Cx.SimulateKeystrokes("up end");
-            Assert.Equal(23, r.Caret, "end on a soft-wrapped row: before the hanging space");
+            expectCaret("down right right right right right right", 30);
+            expectCaret("up", 6, "up keeps x 48");
+            expectCaret("down", 30, "and back");
+            expectCaret("up end", 23, "end on a soft-wrapped row: before the hanging space");
             Assert.Near(r.B.Top, r.Ime(23, 23).Top, 0.01f, "still on the first row");
-            r.Cx.SimulateKeystrokes("down home");
-            Assert.Equal(24, r.Caret, "home: the row's start, not the paragraph's");
-            r.Cx.SimulateKeystrokes("end");
-            Assert.Equal(48, r.Caret, "end on the paragraph's last row: the paragraph's end");
+            expectCaret("down home", 24, "home: the row's start, not the paragraph's");
+            expectCaret("end", 48, "end on the paragraph's last row: the paragraph's end");
             r.Cx.SimulateKeystrokes("shift-home");
             Assert.Equal("six seven eight nine ten", r.T.Model.SelectedText);
         });

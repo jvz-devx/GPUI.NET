@@ -1,9 +1,3 @@
-using Gpx;
-using Gpx.Components;
-using Gpx.Headless;
-using Gpx.Testing;
-using static Gpx.Ui;
-
 namespace Gpx.Input.Tests;
 
 sealed class TestView(Func<Window, Context<TestView>, IIntoElement> render) : IRender<TestView>
@@ -14,18 +8,6 @@ sealed class TestView(Func<Window, Context<TestView>, IIntoElement> render) : IR
 
 sealed record Increment : IAction;
 sealed record Quit2 : IAction;
-
-static class Harness
-{
-    public static (TestAppContext cx, WindowHandle<TestView> h) Open(Func<Window, Context<TestView>, IIntoElement> render, Size? size = null)
-    {
-        TextInput.DefaultBlinkInterval = null; // deterministic frames
-        var cx = TestAppContext.New(size ?? new Size(400, 300));
-        var h = cx.OpenWindow(() => new TestView(render));
-        cx.SimulateWindowActivation(true);
-        return (cx, h);
-    }
-}
 
 static class InteractionTests
 {

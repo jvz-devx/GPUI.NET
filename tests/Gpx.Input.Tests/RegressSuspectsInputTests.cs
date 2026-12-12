@@ -1,8 +1,3 @@
-using Gpx;
-using Gpx.Headless;
-using Gpx.Testing;
-using static Gpx.Ui;
-
 namespace Gpx.Input.Tests;
 
 // Property tests for historical fixes pinned by R12-SUSPECTS.

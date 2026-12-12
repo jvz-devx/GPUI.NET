@@ -1,8 +1,3 @@
-using Gpx;
-using Gpx.Headless;
-using Gpx.Testing;
-using static Gpx.Ui;
-
 namespace Gpx.Input.Tests;
 
 // Lane C4 (N4, N5 keymap part): Unbind (gpui/src/action.rs:445, keymap.rs), restrict_scroll_to_axis (elements/div.rs:1589, gestures.rs

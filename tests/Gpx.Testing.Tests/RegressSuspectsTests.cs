@@ -1,6 +1,5 @@
 using System.Buffers.Binary;
 using System.Globalization;
-using Gpx.Headless;
 
 namespace Gpx.Testing.Tests;
 

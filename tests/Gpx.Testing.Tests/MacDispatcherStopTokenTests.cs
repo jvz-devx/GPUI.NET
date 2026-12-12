@@ -1,6 +1,5 @@
 using static Gpx.TestShared.DispatcherStopChecks;
 using Gpx.Platform.Mac;
-using Gpx.Testing;
 
 namespace Gpx.Testing.Tests;
 

@@ -1,21 +1,7 @@
-using Gpx;
-using Gpx.ComponentKit;
-using Gpx.ComponentKit.Base;
-using Gpx.Headless;
-using Gpx.Testing;
-using static Gpx.Ui;
-
 namespace Gpx.ComponentKit.Tests;
 
 static class ProgressBarTests
 {
-    static AccessibilityTree Ax(TestAppContext cx)
-    {
-        cx.Window!.AccessibilityActive = true;
-        cx.RunUntilParked();
-        return cx.Window!.AccessibilityTree;
-    }
-
     // Quads painted inside the bar in the primary color, in logical px.
     static List<Bounds> Fills(TestAppContext cx, KitAnchor bar)
     {
@@ -44,10 +30,10 @@ static class ProgressBarTests
                 var rf = Fills(cx, r).Single();
                 Assert.Near(br.Right, rf.Right); Assert.Near(50, rf.Width);
                 v = 250;
-                cx.Update(_ => cx.Window!.Refresh()); cx.RunUntilParked();
+                H.Refresh(cx);
                 Assert.Near(200, Fills(cx, a).Single().Width, 0.5f, "a value above the maximum fills the bar");
                 v = double.NaN;
-                cx.Update(_ => cx.Window!.Refresh()); cx.RunUntilParked();
+                H.Refresh(cx);
                 Assert.True(Fills(cx, a).All(q => q.Width < 0.5f), "NaN shows an empty bar");
             });
 
@@ -58,7 +44,7 @@ static class ProgressBarTests
                     .Child(Kit.ProgressBar("files", v).Range(0, 8).AriaLabel("Copying files").ValueText(x => $"{x} of 8 files"))
                     .Child(Kit.ProgressBar("upload", 40).AriaLabel("Uploading"))
                     .Child(Kit.ProgressBar("sync", null).AriaLabel("Syncing")));
-                var tree = Ax(cx);
+                var tree = H.Ax(cx);
                 var files = tree.Nodes.Single(n => n.Label == "Copying files");
                 Assert.Equal(AccessibilityRole.ProgressIndicator, files.Role);
                 Assert.Equal(3.0, files.NumericValue); Assert.Equal(0.0, files.MinValue); Assert.Equal(8.0, files.MaxValue);
@@ -93,7 +79,7 @@ static class ProgressBarTests
                 Assert.True(xs.Zip(xs.Skip(1)).Count(p => p.Second > p.First) >= xs.Count - 2, "the segment moves left to right (one wrap allowed): " + string.Join(", ", xs));
 
                 busy = false;
-                cx.Update(_ => cx.Window!.Refresh()); cx.RunUntilParked();
+                H.Refresh(cx);
                 cx.AdvanceClock(ProgressBar.FrameInterval); cx.RunUntilParked();
                 long frames = d.Frames;
                 for (int i = 0; i < 10; i++) { cx.AdvanceClock(ProgressBar.FrameInterval); cx.RunUntilParked(); }

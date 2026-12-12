@@ -1,5 +1,4 @@
 using System.Text;
-using Gpx.Components;
 
 namespace Gpx.Testing.Tests;
 
@@ -13,13 +12,13 @@ static class SecureFlagTests
         {
             string root = ArtifactTests.Root("secure-flag");
             string dir;
-            using (var r = Rig.Open((h, w, c) => V.Root(h).Child(LocatorTests.Field(h, "vault", 10, 10)).Child(LocatorTests.Field(h, "name", 10, 60)),
+            using (var r = Rig.Open((h, w, c) => V.Root(h).Child(V.Field(h, "vault", 10, 10)).Child(V.Field(h, "name", 10, 60)),
                 new UiTestOptions { TestName = "flag", ArtifactsDirectory = root, Artifacts = ArtifactPolicy.Always },
                 init: (h, w, c) =>
                 {
-                    LocatorTests.Input(h, c, "vault", "Vault key");
+                    V.Input(h, c, "vault", "Vault key");
                     ((Entity<TextInput>)h.State["vault"]).Read(c).Secure = true;
-                    LocatorTests.Input(h, c, "name", "Name");
+                    V.Input(h, c, "name", "Name");
                 }))
             {
                 var vault = r.Ui.GetByLabel("Vault key");

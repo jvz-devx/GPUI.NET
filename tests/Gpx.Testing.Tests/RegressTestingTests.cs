@@ -1,6 +1,5 @@
 using System.Collections;
 using System.Collections.ObjectModel;
-using Gpx.Headless;
 
 namespace Gpx.Testing.Tests;
 
@@ -224,58 +223,49 @@ static class RegressTestingTests
             t.Test("input to a secure field that throws partway is redacted and suppresses the capture", () =>
                 Prop.ForAll(g => (Secret: "Ж" + g.String(2, 8, "ÄÖÜЖ漢"), Cut: g.Int(2, 10)), c =>
                 {
-                    var root = Path.Combine(Path.GetTempPath(), "gpx-regress-secure-" + Guid.NewGuid().ToString("N"));
-                    try
+                    using var artifacts = new TemporaryArtifacts("regress-secure");
+                    using var rig = Rig.OpenField("pw", "Password", new UiTestOptions { ArtifactsDirectory = artifacts.DirectoryPath });
+                    var ui = rig.Ui;
+                    var field = ui.GetByLabel("Password");
+                    string typed = c.Secret[..Math.Min(c.Cut, c.Secret.Length)];
+                    var error = Assert.Throws<UiTestFailedException>(() => ui.Run(() =>
                     {
-                        using var rig = Rig.Open((host, _, _) => V.Root(host).Child(LocatorTests.Field(host, "pw", 10, 10)),
-                            new UiTestOptions { ArtifactsDirectory = root }, init: (host, _, context) => LocatorTests.Input(host, context, "pw", "Password"));
-                        var ui = rig.Ui;
-                        var field = ui.GetByLabel("Password");
-                        string typed = c.Secret[..Math.Min(c.Cut, c.Secret.Length)];
-                        var error = Assert.Throws<UiTestFailedException>(() => ui.Run(() =>
-                        {
-                            field.Click();
-                            var frame = ui.Frame();
-                            var node = frame.Nodes[field.Resolve(frame)[0]];
-                            ui.Input(node, () => { if (typed.Length > 0) ui.Driver.TypeText(typed); throw new InvalidOperationException("send failed"); });
-                        }));
-                        var dir = Assert.NotNull(error.ArtifactsDirectory);
-                        Assert.False(File.Exists(Path.Combine(dir, "capture.png")), "no capture after secure input");
-                        Assert.True(File.Exists(Path.Combine(dir, "capture-skipped.txt")), "the skipped capture is explained");
-                        foreach (var f in Directory.GetFiles(dir, "*.txt"))
-                            Assert.False(File.ReadAllText(f).AsSpan().IndexOfAny(typed) >= 0, $"{Path.GetFileName(f)} holds no typed secret character");
-                        foreach (var f in Directory.GetFiles(dir, "*.json"))
-                        {
-                            using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(f));
-                            Assert.False(Strings(doc.RootElement).Any(v => v.AsSpan().IndexOfAny(typed) >= 0), $"{Path.GetFileName(f)} holds no typed secret character");
-                        }
+                        field.Click();
+                        var frame = ui.Frame();
+                        var node = frame.Nodes[field.Resolve(frame)[0]];
+                        ui.Input(node, () => { if (typed.Length > 0) ui.Driver.TypeText(typed); throw new InvalidOperationException("send failed"); });
+                    }));
+                    var dir = Assert.NotNull(error.ArtifactsDirectory);
+                    Assert.False(File.Exists(Path.Combine(dir, "capture.png")), "no capture after secure input");
+                    Assert.True(File.Exists(Path.Combine(dir, "capture-skipped.txt")), "the skipped capture is explained");
+                    foreach (var f in Directory.GetFiles(dir, "*.txt"))
+                        Assert.False(File.ReadAllText(f).AsSpan().IndexOfAny(typed) >= 0, $"{Path.GetFileName(f)} holds no typed secret character");
+                    foreach (var f in Directory.GetFiles(dir, "*.json"))
+                    {
+                        using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(f));
+                        Assert.False(Strings(doc.RootElement).Any(v => v.AsSpan().IndexOfAny(typed) >= 0), $"{Path.GetFileName(f)} holds no typed secret character");
                     }
-                    finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
                 }, cases: 24));
 
             // 22d6b1e
             t.Test("failure.txt names the same unfinished spawn count as the failure message, also when spawns finish while artifacts are written", () =>
                 Prop.ForAll(g => (Finishing: g.Int(0, 3), Stuck: g.Int(0, 3)), c =>
                 {
-                    var root = Path.Combine(Path.GetTempPath(), "gpx-regress-spawns-" + Guid.NewGuid().ToString("N"));
+                    using var artifacts = new TemporaryArtifacts("regress-spawns");
                     var never = new TaskCompletionSource();
-                    try
+                    using var rig = Rig.Open((_, _, _) => Ui.Empty(), new UiTestOptions { ArtifactsDirectory = artifacts.DirectoryPath });
+                    var error = Assert.Throws<UiTestFailedException>(() => rig.Ui.Run(() =>
                     {
-                        using var rig = Rig.Open((_, _, _) => Ui.Empty(), new UiTestOptions { ArtifactsDirectory = root });
-                        var error = Assert.Throws<UiTestFailedException>(() => rig.Ui.Run(() =>
-                        {
-                            for (int i = 0; i < c.Finishing; i++) _ = rig.Cx.App.Spawn(async _ => await Task.Yield());
-                            for (int i = 0; i < c.Stuck; i++) _ = rig.Cx.App.Spawn(async _ => await never.Task);
-                            throw new ExpectationFailedException("expected failure");
-                        }));
-                        int count = c.Finishing + c.Stuck;
-                        string hint = count == 0 ? "" : $"{count} unfinished spawned task";
-                        string artifact = File.ReadAllText(Path.Combine(Assert.NotNull(error.ArtifactsDirectory), "failure.txt"));
-                        Assert.Equal(count > 0, error.Message.Contains(hint == "" ? "unfinished spawned" : hint, StringComparison.Ordinal), "message: " + error.Message);
-                        Assert.Equal(count > 0, artifact.Contains(hint == "" ? "unfinished spawned" : hint, StringComparison.Ordinal), "failure.txt: " + artifact);
-                        rig.Cx.Quit();
-                    }
-                    finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+                        for (int i = 0; i < c.Finishing; i++) _ = rig.Cx.App.Spawn(async _ => await Task.Yield());
+                        for (int i = 0; i < c.Stuck; i++) _ = rig.Cx.App.Spawn(async _ => await never.Task);
+                        throw new ExpectationFailedException("expected failure");
+                    }));
+                    int count = c.Finishing + c.Stuck;
+                    string hint = count == 0 ? "" : $"{count} unfinished spawned task";
+                    string artifact = File.ReadAllText(Path.Combine(Assert.NotNull(error.ArtifactsDirectory), "failure.txt"));
+                    Assert.Equal(count > 0, error.Message.Contains(hint == "" ? "unfinished spawned" : hint, StringComparison.Ordinal), "message: " + error.Message);
+                    Assert.Equal(count > 0, artifact.Contains(hint == "" ? "unfinished spawned" : hint, StringComparison.Ordinal), "failure.txt: " + artifact);
+                    rig.Cx.Quit();
                 }, cases: 32));
         });
     }

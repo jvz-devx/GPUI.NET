@@ -1,9 +1,3 @@
-using Gpx;
-using Gpx.ComponentKit;
-using Gpx.Headless;
-using Gpx.Testing;
-using static Gpx.Ui;
-
 namespace Gpx.ComponentKit.Tests;
 
 /// <summary>

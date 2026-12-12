@@ -1,19 +1,7 @@
-using Gpx.Components;
-
 namespace Gpx.Testing.Tests;
 
 static class LocatorTests
 {
-    internal static Div Field(Host h, string key, float x, float y) =>
-        Ui.Div().Absolute().Left(Length.Px(x)).Top(Length.Px(y)).W(Length.Px(200)).H(Length.Px(24)).Child((Entity<TextInput>)h.State[key]);
-
-    internal static void Input(Host h, Context<Host> c, string key, string label, string placeholder = "", string text = "")
-    {
-        var e = TextInput.New(c, text, placeholder);
-        if (label.Length > 0) e.Read(c).AccessibleLabel = label;
-        h.State[key] = e;
-    }
-
     public static void Register(TestRegistry t) => t.Group("locator", t =>
     {
         t.Test("scoping, nth/first/last (negative from the end), filter by text, has, hasNot, visible", () =>

@@ -1,6 +1,4 @@
-using Gpx.Headless;
 using Gpx.Platform.Mac;
-using Gpx.Testing;
 using Gpx.TestShared;
 
 namespace Gpx.Testing.Tests;

@@ -1,8 +1,3 @@
-using Gpx;
-using Gpx.Headless;
-using Gpx.Testing;
-using static Gpx.Ui;
-
 namespace Gpx.Input.Tests;
 
 // PARITY 2.9.6 (GPUI: on_key_down / on_key_up / capture_key_down / capture_key_up / on_modifiers_changed). Added by B (C/C2 finished).

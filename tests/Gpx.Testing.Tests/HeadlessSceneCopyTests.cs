@@ -1,5 +1,4 @@
 using System.Runtime.CompilerServices;
-using Gpx.Headless;
 
 namespace Gpx.Testing.Tests;
 

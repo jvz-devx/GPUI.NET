@@ -1,11 +1,3 @@
-using Gpx;
-using Gpx.ComponentKit;
-using Gpx.ComponentKit.Base;
-using Gpx.Components;
-using Gpx.Headless;
-using Gpx.Testing;
-using static Gpx.Ui;
-
 namespace Gpx.ComponentKit.Tests;
 
 /// <summary>Rows 0..n-1 keyed by their index, without materializing anything (synthetic data for 100k-row tests).</summary>
@@ -161,7 +153,7 @@ static class DataGridTests
                 // Refresh: three new rows at the top and r6 deleted. The same records stay selected; the cursor stays on r7.
                 keys = ["new-a", "new-b", "new-c", .. keys.Where(k => k != "r6")];
                 rows = GridRows.From(keys);
-                cx.Update(_ => cx.Window!.Refresh()); cx.RunUntilParked();
+                H.Refresh(cx);
                 Assert.Equal("r7", sel.Cursor!.Value.Row);
                 Assert.True(sel.IsRowSelected("r5") && sel.IsRowSelected("r7") && !sel.IsRowSelected("r6") && !sel.IsRowSelected("new-c"), "selection follows keys");
                 Assert.Equal(2, sel.SelectedCount(rows));
@@ -179,7 +171,7 @@ static class DataGridTests
 
                 // Re-sort (reverse): cursor stays on r8.
                 keys.Reverse(); rows = GridRows.From(keys);
-                cx.Update(_ => cx.Window!.Refresh()); cx.RunUntilParked();
+                H.Refresh(cx);
                 Assert.Equal("r8", sel.Cursor!.Value.Row);
                 cx.SimulateKeystrokes("down");
                 Assert.Equal("r7", sel.Cursor!.Value.Row);
@@ -275,8 +267,7 @@ static class DataGridTests
                     Assert.Equal(new GridCell<int>(0, 0), previous.EditingCell!.Value);
                     if (replace) state = new DataGridState<int>();
                     else show = false;
-                    cx.Update(_ => cx.Window!.Refresh());
-                    cx.RunUntilParked();
+                    H.Refresh(cx);
                     Assert.Null(previous.EditingCell);
                     Assert.Equal(baseline, cx.App.EntityCount);
                     Assert.Equal(0, commits);

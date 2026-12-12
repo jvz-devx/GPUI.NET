@@ -1,7 +1,3 @@
-using Gpx;
-using Gpx.Components;
-using Gpx.Testing;
-
 namespace Gpx.Input.Tests;
 
 static class TextEditModelTests

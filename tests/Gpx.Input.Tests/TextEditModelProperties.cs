@@ -1,8 +1,5 @@
 using System.Globalization;
 using System.Text;
-using Gpx;
-using Gpx.Components;
-using Gpx.Testing;
 
 namespace Gpx.Input.Tests;
 

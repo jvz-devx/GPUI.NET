@@ -1,25 +1,9 @@
-using Gpx;
-using Gpx.ComponentKit;
-using Gpx.ComponentKit.Base;
-using Gpx.Headless;
-using Gpx.Testing;
-using static Gpx.Ui;
-
 namespace Gpx.ComponentKit.Tests;
 
 static class RadioGroupTests
 {
-    static AccessibilityTree Ax(TestAppContext cx)
-    {
-        cx.Window!.AccessibilityActive = true;
-        cx.RunUntilParked();
-        return cx.Window!.AccessibilityTree;
-    }
-
     static AccessibilityNode Node(AccessibilityTree t, AccessibilityRole role, string label) =>
         t.Nodes.Single(n => n.Role == role && n.Label == label);
-
-    static string? FocusedLabel(TestAppContext cx) { var t = Ax(cx); return t.Focused >= 0 ? t.Nodes[t.Focused].Label : null; }
 
     public static void Register(TestRegistry t)
     {
@@ -37,26 +21,21 @@ static class RadioGroupTests
                         .OnChange((v, w2, _) => { log.Add(v); plan = v; w2.Refresh(); }).AnchoredBy(free)));
                 Assert.Equal(2, cx.Window!.TabOrder.Count, "the button and one stop for the whole group");
                 cx.SimulateKeystrokes("tab tab");
-                Assert.Equal("Pro", FocusedLabel(cx), "Tab enters on the checked radio");
-                cx.SimulateKeystrokes("down");
-                Assert.Equal("ent", plan, "Down skips the disabled option and checks the next one");
-                cx.SimulateKeystrokes("right");
-                Assert.Equal("free", plan, "arrows wrap from the last to the first");
-                cx.SimulateKeystrokes("up");
-                Assert.Equal("ent", plan, "Up wraps from the first to the last");
-                cx.SimulateKeystrokes("left");
-                Assert.Equal("pro", plan);
+                Assert.Equal("Pro", H.FocusedLabel(cx), "Tab enters on the checked radio");
+                var expectPlan = H.AfterKeys(cx, () => plan);
+                expectPlan("down", "ent", "Down skips the disabled option and checks the next one");
+                expectPlan("right", "free", "arrows wrap from the last to the first");
+                expectPlan("up", "ent", "Up wraps from the first to the last");
+                expectPlan("left", "pro");
                 Assert.SequenceEqual(new[] { "ent", "free", "ent", "pro" }, log);
 
                 plan = null;
-                cx.Update(_ => cx.Window!.Refresh());
-                cx.RunUntilParked();
+                H.Refresh(cx);
                 cx.Update(_ => cx.Window!.Blur());
                 cx.SimulateKeystrokes("tab tab");
-                Assert.Equal("Free", FocusedLabel(cx), "with nothing checked, Tab enters on the first enabled radio");
+                Assert.Equal("Free", H.FocusedLabel(cx), "with nothing checked, Tab enters on the first enabled radio");
                 Assert.Null(plan, "focusing a radio does not check it");
-                cx.SimulateKeystrokes("space");
-                Assert.Equal("free", plan, "Space checks the focused radio");
+                expectPlan("space", "free", "Space checks the focused radio");
                 cx.SimulateKeystrokes("space");
                 Assert.Equal(5, log.Count, "Space on the checked radio calls nothing");
 
@@ -73,7 +52,7 @@ static class RadioGroupTests
                 Assert.Equal(0, cx.Window!.TabOrder.Count);
                 cx.SimulateClick(new Point(H.B(a).Left + 6, H.B(a).Bottom - 6));
                 Assert.Equal("a", v);
-                var tree = Ax(cx);
+                var tree = H.Ax(cx);
                 Assert.True(Node(tree, AccessibilityRole.RadioButton, "B").Disabled, "radios of a disabled group are disabled");
                 Assert.True(tree.Nodes.Single(n => n.Role == AccessibilityRole.Group).Disabled, "the group is disabled");
             });
@@ -84,7 +63,7 @@ static class RadioGroupTests
                 var cx = H.Open((w, app) => Div().P(10).Child(Kit.RadioGroup("size", size).AriaLabel("Size").Horizontal()
                     .Option("s", "Small", "Fits one").Option("m", "Medium").Option("l", "Large", disabled: true)
                     .OnChange((v, w2, _) => { size = v; w2.Refresh(); })));
-                var tree = Ax(cx);
+                var tree = H.Ax(cx);
                 var group = Node(tree, AccessibilityRole.Group, "Size");
                 var small = Node(tree, AccessibilityRole.RadioButton, "Small");
                 var medium = Node(tree, AccessibilityRole.RadioButton, "Medium");
@@ -98,7 +77,7 @@ static class RadioGroupTests
                 Assert.True(cx.Update(app => cx.Window!.PerformAccessibilityAction(small.Id, AccessibilityAction.Click, app)), "Click handled");
                 cx.RunUntilParked();
                 Assert.Equal("s", size, "Click checks the radio");
-                tree = Ax(cx);
+                tree = H.Ax(cx);
                 Assert.Equal(AccessibilityToggled.True, Node(tree, AccessibilityRole.RadioButton, "Small").Toggled);
                 Assert.Equal("Small", tree.Focused >= 0 ? tree.Nodes[tree.Focused].Label : null, "an accessibility press focuses the radio");
             });

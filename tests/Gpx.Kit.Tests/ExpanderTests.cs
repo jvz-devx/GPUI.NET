@@ -1,21 +1,7 @@
-using Gpx;
-using Gpx.ComponentKit;
-using Gpx.ComponentKit.Base;
-using Gpx.Headless;
-using Gpx.Testing;
-using static Gpx.Ui;
-
 namespace Gpx.ComponentKit.Tests;
 
 static class ExpanderTests
 {
-    static AccessibilityTree Ax(TestAppContext cx)
-    {
-        cx.Window!.AccessibilityActive = true;
-        cx.RunUntilParked();
-        return cx.Window!.AccessibilityTree;
-    }
-
     static AccessibilityNode Header(AccessibilityTree t, string title) =>
         t.Nodes.Single(n => n.Role == AccessibilityRole.Button && n.Label == title);
 
@@ -24,13 +10,8 @@ static class ExpanderTests
 
     static Point HeaderPoint(KitAnchor a) => new(H.B(a).Left + 40, H.B(a).Top + 14);
 
-    static bool Act(TestAppContext cx, string title, AccessibilityAction action)
-    {
-        var id = Header(Ax(cx), title).Id;
-        bool handled = cx.Update(app => cx.Window!.PerformAccessibilityAction(id, action, app));
-        cx.RunUntilParked();
-        return handled;
-    }
+    static bool Act(TestAppContext cx, string title, AccessibilityAction action) =>
+        H.Act(cx, Header(H.Ax(cx), title), action);
 
     public static void Register(TestRegistry t)
     {
@@ -48,24 +29,23 @@ static class ExpanderTests
                     .Child(Kit.Button("After")));
                 Assert.Equal(0, built, "a closed section does not build its content");
                 Assert.Equal(2, cx.Window!.TabOrder.Count, "the header and the button");
-                Assert.False(HasContent(Ax(cx), "Advanced"));
+                Assert.False(HasContent(H.Ax(cx), "Advanced"));
                 float closedHeight = H.B(a).Height;
 
                 cx.SimulateClick(HeaderPoint(a));
                 Assert.True(built > 0, "opening builds the content");
-                Assert.True(HasContent(Ax(cx), "Advanced"), "the content group shows");
+                Assert.True(HasContent(H.Ax(cx), "Advanced"), "the content group shows");
                 Assert.True(H.B(a).Height > closedHeight, "the section grows to show the content");
 
-                var tree = Ax(cx);
+                var tree = H.Ax(cx);
                 Assert.Equal("Advanced", tree.Focused >= 0 ? tree.Nodes[tree.Focused].Label : null, "the click focuses the header");
                 cx.SimulateKeystrokes("enter");
-                Assert.False(HasContent(Ax(cx), "Advanced"), "Enter closes it");
+                Assert.False(HasContent(H.Ax(cx), "Advanced"), "Enter closes it");
                 int builtWhenClosed = built;
-                cx.Update(_ => cx.Window!.Refresh());
-                cx.RunUntilParked();
+                H.Refresh(cx);
                 Assert.Equal(builtWhenClosed, built, "a re-render while closed does not build the content");
                 cx.SimulateKeystrokes("space");
-                Assert.True(HasContent(Ax(cx), "Advanced"), "Space opens it");
+                Assert.True(HasContent(H.Ax(cx), "Advanced"), "Space opens it");
                 Assert.SequenceEqual(new[] { true, false, true }, log, "the handler hears every change");
             });
 
@@ -83,22 +63,22 @@ static class ExpanderTests
                     .Child(Kit.Expander("u", "Uncontrolled").DefaultOpen().Content(() => Div().Child("U")).AnchoredBy(b))
                     .Child(Kit.Expander("d", "Off").Disabled().Open(disabledOpen).Content(() => Div().Child("D"))
                         .OnOpenChange((v, _, _) => disabledOpen = v).AnchoredBy(d)));
-                var tree = Ax(cx);
+                var tree = H.Ax(cx);
                 Assert.False(HasContent(tree, "Controlled"), "Open(false) wins over DefaultOpen");
                 Assert.True(HasContent(tree, "Uncontrolled"), "DefaultOpen starts an uncontrolled section open");
                 Assert.True(HasContent(tree, "Off"), "a disabled section still shows open content");
 
                 cx.SimulateClick(HeaderPoint(a));
                 Assert.SequenceEqual(new[] { true }, log, "the click asks to open");
-                Assert.False(HasContent(Ax(cx), "Controlled"), "a controlled section waits for the app");
+                Assert.False(HasContent(H.Ax(cx), "Controlled"), "a controlled section waits for the app");
                 open = true;
                 cx.Update(_ => cx.Window!.Refresh());
-                Assert.True(HasContent(Ax(cx), "Controlled"), "the app opens it");
+                Assert.True(HasContent(H.Ax(cx), "Controlled"), "the app opens it");
 
                 Assert.Equal(2, cx.Window!.TabOrder.Count, "the disabled header is no tab stop");
                 cx.SimulateClick(HeaderPoint(d));
                 Assert.True(disabledOpen, "a click on a disabled header does nothing");
-                var off = Header(Ax(cx), "Off");
+                var off = Header(H.Ax(cx), "Off");
                 Assert.True(off.Disabled, "the header is disabled");
                 Assert.False(off.Actions.HasFlag(AccessibilityActions.Collapse) || off.Actions.HasFlag(AccessibilityActions.Click),
                     "a disabled header offers no actions");
@@ -108,27 +88,27 @@ static class ExpanderTests
             {
                 var cx = H.Open((w, app) => Div().P(10)
                     .Child(Kit.Expander("net", "Network").Description("Proxy and DNS").Content(() => Kit.Button("Inside"))));
-                var tree = Ax(cx);
+                var tree = H.Ax(cx);
                 var header = Header(tree, "Network");
                 Assert.Equal(false, header.Expanded, "closed");
                 Assert.Equal("Proxy and DNS", header.Description);
                 Assert.True(header.Actions.HasFlag(AccessibilityActions.Expand) && header.Actions.HasFlag(AccessibilityActions.Click));
 
                 Assert.True(Act(cx, "Network", AccessibilityAction.Expand), "Expand handled");
-                tree = Ax(cx);
+                tree = H.Ax(cx);
                 Assert.Equal(true, Header(tree, "Network").Expanded, "Expand opens");
                 var group = tree.Nodes.Single(n => n.Role == AccessibilityRole.Group && n.Label == "Network");
                 Assert.True(tree.Nodes.Any(n => n.Label == "Inside" && n.Parent == group.Index), "the content sits in the group");
                 Act(cx, "Network", AccessibilityAction.Expand);
-                Assert.Equal(true, Header(Ax(cx), "Network").Expanded, "Expand on an open section keeps it open");
+                Assert.Equal(true, Header(H.Ax(cx), "Network").Expanded, "Expand on an open section keeps it open");
 
                 Act(cx, "Network", AccessibilityAction.Collapse);
-                Assert.Equal(false, Header(Ax(cx), "Network").Expanded, "Collapse closes");
+                Assert.Equal(false, Header(H.Ax(cx), "Network").Expanded, "Collapse closes");
                 Act(cx, "Network", AccessibilityAction.Collapse);
-                Assert.Equal(false, Header(Ax(cx), "Network").Expanded, "Collapse on a closed section keeps it closed");
+                Assert.Equal(false, Header(H.Ax(cx), "Network").Expanded, "Collapse on a closed section keeps it closed");
 
                 Act(cx, "Network", AccessibilityAction.Click);
-                tree = Ax(cx);
+                tree = H.Ax(cx);
                 Assert.Equal(true, Header(tree, "Network").Expanded, "Click toggles");
                 Assert.Equal("Network", tree.Focused >= 0 ? tree.Nodes[tree.Focused].Label : null, "an accessibility press focuses the header");
             });
@@ -166,7 +146,7 @@ static class ExpanderTests
                             case "collapse": Act(cx, "Section", AccessibilityAction.Collapse); model = false; break;
                             case "press": Act(cx, "Section", AccessibilityAction.Click); model = !model; break;
                         }
-                        var tree = Ax(cx);
+                        var tree = H.Ax(cx);
                         bool? expanded = Header(tree, "Section").Expanded;
                         Assert.Equal(model, expanded == true, $"after {op} the header says expanded={expanded}, expected {model}");
                         Assert.Equal(model, HasContent(tree, "Section"), $"after {op} the content shows only while open");

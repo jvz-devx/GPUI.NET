@@ -1,11 +1,3 @@
-using Gpx;
-using Gpx.ComponentKit;
-using Gpx.ComponentKit.Base;
-using Gpx.Components;
-using Gpx.Headless;
-using Gpx.Testing;
-using static Gpx.Ui;
-
 namespace Gpx.ComponentKit.Tests;
 
 // Property tests for suspects settled by R12-SUSPECTS (Tree mouse handlers after batched keys, the Tsv round trip) and R13-SUSPECTS
@@ -107,12 +99,7 @@ static class RegressSuspectsKitTests
                     using var cx = H.Open((w, app) => Div().P(10).Child(Kit.CommandPalette("palette", open).Placeholder(placeholder)
                         .Commands(Kit.Command("Open file").OnRun((_, _) => { }))
                         .OnOpenChange((v, w2, _) => { open = v; w2.Refresh(); })));
-                    string? Shown()
-                    {
-                        cx.Window!.AccessibilityActive = true;
-                        cx.RunUntilParked();
-                        return cx.Window!.AccessibilityTree.Nodes.SingleOrDefault(n => n.Role == AccessibilityRole.TextInput)?.Placeholder;
-                    }
+                    string? Shown() => H.Ax(cx).Nodes.SingleOrDefault(n => n.Role == AccessibilityRole.TextInput)?.Placeholder;
                     Assert.Equal("Search commands…", Shown(), "first render");
                     foreach (var (o, p) in steps)
                     {
@@ -134,9 +121,7 @@ static class RegressSuspectsKitTests
                     bool disabled = false; var chosen = new List<string>();
                     using var cx = H.Open((w, app) => Div().P(10).Child(Kit.Select("plan", "pro").AriaLabel("Plan").Disabled(disabled)
                         .Option("free", "Free").Option("pro", "Pro").Option("team", "Team").OnChange((v, _, _) => chosen.Add(v))));
-                    AccessibilityTree Tree() { cx.Window!.AccessibilityActive = true; cx.RunUntilParked(); return cx.Window!.AccessibilityTree; }
-                    AccessibilityNode Combo() => Tree().Nodes.Single(n => n.Role == AccessibilityRole.ComboBox);
-                    string? Focused() => Tree() is var tree && tree.Focused >= 0 ? tree.Nodes[tree.Focused].Label : null;
+                    AccessibilityNode Combo() => H.Ax(cx).Nodes.Single(n => n.Role == AccessibilityRole.ComboBox);
                     if (c.ByClick)
                     {
                         // A press on a disabled trigger still focuses it: it keeps its focus handle, only the Tab stop goes.
@@ -153,17 +138,17 @@ static class RegressSuspectsKitTests
                         cx.Update(_ => cx.Window!.Refresh());
                     }
                     Assert.True(Combo().Disabled, "the trigger is disabled");
-                    Assert.Equal("Plan", Focused(), "the disabled trigger has focus");
+                    Assert.Equal("Plan", H.FocusedLabel(cx), "the disabled trigger has focus");
                     foreach (var key in c.Keys)
                     {
                         cx.SimulateKeystrokes(key);
                         Assert.Equal(false, Combo().Expanded, key + " on the disabled trigger");
                     }
                     Assert.Equal(0, chosen.Count, "nothing chosen");
-                    Assert.Equal("Plan", Focused(), "the disabled trigger keeps focus after the keys");
+                    Assert.Equal("Plan", H.FocusedLabel(cx), "the disabled trigger keeps focus after the keys");
                     disabled = false;
                     cx.Update(_ => cx.Window!.Refresh());
-                    Assert.Equal("Plan", Focused(), "the enabled trigger has focus");
+                    Assert.Equal("Plan", H.FocusedLabel(cx), "the enabled trigger has focus");
                     Assert.False(Combo().Disabled, "enabled again");
                     cx.SimulateKeystrokes(c.Keys[0]);
                     Assert.Equal(true, Combo().Expanded, c.Keys[0] + " opens the enabled trigger");

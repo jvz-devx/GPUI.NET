@@ -1,10 +1,4 @@
-using Gpx;
-using Gpx.ComponentKit;
-using Gpx.ComponentKit.Base;
-using Gpx.Headless;
 using Gpx.Styling;
-using Gpx.Testing;
-using static Gpx.Ui;
 
 namespace Gpx.ComponentKit.Tests;
 
@@ -132,11 +126,10 @@ static class BaseTests
                 }
 
                 Assert.Equal(order[1], w.FocusedHandle);
-                cx.SimulateKeystrokes("tab");
-                Assert.Equal(order[1], w.FocusedHandle);
+                var expectFocus = H.AfterKeys(cx, () => w.FocusedHandle);
+                expectFocus("tab", order[1]);
                 Trap(false);
-                cx.SimulateKeystrokes("tab");
-                Assert.Equal(order[2], w.FocusedHandle);
+                expectFocus("tab", order[2]);
                 cx.SimulateKeystrokes("shift-tab");
                 cx.DispatchAction(new WindowActions.FocusPrev());
                 Assert.Equal(order[0], w.FocusedHandle);
@@ -149,8 +142,7 @@ static class BaseTests
                 Assert.Equal(order[1], w.FocusedHandle);
                 cx.DispatchAction(new WindowActions.FocusPrev());
                 Assert.Equal(order[1], w.FocusedHandle);
-                cx.SimulateKeystrokes("shift-tab");
-                Assert.Equal(order[1], w.FocusedHandle);
+                expectFocus("shift-tab", order[1]);
             });
 
             t.Test("focusscope/Tab includes cached child controls on first layout and replay", () =>
@@ -173,8 +165,8 @@ static class BaseTests
                 var order = w.TabOrder.ToArray();
                 Assert.Equal(4, order.Length);
                 Assert.Equal(order[0], w.FocusedHandle);
-                cx.SimulateKeystrokes("tab");
-                Assert.Equal(order[1], w.FocusedHandle, "first layout registers the cached button during prepaint");
+                var expectFocus = H.AfterKeys(cx, () => w.FocusedHandle);
+                expectFocus("tab", order[1], "first layout registers the cached button during prepaint");
 
                 void Replay()
                 {
@@ -184,23 +176,18 @@ static class BaseTests
                     Assert.Equal(before, layouts, "the cached child skipped layout");
                 }
 
-                cx.SimulateKeystrokes("tab");
-                Assert.Equal(order[2], w.FocusedHandle);
+                expectFocus("tab", order[2]);
                 Replay();
-                cx.SimulateKeystrokes("shift-tab");
-                Assert.Equal(order[1], w.FocusedHandle, "reverse traversal reaches the replayed button");
+                expectFocus("shift-tab", order[1], "reverse traversal reaches the replayed button");
                 Replay();
-                cx.SimulateKeystrokes("tab");
-                Assert.Equal(order[2], w.FocusedHandle, "forward traversal continues from the replayed button");
-                cx.SimulateKeystrokes("tab");
-                Assert.Equal(order[0], w.FocusedHandle, "wraps before Outside");
+                expectFocus("tab", order[2], "forward traversal continues from the replayed button");
+                expectFocus("tab", order[0], "wraps before Outside");
 
                 inside = false;
                 root.RootView.Notify(cx.App);
                 cx.RunUntilParked();
                 Assert.Equal(order[1], w.TabOrder[2], "the same cached button is now outside the scope");
-                cx.SimulateKeystrokes("shift-tab");
-                Assert.Equal(order[2], w.FocusedHandle, "the old registration no longer participates");
+                expectFocus("shift-tab", order[2], "the old registration no longer participates");
             });
 
             t.Test("focusscope/containment checks both owners and traversal skips unregistered or disabled stops", () =>

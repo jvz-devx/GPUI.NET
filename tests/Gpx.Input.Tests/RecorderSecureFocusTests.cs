@@ -1,11 +1,6 @@
 // Lane C3: input recorder redacts text sent to secure fields (also with IncludeText) and records focus changes made outside input
 // (format version 2) so a replay restores keyboard focus without a click.
 using System.Text;
-using Gpx;
-using Gpx.Components;
-using Gpx.Headless;
-using Gpx.Testing;
-using static Gpx.Ui;
 
 namespace Gpx.Input.Tests;
 

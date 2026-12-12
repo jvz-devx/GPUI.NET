@@ -1,8 +1,3 @@
-using Gpx;
-using Gpx.Headless;
-using Gpx.Testing;
-using static Gpx.Ui;
-
 namespace Gpx.Input.Tests;
 
 static class SurfaceInputTests

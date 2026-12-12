@@ -8,8 +8,7 @@ static class ExpectTests
     {
         t.Test("retries on the virtual clock until the value arrives", () =>
         {
-            using var r = Rig.Open((h, w, c) => V.Root(h).Child(LocatorTests.Field(h, "name", 10, 10)),
-                init: (h, w, c) => LocatorTests.Input(h, c, "name", "Status"));
+            using var r = Rig.OpenField("name", "Status");
             var input = (Entity<Gpx.Components.TextInput>)r.H.State["name"];
             r.Cx.App.Spawn(async app =>
             {

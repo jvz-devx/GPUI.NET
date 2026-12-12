@@ -1,25 +1,11 @@
-using Gpx;
-using Gpx.ComponentKit;
-using Gpx.ComponentKit.Base;
-using Gpx.Headless;
-using Gpx.Testing;
-using static Gpx.Ui;
-
 namespace Gpx.ComponentKit.Tests;
 
 static class SplitterTests
 {
     const float Eps = 1f;
 
-    static AccessibilityTree Ax(TestAppContext cx)
-    {
-        cx.Window!.AccessibilityActive = true;
-        cx.RunUntilParked();
-        return cx.Window!.AccessibilityTree;
-    }
-
     static AccessibilityNode Handle(TestAppContext cx, string label = "Resize") =>
-        Ax(cx).Nodes.Single(n => n.Role == AccessibilityRole.Separator && n.Label == label);
+        H.Ax(cx).Nodes.Single(n => n.Role == AccessibilityRole.Separator && n.Label == label);
 
     // Fills its pane; wide content is wider and taller than any pane, to check that content cannot push the panes apart.
     static IIntoElement Pane(KitAnchor a, bool wide = false) =>
@@ -136,7 +122,7 @@ static class SplitterTests
                 r.Cx.SimulateMouseUp(new Point(-500, grab.Y));
                 r.Cx.SimulateMouseMove(new Point(400, grab.Y));
                 Assert.True(Math.Abs(r.SizeA - 80) <= Eps, "after release, moves do nothing");
-                Assert.Equal("Resize", Ax(r.Cx).Focused >= 0 ? Ax(r.Cx).Nodes[Ax(r.Cx).Focused].Label : null, "pressing the handle focuses it");
+                Assert.Equal("Resize", H.Ax(r.Cx).Focused >= 0 ? H.Ax(r.Cx).Nodes[H.Ax(r.Cx).Focused].Label : null, "pressing the handle focuses it");
             });
 
             t.Test("a11y: Separator node with label, percent value, reachable range and orientation (vertical between side-by-side panes, horizontal when stacked); Increment and Decrement; disabled is inert", () =>

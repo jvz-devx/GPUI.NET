@@ -1,9 +1,4 @@
-using Gpx;
-using Gpx.Components;
-using Gpx.Headless;
-using Gpx.Testing;
 using Gpx.TestShared;
-using static Gpx.Ui;
 
 namespace Gpx.Input.Tests;
 
@@ -84,16 +79,8 @@ static class ReplayTests
 
         t.Test("redaction/typed text is stored as lengths unless IncludeText; replay types placeholders", () =>
         {
-            Entity<TextInput>? input = null;
-            (TestAppContext, WindowHandle<TestView>) OpenField() { input = null; return Harness.Open((w, ctx) =>
-            {
-                input ??= TextInput.New(ctx, "", "");
-                return Div().Id("form").W(200).H(30).Child(input);
-            }); }
-            var (cx, _) = OpenField();
-            var first = input!;
-            cx.Update(app => first.Read(app).FocusHandle.Focus(cx.Window!));
-            cx.RunUntilParked();
+            static Div Form() => Div().Id("form").W(200).H(30);
+            var (cx, first) = Harness.OpenInput(container: Form);
             cx.StartRecording();
             cx.SimulateInput("hunter2");
             cx.SimulateKeystrokes("secondary-a backspace");   // cmd-a on macOS, ctrl-a on Windows/Linux (TextInputActions.DefaultBindings)
@@ -105,10 +92,7 @@ static class ReplayTests
             Assert.True(rec.Events.Any(e => e.Redacted && e.Kind == RecordedKind.Text && e.TextLength == 2), "IME text stored as its length");
             Assert.True(rec.Events.Any(e => e.Keystroke == Keystroke.Parse("secondary-a").ToString()), "shortcuts (ctrl/cmd) are not text and stay readable");
 
-            var (cx2, _) = OpenField();
-            var second = input!;
-            cx2.Update(app => second.Read(app).FocusHandle.Focus(cx2.Window!));
-            cx2.RunUntilParked();
+            var (cx2, second) = Harness.OpenInput(container: Form);
             cx2.Replay(InputRecording.Parse(json));
             Assert.Equal("xx", cx2.Read(second).Text, "redacted text replays as placeholders of the same length");
         });

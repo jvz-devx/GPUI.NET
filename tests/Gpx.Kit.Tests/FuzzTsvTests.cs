@@ -1,6 +1,3 @@
-using Gpx.Components;
-using Gpx.Testing;
-
 namespace Gpx.ComponentKit.Tests;
 
 // Fuzzing of Tsv.Parse (R12-FUZZ): pasted text comes from any application. Parse reads any text in one pass into rows of at least

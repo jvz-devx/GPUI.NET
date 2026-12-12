@@ -1,6 +1,3 @@
-using Gpx;
-using Gpx.Testing;
-
 namespace Gpx.Input.Tests;
 
 // Differential tests: an optimized path against a plain reference written here, on generated inputs and operation sequences.

@@ -1,34 +1,16 @@
 using System.Globalization;
-using Gpx;
-using Gpx.ComponentKit;
-using Gpx.ComponentKit.Base;
-using Gpx.Headless;
-using Gpx.Testing;
-using static Gpx.Ui;
 
 namespace Gpx.ComponentKit.Tests;
 
 static class NumericUpDownTests
 {
-    static AccessibilityTree Ax(TestAppContext cx)
-    {
-        cx.Window!.AccessibilityActive = true;
-        cx.RunUntilParked();
-        return cx.Window!.AccessibilityTree;
-    }
-
     static string? Text(TestAppContext cx, string label) =>
-        Ax(cx).Nodes.Single(n => n.Role == AccessibilityRole.TextInput && n.Label == label).Value;
+        H.Ax(cx).Nodes.Single(n => n.Role == AccessibilityRole.TextInput && n.Label == label).Value;
 
     static AccessibilityNode Button(TestAppContext cx, string label) =>
-        Ax(cx).Nodes.Single(n => n.Role == AccessibilityRole.Button && n.Label == label);
+        H.Ax(cx).Nodes.Single(n => n.Role == AccessibilityRole.Button && n.Label == label);
 
-    static void Press(TestAppContext cx, string label)
-    {
-        var id = Button(cx, label).Id;
-        cx.Update(app => cx.Window!.PerformAccessibilityAction(id, AccessibilityAction.Click, app));
-        cx.RunUntilParked();
-    }
+    static void Press(TestAppContext cx, string label) => H.Act(cx, Button(cx, label));
 
     // Replaces the field's text the way a user does: select all, then type.
     static void Type(TestAppContext cx, string text)
@@ -36,16 +18,6 @@ static class NumericUpDownTests
         cx.SimulateKeystrokes("secondary-a");
         if (text.Length == 0) cx.SimulateKeystrokes("backspace"); else cx.SimulateInput(text);
         cx.RunUntilParked();
-    }
-
-    // Formats are culture-dependent; the tests pin the invariant culture and put the old one back.
-    static void Invariant(Action body) => WithCulture(CultureInfo.InvariantCulture, body);
-
-    static void WithCulture(CultureInfo culture, Action body)
-    {
-        var old = CultureInfo.CurrentCulture;
-        CultureInfo.CurrentCulture = culture;
-        try { body(); } finally { CultureInfo.CurrentCulture = old; }
     }
 
     // The tests run with InvariantGlobalization, which has no data for de-DE or nl-NL, so these cultures are the invariant one
@@ -67,7 +39,7 @@ static class NumericUpDownTests
     {
         double v = 0;
         bool ok = false;
-        WithCulture(c, () => ok = NumericUpDown.TryParse(text, out v));
+        H.WithCulture(c, () => ok = NumericUpDown.TryParse(text, out v));
         return ok ? v : null;
     }
 
@@ -75,13 +47,11 @@ static class NumericUpDownTests
         ((System.Collections.ICollection)typeof(Window).GetField("_focusListeners", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
             .GetValue(cx.Window!)!).Count;
 
-    static void Refresh(TestAppContext cx) { cx.Update(_ => cx.Window!.Refresh()); cx.RunUntilParked(); }
-
     public static void Register(TestRegistry t)
     {
         t.Group("numeric", t =>
         {
-            t.Test("typing and Enter commit, clamped and rounded; non-numbers and Escape go back; leaving the field commits", () => Invariant(() =>
+            t.Test("typing and Enter commit, clamped and rounded; non-numbers and Escape go back; leaving the field commits", () => H.Invariant(() =>
             {
                 double v = 5;
                 var log = new List<double>();
@@ -119,23 +89,19 @@ static class NumericUpDownTests
                 Assert.Equal(10.0, v, "typing in the button does nothing");
             }));
 
-            t.Test("Up/Down step and Page Up/Down jump, clamped; a step commits typed text first; buttons step and stop at the ends", () => Invariant(() =>
+            t.Test("Up/Down step and Page Up/Down jump, clamped; a step commits typed text first; buttons step and stop at the ends", () => H.Invariant(() =>
             {
                 double v = 3;
                 var cx = H.Open((w, app) => Div().P(10).Child(Kit.NumericUpDown("n", v).Range(-5, 20).AriaLabel("Count")
                     .OnChange((x, w2, _) => { v = x; w2.Refresh(); })));
-                cx.SimulateKeystrokes("tab up up");
-                Assert.Equal(5.0, v, "Up adds a step");
-                cx.SimulateKeystrokes("down");
-                Assert.Equal(4.0, v);
-                cx.SimulateKeystrokes("pageup");
-                Assert.Equal(14.0, v, "Page Up adds ten steps");
-                cx.SimulateKeystrokes("pageup");
-                Assert.Equal(20.0, v, "clamped to the maximum");
+                var expectValue = H.AfterKeys(cx, () => v);
+                expectValue("tab up up", 5.0, "Up adds a step");
+                expectValue("down", 4.0);
+                expectValue("pageup", 14.0, "Page Up adds ten steps");
+                expectValue("pageup", 20.0, "clamped to the maximum");
                 Assert.True(Button(cx, "Increase Count").Disabled, "Increase is off at the maximum");
                 Type(cx, "-4");
-                cx.SimulateKeystrokes("down");
-                Assert.Equal(-5.0, v, "Down first commits -4, then steps to -5");
+                expectValue("down", -5.0, "Down first commits -4, then steps to -5");
                 Assert.Equal("-5", Text(cx, "Count"));
                 Assert.True(Button(cx, "Decrease Count").Disabled, "Decrease is off at the minimum");
                 Press(cx, "Increase Count");
@@ -145,14 +111,14 @@ static class NumericUpDownTests
                 Assert.Equal(1, cx.Window!.TabOrder.Count, "the buttons are no tab stops");
             }));
 
-            t.Test("a11y: SpinButton with value, numeric value and step (min and max only with a range); Increment and Decrement step; labelled TextInput, Increase/Decrease buttons; disabled is no tab stop and inert", () => Invariant(() =>
+            t.Test("a11y: SpinButton with value, numeric value and step (min and max only with a range); Increment and Decrement step; labelled TextInput, Increase/Decrease buttons; disabled is no tab stop and inert", () => H.Invariant(() =>
             {
                 double v = 2;
                 var cx = H.Open((w, app) => Div().P(10).Flex().FlexCol().Gap(8)
                     .Child(Kit.NumericUpDown("n", v).Range(0, 5).Step(0.25).AriaLabel("Ratio").OnChange((x, w2, _) => { v = x; w2.Refresh(); }))
                     .Child(Kit.NumericUpDown("d", 1).AriaLabel("Off").Disabled().OnChange((x, _, _) => v = -1))
                     .Child(Kit.NumericUpDown("u", 7).AriaLabel("Unbounded").OnChange((_, _, _) => { })));
-                var tree = Ax(cx);
+                var tree = H.Ax(cx);
                 var group = tree.Nodes.Single(n => n.Role == AccessibilityRole.SpinButton && n.Label == "Ratio");
                 Assert.Equal("2.00", group.Value, "the spin button carries the shown value");
                 Assert.True(group.NumericValue == 2 && group.MinValue == 0 && group.MaxValue == 5 && group.Step == 0.25, "numeric value, range and step");
@@ -162,11 +128,9 @@ static class NumericUpDownTests
                 var input = tree.Nodes.Single(n => n.Role == AccessibilityRole.TextInput && n.Label == "Ratio");
                 var inc = Button(cx, "Increase Ratio");
                 Assert.True(input.Parent == group.Index && inc.Parent == group.Index, "the input and the buttons sit in the spin button");
-                cx.Update(app => cx.Window!.PerformAccessibilityAction(group.Id, AccessibilityAction.Increment, app));
-                cx.RunUntilParked();
+                H.Act(cx, group, AccessibilityAction.Increment);
                 Assert.Equal(2.25, v, "Increment adds a step");
-                cx.Update(app => cx.Window!.PerformAccessibilityAction(group.Id, AccessibilityAction.Decrement, app));
-                cx.RunUntilParked();
+                H.Act(cx, group, AccessibilityAction.Decrement);
                 Assert.Equal(2.0, v, "Decrement subtracts one");
                 Assert.True(inc.Actions.HasFlag(AccessibilityActions.Click));
                 Press(cx, "Increase Ratio");
@@ -176,12 +140,12 @@ static class NumericUpDownTests
                 var off = tree.Nodes.Single(n => n.Role == AccessibilityRole.TextInput && n.Label == "Off");
                 Assert.True(off.Disabled, "the disabled input says so");
                 Assert.False(Button(cx, "Increase Off").Actions.HasFlag(AccessibilityActions.Click), "disabled buttons have no Click");
-                var offSpin = Ax(cx).Nodes.Single(n => n.Role == AccessibilityRole.SpinButton && n.Label == "Off");
+                var offSpin = H.Ax(cx).Nodes.Single(n => n.Role == AccessibilityRole.SpinButton && n.Label == "Off");
                 Assert.True(offSpin.Disabled && !offSpin.Actions.HasFlag(AccessibilityActions.Increment), "a disabled spin button has no Increment");
                 Assert.Equal(2.25, v);
             }));
 
-            t.Test("an app that keeps its value gets it shown again; a new value from the app replaces the text", () => Invariant(() =>
+            t.Test("an app that keeps its value gets it shown again; a new value from the app replaces the text", () => H.Invariant(() =>
             {
                 double v = 1;
                 int calls = 0;
@@ -199,14 +163,14 @@ static class NumericUpDownTests
                 Assert.Equal("42", Text(cx, "Fixed"), "a new value from the app shows");
             }));
 
-            t.Test("with nothing typed, Escape closes the enclosing dialog and popover; with typing it only reverts", () => Invariant(() =>
+            t.Test("with nothing typed, Escape closes the enclosing dialog and popover; with typing it only reverts", () => H.Invariant(() =>
             {
                 bool open = true;
                 double v = 1;
                 var cx = H.Open((w, app) => Div().P(10).Child(Kit.Dialog("d", open).Title("T")
                     .Child(Kit.NumericUpDown("n", v).AriaLabel("N").OnChange((x, w2, _) => { v = x; w2.Refresh(); }))
                     .OnOpenChange((x, w2, _) => { open = x; w2.Refresh(); })));
-                var tree = Ax(cx);
+                var tree = H.Ax(cx);
                 Assert.Equal("N", tree.Focused >= 0 ? tree.Nodes[tree.Focused].Label : null, "the dialog focuses the field");
                 Type(cx, "7");
                 cx.SimulateKeystrokes("escape");
@@ -223,7 +187,7 @@ static class NumericUpDownTests
                 Assert.True(asked, "Escape asks the popover to close");
             }));
 
-            t.Test("invalid range, step and decimals throw; NaN and out-of-range values show clamped", () => Invariant(() =>
+            t.Test("invalid range, step and decimals throw; NaN and out-of-range values show clamped", () => H.Invariant(() =>
             {
                 Assert.Throws<ArgumentOutOfRangeException>(() => Kit.NumericUpDown("x", 0).Range(2, 1));
                 Assert.Throws<ArgumentOutOfRangeException>(() => Kit.NumericUpDown("x", 0).Range(double.NaN, 1));
@@ -270,7 +234,7 @@ static class NumericUpDownTests
                     var c = cultures[ci];
                     double v = Math.Round(whole + frac / 1000.0, decimals);
                     string shown = "";
-                    WithCulture(c, () => shown = NumericUpDown.Format(v, decimals));
+                    H.WithCulture(c, () => shown = NumericUpDown.Format(v, decimals));
                     Assert.Equal<double?>(v, Parse(c, shown), $"culture {ci}: \"{shown}\" parses back to {v}");
                     string grouped = v.ToString("N" + decimals, c);
                     Assert.Equal<double?>(v, Parse(c, grouped), $"culture {ci}: grouped \"{grouped}\" parses back to {v}");
@@ -290,9 +254,9 @@ static class NumericUpDownTests
                 double v = 0;
                 var cx = H.Open((w, app) => Div().P(10).Child(Kit.NumericUpDown("n", v).Range(0, 100000).Decimals(2).AriaLabel("Price")
                     .OnChange((x, w2, _) => { v = x; w2.Refresh(); })));
-                WithCulture(DeLike, () =>
+                H.WithCulture(DeLike, () =>
                 {
-                    Refresh(cx);
+                    H.Refresh(cx);
                     cx.SimulateKeystrokes("tab");
                     Type(cx, "1.5");
                     cx.SimulateKeystrokes("enter");
@@ -304,7 +268,7 @@ static class NumericUpDownTests
                 });
             });
 
-            t.Test("unmounting a field releases its input entity and its focus-out listener; mounted again it works, and typing it held is not reported", () => Invariant(() =>
+            t.Test("unmounting a field releases its input entity and its focus-out listener; mounted again it works, and typing it held is not reported", () => H.Invariant(() =>
             {
                 bool show = true;
                 double v = 1;
@@ -315,17 +279,17 @@ static class NumericUpDownTests
                 int listeners = FocusListeners(cx), entities = cx.App.EntityCount;
                 for (int i = 0; i < 6; i++)
                 {
-                    show = false; Refresh(cx);
-                    show = true; Refresh(cx);
+                    show = false; H.Refresh(cx);
+                    show = true; H.Refresh(cx);
                 }
                 Assert.Equal(listeners, FocusListeners(cx), "no focus-out listener left behind by the unmounted fields");
                 Assert.Equal(entities, cx.App.EntityCount, "no text input entity left behind by the unmounted fields");
 
                 cx.SimulateKeystrokes("tab");
                 Type(cx, "7");
-                show = false; Refresh(cx);
+                show = false; H.Refresh(cx);
                 Assert.Equal(0, log.Count, "a field that is gone reports nothing, not even typing it held when it went");
-                show = true; Refresh(cx);
+                show = true; H.Refresh(cx);
                 Assert.Equal("1", Text(cx, "N"), "mounted again, it shows the app's value");
                 cx.SimulateKeystrokes("tab");
                 Type(cx, "4");
@@ -333,19 +297,17 @@ static class NumericUpDownTests
                 Assert.SequenceEqual(new[] { 4.0 }, log, "and it reports again");
             }));
 
-            t.Test("Home and End go to the minimum and maximum when a range is set; without one they move the caret", () => Invariant(() =>
+            t.Test("Home and End go to the minimum and maximum when a range is set; without one they move the caret", () => H.Invariant(() =>
             {
                 double v = 5, w2v = 7;
                 var cx = H.Open((w, app) => Div().P(10).Flex().FlexCol().Gap(8)
                     .Child(Kit.NumericUpDown("n", v).Range(-3, 12).AriaLabel("Ranged").OnChange((x, w2, _) => { v = x; w2.Refresh(); }))
                     .Child(Kit.NumericUpDown("m", w2v).AriaLabel("Free").OnChange((x, w2, _) => { w2v = x; w2.Refresh(); })));
-                cx.SimulateKeystrokes("tab home");
-                Assert.Equal(-3.0, v, "Home: the minimum");
-                cx.SimulateKeystrokes("end");
-                Assert.Equal(12.0, v, "End: the maximum");
+                var expectValue = H.AfterKeys(cx, () => v);
+                expectValue("tab home", -3.0, "Home: the minimum");
+                expectValue("end", 12.0, "End: the maximum");
                 Type(cx, "4");
-                cx.SimulateKeystrokes("home");
-                Assert.Equal(-3.0, v, "Home commits nothing typed first: it sets the minimum");
+                expectValue("home", -3.0, "Home commits nothing typed first: it sets the minimum");
                 Assert.Equal("-3", Text(cx, "Ranged"));
 
                 cx.SimulateKeystrokes("tab");
@@ -358,7 +320,7 @@ static class NumericUpDownTests
                 Assert.Equal(1239.0, w2v, "without a range Home and End move the caret in the text");
             }));
 
-            t.Test("holding a step button repeats after a delay until release (inside or out), a bound, disabling, unmount or deactivation; a click steps once", () => Invariant(() =>
+            t.Test("holding a step button repeats after a delay until release (inside or out), a bound, disabling, unmount or deactivation; a click steps once", () => H.Invariant(() =>
             {
                 double v = 0, max = 1000;
                 bool show = true, disabled = false;
@@ -404,28 +366,28 @@ static class NumericUpDownTests
                 cx.RunUntilParked();
 
                 cx.SimulateMouseDown(at); cx.RunUntilParked();
-                disabled = true; Refresh(cx);
+                disabled = true; H.Refresh(cx);
                 held = v;
                 Settled("disabled while held");
                 Assert.Equal(held, v);
                 cx.SimulateMouseUp(at);
-                disabled = false; Refresh(cx);
+                disabled = false; H.Refresh(cx);
 
                 cx.SimulateMouseDown(at); cx.RunUntilParked();
-                show = false; Refresh(cx);
+                show = false; H.Refresh(cx);
                 held = v;
                 Settled("unmounted while held");
                 Assert.Equal(held, v);
                 cx.SimulateMouseUp(at);
-                show = true; Refresh(cx);
+                show = true; H.Refresh(cx);
 
-                v = 995; Refresh(cx);
+                v = 995; H.Refresh(cx);
                 cx.SimulateMouseDown(at); cx.RunUntilParked();
                 cx.AdvanceClock(TimeSpan.FromSeconds(1));
                 Assert.Equal(1000.0, v, "stops at the maximum");
                 Settled("held at the maximum");
                 cx.SimulateMouseUp(at); cx.RunUntilParked();
-                max = 1000.4; v = 999; Refresh(cx);
+                max = 1000.4; v = 999; H.Refresh(cx);
                 cx.SimulateMouseDown(at); cx.RunUntilParked();
                 Settled("held at the last representable value");
                 Assert.Equal(1000.0, v);
@@ -444,7 +406,7 @@ static class NumericUpDownTests
                     var ops = g.List(1, 14, g2 => (g2.Pick("type", "enter", "escape", "up", "down", "pageup", "pagedown", "home", "end", "inc", "dec", "leave"),
                         g2.Pick("12", "-3.75", "0.05", "1e3", "abc", "", "  4  ", "-0", "99999999", "7.125", "1,000")));
                     return (min, max, step, start, dec, ops);
-                }, input => Invariant(() =>
+                }, input => H.Invariant(() =>
                 {
                     var (min, max, step, start, dec, ops) = input;
                     int decimals = dec >= 0 ? dec : NumericUpDown.DefaultDecimals(step, min, max);
@@ -480,7 +442,7 @@ static class NumericUpDownTests
                         if (commits)
                         {
                             var shown = Text(cx, "P");
-                            var spin = Ax(cx).Nodes.Single(n => n.Role == AccessibilityRole.SpinButton);
+                            var spin = H.Ax(cx).Nodes.Single(n => n.Role == AccessibilityRole.SpinButton);
                             Assert.Equal(shown, spin.Value, $"after {op}: the accessible value matches the text");
                             Assert.True(spin.NumericValue >= min && spin.NumericValue <= max && spin.Step == step,
                                 $"after {op}: the accessible value {spin.NumericValue} and step {spin.Step} match the range and step");

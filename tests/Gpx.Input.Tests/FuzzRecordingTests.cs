@@ -1,6 +1,5 @@
 using System.Text;
 using System.Text.Json;
-using Gpx.Testing;
 
 namespace Gpx.Input.Tests;
 

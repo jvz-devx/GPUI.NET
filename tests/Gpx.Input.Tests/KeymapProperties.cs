@@ -1,6 +1,3 @@
-using Gpx;
-using Gpx.Testing;
-
 namespace Gpx.Input.Tests;
 
 // Mutation testing (R11) found these keymap, keystroke and key-context behaviours reachable by no test: the documented errors of

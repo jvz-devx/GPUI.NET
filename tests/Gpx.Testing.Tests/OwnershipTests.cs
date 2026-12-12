@@ -1,6 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-
 namespace Gpx.Testing.Tests;
 
 static class OwnershipTests
@@ -58,28 +55,24 @@ static class OwnershipTests
 
         tests.Test("Run refuses a worker before invoking its callback or writing artifacts", () =>
         {
-            var root = Path.Combine(Path.GetTempPath(), "gpx-ownership-" + Guid.NewGuid().ToString("N"));
-            try
+            using var artifacts = new TemporaryArtifacts("ownership");
+            using var rig = Rig.Open(Form, new() { ArtifactsDirectory = artifacts.DirectoryPath });
+            bool called = false;
+            Exception? error = null;
+            Thread worker = new(() =>
             {
-                using var rig = Rig.Open(Form, new() { ArtifactsDirectory = root });
-                bool called = false;
-                Exception? error = null;
-                Thread worker = new(() =>
-                {
-                    try { rig.Ui.Run(() => { called = true; throw new Exception("wrong-thread callback ran"); }); }
-                    catch (Exception failure) { error = failure; }
-                });
-                worker.Start();
-                worker.Join();
-                Assert.True(error is InvalidOperationException && error.Message.Contains("owning UI thread", StringComparison.Ordinal));
-                Assert.True(error!.Message.Contains("UiSession.Run", StringComparison.Ordinal) && error.Message.Contains("Fix:", StringComparison.Ordinal), error.Message);
-                Assert.False(called);
-                Assert.False(Directory.Exists(root));
-                Assert.True(rig.Ui.LastArtifactsDirectory is null);
-                rig.Ui.Run(() => called = true);
-                Assert.True(called);
-            }
-            finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+                try { rig.Ui.Run(() => { called = true; throw new Exception("wrong-thread callback ran"); }); }
+                catch (Exception failure) { error = failure; }
+            });
+            worker.Start();
+            worker.Join();
+            Assert.True(error is InvalidOperationException && error.Message.Contains("owning UI thread", StringComparison.Ordinal));
+            Assert.True(error!.Message.Contains("UiSession.Run", StringComparison.Ordinal) && error.Message.Contains("Fix:", StringComparison.Ordinal), error.Message);
+            Assert.False(called);
+            Assert.False(Directory.Exists(artifacts.DirectoryPath));
+            Assert.True(rig.Ui.LastArtifactsDirectory is null);
+            rig.Ui.Run(() => called = true);
+            Assert.True(called);
         });
     });
 

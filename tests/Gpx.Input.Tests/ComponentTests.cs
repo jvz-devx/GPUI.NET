@@ -1,33 +1,8 @@
-using Gpx;
-using Gpx.Components;
-using Gpx.Headless;
-using Gpx.Testing;
-using static Gpx.Ui;
-
 namespace Gpx.Input.Tests;
 
 static class ComponentTests
 {
-    static (TestAppContext cx, Entity<TextInput> input) OpenInput(string text = "", string placeholder = "")
-    {
-        Entity<TextInput> input = null!;
-        var (cx, h) = Harness.Open((w, ctx) =>
-        {
-            input ??= TextInput.New(ctx, text, placeholder);
-            return Div().W(200).H(30).Child(input);
-        });
-        cx.Update(app => input.Read(app).FocusHandle.Focus(cx.Window!));
-        cx.RunUntilParked();
-        return (cx, input);
-    }
-
     static string Text(TestAppContext cx, Entity<TextInput> e) => cx.Read(e).Text;
-
-    // Keys as TextInputActions.DefaultBindings binds them on this host (src/Gpx.Components/TextInput.cs): "secondary-" is cmd on macOS and
-    // ctrl on Windows/Linux (select-all, clipboard, undo/redo). Word motion differs: alt on macOS, ctrl on Windows/Linux; the line
-    // start is cmd-left on macOS and home on Windows/Linux. So each OS exercises its own binding set.
-    static readonly string Word = OperatingSystem.IsMacOS() ? "alt" : "ctrl";
-    static readonly string LineStart = OperatingSystem.IsMacOS() ? "cmd-left" : "home";
 
     public static void Register(TestRegistry t)
     {
@@ -35,7 +10,7 @@ static class ComponentTests
         {
             t.Test("typing/keystrokes and SimulateInput insert at the caret; events fire", () =>
             {
-                var (cx, input) = OpenInput();
+                var (cx, input) = Harness.OpenInput();
                 var changes = new List<string>();
                 cx.Update(app => app.Subscribe<TextInput, TextInputChanged>(input, (_, e, _) => changes.Add(e.Text)));
                 cx.SimulateKeystrokes("h shift-i space");
@@ -46,18 +21,18 @@ static class ComponentTests
             });
             t.Test("editing/backspace removes whole emoji and combining clusters; alt-backspace deletes a word", () =>
             {
-                var (cx, input) = OpenInput("go \U0001F468\u200D\U0001F469\u200D\U0001F467 cafe\u0301");
+                var (cx, input) = Harness.OpenInput("go \U0001F468\u200D\U0001F469\u200D\U0001F467 cafe\u0301");
                 cx.SimulateKeystrokes("backspace");
                 Assert.Equal("go \U0001F468\u200D\U0001F469\u200D\U0001F467 caf", Text(cx, input));
-                cx.SimulateKeystrokes(Word + "-backspace");
+                cx.SimulateKeystrokes(Harness.Word + "-backspace");
                 Assert.Equal("go \U0001F468\u200D\U0001F469\u200D\U0001F467 ", Text(cx, input));
                 cx.SimulateKeystrokes("backspace backspace");
                 Assert.Equal("go ", Text(cx, input));
             });
             t.Test("selection/shift-arrows, cmd-a and typing over the selection; undo/redo", () =>
             {
-                var (cx, input) = OpenInput("hello world");
-                cx.SimulateKeystrokes(Word + "-shift-left");
+                var (cx, input) = Harness.OpenInput("hello world");
+                cx.SimulateKeystrokes(Harness.Word + "-shift-left");
                 Assert.Equal("world", cx.Read(input).Model.SelectedText);
                 cx.SimulateInput("there");
                 Assert.Equal("hello there", Text(cx, input));
@@ -70,18 +45,18 @@ static class ComponentTests
             });
             t.Test("clipboard/cut, copy and paste use the (headless) clipboard", () =>
             {
-                var (cx, input) = OpenInput("abc def");
-                cx.SimulateKeystrokes(Word + "-shift-left secondary-x");
+                var (cx, input) = Harness.OpenInput("abc def");
+                cx.SimulateKeystrokes(Harness.Word + "-shift-left secondary-x");
                 Assert.Equal("def", cx.ClipboardText);
                 Assert.Equal("abc ", Text(cx, input));
-                cx.SimulateKeystrokes(LineStart + " secondary-v");
+                cx.SimulateKeystrokes(Harness.LineStart + " secondary-v");
                 Assert.Equal("defabc ", Text(cx, input));
                 cx.SimulateKeystrokes("secondary-a secondary-c");
                 Assert.Equal("defabc ", cx.ClipboardText);
             });
             t.Test("ime/marked text is underlined, replaced while composing and committed once", () =>
             {
-                var (cx, input) = OpenInput("x");
+                var (cx, input) = Harness.OpenInput("x");
                 cx.SimulateImeCompose("に");
                 cx.SimulateImeCompose("にほ");
                 var m = cx.Read(input).Model;
@@ -101,7 +76,7 @@ static class ComponentTests
             });
             t.Test("mouse/click places caret, double click selects a word, drag selects", () =>
             {
-                var (cx, input) = OpenInput("alpha beta");
+                var (cx, input) = Harness.OpenInput("alpha beta");
                 // Headless glyph advance is 0.5em = 8 px at 16 px font: "alpha " ends at 48 px.
                 var origin = cx.Read(input).LastBounds!.Value.Origin;
                 cx.SimulateClick(new Point(origin.X + 8 * 2 + 1, origin.Y + 5));
@@ -115,7 +90,7 @@ static class ComponentTests
             });
             t.Test("submit/enter emits TextInputSubmitted and OnSubmit; placeholder shows when empty", () =>
             {
-                var (cx, input) = OpenInput("", "Search…");
+                var (cx, input) = Harness.OpenInput("", "Search…");
                 string? submitted = null; string? cb = null;
                 cx.Update(app => app.Subscribe<TextInput, TextInputSubmitted>(input, (_, e, _) => submitted = e.Text));
                 cx.Update(app => input.Update(app, (t, _) => t.SetOnSubmit((s, _, _) => cb = s)));
@@ -127,7 +102,7 @@ static class ComponentTests
             });
             t.Test("scroll/long text scrolls horizontally to keep the caret visible", () =>
             {
-                var (cx, input) = OpenInput(new string('w', 100));
+                var (cx, input) = Harness.OpenInput(new string('w', 100));
                 cx.SimulateKeystrokes("end");
                 var t1 = cx.Read(input);
                 Assert.True(t1.ScrollX < 0, "scrolled left to show the caret at the end");

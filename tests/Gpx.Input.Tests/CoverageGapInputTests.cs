@@ -1,9 +1,3 @@
-using Gpx;
-using Gpx.Components;
-using Gpx.Headless;
-using Gpx.Testing;
-using static Gpx.Ui;
-
 namespace Gpx.Input.Tests;
 
 // R12-COVER: Components key paths no suite reached before (Linux headless coverage union).
@@ -15,23 +9,8 @@ static class CoverageGapInputTests
         ["pageup"] = GridMove.PageUp, ["pagedown"] = GridMove.PageDown, ["home"] = GridMove.RowStart, ["end"] = GridMove.RowEnd,
     };
 
-    static (TestAppContext cx, Entity<TextInput> input) OpenField(string text)
-    {
-        Entity<TextInput> input = null!;
-        var (cx, _) = Harness.Open((w, ctx) =>
-        {
-            if (input is null)
-            {
-                input = TextInput.New(ctx, "", "");
-                input.Read(ctx).MultiLine = true;
-                input.Read(ctx).Model.SetText(text);
-            }
-            return Div().W(200).H(120).Child(input);
-        });
-        cx.Update(app => input.Read(app).FocusHandle.Focus(cx.Window!));
-        cx.RunUntilParked();
-        return (cx, input);
-    }
+    static (TestAppContext cx, Entity<TextInput> input) OpenField(string text) =>
+        Harness.OpenEditor(text, field => field.MultiLine = true, height: 120);
 
     public static void Register(TestRegistry t) => t.Group("cover", t =>
     {
@@ -44,19 +23,11 @@ static class CoverageGapInputTests
                 var rows = GridRows.From(Enumerable.Range(0, 40).ToList());
                 var sel = new GridSelection<int>();
                 var model = new GridSelection<int>();
-                FocusHandle? focus = null;
                 TextInput.DefaultBlinkInterval = null;
                 using var cx = TestAppContext.New(new Size(400, 300));
                 cx.Update(app => GridActions.UseBindings(app, c.Mac ? GridActions.MacBindings : GridActions.WindowsLinuxBindings));
-                cx.OpenWindow(() => new TestView((w, ctx) =>
-                {
-                    focus ??= ctx.FocusHandle().TabStop(true);
-                    return GridActions.Wire(Div().Id("grid").KeyContext(GridActions.KeyContext).Size(Length.Full).TrackFocus(focus), sel, () => rows,
-                        columnCount: 3, pageRows: () => 10, cell: (r, col) => $"{r}:{col}");
-                }));
-                cx.SimulateWindowActivation(true);
-                cx.Update(app => focus!.Focus(cx.Window!));
-                cx.RunUntilParked();
+                Harness.OpenGrid(cx, grid => GridActions.Wire(grid, sel, () => rows,
+                    columnCount: 3, pageRows: () => 10, cell: (r, col) => $"{r}:{col}"));
                 sel.Click(rows, new GridCell<int>(c.Row, c.Col));
                 model.Click(rows, new GridCell<int>(c.Row, c.Col));
                 foreach (var key in c.Keys)

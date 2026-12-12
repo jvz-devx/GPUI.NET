@@ -1,5 +1,4 @@
 using Gpx.Platform.Mac;
-using Gpx.Testing;
 
 namespace Gpx.Testing.Tests;
 

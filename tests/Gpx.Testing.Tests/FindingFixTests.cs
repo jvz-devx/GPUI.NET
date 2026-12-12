@@ -1,5 +1,4 @@
 using System.Text;
-using Gpx.Components;
 using Gpx.DevTools;
 
 namespace Gpx.Testing.Tests;
@@ -42,13 +41,13 @@ static class FindingFixTests
         // event, instead of clicking it.
         t.Test("Type into a text field focuses it through the focus path (no click); the recorded focus event replays the typing", () =>
         {
-            using var r = Rig.Open((h, w, c) => V.Root(h).Child(LocatorTests.Field(h, "n", 10, 10)), init: (h, w, c) => LocatorTests.Input(h, c, "n", "Name"));
+            using var r = Rig.OpenField("n", "Name");
             r.Ui.GetByLabel("Name").Type("Ada");
             Assert.Equal(0, r.Ui.NotRecordedSteps.Count, string.Join("; ", r.Ui.NotRecordedSteps));
             var rec = r.Ui.Recording()!;
             Assert.False(rec.Events.Any(e => e.Kind is RecordedKind.MouseDown or RecordedKind.MouseUp), "no click was sent to focus the field");
             Assert.True(rec.Events.Any(e => e.Kind == RecordedKind.Focus), "focus event recorded");
-            using var again = Rig.Open((h, w, c) => V.Root(h).Child(LocatorTests.Field(h, "n", 10, 10)), init: (h, w, c) => LocatorTests.Input(h, c, "n", "Name"));
+            using var again = Rig.OpenField("n", "Name");
             again.Cx.Replay(rec, again.Ui.Window);
             Assert.Equal("Ada", ((Entity<TextInput>)again.H.State["n"]).Read(again.Cx.App).Text);
         });
@@ -68,8 +67,7 @@ static class FindingFixTests
         t.Test("a failing ToHaveValue / ToHaveText on a secure field prints neither the actual nor the expected secret", () =>
         {
             string root = ArtifactTests.Root("t2-expected-echo");
-            using var r = Rig.Open((h, w, c) => V.Root(h).Child(LocatorTests.Field(h, "pw", 10, 10)),
-                new UiTestOptions { TestName = "echo", ArtifactsDirectory = root, TimeoutFrames = 1 }, init: (h, w, c) => LocatorTests.Input(h, c, "pw", "Password"));
+            using var r = Rig.OpenField("pw", "Password", new UiTestOptions { TestName = "echo", ArtifactsDirectory = root, TimeoutFrames = 1 });
             r.Ui.GetByLabel("Password").Fill("hunter2");
             var ex = Assert.Throws<UiTestFailedException>(() => r.Ui.Run(() => r.Ui.Expect(r.Ui.GetByLabel("Password")).ToHaveValue("hunter2!")));
             Assert.False(ex.Message.Contains("hunter2", StringComparison.Ordinal), ex.Message);
@@ -83,8 +81,7 @@ static class FindingFixTests
         {
             string root = ArtifactTests.Root("t2-prefilled");
             string dir;
-            using (var r = Rig.Open((h, w, c) => V.Root(h).Child(LocatorTests.Field(h, "pw", 10, 10)),
-                new UiTestOptions { TestName = "prefilled", ArtifactsDirectory = root }, init: (h, w, c) => LocatorTests.Input(h, c, "pw", "Password", text: "prefilled-secret")))
+            using (var r = Rig.OpenField("pw", "Password", new UiTestOptions { TestName = "prefilled", ArtifactsDirectory = root }, text: "prefilled-secret"))
                 dir = r.Ui.WriteArtifacts();
             Assert.False(File.Exists(Path.Combine(dir, "capture.png")), "capture written with a secret on screen");
             var why = File.ReadAllText(Path.Combine(dir, "capture-skipped.txt"));
@@ -93,8 +90,7 @@ static class FindingFixTests
             Assert.False(AllText(dir).Contains("prefilled-secret", StringComparison.Ordinal), "artifacts hold the secret");
             // An empty secure field does not suppress the capture.
             string root2 = ArtifactTests.Root("t2-empty-secure");
-            using (var r = Rig.Open((h, w, c) => V.Root(h).Child(LocatorTests.Field(h, "pw", 10, 10)),
-                new UiTestOptions { TestName = "empty", ArtifactsDirectory = root2 }, init: (h, w, c) => LocatorTests.Input(h, c, "pw", "Password")))
+            using (var r = Rig.OpenField("pw", "Password", new UiTestOptions { TestName = "empty", ArtifactsDirectory = root2 }))
                 dir = r.Ui.WriteArtifacts();
             Assert.True(File.Exists(Path.Combine(dir, "capture.png")), "capture of a screen without secrets");
         });
@@ -138,7 +134,7 @@ static class FindingFixTests
                     .Child((Entity<TextInput>)h.State["pw"])),
                 init: (h, w, c) =>
                 {
-                    LocatorTests.Input(h, c, "pw", "Vault", text: secret);
+                    V.Input(h, c, "pw", "Vault", text: secret);
                     ((Entity<TextInput>)h.State["pw"]).Read(c).Secure = true;
                 });
             var ins = Inspector.Install(r.Ui.Window);
@@ -165,8 +161,8 @@ static class FindingFixTests
         // The core recorder redacts secure-field text itself.
         t.Test("recorder: IncludeText = true must still redact text typed into a secure field", () =>
         {
-            using var r = Rig.Open((h, w, c) => V.Root(h).Child(LocatorTests.Field(h, "pw", 10, 10)),
-                new UiTestOptions { RecordInput = false }, init: (h, w, c) => { LocatorTests.Input(h, c, "pw", "Vault"); ((Entity<TextInput>)h.State["pw"]).Read(c).Secure = true; });
+            using var r = Rig.Open((h, w, c) => V.Root(h).Child(V.Field(h, "pw", 10, 10)),
+                new UiTestOptions { RecordInput = false }, init: (h, w, c) => { V.Input(h, c, "pw", "Vault"); ((Entity<TextInput>)h.State["pw"]).Read(c).Secure = true; });
             var rec = r.Cx.StartRecording(includeText: true, r.Ui.Window);
             r.Ui.GetByLabel("Vault").Fill("swordfish");
             r.Ui.GetByLabel("Vault").Type("Zq9");

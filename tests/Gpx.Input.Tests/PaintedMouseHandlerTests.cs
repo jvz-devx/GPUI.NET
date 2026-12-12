@@ -1,7 +1,3 @@
-using Gpx.Headless;
-using Gpx.Testing;
-using static Gpx.Ui;
-
 namespace Gpx.Input.Tests;
 
 // Focus-on-press, click, drag, OnHover and active-state handlers are registered per paint as static handlers over a per-paint

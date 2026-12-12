@@ -1,5 +1,3 @@
-using Gpx.Components;
-
 namespace Gpx.Testing.Tests;
 
 static class ActionTests
@@ -8,8 +6,8 @@ static class ActionTests
     {
         t.Test("fill and type go through the input handler; focus and blur; press a chord from the keymap", () =>
         {
-            using var r = Rig.Open((h, w, c) => V.Root(h).Child(LocatorTests.Field(h, "name", 10, 10)).Child(LocatorTests.Field(h, "city", 10, 60)).Child(V.Button(h, "go", "Go", 250, 10)),
-                init: (h, w, c) => { LocatorTests.Input(h, c, "name", "Name", text: "old"); LocatorTests.Input(h, c, "city", "City"); });
+            using var r = Rig.Open((h, w, c) => V.Root(h).Child(V.Field(h, "name", 10, 10)).Child(V.Field(h, "city", 10, 60)).Child(V.Button(h, "go", "Go", 250, 10)),
+                init: (h, w, c) => { V.Input(h, c, "name", "Name", text: "old"); V.Input(h, c, "city", "City"); });
             var ui = r.Ui;
             var name = ui.GetByLabel("Name");
             name.Fill("Ada");
@@ -41,8 +39,7 @@ static class ActionTests
 
         t.Test("clipboard is the private headless clipboard; paste into a field through its key binding", () =>
         {
-            using var r = Rig.Open((h, w, c) => V.Root(h).Child(LocatorTests.Field(h, "name", 10, 10)),
-                init: (h, w, c) => LocatorTests.Input(h, c, "name", "Name"));
+            using var r = Rig.OpenField("name", "Name");
             var ui = r.Ui;
             ui.Clipboard.WriteText("from-clipboard");
             Assert.Equal("from-clipboard", r.Cx.ClipboardText, "the headless platform's clipboard, not the system one");

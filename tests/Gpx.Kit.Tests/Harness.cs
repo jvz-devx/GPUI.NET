@@ -1,8 +1,4 @@
-using Gpx;
-using Gpx.ComponentKit;
-using Gpx.ComponentKit.Base;
-using Gpx.Components;
-using Gpx.Headless;
+using System.Globalization;
 
 namespace Gpx.ComponentKit.Tests;
 
@@ -24,6 +20,50 @@ static class H
         return cx;
     }
 
+    // Like an assistive client, enable collection and wait for the tree from the next frame.
+    public static AccessibilityTree Ax(TestAppContext cx)
+    {
+        cx.Window!.AccessibilityActive = true;
+        cx.RunUntilParked();
+        return cx.Window.AccessibilityTree;
+    }
+
+    public static string? FocusedLabel(TestAppContext cx)
+    {
+        var tree = Ax(cx);
+        return tree.Focused >= 0 ? tree.Nodes[tree.Focused].Label : null;
+    }
+
+    public static bool Act(TestAppContext cx, AccessibilityNode node, AccessibilityAction action = AccessibilityAction.Click)
+    {
+        bool handled = cx.Update(app => cx.Window!.PerformAccessibilityAction(node.Id, action, app));
+        cx.RunUntilParked();
+        return handled;
+    }
+
+    public delegate void KeyCheck<T>(string keys, T expected, string? message = null);
+
+    public static KeyCheck<T> AfterKeys<T>(TestAppContext cx, Func<T> read) => (keys, expected, message) =>
+    {
+        cx.SimulateKeystrokes(keys);
+        Assert.Equal(expected, read(), message ?? $"after {keys}");
+    };
+
+    public static void Refresh(TestAppContext cx)
+    {
+        cx.Update(_ => cx.Window!.Refresh());
+        cx.RunUntilParked();
+    }
+
+    public static void Invariant(Action body) => WithCulture(CultureInfo.InvariantCulture, body);
+
+    public static void WithCulture(CultureInfo culture, Action body)
+    {
+        var old = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = culture;
+        try { body(); } finally { CultureInfo.CurrentCulture = old; }
+    }
+
     public static Point Center(KitAnchor a) => B(a).Center;
     public static Bounds B(KitAnchor a) => a.Bounds ?? throw new Gpx.Testing.AssertionException("anchor not laid out");
 
@@ -31,19 +71,9 @@ static class H
     public static bool HasOverlay(TestAppContext cx, string key) => WinState(cx).Overlays.Any(o => o.Key.Equals(new ElementId(key)));
     public static OverlayRequest Overlay(TestAppContext cx, string key) => WinState(cx).Overlays.First(o => o.Key.Equals(new ElementId(key)));
 
-    public static List<Quad> Quads(TestAppContext cx)
-    {
-        var s = cx.Scene()!; var list = new List<Quad>();
-        for (int i = 0; i < s.Quads.Count; i++) list.Add(s.Quads[i]);
-        return list;
-    }
+    public static List<Quad> Quads(TestAppContext cx) => [.. cx.Scene()!.Quads.AsSpan()];
 
-    public static List<Shadow> Shadows(TestAppContext cx)
-    {
-        var s = cx.Scene()!; var list = new List<Shadow>();
-        for (int i = 0; i < s.Shadows.Count; i++) list.Add(s.Shadows[i]);
-        return list;
-    }
+    public static List<Shadow> Shadows(TestAppContext cx) => [.. cx.Scene()!.Shadows.AsSpan()];
 
     public static bool Near(Rgba a, Rgba b, float eps = 0.02f) => MathF.Abs(a.R - b.R) <= eps && MathF.Abs(a.G - b.G) <= eps && MathF.Abs(a.B - b.B) <= eps && MathF.Abs(a.A - b.A) <= eps;
 

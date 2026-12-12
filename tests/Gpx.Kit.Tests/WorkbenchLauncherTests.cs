@@ -1,5 +1,3 @@
-using Gpx.Testing;
-
 namespace Gpx.ComponentKit.Tests;
 
 static class WorkbenchLauncherTests
