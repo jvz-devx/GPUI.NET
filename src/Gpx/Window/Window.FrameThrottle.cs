@@ -21,7 +21,8 @@ public sealed partial class Window
     DispatchEventResult DispatchInputThrottled(PlatformInput e)
     {
         long before = _frames.InvalidationCount;
-        var r = _core.Batch(() => IsClosed ? DispatchEventResult.Unhandled : DispatchInputTracked(e, _core.Root));
+        var r = _core.Batch((Window: this, e), static input => input.Window.IsClosed
+            ? DispatchEventResult.Unhandled : input.Window.DispatchInputTracked(input.e, input.Window._core.Root));
         _frames.AfterInput(before);
         return r;
     }
@@ -97,7 +98,7 @@ internal sealed class WindowFrameScheduler(Window window, AppCore core, WindowOp
 
     internal void RunCallbacks()
     {
-        // DrawFull runs in an update, so nested draws are deferred. Drain just this frame's
+        // Drawing runs in an update, so nested draws are deferred. Drain just this frame's
         // prefix: callbacks enqueued by a callback belong to the next tick.
         var errors = new CallbackErrors();
         for (int remaining = _nextFrameCallbacks.Count; remaining > 0; remaining--)

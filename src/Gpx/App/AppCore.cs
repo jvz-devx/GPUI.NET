@@ -571,15 +571,19 @@ internal sealed class AppCore
     }
 
     /// <summary>Runs f as an outermost operation: effects are flushed afterwards.</summary>
-    public R Batch<R>(Func<R> f)
+    public R Batch<R>(Func<R> f) => Batch(f, static callback => callback());
+    public void Batch(Action f) => Batch(f, static callback => { callback(); return 0; });
+
+    internal void Batch<T>(T state, Action<T> f) => Batch((state, f), static call => { call.f(call.state); return 0; });
+
+    internal R Batch<T, R>(T state, Func<T, R> f)
     {
         UpdateDepth++;
         Exception? primary = null;
-        try { return f(); }
+        try { return f(state); }
         catch (Exception error) { primary = error; throw; }
         finally { FinishUpdate(primary); }
     }
-    public void Batch(Action f) => Batch(() => { f(); return 0; });
 
     internal void FinishUpdate(Exception? primary)
     {

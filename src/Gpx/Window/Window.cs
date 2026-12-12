@@ -466,14 +466,15 @@ public sealed partial class Window
 
     void DrawFrame(bool paintOnly)
     {
-        if (IsClosed || _root is null || _root.Entity.IsReleased) return; // a released root closes the window (OnEntitiesRetired)
-        if (paintOnly && (ViewCache.NeedsFullFrame || _lastRoot is null || PlatformWindow.ContentSize != _layoutViewport || PlatformWindow.ScaleFactor != _layoutScale || RemSize != _layoutRem))
-            paintOnly = false;
+        if (IsClosed || _root is null || _root.Entity.IsReleased) return;
+        var retained = paintOnly && !ViewCache.NeedsFullFrame && _lastRoot is not null &&
+            PlatformWindow.ContentSize == _layoutViewport && PlatformWindow.ScaleFactor == _layoutScale && RemSize == _layoutRem
+            ? _lastRoot : null;
         var previous = TextSystem.SetLineFrame(_textLines);
         try
         {
-            if (paintOnly) DrawPaintOnly();
-            else DrawFull();
+            if (retained is not null) InspectorBeginFrame();
+            _core.Batch((Window: this, retained), static f => f.Window.DrawFrameCore(f.retained));
         }
         finally
         {
@@ -482,10 +483,13 @@ public sealed partial class Window
         }
     }
 
-    void DrawFull()
+    // One transaction for both paths. Only a full frame consumes next-frame callbacks
+    // and replaces layout; commit, presentation and failure cleanup are identical.
+    void DrawFrameCore(AnyElement? retained)
     {
         var app = _core.Root;
-        _core.Batch(() =>
+        bool paintOnly = retained is not null;
+        if (!paintOnly)
         {
             long? callbackStart = null;
             if (_frames.HasCallbacks)
@@ -496,104 +500,83 @@ public sealed partial class Window
             }
             InspectorBeginFrame();
             if (callbackStart is { } start) _t0 = start;
-            var prevDrawing = _core.DrawingWindow;
-            _core.DrawingWindow = this;
-            bool committed = false;
-            var focusErrors = new CallbackErrors();
-            Exception? primary = null;
-            try
+        }
+
+        var prevDrawing = _core.DrawingWindow;
+        _core.DrawingWindow = this;
+        bool committed = false;
+        var focusErrors = new CallbackErrors();
+        Exception? primary = null;
+        try
+        {
+            if (paintOnly) _frames.BeginPaintOnly();
+            else
             {
                 _frames.BeginFullFrame();
                 ViewCache.StartingFullFrame();
                 _viewport = PlatformWindow.ContentSize;
                 _scale = PlatformWindow.ScaleFactor;
-                InputBeginFrame();
-                if (IsClosed || _root is not { } rootView) return;
-                Replay.BeginFrame();
-                ViewCache.BeginFrame(paintOnly: false);
-                _scene.Clear();
-                _scene.ScaleFactor = _scale;
-                _scene.ViewportSize = new IntSize((int)MathF.Ceiling(_viewport.Width * _scale), (int)MathF.Ceiling(_viewport.Height * _scale));
-                _layout.Clear();
-                ResetFrameStacks();
-                _baseTextStyle = null;
-
-                _phase = FramePhase.Layout;
-                var testRoot = _testRoot; _testRoot = null;
-                var root = testRoot is { } tr ? tr.Build(this, app).IntoElement() : rootView.IntoElement();
-                if (IsClosed) return;
-                Diagnostics.RenderPasses++;
-                _deferred.Clear();
-                _layoutPhaseStateKeys.Clear();
-                root.LayoutAsRoot(testRoot?.Space ?? AvailableSize.Definite(_viewport), this, app);
-                ViewCache.CaptureRootLayout();
-                if (_layout.LastComputeReused) Diagnostics.LayoutReuses++; else Diagnostics.LayoutPasses++;
-                InspectorLayoutDone();
-                _layoutNodeMark = _layout.NodeCount;
-                _layoutViewport = _viewport; _layoutScale = _scale; _layoutRem = RemSize;
-                PrepaintAndPaint(root, testRoot?.Origin ?? Point.Zero, app);
-                if (IsClosed) return;
-                // A test-drawn element is a one-off: the next frame renders the root view again (full frame).
-                _lastRoot = testRoot is null ? root : null;
-                if (testRoot is not null) LastTestDrawBounds = root.Bounds;
-
-                // Element state not touched this frame is dropped (GPUI: rendered_frame/next_frame element_states swap).
-                CommitElementStates();
-                FinishFrame(ref focusErrors);
-                if (IsClosed) return;
-                ViewCache.CommitDependencies();
-                SurfacesEndPaint();
-                if (IsClosed) return;
-                committed = true;
             }
-            catch (Exception error) { primary = error; throw; }
-            finally { CompleteDrawingFrame(prevDrawing, committed, primary, paintOnly: false, ref focusErrors); }
-        });
+            InputBeginFrame();
+            if (IsClosed || (!paintOnly && _root is null)) return;
+            Replay.BeginFrame();
+            ViewCache.BeginFrame(paintOnly);
+            _scene.Clear();
+            if (retained is null) DrawRoot(_root!, app);
+            else Repaint(retained, app);
+            if (IsClosed) return;
+
+            CommitElementStates();
+            FinishFrame(ref focusErrors, paintOnly);
+            if (IsClosed) return;
+            ViewCache.CommitDependencies();
+            SurfacesEndPaint();
+            committed = !IsClosed;
+        }
+        catch (Exception error) { primary = error; throw; }
+        finally { CompleteDrawingFrame(prevDrawing, committed, primary, paintOnly, ref focusErrors); }
     }
 
-    /// <summary>Reuses the last element tree and layout; runs prepaint and paint only.</summary>
-    void DrawPaintOnly()
+    void DrawRoot(AnyView view, App app)
     {
-        var app = _core.Root;
-        var root = _lastRoot!;
-        InspectorBeginFrame();
-        _core.Batch(() =>
-        {
-            var prevDrawing = _core.DrawingWindow;
-            _core.DrawingWindow = this;
-            bool committed = false;
-            var focusErrors = new CallbackErrors();
-            Exception? primary = null;
-            try
-            {
-                _frames.BeginPaintOnly();
-                InputBeginFrame();
-                if (IsClosed) return;
-                Replay.BeginFrame();
-                ViewCache.BeginFrame(paintOnly: true);
-                _scene.Clear();
-                _layout.Truncate(_layoutNodeMark);
-                ResetFrameStacks();
-                _deferred.Clear();
-                PrepaintAndPaint(root, Point.Zero, app);
-                if (IsClosed) return;
-                Diagnostics.PaintOnlyFrames++;
-                // Render/layout did not run: keep state and entity dependencies that only those phases touch.
-                // Only states touched during the last full frame's layout phase are carried over; states of elements created
-                // in prepaint/paint (list rows scrolled out of view) are dropped, so long paint-only scrolls stay bounded.
-                foreach (var key in _layoutPhaseStateKeys)
-                    if (!_nextState.ContainsKey(key) && _renderedState.Remove(key, out var kept)) _nextState[key] = kept;
-                CommitElementStates();
-                FinishFrame(ref focusErrors, paintOnly: true);
-                if (IsClosed) return;
-                ViewCache.CommitDependencies();
-                SurfacesEndPaint();
-                if (IsClosed) return;
-                committed = true;
-            }
-            catch (Exception error) { primary = error; throw; }
-            finally { CompleteDrawingFrame(prevDrawing, committed, primary, paintOnly: true, ref focusErrors); }
-        });
+        _scene.ScaleFactor = _scale;
+        _scene.ViewportSize = new IntSize((int)MathF.Ceiling(_viewport.Width * _scale), (int)MathF.Ceiling(_viewport.Height * _scale));
+        _layout.Clear();
+        ResetFrameStacks();
+        _baseTextStyle = null;
+        _phase = FramePhase.Layout;
+        var testRoot = _testRoot;
+        _testRoot = null;
+        var root = testRoot is { } tr ? tr.Build(this, app).IntoElement() : view.IntoElement();
+        if (IsClosed) return;
+        Diagnostics.RenderPasses++;
+        _deferred.Clear();
+        _layoutPhaseStateKeys.Clear();
+        root.LayoutAsRoot(testRoot?.Space ?? AvailableSize.Definite(_viewport), this, app);
+        ViewCache.CaptureRootLayout();
+        if (_layout.LastComputeReused) Diagnostics.LayoutReuses++; else Diagnostics.LayoutPasses++;
+        InspectorLayoutDone();
+        _layoutNodeMark = _layout.NodeCount;
+        _layoutViewport = _viewport; _layoutScale = _scale; _layoutRem = RemSize;
+        PrepaintAndPaint(root, testRoot?.Origin ?? Point.Zero, app);
+        if (IsClosed) return;
+        // A test-drawn element is a one-off: the next frame renders the actual root.
+        _lastRoot = testRoot is null ? root : null;
+        if (testRoot is not null) LastTestDrawBounds = root.Bounds;
+    }
+
+    void Repaint(AnyElement root, App app)
+    {
+        _layout.Truncate(_layoutNodeMark);
+        ResetFrameStacks();
+        _deferred.Clear();
+        PrepaintAndPaint(root, Point.Zero, app);
+        if (IsClosed) return;
+        Diagnostics.PaintOnlyFrames++;
+        // Keep only state that layout touched. Rows that scrolled out of view
+        // were created in prepaint/paint and must be released even on a repaint.
+        foreach (var key in _layoutPhaseStateKeys)
+            if (!_nextState.ContainsKey(key) && _renderedState.Remove(key, out var kept)) _nextState[key] = kept;
     }
 
     void CompleteDrawingFrame(Window? previous, bool committed, Exception? primary, bool paintOnly, ref CallbackErrors focusErrors)
@@ -670,7 +653,7 @@ public sealed partial class Window
         Diagnostics.ElementStates = _renderedState.Count;
     }
 
-    void FinishFrame(ref CallbackErrors focusErrors, bool paintOnly = false)
+    void FinishFrame(ref CallbackErrors focusErrors, bool paintOnly)
     {
         if (IsClosed) return;
         _core.TextSystem.FinishFrame(paintOnly);
