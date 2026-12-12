@@ -28,7 +28,7 @@ public sealed partial class Window
     internal readonly IPlatformWindow PlatformWindow;
     internal readonly List<EntitySlot> OwnedEntities = new();
     AnyView? _root;
-    bool _dirty = true;
+    readonly WindowFrameScheduler _frames;
     HashSet<EntityId> _renderedEntities = new(), _nextRenderedEntities = new();
     readonly Scene _scene = new();
     LayoutEngine _layout = new();
@@ -54,13 +54,8 @@ public sealed partial class Window
     readonly HashSet<(GlobalElementId, Type)> _borrowedState = new();
     readonly HashSet<(GlobalElementId, Type)> _layoutPhaseStateKeys = new();
     Func<Window, App, bool>? _shouldClose;
-    readonly List<Action<Window, App>> _nextFrameCallbacks = new();
     Size _viewport;
     float _scale;
-    bool _paintDirty;
-    bool _forceFramePending;
-    bool _frameRetryQueued;
-    bool _inputFramePending;
     bool _openAccepted;
     AnyElement? _lastRoot;
     int _layoutNodeMark;
@@ -68,7 +63,7 @@ public sealed partial class Window
     float _layoutScale, _layoutRem;
     TextStyle? _baseTextStyle;
 
-    internal Window(AppCore core, IPlatformWindow platformWindow, WindowId id)
+    Window(AppCore core, IPlatformWindow platformWindow, WindowId id, WindowOptions options)
     {
         _core = core;
         PlatformWindow = platformWindow;
@@ -81,7 +76,8 @@ public sealed partial class Window
         _viewport = platformWindow.ContentSize;
         _scale = platformWindow.ScaleFactor;
         _appearance = platformWindow.Appearance;
-        platformWindow.OnRequestFrame = OnPlatformRequestFrame;
+        _frames = new WindowFrameScheduler(this, core, options);
+        platformWindow.OnRequestFrame = _frames.OnPlatformRequestFrame;
         platformWindow.OnInput = DispatchInputThrottled;
         platformWindow.OnActiveStatusChange = active => OnPlatformEvent(() => ApplyPlatformActivation(active));
         platformWindow.OnMoved = () => OnPlatformEvent(ApplyPlatformMove);
@@ -139,9 +135,8 @@ public sealed partial class Window
     static WindowHandle<V> OpenCore<V>(AppCore core, WindowOptions options, Func<Window, App, Entity<V>> build) where V : class, IRender<V>
     {
         var pw = core.Platform.OpenWindow(options);
-        var window = new Window(core, pw, new WindowId(core.NextWindowId()));
+        var window = new Window(core, pw, new WindowId(core.NextWindowId()), options);
         window._scene.ClearColor = options.BackgroundColor;
-        window.InitFrameThrottle(options);
         core.AddWindow(window);
         var prev = core.BuildingWindow;
         core.BuildingWindow = window;
@@ -215,8 +210,7 @@ public sealed partial class Window
     /// <summary>True after the window was closed.</summary>
     public bool IsClosed { get; private set; }
     /// <summary>Whether a redraw is pending.</summary>
-    internal bool IsDirty => !IsClosed && (HasFullFrameDemand || _paintDirty || _animationFramePending || _forceFramePending);
-    bool HasFullFrameDemand => _dirty || _nextFrameCallbacks.Count != 0;
+    internal bool IsDirty => !IsClosed && _frames.HasDemand;
     /// <summary>Number of frames drawn (painted and handed to the platform).</summary>
     public long FrameCount { get; private set; }
     /// <summary>Renderer name reported by the platform window ("metal", "headless", ...).</summary>
@@ -342,11 +336,16 @@ public sealed partial class Window
     public void RefreshPaint()
     {
         _core.CheckThread("Window.RefreshPaint");
-        if (!IsClosed) { _paintRequested = true; NoteInvalidation(); } // a full frame that absorbs this request must not replay cached views
-        if (_reasons is not null && !IsClosed) Invalidated(InvalidationKind.RefreshPaint);
-        if (IsClosed || _dirty || _paintDirty) return;
-        _paintDirty = true;
-        PlatformWindow.RequestFrame();
+        if (IsClosed) return;
+        _paintRequested = true; // a full frame that absorbs this request must not replay cached views
+        RequestPaint();
+    }
+
+    void RequestPaint()
+    {
+        _frames.NoteInvalidation();
+        if (_reasons is not null) Invalidated(InvalidationKind.RefreshPaint);
+        if (!IsClosed) _frames.RequestPaint();
     }
     /// <summary>Rejects asynchronous callbacks.</summary>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
@@ -361,31 +360,10 @@ public sealed partial class Window
     {
         _core.CheckThread("Window.OnNextFrame");
         if (IsClosed) return;
-        _nextFrameCallbacks.Add(f);
+        _frames.AddCallback(f);
         MarkDirty(InvalidationKind.NextFrame);
     }
 
-    void RunNextFrameCallbacks(App app)
-    {
-        var callbacks = _nextFrameCallbacks.ToArray();
-        _nextFrameCallbacks.Clear();
-        var errors = new CallbackErrors();
-        foreach (var callback in callbacks)
-        {
-            try { callback(this, app); }
-            catch (Exception error) { errors.Add(error); }
-            if (IsClosed) break;
-        }
-        // A callback that registers another one runs while _dirty is still set for this frame, so MarkDirty requested nothing.
-        if (_nextFrameCallbacks.Count != 0 && !IsClosed && !errors.HasErrors) PlatformWindow.RequestFrame();
-        if (!errors.HasErrors) return;
-        if (!IsClosed)
-        {
-            _dirty = true;
-            errors.Run(PlatformWindow.RequestFrame);
-        }
-        errors.ThrowPrimary();
-    }
     /// <summary>Schedules another frame (for animations).</summary>
     /// <remarks>Called while a view renders or paints, it also marks that view changed, so a cached view renders again (GPUI
     /// parity). Does nothing on a closed window.</remarks>
@@ -394,26 +372,21 @@ public sealed partial class Window
     {
         _core.CheckThread("Window.RequestAnimationFrame");
         if (IsClosed) return;
-        NoteInvalidation();
+        _frames.NoteInvalidation();
         if (_reasons is not null) Invalidated(InvalidationKind.AnimationFrame, null, null);
         if (CurrentView is { } view) MarkViewDirty(view); // GPUI: request_animation_frame notifies the current view (cached views re-render)
         else _renderAllViews = true; // from outside any view: every plain view renders, as without view reuse
-        if (_animationFramePending) return;
-        _animationFramePending = true;
-        PlatformWindow.RequestAnimationFrame();
+        _frames.RequestAnimation();
     }
-    bool _animationFramePending;
 
     internal void MarkDirty(InvalidationReason r) => MarkDirty(r.Kind, r.Entity, r.Detail);
     internal void MarkDirty(InvalidationKind kind = InvalidationKind.Refresh, EntityId? entity = null, string? detail = null)
     {
         if (IsClosed) return;
-        NoteInvalidation();
+        _frames.NoteInvalidation();
         if (_reasons is not null) Invalidated(kind, entity, detail);
         if (kind is not (InvalidationKind.EntityNotified or InvalidationKind.AnimationFrame or InvalidationKind.NextFrame)) _refreshAll = true;
-        if (_dirty && FrameCount > 0) return;
-        _dirty = true;
-        PlatformWindow.RequestFrame();
+        _frames.RequestFull();
     }
 
     internal void PushView(EntityId id) => _viewStack.Add(id);
@@ -425,7 +398,7 @@ public sealed partial class Window
         if (IsClosed) return;
         IsClosed = true;
         var errors = new CallbackErrors();
-        _nextFrameCallbacks.Clear();
+        _frames.Close();
         _testRoot = null;
         _subscriptions.Close(ref errors);
         errors.Run(CloseInput);
@@ -464,47 +437,11 @@ public sealed partial class Window
         errors.ThrowPrimary();
     }
 
-    void OnPlatformRequestFrame(RequestFrameOptions options)
+    internal void DrawScheduledFrame(bool force, bool paintOnly)
     {
-        if (IsClosed) return;
-        bool force = options.ForceRender || _forceFramePending;
-        // Idle ticks neither take a frame slot nor arm a retry: only frames with work are limited (GPUI: has_frame_demand).
-        if (!force && !IsDirty)
-        {
-            if (_inputFramePending) _inputFramePending = false;
-            return;
-        }
-        if (FrameBlocked)
-        {
-            _forceFramePending = force;
-            QueueFrameRetry();
-            return;
-        }
-        _inputFramePending = false;
-        if (_animationFramePending) { _animationFramePending = false; _dirty = true; }
-        // ForceRender is a redraw the OS needs now (live resize, a window being uncovered): never limited (GPUI: require_presentation).
-        if (DeferFrameForThrottle(mandatory: force)) return;
-        _forceFramePending = false;
         if (force && _reasons is not null) Invalidated(InvalidationKind.Forced);
-        if (force) _renderAllViews = true; // a redraw the OS asked for renders every plain view, as without view reuse
-        DrawFrame(paintOnly: !HasFullFrameDemand && !force);
-    }
-
-    bool FrameBlocked => _core.UpdateDepth != 0 || _inputWalks != 0;
-
-    void QueueFrameRetry()
-    {
-        if (_inputWalks != 0) _inputFramePending = true;
-        if (_frameRetryQueued) return;
-        _frameRetryQueued = true;
-        if (_core.UpdateDepth != 0) _core.Defer(_ => RequestDeferredFrame());
-    }
-
-    void RequestDeferredFrame()
-    {
-        if (!_frameRetryQueued || _inputWalks != 0) return;
-        _frameRetryQueued = false;
-        if (!IsClosed) PlatformWindow.RequestFrame();
+        if (force) _renderAllViews = true;
+        DrawFrame(paintOnly);
     }
 
     // ---------------- frame ----------------
@@ -526,14 +463,7 @@ public sealed partial class Window
     {
         if (IsClosed || _root is null) return;
         if (!paintOnly) _renderAllViews = true;
-        if (FrameBlocked)
-        {
-            if (paintOnly) _paintDirty = true;
-            else _forceFramePending = true;
-            QueueFrameRetry();
-            return;
-        }
-        DrawFrame(paintOnly);
+        if (!_frames.DeferDirectDraw(paintOnly)) DrawFrame(paintOnly);
     }
 
     void DrawFrame(bool paintOnly)
@@ -560,10 +490,10 @@ public sealed partial class Window
         _core.Batch(() =>
         {
             long? callbackStart = null;
-            if (_nextFrameCallbacks.Count > 0)
+            if (_frames.HasCallbacks)
             {
                 if (InspectorActive) callbackStart = System.Diagnostics.Stopwatch.GetTimestamp();
-                RunNextFrameCallbacks(app);
+                _frames.RunCallbacks();
                 if (IsClosed) return;
             }
             InspectorBeginFrame();
@@ -575,9 +505,7 @@ public sealed partial class Window
             Exception? primary = null;
             try
             {
-                _dirty = false;
-                _paintDirty = false;
-                _animationFramePending = false;
+                _frames.BeginFullFrame();
                 _notifiedDuringDraw = false;
                 _viewport = PlatformWindow.ContentSize;
                 _scale = PlatformWindow.ScaleFactor;
@@ -640,7 +568,7 @@ public sealed partial class Window
             Exception? primary = null;
             try
             {
-                _paintDirty = false;
+                _frames.BeginPaintOnly();
                 InputBeginFrame();
                 if (IsClosed) return;
                 ReplayBeginFrame();

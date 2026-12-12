@@ -191,11 +191,7 @@ public sealed partial class Window
         _core.CheckThread("Window.RefreshTrackedPaint");
         if (IsClosed) return;
         _scrollPaintRequested |= scroll;
-        NoteInvalidation();
-        if (_reasons is not null) Invalidated(InvalidationKind.RefreshPaint);
-        if (_dirty || _paintDirty) return;
-        _paintDirty = true;
-        PlatformWindow.RequestFrame();
+        RequestPaint();
     }
 
     internal void TrackGroupHover()

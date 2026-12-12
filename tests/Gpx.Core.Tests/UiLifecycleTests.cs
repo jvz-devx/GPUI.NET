@@ -37,14 +37,20 @@ static partial class UiLifecycleTests
             var platform = test.PlatformWindow(window);
             test.RunUntilParked();
             var draws = platform.DrawCount;
-            bool secondRan = false;
+            bool secondRan = false, nextRan = false;
             var failure = new InvalidOperationException("next-frame callback failed");
-            window.OnNextFrame((Action<Window, App>)((_, _) => throw failure));
+            window.OnNextFrame((Action<Window, App>)((current, _) =>
+            {
+                current.OnNextFrame((_, _) => nextRan = true);
+                throw failure;
+            }));
             window.OnNextFrame((_, _) => secondRan = true);
 
             Assert.Equal(failure, Assert.Throws<InvalidOperationException>(test.RunUntilParked));
             Assert.True(secondRan);
+            Assert.False(nextRan);
             test.RefreshAndDrain(window);
+            Assert.True(nextRan);
             Assert.Equal(draws + 1, platform.DrawCount);
         });
         tests.Test("next-frame failure does not stall an animation", () => CheckFrameLoop(window => window.RequestAnimationFrame()));
