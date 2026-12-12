@@ -51,9 +51,8 @@ static partial class HazardWindowTests
                     var w = Open();
                     Shared.Pump();
                     int closes = 0;
-                    IPlatformWindow pw = w;
-                    pw.OnClose = () => closes++;
-                    pw.Accessibility = new ThrowingAccessibility();
+                    w.OnClose = () => closes++;
+                    ((IWindowAccessibility)w).Accessibility = new ThrowingAccessibility();
                     nint hwnd = w.Hwnd;
                     w.Close();
                     Shared.Pump();
