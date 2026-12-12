@@ -26,12 +26,11 @@ public static class Gpx4001Tests
             });
             """)));
 
-        t.Test("captured state and context of an Update callback, compound assignments and nested member writes", () => Verify.Diagnostics(Source.Gpx + """
-            sealed class Inner { public int Value; }
-            sealed class Model { public int Count; public Inner Inner = new(); public string Name = ""; }
-
-            static class Probe
-            {
+        t.Test("captured state and context of an Update callback, compound assignments and nested member writes", () => Verify.Diagnostics(Source.Probe(
+            Source.Gpx + """
+                sealed class Inner { public int Value; }
+                sealed class Model { public int Count; public Inner Inner = new(); public string Name = ""; }
+                """ + "\n\n", """
                 public static void Check(Entity<Model> model, App app) => model.Update(app, (state, cx) =>
                 {
                     cx.Spawn(async (weak, a) =>
@@ -43,8 +42,7 @@ public static class Gpx4001Tests
                         var id = {|GPX4001:cx|}.EntityId;
                     });
                 });
-            }
-            """));
+                """)));
 
         t.Test("the WeakEntity path, reads, non-entity state and App.Spawn from a non-entity type stay clean", () => Verify.Diagnostics(Source.Gpx + """
             sealed class Model { public int Count; }
@@ -79,11 +77,8 @@ public static class Gpx4001Tests
             }
             """));
 
-        t.Test("blind spots stay silent: method calls on state, helper objects and lambdas nested in the body", () => Verify.Diagnostics(Source.Gpx + """
-            sealed class Model { public List<int> Items = []; public void Reset() => Items.Clear(); }
-
-            static class Probe
-            {
+        t.Test("blind spots stay silent: method calls on state, helper objects and lambdas nested in the body", () => Verify.Diagnostics(Source.Probe(
+            Source.Gpx + "sealed class Model { public List<int> Items = []; public void Reset() => Items.Clear(); }\n\n", """
                 public static void Check(Entity<Model> model, App app) => model.Update(app, (state, cx) =>
                     cx.Spawn(async (weak, a) =>
                     {
@@ -92,8 +87,7 @@ public static class Gpx4001Tests
                         state.Items.Add(1);
                         Action later = () => state.Items = [];
                     }));
-            }
-            """));
+                """)));
 
         // R13 review 5, minor 7: a deconstruction, a ref argument and a context kept in a local went unreported.
         t.Test("reported: deconstruction and ref or out writes, and a context alias declared outside the body", () => Verify.Diagnostics("""
@@ -146,11 +140,8 @@ public static class Gpx4001Tests
             }
             """));
 
-        t.Test("adversarial rewrites keep every report", () => ThreadVariants.Check(Source.Gpx + """
-            sealed class Model { public int Count; }
-
-            static class Probe
-            {
+        t.Test("adversarial rewrites keep every report", () => ThreadVariants.Check(Source.Probe(
+            Source.Gpx + "sealed class Model { public int Count; }\n\n", """
                 public static void Check(Entity<Model> model, App app) => model.Update(app, (state, cx) =>
                     cx.Spawn(async (weak, a) =>
                     {
@@ -159,7 +150,6 @@ public static class Gpx4001Tests
                         {|GPX4001:cx|}.Notify();
                         weak.TryUpdate(a, (s, c) => s.Count++);
                     }));
-            }
-            """, ["model", "app", "state", "cx", "weak", "a"]));
+                """), ["model", "app", "state", "cx", "weak", "a"]));
     });
 }

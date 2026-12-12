@@ -9,7 +9,7 @@ public static class Gpx1001Tests
     static string CounterRun(string statements, bool withOther = false)
     {
         string other = withOther ? "Entity<Counter> other, " : "";
-        return Source.Probe(Source.Block($"public static void Run(Entity<Counter> counter, {other}App app)", statements)) + "\n" + Source.Counter;
+        return Source.Run($"Entity<Counter> counter, {other}App app", statements) + "\n" + Source.Counter;
     }
 
     static void BorrowedInRender(string render) =>
@@ -170,87 +170,66 @@ public static class Gpx1001Tests
                 }
                 """ + "\n" + Source.Counter));
 
-            t.Test("casts, conditional access, explicit types and the Update<R> overload", () => Verify.Diagnostics("""
-                using Gpx;
-                using CounterHandle = Gpx.Entity<Counter>;
+            t.Test("casts, conditional access, explicit types and the Update<R> overload", () => Verify.Diagnostics(Source.Run(
+                "CounterHandle counter, App app", """
+                    counter.Update(app, (Action<Counter, Context<Counter>>)((s, c) => { Counter state = {|GPX1001:counter.Read|}(c); }));
+                    counter.Update(app, (Counter s, Context<Counter> c) => c.Entity?{|GPX1001:.Read|}(c));
+                    int n = counter.Update(app, (s, c) => {|GPX1001:c.Entity.Update|}(c, (s2, c2) => s2.Count));
+                    counter.Update(app, delegate (Counter s, Context<Counter> c) { {|GPX1001:c.Entity.Read|}(c); });
+                    counter.Update(app, (s, c) => { var inner = () => 1; {|GPX1001:counter.Read|}(c); });
+                    """, """
+                    using Gpx;
+                    using CounterHandle = Gpx.Entity<Counter>;
+                    """ + "\n\n") + "\n" + Source.Counter));
 
-                static class Probe
-                {
-                    public static void Run(CounterHandle counter, App app)
+            t.Test("subscriptions, ObserveSelf, DeferIn and window observers lease the context they are registered on", () => Verify.Diagnostics(Source.Run(
+                "Entity<Counter> counter, Entity<Emitter> emitter, Window window, App app", """
+                    counter.Update(app, (s, cx) =>
                     {
-                        counter.Update(app, (Action<Counter, Context<Counter>>)((s, c) => { Counter state = {|GPX1001:counter.Read|}(c); }));
-                        counter.Update(app, (Counter s, Context<Counter> c) => c.Entity?{|GPX1001:.Read|}(c));
-                        int n = counter.Update(app, (s, c) => {|GPX1001:c.Entity.Update|}(c, (s2, c2) => s2.Count));
-                        counter.Update(app, delegate (Counter s, Context<Counter> c) { {|GPX1001:c.Entity.Read|}(c); });
-                        counter.Update(app, (s, c) => { var inner = () => 1; {|GPX1001:counter.Read|}(c); });
-                    }
-                }
-                """ + "\n" + Source.Counter));
-
-            t.Test("subscriptions, ObserveSelf, DeferIn and window observers lease the context they are registered on", () => Verify.Diagnostics(Source.Gpx + """
-                sealed class Clicked { }
-                sealed class Emitter : IEventEmitter<Clicked> { }
-
-                static class Probe
-                {
-                    public static void Run(Entity<Counter> counter, Entity<Emitter> emitter, Window window, App app)
-                    {
-                        counter.Update(app, (s, cx) =>
-                        {
-                            cx.Subscribe<Emitter, Clicked>(emitter, (self, _, e, c) => {|GPX1001:cx.Entity.Read|}(c)).Detach();
-                            cx.ObserveSelf((self, c) => {|GPX1001:counter.Read|}(c)).Detach();
-                            cx.DeferIn(window, (self, w, c) => {|GPX1001:c.Entity.Update|}(c, (s2, _) => s2.Count++));
-                            cx.ObserveWindowBounds(window, (self, w, c) => {|GPX1001:cx.WeakEntity.Update|}(c, (s2, _) => { })).Detach();
-                        });
-                    }
-                }
-                """ + "\n" + Source.Counter));
+                        cx.Subscribe<Emitter, Clicked>(emitter, (self, _, e, c) => {|GPX1001:cx.Entity.Read|}(c)).Detach();
+                        cx.ObserveSelf((self, c) => {|GPX1001:counter.Read|}(c)).Detach();
+                        cx.DeferIn(window, (self, w, c) => {|GPX1001:c.Entity.Update|}(c, (s2, _) => s2.Count++));
+                        cx.ObserveWindowBounds(window, (self, w, c) => {|GPX1001:cx.WeakEntity.Update|}(c, (s2, _) => { })).Detach();
+                    });
+                    """, Source.Gpx + """
+                    sealed class Clicked { }
+                    sealed class Emitter : IEventEmitter<Clicked> { }
+                    """ + "\n\n") + "\n" + Source.Counter));
 
             t.Test("Window.ListenerFor leases its entity argument", () => Verify.Diagnostics(Source.Probe("""
                 public static Div Run(Entity<Counter> counter, Window window) =>
                     Ui.Div().OnClick(window.ListenerFor<Counter, ClickEvent>(counter, (s, e, w, c) => {|GPX1001:counter.Update|}(c, (s2, _) => s2.Count++)));
                 """) + "\n" + Source.Counter));
 
-            t.Test("an inline unleased callback keeps the outer lease: Read projections, UpdateGlobal and element state", () => Verify.Diagnostics(Source.Gpx + """
-                sealed class Settings { public int Size; }
-                static class Startup { public static void Run(App app) => app.SetGlobal(new Settings()); }
-
-                static class Probe
-                {
-                    public static void Run(Entity<Counter> counter, Entity<Counter> other, App app)
+            t.Test("an inline unleased callback keeps the outer lease: Read projections, UpdateGlobal and element state", () => Verify.Diagnostics(Source.Run(
+                "Entity<Counter> counter, Entity<Counter> other, App app", """
+                    counter.Update(app, (s, c) =>
                     {
-                        counter.Update(app, (s, c) =>
-                        {
-                            _ = other.Read(c, (o, a) => {|GPX1001:counter.Read|}(a).Count);
-                            c.UpdateGlobal<Settings>((g, a) => {|GPX1001:counter.Update|}(a, (s2, _) => s2.Count = g.Size));
-                        });
-                    }
-                }
-                """ + "\n" + Source.Counter));
+                        _ = other.Read(c, (o, a) => {|GPX1001:counter.Read|}(a).Count);
+                        c.UpdateGlobal<Settings>((g, a) => {|GPX1001:counter.Update|}(a, (s2, _) => s2.Count = g.Size));
+                    });
+                    """, Source.Gpx + """
+                    sealed class Settings { public int Size; }
+                    static class Startup { public static void Run(App app) => app.SetGlobal(new Settings()); }
+                    """ + "\n\n") + "\n" + Source.Counter));
 
-            t.Test("the headless hosts: TestAppContext.Read and VisualTestContext.Update of a leased entity", () => BorrowEvidence.Diagnostics(Source.Probe(Source.Headless, """
-                public static void Run(TestAppContext host, VisualTestContext window, Entity<Counter> counter)
-                {
-                    host.Update(app => counter.Update(app, (s, c) => { _ = {|GPX1001:host.Read|}(counter); }));
-                    window.Update(counter, (s, c) => {|GPX1001:window.Update|}(counter, (s2, c2) => s2.Count));
-                }
-                """) + "\n" + Source.Counter));
+            t.Test("the headless hosts: TestAppContext.Read and VisualTestContext.Update of a leased entity", () => BorrowEvidence.Diagnostics(Source.Run(
+                "TestAppContext host, VisualTestContext window, Entity<Counter> counter", """
+                host.Update(app => counter.Update(app, (s, c) => { _ = {|GPX1001:host.Read|}(counter); }));
+                window.Update(counter, (s, c) => {|GPX1001:window.Update|}(counter, (s2, c2) => s2.Count));
+                """, Source.Headless) + "\n" + Source.Counter));
         });
 
         t.Group("not reported", t =>
         {
-            t.Test("CanvasView and TextInput: an alias of cx.Entity used in deferred click handlers and a local function they call", () => Verify.Diagnostics(Source.View("CanvasView", """
-                public int Hover;
-                public IIntoElement Render(Window window, Context<CanvasView> cx)
-                {
-                    var self = cx.Entity;
-                    void Do(App app, Action<CanvasView> f) => self.Update(app, (v, c) => { f(v); c.Notify(); });
-                    return Ui.Div().Id("canvas")
-                        .OnClick((e, w, app) => Do(app, v => v.Hover = 1))
-                        .OnMouseMove((e, w, app) => self.Update(app, (v, c) => v.Hover = 2))
-                        .OnMouseDown(MouseButton.Left, (e, w, app) => cx.Entity.Update(app, (v, c) => v.Hover = 3));
-                }
-                """)));
+            t.Test("CanvasView and TextInput: an alias of cx.Entity used in deferred click handlers and a local function they call", () => Verify.Diagnostics(Source.Gpx + Source.RenderView("CanvasView", """
+                var self = cx.Entity;
+                void Do(App app, Action<CanvasView> f) => self.Update(app, (v, c) => { f(v); c.Notify(); });
+                return Ui.Div().Id("canvas")
+                    .OnClick((e, w, app) => Do(app, v => v.Hover = 1))
+                    .OnMouseMove((e, w, app) => self.Update(app, (v, c) => v.Hover = 2))
+                    .OnMouseDown(MouseButton.Left, (e, w, app) => cx.Entity.Update(app, (v, c) => v.Hover = 3));
+                """, members: "public int Hover;\n")));
 
             t.Test("Spawn, Defer, OnRelease and ObserveRelease bodies do not run under the lease", () => Verify.Diagnostics(CounterRun("""
                 counter.Update(app, (s, cx) =>
@@ -363,12 +342,10 @@ public static class Gpx1001Tests
                 """),
                 ("cx.Entity.Read(cx)", "this")));
 
-            t.Test("Read of the leased entity becomes the state parameter, also for an outer lease", () => Verify.CodeFixEdits(Source.Probe("""
-                public static void Run(Entity<Counter> a, Entity<Counter> b, App app)
-                {
-                    a.Update(app, (s, c) => b.Update(c, (s2, c2) => s2.Count = {|GPX1001:a.Read|}(c2).Count));
-                    a.Update(app, (s, c) => { int n = {|GPX1001:c.Entity.Read|}(c).Count; });
-                }
+            t.Test("Read of the leased entity becomes the state parameter, also for an outer lease", () => Verify.CodeFixEdits(Source.Run(
+                "Entity<Counter> a, Entity<Counter> b, App app", """
+                a.Update(app, (s, c) => b.Update(c, (s2, c2) => s2.Count = {|GPX1001:a.Read|}(c2).Count));
+                a.Update(app, (s, c) => { int n = {|GPX1001:c.Entity.Read|}(c).Count; });
                 """) + "\n" + Source.Counter,
                 ("a.Read(c2)", "s"),
                 ("c.Entity.Read(c)", "s")));

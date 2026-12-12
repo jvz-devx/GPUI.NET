@@ -7,12 +7,7 @@ namespace Gpx.Analyzers.Tests;
 /// a change that opens one fails here.</summary>
 public static class ThreadBreakItTests
 {
-    const string Head = """
-        using Gpx;
-
-        sealed class Model { public int Count; }
-
-        """;
+    const string Head = Source.WithModel;
 
     static readonly (string Name, string Expected, string Body)[] Cases =
     [

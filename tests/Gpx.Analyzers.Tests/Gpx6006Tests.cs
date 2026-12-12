@@ -141,13 +141,10 @@ public static class Gpx6006Tests
             }
             """));
 
-        t.Test("the fix falls back to the member name and line, and keeps the name distinct from ids in the type", () => Verify.CodeFixEdits(Source.View("View", """
-            public IIntoElement Render(Window w, Context<View> cx)
-            {
-                var used = Ui.Div().Id("render-8");
-                return used.Child(Ui.Div().{|GPX6006:Focusable|}());
-            }
-            """),
+        t.Test("the fix falls back to the member name and line, and keeps the name distinct from ids in the type", () => Verify.CodeFixEdits(Source.Gpx + Source.RenderView("View", """
+            var used = Ui.Div().Id("render-8");
+            return used.Child(Ui.Div().{|GPX6006:Focusable|}());
+            """, window: "w"),
             (".Focusable()", ".Id(\"render-8-2\").Focusable()")));
 
         t.Test("no fix inside a loop or lambda, where every element would get the same id", () => Verify.NoCodeFix(View("""
@@ -156,23 +153,11 @@ public static class Gpx6006Tests
             return root.Child(Ui.UniformList("rows", 2, (range, win, app) => new IIntoElement[] { Ui.Div().{|GPX6006:Focusable|}() }));
             """)));
 
-        t.Test("adversarial: the diagnostic survives syntax rewrites and every exemption silences it", () => Prop.ForAll(Case, c =>
-        {
-            var diagnostics = Compiler.Diagnostics(Compiler.Compile(c.Source));
-            int reported = diagnostics.Count(d => d.Id == "GPX6006");
-            var other = diagnostics.Where(d => d.Id != "GPX6006").ToList();
-            Assert.True(other.Count == 0, "unexpected diagnostics:\n  " + string.Join("\n  ", other.Select(Compiler.Describe)) + "\n" + c.Source);
-            Assert.Equal(c.Expected ? 1 : 0, reported, c.Source);
-        }, cases: 120));
+        t.Test("adversarial: the diagnostic survives syntax rewrites and every exemption silences it", () => Verify.RuleCases(Case, cases: 120));
     });
 
-    sealed record AdversarialCase(string Source, bool Expected)
-    {
-        public override string ToString() => Source;
-    }
-
     /// <summary>A random chain: root spelling, neutral calls around one stateful call, an optional exemption, and a sink.</summary>
-    static AdversarialCase Case(Gen g)
+    static RuleCase Case(Gen g)
     {
         var (stateful, exemptions) = g.Pick(
             ("OnClick((e, win, app) => { })", new[] { ".Id(\"x\")" }),
@@ -206,6 +191,6 @@ public static class Gpx6006Tests
                 $"IIntoElement {local} = {chain};\nreturn {local};",
                 $"return w.IsClosed ? Ui.Div() : {chain};",
                 $"return Ui.Div().Children(Ui.Div(), {chain});");
-        return new AdversarialCase(View(body, usings), !exempt && !idLater);
+        return new RuleCase(View(body, usings), "GPX6006", !exempt && !idLater);
     }
 }

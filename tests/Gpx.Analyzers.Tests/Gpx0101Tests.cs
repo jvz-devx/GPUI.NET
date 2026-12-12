@@ -25,11 +25,8 @@ public static class Gpx0101Tests
 
     public static void Register(TestRegistry t) => t.Group("GPX0101", t =>
     {
-        t.Test("a misspelled modifier is fixed when exactly one modifier name is close", () => Verify.CodeFixEdits(Source.Gpx + """
-            sealed record Redo : IAction;
-
-            static class Probe
-            {
+        t.Test("a misspelled modifier is fixed when exactly one modifier name is close", () => Verify.CodeFixEdits(Source.Probe(
+            Source.Gpx + Redo + "\n\n", """
                 public static KeyBinding[] Bindings() =>
                 [
                     new KeyBinding({|GPX0101:"cmd-shfit-z"|}, new Redo()),
@@ -38,62 +35,49 @@ public static class Gpx0101Tests
                 ];
 
                 public static Keystroke Parse() => Keystroke.Parse({|GPX0101:"altt-x"|});
-            }
-            """,
+                """),
             ("cmd-shfit-z", "cmd-shift-z"),
             ("ctl-left", "ctrl-left"),
             ("Contrl-a", "control-a"),
             ("altt-x", "alt-x")));
 
-        t.Test("other errors have no fix: missing key, repeated or ambiguous modifier, secondary with ctrl, unknown key, constants", () => Verify.NoCodeFix(Source.Gpx + """
-            static class Keys { public const string Bad = "shfit-a"; }
+        t.Test("other errors have no fix: missing key, repeated or ambiguous modifier, secondary with ctrl, unknown key, constants", () => Verify.NoCodeFix(Source.Check(
+            "IAction action", """
+                _ = Keystroke.Parse({|GPX0101:"ctrl-"|});
+                _ = Keystroke.Parse({|GPX0101:"shift-shift-a"|});
+                _ = Keystroke.Parse({|GPX0101:"fx-a"|});
+                _ = Keystroke.Parse({|GPX0101:"win-secondary-a"|});
+                _ = Keystroke.Parse({|GPX0101:"ctrl-escap"|});
+                _ = Keystroke.Parse({|GPX0101:"ctrl-f36"|});
+                _ = Keystroke.Parse({|GPX0101:"ctrl- a"|});
+                _ = new KeyBinding({|GPX0101:Keys.Bad|}, action);
+                _ = new KeyBinding({|GPX0101:""|}, action);
+                """, Source.Gpx + "static class Keys { public const string Bad = \"shfit-a\"; }\n\n")));
 
-            static class Probe
-            {
-                public static void Check(IAction action)
-                {
-                    _ = Keystroke.Parse({|GPX0101:"ctrl-"|});
-                    _ = Keystroke.Parse({|GPX0101:"shift-shift-a"|});
-                    _ = Keystroke.Parse({|GPX0101:"fx-a"|});
-                    _ = Keystroke.Parse({|GPX0101:"win-secondary-a"|});
-                    _ = Keystroke.Parse({|GPX0101:"ctrl-escap"|});
-                    _ = Keystroke.Parse({|GPX0101:"ctrl-f36"|});
-                    _ = Keystroke.Parse({|GPX0101:"ctrl- a"|});
-                    _ = new KeyBinding({|GPX0101:Keys.Bad|}, action);
-                    _ = new KeyBinding({|GPX0101:""|}, action);
-                }
-            }
-            """));
-
-        t.Test("valid keystrokes and text the runtime does not parse are not reported", () => Verify.Diagnostics("""
-            using Gpx;
-            using Gpx.ComponentKit;
-
-            static class Probe
-            {
-                public static void Check(App app, IAction action, string userText)
-                {
-                    _ = new KeyBinding("cmd-shift-z", action);
-                    _ = new KeyBinding("cmd-k cmd-s", action, "Editor && !ReadOnly");
-                    _ = new KeyBinding("secondary-s", action, null, secondaryIsPlatform: true);
-                    _ = Keystroke.Parse("-");
-                    _ = Keystroke.Parse("ctrl--");
-                    _ = Keystroke.Parse("Unknown-42");
-                    _ = Keystroke.Parse("shift-unknown-7");
-                    _ = Keystroke.Parse("f35");
-                    _ = Keystroke.Parse("Control-Option-PageUp");
-                    _ = Keystroke.Parse("cmd-😀");
-                    _ = Keystroke.Parse("secondary");
-                    _ = Keystroke.Parse(userText);
-                    _ = Keystroke.Parse($"ctrl-{userText}");
-                    _ = new KeyBinding(userText + "-a", action);
-                    _ = KeyDisplay.Format("Ctrl+S, not binding syntax");
-                    _ = Kit.MenuItem("Save").Shortcut("Ctrl+S");
-                    _ = Kit.Command("Save").Shortcut("not a keystroke");
-                    _ = new PlatformMenuItem("Save", action, "Ctrl+S");
-                }
-            }
-            """));
+        t.Test("valid keystrokes and text the runtime does not parse are not reported", () => Verify.Diagnostics(Source.Check(
+            "App app, IAction action, string userText", """
+                _ = new KeyBinding("cmd-shift-z", action);
+                _ = new KeyBinding("cmd-k cmd-s", action, "Editor && !ReadOnly");
+                _ = new KeyBinding("secondary-s", action, null, secondaryIsPlatform: true);
+                _ = Keystroke.Parse("-");
+                _ = Keystroke.Parse("ctrl--");
+                _ = Keystroke.Parse("Unknown-42");
+                _ = Keystroke.Parse("shift-unknown-7");
+                _ = Keystroke.Parse("f35");
+                _ = Keystroke.Parse("Control-Option-PageUp");
+                _ = Keystroke.Parse("cmd-😀");
+                _ = Keystroke.Parse("secondary");
+                _ = Keystroke.Parse(userText);
+                _ = Keystroke.Parse($"ctrl-{userText}");
+                _ = new KeyBinding(userText + "-a", action);
+                _ = KeyDisplay.Format("Ctrl+S, not binding syntax");
+                _ = Kit.MenuItem("Save").Shortcut("Ctrl+S");
+                _ = Kit.Command("Save").Shortcut("not a keystroke");
+                _ = new PlatformMenuItem("Save", action, "Ctrl+S");
+                """, """
+                using Gpx;
+                using Gpx.ComponentKit;
+                """ + "\n\n")));
 
         CallSiteShapes.Register(t, Bad);
 

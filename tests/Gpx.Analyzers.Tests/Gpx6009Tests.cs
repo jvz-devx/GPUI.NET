@@ -94,22 +94,11 @@ public static class Gpx6009Tests
                 static IIntoElement Keep(Button b) => b.Id("kept");
                 """)));
 
-            t.Test("adversarial: the report survives spellings and wrappers, and every exemption silences it", () => Prop.ForAll(Case, c =>
-            {
-                var diagnostics = Compiler.Diagnostics(Compiler.Compile(c.Source));
-                var other = diagnostics.Where(d => d.Id != "GPX6009").ToList();
-                Assert.True(other.Count == 0, "unexpected diagnostics:\n  " + string.Join("\n  ", other.Select(Compiler.Describe)) + "\n" + c.Source);
-                Assert.Equal(c.Expected ? 1 : 0, diagnostics.Count(d => d.Id == "GPX6009"), c.Source);
-            }, cases: 120));
+            t.Test("adversarial: the report survives spellings and wrappers, and every exemption silences it", () => Verify.RuleCases(Case, cases: 120));
         });
     }
 
-    sealed record ButtonCase(string Source, bool Expected)
-    {
-        public override string ToString() => (Expected ? "expected" : "clean") + "\n" + Source;
-    }
-
-    static ButtonCase Case(Gen g)
+    static RuleCase Case(Gen g)
     {
         string label = g.Pick("Save", "OK", "Save draft", "×");
         string First() => g.Pick($"Kit.Button(\"{label}\")", $"new Button(\"{label}\")", $"global::Gpx.ComponentKit.Kit.Button(\"{label}\")", $"Kit.Button(@\"{label}\")");
@@ -134,6 +123,6 @@ public static class Gpx6009Tests
             "public IIntoElement Render(Window w, Context<Editor> cx) {{ return Ui.Div().Children({0}, {1}); }}",
             "IIntoElement IRender<Editor>.Render(Window w, Context<Editor> cx) => Ui.Div().Child(Ui.Div().Child({0})).Child({1});");
         string render = string.Format(spelling, first, placed) + "\nstatic IIntoElement Wrap(IIntoElement e) => e;";
-        return new ButtonCase(View(render), expected);
+        return new RuleCase(View(render), "GPX6009", expected);
     }
 }

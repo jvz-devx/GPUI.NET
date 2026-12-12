@@ -102,14 +102,10 @@ public static class Gpx5002Tests
             ("_source = SurfaceSource.Create(app)", "_source = SurfaceSource.Create(cx)"),
             ("_other = SurfaceSource.Create(app)", "_other = SurfaceSource.Create(@event)")));
 
-        t.Test("no fix without a Context<T> for the containing type", () => Verify.NoCodeFix(Source.Gpx + """
-            sealed class Other { }
-
-            static class Probe
-            {
+        t.Test("no fix without a Context<T> for the containing type", () => Verify.NoCodeFix(Source.Probe(
+            Source.Gpx + "sealed class Other { }\n\n", """
                 public static void Check(App app, Context<Other> other) { {|GPX5002:SurfaceSource.Create(app)|}; }
-            }
-            """));
+                """)));
 
         t.Test("sources disposed by a base or nested class, through another instance or behind a property with a body are not reported", () => Verify.Diagnostics("""
             using System;

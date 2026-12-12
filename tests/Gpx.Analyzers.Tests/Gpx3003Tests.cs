@@ -29,18 +29,15 @@ public static class Gpx3003Tests
             }
             """)));
 
-        t.Test("Timer and Spawn tasks kept in a local are reported inside main-thread callbacks and Render", () => Verify.Diagnostics(Store + Source.Renderer("View", """
-            public IIntoElement Render(Window window, Context<View> cx)
+        t.Test("Timer and Spawn tasks kept in a local are reported inside main-thread callbacks and Render", () => Verify.Diagnostics(Store + Source.RenderView("View", """
+            var tick = cx.BackgroundExecutor.Timer(TimeSpan.FromSeconds(1));
+            tick.{|GPX3003:Wait|}();
+            return Ui.Div().Id("probe").OnClick((e, w, app) =>
             {
-                var tick = cx.BackgroundExecutor.Timer(TimeSpan.FromSeconds(1));
-                tick.{|GPX3003:Wait|}();
-                return Ui.Div().Id("probe").OnClick((e, w, app) =>
-                {
-                    var spawned = app.Spawn(async a => { await Task.Yield(); return 1; });
-                    int value = spawned.{|GPX3003:Result|};
-                    app.BackgroundExecutor.Timer(TimeSpan.Zero).GetAwaiter().{|GPX3003:GetResult|}();
-                });
-            }
+                var spawned = app.Spawn(async a => { await Task.Yield(); return 1; });
+                int value = spawned.{|GPX3003:Result|};
+                app.BackgroundExecutor.Timer(TimeSpan.Zero).GetAwaiter().{|GPX3003:GetResult|}();
+            });
             """)));
 
         t.Test("off-thread waits, test bodies that pump before reading, Timer outside callbacks and completion checks stay clean", () => Verify.Diagnostics(Source.Probe(Store, """
@@ -68,24 +65,21 @@ public static class Gpx3003Tests
             }
             """)));
 
-        t.Test("timed waits, WaitAll/WaitAny and a local read right after Spawn in a plain method are reported", () => Verify.Diagnostics(Source.Probe(Store, """
-            public static void Check(App app)
+        t.Test("timed waits, WaitAll/WaitAny and a local read right after Spawn in a plain method are reported", () => Verify.Diagnostics(Source.Check("App app", """
+            var first = app.Spawn(async a => { await Task.Yield(); return 1; });
+            int value = 0;
+            value = first.{|GPX3003:Result|};
+            bool done = app.Spawn(async a => await Task.Yield()).{|GPX3003:Wait|}(TimeSpan.FromMilliseconds(200));
+            done = app.Spawn(async a => await Task.Yield()).{|GPX3003:Wait|}(200, CancellationToken.None);
+            var second = app.Spawn(async a => await Task.Yield());
+            Task.{|GPX3003:WaitAll|}(second, Task.CompletedTask);
+            Ui.Div().Id("probe").OnClick((e, w, a) =>
             {
-                var first = app.Spawn(async a => { await Task.Yield(); return 1; });
-                int value = 0;
-                value = first.{|GPX3003:Result|};
-                bool done = app.Spawn(async a => await Task.Yield()).{|GPX3003:Wait|}(TimeSpan.FromMilliseconds(200));
-                done = app.Spawn(async a => await Task.Yield()).{|GPX3003:Wait|}(200, CancellationToken.None);
-                var second = app.Spawn(async a => await Task.Yield());
-                Task.{|GPX3003:WaitAll|}(second, Task.CompletedTask);
-                Ui.Div().Id("probe").OnClick((e, w, a) =>
-                {
-                    var tick = a.BackgroundExecutor.Timer(TimeSpan.FromSeconds(1));
-                    a.RefreshWindows();
-                    Task.{|GPX3003:WaitAny|}([tick], 100);
-                });
-            }
-            """)));
+                var tick = a.BackgroundExecutor.Timer(TimeSpan.FromSeconds(1));
+                a.RefreshWindows();
+                Task.{|GPX3003:WaitAny|}([tick], 100);
+            });
+            """, Store)));
 
         // The shape of R12-GUARDS' headless reproduction (hazards/GPX3003 in Gpx.Core.Tests): a captured local assigned from Spawn
         // and waited on in the next statement.
@@ -200,36 +194,30 @@ public static class Gpx3003Tests
             """)));
 
         // R13 review 5, minor 8: a Spawn task wrapped in Task.WhenAll or WaitAsync hid the wait.
-        t.Test("a Spawn or Timer task inside Task.WhenAll or WaitAsync is reported, directly and through locals", () => Verify.Diagnostics(Source.Probe(Store, """
-            public static void Check(App app, Task other)
+        t.Test("a Spawn or Timer task inside Task.WhenAll or WaitAsync is reported, directly and through locals", () => Verify.Diagnostics(Source.Check("App app, Task other", """
+            Ui.Div().Id("a").OnClick((e, w, a) => Task.WhenAll(a.Spawn(async b => await Task.Yield())).{|GPX3003:Wait|}());
+            Ui.Div().Id("b").OnClick((e, w, a) => a.Spawn(async b => await Task.Yield()).WaitAsync(TimeSpan.FromSeconds(1)).{|GPX3003:Wait|}());
+            Ui.Div().Id("c").OnClick((e, w, a) => Task.WhenAll([other, a.BackgroundExecutor.Timer(TimeSpan.Zero)]).{|GPX3003:Wait|}());
+            Ui.Div().Id("d").OnClick((e, w, a) =>
             {
-                Ui.Div().Id("a").OnClick((e, w, a) => Task.WhenAll(a.Spawn(async b => await Task.Yield())).{|GPX3003:Wait|}());
-                Ui.Div().Id("b").OnClick((e, w, a) => a.Spawn(async b => await Task.Yield()).WaitAsync(TimeSpan.FromSeconds(1)).{|GPX3003:Wait|}());
-                Ui.Div().Id("c").OnClick((e, w, a) => Task.WhenAll([other, a.BackgroundExecutor.Timer(TimeSpan.Zero)]).{|GPX3003:Wait|}());
-                Ui.Div().Id("d").OnClick((e, w, a) =>
-                {
-                    var spawned = a.Spawn(async b => { await Task.Yield(); return 1; });
-                    var all = Task.WhenAll(new[] { spawned });
-                    _ = all.{|GPX3003:Result|};
-                });
-                Task.WhenAll(other, app.Spawn(async b => await Task.Yield())).GetAwaiter().{|GPX3003:GetResult|}();
-            }
-            """)));
+                var spawned = a.Spawn(async b => { await Task.Yield(); return 1; });
+                var all = Task.WhenAll(new[] { spawned });
+                _ = all.{|GPX3003:Result|};
+            });
+            Task.WhenAll(other, app.Spawn(async b => await Task.Yield())).GetAwaiter().{|GPX3003:GetResult|}();
+            """, Store)));
 
-        t.Test("not reported: WhenAny, composites of other tasks and a composite awaited first", () => Verify.Diagnostics(Source.Probe(Store, """
-            public static void Check(App app, Task other)
+        t.Test("not reported: WhenAny, composites of other tasks and a composite awaited first", () => Verify.Diagnostics(Source.Check("App app, Task other", """
+            Ui.Div().Id("a").OnClick((e, w, a) => Task.WhenAny(a.Spawn(async b => await Task.Yield()), other).Wait());
+            Ui.Div().Id("b").OnClick((e, w, a) => Task.WhenAll(other, Task.Delay(1)).Wait());
+            Ui.Div().Id("c").OnClick((e, w, a) => other.WaitAsync(TimeSpan.FromSeconds(1)).Wait());
+            app.Spawn(async a =>
             {
-                Ui.Div().Id("a").OnClick((e, w, a) => Task.WhenAny(a.Spawn(async b => await Task.Yield()), other).Wait());
-                Ui.Div().Id("b").OnClick((e, w, a) => Task.WhenAll(other, Task.Delay(1)).Wait());
-                Ui.Div().Id("c").OnClick((e, w, a) => other.WaitAsync(TimeSpan.FromSeconds(1)).Wait());
-                app.Spawn(async a =>
-                {
-                    var all = Task.WhenAll(a.Spawn(async b => await Task.Yield()));
-                    await all;
-                    all.Wait();
-                });
-            }
-            """)));
+                var all = Task.WhenAll(a.Spawn(async b => await Task.Yield()));
+                await all;
+                all.Wait();
+            });
+            """, Store)));
 
         t.Test("adversarial rewrites keep every report", () => ThreadVariants.Check(Source.Probe(Store, """
             public static void Check(App app, Entity<Store> store) =>

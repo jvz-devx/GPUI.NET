@@ -21,62 +21,50 @@ public static class Gpx3002Tests
 
     public static void Register(TestRegistry t) => t.Group("GPX3002", t =>
     {
-        t.Test("in a Spawn body, calls after the await are reported and the fix removes ConfigureAwait(false)", () => Verify.CodeFixEdits(Source.Probe(Store, """
-            public static void Load(Context<Store> cx, HttpClient http) => cx.Spawn(async (weak, app) =>
-            {
+        t.Test("in a Spawn body, calls after the await are reported and the fix removes ConfigureAwait(false)", () => Verify.CodeFixEdits(Source.Probe(Store,
+            Spawn.Context("Load(Context<Store> cx, HttpClient http)", """
                 app.RefreshWindows();
                 var text = await http.GetStringAsync("https://example.invalid").ConfigureAwait(false);
                 weak.{|GPX3002:TryUpdate|}(app, (s, c) => { s.Text = text; c.Notify(); });
                 app.{|GPX3002:RefreshWindows|}();
-            });
-            """),
+                """)),
             (".ConfigureAwait(false)", "")));
 
-        t.Test("a configured awaitable in a var local awaited once is reported, and the fix drops ConfigureAwait(false) from its initializer", () => Verify.CodeFixEdits(Source.Probe(Store, """
-            public static void Load(App root) => root.Spawn(async app =>
-            {
+        t.Test("a configured awaitable in a var local awaited once is reported, and the fix drops ConfigureAwait(false) from its initializer", () => Verify.CodeFixEdits(Source.Probe(Store,
+            Spawn.Root("Load(App root)", """
                 var pending = Io.Wait().ConfigureAwait(false);
                 await pending;
                 app.{|GPX3002:RefreshWindows|}();
-            });
-            """),
+                """)),
             (".ConfigureAwait(false)", "")));
 
-        t.Test("an explicitly typed configured awaitable is reported without a fix; one awaited twice or reassigned is not followed", () => Verify.NoCodeFix(Source.Probe(Store, """
-            public static void Typed(App root) => root.Spawn(async app =>
-            {
+        t.Test("an explicitly typed configured awaitable is reported without a fix; one awaited twice or reassigned is not followed", () => Verify.NoCodeFix(Source.Probe(Store,
+            Spawn.Root("Typed(App root)", """
                 System.Runtime.CompilerServices.ConfiguredTaskAwaitable pending = Io.Wait().ConfigureAwait(false);
                 await pending;
                 app.{|GPX3002:RefreshWindows|}();
-            });
-
-            public static void Twice(App root) => root.Spawn(async app =>
-            {
+                """),
+            Spawn.Root("Twice(App root)", """
                 var pending = Io.Wait().ConfigureAwait(false);
                 await pending;
                 await pending;
                 app.RefreshWindows();
-            });
-
-            public static void Reassigned(App root) => root.Spawn(async app =>
-            {
+                """),
+            Spawn.Root("Reassigned(App root)", """
                 var pending = Io.Wait().ConfigureAwait(false);
                 pending = Io.Wait().ConfigureAwait(true);
                 await pending;
                 app.RefreshWindows();
-            });
-            """)));
+                """))));
 
-        t.Test("FixAll removes each ConfigureAwait(false) once, also with ConfigureAwaitOptions.None and a call that contains the await", () => Verify.CodeFixEdits(Source.Probe(Store, """
-            public static Task Load(App app, Entity<Store> store) => app.Spawn(async a =>
-            {
+        t.Test("FixAll removes each ConfigureAwait(false) once, also with ConfigureAwaitOptions.None and a call that contains the await", () => Verify.CodeFixEdits(Source.Probe(Store,
+            Spawn.App("Load(App app, Entity<Store> store)", """
                 await Io.Wait().ConfigureAwait(false);
                 store.{|GPX3002:Notify|}(a);
                 await Io.Text().ConfigureAwait(ConfigureAwaitOptions.None);
                 a.{|GPX3002:Defer|}(b => { });
                 a.{|GPX3002:LoadKeymap|}(await Io.Text().ConfigureAwait(false));
-            });
-            """),
+                """, result: "Task")),
             (".ConfigureAwait(false)", ""),
             (".ConfigureAwait(ConfigureAwaitOptions.None)", "")));
 
@@ -95,9 +83,8 @@ public static class Gpx3002Tests
             }
             """)));
 
-        t.Test("loops, try/finally and catch make earlier or handler code reachable after the await", () => Verify.Diagnostics(Source.Probe(Store, """
-            public static void Run(App app) => app.Spawn(async a =>
-            {
+        t.Test("loops, try/finally and catch make earlier or handler code reachable after the await", () => Verify.Diagnostics(Source.Probe(Store,
+            Spawn.App("Run(App app)", """
                 for (int i = 0; i < 3; i++)
                 {
                     a.{|GPX3002:RefreshWindows|}();
@@ -106,12 +93,10 @@ public static class Gpx3002Tests
                 try { await Io.Wait().ConfigureAwait(false); }
                 catch (TaskCanceledException) { a.{|GPX3002:RefreshWindows|}(); }
                 finally { a.{|GPX3002:Quit|}(); }
-            });
-            """)));
+                """))));
 
-        t.Test("code before the await, in other branches, in nested lambdas and with ConfigureAwait(true) stays clean", () => Verify.Diagnostics(Source.Probe(Store, """
-            public static void Run(App app, Entity<Store> store, bool flag) => app.Spawn(async a =>
-            {
+        t.Test("code before the await, in other branches, in nested lambdas and with ConfigureAwait(true) stays clean", () => Verify.Diagnostics(Source.Probe(Store,
+            Spawn.App("Run(App app, Entity<Store> store, bool flag)", """
                 store.Notify(a);
                 if (flag)
                 {
@@ -126,29 +111,18 @@ public static class Gpx3002Tests
                 var later = () => store.Notify(a);
                 bool main = a.IsMainThread;
                 var executor = a.BackgroundExecutor;
-            });
-            """)));
+                """))));
 
-        t.Test("regress/await foreach over ConfigureAwait(false) runs its body and what follows off the main thread; the fix removes it", () => Verify.CodeFixEdits(Store + """
-            static class Feed
-            {
-                public static async IAsyncEnumerable<int> Items() { await Task.Yield(); yield return 1; }
-            }
-
-            static class Probe
-            {
-                public static void Load(App root, CancellationToken token) => root.Spawn(async app =>
-                {
-                    await foreach (var i in Feed.Items()) app.RefreshWindows();
-                    await foreach (var i in Feed.Items().ConfigureAwait(true)) app.RefreshWindows();
-                    app.RefreshWindows();
-                    await foreach (var i in Feed.Items().ConfigureAwait(false))
-                        app.{|GPX3002:RefreshWindows|}();
-                    await foreach (var i in Feed.Items().WithCancellation(token).ConfigureAwait(false)) { }
-                    app.{|GPX3002:Quit|}();
-                });
-            }
-            """,
+        t.Test("regress/await foreach over ConfigureAwait(false) runs its body and what follows off the main thread; the fix removes it", () => Verify.CodeFixEdits(Source.Probe(Store + Source.Feed,
+            Spawn.Root("Load(App root, CancellationToken token)", """
+                await foreach (var i in Feed.Items()) app.RefreshWindows();
+                await foreach (var i in Feed.Items().ConfigureAwait(true)) app.RefreshWindows();
+                app.RefreshWindows();
+                await foreach (var i in Feed.Items().ConfigureAwait(false))
+                    app.{|GPX3002:RefreshWindows|}();
+                await foreach (var i in Feed.Items().WithCancellation(token).ConfigureAwait(false)) { }
+                app.{|GPX3002:Quit|}();
+                """)),
             (".ConfigureAwait(false)", "")));
 
         t.Test("off-thread lambdas are left to GPX3001", () => Verify.Diagnostics(Source.Probe(Store, """
@@ -159,14 +133,12 @@ public static class Gpx3002Tests
             });
             """)));
 
-        t.Test("adversarial rewrites keep every report", () => ThreadVariants.Check(Source.Probe(Store, """
-            public static void Run(App app, Entity<Store> store) => app.Spawn(async a =>
-            {
+        t.Test("adversarial rewrites keep every report", () => ThreadVariants.Check(Source.Probe(Store,
+            Spawn.App("Run(App app, Entity<Store> store)", """
                 store.Notify(a);
                 await Io.Wait().ConfigureAwait(false);
                 store.{|GPX3002:Notify|}(a);
                 store?.{|GPX3002:Update|}(a, (s, c) => s.Text = "");
-            });
-            """), ["store", "app", "a"]));
+                """)), ["store", "app", "a"]));
     });
 }

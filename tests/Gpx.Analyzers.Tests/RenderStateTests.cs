@@ -165,22 +165,11 @@ public static class RenderStateTests
 
         t.Group("render-state", t =>
         {
-            t.Test("adversarial: GPX6007 and GPX7002 survive rewrites, and memoized or conditional forms stay clean", () => Prop.ForAll(Case, c =>
-            {
-                var diagnostics = Compiler.Diagnostics(Compiler.Compile(c.Source));
-                var other = diagnostics.Where(d => d.Id != c.Rule).ToList();
-                Assert.True(other.Count == 0, "unexpected diagnostics:\n  " + string.Join("\n  ", other.Select(Compiler.Describe)) + "\n" + c.Source);
-                Assert.Equal(c.Expected ? 1 : 0, diagnostics.Count(d => d.Id == c.Rule), c.Source);
-            }, cases: 120));
+            t.Test("adversarial: GPX6007 and GPX7002 survive rewrites, and memoized or conditional forms stay clean", () => Verify.RuleCases(Case, cases: 120));
         });
     }
 
-    sealed record StateCase(string Source, string Rule, bool Expected)
-    {
-        public override string ToString() => Rule + (Expected ? " expected" : " clean") + "\n" + Source;
-    }
-
-    static StateCase Case(Gen g)
+    static RuleCase Case(Gen g)
     {
         string cx = g.Pick("cx", "c", "@context");
         var (rule, call) = g.Pick(
@@ -219,6 +208,6 @@ public static class RenderStateTests
                 {{body}}
             }
             """, "using Gpx;\n\nsealed class Emitter : IEventEmitter<int> { }");
-        return new StateCase(source, rule, expected);
+        return new RuleCase(source, rule, expected);
     }
 }

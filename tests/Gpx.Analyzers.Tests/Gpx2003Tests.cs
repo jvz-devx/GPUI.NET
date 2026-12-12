@@ -116,54 +116,48 @@ public static class Gpx2003Tests
             });
         });
 
-        t.Test("notify of the observed entity, emit to itself and set or update of the observed global are reported", () => Verify.Diagnostics("""
-            using Gpx;
-            using Gpx.Styling;
-
-            sealed class Ping { }
-            sealed class Store : IEventEmitter<Ping> { public int Value; }
-            sealed class Settings { public int Seen; }
-            sealed class Me : IEventEmitter<Ping>, IEventEmitter<string> { }
-
-            static class Probe
-            {
-                public static void Check(Entity<Me> me, Entity<Store> store, App app)
+        t.Test("notify of the observed entity, emit to itself and set or update of the observed global are reported", () => Verify.Diagnostics(Source.Check(
+            "Entity<Me> me, Entity<Store> store, App app", """
+                me.Update(app, (s, cx) =>
                 {
-                    me.Update(app, (s, cx) =>
-                    {
-                        cx.ObserveSelf((self, c) => {|GPX2003:c.Notify()|});
-                        cx.ObserveSelf((self, c) => { {|GPX2003:cx.Notify()|}; });
-                        cx.ObserveSelf((self, c) => {|GPX2003:c.Entity.Notify(c)|});
-                        cx.ObserveSelf((self, c) => {|GPX2003:c.Notify(c.EntityId)|});
-                        cx.Observe(store, (self, st, c) => {|GPX2003:st.Notify(c)|});
-                        cx.Observe(store, (self, st, c) => {|GPX2003:store.Notify(c)|});
-                        cx.Observe(store, (self, st, c) => {|GPX2003:c.Notify(st.Id)|});
-                        cx.Observe(cx.Entity, (self, e, c) => {|GPX2003:c.Notify()|});
-                        cx.SubscribeSelf<Ping>((self, e, c) => {|GPX2003:c.Emit(e)|});
-                        cx.SubscribeSelf<Ping>((self, e, c) => { s.ToString(); {|GPX2003:c.Emit(new Ping())|}; });
-                        cx.Subscribe<Me, Ping>(cx.Entity, (self, em, e, c) => {|GPX2003:c.Emit(e)|});
-                    });
-                    app.Observe(store, (st, a) => {|GPX2003:st.Notify(a)|});
-                    app.ObserveGlobal<Settings>(a => {|GPX2003:a.UpdateGlobal<Settings>((g, _) => g.Seen++)|});
-                    app.ObserveGlobal<Settings>(a => { try { {|GPX2003:a.SetGlobal(new Settings())|}; } finally { } });
-                    app.ObserveGlobal<ActiveTheme>(a => {|GPX2003:a.ToggleTheme()|});
-                    app.ObserveTheme((theme, a) => {|GPX2003:a.ToggleTheme()|});
-                }
-            }
-            """));
+                    cx.ObserveSelf((self, c) => {|GPX2003:c.Notify()|});
+                    cx.ObserveSelf((self, c) => { {|GPX2003:cx.Notify()|}; });
+                    cx.ObserveSelf((self, c) => {|GPX2003:c.Entity.Notify(c)|});
+                    cx.ObserveSelf((self, c) => {|GPX2003:c.Notify(c.EntityId)|});
+                    cx.Observe(store, (self, st, c) => {|GPX2003:st.Notify(c)|});
+                    cx.Observe(store, (self, st, c) => {|GPX2003:store.Notify(c)|});
+                    cx.Observe(store, (self, st, c) => {|GPX2003:c.Notify(st.Id)|});
+                    cx.Observe(cx.Entity, (self, e, c) => {|GPX2003:c.Notify()|});
+                    cx.SubscribeSelf<Ping>((self, e, c) => {|GPX2003:c.Emit(e)|});
+                    cx.SubscribeSelf<Ping>((self, e, c) => { s.ToString(); {|GPX2003:c.Emit(new Ping())|}; });
+                    cx.Subscribe<Me, Ping>(cx.Entity, (self, em, e, c) => {|GPX2003:c.Emit(e)|});
+                });
+                app.Observe(store, (st, a) => {|GPX2003:st.Notify(a)|});
+                app.ObserveGlobal<Settings>(a => {|GPX2003:a.UpdateGlobal<Settings>((g, _) => g.Seen++)|});
+                app.ObserveGlobal<Settings>(a => { try { {|GPX2003:a.SetGlobal(new Settings())|}; } finally { } });
+                app.ObserveGlobal<ActiveTheme>(a => {|GPX2003:a.ToggleTheme()|});
+                app.ObserveTheme((theme, a) => {|GPX2003:a.ToggleTheme()|});
+                """, """
+                using Gpx;
+                using Gpx.Styling;
 
-        t.Test("notifying the observer, conditional re-triggers, other entities, other events and terminating global calls are not reported", () => Verify.Diagnostics("""
-            using Gpx;
-            using Gpx.Styling;
+                sealed class Ping { }
+                sealed class Store : IEventEmitter<Ping> { public int Value; }
+                sealed class Settings { public int Seen; }
+                sealed class Me : IEventEmitter<Ping>, IEventEmitter<string> { }
+                """ + "\n\n")));
 
-            sealed class Ping { }
-            sealed class Store : IEventEmitter<Ping> { public int Value; }
-            public sealed class Settings { public int Seen; }
-            sealed class Other { }
-            sealed class Me : IEventEmitter<Ping>, IEventEmitter<string> { public bool Dirty; }
+        t.Test("notifying the observer, conditional re-triggers, other entities, other events and terminating global calls are not reported", () => Verify.Diagnostics(Source.Probe(
+            """
+                using Gpx;
+                using Gpx.Styling;
 
-            static class Probe
-            {
+                sealed class Ping { }
+                sealed class Store : IEventEmitter<Ping> { public int Value; }
+                public sealed class Settings { public int Seen; }
+                sealed class Other { }
+                sealed class Me : IEventEmitter<Ping>, IEventEmitter<string> { public bool Dirty; }
+                """ + "\n\n", """
                 public static void Check(Entity<Me> me, Entity<Store> store, Entity<Store> other, App app)
                 {
                     me.Update(app, (s, cx) =>
@@ -190,8 +184,7 @@ public static class Gpx2003Tests
                 }
 
                 static bool Emit(Context<Me> c, Ping e) { c.Emit(e); return true; }
-            }
-            """));
+                """)));
 
         t.Test("one-shot observers that dispose their own subscription are not reported; disposing another subscription is", () => Verify.Diagnostics(Source.Gpx + """
             sealed class Ping { }
@@ -218,29 +211,20 @@ public static class Gpx2003Tests
             }
             """));
 
-        t.Test("adversarial renames: the report survives renamed parameters, entities and globals", () => Rename.ForAll(Source.Gpx + """
-            public sealed class $G$ { public int Seen; }
-            sealed class $V$ { }
+        t.Test("adversarial renames: the report survives renamed parameters, entities and globals", () => Rename.ForAll(Source.Check(
+            "Entity<$V$> $entity$, App $app$", """
+                $entity$.Update($app$, ($s$, $cx$) => $cx$.ObserveSelf(($self$, $c$) => {|GPX2003:$c$.Notify()|}));
+                $app$.Observe($entity$, ($e$, $a$) => { {|GPX2003:$entity$.Notify($a$)|}; });
+                $app$.ObserveGlobal<$G$>($a$ => {|GPX2003:$a$.UpdateGlobal<$G$>(($g$, _) => $g$.Seen++)|});
+                """, Source.Gpx + """
+                public sealed class $G$ { public int Seen; }
+                sealed class $V$ { }
+                """ + "\n\n")));
 
-            static class Probe
-            {
-                public static void Check(Entity<$V$> $entity$, App $app$)
-                {
-                    $entity$.Update($app$, ($s$, $cx$) => $cx$.ObserveSelf(($self$, $c$) => {|GPX2003:$c$.Notify()|}));
-                    $app$.Observe($entity$, ($e$, $a$) => { {|GPX2003:$entity$.Notify($a$)|}; });
-                    $app$.ObserveGlobal<$G$>($a$ => {|GPX2003:$a$.UpdateGlobal<$G$>(($g$, _) => $g$.Seen++)|});
-                }
-            }
-            """));
-
-        t.Test("no fix is offered", () => Verify.NoCodeFix(Source.Gpx + """
-            sealed class Me { }
-
-            static class Probe
-            {
+        t.Test("no fix is offered", () => Verify.NoCodeFix(Source.Probe(
+            Source.Gpx + "sealed class Me { }\n\n", """
                 public static void Check(Entity<Me> me, App app) => me.Update(app, (s, cx) => cx.ObserveSelf((self, c) => {|GPX2003:c.Notify()|}));
-            }
-            """));
+                """)));
 
         // Break-it: five misuse variants. Marked ones are caught; the others are documented gaps (docs/ANALYZERS.md#gpx2003).
         t.Test("break-it: a notify in try and through cx.Entity are caught; helpers, mutual observers and stored callbacks are gaps", () => Verify.Diagnostics("""

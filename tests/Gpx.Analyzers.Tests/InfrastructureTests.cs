@@ -279,17 +279,14 @@ public static class InfrastructureTests
             }
             """)));
 
-        t.Test("classifier: a local function takes the common context of its uses, else Unknown", () => Contexts(Source.Probe("""
-            public static void Check(App app)
-            {
-                int n = 0;
-                void Later(App a) { {|Deferred:n++|}; }
-                void Mixed() { {|Unknown:n++|}; }
-                app.Defer(Later);
-                app.Defer(a => Later(a));
-                app.Defer(a => Mixed());
-                Mixed();
-            }
+        t.Test("classifier: a local function takes the common context of its uses, else Unknown", () => Contexts(Source.Check("App app", """
+            int n = 0;
+            void Later(App a) { {|Deferred:n++|}; }
+            void Mixed() { {|Unknown:n++|}; }
+            app.Defer(Later);
+            app.Defer(a => Later(a));
+            app.Defer(a => Mixed());
+            Mixed();
             """)));
 
         t.Test("classifier: Element overrides run in their own phase", () => Contexts(Source.Gpx + """
@@ -331,70 +328,47 @@ public static class InfrastructureTests
 
     static void UseAfterHelper(TestRegistry t)
     {
-        Case("straight line: B after A on every path", true, true, """
-            static class P { static void M(System.IDisposable d) { {|A:d.Dispose()|}; {|B:d.ToString()|}; } }
-            """);
-        Case("B before A is not after it", false, false, """
-            static class P { static void M(System.IDisposable d) { {|B:d.ToString()|}; {|A:d.Dispose()|}; } }
-            """);
-        Case("B in one branch: some path, not every path", true, false, """
-            static class P { static void M(System.IDisposable d, bool f) { {|A:d.Dispose()|}; if (f) {|B:d.ToString()|}; } }
-            """);
-        Case("a reassignment in between resets the symbol", false, false, """
-            static class P { static void M(System.IDisposable d, System.IDisposable e) { {|A:d.Dispose()|}; d = e; {|B:d.ToString()|}; } }
-            """, symbol: "d");
-        Case("a reassignment on one branch leaves the other path", true, false, """
-            static class P { static void M(System.IDisposable d, System.IDisposable e, bool f) { {|A:d.Dispose()|}; if (f) d = e; {|B:d.ToString()|}; } }
-            """, symbol: "d");
-        Case("a loop brings B round after A", true, false, """
-            static class P { static void M(System.IDisposable d, int n) { for (int i = 0; i < n; i++) { {|B:d.ToString()|}; {|A:d.Dispose()|}; } } }
-            """);
-        Case("a lambda body is not after the code around it", false, false, """
-            static class P { static void M(System.IDisposable d) { {|A:d.Dispose()|}; System.Action a = () => {|B:d.ToString()|}; } }
-            """);
-        Case("inside one lambda, its own flow counts", true, true, """
-            static class P { static void M(System.IDisposable d) { System.Action a = () => { {|A:d.Dispose()|}; {|B:d.ToString()|}; }; } }
-            """);
-        Case("after an await in an async method", true, true, """
-            static class P { static async System.Threading.Tasks.Task M(System.IDisposable d) { {|A:await System.Threading.Tasks.Task.Yield()|}; {|B:d.ToString()|}; } }
-            """);
+        Case("straight line: B after A on every path", true, true,
+            "{|A:d.Dispose()|}; {|B:d.ToString()|};");
+        Case("B before A is not after it", false, false,
+            "{|B:d.ToString()|}; {|A:d.Dispose()|};");
+        Case("B in one branch: some path, not every path", true, false,
+            "{|A:d.Dispose()|}; if (f) {|B:d.ToString()|};", parameters: "System.IDisposable d, bool f");
+        Case("a reassignment in between resets the symbol", false, false,
+            "{|A:d.Dispose()|}; d = e; {|B:d.ToString()|};", symbol: "d", parameters: "System.IDisposable d, System.IDisposable e");
+        Case("a reassignment on one branch leaves the other path", true, false,
+            "{|A:d.Dispose()|}; if (f) d = e; {|B:d.ToString()|};", symbol: "d", parameters: "System.IDisposable d, System.IDisposable e, bool f");
+        Case("a loop brings B round after A", true, false,
+            "for (int i = 0; i < n; i++) { {|B:d.ToString()|}; {|A:d.Dispose()|}; }", parameters: "System.IDisposable d, int n");
+        Case("a lambda body is not after the code around it", false, false,
+            "{|A:d.Dispose()|}; System.Action a = () => {|B:d.ToString()|};");
+        Case("inside one lambda, its own flow counts", true, true,
+            "System.Action a = () => { {|A:d.Dispose()|}; {|B:d.ToString()|}; };");
+        Case("after an await in an async method", true, true,
+            "{|A:await System.Threading.Tasks.Task.Yield()|}; {|B:d.ToString()|};", asyncMethod: true);
 
-        Case("a finally after A runs B on every path", true, true, """
-            static class P { static void M(System.IDisposable d) { try { {|A:d.Dispose()|}; } finally { {|B:d.ToString()|}; } } }
-            """);
-        Case("a return inside the try still runs the finally", true, true, """
-            static class P { static void M(System.IDisposable d, bool f) { try { {|A:d.Dispose()|}; if (f) return; d.GetHashCode(); } finally { {|B:d.ToString()|}; } } }
-            """);
-        Case("nested finally regions run innermost first, then the outer one", true, true, """
-            static class P { static void M(System.IDisposable d) { try { try { {|A:d.Dispose()|}; } finally { d.GetHashCode(); } } finally { {|B:d.ToString()|}; } } }
-            """);
-        Case("a return through a finally does not reach the code after the try", false, false, """
-            static class P { static void M(System.IDisposable d, bool f) { try { if (f) { {|A:d.Dispose()|}; return; } } finally { d.GetHashCode(); } {|B:d.ToString()|}; } }
-            """);
-        Case("normal completion of the try runs the finally, then the code after it", true, true, """
-            static class P { static void M(System.IDisposable d) { try { {|A:d.Dispose()|}; } finally { d.GetHashCode(); } {|B:d.ToString()|}; } }
-            """);
-        Case("from inside a finally, the code after the try", true, true, """
-            static class P { static void M(System.IDisposable d) { try { d.GetHashCode(); } finally { {|A:d.Dispose()|}; } {|B:d.ToString()|}; } }
-            """);
-        Case("a write in the finally resets the symbol", false, false, """
-            static class P { static void M(System.IDisposable d, System.IDisposable e) { try { {|A:d.Dispose()|}; } finally { d = e; } {|B:d.ToString()|}; } }
-            """, symbol: "d");
+        Case("a finally after A runs B on every path", true, true,
+            "try { {|A:d.Dispose()|}; } finally { {|B:d.ToString()|}; }");
+        Case("a return inside the try still runs the finally", true, true,
+            "try { {|A:d.Dispose()|}; if (f) return; d.GetHashCode(); } finally { {|B:d.ToString()|}; }", parameters: "System.IDisposable d, bool f");
+        Case("nested finally regions run innermost first, then the outer one", true, true,
+            "try { try { {|A:d.Dispose()|}; } finally { d.GetHashCode(); } } finally { {|B:d.ToString()|}; }");
+        Case("a return through a finally does not reach the code after the try", false, false,
+            "try { if (f) { {|A:d.Dispose()|}; return; } } finally { d.GetHashCode(); } {|B:d.ToString()|};", parameters: "System.IDisposable d, bool f");
+        Case("normal completion of the try runs the finally, then the code after it", true, true,
+            "try { {|A:d.Dispose()|}; } finally { d.GetHashCode(); } {|B:d.ToString()|};");
+        Case("from inside a finally, the code after the try", true, true,
+            "try { d.GetHashCode(); } finally { {|A:d.Dispose()|}; } {|B:d.ToString()|};");
+        Case("a write in the finally resets the symbol", false, false,
+            "try { {|A:d.Dispose()|}; } finally { d = e; } {|B:d.ToString()|};", symbol: "d", parameters: "System.IDisposable d, System.IDisposable e");
 
-        void Case(string name, bool some, bool every, string markup, string? symbol = null) => t.Test($"use-after: {name}", () =>
+        void Case(string name, bool some, bool every, string body, string? symbol = null,
+            string parameters = "System.IDisposable d", bool asyncMethod = false) => t.Test($"use-after: {name}", () =>
         {
-            var (source, expected) = Markup.Parse(markup);
-            var compilation = Compiler.Compile(source);
-            var errors = Compiler.Diagnostics(compilation).Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
-            Assert.True(errors.Count == 0, "probe does not compile:\n  " + string.Join("\n  ", errors.Select(Compiler.Describe)));
-            var model = compilation.GetSemanticModel(compilation.SyntaxTrees.First());
-            var root = OperationAt(model, model.SyntaxTree.GetRoot().DescendantNodes().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.MethodDeclarationSyntax>().First().Span);
-            IOperation Find(string id)
-            {
-                var span = expected.Single(e => e.Id == id).Span;
-                return root.DescendantsAndSelf().Where(o => o.Syntax.Span == span).OrderBy(o => o.Syntax.Span.Length).First();
-            }
-            var a = Find("A"); var b = Find("B");
+            string result = asyncMethod ? "async System.Threading.Tasks.Task" : "void";
+            var (root, marks) = Markup.Method($"static class P {{ static {result} M({parameters}) {{ {body} }} }}");
+            var a = marks.Single(m => m.Id == "A").Operation;
+            var b = marks.Single(m => m.Id == "B").Operation;
             ISymbol? s = symbol is null ? null : root.Descendants().OfType<IParameterReferenceOperation>().First(p => p.Parameter.Name == symbol).Parameter;
             Assert.Equal(some, UseAfter.IsReachedAfter(a, b, s, onEveryPath: false), "some path");
             Assert.Equal(every, UseAfter.IsReachedAfter(a, b, s, onEveryPath: true), "every path");

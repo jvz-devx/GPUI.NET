@@ -14,41 +14,31 @@ public static class Gpx1005Tests
                 ({|GPX1005:w.WithElementState<Foo, int>|}(id, (s2, w2) => (1, s2 ?? new Foo())), s ?? new Foo())));
             """), "InvalidOperationException", "is already borrowed"));
 
-        t.Test("reported: the same window symbol, the optional overload, and through WithElementId and Update", () => Verify.Diagnostics(Source.Gpx + """
-            sealed class Foo { public int N; }
-            sealed class Model { }
+        t.Test("reported: the same window symbol, the optional overload, and through WithElementId and Update", () => Verify.Diagnostics(Source.Run(
+            "Window window, GlobalElementId id, Entity<Model> model, App app", """
+                window.WithElementState<Foo, int>(id, (s, w) => ({|GPX1005:window.WithOptionalElementState<Foo, int>|}(id, (s2, _) => (1, s2)), s ?? new Foo()));
+                window.WithOptionalElementState<int, int>(id, (n, w) =>
+                    (w.WithElementId(null, _ => {|GPX1005:w.WithElementState<int, int>|}(id, (m, _) => (1, m))), n));
+                window.WithElementState<Foo, int>(id, (s, w) =>
+                    (model.Update(app, (_, _) => {|GPX1005:w.WithElementState<Foo, int>|}(id, (s2, _) => (1, s2 ?? new Foo()))), s ?? new Foo()));
+                """, Source.Gpx + """
+                sealed class Foo { public int N; }
+                sealed class Model { }
+                """ + "\n\n")));
 
-            static class Probe
-            {
-                public static void Run(Window window, GlobalElementId id, Entity<Model> model, App app)
-                {
-                    window.WithElementState<Foo, int>(id, (s, w) => ({|GPX1005:window.WithOptionalElementState<Foo, int>|}(id, (s2, _) => (1, s2)), s ?? new Foo()));
-                    window.WithOptionalElementState<int, int>(id, (n, w) =>
-                        (w.WithElementId(null, _ => {|GPX1005:w.WithElementState<int, int>|}(id, (m, _) => (1, m))), n));
-                    window.WithElementState<Foo, int>(id, (s, w) =>
-                        (model.Update(app, (_, _) => {|GPX1005:w.WithElementState<Foo, int>|}(id, (s2, _) => (1, s2 ?? new Foo()))), s ?? new Foo()));
-                }
-            }
-            """));
-
-        t.Test("not reported: other ids, state types, windows, deferred callbacks, int versus int? keys and a possibly null optional id", () => Verify.Diagnostics(Source.Gpx + """
-            sealed class Foo { public int N; }
-            sealed class Bar { }
-
-            static class Probe
-            {
-                public static void Run(Window window, Window other, GlobalElementId id, GlobalElementId id2, GlobalElementId? maybe)
-                {
-                    window.WithElementState<Foo, int>(id, (s, w) => (w.WithElementState<Foo, int>(id2, (s2, _) => (1, s2 ?? new Foo())), s ?? new Foo()));
-                    window.WithElementState<Foo, int>(id, (s, w) => (w.WithElementState<Bar, int>(id, (b, _) => (1, b ?? new Bar())), s ?? new Foo()));
-                    window.WithElementState<Foo, int>(id, (s, w) => (other.WithElementState<Foo, int>(id, (s2, _) => (1, s2 ?? new Foo())), s ?? new Foo()));
-                    window.WithElementState<int, int>(id, (n, w) => (w.WithElementState<int?, int>(id, (m, _) => (1, m)), n));
-                    window.WithElementState<Foo, int>(maybe, (s, w) => (w.WithOptionalElementState<Foo, int>(maybe, (s2, _) => (1, s2)), s ?? new Foo()));
-                    window.WithElementState<Foo, Div>(id, (s, w) => (Ui.Div().OnClick((e, w2, a) => w2.WithElementState<Foo, int>(id, (s2, _) => (1, s2 ?? new Foo()))), s ?? new Foo()));
-                    window.WithElementState<Foo, int>(id, (s, w) => (1, s ?? new Foo()));
-                    window.WithElementState<Foo, int>(id, (s, w) => (1, s ?? new Foo()));
-                }
-            }
-            """));
+        t.Test("not reported: other ids, state types, windows, deferred callbacks, int versus int? keys and a possibly null optional id", () => Verify.Diagnostics(Source.Run(
+            "Window window, Window other, GlobalElementId id, GlobalElementId id2, GlobalElementId? maybe", """
+                window.WithElementState<Foo, int>(id, (s, w) => (w.WithElementState<Foo, int>(id2, (s2, _) => (1, s2 ?? new Foo())), s ?? new Foo()));
+                window.WithElementState<Foo, int>(id, (s, w) => (w.WithElementState<Bar, int>(id, (b, _) => (1, b ?? new Bar())), s ?? new Foo()));
+                window.WithElementState<Foo, int>(id, (s, w) => (other.WithElementState<Foo, int>(id, (s2, _) => (1, s2 ?? new Foo())), s ?? new Foo()));
+                window.WithElementState<int, int>(id, (n, w) => (w.WithElementState<int?, int>(id, (m, _) => (1, m)), n));
+                window.WithElementState<Foo, int>(maybe, (s, w) => (w.WithOptionalElementState<Foo, int>(maybe, (s2, _) => (1, s2)), s ?? new Foo()));
+                window.WithElementState<Foo, Div>(id, (s, w) => (Ui.Div().OnClick((e, w2, a) => w2.WithElementState<Foo, int>(id, (s2, _) => (1, s2 ?? new Foo()))), s ?? new Foo()));
+                window.WithElementState<Foo, int>(id, (s, w) => (1, s ?? new Foo()));
+                window.WithElementState<Foo, int>(id, (s, w) => (1, s ?? new Foo()));
+                """, Source.Gpx + """
+                sealed class Foo { public int N; }
+                sealed class Bar { }
+                """ + "\n\n")));
     });
 }

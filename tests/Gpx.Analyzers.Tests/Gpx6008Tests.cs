@@ -64,12 +64,7 @@ public static class Gpx6008Tests
             });
 
             t.Test("adversarial: the report survives spellings and placements, and any root or Kit library silences it", () => Prop.ForAll(Case, c =>
-            {
-                var diagnostics = Diagnostics(c.Exe, c.References, c.Source);
-                var other = diagnostics.Where(d => d.Id != "GPX6008").ToList();
-                Assert.True(other.Count == 0, "unexpected diagnostics:\n  " + string.Join("\n  ", other.Select(Compiler.Describe)) + "\n" + c.Source);
-                Assert.Equal(c.Expected ? 1 : 0, diagnostics.Count(d => d.Id == "GPX6008"), c.Source);
-            }, cases: 80));
+                new RuleCase(c.Source, "GPX6008", c.Expected).Check(Diagnostics(c.Exe, c.References, c.Source)), cases: 80));
         });
     }
 
@@ -110,16 +105,7 @@ public static class Gpx6008Tests
     }
 
     /// <summary>Like <see cref="Verify.Diagnostics"/>, for files compiled into a console application.</summary>
-    static void Exe(params string[] markup)
-    {
-        var parsed = markup.Select(Markup.Parse).ToArray();
-        var expected = parsed.SelectMany((p, i) => p.Expected.Select(e => $"{e.Id} Probe{i}.cs {e.Span} '{p.Source.Substring(e.Span.Start, e.Span.Length)}'")).ToList();
-        var diagnostics = Diagnostics(true, [], parsed.Select(p => p.Source).ToArray());
-        var actual = diagnostics.Select(d => $"{d.Id} {d.Location.SourceTree?.FilePath} {d.Location.SourceSpan} '{d.Location.SourceTree?.GetText().ToString(d.Location.SourceSpan)}'").ToList();
-        if (!expected.SequenceEqual(actual))
-            Assert.Fail("diagnostics differ\n  expected:\n    " + string.Join("\n    ", expected) +
-                        "\n  actual:\n    " + string.Join("\n    ", diagnostics.Select(Compiler.Describe)));
-    }
+    static void Exe(params string[] markup) => Verify.CheckDiagnostics(markup, executable: true);
 
     static System.Collections.Immutable.ImmutableArray<Diagnostic> Diagnostics(bool exe, MetadataReference[] references, params string[] sources)
     {

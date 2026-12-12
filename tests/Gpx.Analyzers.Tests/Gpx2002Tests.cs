@@ -8,18 +8,14 @@ public static class Gpx2002Tests
 {
     public static void Register(TestRegistry t) => t.Group("GPX2002", t =>
     {
-        t.Test("cx.Notify(), cx.Entity.Notify(cx) and cx.Notify(cx.EntityId) in Render are reported", () => Verify.Diagnostics(Source.View("Ticker", """
-            public int Ticks;
-            public IIntoElement Render(Window window, Context<Ticker> cx)
-            {
-                Ticks++;
-                {|GPX2002:cx.Notify()|};
-                {|GPX2002:cx.Entity.Notify(cx)|};
-                {|GPX2002:((App)cx).Notify(cx.EntityId)|};
-                {|GPX2002:cx.Notify(cx.Entity.Id)|};
-                return Ui.Div();
-            }
-            """)));
+        t.Test("cx.Notify(), cx.Entity.Notify(cx) and cx.Notify(cx.EntityId) in Render are reported", () => Verify.Diagnostics(Source.Gpx + Source.RenderView("Ticker", """
+            Ticks++;
+            {|GPX2002:cx.Notify()|};
+            {|GPX2002:cx.Entity.Notify(cx)|};
+            {|GPX2002:((App)cx).Notify(cx.EntityId)|};
+            {|GPX2002:cx.Notify(cx.Entity.Id)|};
+            return Ui.Div();
+            """, members: "public int Ticks;\n")));
 
         t.Test("explicit interface implementations, generic views, nested blocks, try bodies and partial classes are reported", () => Verify.Diagnostics(Source.Gpx + """
             sealed class Box<T> : IRender<Box<T>>
@@ -102,40 +98,30 @@ public static class Gpx2002Tests
             }
             """));
 
-        t.Test("the first fix deletes the notify", () => Verify.CodeFixEdits(Source.View("Ticker", """
-            public int Ticks;
-            public IIntoElement Render(Window _, Context<Ticker> cx)
-            {
-                Ticks++;
-                {|GPX2002:cx.Notify()|};
-                return Ui.Div();
-            }
-            """),
+        t.Test("the first fix deletes the notify", () => Verify.CodeFixEdits(Source.Gpx + Source.RenderView("Ticker", """
+            Ticks++;
+            {|GPX2002:cx.Notify()|};
+            return Ui.Div();
+            """, window: "_", members: "public int Ticks;\n"),
             ("        cx.Notify();\n", "")));
 
         t.Test("the animation fix replaces the notify with window.RequestAnimationFrame()", () =>
         {
-            var (source, _) = Markup.Parse(Source.View("Ticker", """
-                public int Ticks;
-                public IIntoElement Render(Window window, Context<Ticker> cx)
-                {
-                    Ticks++;
-                    cx.Notify(); // keep animating
-                    return Ui.Div();
-                }
-                """));
+            var (source, _) = Markup.Parse(Source.Gpx + Source.RenderView("Ticker", """
+                Ticks++;
+                cx.Notify(); // keep animating
+                return Ui.Div();
+                """, members: "public int Ticks;\n"));
             var document = Verify.Document(source);
-            var diagnostic = Compiler.Diagnostics(document.Project.GetCompilationAsync().GetAwaiter().GetResult()!).Single(d => d.Id == "GPX2002");
+            var diagnostic = Verify.DocumentDiagnostics(document).Single(d => d.Id == "GPX2002");
             var actions = Verify.Actions(document, diagnostic);
             Assert.Equal("Delete the notify|Call window.RequestAnimationFrame() instead (animation: redraws only this window and runs no observers)",
                 string.Join("|", actions.Select(a => a.Title)));
-            var changed = actions[1].GetOperationsAsync(CancellationToken.None).GetAwaiter().GetResult()
-                .OfType<Microsoft.CodeAnalysis.CodeActions.ApplyChangesOperation>().Single().ChangedSolution.GetDocument(document.Id)!;
+            var changed = Verify.Apply(document, actions[1]);
             string text = changed.GetTextAsync().GetAwaiter().GetResult().ToString();
             Assert.True(text.Contains("        window.RequestAnimationFrame(); // keep animating\n", StringComparison.Ordinal) ||
                 text.Contains("        window.RequestAnimationFrame(); // keep animating\r\n", StringComparison.Ordinal), text);
-            var after = Compiler.Diagnostics(changed.Project.GetCompilationAsync().GetAwaiter().GetResult()!);
-            Assert.Equal(0, after.Length, string.Join("\n", after.Select(Compiler.Describe)));
+            Verify.AssertClean(changed);
         });
 
         t.Test("only the delete fix has Fix All; the animation fix escapes a keyword window name", () =>
@@ -143,33 +129,25 @@ public static class Gpx2002Tests
             var providers = Compiler.CodeFixes.Where(p => p.FixableDiagnosticIds.Contains("GPX2002")).ToArray();
             Assert.Equal("DeleteNotifyCodeFix:True|RequestAnimationFrameCodeFix:False",
                 string.Join("|", providers.Select(p => $"{p.GetType().Name}:{p.GetFixAllProvider() is not null}")));
-            var (source, _) = Markup.Parse(Source.View("Ticker", """
-                public IIntoElement Render(Window @event, Context<Ticker> cx)
-                {
-                    // keep animating
-                    cx.Notify();
-                    return Ui.Div();
-                }
-                """));
+            var (source, _) = Markup.Parse(Source.Gpx + Source.RenderView("Ticker", """
+                // keep animating
+                cx.Notify();
+                return Ui.Div();
+                """, window: "@event"));
             var document = Verify.Document(source);
-            var diagnostic = Compiler.Diagnostics(document.Project.GetCompilationAsync().GetAwaiter().GetResult()!).Single(d => d.Id == "GPX2002");
+            var diagnostic = Verify.DocumentDiagnostics(document).Single(d => d.Id == "GPX2002");
             var action = Verify.Actions(document, diagnostic).Single();
-            var changed = action.GetOperationsAsync(CancellationToken.None).GetAwaiter().GetResult()
-                .OfType<Microsoft.CodeAnalysis.CodeActions.ApplyChangesOperation>().Single().ChangedSolution.GetDocument(document.Id)!;
+            var changed = Verify.Apply(document, action);
             Assert.True(changed.GetTextAsync().GetAwaiter().GetResult().ToString().Contains("@event.RequestAnimationFrame();", StringComparison.Ordinal), action.Title);
-            var after = Compiler.Diagnostics(changed.Project.GetCompilationAsync().GetAwaiter().GetResult()!);
-            Assert.Equal(0, after.Length, string.Join("\n", after.Select(Compiler.Describe)));
+            Verify.AssertClean(changed);
         });
 
-        t.Test("no fix for a notify that is not a statement of a block, or has a comment before it, with a discarded Window", () => Verify.NoCodeFix(Source.View("Ticker", """
-            public IIntoElement Render(Window _, Context<Ticker> cx)
-            {
-                using (var scope = new System.IO.MemoryStream()) {|GPX2002:cx.Notify()|};
-                // redraw
-                {|GPX2002:cx.Notify()|};
-                return Ui.Div();
-            }
-            """)));
+        t.Test("no fix for a notify that is not a statement of a block, or has a comment before it, with a discarded Window", () => Verify.NoCodeFix(Source.Gpx + Source.RenderView("Ticker", """
+            using (var scope = new System.IO.MemoryStream()) {|GPX2002:cx.Notify()|};
+            // redraw
+            {|GPX2002:cx.Notify()|};
+            return Ui.Div();
+            """, window: "_")));
 
         // Break-it: five misuse variants. Marked ones are caught; the others are documented gaps (docs/ANALYZERS.md#gpx2002).
         t.Test("break-it: notifies after try and inside using are caught; helpers, entity locals and Defer are gaps", () => Verify.Diagnostics(Source.View("View", """

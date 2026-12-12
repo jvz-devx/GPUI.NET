@@ -6,34 +6,27 @@ namespace Gpx.Analyzers.Tests;
 /// <summary>GPX1004: a Context&lt;T&gt; kept in a field, a property or a captured primary-constructor parameter.</summary>
 public static class Gpx1004Tests
 {
+    static string Panel(string supportingTypes, string fields, string constructor, string imports = "using System;\n") =>
+        imports + Source.Gpx + supportingTypes + "\n\n" + Source.Renderer("Panel",
+            fields + "\n\n" + Source.Block("public Panel(Context<Panel> cx)", constructor) +
+            "\n\npublic IIntoElement Render(Window window, Context<Panel> cx) => Ui.Div();");
+
     public static void Register(TestRegistry t) => t.Group("GPX1004", t =>
     {
-        t.Test("reported: field and property assignments, ??=, a conversion to App, initializers and a captured primary-constructor parameter", () => Verify.Diagnostics("""
-            using System;
-            using Gpx;
-
-            sealed class Holder { public App? App; }
-
-            sealed class Panel : IRender<Panel>
-            {
+        t.Test("reported: field and property assignments, ??=, a conversion to App, initializers and a captured primary-constructor parameter", () => Verify.Diagnostics(Panel(
+            "sealed class Holder { public App? App; }", fields: """
                 Context<Panel>? _cx;
                 App? _app;
                 static object? s_any;
                 Context<Panel>? Current { get; set; }
                 readonly Holder _holder = new();
-
-                public Panel(Context<Panel> cx)
-                {
-                    {|GPX1004:_cx = cx|};
-                    {|GPX1004:_app = cx|};
-                    {|GPX1004:s_any = cx|};
-                    {|GPX1004:Current ??= cx|};
-                    {|GPX1004:_holder.App = cx|};
-                }
-
-                public IIntoElement Render(Window window, Context<Panel> cx) => Ui.Div();
-            }
-
+                """, constructor: """
+                {|GPX1004:_cx = cx|};
+                {|GPX1004:_app = cx|};
+                {|GPX1004:s_any = cx|};
+                {|GPX1004:Current ??= cx|};
+                {|GPX1004:_holder.App = cx|};
+                """) + "\n\n" + """
             sealed class Initialized(Context<Initialized> cx) : IRender<Initialized>
             {
                 readonly App _app = {|GPX1004:cx|};
@@ -49,68 +42,42 @@ public static class Gpx1004Tests
             }
             """));
 
-        t.Test("reported: a cast, this-qualified and static targets, and a stored lambda that captures the context", () => Verify.Diagnostics("""
-            using System;
-            using Gpx;
-
-            static class Shared { public static App? Last; }
-
-            sealed class Panel : IRender<Panel>
-            {
+        t.Test("reported: a cast, this-qualified and static targets, and a stored lambda that captures the context", () => Verify.Diagnostics(Panel(
+            "static class Shared { public static App? Last; }", fields: """
                 App? _app;
                 Context<Panel>? Cx { get; set; }
                 Action? _later;
                 Action<Context<Panel>>? _withOwn;
-
-                public Panel(Context<Panel> cx)
-                {
-                    {|GPX1004:_app = (App)cx|};
-                    {|GPX1004:this.Cx = cx|};
-                    {|GPX1004:Shared.Last = cx|};
-                    {|GPX1004:_later = () => cx.Notify()|};
-                    _withOwn = c => c.Notify();
-                }
-
-                public IIntoElement Render(Window window, Context<Panel> cx) => Ui.Div();
-            }
-            """));
+                """, constructor: """
+                {|GPX1004:_app = (App)cx|};
+                {|GPX1004:this.Cx = cx|};
+                {|GPX1004:Shared.Last = cx|};
+                {|GPX1004:_later = () => cx.Notify()|};
+                _withOwn = c => c.Notify();
+                """)));
 
         // R13 review 5, minor 5: a static event handler, a local function method group and a lambda parked in a local all kept the
         // context and went unreported.
-        t.Test("reported: a handler added to a static or own event, a local function method group and a lambda kept in a local", () => Verify.Diagnostics("""
-            using System;
-            using Gpx;
-
-            static class Bus { public static event Action? Changed; }
-
-            sealed class Panel : IRender<Panel>
-            {
+        t.Test("reported: a handler added to a static or own event, a local function method group and a lambda kept in a local", () => Verify.Diagnostics(Panel(
+            "static class Bus { public static event Action? Changed; }", fields: """
                 event Action? Moved;
                 Action? _tick;
                 Action? _later;
                 Action? _viaLocal;
+                """, constructor: """
+                {|GPX1004:Bus.Changed += () => cx.Notify()|};
+                {|GPX1004:Moved += () => cx.Notify()|};
+                void Tick() => cx.Notify();
+                {|GPX1004:_tick = Tick|};
+                Action later = () => cx.Notify();
+                {|GPX1004:_later = later|};
+                Action tick = Tick;
+                {|GPX1004:_viaLocal = tick|};
+                Moved?.Invoke();
+                """)));
 
-                public Panel(Context<Panel> cx)
-                {
-                    {|GPX1004:Bus.Changed += () => cx.Notify()|};
-                    {|GPX1004:Moved += () => cx.Notify()|};
-                    void Tick() => cx.Notify();
-                    {|GPX1004:_tick = Tick|};
-                    Action later = () => cx.Notify();
-                    {|GPX1004:_later = later|};
-                    Action tick = Tick;
-                    {|GPX1004:_viaLocal = tick|};
-                    Moved?.Invoke();
-                }
-
-                public IIntoElement Render(Window window, Context<Panel> cx) => Ui.Div();
-            }
-            """));
-
-        t.Test("not reported: an event removal, a handler using only its own context, a local function that captures none and an event of another object", () => Verify.Diagnostics("""
-            using System;
-            using Gpx;
-
+        t.Test("not reported: an event removal, a handler using only its own context, a local function that captures none and an event of another object", () => Verify.Diagnostics(Panel(
+            """
             static class Bus
             {
                 public static event Action? Changed;
@@ -118,50 +85,30 @@ public static class Gpx1004Tests
             }
 
             sealed class Other { public event Action? Closed; public void Close() => Closed?.Invoke(); }
-
-            sealed class Panel : IRender<Panel>
-            {
+            """, fields: """
                 Action? _tick;
                 readonly Other _other = new();
+                """, constructor: """
+                Action handler = () => cx.Notify();
+                Bus.Changed -= handler;
+                Bus.WithContext += c => c.Notify();
+                void Tick() => Console.WriteLine();
+                _tick = Tick;
+                // A handler on another object belongs to that object, as for an initializer; this is a documented gap.
+                _other.Closed += () => cx.Notify();
+                Action rewritten = () => cx.Notify();
+                rewritten = () => { };
+                _tick = rewritten;
+                """)));
 
-                public Panel(Context<Panel> cx)
-                {
-                    Action handler = () => cx.Notify();
-                    Bus.Changed -= handler;
-                    Bus.WithContext += c => c.Notify();
-                    void Tick() => Console.WriteLine();
-                    _tick = Tick;
-                    // A handler on another object belongs to that object, as for an initializer; this is a documented gap.
-                    _other.Closed += () => cx.Notify();
-                    Action rewritten = () => cx.Notify();
-                    rewritten = () => { };
-                    _tick = rewritten;
-                }
-
-                public IIntoElement Render(Window window, Context<Panel> cx) => Ui.Div();
-            }
-            """));
-
-        t.Test("not reported (known gap): a context in a tuple, a collection or a positional record", () => Verify.Diagnostics("""
-            using System.Collections.Generic;
-            using Gpx;
-
-            sealed record Saved(Context<Saved> Cx);
-
-            sealed class Panel : IRender<Panel>
-            {
+        t.Test("not reported (known gap): a context in a tuple, a collection or a positional record", () => Verify.Diagnostics(Panel(
+            "sealed record Saved(Context<Saved> Cx);", fields: """
                 (Context<Panel>, int) _pair;
                 readonly List<App> _all = new();
-
-                public Panel(Context<Panel> cx)
-                {
-                    _pair = (cx, 1);
-                    _all.Add(cx);
-                }
-
-                public IIntoElement Render(Window window, Context<Panel> cx) => Ui.Div();
-            }
-            """));
+                """, constructor: """
+                _pair = (cx, 1);
+                _all.Add(cx);
+                """, imports: "using System.Collections.Generic;\n")));
 
         // R13 review 5 audit of major 2: the captured parameter was claimed in a compilation-wide set at its first reference, so a span
         // analysis of one method (an IDE light-bulb request) used the claim up and a later analysis of the whole file lost the report.

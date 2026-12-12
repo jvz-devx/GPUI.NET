@@ -48,18 +48,15 @@ public static class Gpx0001Tests
         public static Div Check(bool flag) => Ui.Div().OnClick(flag ? (_, _, _) => { } : {|GPX0001:async|} (_, _, _) => await Task.Yield());
         """);
 
-    internal static readonly string Synchronous = Source.Probe(Source.WithCounter, """
-        public static void Check(Entity<Counter> counter, App app, Window window)
-        {
-            Ui.Div().OnClick((_, _, cx) => counter.Update(cx, (state, inner) => { state.Count++; inner.Notify(); }));
-            Ui.Div().OnClick((_, _, cx) => cx.Spawn(async a => await Task.Yield()));
-            counter.Update(app, (state, cx) => cx.Spawn(async (weak, a) => await Task.Yield()));
-            _ = app.Spawn(async a => await Task.Yield());
-            _ = app.BackgroundExecutor.Run(async () => await Task.Yield());
-            int count = counter.Read(app, (state, _) => state.Count);
-            window.OnNextFrame((w, cx) => { });
-        }
-        """);
+    internal static readonly string Synchronous = Source.Check("Entity<Counter> counter, App app, Window window", """
+        Ui.Div().OnClick((_, _, cx) => counter.Update(cx, (state, inner) => { state.Count++; inner.Notify(); }));
+        Ui.Div().OnClick((_, _, cx) => cx.Spawn(async a => await Task.Yield()));
+        counter.Update(app, (state, cx) => cx.Spawn(async (weak, a) => await Task.Yield()));
+        _ = app.Spawn(async a => await Task.Yield());
+        _ = app.BackgroundExecutor.Run(async () => await Task.Yield());
+        int count = counter.Read(app, (state, _) => state.Count);
+        window.OnNextFrame((w, cx) => { });
+        """, Source.WithCounter);
 
     internal static readonly string BlindSpots = Source.Probe("""
         static Div ClickTarget(Action<ClickEvent, Window, App> f) => Ui.Div().OnClick(f);
@@ -141,7 +138,7 @@ public static class Gpx0001Tests
                 t.Test(fixable ? $"{name}: the fix removes every CS0619 and the result compiles clean" : $"{name}: no fix is offered", () =>
                 {
                     var document = Verify.FixAll(Verify.Document(NegativeCompileSource(name)), out int applied);
-                    var after = Compiler.Diagnostics(document.Project.GetCompilationAsync().GetAwaiter().GetResult()!);
+                    var after = Verify.DocumentDiagnostics(document);
                     string text = document.GetTextAsync().GetAwaiter().GetResult().ToString();
                     if (fixable)
                         Assert.True(applied > 0 && after.Length == 0, $"applied {applied}; left:\n  {string.Join("\n  ", after.Select(Compiler.Describe))}\n{text}");

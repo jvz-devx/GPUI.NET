@@ -1,5 +1,9 @@
 using System.Collections.Immutable;
 using System.Text;
+using Gpx.Testing;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
 using Microsoft.CodeAnalysis.Text;
 
 namespace Gpx.Analyzers.Tests;
@@ -36,5 +40,20 @@ public static class Markup
         }
         if (open.Count > 0) throw new FormatException($"markup: unclosed {{|{open.Peek().Id}:");
         return (source.ToString(), expected.OrderBy(e => e.Span.Start).ThenBy(e => e.Id, StringComparer.Ordinal).ToImmutableArray());
+    }
+
+    /// <summary>Bind the marked operations of the last method, after any probe helpers.</summary>
+    internal static (IMethodBodyOperation Root, List<(string Id, IOperation Operation)> Marks) Method(string markup)
+    {
+        var (source, spans) = Parse(markup);
+        var compilation = Compiler.Compile(source);
+        var errors = Compiler.Diagnostics(compilation).Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
+        Assert.True(errors.Count == 0, "probe does not compile:\n  " + string.Join("\n  ", errors.Select(Compiler.Describe)));
+        var model = compilation.GetSemanticModel(compilation.SyntaxTrees.First());
+        var method = model.SyntaxTree.GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>().Last();
+        var root = (IMethodBodyOperation)model.GetOperation(method)!;
+        var marks = spans.Select(e => (e.Id, root.DescendantsAndSelf().Where(o => o.Syntax.Span == e.Span)
+            .OrderBy(o => o is IAnonymousFunctionOperation ? 0 : 1).First())).ToList();
+        return (root, marks);
     }
 }

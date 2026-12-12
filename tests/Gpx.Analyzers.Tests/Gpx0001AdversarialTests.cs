@@ -62,7 +62,7 @@ public static class Gpx0001AdversarialTests
             {
                 var run = Adversarial.Run(x.Source, x.Steps, x.Random, Rejections);
                 var document = Verify.FixAll(Verify.Document(run.Source), out _);
-                var after = Compiler.Diagnostics(document.Project.GetCompilationAsync().GetAwaiter().GetResult()!);
+                var after = Verify.DocumentDiagnostics(document);
                 bool methodGroup = run.Applied.Contains(Transformations.MethodGroup.Name);
                 if (after.Any(d => !Rejections.Contains(d.Id)) || after.Length > run.Diagnostics.Length || (!methodGroup && after.Length > 0))
                     Assert.Fail($"after the fix:\n  {string.Join("\n  ", after.Select(Compiler.Describe))}\n" +

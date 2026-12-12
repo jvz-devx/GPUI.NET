@@ -21,54 +21,42 @@ public static class Gpx0102Tests
 
     public static void Register(TestRegistry t) => t.Group("GPX0102", t =>
     {
-        t.Test("invalid contexts and predicates are reported on the constant and have no fix", () => Verify.NoCodeFix(Source.Gpx + """
-            sealed record Inc : IAction;
+        t.Test("invalid contexts and predicates are reported on the constant and have no fix", () => Verify.NoCodeFix(Source.Check(
+            "App app, Window window", """
+                _ = new KeyBinding("up", new Inc(), {|GPX0102:"Counter &&"|});
+                _ = new KeyBinding("up", new Inc(), {|GPX0102:"Workspace >"|}, true);
+                _ = KeyBindingContextPredicate.Parse({|GPX0102:""|});
+                _ = KeyBindingContextPredicate.Parse({|GPX0102:"(a || b"|});
+                _ = KeyBindingContextPredicate.Parse({|GPX0102:"mode == "|});
+                _ = Ui.Div().KeyContext({|GPX0102:"Editor !ReadOnly"|});
+                window.SetKeyContext({|GPX0102:"a = = b"|});
+                KeyContext context = {|GPX0102:"&"|};
+                """, Source.Gpx + "sealed record Inc : IAction;\n\n")));
 
-            static class Probe
-            {
-                public static void Check(App app, Window window)
-                {
-                    _ = new KeyBinding("up", new Inc(), {|GPX0102:"Counter &&"|});
-                    _ = new KeyBinding("up", new Inc(), {|GPX0102:"Workspace >"|}, true);
-                    _ = KeyBindingContextPredicate.Parse({|GPX0102:""|});
-                    _ = KeyBindingContextPredicate.Parse({|GPX0102:"(a || b"|});
-                    _ = KeyBindingContextPredicate.Parse({|GPX0102:"mode == "|});
-                    _ = Ui.Div().KeyContext({|GPX0102:"Editor !ReadOnly"|});
-                    window.SetKeyContext({|GPX0102:"a = = b"|});
-                    KeyContext context = {|GPX0102:"&"|};
-                }
-            }
-            """));
+        t.Test("valid contexts and predicates are not reported, including blank binding contexts and empty key=value values", () => Verify.Diagnostics(Source.Check(
+            "App app, Window window, string dynamic", """
+                _ = new KeyBinding("up", new Inc(), "Counter && !Editing");
+                _ = new KeyBinding("up", new Inc(), "Workspace > (Editor || Terminal) && mode != vim");
+                _ = new KeyBinding("up", new Inc(), "(a) == b");
+                _ = new KeyBinding("up", new Inc(), "   ");
+                _ = new KeyBinding("up", new Inc(), "");
+                _ = new KeyBinding("up", new Inc(), null);
+                _ = new KeyBinding("up", new Inc(), TextInputActions.MultiLineKeyContext);
+                _ = Ui.Div().KeyContext("Editor mode = full");
+                _ = Ui.Div().KeyContext("mode =");
+                _ = Ui.Div().KeyContext("");
+                _ = Ui.Div().KeyContext(new KeyContext("x-y _z é"));
+                window.SetKeyContext("Editor mode=full");
+                KeyContext context = "Editor";
+                _ = KeyContext.Parse(dynamic);
+                _ = KeyBindingContextPredicate.Parse(dynamic + "&&");
+                _ = window.BindingsForActionInContext(new Inc(), "Editor", app);
+                """, """
+                using Gpx;
+                using Gpx.Components;
 
-        t.Test("valid contexts and predicates are not reported, including blank binding contexts and empty key=value values", () => Verify.Diagnostics("""
-            using Gpx;
-            using Gpx.Components;
-
-            sealed record Inc : IAction;
-
-            static class Probe
-            {
-                public static void Check(App app, Window window, string dynamic)
-                {
-                    _ = new KeyBinding("up", new Inc(), "Counter && !Editing");
-                    _ = new KeyBinding("up", new Inc(), "Workspace > (Editor || Terminal) && mode != vim");
-                    _ = new KeyBinding("up", new Inc(), "(a) == b");
-                    _ = new KeyBinding("up", new Inc(), "   ");
-                    _ = new KeyBinding("up", new Inc(), "");
-                    _ = new KeyBinding("up", new Inc(), null);
-                    _ = new KeyBinding("up", new Inc(), TextInputActions.MultiLineKeyContext);
-                    _ = Ui.Div().KeyContext("Editor mode = full");
-                    _ = Ui.Div().KeyContext("mode =");
-                    _ = Ui.Div().KeyContext("");
-                    _ = Ui.Div().KeyContext(new KeyContext("x-y _z é"));
-                    window.SetKeyContext("Editor mode=full");
-                    KeyContext context = "Editor";
-                    _ = KeyContext.Parse(dynamic);
-                    _ = KeyBindingContextPredicate.Parse(dynamic + "&&");
-                    _ = window.BindingsForActionInContext(new Inc(), "Editor", app);
-                }
-            }
-            """));
+                sealed record Inc : IAction;
+                """ + "\n\n")));
 
         CallSiteShapes.Register(t, Bad);
 
@@ -84,13 +72,10 @@ public static class Gpx0102Tests
                 CallSiteShapes.Check(probe);
         });
 
-        t.Test("blind spots stay silent: contexts built at run time or passed through a local", () => Verify.Diagnostics(Source.Probe("""
-            public static void Check(App app, IAction action, bool flag)
-            {
-                string context = "Counter &&";
-                _ = new KeyBinding("up", action, context);
-                _ = Ui.Div().KeyContext(string.Concat("Editor", " &&"));
-            }
+        t.Test("blind spots stay silent: contexts built at run time or passed through a local", () => Verify.Diagnostics(Source.Check("App app, IAction action, bool flag", """
+            string context = "Counter &&";
+            _ = new KeyBinding("up", action, context);
+            _ = Ui.Div().KeyContext(string.Concat("Editor", " &&"));
             """)));
     });
 }

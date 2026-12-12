@@ -239,20 +239,15 @@ public static class Gpx2001Tests
                 }
                 """));
             var document = Verify.Document(source);
-            var compilation = document.Project.GetCompilationAsync().GetAwaiter().GetResult()!;
-            var diagnostics = Compiler.Diagnostics(compilation).Where(d => d.Id == "GPX2001").ToImmutableArray();
+            var diagnostics = Verify.DocumentDiagnostics(document).Where(d => d.Id == "GPX2001").ToImmutableArray();
             Assert.Equal(2, diagnostics.Length, string.Join("\n", diagnostics.Select(Compiler.Describe)));
             var provider = Compiler.CodeFixes.OfType<global::Gpx.Analyzers.CodeFixes.AppendNotifyCodeFix>().Single();
             var action = Verify.Actions(document, diagnostics[0]).Single();
-            var context = new Microsoft.CodeAnalysis.CodeFixes.FixAllContext(document, provider, Microsoft.CodeAnalysis.CodeFixes.FixAllScope.Document,
-                action.EquivalenceKey, ["GPX2001"], new FixedDiagnostics(diagnostics), CancellationToken.None);
-            var fix = provider.GetFixAllProvider()!.GetFixAsync(context).GetAwaiter().GetResult()!;
-            var changed = fix.GetOperationsAsync(CancellationToken.None).GetAwaiter().GetResult()
-                .OfType<Microsoft.CodeAnalysis.CodeActions.ApplyChangesOperation>().Single().ChangedSolution.GetDocument(document.Id)!;
+            var changed = DocumentFixAll.Apply(document, provider, diagnostics, action.EquivalenceKey, ["GPX2001"]);
             string text = changed.GetTextAsync().GetAwaiter().GetResult().ToString();
             Assert.True(text.Contains("{ self.Count++; c.Notify(); }", StringComparison.Ordinal), text);
             Assert.True(text.Contains("cx.Notify();\n", StringComparison.Ordinal) || text.Contains("cx.Notify();\r\n", StringComparison.Ordinal), text);
-            var after = Compiler.Diagnostics(changed.Project.GetCompilationAsync().GetAwaiter().GetResult()!);
+            var after = Verify.DocumentDiagnostics(changed);
             Assert.Equal(0, after.Length, string.Join("\n", after.Select(Compiler.Describe)) + "\n" + text);
         });
 
@@ -286,15 +281,4 @@ public static class Gpx2001Tests
             }
             """));
     });
-
-    sealed class FixedDiagnostics(System.Collections.Immutable.ImmutableArray<Microsoft.CodeAnalysis.Diagnostic> diagnostics)
-        : Microsoft.CodeAnalysis.CodeFixes.FixAllContext.DiagnosticProvider
-    {
-        public override Task<IEnumerable<Microsoft.CodeAnalysis.Diagnostic>> GetDocumentDiagnosticsAsync(Microsoft.CodeAnalysis.Document document, CancellationToken cancellationToken) =>
-            Task.FromResult<IEnumerable<Microsoft.CodeAnalysis.Diagnostic>>(diagnostics);
-        public override Task<IEnumerable<Microsoft.CodeAnalysis.Diagnostic>> GetProjectDiagnosticsAsync(Microsoft.CodeAnalysis.Project project, CancellationToken cancellationToken) =>
-            Task.FromResult<IEnumerable<Microsoft.CodeAnalysis.Diagnostic>>([]);
-        public override Task<IEnumerable<Microsoft.CodeAnalysis.Diagnostic>> GetAllDiagnosticsAsync(Microsoft.CodeAnalysis.Project project, CancellationToken cancellationToken) =>
-            Task.FromResult<IEnumerable<Microsoft.CodeAnalysis.Diagnostic>>(diagnostics);
-    }
 }

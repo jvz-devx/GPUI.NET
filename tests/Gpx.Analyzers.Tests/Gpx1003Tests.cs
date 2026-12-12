@@ -78,14 +78,11 @@ public static class Gpx1003Tests
             }
             """));
 
-        t.Test("reported: a cast receiver, an explicit type argument, a local passed on and an array passed on", () => Verify.Diagnostics(Badge + Source.Renderer("Panel", """
-            public IIntoElement Render(Window window, Context<Panel> cx)
-            {
-                var badge = {|GPX1003:((App)cx).New|}(() => new Badge());
-                var typed = {|GPX1003:cx.New<Badge>|}(_ => new Badge());
-                var list = new IIntoElement[] { {|GPX1003:cx.New|}(() => new Badge()) };
-                return Ui.Div().Child(badge).Child(typed).Children(list);
-            }
+        t.Test("reported: a cast receiver, an explicit type argument, a local passed on and an array passed on", () => Verify.Diagnostics(Badge + Source.RenderView("Panel", """
+            var badge = {|GPX1003:((App)cx).New|}(() => new Badge());
+            var typed = {|GPX1003:cx.New<Badge>|}(_ => new Badge());
+            var list = new IIntoElement[] { {|GPX1003:cx.New|}(() => new Badge()) };
+            return Ui.Div().Child(badge).Child(typed).Children(list);
             """)));
 
         t.Test("reported: params children, a collection expression and an explicit IRender<T>.Render", () => Verify.Diagnostics(Badge + """
@@ -134,13 +131,10 @@ public static class Gpx1003Tests
             static void Helper(App cx) => cx.New(() => new Model());
             """)));
 
-        t.Test("code fix: cx.New to window.UseState, with the type spelled out for a context builder", () => Verify.CodeFixEdits(ModelAndBadge + Source.Renderer("Panel", """
-            public IIntoElement Render(Window w, Context<Panel> cx)
-            {
-                var model = {|GPX1003:cx.New<Model>|}(c => new Model { N = 1 });
-                return Ui.Div().Child(Ui.Text(model.Read(cx).N.ToString())).Child({|GPX1003:cx.New|}(() => new Badge()));
-            }
-            """),
+        t.Test("code fix: cx.New to window.UseState, with the type spelled out for a context builder", () => Verify.CodeFixEdits(ModelAndBadge + Source.RenderView("Panel", """
+            var model = {|GPX1003:cx.New<Model>|}(c => new Model { N = 1 });
+            return Ui.Div().Child(Ui.Text(model.Read(cx).N.ToString())).Child({|GPX1003:cx.New|}(() => new Badge()));
+            """, window: "w"),
             ("cx.New<Model>(c =>", "w.UseState<Model>(cx, (_, c) =>"),
             ("cx.New(() =>", "w.UseState(cx, () =>")));
 

@@ -28,30 +28,26 @@ public static class FramePhaseTests
     {
         t.Group("GPX6001", t =>
         {
-            t.Test("every paint method is reported in Render, a Prepaint lambda, a listener and a Spawn body", () => Verify.Diagnostics(View("""
-                public IIntoElement Render(Window w, Context<View> cx)
-                {
-                    w.{|GPX6001:PaintQuad|}(default);
-                    w.{|GPX6001:PaintPath|}(null!, default);
-                    w.{|GPX6001:PaintSurface|}(default, default, null!);
-                    w.{|GPX6001:PaintImage|}(default, default, null!, 1);
-                    w.{|GPX6001:PaintSvg|}(default, "k", null!, default);
-                    w.{|GPX6001:PaintShadows|}(default, default, null!);
-                    w.{|GPX6001:PaintInsetShadows|}(default, default, null!);
-                    w.{|GPX6001:PaintUnderline|}(default, 1, default, default);
-                    w.{|GPX6001:PaintStrikethrough|}(default, 1, default, default);
-                    w.{|GPX6001:PaintGlyph|}(default, default, default, 12, default);
-                    w.{|GPX6001:PaintEmoji|}(default, default, default, 12);
-                    w.WithContentMask(default, () => w.{|GPX6001:PaintQuad|}(default));
-                    _line.{|GPX6001:Paint|}(default, 16, w, cx);
-                    return Ui.Div()
-                        .Child(Ui.Canvas((b, win, app) => { win.{|GPX6001:PaintQuad|}(default); return 0; }, (b, s, win, app) => win.PaintQuad(default)))
-                        .OnMouseDown(MouseButton.Left, (e, win, app) => win.{|GPX6001:PaintQuad|}(default))
-                        .Child(Ui.UniformList("rows", 1, (range, win, app) => { win.{|GPX6001:PaintQuad|}(default); return new[] { Ui.Div() }; }));
-                }
-
-                void Later(Window w, Context<View> cx) => cx.Spawn(async (weak, app) => { await Task.Yield(); w.{|GPX6001:PaintQuad|}(default); });
-                """)));
+            t.Test("every paint method is reported in Render, a Prepaint lambda, a listener and a Spawn body", () => Verify.Diagnostics(View(Source.Render("""
+                w.{|GPX6001:PaintQuad|}(default);
+                w.{|GPX6001:PaintPath|}(null!, default);
+                w.{|GPX6001:PaintSurface|}(default, default, null!);
+                w.{|GPX6001:PaintImage|}(default, default, null!, 1);
+                w.{|GPX6001:PaintSvg|}(default, "k", null!, default);
+                w.{|GPX6001:PaintShadows|}(default, default, null!);
+                w.{|GPX6001:PaintInsetShadows|}(default, default, null!);
+                w.{|GPX6001:PaintUnderline|}(default, 1, default, default);
+                w.{|GPX6001:PaintStrikethrough|}(default, 1, default, default);
+                w.{|GPX6001:PaintGlyph|}(default, default, default, 12, default);
+                w.{|GPX6001:PaintEmoji|}(default, default, default, 12);
+                w.WithContentMask(default, () => w.{|GPX6001:PaintQuad|}(default));
+                _line.{|GPX6001:Paint|}(default, 16, w, cx);
+                return Ui.Div()
+                    .Child(Ui.Canvas((b, win, app) => { win.{|GPX6001:PaintQuad|}(default); return 0; }, (b, s, win, app) => win.PaintQuad(default)))
+                    .OnMouseDown(MouseButton.Left, (e, win, app) => win.{|GPX6001:PaintQuad|}(default))
+                    .Child(Ui.UniformList("rows", 1, (range, win, app) => { win.{|GPX6001:PaintQuad|}(default); return new[] { Ui.Div() }; }));
+                """) + "\n\n" +
+                "void Later(Window w, Context<View> cx) => cx.Spawn(async (weak, app) => { await Task.Yield(); w.{|GPX6001:PaintQuad|}(default); });")));
 
             t.Test("paint calls in Paint overrides, the Canvas paint callback and inline WithContentMask callbacks there are not reported", () => Verify.Diagnostics("""
                 using Gpx;
@@ -123,68 +119,54 @@ public static class FramePhaseTests
 
         t.Group("GPX6004", t =>
         {
-            t.Test("UseState is reported in listeners, Paint, Spawn and OnNextFrame, and not in Render, Prepaint or item builders", () => Verify.Diagnostics(View("""
-                public IIntoElement Render(Window w, Context<View> cx)
-                {
-                    var count = w.UseState(cx, () => new State());
-                    var keyed = w.UseKeyedState(new ElementId("k"), cx, () => new State());
-                    w.OnNextFrame((win, app) => win.{|GPX6004:UseState|}(app, () => new State()));
-                    return Ui.Div().Id("root")
-                        .OnClick((e, win, app) => win.{|GPX6004:UseKeyedState|}("k", app, () => new State()))
-                        .OnKeyDown(cx.Listener<KeyDownEvent>((self, e, win, c) => win.{|GPX6004:UseState|}(c, () => new State())))
-                        .Child(Ui.Canvas((b, win, app) => win.UseState(app, () => new State()), (b, s, win, app) => win.{|GPX6004:UseState|}(app, () => new State())))
-                        .Child(Ui.UniformList("rows", 1, (range, win, app) => { win.UseState(app, () => new State()); return new[] { Ui.Div() }; }));
-                }
+            t.Test("UseState is reported in listeners, Paint, Spawn and OnNextFrame, and not in Render, Prepaint or item builders", () => Verify.Diagnostics(View(Source.Render("""
+                var count = w.UseState(cx, () => new State());
+                var keyed = w.UseKeyedState(new ElementId("k"), cx, () => new State());
+                w.OnNextFrame((win, app) => win.{|GPX6004:UseState|}(app, () => new State()));
+                return Ui.Div().Id("root")
+                    .OnClick((e, win, app) => win.{|GPX6004:UseKeyedState|}("k", app, () => new State()))
+                    .OnKeyDown(cx.Listener<KeyDownEvent>((self, e, win, c) => win.{|GPX6004:UseState|}(c, () => new State())))
+                    .Child(Ui.Canvas((b, win, app) => win.UseState(app, () => new State()), (b, s, win, app) => win.{|GPX6004:UseState|}(app, () => new State())))
+                    .Child(Ui.UniformList("rows", 1, (range, win, app) => { win.UseState(app, () => new State()); return new[] { Ui.Div() }; }));
+                """) + "\n\n" +
+                "void Later(Window w, Context<View> cx) => cx.Spawn(async (weak, app) => { await Task.Yield(); w.{|GPX6004:UseState|}(app, () => new State()); });")));
 
-                void Later(Window w, Context<View> cx) => cx.Spawn(async (weak, app) => { await Task.Yield(); w.{|GPX6004:UseState|}(app, () => new State()); });
-                """)));
-
-            t.Test("inline callbacks inherit the context: Entity.Update in a listener is reported, in Render it is not", () => Verify.Diagnostics(View("""
-                public IIntoElement Render(Window w, Context<View> cx)
-                {
-                    _state.Update(cx, (s, c) => w.UseState(c, () => new State()));
-                    return Ui.Div().Id("root")
-                        .OnClick((e, win, app) => _state.Update(app, (s, c) => win.{|GPX6004:UseState|}(c, () => new State())))
-                        .When(true, d => d.Child(Ui.Div().Child(w.UseState(cx, () => "x").Read(cx))));
-                }
-                """)));
+            t.Test("inline callbacks inherit the context: Entity.Update in a listener is reported, in Render it is not", () => Verify.Diagnostics(View(Source.Render("""
+                _state.Update(cx, (s, c) => w.UseState(c, () => new State()));
+                return Ui.Div().Id("root")
+                    .OnClick((e, win, app) => _state.Update(app, (s, c) => win.{|GPX6004:UseState|}(c, () => new State())))
+                    .When(true, d => d.Child(Ui.Div().Child(w.UseState(cx, () => "x").Read(cx))));
+                """))));
         });
 
         t.Group("GPX6005", t =>
         {
-            t.Test("every window registration is reported in listeners, observers, OnNextFrame and Spawn bodies", () => Verify.Diagnostics(View("""
-                public IIntoElement Render(Window w, Context<View> cx)
+            t.Test("every window registration is reported in listeners, observers, OnNextFrame and Spawn bodies", () => Verify.Diagnostics(View(Source.Render("""
+                w.OnNextFrame((win, app) => win.{|GPX6005:OnKeyEvent|}<KeyDownEvent>((e, phase, x, a) => { }));
+                if (w.IsClosed) cx.Observe(_state, (self, s, c) => w.{|GPX6005:SetKeyContext|}(new KeyContext()));
+                return Ui.Div().Id("root").OnClick((e, win, app) =>
                 {
-                    w.OnNextFrame((win, app) => win.{|GPX6005:OnKeyEvent|}<KeyDownEvent>((e, phase, x, a) => { }));
-                    if (w.IsClosed) cx.Observe(_state, (self, s, c) => w.{|GPX6005:SetKeyContext|}(new KeyContext()));
-                    return Ui.Div().Id("root").OnClick((e, win, app) =>
-                    {
-                        win.{|GPX6005:OnMouseEvent|}<MouseDownEvent>((ev, phase, x, a) => { });
-                        win.{|GPX6005:OnModifiersChanged|}((ev, x, a) => { });
-                        win.{|GPX6005:OnAction|}<Back>((action, phase, x, a) => { });
-                        win.{|GPX6005:OnActionListener|}(typeof(Back), (action, phase, x, a) => { });
-                        win.{|GPX6005:SetFocusHandle|}(_focus, app);
-                        win.{|GPX6005:HandleInput|}(_focus, null!, app);
-                        var hitbox = win.{|GPX6005:InsertHitbox|}(default);
-                        win.{|GPX6005:SetCursorStyle|}(CursorStyle.PointingHand, hitbox);
-                        win.{|GPX6005:SetWindowCursorStyle|}(CursorStyle.Arrow);
-                    });
-                }
+                    win.{|GPX6005:OnMouseEvent|}<MouseDownEvent>((ev, phase, x, a) => { });
+                    win.{|GPX6005:OnModifiersChanged|}((ev, x, a) => { });
+                    win.{|GPX6005:OnAction|}<Back>((action, phase, x, a) => { });
+                    win.{|GPX6005:OnActionListener|}(typeof(Back), (action, phase, x, a) => { });
+                    win.{|GPX6005:SetFocusHandle|}(_focus, app);
+                    win.{|GPX6005:HandleInput|}(_focus, null!, app);
+                    var hitbox = win.{|GPX6005:InsertHitbox|}(default);
+                    win.{|GPX6005:SetCursorStyle|}(CursorStyle.PointingHand, hitbox);
+                    win.{|GPX6005:SetWindowCursorStyle|}(CursorStyle.Arrow);
+                });
+                """) + "\n\n" +
+                "void Later(Window w, Context<View> cx) => cx.Spawn(async (weak, app) => { await Task.Yield(); w.{|GPX6005:InsertHitbox|}(default); });", "using Gpx;\n\nsealed record Back : IAction;")));
 
-                void Later(Window w, Context<View> cx) => cx.Spawn(async (weak, app) => { await Task.Yield(); w.{|GPX6005:InsertHitbox|}(default); });
-                """, "using Gpx;\n\nsealed record Back : IAction;")));
-
-            t.Test("registrations during Render, Prepaint and Paint are not reported", () => Verify.Diagnostics(View("""
-                public IIntoElement Render(Window w, Context<View> cx)
+            t.Test("registrations during Render, Prepaint and Paint are not reported", () => Verify.Diagnostics(View(Source.Render("""
+                w.SetKeyContext(new KeyContext());
+                return Ui.Canvas((b, win, app) => win.InsertHitbox(b), (b, hitbox, win, app) =>
                 {
-                    w.SetKeyContext(new KeyContext());
-                    return Ui.Canvas((b, win, app) => win.InsertHitbox(b), (b, hitbox, win, app) =>
-                    {
-                        win.SetCursorStyle(CursorStyle.PointingHand, hitbox);
-                        win.OnMouseEvent<MouseDownEvent>((ev, phase, x, a) => { });
-                    });
-                }
-                """)));
+                    win.SetCursorStyle(CursorStyle.PointingHand, hitbox);
+                    win.OnMouseEvent<MouseDownEvent>((ev, phase, x, a) => { });
+                });
+                """))));
         });
 
         t.Group("frame-phase", t =>
@@ -212,25 +194,14 @@ public static class FramePhaseTests
                 return Ui.Div().Id("root").OnAuxClick((e, win, app) => { void Inner() => win.{|GPX6004:UseState|}(app, () => new State()); Inner(); });
                 """))));
 
-            t.Test("adversarial: each misuse survives syntax rewrites, and the same call in its right phase stays clean", () => Prop.ForAll(Case, c =>
-            {
-                var diagnostics = Compiler.Diagnostics(Compiler.Compile(c.Source));
-                var other = diagnostics.Where(d => d.Id != c.Rule).ToList();
-                Assert.True(other.Count == 0, "unexpected diagnostics:\n  " + string.Join("\n  ", other.Select(Compiler.Describe)) + "\n" + c.Source);
-                Assert.Equal(c.Expected ? 1 : 0, diagnostics.Count(d => d.Id == c.Rule), c.Source);
-            }, cases: 120));
+            t.Test("adversarial: each misuse survives syntax rewrites, and the same call in its right phase stays clean", () => Verify.RuleCases(Case, cases: 120));
         });
-    }
-
-    sealed record PhaseCase(string Source, string Rule, bool Expected)
-    {
-        public override string ToString() => Rule + (Expected ? " expected" : " clean") + "\n" + Source;
     }
 
     /// <summary>One call (paint, DeferDraw, UseState or a registration) placed in a random context, written in a random style: receiver
     /// spelled as a parameter, a local alias or a null-conditional; expression or block lambdas; explicit or implicit lambda parameter
     /// types; renamed parameters; an Entity.Update wrapper that runs inline.</summary>
-    static PhaseCase Case(Gen g)
+    static RuleCase Case(Gen g)
     {
         string win = g.Pick("win", "window", "@w2", "wnd");
         string app = g.Pick("app", "a", "cx2");
@@ -264,6 +235,6 @@ public static class FramePhaseTests
         // Prepaint lambdas must return the prepaint state: give expression-bodied ones a value.
         if (where == "prepaint") render = render.Replace($") => {body}, (b, s, x, y)", $") => {{ {(body.StartsWith('{') ? body : body + ";")} return 0; }}, (b, s, x, y)");
         string source = View(Source.Render(render));
-        return new PhaseCase(source, rule, Array.IndexOf(bad, where) >= 0);
+        return new RuleCase(source, rule, Array.IndexOf(bad, where) >= 0);
     }
 }

@@ -7,6 +7,19 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace Gpx.Analyzers.Tests;
 
+/// <summary>One generated probe that expects either one report of a specific rule or no diagnostics at all.</summary>
+internal sealed record RuleCase(string Source, string Rule, bool Expected)
+{
+    public override string ToString() => Rule + (Expected ? " expected" : " clean") + "\n" + Source;
+
+    public void Check(ImmutableArray<Diagnostic> diagnostics)
+    {
+        var other = diagnostics.Where(d => d.Id != Rule).ToList();
+        Assert.True(other.Count == 0, "unexpected diagnostics:\n  " + string.Join("\n  ", other.Select(Compiler.Describe)) + "\n" + Source);
+        Assert.Equal(Expected ? 1 : 0, diagnostics.Count(d => d.Id == Rule), Source);
+    }
+}
+
 /// <summary>The assertions rule tests use. All of them compile against the real Gpx assemblies with every GPX analyzer on.
 /// <list type="bullet">
 /// <item><see cref="Diagnostics"/>: the marked spans (<see cref="Markup"/>) are exactly the errors and GPX diagnostics.</item>
@@ -16,14 +29,18 @@ namespace Gpx.Analyzers.Tests;
 /// </list></summary>
 public static class Verify
 {
+    internal static void RuleCases(Func<Gen, RuleCase> generate, int cases) =>
+        Prop.ForAll(generate, c => c.Check(Compiler.Diagnostics(Compiler.Compile(c.Source))), cases);
+
     /// <summary>Each argument is one file with markup. Fails listing expected and actual diagnostics.</summary>
     public static void Diagnostics(params string[] markup) => CheckDiagnostics(markup);
 
-    internal static Compilation CheckDiagnostics(string[] markup, MetadataReference? reference = null)
+    internal static Compilation CheckDiagnostics(string[] markup, MetadataReference? reference = null, bool executable = false)
     {
         var parsed = markup.Select(Markup.Parse).ToArray();
         var compilation = Compiler.Compile(parsed.Select(p => p.Source).ToArray());
         if (reference is not null) compilation = compilation.AddReferences(reference);
+        if (executable) compilation = compilation.WithOptions(compilation.Options.WithOutputKind(OutputKind.ConsoleApplication));
         var expected = parsed.SelectMany((p, i) => p.Expected.Select(e => $"{e.Id} Probe{i}.cs {e.Span} '{p.Source.Substring(e.Span.Start, e.Span.Length)}'")).ToList();
         var actualDiagnostics = Compiler.Diagnostics(compilation);
         var actual = actualDiagnostics.Select(d => $"{d.Id} {d.Location.SourceTree?.FilePath} {d.Location.SourceSpan} '{d.Location.SourceTree?.GetText().ToString(d.Location.SourceSpan)}'").ToList();
@@ -68,7 +85,15 @@ public static class Verify
         string actual = document.GetTextAsync().GetAwaiter().GetResult().ToString();
         if (Lf(actual) != Lf(expected))
             Assert.Fail("fixed source differs\n--- expected\n" + Lf(expected) + "\n--- actual\n" + Lf(actual));
-        var after = Compiler.Diagnostics(document.Project.GetCompilationAsync().GetAwaiter().GetResult()!);
+        AssertClean(document);
+    }
+
+    internal static ImmutableArray<Diagnostic> DocumentDiagnostics(Document document) =>
+        Compiler.Diagnostics(document.Project.GetCompilationAsync().GetAwaiter().GetResult()!);
+
+    internal static void AssertClean(Document document)
+    {
+        var after = DocumentDiagnostics(document);
         if (after.Length > 0) Assert.Fail("fixed source still has diagnostics:\n  " + string.Join("\n  ", after.Select(Compiler.Describe)));
     }
 
@@ -77,8 +102,7 @@ public static class Verify
     {
         Diagnostics(markup);
         var document = Document(Markup.Parse(markup).Source);
-        var compilation = document.Project.GetCompilationAsync().GetAwaiter().GetResult()!;
-        foreach (var diagnostic in Compiler.Diagnostics(compilation))
+        foreach (var diagnostic in DocumentDiagnostics(document))
             if (Actions(document, diagnostic).FirstOrDefault() is { } action)
                 Assert.Fail($"unexpected fix '{action.Title}' for {Compiler.Describe(diagnostic)}");
     }
@@ -99,14 +123,18 @@ public static class Verify
         applied = 0;
         for (int round = 0; round < 50; round++)
         {
-            var compilation = document.Project.GetCompilationAsync().GetAwaiter().GetResult()!;
-            var action = Compiler.Diagnostics(compilation).Select(d => Actions(document, d).FirstOrDefault()).FirstOrDefault(a => a is not null);
+            var action = DocumentDiagnostics(document).Select(d => Actions(document, d).FirstOrDefault()).FirstOrDefault(a => a is not null);
             if (action is null) return document;
-            var change = action.GetOperationsAsync(CancellationToken.None).GetAwaiter().GetResult().OfType<ApplyChangesOperation>().Single();
-            document = change.ChangedSolution.GetDocument(document.Id)!;
+            document = Apply(document, action);
             applied++;
         }
         throw new AssertionException("code fixes did not converge after 50 rounds");
+    }
+
+    internal static Document Apply(Document document, CodeAction action)
+    {
+        var change = action.GetOperationsAsync(CancellationToken.None).GetAwaiter().GetResult().OfType<ApplyChangesOperation>().Single();
+        return change.ChangedSolution.GetDocument(document.Id)!;
     }
 
     /// <summary>The fixes every code fix provider offers for <paramref name="diagnostic"/>.</summary>

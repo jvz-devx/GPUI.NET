@@ -101,22 +101,11 @@ public static class Gpx7003Tests
                 }
                 """));
 
-            t.Test("adversarial: the report survives spellings and placements, and an observer in the view or reaching its entity silences it", () => Prop.ForAll(Case, c =>
-            {
-                var diagnostics = Compiler.Diagnostics(Compiler.Compile(c.Source));
-                var other = diagnostics.Where(d => d.Id != "GPX7003").ToList();
-                Assert.True(other.Count == 0, "unexpected diagnostics:\n  " + string.Join("\n  ", other.Select(Compiler.Describe)) + "\n" + c.Source);
-                Assert.Equal(c.Expected ? 1 : 0, diagnostics.Count(d => d.Id == "GPX7003"), c.Source);
-            }, cases: 100));
+            t.Test("adversarial: the report survives spellings and placements, and an observer in the view or reaching its entity silences it", () => Verify.RuleCases(Case, cases: 100));
         });
     }
 
-    sealed record GlobalCase(string Source, bool Expected)
-    {
-        public override string ToString() => (Expected ? "expected" : "clean") + "\n" + Source;
-    }
-
-    static GlobalCase Case(Gen g)
+    static RuleCase Case(Gen g)
     {
         string cx = g.Pick("cx", "c", "@ctx");
         string read = g.Pick($"{cx}.Global<Settings>().Compact", $"{cx}.TryGlobal<Settings>() is null", $"{cx}.HasGlobal<Settings>()",
@@ -168,6 +157,6 @@ public static class Gpx7003Tests
                 }
             }
             """;
-        return new GlobalCase(source, during && cached && !observed && !shellObserves);
+        return new RuleCase(source, "GPX7003", during && cached && !observed && !shellObserves);
     }
 }

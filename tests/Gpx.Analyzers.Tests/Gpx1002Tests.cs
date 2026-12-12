@@ -39,17 +39,15 @@ public static class Gpx1002Tests
             }
             """) + Store));
 
-        t.Test("reported: collections, arrays and element type arguments", () => Verify.Diagnostics(Source.Probe("""
-            public static void Run(Entity<Store> store, List<Entity<Store>> stores, Entity<Store>[] array)
-            {
-                Ui.Div().Children({|GPX1002:stores|});
-                Ui.Div().Children({|GPX1002:array|});
-                Ui.Div().Children({|GPX1002:store|}, {|GPX1002:store|});
-                _ = {|GPX1002:store.WithAnimation|}(new ElementId("pulse"), new Animation(TimeSpan.FromSeconds(1)), (e, t) => e);
-                _ = {|GPX1002:Ui.UniformList|}(new ElementId("rows"), 3, (range, w, app) => stores);
-                Func<Entity<Store>> make = () => store;
-                Func<IIntoElement> later = {|GPX1002:make|};
-            }
+        t.Test("reported: collections, arrays and element type arguments", () => Verify.Diagnostics(Source.Run(
+            "Entity<Store> store, List<Entity<Store>> stores, Entity<Store>[] array", """
+            Ui.Div().Children({|GPX1002:stores|});
+            Ui.Div().Children({|GPX1002:array|});
+            Ui.Div().Children({|GPX1002:store|}, {|GPX1002:store|});
+            _ = {|GPX1002:store.WithAnimation|}(new ElementId("pulse"), new Animation(TimeSpan.FromSeconds(1)), (e, t) => e);
+            _ = {|GPX1002:Ui.UniformList|}(new ElementId("rows"), 3, (range, w, app) => stores);
+            Func<Entity<Store>> make = () => store;
+            Func<IIntoElement> later = {|GPX1002:make|};
             """) + Store));
 
         t.Test("not reported: views, abstract and interface types, object, type parameters and other conversions", () => Verify.Diagnostics(Source.Gpx + """

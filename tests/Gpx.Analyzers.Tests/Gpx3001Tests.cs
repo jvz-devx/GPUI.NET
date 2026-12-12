@@ -18,22 +18,20 @@ public static class Gpx3001Tests
 
     public static void Register(TestRegistry t) => t.Group("GPX3001", t =>
     {
-        t.Test("entity, window and App members in every off-thread starter are reported at the member name", () => Verify.NoCodeFix(Source.Probe(Store, """
-            public static void Check(Entity<Store> store, App app, Window window)
-            {
-                _ = Task.Run(() => store.{|GPX3001:Update|}(app, (s, c) => s.Count++));
-                _ = app.BackgroundExecutor.Run(() => store.{|GPX3001:Read|}(app).Rows.ToArray());
-                ThreadPool.QueueUserWorkItem(_ => window.{|GPX3001:Refresh|}());
-                ThreadPool.UnsafeQueueUserWorkItem(_ => app.{|GPX3001:RefreshWindows|}(), null);
-                new Thread(() => app.{|GPX3001:Quit|}()).Start();
-                Parallel.Invoke(() => app.{|GPX3001:RefreshWindows|}(), () => { });
-                Parallel.For(0, 3, i => store.{|GPX3001:Notify|}(app));
-                _ = new System.Threading.Timer(_ => app.{|GPX3001:Defer|}(a => { }), null, 0, 0);
-                _ = Task.Factory.StartNew(() => store.{|GPX3001:Notify|}(app));
-                _ = Task.Run(async () => { await Task.Yield(); store.{|GPX3001:Notify|}(app); });
-                _ = Task.Run(delegate { window.{|GPX3001:Refresh|}(); });
-            }
-            """)));
+        t.Test("entity, window and App members in every off-thread starter are reported at the member name", () => Verify.NoCodeFix(Source.Check(
+            "Entity<Store> store, App app, Window window", """
+            _ = Task.Run(() => store.{|GPX3001:Update|}(app, (s, c) => s.Count++));
+            _ = app.BackgroundExecutor.Run(() => store.{|GPX3001:Read|}(app).Rows.ToArray());
+            ThreadPool.QueueUserWorkItem(_ => window.{|GPX3001:Refresh|}());
+            ThreadPool.UnsafeQueueUserWorkItem(_ => app.{|GPX3001:RefreshWindows|}(), null);
+            new Thread(() => app.{|GPX3001:Quit|}()).Start();
+            Parallel.Invoke(() => app.{|GPX3001:RefreshWindows|}(), () => { });
+            Parallel.For(0, 3, i => store.{|GPX3001:Notify|}(app));
+            _ = new System.Threading.Timer(_ => app.{|GPX3001:Defer|}(a => { }), null, 0, 0);
+            _ = Task.Factory.StartNew(() => store.{|GPX3001:Notify|}(app));
+            _ = Task.Run(async () => { await Task.Yield(); store.{|GPX3001:Notify|}(app); });
+            _ = Task.Run(delegate { window.{|GPX3001:Refresh|}(); });
+            """, Store)));
 
         t.Test("the message says the unguarded getters race and the checked members throw", () =>
         {
@@ -52,75 +50,66 @@ public static class Gpx3001Tests
             Assert.True(diagnostics.Any(m => m.StartsWith("'Entity<Store>.Notify'", StringComparison.Ordinal) && m.Contains("throws InvalidOperationException", StringComparison.Ordinal)), string.Join("\n", diagnostics));
         });
 
-        t.Test("the catalog's Spawn example: a read inside BackgroundExecutor.Run is reported", () => Verify.Diagnostics(Source.Probe(Store, """
-            public static void Load(Entity<Store> store, Context<Store> cx) => cx.Spawn(async (weak, app) =>
-            {
+        t.Test("the catalog's Spawn example: a read inside BackgroundExecutor.Run is reported", () => Verify.Diagnostics(Source.Probe(Store,
+            Spawn.Context("Load(Entity<Store> store, Context<Store> cx)", """
                 var rows = await app.BackgroundExecutor.Run(() => store.{|GPX3001:Read|}(app).Rows.ToArray());
                 weak.TryUpdate(app, (s, c) => { s.Rows = rows; c.Notify(); });
+                """))));
+
+        t.Test("Context, handles, globals, Kit-style helpers taking App and a chain reported once", () => Verify.Diagnostics(Source.Check(
+            "Context<Store> cx, AnyWindowHandle handle, WeakEntity<Store> weak, FocusHandle focus, App app", """
+            _ = Task.Run(() => cx.{|GPX3001:Notify|}());
+            _ = Task.Run(() => handle.{|GPX3001:Update|}(app, (w, a) => { }));
+            _ = Task.Run(() => weak.{|GPX3001:TryUpdate|}(app, (s, c) => { }));
+            _ = Task.Run(() => app.{|GPX3001:Global|}<Store>());
+            _ = Task.Run(() => app.{|GPX3001:ActiveWindow|}?.Refresh());
+            _ = Task.Run(() => focus.{|GPX3001:Focus|}(handle.Window));
+            _ = Task.Run(() => SurfaceSource.{|GPX3001:Create|}(app));
+            _ = Task.Run(() => cx.{|GPX3001:Spawn|}(async (w, a) => await Task.Yield()));
+            _ = Task.Run(() => weak.Upgrade()?.{|GPX3001:Notify|}(app));
+            """, Store)));
+
+        t.Test("the thread-safe members, value types, element builders and a standalone Subscription stay clean", () => Verify.Diagnostics(Source.Check(
+            "Entity<Store> store, App app, AnyWindowHandle handle, Context<Store> cx, SurfaceSource source", """
+            _ = Task.Run(() =>
+            {
+                bool main = app.IsMainThread;
+                var now = app.Now;
+                var executor = app.BackgroundExecutor;
+                var id = store.Id;
+                bool released = store.IsReleased;
+                var type = store.EntityType;
+                var weak = store.Downgrade();
+                var strong = weak.Upgrade();
+                var weakId = weak.Id;
+                bool open = handle.IsOpen;
+                var windowId = handle.Id;
+                bool closed = handle.Window.IsClosed;
+                var entityId = cx.EntityId;
+                var size = new Size(1, 2);
+                var color = Rgba.FromRgb(0xff0000);
+                var div = Ui.Div().Child("built off-thread");
+                using var subscription = new Subscription(() => { });
+                subscription.Dispose();
+                string text = store.ToString();
+                int hash = store.GetHashCode();
+                bool same = store.Equals(store);
+                if (source.TryBeginFrame() is { } frame) { _ = frame.Pixels.Length; frame.Submit(); }
+                bool done = source.IsDisposed || source.Status == SurfaceStatus.Disposed;
             });
-            """)));
+            _ = Task.Factory.StartNew(() => store.Notify(app), CancellationToken.None, TaskCreationOptions.None, TaskScheduler.FromCurrentSynchronizationContext());
+            store.Notify(app);
+            """, Store)));
 
-        t.Test("Context, handles, globals, Kit-style helpers taking App and a chain reported once", () => Verify.Diagnostics(Source.Probe(Store, """
-            public static void Check(Context<Store> cx, AnyWindowHandle handle, WeakEntity<Store> weak, FocusHandle focus, App app)
+        t.Test("nested lambdas (posted back to the main thread) and local functions are not followed", () => Verify.Diagnostics(Source.Check("Entity<Store> store, App app", """
+            var ui = SynchronizationContext.Current!;
+            _ = Task.Run(() => ui.Post(_ => store.Notify(app), null));
+            _ = Task.Run(() =>
             {
-                _ = Task.Run(() => cx.{|GPX3001:Notify|}());
-                _ = Task.Run(() => handle.{|GPX3001:Update|}(app, (w, a) => { }));
-                _ = Task.Run(() => weak.{|GPX3001:TryUpdate|}(app, (s, c) => { }));
-                _ = Task.Run(() => app.{|GPX3001:Global|}<Store>());
-                _ = Task.Run(() => app.{|GPX3001:ActiveWindow|}?.Refresh());
-                _ = Task.Run(() => focus.{|GPX3001:Focus|}(handle.Window));
-                _ = Task.Run(() => SurfaceSource.{|GPX3001:Create|}(app));
-                _ = Task.Run(() => cx.{|GPX3001:Spawn|}(async (w, a) => await Task.Yield()));
-                _ = Task.Run(() => weak.Upgrade()?.{|GPX3001:Notify|}(app));
-            }
-            """)));
-
-        t.Test("the thread-safe members, value types, element builders and a standalone Subscription stay clean", () => Verify.Diagnostics(Source.Probe(Store, """
-            public static void Check(Entity<Store> store, App app, AnyWindowHandle handle, Context<Store> cx, SurfaceSource source)
-            {
-                _ = Task.Run(() =>
-                {
-                    bool main = app.IsMainThread;
-                    var now = app.Now;
-                    var executor = app.BackgroundExecutor;
-                    var id = store.Id;
-                    bool released = store.IsReleased;
-                    var type = store.EntityType;
-                    var weak = store.Downgrade();
-                    var strong = weak.Upgrade();
-                    var weakId = weak.Id;
-                    bool open = handle.IsOpen;
-                    var windowId = handle.Id;
-                    bool closed = handle.Window.IsClosed;
-                    var entityId = cx.EntityId;
-                    var size = new Size(1, 2);
-                    var color = Rgba.FromRgb(0xff0000);
-                    var div = Ui.Div().Child("built off-thread");
-                    using var subscription = new Subscription(() => { });
-                    subscription.Dispose();
-                    string text = store.ToString();
-                    int hash = store.GetHashCode();
-                    bool same = store.Equals(store);
-                    if (source.TryBeginFrame() is { } frame) { _ = frame.Pixels.Length; frame.Submit(); }
-                    bool done = source.IsDisposed || source.Status == SurfaceStatus.Disposed;
-                });
-                _ = Task.Factory.StartNew(() => store.Notify(app), CancellationToken.None, TaskCreationOptions.None, TaskScheduler.FromCurrentSynchronizationContext());
-                store.Notify(app);
-            }
-            """)));
-
-        t.Test("nested lambdas (posted back to the main thread) and local functions are not followed", () => Verify.Diagnostics(Source.Probe(Store, """
-            public static void Check(Entity<Store> store, App app)
-            {
-                var ui = SynchronizationContext.Current!;
-                _ = Task.Run(() => ui.Post(_ => store.Notify(app), null));
-                _ = Task.Run(() =>
-                {
-                    Apply();
-                    void Apply() => store.Notify(app);
-                });
-            }
-            """)));
+                Apply();
+                void Apply() => store.Notify(app);
+            });
+            """, Store)));
 
         t.Test("a method group passed to new Thread is followed into its method in the same file, and reported once", () => Verify.Diagnostics(Store + """
             sealed class Producer(App app, Entity<Store> store)
@@ -176,49 +165,39 @@ public static class Gpx3001Tests
         });
 
         // R13 review 5, minor 9: a delegate kept in a local before Task.Run, and a System.Timers.Timer Elapsed handler, were not seen.
-        t.Test("a lambda kept in a local and then started, and a System.Timers.Timer Elapsed handler, are reported", () => Verify.Diagnostics(Store + """
-            sealed class Ticker
-            {
-                readonly System.Timers.Timer _timer = new(100);
-                public void Start(Entity<Store> store, App app) => _timer.Elapsed += (_, _) => store.{|GPX3001:Notify|}(app);
-            }
-
-            static class Probe
-            {
-                public static void Check(Entity<Store> store, App app)
+        t.Test("a lambda kept in a local and then started, and a System.Timers.Timer Elapsed handler, are reported", () => Verify.Diagnostics(Source.Check(
+            "Entity<Store> store, App app", """
+                Action work = () => store.{|GPX3001:Update|}(app, (s, c) => s.Count++);
+                _ = Task.Run(work);
+                var timer = new System.Timers.Timer(100);
+                timer.Elapsed += (_, _) => store.{|GPX3001:Notify|}(app);
+                new System.Timers.Timer(5).Elapsed += delegate { app.{|GPX3001:RefreshWindows|}(); };
+                """, Store + """
+                sealed class Ticker
                 {
-                    Action work = () => store.{|GPX3001:Update|}(app, (s, c) => s.Count++);
-                    _ = Task.Run(work);
-                    var timer = new System.Timers.Timer(100);
-                    timer.Elapsed += (_, _) => store.{|GPX3001:Notify|}(app);
-                    new System.Timers.Timer(5).Elapsed += delegate { app.{|GPX3001:RefreshWindows|}(); };
+                    readonly System.Timers.Timer _timer = new(100);
+                    public void Start(Entity<Store> store, App app) => _timer.Elapsed += (_, _) => store.{|GPX3001:Notify|}(app);
                 }
-            }
-            """));
+                """ + "\n\n")));
 
-        t.Test("not reported: a local written again or only invoked, an Elapsed handler with a SynchronizingObject, and a timer from elsewhere", () => Verify.Diagnostics(Store + """
-            sealed class Synced
-            {
-                readonly System.Timers.Timer _timer = new(100);
-                public Synced(System.ComponentModel.ISynchronizeInvoke sync) => _timer.SynchronizingObject = sync;
-                public void Start(Entity<Store> store, App app) => _timer.Elapsed += (_, _) => store.Notify(app);
-            }
-
-            static class Probe
-            {
-                public static void Check(Entity<Store> store, App app, System.Timers.Timer given, System.ComponentModel.ISynchronizeInvoke sync)
+        t.Test("not reported: a local written again or only invoked, an Elapsed handler with a SynchronizingObject, and a timer from elsewhere", () => Verify.Diagnostics(Source.Check(
+            "Entity<Store> store, App app, System.Timers.Timer given, System.ComponentModel.ISynchronizeInvoke sync", """
+                Action rewritten = () => store.Notify(app);
+                rewritten = () => { };
+                _ = Task.Run(rewritten);
+                Action local = () => store.Notify(app);
+                local();
+                var timer = new System.Timers.Timer(100) { SynchronizingObject = sync };
+                timer.Elapsed += (_, _) => store.Notify(app);
+                given.Elapsed += (_, _) => store.Notify(app);
+                """, Store + """
+                sealed class Synced
                 {
-                    Action rewritten = () => store.Notify(app);
-                    rewritten = () => { };
-                    _ = Task.Run(rewritten);
-                    Action local = () => store.Notify(app);
-                    local();
-                    var timer = new System.Timers.Timer(100) { SynchronizingObject = sync };
-                    timer.Elapsed += (_, _) => store.Notify(app);
-                    given.Elapsed += (_, _) => store.Notify(app);
+                    readonly System.Timers.Timer _timer = new(100);
+                    public Synced(System.ComponentModel.ISynchronizeInvoke sync) => _timer.SynchronizingObject = sync;
+                    public void Start(Entity<Store> store, App app) => _timer.Elapsed += (_, _) => store.Notify(app);
                 }
-            }
-            """));
+                """ + "\n\n")));
 
         t.Test("blind spots stay silent: helpers, method groups from another file, ContinueWith", () => Verify.Diagnostics(Store + """
             static partial class Probe
@@ -241,19 +220,17 @@ public static class Gpx3001Tests
             }
             """));
 
-        t.Test("regress/ContinueWith on TaskScheduler.Default starts off the main thread; ExecuteSynchronously, another or the current scheduler does not", () => Verify.Diagnostics(Source.Probe(Store, """
-            public static void Check(Entity<Store> store, App app)
-            {
-                _ = Task.Delay(10).ContinueWith(_ => store.{|GPX3001:Notify|}(app), TaskScheduler.Default);
-                _ = Task.FromResult(1).ContinueWith(t => store.{|GPX3001:Update|}(app, (s, c) => s.Count = t.Result),
-                    CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
-                _ = Task.Delay(10).ContinueWith(_ => store.Notify(app), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously,
-                    TaskScheduler.Default);
-                _ = Task.Delay(10).ContinueWith(_ => store.Notify(app), TaskScheduler.FromCurrentSynchronizationContext());
-                _ = Task.Delay(10).ContinueWith(_ => store.Notify(app), TaskScheduler.Current);
-                _ = Task.Delay(10).ContinueWith(_ => store.Notify(app));
-            }
-            """)));
+        t.Test("regress/ContinueWith on TaskScheduler.Default starts off the main thread; ExecuteSynchronously, another or the current scheduler does not", () => Verify.Diagnostics(Source.Check(
+            "Entity<Store> store, App app", """
+            _ = Task.Delay(10).ContinueWith(_ => store.{|GPX3001:Notify|}(app), TaskScheduler.Default);
+            _ = Task.FromResult(1).ContinueWith(t => store.{|GPX3001:Update|}(app, (s, c) => s.Count = t.Result),
+                CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+            _ = Task.Delay(10).ContinueWith(_ => store.Notify(app), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
+            _ = Task.Delay(10).ContinueWith(_ => store.Notify(app), TaskScheduler.FromCurrentSynchronizationContext());
+            _ = Task.Delay(10).ContinueWith(_ => store.Notify(app), TaskScheduler.Current);
+            _ = Task.Delay(10).ContinueWith(_ => store.Notify(app));
+            """, Store)));
 
         t.Test("generic wrappers, partial classes, pattern matching and extension calls are reported", () => Verify.Diagnostics(Store + """
             static class Extensions
@@ -283,16 +260,13 @@ public static class Gpx3001Tests
             }
             """));
 
-        t.Test("adversarial rewrites keep every report and keep the clean code clean", () => ThreadVariants.Check(Source.Probe(Store, """
-            public static void Check(Entity<Store> store, App app, Window window)
-            {
-                _ = Task.Run(() => store.{|GPX3001:Update|}(app, (s, c) => s.Count++));
-                _ = Task.Run(() => window.{|GPX3001:Refresh|}());
-                _ = Task.Run(() => { var id = store.Id; bool gone = store.IsReleased; bool main = app.IsMainThread; });
-                _ = app.BackgroundExecutor.Run(() => store?.{|GPX3001:Read|}(app).Count ?? 0);
-                store.Notify(app);
-            }
-            """), ["store", "app", "window"]));
+        t.Test("adversarial rewrites keep every report and keep the clean code clean", () => ThreadVariants.Check(Source.Check("Entity<Store> store, App app, Window window", """
+            _ = Task.Run(() => store.{|GPX3001:Update|}(app, (s, c) => s.Count++));
+            _ = Task.Run(() => window.{|GPX3001:Refresh|}());
+            _ = Task.Run(() => { var id = store.Id; bool gone = store.IsReleased; bool main = app.IsMainThread; });
+            _ = app.BackgroundExecutor.Run(() => store?.{|GPX3001:Read|}(app).Count ?? 0);
+            store.Notify(app);
+            """, Store), ["store", "app", "window"]));
 
         t.Test("no Gpx reference: the rule stays off", () =>
         {
