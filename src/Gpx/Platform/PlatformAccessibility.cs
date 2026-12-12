@@ -3,7 +3,7 @@
 namespace Gpx;
 
 /// <summary>A window's accessibility tree as seen by the platform layer. The core window hands one to
-/// <see cref="IPlatformWindow.Accessibility"/>; the platform sets <see cref="Active"/> when an assistive client first asks,
+/// <see cref="IWindowAccessibility.Accessibility"/>; the platform sets <see cref="Active"/> when an assistive client first asks,
 /// mirrors <see cref="Tree"/> after every <see cref="TreeChanged"/>, and routes the client's actions through <see cref="Perform"/>.
 /// All members are used on the main thread.</summary>
 internal interface IPlatformAccessibility

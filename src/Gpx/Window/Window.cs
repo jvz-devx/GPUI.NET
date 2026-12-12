@@ -24,6 +24,7 @@ public readonly record struct PaintQuad(Bounds Bounds, Corners CornerRadii, Back
 public sealed partial class Window
 {
     readonly AppCore _core;
+    readonly WindowSubscriptions _subscriptions;
     internal readonly IPlatformWindow PlatformWindow;
     internal readonly List<EntitySlot> OwnedEntities = new();
     AnyView? _root;
@@ -71,6 +72,7 @@ public sealed partial class Window
     {
         _core = core;
         PlatformWindow = platformWindow;
+        _subscriptions = new WindowSubscriptions(this, core);
         Id = id;
         Handle = new AnyWindowHandle(this);
         StackSeq = ++core.StackCounter;
@@ -106,7 +108,7 @@ public sealed partial class Window
         OnWindowActivationChanged(active, _core.Root);
         MarkDirty(InvalidationKind.Activation, null, active ? "active" : "inactive");
         var errors = new CallbackErrors();
-        _core.RunListObservers(_activationObservers, null, ref errors, this);
+        _subscriptions.Activated(ref errors);
         if (active) errors.Run(() => _core.WindowTabs.UpdateLastActive(Id));
         errors.Run(RetryDeferredFrameNow);
         errors.ThrowPrimary();
@@ -114,7 +116,7 @@ public sealed partial class Window
 
     void ApplyPlatformMove()
     {
-        if (!IsClosed) RunObservers(_boundsObservers);
+        if (!IsClosed) _subscriptions.BoundsChanged();
     }
 
     void ApplyPlatformResize(Size size, float scale)
@@ -123,7 +125,7 @@ public sealed partial class Window
         _viewport = size;
         _scale = scale;
         MarkDirty(InvalidationKind.Resize, null, _reasons is null ? null : $"{size.Width}x{size.Height}@{scale}");
-        RunObservers(_boundsObservers);
+        _subscriptions.BoundsChanged();
     }
 
     internal static WindowHandle<V> Open<V>(AppCore core, WindowOptions options, Func<Window, App, Entity<V>> build) where V : class, IRender<V>
@@ -263,10 +265,8 @@ public sealed partial class Window
     /// <summary>Content bounds in logical px, origin at the content top-left (layout space). For the position on screen use <see cref="ScreenBounds"/>.</summary>
     public Bounds Bounds => new(new Point(0, 0), _viewport);
 
-    readonly List<SubEntry> _boundsObservers = new(), _activationObservers = new();
-    readonly HashSet<SubEntry> _scopedSubscriptions = [];
-    internal Subscription AddBoundsObserver(Action<Window, App> f, EntitySlot subscriber) => AddObs(_boundsObservers, f, subscriber);
-    internal Subscription AddActivationObserver(Action<Window, App> f, EntitySlot subscriber) => AddObs(_activationObservers, f, subscriber);
+    internal Subscription AddBoundsObserver(Action<Window, App> f, EntitySlot subscriber) => _subscriptions.ObserveBounds(f, subscriber);
+    internal Subscription AddActivationObserver(Action<Window, App> f, EntitySlot subscriber) => _subscriptions.ObserveActivation(f, subscriber);
     /// <summary>Rejects asynchronous callbacks.</summary>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     [Obsolete(SynchronousCallback.UseSpawn, error: true)]
@@ -281,7 +281,7 @@ public sealed partial class Window
     public Subscription ObserveBounds(Action<Window, App> f)
     {
         _core.CheckThread("Window.ObserveBounds");
-        return AddObs(_boundsObservers, f);
+        return _subscriptions.ObserveBounds(f);
     }
     /// <summary>Rejects asynchronous callbacks.</summary>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
@@ -296,22 +296,10 @@ public sealed partial class Window
     public Subscription ObserveActivation(Action<Window, App> f)
     {
         _core.CheckThread("Window.ObserveActivation");
-        return AddObs(_activationObservers, f);
+        return _subscriptions.ObserveActivation(f);
     }
-    Subscription AddObs(List<SubEntry> list, Action<Window, App> f, EntitySlot? subscriber = null)
-        => _core.AddListObserver(list, (_, app) => f(this, app), subscriber, this);
+    internal void TrackSubscription(SubEntry entry) => _subscriptions.Track(entry);
 
-    internal void TrackSubscription(SubEntry entry)
-    {
-        _scopedSubscriptions.Add(entry);
-        entry.Unlink += item => _scopedSubscriptions.Remove(item);
-    }
-    void RunObservers(List<SubEntry> list)
-    {
-        var errors = new CallbackErrors();
-        _core.RunListObservers(list, null, ref errors, this);
-        errors.ThrowPrimary();
-    }
     /// <summary>Called before a user-initiated close; return false to keep the window open.</summary>
     /// <remarks>Only a close the platform asks for (the close button, the system menu) consults f; <see cref="Close"/> closes
     /// without asking. A window holds one such callback: a second call replaces the first.</remarks>
@@ -438,9 +426,7 @@ public sealed partial class Window
         var errors = new CallbackErrors();
         _nextFrameCallbacks.Clear();
         _testRoot = null;
-        foreach (var subscription in _scopedSubscriptions.ToArray()) subscription.Cancel();
-        errors.Run(() => PlatformWindow.OnVisibilityChange = null);
-        errors.Run(() => PlatformWindow.OnSystemWindowTabAction = null);
+        _subscriptions.Close(ref errors);
         errors.Run(CloseInput);
         AccessibilityClose();
         errors.Run(ClearCompletedImages);

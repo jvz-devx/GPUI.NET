@@ -8,7 +8,8 @@ public readonly record struct WindowBounds(WindowStartState State, Bounds Restor
 public sealed partial class Window
 {
     WindowAppearance _appearance;
-    readonly List<SubEntry> _appearanceObservers = new();
+    internal IWindowTabs? NativeTabs => PlatformWindow as IWindowTabs;
+    IWindowTitlebar? Titlebar => PlatformWindow as IWindowTitlebar;
 
     /// <summary>Content area in screen coordinates (logical px, origin at the top-left of the primary display, y down;
     /// GPUI: window.bounds()). Platforms that do not track position report origin 0.</summary>
@@ -102,8 +103,8 @@ public sealed partial class Window
     /// <returns>A subscription: dispose it to stop. It ends by itself when the window closes; on a closed window an inactive
     /// subscription is returned and f never runs.</returns>
     /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
-    public Subscription ObserveAppearance(Action<Window, App> f) => AddObs(_appearanceObservers, f);
-    internal Subscription AddAppearanceObserver(Action<Window, App> f, EntitySlot subscriber) => AddObs(_appearanceObservers, f, subscriber);
+    public Subscription ObserveAppearance(Action<Window, App> f) => _subscriptions.ObserveAppearance(f);
+    internal Subscription AddAppearanceObserver(Action<Window, App> f, EntitySlot subscriber) => _subscriptions.ObserveAppearance(f, subscriber);
 
     /// <summary>App appearance changed: re-reads the window's appearance; on change re-renders and notifies observers.</summary>
     internal void PlatformAppearanceChanged()
@@ -113,15 +114,10 @@ public sealed partial class Window
         if (a == _appearance) return;
         _appearance = a;
         MarkDirty(InvalidationKind.Appearance, null, a.ToString());
-        RunObservers(_appearanceObservers);
+        _subscriptions.AppearanceChanged();
     }
 
     // ---------------- window chrome (GPUI window.rs @7c643f45). Forwarders to IPlatformWindow; see docs/WINDOW-CHROME.md.
-    readonly List<SubEntry> _visibilityObservers = new();
-    bool _visibilityWired;
-    readonly List<SubEntry> _tabActionObservers = new();
-    bool _tabActionWired;
-    SystemWindowTabAction _lastTabAction;
 
     /// <summary>The window title as the platform has it (GPUI: window_title).</summary>
     /// <returns>The platform window's current title.</returns>
@@ -133,21 +129,21 @@ public sealed partial class Window
     /// <summary>Sets the file this window represents, or null (GPUI: set_document_path; macOS: proxy icon and AXDocument).</summary>
     /// <param name="path">The file's path, or null for none.</param>
     /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
-    public void SetDocumentPath(string? path) { _core.CheckThread("Window.SetDocumentPath"); PlatformWindow.SetDocumentPath(path); }
+    public void SetDocumentPath(string? path) { _core.CheckThread("Window.SetDocumentPath"); Titlebar?.SetDocumentPath(path); }
     /// <summary>The file this window represents, or null.</summary>
-    public string? DocumentPath => PlatformWindow.DocumentPath;
+    public string? DocumentPath => Titlebar?.DocumentPath;
     /// <summary>Performs the system titlebar double-click action for this window (GPUI: titlebar_double_click). For custom titlebars:
     /// call it from the titlebar's double-click handler.</summary>
     /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
-    public void TitlebarDoubleClick() { _core.CheckThread("Window.TitlebarDoubleClick"); PlatformWindow.TitlebarDoubleClick(IsResizable, IsMinimizable); }
+    public void TitlebarDoubleClick() { _core.CheckThread("Window.TitlebarDoubleClick"); Titlebar?.TitlebarDoubleClick(IsResizable, IsMinimizable); }
     /// <summary>Moves the macOS window buttons to position, window px from the top-left (GPUI: set_traffic_light_position).</summary>
     /// <param name="position">The buttons' position in window pixels from the top-left; platforms other than macOS ignore it.</param>
     /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
-    public void SetTrafficLightPosition(Point position) { _core.CheckThread("Window.SetTrafficLightPosition"); PlatformWindow.SetTrafficLightPosition(position); }
+    public void SetTrafficLightPosition(Point position) { _core.CheckThread("Window.SetTrafficLightPosition"); Titlebar?.SetTrafficLightPosition(position); }
     /// <summary>Shows or hides the native titlebar and its buttons (GPUI: set_native_titlebar_visibility).</summary>
     /// <param name="visible">True to show the native titlebar.</param>
     /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
-    public void SetNativeTitlebarVisibility(bool visible) { _core.CheckThread("Window.SetNativeTitlebarVisibility"); PlatformWindow.SetNativeTitlebarVisible(visible); }
+    public void SetNativeTitlebarVisibility(bool visible) { _core.CheckThread("Window.SetNativeTitlebarVisibility"); Titlebar?.SetNativeTitlebarVisible(visible); }
     /// <summary>Window controls the platform supports (GPUI: window_controls).</summary>
     /// <returns>Which of fullscreen, maximize, minimize and the window menu the platform offers for this window.</returns>
     public WindowControls WindowControls() => PlatformWindow.WindowControls;
@@ -180,27 +176,15 @@ public sealed partial class Window
     public Subscription ObserveWindowVisibility(Action<WindowVisibility, Window, App> f)
     {
         _core.CheckThread("Window.ObserveWindowVisibility");
-        return AddPlatformObs(ref _visibilityWired, () => PlatformWindow.OnVisibilityChange = OnPlatformVisibilityChanged,
-            _visibilityObservers, (w, app) => f(w.Visibility, w, app));
+        return _subscriptions.ObserveVisibility(f);
     }
-
-    // Wires the platform callback on the first observer, then adds this one.
-    Subscription AddPlatformObs(ref bool wired, Action wire, List<SubEntry> list, Action<Window, App> f)
-    {
-        if (IsClosed) return _core.InactiveSubscription;
-        if (!wired) { wired = true; wire(); }
-        return AddObs(list, f);
-    }
-
-    void OnPlatformVisibilityChanged(WindowVisibility visibility)
-        => _core.Batch(() => { if (!IsClosed) RunObservers(_visibilityObservers); });
 
     /// <summary>The windows in this window's native tab group with their titles, in tab order (GPUI: tabbed_windows); null when the
     /// platform has no native tabs. Platform windows Gpx did not open are skipped.</summary>
     /// <returns>A new list of the tabs, or null when the platform reports no tab group.</returns>
     public IReadOnlyList<SystemWindowTab>? TabbedWindows()
     {
-        if (PlatformWindow.TabbedWindows is not { } tabs) return null;
+        if (NativeTabs?.TabbedWindows is not { } tabs) return null;
         var result = new List<SystemWindowTab>(tabs.Count);
         foreach (var pw in tabs)
             foreach (var w in _core.Windows)
@@ -208,28 +192,28 @@ public sealed partial class Window
         return result;
     }
     /// <summary>Whether the native tab bar is shown (GPUI: tab_bar_visible).</summary>
-    public bool TabBarVisible => PlatformWindow.TabBarVisible;
+    public bool TabBarVisible => NativeTabs?.TabBarVisible ?? false;
     /// <summary>Merges every window with the same tabbing identifier into this window's tabs (GPUI: merge_all_windows).</summary>
     /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
-    public void MergeAllWindows() { _core.CheckThread("Window.MergeAllWindows"); PlatformWindow.MergeAllWindows(); }
+    public void MergeAllWindows() { _core.CheckThread("Window.MergeAllWindows"); NativeTabs?.MergeAllWindows(); }
     /// <summary>Moves this window's tab into its own window (GPUI: move_tab_to_new_window).</summary>
     /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
-    public void MoveTabToNewWindow() { _core.CheckThread("Window.MoveTabToNewWindow"); PlatformWindow.MoveTabToNewWindow(); }
+    public void MoveTabToNewWindow() { _core.CheckThread("Window.MoveTabToNewWindow"); NativeTabs?.MoveTabToNewWindow(); }
     /// <summary>Shows or hides the native tab overview (GPUI: toggle_window_tab_overview).</summary>
     /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
-    public void ToggleWindowTabOverview() { _core.CheckThread("Window.ToggleWindowTabOverview"); PlatformWindow.ToggleWindowTabOverview(); }
+    public void ToggleWindowTabOverview() { _core.CheckThread("Window.ToggleWindowTabOverview"); NativeTabs?.ToggleWindowTabOverview(); }
     /// <summary>Sets the native tabbing identifier, or null to turn automatic tabbing off (GPUI: set_tabbing_identifier).</summary>
     /// <param name="identifier">Windows with the same identifier are tabbed together; null turns automatic tabbing off.</param>
     /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
-    public void SetTabbingIdentifier(string? identifier) { _core.CheckThread("Window.SetTabbingIdentifier"); PlatformWindow.SetTabbingIdentifier(identifier); }
+    public void SetTabbingIdentifier(string? identifier) { _core.CheckThread("Window.SetTabbingIdentifier"); NativeTabs?.SetTabbingIdentifier(identifier); }
     /// <summary>The window's native restorable state as an opaque blob, or null (GPUI: native_window_state).</summary>
     /// <returns>A platform-specific blob to pass to <see cref="RestoreNativeWindowState"/> later, or null when the platform has
     /// none or the window is fullscreen.</returns>
-    public byte[]? NativeWindowState() => PlatformWindow.NativeWindowState();
+    public byte[]? NativeWindowState() => (PlatformWindow as IWindowRestoration)?.NativeWindowState();
     /// <summary>Restores a blob from NativeWindowState (GPUI: restore_native_window_state).</summary>
     /// <param name="state">A blob <see cref="NativeWindowState"/> returned on the same platform.</param>
     /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
-    public void RestoreNativeWindowState(ReadOnlySpan<byte> state) { _core.CheckThread("Window.RestoreNativeWindowState"); PlatformWindow.RestoreNativeWindowState(state); }
+    public void RestoreNativeWindowState(ReadOnlySpan<byte> state) { _core.CheckThread("Window.RestoreNativeWindowState"); (PlatformWindow as IWindowRestoration)?.RestoreNativeWindowState(state); }
     /// <summary>Rejects asynchronous callbacks.</summary>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     [Obsolete(SynchronousCallback.UseSpawn, error: true)]
@@ -247,17 +231,8 @@ public sealed partial class Window
     public Subscription ObserveSystemWindowTabActions(Action<SystemWindowTabAction, Window, App> f)
     {
         _core.CheckThread("Window.ObserveSystemWindowTabActions");
-        return AddPlatformObs(ref _tabActionWired, () => PlatformWindow.OnSystemWindowTabAction = OnPlatformSystemWindowTabAction,
-            _tabActionObservers, (w, app) => f(w._lastTabAction, w, app));
+        return _subscriptions.ObserveTabActions(f);
     }
-
-    void OnPlatformSystemWindowTabAction(SystemWindowTabAction action)
-        => _core.Batch(() =>
-        {
-            if (IsClosed) return;
-            _lastTabAction = action;
-            RunObservers(_tabActionObservers);
-        });
 }
 
 /// <summary>One native tab (GPUI: SystemWindowTab): its title and the Gpx window.</summary>

@@ -213,7 +213,8 @@ public sealed class SystemWindowTabController
         var tabs = window.TabbedWindows() is { Count: > 0 } reported ? reported : [own];
         AddTab(window.Id, tabs);
         if (GroupOf(window.Id) is null || Duplicated()) SyncTabGroup(tabs);   // a platform list that matches no record: trust the platform
-        window.ObserveSystemWindowTabActions((action, w, _) => HandleSystemAction(action, w));
+        if (window.NativeTabs is not null)
+            window.ObserveSystemWindowTabActions((action, w, _) => HandleSystemAction(action, w));
     }
 
     internal void WindowActivated(Window window)
@@ -230,8 +231,8 @@ public sealed class SystemWindowTabController
             case SystemWindowTabAction.MoveTabToNewWindow: MoveTabToNewWindow(window.Id); break;
             case SystemWindowTabAction.MergeAllWindows:
                 // The platform merges windows that share the tabbing identifier (AppKit); without one it merges nothing.
-                var tid = window.PlatformWindow.TabbingIdentifier;
-                if (tid is not null) MergeWhere(window.Id, w => w.Window.PlatformWindow.TabbingIdentifier == tid);
+                var tid = window.NativeTabs?.TabbingIdentifier;
+                if (tid is not null) MergeWhere(window.Id, w => w.Window.NativeTabs?.TabbingIdentifier == tid);
                 break;
             case SystemWindowTabAction.SelectNextTab or SystemWindowTabAction.SelectPreviousTab:
                 break;   // done by the platform; the selected tab's activation syncs the model and its last-active mark

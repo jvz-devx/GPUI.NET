@@ -57,8 +57,8 @@ static class AccessibilityTests
         {
             using var w = (MacWindow)P.OpenWindow(new WindowOptions { Title = "a11y-off", Bounds = new Bounds(200, 200, 300, 200) });
             var fake = new FakeTree(); var form = new Form(); fake.Set(form.Build());
-            ((IPlatformWindow)w).Accessibility = fake;
-            Assert.True(ReferenceEquals(fake, ((IPlatformWindow)w).Accessibility), "IPlatformWindow.Accessibility stored");
+            ((IWindowAccessibility)w).Accessibility = fake;
+            Assert.True(ReferenceEquals(fake, ((IWindowAccessibility)w).Accessibility), "IWindowAccessibility.Accessibility stored");
             for (int i = 0; i < 5; i++) P.PumpEvents(0.01);
             Assert.True(!fake.Active && !w.AccessibilityRequested, "no collection before an assistive client asks");
             Assert.Equal(0, w.AccessibilityNotifications.Updates);

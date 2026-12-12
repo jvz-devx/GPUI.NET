@@ -1,5 +1,5 @@
 // Connects the Linux platform to the AT-SPI2 bridge.
-// The bridge is created when the first window hands over its accessibility tree (IPlatformWindow.Accessibility); it reuses the
+// The bridge is created when the first window hands over its accessibility tree (IWindowAccessibility.Accessibility); it reuses the
 // session bus of the desktop services (LinuxPlatform.Desktop.cs) and opens its own connection to the accessibility bus.
 using System.Runtime.Versioning;
 using Gpx.Platform.Linux.Accessibility;

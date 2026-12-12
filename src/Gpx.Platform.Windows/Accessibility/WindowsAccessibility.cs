@@ -1,7 +1,7 @@
 // UI Automation export of one window's accessibility tree (docs/WINDOWS-BACKEND.md), the behavior upstream gets from AccessKit's
 // Windows adapter: WM_GETOBJECT(UiaRootObjectId) answers a fragment root, every node is a fragment, patterns follow the node's
 // actions and state, and tree diffs raise focus/property/structure events. Core hands the tree over through
-// IPlatformWindow.Accessibility on the first frame; the first WM_GETOBJECT turns IPlatformAccessibility.Active on.
+// IWindowAccessibility.Accessibility on the first frame; the first WM_GETOBJECT turns IPlatformAccessibility.Active on.
 using System.Runtime.Versioning;
 using Gpx.Platform.Windows.Interop;
 using static Gpx.Platform.Windows.Interop.UiaIds;

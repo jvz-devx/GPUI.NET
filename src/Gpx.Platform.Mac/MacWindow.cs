@@ -6,7 +6,7 @@ namespace Gpx.Platform.Mac;
 
 /// <summary>The display link runs only while a frame is pending. Keys go to OnInput first; only unhandled keys reach the input
 /// method when the focused element accepts text, the order gpui_macos/src/window.rs uses.</summary>
-internal sealed unsafe partial class MacWindow : IPlatformWindow
+internal sealed unsafe partial class MacWindow : IPlatformWindow, IWindowAccessibility, IWindowTitlebar, IWindowTabs, IWindowRestoration
 {
     readonly MacPlatform _platform;
     readonly WindowOptions _options;

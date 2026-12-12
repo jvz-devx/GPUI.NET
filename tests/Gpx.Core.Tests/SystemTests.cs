@@ -208,6 +208,17 @@ static class SystemTests
             sa.Dispose();
             pa.SimulateSystemWindowTabAction(SystemWindowTabAction.ToggleTabBar);
             Assert.Equal(6, seen.Count, "disposed subscription: no call");
+
+            var nested = new List<SystemWindowTabAction>();
+            using var trigger = a.Window.ObserveSystemWindowTabActions((act, _, _) =>
+            {
+                if (act == SystemWindowTabAction.SelectNextTab)
+                    pa.SimulateSystemWindowTabAction(SystemWindowTabAction.SelectPreviousTab);
+            });
+            using var observer = a.Window.ObserveSystemWindowTabActions((act, _, _) => nested.Add(act));
+            pa.SimulateSystemWindowTabAction(SystemWindowTabAction.SelectNextTab);
+            Assert.SequenceEqual(new[] { SystemWindowTabAction.SelectPreviousTab, SystemWindowTabAction.SelectNextTab },
+                nested, "a nested tab action must not overwrite the outer action for later observers");
         });
 
         t.AppTest("window kind: WindowKind.AnchoredPopup is rejected like upstream (PopupNotSupportedException); PopupOptions defaults", new Size(100, 100), 1, cx =>

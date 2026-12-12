@@ -8,7 +8,7 @@ using Gpx.Platform.Windows.Rendering;
 namespace Gpx.Platform.Windows;
 
 [SupportedOSPlatform("windows")]
-internal sealed unsafe partial class WindowsWindow : IPlatformWindow
+internal sealed unsafe partial class WindowsWindow : IPlatformWindow, IWindowAccessibility
 {
     readonly WindowsPlatform _platform;
     readonly WindowOptions _options;
@@ -159,7 +159,7 @@ internal sealed unsafe partial class WindowsWindow : IPlatformWindow
     public global::Gpx.Platform.Windows.Accessibility.WindowsAccessibility? UiAutomation { get; internal set; }
 
     IPlatformAccessibility? _a11ySource;
-    IPlatformAccessibility? IPlatformWindow.Accessibility
+    IPlatformAccessibility? IWindowAccessibility.Accessibility
     {
         get => _a11ySource;
         set

@@ -4,13 +4,15 @@ Reference: upstream zed @7c643f45 `crates/gpui/src/platform.rs` (PlatformWindow,
 API) and `crates/gpui_macos/src/window.rs` (macOS behavior). Behavior was read from upstream; the code is original. The titlebar drag
 rectangle uses a private AppKit selector (see `AppOwnsTitlebarDrag`).
 
-Everything here is in the internal backend contract `IPlatformWindow` (src/Gpx/Platform/Platform.cs) as additive members with
-defaults, forwarded by the public `Window` (src/Gpx/Window/Window.System.cs), implemented on macOS in src/Gpx.Platform.Mac/MacWindow.Chrome.cs
-+ native/src/gpx_window.m, and simulated in the headless platform so app code is testable without a window server.
+The public [Window API](../src/Gpx/Window/Window.System.cs) delegates to the
+[platform contracts](../src/Gpx/Platform/PlatformWindow.cs). Native tabs, titlebar controls and state restoration
+are optional. Only macOS and the headless simulator implement `IWindowTabs`, `IWindowTitlebar` and
+`IWindowRestoration`. Other hosts keep the documented no-op, false and null behavior.
+[WindowSubscriptions](../src/Gpx/Window/WindowSubscriptions.cs) owns the observer lists and detaches the native callbacks on close.
 
 ## Window members
 
-| Window / IPlatformWindow | GPUI | macOS | Headless | Test |
+| Window / backend | GPUI | macOS | Headless | Test |
 |---|---|---|---|---|
 | `WindowTitle()` / `Title` | `window_title` / `get_title` | NSWindow.title | stored | Render + Core M2 chrome |
 | `IsResizable`, `IsMinimizable` | `is_resizable`, `is_minimizable` | from WindowOptions (pop-ups: neither; dialogs: not minimizable) | from WindowOptions | Render + Core |
@@ -25,7 +27,7 @@ defaults, forwarded by the public `Window` (src/Gpx/Window/Window.System.cs), im
 | `TabbedWindows()`, `TabBarVisible` | `tabbed_windows`, `tab_bar_visible` | NSWindow.tabbedWindows mapped to Gpx handles (null when not tabbed), tabGroup.isTabBarVisible | simulated groups | Render + Core |
 | `MergeAllWindows()` | `merge_all_windows` | `mergeAllWindows:` on the main queue (async, as upstream) | groups windows with the same identifier | Render + Core |
 | `MoveTabToNewWindow()` | `move_tab_to_new_window` | `moveTabToNewWindow:` (async). Upstream then calls `makeKeyAndOrderFront:`; Gpx keeps background windows where they are and orders GPX_NO_ACTIVATE windows front without focus. AppKit makes the moved tab key only in an active app | leaves the group | Render (no activation) + Core |
-| `ObserveSystemWindowTabActions(f)` / `IPlatformWindow.OnSystemWindowTabAction` | `on_move_tab_to_new_window`, `on_merge_all_windows`, `on_select_next_tab`, `on_select_previous_tab`, `on_toggle_tab_bar` | GpxNSWindow/GpxNSPanel override `moveTabToNewWindow:`, `mergeAllWindows:`, `selectNextTab:`, `selectPreviousTab:`, `toggleTabBar:`: AppKit's behavior runs (super), toggle re-places the traffic lights, then the action is reported as `SystemWindowTabAction`. Upstream replaces AppKit's next/previous switch with its app-wide `SystemWindowTabController`; Gpx keeps AppKit's switch and reports it. An inactive app does not switch the selected tab | `SimulateSystemWindowTabAction` mimics AppKit (merge keeps the merging tab selected, next/previous wrap, toggle flips the bar, move) and reports | Render via `MacWindow.SendSystemWindowTabAction` = `[NSApp sendAction:to:from:]` (menu targeting needs a key window, not driven); Core |
+| `ObserveSystemWindowTabActions(f)` / `IWindowTabs.OnSystemWindowTabAction` | `on_move_tab_to_new_window`, `on_merge_all_windows`, `on_select_next_tab`, `on_select_previous_tab`, `on_toggle_tab_bar` | GpxNSWindow/GpxNSPanel override `moveTabToNewWindow:`, `mergeAllWindows:`, `selectNextTab:`, `selectPreviousTab:`, `toggleTabBar:`: AppKit's behavior runs (super), toggle re-places the traffic lights, then the action is reported as `SystemWindowTabAction`. Upstream replaces AppKit's next/previous switch with its app-wide `SystemWindowTabController`; Gpx keeps AppKit's switch and reports it. An inactive app does not switch the selected tab | `SimulateSystemWindowTabAction` mimics AppKit (merge keeps the merging tab selected, next/previous wrap, toggle flips the bar, move) and reports | Render via `MacWindow.SendSystemWindowTabAction` = `[NSApp sendAction:to:from:]` (menu targeting needs a key window, not driven); Core |
 | `ToggleWindowTabOverview()` | `toggle_window_tab_overview` | `toggleTabOverview:`. **Not driven** (full-window overview on the shared screen) | counted | — |
 | `SetTabbingIdentifier(id?)` | `set_tabbing_identifier` | sets the identifier; null turns automatic tabbing off (mode Automatic, app-wide flag off) | stored | Render + Core |
 | `NativeWindowState()`, `RestoreNativeWindowState()` | `native_window_state`, `restore_native_window_state` | keyed archive of `encodeRestorableStateWithCoder:` (secure coding; a public archiver delegate drops window/view objects as upstream's does); null while fullscreen; restore via `restoreStateWithCoder:`, invalid data ignored. Upstream's macOS 15 Space-restoration workaround (private `_windowRestorationOptions`) is not ported | text blob of origin/size/zoom | Render (frame back within 1 px; garbage ignored) + Core |

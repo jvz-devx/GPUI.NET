@@ -25,7 +25,7 @@ internal sealed class WaylandWindowHostCallbacks
 }
 
 [SupportedOSPlatform("linux")]
-internal sealed unsafe partial class WaylandWindow : IPlatformWindow, IWaylandInputTarget
+internal sealed unsafe partial class WaylandWindow : IPlatformWindow, IWindowAccessibility, IWaylandInputTarget
 {
     readonly WaylandConnection _connection;
     readonly IPlatformDispatcher _dispatcher;

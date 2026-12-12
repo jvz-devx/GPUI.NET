@@ -12,7 +12,7 @@ namespace Gpx.Platform.Linux;
 
 /// <summary>A top-level X11 window implementing <see cref="IPlatformWindow"/>.</summary>
 [SupportedOSPlatform("linux")]
-internal sealed unsafe class X11Window : IPlatformWindow
+internal sealed unsafe class X11Window : IPlatformWindow, IWindowAccessibility
 {
     readonly X11Backend _backend;
     readonly LinuxPlatform _p;
@@ -259,7 +259,7 @@ internal sealed unsafe class X11Window : IPlatformWindow
     // AT-SPI: accessibility bridge hook (Accessibility/AtspiWindow.cs). Core hands over the window's tree on the first frame.
     IPlatformAccessibility? _a11ySource;
     Accessibility.AtspiWindow? _atspi;
-    IPlatformAccessibility? IPlatformWindow.Accessibility
+    IPlatformAccessibility? IWindowAccessibility.Accessibility
     {
         get => _a11ySource;
         set

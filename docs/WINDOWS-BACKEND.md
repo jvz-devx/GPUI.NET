@@ -161,7 +161,7 @@ On the Mac, `dotnet build … -c Release -r win-x64` (or linux-x64) compiles the
   bounds, RangeFromPoint, TextSelectionChanged/TextChanged). Actions run through `Window.PerformAccessibilityAction` on the UI thread;
   focus/property/structure/invoked/element-selected events are raised while a client listens. abi-check covers every slot, IID, struct,
   P/Invoke and UIA constant. The first WM_GETOBJECT turns tree collection on; core hands each window's tree to
-  `IPlatformWindow.Accessibility` on the first frame. Guards, lifecycle and role mapping: [ACCESSIBILITY.md](ACCESSIBILITY.md).
+  `IWindowAccessibility.Accessibility` on the first frame. Guards, lifecycle and role mapping: [ACCESSIBILITY.md](ACCESSIBILITY.md).
 - System services: `Displays` (EnumDisplayMonitors, GetMonitorInfoW, GetDpiForMonitor, EnumDisplaySettingsW refresh; logical bounds per
   monitor scale); `Appearance` + `OnAppearanceChange` (AppsUseLightTheme, WM_SETTINGCHANGE "ImmersiveColorSet"; the DWM title bar
   follows); `KeyboardLayout` (KLID + HKLM "Layout Text") + `OnKeyboardLayoutChange` (WM_INPUTLANGCHANGE); `ShouldAutoHideScrollbars`

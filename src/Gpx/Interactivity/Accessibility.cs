@@ -619,7 +619,7 @@ public sealed partial class Window
     readonly Dictionary<GlobalElementId, int> _a11yPreviousIndex = [];
     bool _a11yPreviousIndexBuilt;
     IPlatformAccessibility? _platformA11y;
-    /// <summary>The adapter handed to IPlatformWindow.Accessibility (set on the first frame).</summary>
+    /// <summary>The adapter handed to IWindowAccessibility.Accessibility (set on the first frame).</summary>
     internal IPlatformAccessibility? PlatformAccessibility => _platformA11y;
 
     readonly struct AccessibilitySlot(GlobalElementId id, AccessibilityClickAction? click, AccessibilityFocusAction? focus)
@@ -762,7 +762,13 @@ public sealed partial class Window
 
     void AccessibilityBeginFrame()
     {
-        _platformA11y ??= PlatformWindow.Accessibility = new WindowAccessibility(this, _core);
+        if (_platformA11y is null)
+        {
+            // Headless clients still need the adapter even without an OS bridge.
+            var adapter = new WindowAccessibility(this, _core);
+            if (PlatformWindow is IWindowAccessibility host) host.Accessibility = adapter;
+            _platformA11y = adapter;
+        }
         _a11yNext.Clear(); _a11yStack.Clear(); _a11yActionsNext.Clear();
         _a11yFocusNext = -1; _a11yActiveDescNext = -1; _a11yActiveDescForNext.Clear();
         // A frame that never reached AccessibilityEndFrame leaves its slots and index behind.
@@ -867,7 +873,7 @@ public sealed partial class Window
     }
 }
 
-/// <summary>Adapter that hands a window's accessibility tree to the platform layer (<see cref="IPlatformWindow.Accessibility"/>).</summary>
+/// <summary>Adapter that hands a window's accessibility tree to the platform layer (<see cref="IWindowAccessibility.Accessibility"/>).</summary>
 internal sealed class WindowAccessibility : IPlatformAccessibility
 {
     readonly Window _window;

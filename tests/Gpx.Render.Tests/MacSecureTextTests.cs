@@ -69,7 +69,7 @@ static class MacSecureTextTests
             var w = (MacWindow)P.OpenWindow(new WindowOptions { Title = "m3 secure a11y", Bounds = new Bounds(240, 240, 300, 150) });
             using var _ = H.Closing(w);
             var fake = new FakeTree();
-            ((IPlatformWindow)w).Accessibility = fake;
+            ((IWindowAccessibility)w).Accessibility = fake;
             // The core sends Value = null for secure nodes; the bridge must not export a value even if one arrives (defence in depth).
             fake.Set(Form(Secret, pinSecure: true, pinLength: 8));
             var d = w.AccessibilityDump();

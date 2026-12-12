@@ -1,11 +1,11 @@
 // App-produced surfaces: a producer (any thread) renders frames for a SurfaceId; core hands the newest finished frame to the
-// renderer through ISurfaceHost on the main thread right before IPlatformWindow.Draw; the scene references it with a
+// renderer through ISurfaceHost on the main thread right before IWindowPresentation.Draw; the scene references it with a
 // SurfaceSprite (bounds, clip, corner radii, opacity, generation).
 namespace Gpx;
 
 /// <summary>
 /// Renderer capability for app-produced surfaces. Implemented by renderers (IRenderer) that can draw
-/// <see cref="SurfaceSprite"/>s; platform windows expose it via <see cref="IPlatformWindow.SurfaceHost"/>.
+/// <see cref="SurfaceSprite"/>s; platform windows expose it via <see cref="IWindowPresentation.SurfaceHost"/>.
 /// All calls happen on the main thread, before the Draw call of the frame that uses them.
 /// </summary>
 internal interface ISurfaceHost

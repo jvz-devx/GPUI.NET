@@ -327,7 +327,7 @@ public sealed partial class HeadlessPlatform : IPlatformBackend
 }
 
 /// <summary>Headless window: records requested frames and the scenes drawn.</summary>
-public sealed partial class HeadlessWindow : IPlatformWindow, ISurfaceHost, INativeSurfaceHost
+public sealed partial class HeadlessWindow : IPlatformWindow, IWindowTitlebar, IWindowTabs, IWindowRestoration, ISurfaceHost, INativeSurfaceHost
 {
     readonly HeadlessPlatform _platform;
     bool _frameRequested, _closed;
