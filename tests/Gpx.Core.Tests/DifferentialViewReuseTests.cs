@@ -5,9 +5,8 @@ namespace Gpx.Core.Tests;
 // reuses views and runs only the frames the operations schedule, the second renders every view on every frame (reuse off) and
 // refreshes the whole window after every operation. Scenes must be equal primitive for primitive in paint order, and the input
 // state (clicks and keys handled, hover, cursor, focus, tab order, dispatch path) must match.
-static class DifferentialViewReuseTests
+sealed class DifferentialViewReuseTests : ViewScenario<DifferentialViewReuseTests.Pane, DifferentialViewReuseTests.Root>
 {
-    sealed class Model { public int Value; }
     // A global the nested pane reads while it renders, without observing it.
     sealed class Accent { public int Value; }
     // A global the odd panes' ink canvas reads while painting.
@@ -29,9 +28,9 @@ static class DifferentialViewReuseTests
             Ui.Div().W(5).H(3).FlexShrink0().Bg(Color((int)-handle.Offset.Y % 7 + index));
     }
 
-    sealed class Pane(int index) : IRender<Pane>
+    internal sealed class Pane(int index) : PaneState(index % RenderModels), IRender<Pane>
     {
-        public int Local, Reads = index % RenderModels, Untracked;
+        public int Untracked;
         public Entity<Model>[] ModelsOf = [];
         public Entity<Pane>? Inner;      // a plain view nested in this one
         public int[] Ink = [0];          // paint-time state outside any entity, read by the odd panes' canvas
@@ -104,11 +103,11 @@ static class DifferentialViewReuseTests
         }
     }
 
-    sealed class Root : IRender<Root>
+    internal sealed class Root : RootState, IRender<Root>
     {
         public List<Entity<Pane>> Panes = [];
-        public int Shift, Tint, TextTint, Hidden = -1, Faded = -1, Clipped = -1, Twice = -1;
-        public float Fade = 1, Clip = 60, Pad;   // Pad: fractional values move the panes by less than a pixel
+        public int TextTint, Clipped = -1, Twice = -1;
+        public float Clip = 60, Pad;   // Pad: fractional values move the panes by less than a pixel
         public ScrollHandle Scroll = new();
 
         public IIntoElement Render(Window window, Context<Root> cx)
@@ -262,72 +261,40 @@ static class DifferentialViewReuseTests
         finally { reused.Cx.Dispose(); plain.Cx.Dispose(); }
     }
 
-    const int RenderModels = 3, PrepaintModel = 3, PaintModel = 4, Models = 5, PaneCount = 4;
-    static readonly Rgba[] Palette = [Rgba.FromRgb(0x1f77b4), Rgba.FromRgb(0xff7f0e), Rgba.FromRgb(0x2ca02c), Rgba.FromRgb(0xd62728),
-        Rgba.FromRgb(0x9467bd), Rgba.FromRgb(0x8c564b), Rgba.FromRgb(0xe377c2)];
-    static Rgba Color(int i) => Palette[(i % Palette.Length + Palette.Length) % Palette.Length];
-
-    sealed class Side : IDisposable
+    const int RenderModels = 3, PrepaintModel = 3, PaintModel = 4, Models = 5;
+    static Side OpenSide(bool reuse) => new(Models, (side, window, app) =>
     {
-        public readonly TestAppContext Cx;
-        public readonly Window Window;
-        public readonly Entity<Root> Root;
-        public readonly Entity<Model>[] Models = new Entity<Model>[DifferentialViewReuseTests.Models];
-        public readonly Entity<Pane>[] Panes = new Entity<Pane>[PaneCount + 1];
-        public readonly int[] Ink = [0];
-        public readonly List<string> Log = [];
-        public readonly bool Reuse;
-
-        public Side(bool reuse)
+        window.ViewReuse = reuse;
+        var scroll = new ScrollHandle();
+        var sideScroll = new ScrollHandle();
+        for (int p = 0; p < side.Panes.Length; p++)
         {
-            Reuse = reuse;
-            Cx = TestAppContext.New(new Size(200, 120));
-            Entity<Root>? root = null;
-            var handle = Cx.OpenWindow((window, app) =>
-            {
-                window.ViewReuse = reuse;
-                for (int m = 0; m < Models.Length; m++) { int v = m; Models[m] = app.New(() => new Model { Value = v }); }
-                var scroll = new ScrollHandle();
-                var side = new ScrollHandle();
-                for (int p = 0; p < Panes.Length; p++) { int i = p; Panes[p] = app.New(() => new Pane(i) { ModelsOf = Models, Ink = Ink, Log = Log, Scroll = scroll, SideScroll = side }); }
-                // The last pane lives inside pane 0.
-                Panes[0].Update(app, (pane, _) => pane.Inner = Panes[PaneCount]);
-                return root = app.New(() => new Root { Panes = [.. Panes.Take(PaneCount)], Scroll = scroll });
-            });
-            Window = handle.Window;
-            Root = root!;
-            Cx.RunUntilParked();
+            int index = p;
+            side.Panes[p] = app.New(() => new Pane(index)
+                { ModelsOf = side.Models, Ink = side.Ink, Log = side.Log, Scroll = scroll, SideScroll = sideScroll });
         }
-
-        public void Dispose() => Cx.Dispose();
-    }
+        side.Panes[0].Update(app, (pane, _) => pane.Inner = side.Panes[PaneCount]);
+        return app.New(() => new Root { Panes = [.. side.Panes.Take(PaneCount)], Scroll = scroll });
+    });
 
     // Runs ops on both sides; returns the reuse side's (hits, replays).
     static (int Hits, int Replays) Run(List<Op> ops, Action<Side>? after = null)
     {
-        using var reused = new Side(reuse: true);
-        using var plain = new Side(reuse: false);
-        Check(-1, null, reused, plain);
+        using var reused = OpenSide(reuse: true);
+        using var plain = OpenSide(reuse: false);
+        CheckScene(-1, null, reused, plain);
+        CheckInput(-1, null, reused, plain);
         for (int step = 0; step < ops.Count; step++)
         {
-            foreach (var side in new[] { reused, plain }) ops[step].Apply(side);
-            reused.Cx.RunUntilParked();
-            plain.Cx.UpdateAndDrain(_ => plain.Window.Refresh());
-            Check(step, ops[step], reused, plain);
+            Step(step, ops[step], reused, plain);
+            CheckInput(step, ops[step], reused, plain);
         }
         after?.Invoke(reused);
         return (reused.Window.ViewReuseHits, reused.Window.ViewReuseReplays);
     }
 
-    static void Check(int step, Op? op, Side reused, Side plain)
+    static void CheckInput(int step, Op? op, Side reused, Side plain)
     {
-        var want = Rows(plain.Cx.Scene(plain.Window)!);
-        var got = Rows(reused.Cx.Scene(reused.Window)!);
-        int at = 0;
-        while (at < want.Count && at < got.Count && want[at] == got[at]) at++;
-        if (at < want.Count || at < got.Count)
-            Assert.Fail($"step {step} ({op}): reused scene differs at primitive {at} of {want.Count}/{got.Count}: " +
-                $"want {(at < want.Count ? want[at] : "nothing")}, got {(at < got.Count ? got[at] : "nothing")}");
         Assert.Equal(string.Join(", ", plain.Log), string.Join(", ", reused.Log), $"step {step} ({op}): handled input");
         Assert.Equal(Input(plain), Input(reused), $"step {step} ({op}): input state");
     }
@@ -393,7 +360,7 @@ static class DifferentialViewReuseTests
 
         tests.Test("plain view reuse: while one pane changes every frame, the others replay", () =>
         {
-            using var side = new Side(reuse: true);
+            using var side = OpenSide(reuse: true);
             for (int frame = 0; frame < 4; frame++)
             {
                 int hits = side.Window.ViewReuseHits, replays = side.Window.ViewReuseReplays;
@@ -408,28 +375,6 @@ static class DifferentialViewReuseTests
     });
 
     // ---------------------------------------------------------------- operations
-
-    abstract record Op { public abstract void Apply(Side s); }
-
-    sealed record SetModel(int Model, int Value) : Op
-    {
-        public override void Apply(Side s) => s.Cx.Update(app => s.Models[Model].Update(app, (m, c) => { m.Value = Value; c.Notify(); }));
-    }
-
-    sealed record SetLocal(int Pane, int Value) : Op
-    {
-        public override void Apply(Side s) => s.Cx.Update(app => s.Panes[Pane].Update(app, (p, c) => { p.Local = Value; c.Notify(); }));
-    }
-
-    sealed record ReadOther(int Pane, int Model) : Op
-    {
-        public override void Apply(Side s) => s.Cx.Update(app => s.Panes[Pane].Update(app, (p, c) => { p.Reads = Model; c.Notify(); }));
-    }
-
-    sealed record NotifyOnly(int Pane) : Op
-    {
-        public override void Apply(Side s) => s.Cx.Update(app => s.Panes[Pane].Notify(app));
-    }
 
     // Changes state Render reads without a notify, then refreshes the window: the documented way to show such state.
     sealed record Untracked(int Pane, int Value) : Op
@@ -488,11 +433,6 @@ static class DifferentialViewReuseTests
         public override void Apply(Side s) => s.Cx.Update(app => { s.Window.RemSize = Rem; s.Panes[Pane].Notify(app); });
     }
 
-    sealed record RootChange(int Shift, int Tint) : Op
-    {
-        public override void Apply(Side s) => s.Cx.Update(app => s.Root.Update(app, (r, c) => { r.Shift = Shift; r.Tint = Tint; c.Notify(); }));
-    }
-
     sealed record Root2(int TextTint, float Pad, int Twice) : Op
     {
         public override void Apply(Side s) => s.Cx.Update(app => s.Root.Update(app, (r, c) => { r.TextTint = TextTint; r.Pad = Pad; r.Twice = Twice; c.Notify(); }));
@@ -502,21 +442,6 @@ static class DifferentialViewReuseTests
     sealed record ClipSlot(int Slot, float Width) : Op
     {
         public override void Apply(Side s) => s.Cx.Update(app => s.Root.Update(app, (r, c) => { r.Clipped = Slot; r.Clip = Width; c.Notify(); }));
-    }
-
-    sealed record Fade(int Slot, float Opacity) : Op
-    {
-        public override void Apply(Side s) => s.Cx.Update(app => s.Root.Update(app, (r, c) => { r.Faded = Slot; r.Fade = Opacity; c.Notify(); }));
-    }
-
-    sealed record Hide(int Slot) : Op
-    {
-        public override void Apply(Side s) => s.Cx.Update(app => s.Root.Update(app, (r, c) => { r.Hidden = Slot; c.Notify(); }));
-    }
-
-    sealed record MouseMove(float X, float Y) : Op
-    {
-        public override void Apply(Side s) => s.Cx.SimulateMouseMove(new Point(X, Y), window: s.Window);
     }
 
     sealed record Click(float X, float Y) : Op
@@ -538,26 +463,6 @@ static class DifferentialViewReuseTests
             s.Cx.SimulateScroll(new Point(X, Y), new Point(0, Dy), default, s.Window);
             s.Cx.RunUntilParked();
             s.Cx.Update(app => s.Root.Notify(app));
-        }
-    }
-
-    // Changes what the canvases paint and asks for a paint-only frame, the documented way to repaint state no entity holds.
-    sealed record PaintOnly(int Ink) : Op
-    {
-        public override void Apply(Side s) { s.Ink[0] = Ink; s.Cx.Update(_ => s.Window.RefreshPaint()); }
-    }
-
-    // Hides a slot, moves the mouse while it is hidden and shows it again: the shown pane must paint the hover state of the new
-    // mouse position, not the one it last painted.
-    sealed record Blink(int Slot, float X, float Y) : Op
-    {
-        public override void Apply(Side s)
-        {
-            new Hide(Slot).Apply(s);
-            s.Cx.RunUntilParked();
-            new MouseMove(X, Y).Apply(s);
-            s.Cx.RunUntilParked();
-            new Hide(-1).Apply(s);
         }
     }
 
@@ -591,16 +496,4 @@ static class DifferentialViewReuseTests
         // Over the hover boxes of the first row of panes, or anywhere.
         _ => g.Bool() ? new MouseMove(g.Int(0, 3) * 40 + g.Float(0, 14), g.Float(0, 10)) : new MouseMove(g.Float(0, 200), g.Float(0, 120)),
     };
-
-    // Every primitive in paint order, without its Order value or atlas tile placement.
-    static List<string> Rows(Scene scene)
-    {
-        var rows = new List<(uint Order, string Row)>();
-        foreach (var q in scene.Quads.AsSpan())
-            rows.Add((q.Order, $"quad {q.Bounds} {q.ContentMask} {q.Background.Color0} {q.BorderColor} {q.CornerRadii} {q.BorderWidths} {q.BorderStyle}"));
-        foreach (var m in scene.MonochromeSprites.AsSpan()) rows.Add((m.Order, $"glyph {m.Bounds} {m.ContentMask} {m.Color}"));
-        foreach (var u in scene.Underlines.AsSpan()) rows.Add((u.Order, $"underline {u.Bounds} {u.Color}"));
-        foreach (var sh in scene.Shadows.AsSpan()) rows.Add((sh.Order, $"shadow {sh.Bounds} {sh.Color}"));
-        return rows.OrderBy(r => r.Order).Select(r => r.Row).ToList();
-    }
 }
