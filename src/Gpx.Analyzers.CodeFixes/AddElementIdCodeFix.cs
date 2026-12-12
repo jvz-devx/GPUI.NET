@@ -1,11 +1,3 @@
-using System.Collections.Immutable;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CodeActions;
-using Microsoft.CodeAnalysis.CodeFixes;
-using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Microsoft.CodeAnalysis.Operations;
-
 namespace Gpx.Analyzers.CodeFixes;
 
 /// <summary>Fixes GPX6006 by inserting <c>.Id("name")</c> right after the chain's root (<c>Ui.Div().Id("save").Child("Save").OnClick(...)</c>).
@@ -23,28 +15,17 @@ public sealed class AddElementIdCodeFix : CodeFixProvider
     public override FixAllProvider? GetFixAllProvider() => null;
 
     /// <inheritdoc/>
-    public override async Task RegisterCodeFixesAsync(CodeFixContext context)
-    {
-        var document = context.Document;
-        var root = await document.GetSyntaxRootAsync(context.CancellationToken).ConfigureAwait(false);
-        var model = await document.GetSemanticModelAsync(context.CancellationToken).ConfigureAwait(false);
-        if (root is null || model is null || RenderPhaseSymbols.TryCreate(model.Compilation) is not { } symbols) return;
-        foreach (var diagnostic in context.Diagnostics)
+    public override Task RegisterCodeFixesAsync(CodeFixContext context) =>
+        context.ForEachAsync("GPX6006.AddId", static (site, model) =>
         {
-            var invocation = root.FindNode(diagnostic.Location.SourceSpan, getInnermostNodeForTie: true).FirstAncestorOrSelf<InvocationExpressionSyntax>();
-            if (invocation is null || model.GetOperation(invocation, context.CancellationToken) is not IInvocationOperation call) continue;
-            if (new ElementChains(symbols).Find(call) is not { } chain || chain.Root.Syntax is not ExpressionSyntax rootSyntax) continue;
-            if (InRepeatedScope(rootSyntax)) continue;
+            if (RenderPhaseSymbols.TryCreate(model.Compilation) is not { } symbols) return;
+            var invocation = site.Invocation;
+            if (invocation is null || model.GetOperation(invocation, site.Cancellation) is not IInvocationOperation call) return;
+            if (new ElementChains(symbols).Find(call) is not { } chain || chain.Root.Syntax is not ExpressionSyntax rootSyntax) return;
+            if (InRepeatedScope(rootSyntax)) return;
             string name = Name(chain, rootSyntax, model);
-            var replacement = SyntaxFactory.InvocationExpression(
-                    SyntaxFactory.MemberAccessExpression(SyntaxKind.SimpleMemberAccessExpression, rootSyntax.WithoutTrailingTrivia(), SyntaxFactory.IdentifierName("Id")),
-                    SyntaxFactory.ArgumentList(SyntaxFactory.SingletonSeparatedList(SyntaxFactory.Argument(
-                        SyntaxFactory.LiteralExpression(SyntaxKind.StringLiteralExpression, SyntaxFactory.Literal(name))))))
-                .WithTrailingTrivia(rootSyntax.GetTrailingTrivia());
-            context.RegisterCodeFix(CodeAction.Create($"Add .Id(\"{name}\")",
-                _ => Task.FromResult(document.WithSyntaxRoot(root.ReplaceNode(rootSyntax, replacement))), "GPX6006.AddId"), diagnostic);
-        }
-    }
+            site.AddId(rootSyntax, name);
+        });
 
     /// <summary>True inside a loop, lambda, anonymous method or local function of the member: the element may be built more than once.</summary>
     static bool InRepeatedScope(SyntaxNode node)

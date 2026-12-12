@@ -1,7 +1,4 @@
-using System.Collections.Immutable;
-using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.FlowAnalysis;
-using Microsoft.CodeAnalysis.Operations;
 using Microsoft.CodeAnalysis.Text;
 
 namespace Gpx.Analyzers;
@@ -30,13 +27,7 @@ internal static class UseAfter
     /// <summary>The graph of the innermost method, lambda or local function that contains <paramref name="operation"/>.</summary>
     public static ControlFlowGraph? Graph(IOperation operation, CancellationToken cancellation = default)
     {
-        IOperation? function = null;
-        var root = operation;
-        for (var current = operation.Parent; current is not null; current = current.Parent)
-        {
-            if (function is null && current is IAnonymousFunctionOperation or ILocalFunctionOperation) function = current;
-            root = current;
-        }
+        var root = Statements.Root(operation);
         ControlFlowGraph? graph = root switch
         {
             IMethodBodyOperation body => ControlFlowGraph.Create(body, cancellation),
@@ -45,21 +36,8 @@ internal static class UseAfter
                 ControlFlowGraph.Create(block.Syntax.Parent!, model, cancellation),
             _ => null,
         };
-        if (graph is null || function is null) return graph;
-        // Descend to the function's own graph: through each enclosing lambda or local function, outermost first.
-        var chain = new Stack<IOperation>();
-        for (var current = function; current is not null; current = current.Parent)
-            if (current is IAnonymousFunctionOperation or ILocalFunctionOperation) chain.Push(current);
-        while (chain.Count > 0 && graph is not null)
-        {
-            var next = chain.Pop();
-            graph = next switch
-            {
-                ILocalFunctionOperation local => graph.LocalFunctions.Contains(local.Symbol) ? graph.GetLocalFunctionControlFlowGraph(local.Symbol, cancellation) : null,
-                _ => FlowFunction(graph, next.Syntax) is { } flow ? graph.GetAnonymousFunctionControlFlowGraph(flow, cancellation) : null,
-            };
-        }
-        return graph;
+        // An anonymous function expression itself is evaluated in its enclosing function.
+        return graph is not null && operation.Parent is { } parent ? Graph(graph, parent, cancellation) : graph;
     }
 
     static IFlowAnonymousFunctionOperation? FlowFunction(ControlFlowGraph graph, SyntaxNode syntax)
@@ -78,7 +56,7 @@ internal static class UseAfter
     }
 
     /// <summary>The block and the index of the operation within it (the branch value counts as the last) that covers the span.</summary>
-    static (int Block, int Index)? Locate(ControlFlowGraph graph, TextSpan span)
+    static (int Block, int Index)? Locate(ControlFlowGraph graph, TextSpan span, bool creation = false)
     {
         (int, int)? best = null;
         int bestLength = int.MaxValue;
@@ -87,8 +65,10 @@ internal static class UseAfter
             int index = 0;
             foreach (var operation in Operations(block))
             {
-                // Skip lambdas and local functions nested in this graph: their bodies belong to their own graphs.
-                if (operation.Syntax.Span.Contains(span) && operation.Syntax.Span.Length < bestLength && !InNestedFunction(operation, span))
+                // A lambda's creation belongs to this graph, its body to the nested graph.
+                if (operation.Syntax.Span.Contains(span) && operation.Syntax.Span.Length < bestLength &&
+                    !operation.DescendantsAndSelf().Any(o => o is IFlowAnonymousFunctionOperation && o.Syntax.Span.Contains(span) &&
+                        (!creation || o.Syntax.Span != span)))
                 {
                     best = (block.Ordinal, index);
                     bestLength = operation.Syntax.Span.Length;
@@ -99,17 +79,18 @@ internal static class UseAfter
         return best;
     }
 
-    static bool InNestedFunction(IOperation operation, TextSpan span) =>
-        operation.DescendantsAndSelf().Any(o => o is IFlowAnonymousFunctionOperation && o.Syntax.Span.Contains(span));
-
     /// <summary>A search position: a block, plus where each finally region being run goes when it completes (innermost on top).
     /// A branch out of a try runs the finally regions it leaves before its destination; the last block of a finally ends in a
     /// structured-exception-handling branch with no destination, which continues to the next entry here.</summary>
-    sealed class Position(int block, ImmutableStack<int> after)
+    readonly struct Position(int block, ImmutableStack<int> after) : IEquatable<Position>
     {
         public int Block { get; } = block;
         public ImmutableStack<int> After { get; } = after;
-        public string Key => Block + "|" + string.Join(",", After);
+
+        public bool Equals(Position other) => Block == other.Block &&
+            (ReferenceEquals(After, other.After) || After.SequenceEqual(other.After));
+        public override bool Equals(object? obj) => obj is Position other && Equals(other);
+        public override int GetHashCode() => Block;
     }
 
     static bool Search(ControlFlowGraph graph, (int Block, int Index) from, (int Block, int Index) to, ISymbol? symbol, bool onEveryPath)
@@ -119,7 +100,7 @@ internal static class UseAfter
             return !Writes(graph.Blocks[from.Block], from.Index + 1, to.Index, symbol);
         // Leave the first block; a write after `first` in its own block ends every path.
         if (Writes(graph.Blocks[from.Block], from.Index + 1, int.MaxValue, symbol)) return false;
-        var visited = new HashSet<string>();
+        var visited = new HashSet<Position>();
         var pending = new Stack<Position>();
         bool reached = false;
         // False when a path ends without reaching `then` and every path is required.
@@ -132,7 +113,7 @@ internal static class UseAfter
                     if (onEveryPath) return false;  // a path whose continuation is unknown
                     continue;
                 }
-                pending.Push(next);
+                pending.Push(next.Value);
             }
             return true;
         }
@@ -140,7 +121,7 @@ internal static class UseAfter
         while (pending.Count > 0)
         {
             var position = pending.Pop();
-            if (!visited.Add(position.Key)) continue;
+            if (!visited.Add(position)) continue;
             var block = graph.Blocks[position.Block];
             if (position.Block == to.Block && !Writes(block, 0, to.Index, symbol))
             {
@@ -159,24 +140,26 @@ internal static class UseAfter
     }
 
     /// <summary>The positions after <paramref name="block"/> on normal control flow (exceptions are not followed). A null entry is a
-    /// path that ends without a known continuation.</summary>
-    static IEnumerable<Position?> Successors(ControlFlowGraph graph, BasicBlock block, ImmutableStack<int> after)
+    /// path that ends without a known continuation. Reach passes a null stack: it follows every continuation of
+    /// a finally region and stops at this graph's root, even for lambdas nested in an outer try.</summary>
+    static IEnumerable<Position?> Successors(ControlFlowGraph graph, BasicBlock block, ImmutableStack<int>? after)
     {
         foreach (var branch in new[] { block.FallThroughSuccessor, block.ConditionalSuccessor })
         {
             if (branch is null) continue;
-            if (branch.Semantics == ControlFlowBranchSemantics.StructuredExceptionHandling)
+            if (branch.Semantics == ControlFlowBranchSemantics.StructuredExceptionHandling && (after is not null || branch.Destination is null))
             {
                 // The end of a finally (or fault) region: continue where the branch that entered it was going. When the search began
                 // inside the region, that branch is unknown: continue wherever any branch through the region goes.
-                if (!after.IsEmpty)
+                if (after is { IsEmpty: false })
                 {
                     yield return new Position(after.Peek(), after.Pop());
                     continue;
                 }
                 var region = block.EnclosingRegion;
-                while (region is not null && region.Kind != ControlFlowRegionKind.Finally) region = region.EnclosingRegion;
-                if (region is null)
+                while (region is not null && (after is not null || region != graph.Root) && region.Kind != ControlFlowRegionKind.Finally)
+                    region = region.EnclosingRegion;
+                if (region?.Kind != ControlFlowRegionKind.Finally)
                 {
                     yield return null;  // a fault region: only exceptions run it
                     continue;
@@ -185,19 +168,24 @@ internal static class UseAfter
                     foreach (var through in new[] { source.FallThroughSuccessor, source.ConditionalSuccessor })
                         if (through is { Destination: { } target } && through.FinallyRegions.IndexOf(region) is var at and >= 0)
                             yield return at + 1 < through.FinallyRegions.Length
-                                ? new Position(through.FinallyRegions[at + 1].FirstBlockOrdinal, ImmutableStack<int>.Empty.Push(target.Ordinal))
+                                ? new Position(through.FinallyRegions[at + 1].FirstBlockOrdinal,
+                                    after is null ? ImmutableStack<int>.Empty : after.Push(target.Ordinal))
                                 : new Position(target.Ordinal, ImmutableStack<int>.Empty);
                 continue;
             }
             if (branch.Destination is not { } destination) continue;  // throw, rethrow, error
             if (branch.FinallyRegions.IsEmpty)
             {
-                yield return new Position(destination.Ordinal, after);
+                yield return new Position(destination.Ordinal, after ?? ImmutableStack<int>.Empty);
                 continue;
             }
             // Run each finally region the branch leaves, innermost first, then go to the destination.
-            var next = after.Push(destination.Ordinal);
-            for (int i = branch.FinallyRegions.Length - 1; i >= 1; i--) next = next.Push(branch.FinallyRegions[i].FirstBlockOrdinal);
+            var next = ImmutableStack<int>.Empty;
+            if (after is not null)
+            {
+                next = after.Push(destination.Ordinal);
+                for (int i = branch.FinallyRegions.Length - 1; i >= 1; i--) next = next.Push(branch.FinallyRegions[i].FirstBlockOrdinal);
+            }
             yield return new Position(branch.FinallyRegions[0].FirstBlockOrdinal, next);
         }
     }
@@ -242,11 +230,11 @@ internal static class UseAfter
     /// which the analyzer driver caches and which also covers field initializers and top-level statements.</summary>
     public static ControlFlowGraph? Graph(ControlFlowGraph root, IOperation operation, CancellationToken cancellation = default)
     {
-        var chain = new Stack<IOperation>();
-        for (var current = operation is IAnonymousFunctionOperation or ILocalFunctionOperation ? operation : operation.Parent; current is not null; current = current.Parent)
-            if (current is IAnonymousFunctionOperation or ILocalFunctionOperation) chain.Push(current);
+        Stack<IOperation>? chain = null;
+        for (var current = operation; current is not null; current = current.Parent)
+            if (current is IAnonymousFunctionOperation or ILocalFunctionOperation) (chain ??= new()).Push(current);
         ControlFlowGraph? graph = root;
-        while (chain.Count > 0 && graph is not null)
+        while (chain is { Count: > 0 } && graph is not null)
         {
             var next = chain.Pop();
             graph = next switch
@@ -317,7 +305,8 @@ internal static class UseAfter
                 }
                 Handlers(block);
                 if (written) return;
-                foreach (int next in ReachNext(graph, block)) pending.Push(next);
+                foreach (var next in Successors(graph, block, after: null))
+                    if (next is { } position) pending.Push(position.Block);
             }
 
             // An exception anywhere in a try continues in its handlers. A lambda's regions can chain into the enclosing graph's, so the
@@ -334,30 +323,6 @@ internal static class UseAfter
             }
         }
 
-        /// <summary>The blocks after <paramref name="block"/> for the reach (some path, so no record of which branch entered a finally).
-        /// The end of a finally region has no destination: it continues where any branch that runs the region goes, either the next
-        /// finally that branch runs or its destination.</summary>
-        static IEnumerable<int> ReachNext(ControlFlowGraph graph, BasicBlock block)
-        {
-            foreach (var branch in new[] { block.FallThroughSuccessor, block.ConditionalSuccessor })
-            {
-                if (branch is null) continue;
-                if (branch.Destination is { } destination)
-                {
-                    yield return branch.FinallyRegions.IsEmpty ? destination.Ordinal : branch.FinallyRegions[0].FirstBlockOrdinal;
-                    continue;
-                }
-                if (branch.Semantics != ControlFlowBranchSemantics.StructuredExceptionHandling) continue;  // throw, rethrow, error
-                var region = block.EnclosingRegion;
-                while (region is not null && region != graph.Root && region.Kind != ControlFlowRegionKind.Finally) region = region.EnclosingRegion;
-                if (region is null || region.Kind != ControlFlowRegionKind.Finally) continue;  // a fault region: only exceptions run it
-                foreach (var source in graph.Blocks)
-                    foreach (var through in new[] { source.FallThroughSuccessor, source.ConditionalSuccessor })
-                        if (through is { Destination: { } target } && through.FinallyRegions.IndexOf(region) is var at and >= 0)
-                            yield return at + 1 < through.FinallyRegions.Length ? through.FinallyRegions[at + 1].FirstBlockOrdinal : target.Ordinal;
-            }
-        }
-
         /// <summary>A write for the reach: what <see cref="IsWrite"/> counts, plus a declarator and a recursive pattern that declares
         /// the local (<c>x is { } e</c>), which give it a new value each time they run.</summary>
         internal static bool IsReachWrite(IOperation operation, ISymbol symbol) => IsWrite(operation, symbol) || operation switch
@@ -371,8 +336,8 @@ internal static class UseAfter
         /// For a lambda or anonymous method of this graph, true when it is created after a start.</summary>
         public bool Contains(IOperation operation)
         {
-            var located = operation is IAnonymousFunctionOperation or IDelegateCreationOperation { Target: IAnonymousFunctionOperation } ? LocateFunction(_graph, operation.Syntax.Span) : Locate(_graph, operation.Syntax.Span);
-            if (located is not { } at) return false;
+            bool creation = operation is IAnonymousFunctionOperation or IDelegateCreationOperation { Target: IAnonymousFunctionOperation };
+            if (Locate(_graph, operation.Syntax.Span, creation) is not { } at) return false;
             if (_reached.Contains(at)) return true;
             var span = operation.Syntax.Span;
             foreach (var start in _starts)
@@ -380,28 +345,5 @@ internal static class UseAfter
                     return true;
             return false;
         }
-    }
-
-    /// <summary>Like <see cref="Locate"/> for a lambda of the graph itself: the smallest operation covering it, skipping only
-    /// operations whose nested lambda strictly contains it.</summary>
-    static (int Block, int Index)? LocateFunction(ControlFlowGraph graph, TextSpan span)
-    {
-        (int, int)? best = null;
-        int bestLength = int.MaxValue;
-        foreach (var block in graph.Blocks)
-        {
-            int index = 0;
-            foreach (var operation in Operations(block))
-            {
-                if (operation.Syntax.Span.Contains(span) && operation.Syntax.Span.Length < bestLength &&
-                    !operation.DescendantsAndSelf().Any(o => o is IFlowAnonymousFunctionOperation && o.Syntax.Span.Contains(span) && o.Syntax.Span != span))
-                {
-                    best = (block.Ordinal, index);
-                    bestLength = operation.Syntax.Span.Length;
-                }
-                index++;
-            }
-        }
-        return best;
     }
 }

@@ -1,8 +1,4 @@
 using System.Collections.Concurrent;
-using System.Collections.Immutable;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.Diagnostics;
-using Microsoft.CodeAnalysis.Operations;
 
 namespace Gpx.Analyzers;
 
@@ -31,10 +27,10 @@ public sealed class ActionNameAnalyzer : DiagnosticAnalyzer
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterCompilationStartAction(start =>
+        context.OnCompilation(GpxSymbols.TryCreate, static (start, gpx) =>
         {
             var compilation = start.Compilation;
-            if (GpxSymbols.TryCreate(compilation) is not { IAction: { } action } gpx ||
+            if (gpx.IAction is not { } action ||
                 action.GetMembers("Name").OfType<IPropertySymbol>().FirstOrDefault() is not { } defaultName)
                 return;
             var registry = gpx.ActionRegistry;

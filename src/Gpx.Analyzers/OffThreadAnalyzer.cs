@@ -1,9 +1,5 @@
 using System.Collections.Concurrent;
-using System.Collections.Immutable;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.Diagnostics;
-using Microsoft.CodeAnalysis.Operations;
 
 namespace Gpx.Analyzers;
 
@@ -25,9 +21,8 @@ public sealed class OffThreadAnalyzer : DiagnosticAnalyzer
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterCompilationStartAction(start =>
+        context.OnCompilation(ThreadSymbols.TryCreate, static (start, symbols) =>
         {
-            if (ThreadSymbols.TryCreate(start.Compilation) is not { } symbols) return;
             // Per file, the names passed as arguments or array elements: where a method group can meet an off-thread starter. A pure
             // function of the file's syntax, built once per file on first use; the result never depends on analysis order.
             var arguments = new ConcurrentDictionary<SyntaxTree, Lazy<ILookup<string, SyntaxNode>>>();
@@ -106,12 +101,6 @@ public sealed class OffThreadAnalyzer : DiagnosticAnalyzer
     internal static Location Location(IOperation operation)
     {
         var syntax = operation.Syntax is InvocationExpressionSyntax invocation ? invocation.Expression : operation.Syntax;
-        return syntax switch
-        {
-            MemberAccessExpressionSyntax access => access.Name.Identifier.GetLocation(),
-            MemberBindingExpressionSyntax binding => binding.Name.Identifier.GetLocation(),
-            SimpleNameSyntax name => name.Identifier.GetLocation(),
-            _ => operation.Syntax.GetLocation(),
-        };
+        return CallName.Name(syntax as ExpressionSyntax)?.Identifier.GetLocation() ?? operation.Syntax.GetLocation();
     }
 }

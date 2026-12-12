@@ -1,8 +1,4 @@
 using System.Collections.Concurrent;
-using System.Collections.Immutable;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.Diagnostics;
-using Microsoft.CodeAnalysis.Operations;
 
 namespace Gpx.Analyzers;
 
@@ -31,9 +27,9 @@ public sealed class ContextStoredAnalyzer : DiagnosticAnalyzer
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterCompilationStartAction(start =>
+        context.OnCompilation(GpxSymbols.TryCreate, static (start, gpx) =>
         {
-            if (GpxSymbols.TryCreate(start.Compilation) is not { Context: not null } gpx) return;
+            if (gpx.Context is null) return;
             start.RegisterOperationAction(operation =>
             {
                 var assignment = (IAssignmentOperation)operation.Operation;
@@ -120,8 +116,7 @@ public sealed class ContextStoredAnalyzer : DiagnosticAnalyzer
             case IAnonymousFunctionOperation function:
                 return function;
             case IMethodReferenceOperation { Method: { MethodKind: MethodKind.LocalFunction } method }:
-                IOperation root = creation;
-                while (root.Parent is not null) root = root.Parent;
+                var root = Statements.Root(creation);
                 return root.Descendants().OfType<ILocalFunctionOperation>()
                     .FirstOrDefault(f => SymbolEqualityComparer.Default.Equals(f.Symbol, method.OriginalDefinition));
             default:

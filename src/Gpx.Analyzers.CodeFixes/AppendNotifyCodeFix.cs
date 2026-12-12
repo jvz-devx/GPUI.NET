@@ -1,10 +1,3 @@
-using System.Collections.Immutable;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CodeActions;
-using Microsoft.CodeAnalysis.CodeFixes;
-using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
-
 namespace Gpx.Analyzers.CodeFixes;
 
 /// <summary>Fixes GPX2001 by appending <c>cx.Notify();</c> as the last statement of the listener, callback or method, on its
@@ -27,18 +20,13 @@ public sealed class AppendNotifyCodeFix : CodeFixProvider
     });
 
     /// <inheritdoc/>
-    public override async Task RegisterCodeFixesAsync(CodeFixContext context)
-    {
-        var root = await context.Document.GetSyntaxRootAsync(context.CancellationToken).ConfigureAwait(false);
-        if (root is null) return;
-        foreach (var diagnostic in context.Diagnostics)
+    public override Task RegisterCodeFixesAsync(CodeFixContext context) =>
+        context.ForEachAsync("GPX2001.AppendNotify", static site =>
         {
-            if (Target(root, diagnostic) is not { } target) continue;
+            if (Target(site.Root, site.Diagnostic) is not { } target) return;
             string name = target.Name;
-            context.RegisterCodeFix(CodeAction.Create($"Call {name}.Notify() after the change",
-                _ => Task.FromResult(context.Document.WithSyntaxRoot(Apply(root, ImmutableArray.Create(diagnostic)))), "GPX2001.AppendNotify"), diagnostic);
-        }
-    }
+            site.Rewrite($"Call {name}.Notify() after the change", tree => Apply(tree, ImmutableArray.Create(site.Diagnostic)));
+        });
 
     readonly struct Fix
     {

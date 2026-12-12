@@ -1,7 +1,4 @@
-using System.Collections.Immutable;
-using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.Operations;
 
 namespace Gpx.Analyzers;
 
@@ -39,8 +36,37 @@ internal sealed class KeymapText
     /// <summary><c>KeyContext.op_Implicit(string)</c>.</summary>
     public IMethodSymbol? KeyContextConversion { get; }
 
-    public static KeymapText? Create(Compilation compilation)
+    static readonly CompilationCache<KeymapText> s_cache = new(Create);
+
+    public static void Register(AnalysisContext context, bool keystrokes) =>
+        context.OnCompilation(s_cache.Get, (start, apis) =>
+        {
+            start.RegisterOperationAction(operation =>
+            {
+                var (method, arguments) = Call(operation.Operation);
+                if (method is null || !apis._methods.TryGetValue(method.OriginalDefinition, out var roles)) return;
+                List<(string, IOperation)>? constants = null;
+                foreach (var argument in arguments)
+                {
+                    if (argument.ArgumentKind == ArgumentKind.DefaultValue || argument.Parameter is null) continue;
+                    foreach (var (ordinal, kind) in roles)
+                        if (argument.Parameter.Ordinal == ordinal && keystrokes == (kind is KeymapTextKind.Keystroke or KeymapTextKind.Sequence))
+                            Report(operation, argument.Value, kind, keystrokes && SecondaryIsPlatform(arguments), constants ??= []);
+                }
+            }, OperationKind.Invocation, OperationKind.ObjectCreation);
+
+            if (!keystrokes && apis.KeyContextConversion is { } conversion)
+                start.RegisterOperationAction(operation =>
+                {
+                    var op = (IConversionOperation)operation.Operation;
+                    if (SymbolEqualityComparer.Default.Equals(op.OperatorMethod, conversion))
+                        Report(operation, op.Operand, KeymapTextKind.KeyContext, false, []);
+                }, OperationKind.Conversion);
+        });
+
+    static KeymapText? Create(Compilation compilation)
     {
+        if (GpxSymbols.TryCreate(compilation) is not { } gpx) return null;
         var methods = new Dictionary<IMethodSymbol, ImmutableArray<(int, KeymapTextKind)>>(SymbolEqualityComparer.Default);
         IMethodSymbol? conversion = null;
         void Add(INamedTypeSymbol? type, Func<IMethodSymbol, bool> match, Func<IParameterSymbol, KeymapTextKind?> kind)
@@ -54,11 +80,11 @@ internal sealed class KeymapText
                     if (!roles.IsEmpty) methods[method] = roles;
                 }
         }
-        Add(compilation.GetTypeByMetadataName("Gpx.Keystroke"), m => m.IsStatic && m.Name == "Parse", _ => KeymapTextKind.Keystroke);
-        Add(compilation.GetTypeByMetadataName("Gpx.KeyBinding"), m => m.MethodKind == MethodKind.Constructor,
+        Add(gpx.Keystroke, m => m.IsStatic && m.Name == "Parse", _ => KeymapTextKind.Keystroke);
+        Add(gpx.KeyBinding, m => m.MethodKind == MethodKind.Constructor,
             p => p.Ordinal == 0 ? KeymapTextKind.Sequence : KeymapTextKind.BindingContext);
-        Add(compilation.GetTypeByMetadataName("Gpx.KeyBindingContextPredicate"), m => m.IsStatic && m.Name == "Parse", _ => KeymapTextKind.Predicate);
-        var keyContext = compilation.GetTypeByMetadataName("Gpx.KeyContext");
+        Add(gpx.KeyBindingContextPredicate, m => m.IsStatic && m.Name == "Parse", _ => KeymapTextKind.Predicate);
+        var keyContext = gpx.KeyContext;
         Add(keyContext, m => (m.IsStatic && m.Name == "Parse") || m.MethodKind == MethodKind.Constructor, _ => KeymapTextKind.KeyContext);
         // .KeyContext(string) on elements; the KeyContext-typed overload goes through the string conversion instead.
         Add(compilation.GetTypeByMetadataName("Gpx.InteractiveElementExtensions"), m => m.Name == "KeyContext", _ => KeymapTextKind.KeyContext);
@@ -76,15 +102,24 @@ internal sealed class KeymapText
         _ => (null, ImmutableArray<IArgumentOperation>.Empty),
     };
 
-    /// <summary>The keymap-text arguments of a call or constructor, with what each holds.</summary>
-    public IEnumerable<(IArgumentOperation Argument, KeymapTextKind Kind)> Arguments(IMethodSymbol? method, ImmutableArray<IArgumentOperation> arguments)
+    static void Report(OperationAnalysisContext context, IOperation argument, KeymapTextKind kind, bool secondaryIsPlatform,
+        List<(string, IOperation)> constants)
     {
-        if (method is null || !_methods.TryGetValue(method.OriginalDefinition, out var roles)) yield break;
-        foreach (var argument in arguments)
+        constants.Clear();
+        Constants(argument, constants);
+        foreach (var (text, value) in constants)
         {
-            if (argument.ArgumentKind == ArgumentKind.DefaultValue || argument.Parameter is null) continue;
-            foreach (var (ordinal, kind) in roles)
-                if (argument.Parameter.Ordinal == ordinal) yield return (argument, kind);
+            if (Check(text, kind, secondaryIsPlatform, out string? fixedText) is not { } reason) continue;
+            if (kind is KeymapTextKind.Keystroke or KeymapTextKind.Sequence)
+            {
+                var properties = fixedText is not null && IsStringLiteral(value)
+                    ? ImmutableDictionary<string, string?>.Empty.Add(KeystrokeAnalyzer.FixedTextProperty, fixedText)
+                    : ImmutableDictionary<string, string?>.Empty;
+                context.ReportDiagnostic(Diagnostic.Create(GpxRules.InvalidKeystroke, value.Syntax.GetLocation(), properties, Show(text), reason));
+            }
+            else
+                context.ReportDiagnostic(Diagnostic.Create(GpxRules.InvalidKeyContext, value.Syntax.GetLocation(),
+                    kind == KeymapTextKind.KeyContext ? "Key context" : "Context predicate", Show(text), reason));
         }
     }
 

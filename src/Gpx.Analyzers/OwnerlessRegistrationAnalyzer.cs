@@ -1,8 +1,3 @@
-using System.Collections.Immutable;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.Diagnostics;
-using Microsoft.CodeAnalysis.Operations;
-
 namespace Gpx.Analyzers;
 
 /// <summary>GPX5001: an app-wide registration with no owner, made from an entity, whose callback reaches into the entity, so the
@@ -45,24 +40,20 @@ public sealed class OwnerlessRegistrationAnalyzer : DiagnosticAnalyzer
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterCompilationStartAction(start =>
-        {
-            if (NotifySymbols.TryCreate(start.Compilation) is not { } gpx) return;
-            start.RegisterOperationAction(operation => Analyze(operation, gpx), OperationKind.Invocation);
-        });
+        context.OnOperation(GpxSymbols.TryCreate, Analyze, OperationKind.Invocation);
     }
 
-    static void Analyze(OperationAnalysisContext context, NotifySymbols gpx)
+    static void Analyze(OperationAnalysisContext context, GpxSymbols gpx)
     {
         var invocation = (IInvocationOperation)context.Operation;
         var method = invocation.TargetMethod;
         bool subscription, tabs = false;
-        if (SubscriptionNames.Contains(method.Name) && NotifySymbols.Is(method, gpx.App, method.Name)) subscription = true;
-        else if (method.Name == "ObserveTheme" && NotifySymbols.Is(method, gpx.ThemeExtensions, method.Name)) subscription = true;
-        else if (method.Name is "OnAction" or "AddGlobalActionListener" && NotifySymbols.Is(method, gpx.App, method.Name)) subscription = false;
-        else if (NotifySymbols.Is(method, gpx.SystemWindowTabController, "Observe")) subscription = tabs = true;
+        if (SubscriptionNames.Contains(method.Name) && GpxSymbols.Is(method, gpx.App, method.Name)) subscription = true;
+        else if (method.Name == "ObserveTheme" && GpxSymbols.Is(method, gpx.ThemeExtensions, method.Name)) subscription = true;
+        else if (method.Name is "OnAction" or "AddGlobalActionListener" && GpxSymbols.Is(method, gpx.App, method.Name)) subscription = false;
+        else if (GpxSymbols.Is(method, gpx.SystemWindowTabController, "Observe")) subscription = tabs = true;
         else return;
-        if (gpx.Gpx.IsObsoleteError(method)) return;
+        if (gpx.IsObsoleteError(method)) return;
 
         var receiver = NotifyFlow.Unwrap(NotifyFlow.Receiver(invocation));
         // Through a Context<T> (also behind a cast to App: OwnerSlot is virtual) the entity owns the subscription. The tab controller
@@ -101,16 +92,13 @@ public sealed class OwnerlessRegistrationAnalyzer : DiagnosticAnalyzer
     }
 
     /// <summary>An instance member of a type T that implements <c>IRender&lt;T&gt;</c> or takes a <c>Context&lt;T&gt;</c> parameter.</summary>
-    static bool IsEntityMember(ISymbol? member, NotifySymbols gpx)
+    static bool IsEntityMember(ISymbol? member, GpxSymbols gpx)
     {
         if (member is not IMethodSymbol { IsStatic: false } method || method.ContainingType is not { } type) return false;
-        if (OwnContext(method, gpx) is not null) return true;
-        foreach (var candidate in type.AllInterfaces)
-            if (NotifySymbols.IsType(candidate, gpx.Render) && SymbolEqualityComparer.Default.Equals(candidate.TypeArguments[0], type)) return true;
-        return false;
+        return OwnContext(method, gpx) is not null || gpx.RendersItself(type);
     }
 
-    static IParameterSymbol? OwnContext(IMethodSymbol method, NotifySymbols gpx)
+    static IParameterSymbol? OwnContext(IMethodSymbol method, GpxSymbols gpx)
     {
         foreach (var parameter in method.Parameters)
             if (gpx.IsContext(parameter.Type) && SymbolEqualityComparer.Default.Equals(((INamedTypeSymbol)parameter.Type).TypeArguments[0], method.ContainingType))
@@ -119,7 +107,7 @@ public sealed class OwnerlessRegistrationAnalyzer : DiagnosticAnalyzer
     }
 
     /// <summary>True when the callback uses <c>this</c> (an instance method group counts) or a <c>Context&lt;T&gt;</c> declared outside it.</summary>
-    static bool ReachesEntity(IOperation target, NotifySymbols gpx)
+    static bool ReachesEntity(IOperation target, GpxSymbols gpx)
     {
         if (target is IMethodReferenceOperation reference) return reference.Instance is IInstanceReferenceOperation;
         if (target is not IAnonymousFunctionOperation lambda) return false;

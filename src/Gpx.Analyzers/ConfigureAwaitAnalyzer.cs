@@ -1,8 +1,3 @@
-using System.Collections.Immutable;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.Diagnostics;
-using Microsoft.CodeAnalysis.Operations;
-
 namespace Gpx.Analyzers;
 
 /// <summary>GPX3002: a main-thread Gpx member that the control-flow graph reaches after <c>await ... ConfigureAwait(false)</c> in the
@@ -23,27 +18,23 @@ public sealed class ConfigureAwaitAnalyzer : DiagnosticAnalyzer
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterCompilationStartAction(start =>
+        context.OnOperation(ThreadSymbols.TryCreate, static (operation, symbols) =>
         {
-            if (ThreadSymbols.TryCreate(start.Compilation) is not { } symbols) return;
-            start.RegisterOperationAction(operation =>
+            switch (operation.Operation)
             {
-                switch (operation.Operation)
-                {
-                    case IAnonymousFunctionOperation { Symbol.IsAsync: true } function:
-                        // Off-thread functions are GPX3001's; the timing table says which lambdas those are, and which are Spawn bodies.
-                        var timing = ExecutionContexts.OfFunction(function, CallbackTimingTable.Default).Timing;
-                        if (timing != CallbackTiming.OffThread) Analyze(operation, symbols, function, timing == CallbackTiming.SpawnBody);
-                        break;
-                    case ILocalFunctionOperation { Symbol.IsAsync: true } local:
-                        Analyze(operation, symbols, local, spawn: false);
-                        break;
-                    case IMethodBodyOperation body when operation.ContainingSymbol is IMethodSymbol { IsAsync: true }:
-                        Analyze(operation, symbols, body, spawn: false);
-                        break;
-                }
-            }, OperationKind.AnonymousFunction, OperationKind.LocalFunction, OperationKind.MethodBody);
-        });
+                case IAnonymousFunctionOperation { Symbol.IsAsync: true } function:
+                    // Off-thread functions are GPX3001's; the timing table says which lambdas those are, and which are Spawn bodies.
+                    var timing = ExecutionContexts.OfFunction(function, CallbackTimingTable.Default).Timing;
+                    if (timing != CallbackTiming.OffThread) Analyze(operation, symbols, function, timing == CallbackTiming.SpawnBody);
+                    break;
+                case ILocalFunctionOperation { Symbol.IsAsync: true } local:
+                    Analyze(operation, symbols, local, spawn: false);
+                    break;
+                case IMethodBodyOperation body when operation.ContainingSymbol is IMethodSymbol { IsAsync: true }:
+                    Analyze(operation, symbols, body, spawn: false);
+                    break;
+            }
+        }, OperationKind.AnonymousFunction, OperationKind.LocalFunction, OperationKind.MethodBody);
     }
 
     static void Analyze(OperationAnalysisContext context, ThreadSymbols symbols, IOperation function, bool spawn)

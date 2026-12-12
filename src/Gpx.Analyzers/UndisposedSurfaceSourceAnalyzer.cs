@@ -1,8 +1,4 @@
 using System.Collections.Concurrent;
-using System.Collections.Immutable;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.Diagnostics;
-using Microsoft.CodeAnalysis.Operations;
 
 namespace Gpx.Analyzers;
 
@@ -26,9 +22,9 @@ public sealed class UndisposedSurfaceSourceAnalyzer : DiagnosticAnalyzer
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterCompilationStartAction(start =>
+        context.OnCompilation(GpxSymbols.TryCreate, static (start, gpx) =>
         {
-            if (NotifySymbols.TryCreate(start.Compilation) is not { SurfaceSource: not null } gpx) return;
+            if (gpx.SurfaceSource is null) return;
             start.RegisterSymbolStartAction(symbol =>
             {
                 var creates = new ConcurrentBag<IInvocationOperation>();
@@ -61,11 +57,11 @@ public sealed class UndisposedSurfaceSourceAnalyzer : DiagnosticAnalyzer
         });
     }
 
-    static bool IsSource(ITypeSymbol? type, NotifySymbols gpx) => SymbolEqualityComparer.Default.Equals(type, gpx.SurfaceSource);
+    static bool IsSource(ITypeSymbol? type, GpxSymbols gpx) => SymbolEqualityComparer.Default.Equals(type, gpx.SurfaceSource);
 
     /// <summary>True for <c>SurfaceSource.Create(App, int)</c>, the overload that is not tied to an entity.</summary>
-    static bool IsCreateApp(IInvocationOperation invocation, NotifySymbols gpx) =>
-        NotifySymbols.Is(invocation.TargetMethod, gpx.SurfaceSource, "Create") && !invocation.TargetMethod.IsGenericMethod &&
+    static bool IsCreateApp(IInvocationOperation invocation, GpxSymbols gpx) =>
+        GpxSymbols.Is(invocation.TargetMethod, gpx.SurfaceSource, "Create") && !invocation.TargetMethod.IsGenericMethod &&
         invocation.TargetMethod.Parameters.Length > 0 && SymbolEqualityComparer.Default.Equals(invocation.TargetMethod.Parameters[0].Type, gpx.App);
 
     /// <summary>How the created source leaks ("is discarded", "is stored in 'x' and never disposed"), or null when it is disposed,
@@ -122,8 +118,7 @@ public sealed class UndisposedSurfaceSourceAnalyzer : DiagnosticAnalyzer
 
     static string? LocalLeak(IOperation create, ILocalSymbol local)
     {
-        var root = create;
-        while (root.Parent is not null) root = root.Parent;
+        var root = Statements.Root(create);
         foreach (var operation in root.Descendants())
             if (operation is ILocalReferenceOperation reference && SymbolEqualityComparer.Default.Equals(reference.Local, local) && HandsOn(reference))
                 return null;
@@ -148,7 +143,7 @@ public sealed class UndisposedSurfaceSourceAnalyzer : DiagnosticAnalyzer
     /// <summary>The name of the <c>Context&lt;T&gt;</c> the code fix passes instead: the enclosing member's own <c>Context&lt;T&gt;</c>
     /// parameter for its type T. Only when the call is directly in the member body (no lambda or local function, whose parameters
     /// could shadow the name or which could run on another thread), and the App argument is not a different context cast to App.</summary>
-    static string? ContextFor(IInvocationOperation create, NotifySymbols gpx)
+    static string? ContextFor(IInvocationOperation create, GpxSymbols gpx)
     {
         if (NotifyFlow.EnclosingFunction(create) is not null) return null;
         var member = create.SemanticModel?.GetEnclosingSymbol(create.Syntax.SpanStart);

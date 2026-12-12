@@ -1,9 +1,6 @@
-using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.FlowAnalysis;
-using Microsoft.CodeAnalysis.Operations;
 
 namespace Gpx.Analyzers;
 
@@ -87,7 +84,7 @@ internal sealed class SpawnFlow
         var awaits = operations.OfType<IAwaitOperation>().ToList();
         if (awaits.Count == 0) return null;
         if (UseAfter.Graph(operation.GetControlFlowGraph(), body, operation.CancellationToken) is not { } graph) return null;
-        bool entityScoped = symbols.IsContext(context.Method.ContainingType);
+        bool entityScoped = symbols.Gpx.IsContext(context.Method.ContainingType);
         return new SpawnFlow(body, operations, graph, awaits, entityScoped ? ScopedWeak(body, operations, symbols) : null, symbols.Gpx);
     }
 
@@ -186,7 +183,7 @@ internal sealed class SpawnFlow
                 case IArgumentOperation { Parameter.RefKind: RefKind.Ref or RefKind.Out, Value: ILocalReferenceOperation passed } when SymbolEqualityComparer.Default.Equals(passed.Local, local):
                     return null;
             }
-        return source is not null && ThreadSymbols.Unwrap(source) is IInvocationOperation { TargetMethod.Name: "Upgrade", Instance: { } weak } upgrade &&
+        return source is not null && Statements.Unwrap(source) is IInvocationOperation { TargetMethod.Name: "Upgrade", Instance: { } weak } upgrade &&
             symbols.IsWeakEntity(upgrade.TargetMethod.ContainingType) ? weak : null;
     }
 
@@ -257,14 +254,7 @@ internal sealed class SpawnFlow
     };
 
     /// <summary>The local, parameter, field or property <paramref name="operation"/> reads.</summary>
-    public static ISymbol? SymbolOf(IOperation operation) => ThreadSymbols.Unwrap(operation) switch
-    {
-        ILocalReferenceOperation local => local.Local,
-        IParameterReferenceOperation parameter => parameter.Parameter,
-        IFieldReferenceOperation field => field.Field,
-        IPropertyReferenceOperation property => property.Property,
-        _ => null,
-    };
+    public static ISymbol? SymbolOf(IOperation operation) => Statements.ReferencedSymbol(Statements.Unwrap(operation));
 
     /// <summary>True when <paramref name="symbol"/> is a local or parameter declared outside the body, or a field or property: a value
     /// the body captured rather than received.</summary>

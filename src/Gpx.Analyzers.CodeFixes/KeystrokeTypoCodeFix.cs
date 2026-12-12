@@ -1,10 +1,3 @@
-using System.Collections.Immutable;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CodeActions;
-using Microsoft.CodeAnalysis.CodeFixes;
-using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
-
 namespace Gpx.Analyzers.CodeFixes;
 
 /// <summary>Fixes GPX0101 when the only problem is one misspelled modifier and exactly one modifier name is within edit distance 2
@@ -22,19 +15,14 @@ public sealed class KeystrokeTypoCodeFix : CodeFixProvider
     public override FixAllProvider GetFixAllProvider() => WellKnownFixAllProviders.BatchFixer;
 
     /// <inheritdoc/>
-    public override async Task RegisterCodeFixesAsync(CodeFixContext context)
-    {
-        var root = await context.Document.GetSyntaxRootAsync(context.CancellationToken).ConfigureAwait(false);
-        if (root is null) return;
-        foreach (var diagnostic in context.Diagnostics)
+    public override Task RegisterCodeFixesAsync(CodeFixContext context) =>
+        context.ForEachAsync(EquivalenceKey, static site =>
         {
-            if (!diagnostic.Properties.TryGetValue(KeystrokeAnalyzer.FixedTextProperty, out string? fixedText) || fixedText is null) continue;
-            if (root.FindNode(diagnostic.Location.SourceSpan, getInnermostNodeForTie: true) is not LiteralExpressionSyntax literal ||
+            if (!site.Diagnostic.Properties.TryGetValue(KeystrokeAnalyzer.FixedTextProperty, out string? fixedText) || fixedText is null) return;
+            if (site.Node is not LiteralExpressionSyntax literal ||
                 !literal.IsKind(SyntaxKind.StringLiteralExpression))
-                continue;
+                return;
             var replacement = SyntaxFactory.LiteralExpression(SyntaxKind.StringLiteralExpression, SyntaxFactory.Literal(fixedText)).WithTriviaFrom(literal);
-            context.RegisterCodeFix(CodeAction.Create($"Change to \"{fixedText}\"",
-                _ => Task.FromResult(context.Document.WithSyntaxRoot(root.ReplaceNode(literal, replacement))), EquivalenceKey), diagnostic);
-        }
-    }
+            site.Replace($"Change to \"{fixedText}\"", literal, replacement);
+        });
 }

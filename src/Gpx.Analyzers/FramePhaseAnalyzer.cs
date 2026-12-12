@@ -1,8 +1,4 @@
 using System.Collections.Generic;
-using System.Collections.Immutable;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.Diagnostics;
-using Microsoft.CodeAnalysis.Operations;
 
 namespace Gpx.Analyzers;
 
@@ -38,9 +34,8 @@ public sealed class FramePhaseAnalyzer : DiagnosticAnalyzer
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterCompilationStartAction(start =>
+        context.OnCompilation(RenderPhaseSymbols.TryCreate, static (start, symbols) =>
         {
-            if (RenderPhaseSymbols.TryCreate(start.Compilation) is not { } symbols) return;
             // Public methods of Window, plus ShapedLine.Paint and WrappedLine.Paint (they paint glyphs through the same guard).
             var rules = new Dictionary<IMethodSymbol, int>(SymbolEqualityComparer.Default);
             for (int i = 0; i < s_table.Length; i++)

@@ -1,11 +1,4 @@
-using System.Collections.Immutable;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CodeActions;
-using Microsoft.CodeAnalysis.CodeFixes;
-using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Formatting;
-using Microsoft.CodeAnalysis.Operations;
 
 namespace Gpx.Analyzers.CodeFixes;
 
@@ -30,24 +23,19 @@ public sealed class EntityBorrowCodeFix : CodeFixProvider
     public override FixAllProvider GetFixAllProvider() => WellKnownFixAllProviders.BatchFixer;
 
     /// <inheritdoc/>
-    public override async Task RegisterCodeFixesAsync(CodeFixContext context)
-    {
-        var document = context.Document;
-        var root = await document.GetSyntaxRootAsync(context.CancellationToken).ConfigureAwait(false);
-        var model = await document.GetSemanticModelAsync(context.CancellationToken).ConfigureAwait(false);
-        if (root is null || model is null || GpxSymbols.TryCreate(model.Compilation) is not { } symbols) return;
-        foreach (var diagnostic in context.Diagnostics)
+    public override Task RegisterCodeFixesAsync(CodeFixContext context) =>
+        context.ForEachAsync(EquivalenceKey, static (site, model) =>
         {
-            if (root.FindNode(diagnostic.Location.SourceSpan, getInnermostNodeForTie: true).FirstAncestorOrSelf<InvocationExpressionSyntax>() is not { } invocation ||
-                model.GetOperation(invocation, context.CancellationToken) is not IInvocationOperation call ||
-                EntityBorrowAnalyzer.Find(call, symbols, context.CancellationToken) is not { } borrow)
-                continue;
+            if (GpxSymbols.TryCreate(model.Compilation) is not { } symbols) return;
+            if (site.Invocation is not { } invocation ||
+                model.GetOperation(invocation, site.Cancellation) is not IInvocationOperation call ||
+                EntityBorrowAnalyzer.Find(call, symbols, site.Cancellation) is not { } borrow)
+                return;
             var fix = call.TargetMethod.Name == "Read" ? UseState(invocation, call, borrow, model, symbols) : Inline(invocation, call, borrow, model, symbols);
-            if (fix is null) continue;
+            if (fix is null) return;
             var (title, oldNode, newNodes) = fix.Value;
-            context.RegisterCodeFix(CodeAction.Create(title, _ => Task.FromResult(document.WithSyntaxRoot(Replace(root, oldNode, newNodes))), EquivalenceKey), diagnostic);
-        }
-    }
+            site.Rewrite(title, tree => Replace(tree, oldNode, newNodes));
+        });
 
     static SyntaxNode Replace(SyntaxNode root, SyntaxNode oldNode, ImmutableArray<SyntaxNode> newNodes) =>
         newNodes.Length == 1 ? root.ReplaceNode(oldNode, newNodes[0]) : root.ReplaceNode(oldNode, newNodes);

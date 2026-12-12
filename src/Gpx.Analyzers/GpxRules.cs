@@ -1,5 +1,3 @@
-using Microsoft.CodeAnalysis;
-
 namespace Gpx.Analyzers;
 
 /// <summary>Every GPX diagnostic descriptor. IDs: 0xxx async-callback binding and infrastructure, 1xxx ownership and borrowing,

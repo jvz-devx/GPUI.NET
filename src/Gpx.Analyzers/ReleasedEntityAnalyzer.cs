@@ -1,8 +1,3 @@
-using System.Collections.Immutable;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.Diagnostics;
-using Microsoft.CodeAnalysis.Operations;
-
 namespace Gpx.Analyzers;
 
 /// <summary>GPX1006: <c>Read</c> or <c>Update</c> of an entity after <c>AnyEntity.Release</c> released it in the same method.
@@ -23,9 +18,9 @@ public sealed class ReleasedEntityAnalyzer : DiagnosticAnalyzer
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterCompilationStartAction(start =>
+        context.OnCompilation(GpxSymbols.TryCreate, static (start, gpx) =>
         {
-            if (GpxSymbols.TryCreate(start.Compilation) is not { AnyEntity: { } anyEntity } gpx) return;
+            if (gpx.AnyEntity is not { } anyEntity) return;
             start.RegisterOperationBlockStartAction(block =>
             {
                 var releases = new List<(IInvocationOperation Call, ISymbol Handle)>();
@@ -85,10 +80,10 @@ public sealed class ReleasedEntityAnalyzer : DiagnosticAnalyzer
     /// callback (Update, Read, WithElementState...) around it. Null when a callback in between may run later (a listener, Spawn).</summary>
     static IOperation? Hoist(IOperation use, IOperation release)
     {
-        var target = Function(release);
+        var target = NotifyFlow.EnclosingFunction(release);
         for (int i = 0; i < 16; i++)
         {
-            var function = Function(use);
+            var function = NotifyFlow.EnclosingFunction(use);
             if (ReferenceEquals(function, target)) return use;
             if (function is not IAnonymousFunctionOperation lambda) return null;
             var context = ExecutionContexts.OfFunction(lambda, CallbackTimingTable.Default);
@@ -101,19 +96,11 @@ public sealed class ReleasedEntityAnalyzer : DiagnosticAnalyzer
         return null;
     }
 
-    static IOperation? Function(IOperation operation)
-    {
-        for (var current = operation.Parent; current is not null; current = current.Parent)
-            if (current is IAnonymousFunctionOperation or ILocalFunctionOperation) return current;
-        return null;
-    }
-
     /// <summary>True when an <c>IsReleased</c> check of the same handle runs after the release and before the use: the author tests the
     /// handle, so a path that reaches the use is one the check let through.</summary>
     static bool Guarded(IOperation release, IOperation use, ISymbol handle, GpxSymbols gpx, CancellationToken cancellation)
     {
-        var root = release;
-        while (root.Parent is { } parent) root = parent;
+        var root = Statements.Root(release);
         foreach (var operation in root.Descendants())
         {
             if (operation is not IPropertyReferenceOperation { Property.Name: "IsReleased" } check ||
@@ -149,8 +136,7 @@ public sealed class ReleasedEntityAnalyzer : DiagnosticAnalyzer
                     break;
                 case ILocalReferenceOperation local:
                     // var strong = weak.Upgrade(); strong?.Read(cx): excused only when the declaration can run after the release.
-                    IOperation root = local;
-                    while (root.Parent is { } parent) root = parent;
+                    var root = Statements.Root(local);
                     var declarator = root.Descendants().OfType<IVariableDeclaratorOperation>()
                         .FirstOrDefault(d => SymbolEqualityComparer.Default.Equals(d.Symbol, local.Local));
                     if (declarator is null || !UseAfter.IsReachedAfter(release, declarator, null, onEveryPath: false, cancellation)) return false;

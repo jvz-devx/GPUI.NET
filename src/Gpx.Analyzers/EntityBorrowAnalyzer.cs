@@ -1,8 +1,4 @@
-using System.Collections.Immutable;
-using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Microsoft.CodeAnalysis.Diagnostics;
-using Microsoft.CodeAnalysis.Operations;
 
 namespace Gpx.Analyzers;
 
@@ -22,20 +18,16 @@ public sealed class EntityBorrowAnalyzer : DiagnosticAnalyzer
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterCompilationStartAction(start =>
+        context.OnOperation(GpxSymbols.TryCreate, static (operation, symbols) =>
         {
-            if (GpxSymbols.TryCreate(start.Compilation) is not { } symbols) return;
-            start.RegisterOperationAction(operation =>
-            {
-                var call = (IInvocationOperation)operation.Operation;
-                if (Find(call, symbols, operation.CancellationToken) is not { } borrow) return;
-                var properties = ImmutableDictionary<string, string?>.Empty;
-                if (borrow.Lease.StateIsThis) properties = properties.Add(StateProperty, "this");
-                else if (borrow.Lease.State is { } state) properties = properties.Add(StateProperty, state.Name);
-                operation.ReportDiagnostic(Diagnostic.Create(GpxRules.EntityBorrowed, Location(call), properties,
-                    borrow.Entity.Syntax.ToString(), borrow.Verb, borrow.Lease.Holder));
-            }, OperationKind.Invocation);
-        });
+            var call = (IInvocationOperation)operation.Operation;
+            if (Find(call, symbols, operation.CancellationToken) is not { } borrow) return;
+            var properties = ImmutableDictionary<string, string?>.Empty;
+            if (borrow.Lease.StateIsThis) properties = properties.Add(StateProperty, "this");
+            else if (borrow.Lease.State is { } state) properties = properties.Add(StateProperty, state.Name);
+            operation.ReportDiagnostic(Diagnostic.Create(GpxRules.EntityBorrowed, Location(call), properties,
+                borrow.Entity.Syntax.ToString(), borrow.Verb, borrow.Lease.Holder));
+        }, OperationKind.Invocation);
     }
 
     /// <summary>The span GPX1001 reports: the called member with its receiver (<c>cx.Entity.Read</c>), not the arguments.</summary>

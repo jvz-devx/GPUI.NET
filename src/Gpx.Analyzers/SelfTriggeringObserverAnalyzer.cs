@@ -1,8 +1,3 @@
-using System.Collections.Immutable;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.Diagnostics;
-using Microsoft.CodeAnalysis.Operations;
-
 namespace Gpx.Analyzers;
 
 /// <summary>GPX2003: an observer or subscriber that unconditionally re-triggers what it observes. Each delivery queues the next one,
@@ -32,11 +27,7 @@ public sealed class SelfTriggeringObserverAnalyzer : DiagnosticAnalyzer
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterCompilationStartAction(start =>
-        {
-            if (NotifySymbols.TryCreate(start.Compilation) is not { } gpx) return;
-            start.RegisterOperationAction(operation => Analyze(operation, gpx), OperationKind.Invocation);
-        });
+        context.OnOperation(GpxSymbols.TryCreate, Analyze, OperationKind.Invocation);
     }
 
     /// <summary>What a registration watches: contexts and entity handles that denote the observed entity, an event type it handles,
@@ -49,7 +40,7 @@ public sealed class SelfTriggeringObserverAnalyzer : DiagnosticAnalyzer
         public ITypeSymbol? Global;
     }
 
-    static void Analyze(OperationAnalysisContext context, NotifySymbols gpx)
+    static void Analyze(OperationAnalysisContext context, GpxSymbols gpx)
     {
         var registration = (IInvocationOperation)context.Operation;
         if (Describe(registration, gpx, out var lambda) is not { } source || lambda is null) return;
@@ -90,7 +81,7 @@ public sealed class SelfTriggeringObserverAnalyzer : DiagnosticAnalyzer
     }
 
     /// <summary>The registration's callback and what it watches, or null when <paramref name="registration"/> is not one this rule knows.</summary>
-    static Source? Describe(IInvocationOperation registration, NotifySymbols gpx, out IAnonymousFunctionOperation? callback)
+    static Source? Describe(IInvocationOperation registration, GpxSymbols gpx, out IAnonymousFunctionOperation? callback)
     {
         callback = null;
         IAnonymousFunctionOperation? lambda = null;
@@ -106,12 +97,12 @@ public sealed class SelfTriggeringObserverAnalyzer : DiagnosticAnalyzer
 
         switch (method.Name)
         {
-            case "ObserveSelf" when NotifySymbols.Is(method, gpx.Context, method.Name):
+            case "ObserveSelf" when GpxSymbols.Is(method, gpx.Context, method.Name):
                 lambda = NotifyFlow.LambdaArgument(registration, 0);
                 AddContext(receiver);
                 AddContext(Parameter(1));
                 break;
-            case "Observe" or "ObserveIn" when NotifySymbols.Is(method, gpx.Context, method.Name):
+            case "Observe" or "ObserveIn" when GpxSymbols.Is(method, gpx.Context, method.Name):
                 lambda = NotifyFlow.LambdaArgument(registration, method.Parameters.Length - 1);
                 AddEntity(NotifyFlow.Key(NotifyFlow.Argument(registration, 0)));
                 AddEntity(Parameter(1));
@@ -121,28 +112,28 @@ public sealed class SelfTriggeringObserverAnalyzer : DiagnosticAnalyzer
                     AddContext(Parameter(method.Parameters.Length == 2 ? 2 : 3));
                 }
                 break;
-            case "Observe" when NotifySymbols.Is(method, gpx.App, method.Name):
+            case "Observe" when GpxSymbols.Is(method, gpx.App, method.Name):
                 lambda = NotifyFlow.LambdaArgument(registration, 1);
                 AddEntity(NotifyFlow.Key(NotifyFlow.Argument(registration, 0)));
                 AddEntity(Parameter(0));
                 break;
-            case "SubscribeSelf" when NotifySymbols.Is(method, gpx.Context, method.Name):
+            case "SubscribeSelf" when GpxSymbols.Is(method, gpx.Context, method.Name):
                 lambda = NotifyFlow.LambdaArgument(registration, 0);
                 source.Event = method.TypeArguments.FirstOrDefault();
                 AddContext(receiver);
                 AddContext(Parameter(2));
                 break;
-            case "Subscribe" or "SubscribeIn" when NotifySymbols.Is(method, gpx.Context, method.Name) && OwnEntity(NotifyFlow.Argument(registration, 0)):
+            case "Subscribe" or "SubscribeIn" when GpxSymbols.Is(method, gpx.Context, method.Name) && OwnEntity(NotifyFlow.Argument(registration, 0)):
                 lambda = NotifyFlow.LambdaArgument(registration, method.Parameters.Length - 1);
                 source.Event = method.TypeArguments.Length == 2 ? method.TypeArguments[1] : null;
                 AddContext(receiver);
                 AddContext(Parameter(method.Name == "Subscribe" ? 3 : 4));
                 break;
-            case "ObserveGlobal" when NotifySymbols.Is(method, gpx.App, method.Name):
+            case "ObserveGlobal" when GpxSymbols.Is(method, gpx.App, method.Name):
                 lambda = NotifyFlow.LambdaArgument(registration, 0);
                 source.Global = method.TypeArguments.FirstOrDefault();
                 break;
-            case "ObserveTheme" when NotifySymbols.Is(method, gpx.ThemeExtensions, method.Name):
+            case "ObserveTheme" when GpxSymbols.Is(method, gpx.ThemeExtensions, method.Name):
                 lambda = NotifyFlow.LambdaArgument(registration, 1);
                 source.Global = gpx.ActiveTheme;
                 break;
@@ -154,7 +145,7 @@ public sealed class SelfTriggeringObserverAnalyzer : DiagnosticAnalyzer
     }
 
     /// <summary>A short description of how <paramref name="call"/> re-triggers <paramref name="source"/>, or null when it does not.</summary>
-    static string? Retriggers(IInvocationOperation call, Source source, NotifySymbols gpx)
+    static string? Retriggers(IInvocationOperation call, Source source, GpxSymbols gpx)
     {
         var method = call.TargetMethod;
         if (gpx.IsNotify(call, out var context, out var entity))
@@ -163,7 +154,7 @@ public sealed class SelfTriggeringObserverAnalyzer : DiagnosticAnalyzer
             if (entity is not null && NotifyFlow.Key(entity) is { } e && source.Entities.Contains(e)) return "notifies the entity it observes";
             return null;
         }
-        if (source.Event is { } handled && NotifySymbols.Is(method, gpx.ContextExtensions, "Emit") && method.TypeArguments.Length == 2 &&
+        if (source.Event is { } handled && GpxSymbols.Is(method, gpx.ContextExtensions, "Emit") && method.TypeArguments.Length == 2 &&
             NotifyFlow.Key(NotifyFlow.Receiver(call)) is { } emitter && source.Contexts.Contains(emitter))
         {
             // The handler filters with 'ev is E': an emitted type that always converts to E reaches it.
@@ -171,10 +162,10 @@ public sealed class SelfTriggeringObserverAnalyzer : DiagnosticAnalyzer
             return conversion.IsIdentity || conversion.IsImplicit && conversion.IsReference ? "emits an event its own handler receives" : null;
         }
         if (source.Global is { } global && call.TargetMethod.IsGenericMethod &&
-            (NotifySymbols.Is(method, gpx.App, "SetGlobal") || NotifySymbols.Is(method, gpx.App, "UpdateGlobal")) &&
+            (GpxSymbols.Is(method, gpx.App, "SetGlobal") || GpxSymbols.Is(method, gpx.App, "UpdateGlobal")) &&
             SymbolEqualityComparer.Default.Equals(method.TypeArguments[0], global))
             return $"calls {method.Name}<{global.Name}>, which notifies the observers of {global.Name} again";
-        if (source.Global is { } theme && SymbolEqualityComparer.Default.Equals(theme, gpx.ActiveTheme) && NotifySymbols.Is(method, gpx.ThemeExtensions, "ToggleTheme"))
+        if (source.Global is { } theme && SymbolEqualityComparer.Default.Equals(theme, gpx.ActiveTheme) && GpxSymbols.Is(method, gpx.ThemeExtensions, "ToggleTheme"))
             return "toggles the theme, which notifies the theme observers again";
         return null;
     }

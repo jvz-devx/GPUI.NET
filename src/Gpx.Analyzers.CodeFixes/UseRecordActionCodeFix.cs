@@ -1,10 +1,3 @@
-using System.Collections.Immutable;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CodeActions;
-using Microsoft.CodeAnalysis.CodeFixes;
-using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
-
 namespace Gpx.Analyzers.CodeFixes;
 
 /// <summary>Fixes GPX8002 by turning the action class into a record: <c>public sealed class Save : IAction { }</c> becomes
@@ -25,19 +18,13 @@ public sealed class UseRecordActionCodeFix : CodeFixProvider
     public override FixAllProvider GetFixAllProvider() => WellKnownFixAllProviders.BatchFixer;
 
     /// <inheritdoc/>
-    public override async Task RegisterCodeFixesAsync(CodeFixContext context)
-    {
-        var root = await context.Document.GetSyntaxRootAsync(context.CancellationToken).ConfigureAwait(false);
-        var model = await context.Document.GetSemanticModelAsync(context.CancellationToken).ConfigureAwait(false);
-        if (root is null || model is null) return;
-        foreach (var diagnostic in context.Diagnostics)
+    public override Task RegisterCodeFixesAsync(CodeFixContext context) =>
+        context.ForEachAsync(EquivalenceKey, static (site, model) =>
         {
-            if (root.FindToken(diagnostic.Location.SourceSpan.Start).Parent is not ClassDeclarationSyntax declaration) continue;
-            if (model.GetDeclaredSymbol(declaration, context.CancellationToken) is not { } type || !CanBeRecord(declaration, type)) continue;
-            context.RegisterCodeFix(CodeAction.Create($"Make '{type.Name}' a record",
-                _ => Task.FromResult(context.Document.WithSyntaxRoot(root.ReplaceNode(declaration, ToRecord(declaration)))), EquivalenceKey), diagnostic);
-        }
-    }
+            if (site.Root.FindToken(site.Diagnostic.Location.SourceSpan.Start).Parent is not ClassDeclarationSyntax declaration) return;
+            if (model.GetDeclaredSymbol(declaration, site.Cancellation) is not { } type || !CanBeRecord(declaration, type)) return;
+            site.Rewrite($"Make '{type.Name}' a record", tree => tree.ReplaceNode(declaration, ToRecord(declaration)));
+        });
 
     static readonly ImmutableHashSet<string> RecordMembers = ImmutableHashSet.Create("Clone", "EqualityContract", "PrintMembers", "Deconstruct", "<Clone>$", "Equals", "GetHashCode");
 

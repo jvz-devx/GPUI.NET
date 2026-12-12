@@ -1,11 +1,3 @@
-using System.Collections.Immutable;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CodeActions;
-using Microsoft.CodeAnalysis.CodeFixes;
-using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Microsoft.CodeAnalysis.Operations;
-
 namespace Gpx.Analyzers.CodeFixes;
 
 /// <summary>Fixes GPX1003 by moving the entity into <c>Window.UseState</c>, which keeps one entity per render position and releases
@@ -28,25 +20,19 @@ public sealed class EntityPerRenderCodeFix : CodeFixProvider
     public override FixAllProvider? GetFixAllProvider() => null;
 
     /// <inheritdoc/>
-    public override async Task RegisterCodeFixesAsync(CodeFixContext context)
-    {
-        var document = context.Document;
-        var root = await document.GetSyntaxRootAsync(context.CancellationToken).ConfigureAwait(false);
-        var model = await document.GetSemanticModelAsync(context.CancellationToken).ConfigureAwait(false);
-        if (root is null || model is null || GpxSymbols.TryCreate(model.Compilation) is not { } gpx) return;
-        foreach (var diagnostic in context.Diagnostics)
+    public override Task RegisterCodeFixesAsync(CodeFixContext context) =>
+        context.ForEachAsync("GPX1003.UseState", static (site, model) =>
         {
-            if (!diagnostic.Properties.TryGetValue(EntityPerRenderAnalyzer.WindowProperty, out var window) || window is null) continue;
-            if (root.FindNode(diagnostic.Location.SourceSpan, getInnermostNodeForTie: true).FirstAncestorOrSelf<InvocationExpressionSyntax>() is not { } invocation ||
+            if (GpxSymbols.TryCreate(model.Compilation) is not { } gpx) return;
+            if (!site.Diagnostic.Properties.TryGetValue(EntityPerRenderAnalyzer.WindowProperty, out var window) || window is null) return;
+            if (site.Invocation is not { } invocation ||
                 invocation.Expression is not MemberAccessExpressionSyntax { Expression: var receiver } ||
-                model.GetOperation(invocation, context.CancellationToken) is not IInvocationOperation call || call.Arguments.Length != 1)
-                continue;
-            if (SharesLine(invocation, call, model, context.CancellationToken)) continue;
-            if (Rewrite(invocation, receiver, call, window, gpx, model) is not { } replacement) continue;
-            context.RegisterCodeFix(CodeAction.Create($"Use {window}.UseState", _ =>
-                Task.FromResult(document.WithSyntaxRoot(root.ReplaceNode(invocation, replacement.WithTriviaFrom(invocation)))), "GPX1003.UseState"), diagnostic);
-        }
-    }
+                model.GetOperation(invocation, site.Cancellation) is not IInvocationOperation call || call.Arguments.Length != 1)
+                return;
+            if (SharesLine(invocation, call, model, site.Cancellation)) return;
+            if (Rewrite(invocation, receiver, call, window, gpx, model) is not { } replacement) return;
+            site.Replace($"Use {window}.UseState", invocation, replacement.WithTriviaFrom(invocation));
+        });
 
     /// <summary>True when another New or UseState call for the same state type starts on the same line of the same member.</summary>
     static bool SharesLine(InvocationExpressionSyntax invocation, IInvocationOperation call, SemanticModel model, CancellationToken cancellation)

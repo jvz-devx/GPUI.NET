@@ -1,7 +1,3 @@
-using System.Collections.Immutable;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.Diagnostics;
-
 namespace Gpx.Analyzers;
 
 /// <summary>GPX8002: a non-record class implementing <c>IAction</c> that compares by reference. <c>Keymap.BindingsForAction</c> compares
@@ -19,9 +15,9 @@ public sealed class ActionEqualityAnalyzer : DiagnosticAnalyzer
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterCompilationStartAction(start =>
+        context.OnCompilation(GpxSymbols.TryCreate, static (start, gpx) =>
         {
-            if (GpxSymbols.TryCreate(start.Compilation) is not { IAction: { } action }) return;
+            if (gpx.IAction is not { } action) return;
             start.RegisterSymbolAction(symbol =>
             {
                 var type = (INamedTypeSymbol)symbol.Symbol;

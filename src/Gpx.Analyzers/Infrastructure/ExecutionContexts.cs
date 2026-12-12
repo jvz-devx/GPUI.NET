@@ -1,6 +1,3 @@
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.Operations;
-
 namespace Gpx.Analyzers;
 
 /// <summary>Where an operation runs: the <see cref="CallbackTiming"/> of its innermost function, and what decided it.</summary>

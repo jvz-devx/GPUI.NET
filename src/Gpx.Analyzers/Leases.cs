@@ -1,7 +1,3 @@
-using System.Collections.Immutable;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.Operations;
-
 namespace Gpx.Analyzers;
 
 /// <summary>An entity lease held where an operation runs: the symbols that denote the leased entity (the receiver of the outer
@@ -64,7 +60,7 @@ internal static class Leases
                     leases.AddRange(LocalFunction(local, gpx, depth, cancellation));
                     return leases.ToImmutable();
                 default:
-                    if (MethodLease(operation, Root(operation), gpx, cancellation) is { } method) leases.Add(method);
+                    if (MethodLease(operation, Statements.Root(operation), gpx, cancellation) is { } method) leases.Add(method);
                     return leases.ToImmutable();
             }
         }
@@ -152,7 +148,7 @@ internal static class Leases
     static ImmutableArray<Lease> LocalFunction(ILocalFunctionOperation local, GpxSymbols gpx, int depth, CancellationToken cancellation)
     {
         if (depth >= MaxDepth) return ImmutableArray<Lease>.Empty;
-        var root = Root(local);
+        var root = Statements.Root(local);
         ImmutableArray<Lease>? common = null;
         foreach (var operation in root.Descendants())
         {
@@ -201,13 +197,6 @@ internal static class Leases
                 if (SymbolEqualityComparer.Default.Equals(method.ContainingType.FindImplementationForInterfaceMember(member), method)) return true;
         }
         return false;
-    }
-
-    /// <summary>The outermost operation of the executable body that contains <paramref name="operation"/>.</summary>
-    static IOperation Root(IOperation operation)
-    {
-        while (operation.Parent is { } parent) operation = parent;
-        return operation;
     }
 
     static IParameterSymbol? Usable(IParameterSymbol? parameter) => parameter is { Name: not ("_" or "") } && !parameter.IsDiscard ? parameter : null;

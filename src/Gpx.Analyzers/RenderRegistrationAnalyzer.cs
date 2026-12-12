@@ -1,8 +1,3 @@
-using System.Collections.Immutable;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.Diagnostics;
-using Microsoft.CodeAnalysis.Operations;
-
 namespace Gpx.Analyzers;
 
 /// <summary>GPX6007: a lasting registration (observer, subscription, release or quit callback, global action listener, key bindings,
@@ -18,18 +13,14 @@ public sealed class RenderRegistrationAnalyzer : DiagnosticAnalyzer
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterCompilationStartAction(start =>
+        context.OnOperation(RenderPhaseSymbols.TryCreate, static (operation, symbols) =>
         {
-            if (RenderPhaseSymbols.TryCreate(start.Compilation) is not { } symbols) return;
-            start.RegisterOperationAction(operation =>
-            {
-                var call = (IInvocationOperation)operation.Operation;
-                if (!IsRegistration(call.TargetMethod, symbols)) return;
-                if (!FrameContexts.IsUnconditionalInRender(call)) return;
-                operation.ReportDiagnostic(Diagnostic.Create(GpxRules.RegistrationInRender, CallName.Location(call),
-                    call.TargetMethod.ContainingType.Name + "." + call.TargetMethod.Name));
-            }, OperationKind.Invocation);
-        });
+            var call = (IInvocationOperation)operation.Operation;
+            if (!IsRegistration(call.TargetMethod, symbols)) return;
+            if (!FrameContexts.IsUnconditionalInRender(call)) return;
+            operation.ReportDiagnostic(Diagnostic.Create(GpxRules.RegistrationInRender, CallName.Location(call),
+                call.TargetMethod.ContainingType.Name + "." + call.TargetMethod.Name));
+        }, OperationKind.Invocation);
     }
 
     /// <summary>App and Context (instance or extension methods): Observe*, Subscribe*, On* (not OnNextFrame), Spawn*, BindKeys, AddGlobalActionListener. Window:

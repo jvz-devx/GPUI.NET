@@ -1,8 +1,4 @@
-using System.Collections.Immutable;
-using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Microsoft.CodeAnalysis.Diagnostics;
-using Microsoft.CodeAnalysis.Operations;
 
 namespace Gpx.Analyzers;
 
@@ -23,9 +19,9 @@ public sealed class EntityElementAnalyzer : DiagnosticAnalyzer
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterCompilationStartAction(start =>
+        context.OnCompilation(GpxSymbols.TryCreate, static (start, symbols) =>
         {
-            if (GpxSymbols.TryCreate(start.Compilation) is not { IRender: { } render, IIntoElement: { } element } symbols) return;
+            if (symbols is not { IRender: { } render, IIntoElement: { } element }) return;
             start.RegisterOperationAction(operation =>
             {
                 var conversion = (IConversionOperation)operation.Operation;

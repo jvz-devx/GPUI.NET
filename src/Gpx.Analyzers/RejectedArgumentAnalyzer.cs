@@ -1,8 +1,3 @@
-using System.Collections.Immutable;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.Diagnostics;
-using Microsoft.CodeAnalysis.Operations;
-
 namespace Gpx.Analyzers;
 
 /// <summary>GPX0103: a constant argument that a Gpx API always rejects with an exception. Each check mirrors one runtime guard and
@@ -28,9 +23,8 @@ public sealed class RejectedArgumentAnalyzer : DiagnosticAnalyzer
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterCompilationStartAction(start =>
+        context.OnCompilation(GpxSymbols.TryCreate, static (start, gpx) =>
         {
-            if (GpxSymbols.TryCreate(start.Compilation) is not { } gpx) return;
             var compilation = start.Compilation;
             var checks = new Dictionary<IMethodSymbol, (Check Check, string Api)>(SymbolEqualityComparer.Default);
             void Add(INamedTypeSymbol? type, string name, Check check, string api)

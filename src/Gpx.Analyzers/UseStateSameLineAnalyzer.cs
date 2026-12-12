@@ -1,8 +1,3 @@
-using System.Collections.Immutable;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.Diagnostics;
-using Microsoft.CodeAnalysis.Operations;
-
 namespace Gpx.Analyzers;
 
 /// <summary>GPX7004: a <c>Window.UseState</c> call on the same line as an earlier <c>UseState</c> for the same state type in the same
@@ -20,9 +15,9 @@ public sealed class UseStateSameLineAnalyzer : DiagnosticAnalyzer
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterCompilationStartAction(start =>
+        context.OnCompilation(GpxSymbols.TryCreate, static (start, gpx) =>
         {
-            if (GpxSymbols.TryCreate(start.Compilation) is not { Window: { } window }) return;
+            if (gpx.Window is not { } window) return;
             start.RegisterOperationAction(operation =>
             {
                 var call = (IInvocationOperation)operation.Operation;

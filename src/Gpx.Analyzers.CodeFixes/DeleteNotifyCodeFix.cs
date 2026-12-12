@@ -1,10 +1,3 @@
-using System.Collections.Immutable;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CodeActions;
-using Microsoft.CodeAnalysis.CodeFixes;
-using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
-
 namespace Gpx.Analyzers.CodeFixes;
 
 /// <summary>Fixes GPX2002 by deleting the Notify statement. A notify during the draw of a displayed entity only invalidates the view
@@ -23,18 +16,12 @@ public sealed class DeleteNotifyCodeFix : CodeFixProvider
     public override FixAllProvider GetFixAllProvider() => WellKnownFixAllProviders.BatchFixer;
 
     /// <inheritdoc/>
-    public override async Task RegisterCodeFixesAsync(CodeFixContext context)
-    {
-        var root = await context.Document.GetSyntaxRootAsync(context.CancellationToken).ConfigureAwait(false);
-        if (root is null) return;
-        foreach (var diagnostic in context.Diagnostics)
+    public override Task RegisterCodeFixesAsync(CodeFixContext context) =>
+        context.ForEachAsync("GPX2002.Delete", static site =>
         {
-            if (root.FindNode(diagnostic.Location.SourceSpan, getInnermostNodeForTie: true) is not { } node ||
-                node.FirstAncestorOrSelf<InvocationExpressionSyntax>() is not { Parent: ExpressionStatementSyntax { Parent: BlockSyntax } statement } ||
+            if (site.Invocation is not { Parent: ExpressionStatementSyntax { Parent: BlockSyntax } statement } ||
                 !statement.GetLeadingTrivia().All(t => t.IsKind(SyntaxKind.WhitespaceTrivia) || t.IsKind(SyntaxKind.EndOfLineTrivia)))
-                continue;
-            context.RegisterCodeFix(CodeAction.Create("Delete the notify",
-                _ => Task.FromResult(context.Document.WithSyntaxRoot(root.RemoveNode(statement, SyntaxRemoveOptions.KeepNoTrivia)!)), "GPX2002.Delete"), diagnostic);
-        }
-    }
+                return;
+            site.Rewrite("Delete the notify", tree => tree.RemoveNode(statement, SyntaxRemoveOptions.KeepNoTrivia)!);
+        });
 }

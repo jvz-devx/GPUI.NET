@@ -1,8 +1,4 @@
-using System.Collections.Immutable;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.FlowAnalysis;
-using Microsoft.CodeAnalysis.Operations;
 
 namespace Gpx.Analyzers;
 
@@ -29,9 +25,9 @@ public sealed class WindowUsedAfterCloseAnalyzer : DiagnosticAnalyzer
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterCompilationStartAction(start =>
+        context.OnCompilation(GpxSymbols.TryCreate, static (start, gpx) =>
         {
-            if (NotifySymbols.TryCreate(start.Compilation) is not { Window: not null } gpx) return;
+            if (gpx.Window is null) return;
             start.RegisterOperationBlockStartAction(block =>
             {
                 // Build control flow graphs only for bodies that close a window.
@@ -48,8 +44,7 @@ public sealed class WindowUsedAfterCloseAnalyzer : DiagnosticAnalyzer
                     var body = new Body(end.OperationBlocks);
                     foreach (var operationBlock in end.OperationBlocks)
                     {
-                        var root = operationBlock;
-                        while (root.Parent is not null) root = root.Parent;
+                        var root = Statements.Root(operationBlock);
                         if (root is IMethodBodyOperation or IConstructorBodyOperation or IBlockOperation or IFieldInitializerOperation or IPropertyInitializerOperation &&
                             roots.Add(root))
                             Analyze(end.GetControlFlowGraph(operationBlock), null, gpx, body, end.ReportDiagnostic, end.CancellationToken);
@@ -137,10 +132,10 @@ public sealed class WindowUsedAfterCloseAnalyzer : DiagnosticAnalyzer
         public static bool operator !=(Target left, Target right) => !left.Equals(right);
     }
 
-    static Target? CloseTarget(IInvocationOperation invocation, NotifySymbols gpx) =>
-        NotifySymbols.Is(invocation.TargetMethod, gpx.Window, "Close") && invocation.Arguments.Length == 0 ? WindowTarget(invocation.Instance, gpx) : null;
+    static Target? CloseTarget(IInvocationOperation invocation, GpxSymbols gpx) =>
+        GpxSymbols.Is(invocation.TargetMethod, gpx.Window, "Close") && invocation.Arguments.Length == 0 ? WindowTarget(invocation.Instance, gpx) : null;
 
-    static Target? WindowTarget(IOperation? window, NotifySymbols gpx)
+    static Target? WindowTarget(IOperation? window, GpxSymbols gpx)
     {
         window = NotifyFlow.Unwrap(window);
         if (window is IPropertyReferenceOperation { Property.Name: "Window" } property && gpx.IsWindowHandle(property.Property.ContainingType))
@@ -160,13 +155,13 @@ public sealed class WindowUsedAfterCloseAnalyzer : DiagnosticAnalyzer
         property.ContainingType.GetMembers().Any(member => member is IFieldSymbol field && SymbolEqualityComparer.Default.Equals(field.AssociatedSymbol, property));
 
     /// <summary>The window a throwing call uses, or null for any other call.</summary>
-    static Target? UseTarget(IInvocationOperation invocation, NotifySymbols gpx)
+    static Target? UseTarget(IInvocationOperation invocation, GpxSymbols gpx)
     {
         var method = invocation.TargetMethod;
-        if (NotifySymbols.Is(method, gpx.Window, "Focus") || NotifySymbols.Is(method, gpx.Window, "ReplaceRoot"))
+        if (GpxSymbols.Is(method, gpx.Window, "Focus") || GpxSymbols.Is(method, gpx.Window, "ReplaceRoot"))
             return WindowTarget(invocation.Instance, gpx);
-        if ((method.Name == "Update" && (NotifySymbols.Is(method, gpx.AnyWindowHandle, "Update") || NotifySymbols.Is(method, gpx.WindowHandle, "Update"))) ||
-            NotifySymbols.Is(method, gpx.WindowHandle, "Read"))
+        if ((method.Name == "Update" && (GpxSymbols.Is(method, gpx.AnyWindowHandle, "Update") || GpxSymbols.Is(method, gpx.WindowHandle, "Update"))) ||
+            GpxSymbols.Is(method, gpx.WindowHandle, "Read"))
             return Variable(invocation.Instance) is { } handle ? new Target(handle, true) : null;
         return null;
     }
@@ -181,7 +176,7 @@ public sealed class WindowUsedAfterCloseAnalyzer : DiagnosticAnalyzer
             _ => false,
         };
 
-    static void Analyze(ControlFlowGraph cfg, ISymbol? function, NotifySymbols gpx, Body body, Action<Diagnostic> report, CancellationToken cancellation)
+    static void Analyze(ControlFlowGraph cfg, ISymbol? function, GpxSymbols gpx, Body body, Action<Diagnostic> report, CancellationToken cancellation)
     {
         foreach (var block in cfg.Blocks)
         {
@@ -207,7 +202,7 @@ public sealed class WindowUsedAfterCloseAnalyzer : DiagnosticAnalyzer
     /// that is not <paramref name="isPrivate"/>, also at any call or object creation. The uses are errors when the variable is private
     /// and no path reaches the exit or a write without passing a use.</summary>
     static void ReportUses(BasicBlock block, int index, IInvocationOperation close, Target target, ImmutableHashSet<ISymbol> same, bool isPrivate,
-        NotifySymbols gpx, Action<Diagnostic> report)
+        GpxSymbols gpx, Action<Diagnostic> report)
     {
         var uses = new List<IInvocationOperation>();
         bool escapes = false;
@@ -239,7 +234,7 @@ public sealed class WindowUsedAfterCloseAnalyzer : DiagnosticAnalyzer
 
     enum Outcome { Continue, Used, Reassigned }
 
-    static Outcome Scan(BasicBlock block, int start, Target target, ImmutableHashSet<ISymbol> same, bool isPrivate, NotifySymbols gpx,
+    static Outcome Scan(BasicBlock block, int start, Target target, ImmutableHashSet<ISymbol> same, bool isPrivate, GpxSymbols gpx,
         List<IInvocationOperation> uses)
     {
         var operations = Operations(block);
@@ -271,7 +266,7 @@ public sealed class WindowUsedAfterCloseAnalyzer : DiagnosticAnalyzer
 
     /// <summary>True when the IsOpen/IsClosed check reads the closed window: <c>w.IsClosed</c> for (w, false); <c>h.IsOpen</c>,
     /// <c>h.Window.IsClosed</c> for (h, true).</summary>
-    static bool Same(Target checkedWindow, IPropertyReferenceOperation check, Target target, NotifySymbols gpx) =>
+    static bool Same(Target checkedWindow, IPropertyReferenceOperation check, Target target, GpxSymbols gpx) =>
         gpx.IsWindowHandle(check.Property.ContainingType)
             ? NotifyFlow.Key(check.Instance) is { } handle && target.ViaHandle && SymbolEqualityComparer.Default.Equals(handle, target.Symbol)
             : checkedWindow == target;

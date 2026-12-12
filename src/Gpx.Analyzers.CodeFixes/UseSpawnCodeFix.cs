@@ -1,11 +1,4 @@
-using System.Collections.Immutable;
 using System.Text;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CodeActions;
-using Microsoft.CodeAnalysis.CodeFixes;
-using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Microsoft.CodeAnalysis.Operations;
 
 namespace Gpx.Analyzers.CodeFixes;
 
@@ -30,18 +23,14 @@ public sealed class UseSpawnCodeFix : CodeFixProvider
     public override FixAllProvider GetFixAllProvider() => WellKnownFixAllProviders.BatchFixer;
 
     /// <inheritdoc/>
-    public override async Task RegisterCodeFixesAsync(CodeFixContext context)
-    {
-        var document = context.Document;
-        var root = await document.GetSyntaxRootAsync(context.CancellationToken).ConfigureAwait(false);
-        var model = await document.GetSemanticModelAsync(context.CancellationToken).ConfigureAwait(false);
-        if (root is null || model is null || GpxSymbols.TryCreate(model.Compilation) is not { } gpx) return;
-        foreach (var diagnostic in context.Diagnostics)
-            foreach (var lambda in Candidates(root, diagnostic))
-                if (Rewrite(lambda, model, gpx, context.CancellationToken) is { } rewrite)
-                    context.RegisterCodeFix(CodeAction.Create(rewrite.Title,
-                        _ => Task.FromResult(document.WithSyntaxRoot(root.ReplaceNode(lambda, rewrite.Replacement))), EquivalenceKey), diagnostic);
-    }
+    public override Task RegisterCodeFixesAsync(CodeFixContext context) =>
+        context.ForEachAsync(EquivalenceKey, static (site, model) =>
+        {
+            if (GpxSymbols.TryCreate(model.Compilation) is not { } gpx) return;
+            foreach (var lambda in Candidates(site.Root, site.Diagnostic))
+                if (Rewrite(lambda, model, gpx, site.Cancellation) is { } rewrite)
+                    site.Replace(rewrite.Title, lambda, rewrite.Replacement);
+        });
 
     /// <summary>GPX0001 points at the lambda's async keyword, or at the expression body whose task it drops. CS0619 covers the whole call to the obsolete member (or its name): the
     /// candidates are the async lambda arguments of that call.</summary>

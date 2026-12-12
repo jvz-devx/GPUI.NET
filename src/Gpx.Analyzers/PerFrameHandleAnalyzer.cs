@@ -1,8 +1,3 @@
-using System.Collections.Immutable;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.Diagnostics;
-using Microsoft.CodeAnalysis.Operations;
-
 namespace Gpx.Analyzers;
 
 /// <summary>GPX7002: <c>new ListState(...)</c>, <c>new ScrollHandle()</c>, <c>new UniformListScrollHandle()</c> or <c>App.FocusHandle()</c>
@@ -19,9 +14,8 @@ public sealed class PerFrameHandleAnalyzer : DiagnosticAnalyzer
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterCompilationStartAction(start =>
+        context.OnCompilation(RenderPhaseSymbols.TryCreate, static (start, symbols) =>
         {
-            if (RenderPhaseSymbols.TryCreate(start.Compilation) is not { } symbols) return;
             var handles = ImmutableArray.CreateBuilder<ITypeSymbol>();
             foreach (var type in new[] { symbols.Gpx.ListState, symbols.Gpx.ScrollHandle, symbols.Gpx.UniformListScrollHandle })
                 if (type is not null) handles.Add(type);

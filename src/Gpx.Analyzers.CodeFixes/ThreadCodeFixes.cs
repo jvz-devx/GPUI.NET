@@ -1,11 +1,3 @@
-using System.Collections.Immutable;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CodeActions;
-using Microsoft.CodeAnalysis.CodeFixes;
-using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Microsoft.CodeAnalysis.Operations;
-
 namespace Gpx.Analyzers.CodeFixes;
 
 /// <summary>Fixes GPX3002 inside a Spawn body by removing <c>.ConfigureAwait(false)</c> from every await that reaches the diagnostic
@@ -23,18 +15,13 @@ public sealed class RemoveConfigureAwaitCodeFix : CodeFixProvider
     public override FixAllProvider GetFixAllProvider() => FixAll.Instance;
 
     /// <inheritdoc/>
-    public override async Task RegisterCodeFixesAsync(CodeFixContext context)
-    {
-        var root = await context.Document.GetSyntaxRootAsync(context.CancellationToken).ConfigureAwait(false);
-        if (root is null) return;
-        foreach (var diagnostic in context.Diagnostics)
+    public override Task RegisterCodeFixesAsync(CodeFixContext context) =>
+        context.ForEachAsync(EquivalenceKey, static site =>
         {
-            var calls = Calls(root, [diagnostic]);
-            if (calls.Count == 0) continue;
-            context.RegisterCodeFix(CodeAction.Create("Remove ConfigureAwait(false)",
-                _ => Task.FromResult(context.Document.WithSyntaxRoot(Remove(root, calls))), EquivalenceKey), diagnostic);
-        }
-    }
+            var calls = Calls(site.Root, [site.Diagnostic]);
+            if (calls.Count == 0) return;
+            site.Rewrite("Remove ConfigureAwait(false)", tree => Remove(tree, calls));
+        });
 
     /// <summary>The <c>x.ConfigureAwait(false)</c> calls behind fixable diagnostics (Spawn bodies only).</summary>
     static List<InvocationExpressionSyntax> Calls(SyntaxNode root, IEnumerable<Diagnostic> diagnostics) =>
@@ -76,20 +63,14 @@ public sealed class UseTryUpdateCodeFix : CodeFixProvider
     public override FixAllProvider GetFixAllProvider() => WellKnownFixAllProviders.BatchFixer;
 
     /// <inheritdoc/>
-    public override async Task RegisterCodeFixesAsync(CodeFixContext context)
-    {
-        var root = await context.Document.GetSyntaxRootAsync(context.CancellationToken).ConfigureAwait(false);
-        if (root is null) return;
-        foreach (var diagnostic in context.Diagnostics)
+    public override Task RegisterCodeFixesAsync(CodeFixContext context) =>
+        context.ForEachAsync(EquivalenceKey, static site =>
         {
-            if (!diagnostic.Properties.ContainsKey(WeakAfterAwaitAnalyzer.TryUpdateProperty) ||
-                root.FindNode(diagnostic.Location.SourceSpan, getInnermostNodeForTie: true) is not SimpleNameSyntax name)
-                continue;
-            context.RegisterCodeFix(CodeAction.Create("Use TryUpdate",
-                _ => Task.FromResult(context.Document.WithSyntaxRoot(root.ReplaceNode(name, SyntaxFactory.IdentifierName("TryUpdate").WithTriviaFrom(name)))),
-                EquivalenceKey), diagnostic);
-        }
-    }
+            if (!site.Diagnostic.Properties.ContainsKey(WeakAfterAwaitAnalyzer.TryUpdateProperty) ||
+                site.Node is not SimpleNameSyntax name)
+                return;
+            site.Replace("Use TryUpdate", name, SyntaxFactory.IdentifierName("TryUpdate").WithTriviaFrom(name));
+        });
 }
 
 /// <summary>Fixes GPX4003 for a window or window handle used as a statement: wraps it in <c>if (!w.IsClosed) ...</c> or
@@ -108,23 +89,18 @@ public sealed class GuardOpenCodeFix : CodeFixProvider
     public override FixAllProvider GetFixAllProvider() => WellKnownFixAllProviders.BatchFixer;
 
     /// <inheritdoc/>
-    public override async Task RegisterCodeFixesAsync(CodeFixContext context)
-    {
-        var root = await context.Document.GetSyntaxRootAsync(context.CancellationToken).ConfigureAwait(false);
-        if (root is null) return;
-        foreach (var diagnostic in context.Diagnostics)
+    public override Task RegisterCodeFixesAsync(CodeFixContext context) =>
+        context.ForEachAsync(EquivalenceKey, static site =>
         {
-            if (!diagnostic.Properties.TryGetValue(StrongAfterAwaitAnalyzer.GuardProperty, out var guard) || diagnostic.AdditionalLocations.Count != 1 ||
-                root.FindNode(diagnostic.Location.SourceSpan).FirstAncestorOrSelf<ExpressionStatementSyntax>() is not { Parent: BlockSyntax } statement)
-                continue;
-            string target = root.FindNode(diagnostic.AdditionalLocations[0].SourceSpan, getInnermostNodeForTie: true).ToString();
+            if (!site.Diagnostic.Properties.TryGetValue(StrongAfterAwaitAnalyzer.GuardProperty, out var guard) || site.Diagnostic.AdditionalLocations.Count != 1 ||
+                site.Root.FindNode(site.Diagnostic.Location.SourceSpan).FirstAncestorOrSelf<ExpressionStatementSyntax>() is not { Parent: BlockSyntax } statement)
+                return;
+            string target = site.Root.FindNode(site.Diagnostic.AdditionalLocations[0].SourceSpan, getInnermostNodeForTie: true).ToString();
             string condition = guard == "IsOpen" ? $"{target}.IsOpen" : $"!{target}.IsClosed";
             var guarded = SyntaxFactory.ParseStatement($"if ({condition}) {statement.WithoutLeadingTrivia().ToFullString()}")
                 .WithLeadingTrivia(statement.GetLeadingTrivia());
-            context.RegisterCodeFix(CodeAction.Create($"Check {condition} first",
-                _ => Task.FromResult(context.Document.WithSyntaxRoot(root.ReplaceNode(statement, guarded))), EquivalenceKey), diagnostic);
-        }
-    }
+            site.Replace($"Check {condition} first", statement, guarded);
+        });
 }
 
 /// <summary>Fixes GPX4004: <c>Task.Delay(x)</c> becomes <c>app.BackgroundExecutor.Timer(x)</c> (an int <c>x</c> becomes
@@ -143,17 +119,12 @@ public sealed class UseBackgroundExecutorCodeFix : CodeFixProvider
     public override FixAllProvider GetFixAllProvider() => FixAll.Instance;
 
     /// <inheritdoc/>
-    public override async Task RegisterCodeFixesAsync(CodeFixContext context)
-    {
-        var document = context.Document;
-        var root = await document.GetSyntaxRootAsync(context.CancellationToken).ConfigureAwait(false);
-        var model = await document.GetSemanticModelAsync(context.CancellationToken).ConfigureAwait(false);
-        if (root is null || model is null) return;
-        foreach (var diagnostic in context.Diagnostics)
-            if (Plan(root, model, diagnostic, context.CancellationToken) is { } plan)
-                context.RegisterCodeFix(CodeAction.Create($"Use BackgroundExecutor.{plan.Replacement}",
-                    _ => Task.FromResult(document.WithSyntaxRoot(Apply(root, [plan]))), EquivalenceKey), diagnostic);
-    }
+    public override Task RegisterCodeFixesAsync(CodeFixContext context) =>
+        context.ForEachAsync(EquivalenceKey, static (site, model) =>
+        {
+            if (Plan(site.Root, model, site.Diagnostic, site.Cancellation) is { } plan)
+                site.Rewrite($"Use BackgroundExecutor.{plan.Replacement}", tree => Apply(tree, [plan]));
+        });
 
     sealed class Rewrite(InvocationExpressionSyntax call, string replacement, string app, bool milliseconds, SyntaxToken? discard)
     {

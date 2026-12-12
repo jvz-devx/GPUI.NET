@@ -1,12 +1,33 @@
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.Operations;
-
 namespace Gpx.Analyzers;
 
 /// <summary>The unconditional-statement and same-entity helpers (RULE-CATALOG ground rule 5 and "same-entity helper"). The entity
 /// resolver (<see cref="EntitySymbol"/>) is shared with the 1xxx borrow rules, which key their leases on it.</summary>
 internal static class Statements
 {
+    /// <summary>The outermost operation of the executable body containing the operation.</summary>
+    public static IOperation Root(IOperation operation)
+    {
+        while (operation.Parent is { } parent) operation = parent;
+        return operation;
+    }
+
+    /// <summary>The operation under implicit and explicit conversions and parentheses.</summary>
+    public static IOperation Unwrap(IOperation operation)
+    {
+        while (operation is IConversionOperation or IParenthesizedOperation)
+            operation = operation is IConversionOperation conversion ? conversion.Operand : ((IParenthesizedOperation)operation).Operand;
+        return operation;
+    }
+
+    public static ISymbol? ReferencedSymbol(IOperation operation) => operation switch
+    {
+        ILocalReferenceOperation local => local.Local,
+        IParameterReferenceOperation parameter => parameter.Parameter,
+        IFieldReferenceOperation field => field.Field,
+        IPropertyReferenceOperation property => property.Property,
+        _ => null,
+    };
+
     /// <summary>True when <paramref name="operation"/> runs every time its function body runs (catalog ground rule 5): it is not nested
     /// in an <c>if</c> or <c>?:</c> branch, a <c>switch</c> section or arm, the right side of <c>&amp;&amp;</c>, <c>||</c>, <c>??</c> or
     /// <c>??=</c>, the part after <c>?.</c>, a <c>catch</c>, a loop, a lambda or a local function. Conditions themselves (an <c>if</c>
@@ -66,9 +87,7 @@ internal static class Statements
 
     static ISymbol? EntitySymbol(IOperation? operation, GpxSymbols gpx, int depth)
     {
-        while (operation is IConversionOperation or IParenthesizedOperation)
-            operation = operation is IConversionOperation conversion ? conversion.Operand : ((IParenthesizedOperation)operation).Operand;
-        switch (operation)
+        switch (NotifyFlow.Unwrap(operation))
         {
             case IPropertyReferenceOperation { Property.Name: "Entity" or "WeakEntity", Instance: { } instance } when gpx.IsContext(instance.Type):
                 return EntitySymbol(instance, gpx, depth);
@@ -101,8 +120,7 @@ internal static class Statements
     {
         var local = reference.Local;
         if (local.IsRef) return null;
-        IOperation root = reference;
-        while (root.Parent is not null) root = root.Parent;
+        var root = Statements.Root(reference);
         IOperation? initializer = null;
         foreach (var operation in root.Descendants())
         {
@@ -188,14 +206,7 @@ internal static class Statements
     {
         foreach (var operation in region.DescendantsAndSelf())
         {
-            ISymbol? referenced = operation switch
-            {
-                ILocalReferenceOperation local => local.Local,
-                IParameterReferenceOperation parameter => parameter.Parameter,
-                IFieldReferenceOperation field => field.Field,
-                IPropertyReferenceOperation property => property.Property,
-                _ => null,
-            };
+            var referenced = ReferencedSymbol(operation);
             if (referenced is not null && SymbolEqualityComparer.Default.Equals(referenced, symbol) && IsWrite(operation)) return true;
         }
         return false;

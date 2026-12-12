@@ -1,8 +1,4 @@
-using System.Collections.Immutable;
-using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Microsoft.CodeAnalysis.Diagnostics;
-using Microsoft.CodeAnalysis.Operations;
 
 namespace Gpx.Analyzers;
 
@@ -22,10 +18,9 @@ public sealed class ActionListenerAnalyzer : DiagnosticAnalyzer
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterCompilationStartAction(start =>
+        context.OnCompilation(GpxSymbols.TryCreate, static (start, gpx) =>
         {
-            if (GpxSymbols.TryCreate(start.Compilation) is not { } gpx ||
-                start.Compilation.GetTypeByMetadataName("Gpx.IAction") is not { } action ||
+            if (gpx.IAction is not { } action ||
                 start.Compilation.GetTypeByMetadataName("System.Type") is not { } systemType)
                 return;
             start.RegisterOperationAction(operation =>
@@ -74,14 +69,7 @@ public sealed class ActionListenerAnalyzer : DiagnosticAnalyzer
     /// when the type arguments were inferred.</summary>
     static Location TypeArgumentLocation(IInvocationOperation call, int index)
     {
-        var expression = (call.Syntax as InvocationExpressionSyntax)?.Expression;
-        var name = expression switch
-        {
-            MemberAccessExpressionSyntax access => access.Name,
-            MemberBindingExpressionSyntax binding => binding.Name,
-            SimpleNameSyntax simple => simple,
-            _ => null,
-        };
+        var name = CallName.Name((call.Syntax as InvocationExpressionSyntax)?.Expression);
         // A C# 14 extension block's own type parameters come first in the written list (e.OnAction<Div, IEdit> binds A of a
         // member of extension<T>(T e)), so the method's type arguments are the last ones written.
         int extra = name is GenericNameSyntax g ? g.TypeArgumentList.Arguments.Count - call.TargetMethod.TypeArguments.Length : -1;

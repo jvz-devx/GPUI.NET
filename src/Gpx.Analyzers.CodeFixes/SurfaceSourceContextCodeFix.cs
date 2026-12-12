@@ -1,10 +1,3 @@
-using System.Collections.Immutable;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CodeActions;
-using Microsoft.CodeAnalysis.CodeFixes;
-using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
-
 namespace Gpx.Analyzers.CodeFixes;
 
 /// <summary>Fixes GPX5002 by passing the member's own <c>Context&lt;T&gt;</c> to <c>SurfaceSource.Create</c>, so the overload that disposes
@@ -21,19 +14,14 @@ public sealed class SurfaceSourceContextCodeFix : CodeFixProvider
     public override FixAllProvider GetFixAllProvider() => WellKnownFixAllProviders.BatchFixer;
 
     /// <inheritdoc/>
-    public override async Task RegisterCodeFixesAsync(CodeFixContext context)
-    {
-        var root = await context.Document.GetSyntaxRootAsync(context.CancellationToken).ConfigureAwait(false);
-        if (root is null) return;
-        foreach (var diagnostic in context.Diagnostics)
+    public override Task RegisterCodeFixesAsync(CodeFixContext context) =>
+        context.ForEachAsync("GPX5002.UseContext", static site =>
         {
-            if (!diagnostic.Properties.TryGetValue(UndisposedSurfaceSourceAnalyzer.ContextProperty, out var expression) || expression is null ||
-                root.FindNode(diagnostic.Location.SourceSpan, getInnermostNodeForTie: true)?.FirstAncestorOrSelf<InvocationExpressionSyntax>() is not { } call ||
+            if (!site.Diagnostic.Properties.TryGetValue(UndisposedSurfaceSourceAnalyzer.ContextProperty, out var expression) || expression is null ||
+                site.Invocation is not { } call ||
                 call.ArgumentList.Arguments.FirstOrDefault(a => a.NameColon is null || a.NameColon.Name.Identifier.ValueText == "cx") is not { } first)
-                continue;
+                return;
             var replacement = first.WithExpression(Identifiers.Name(expression).WithTriviaFrom(first.Expression));
-            context.RegisterCodeFix(CodeAction.Create($"Create the source with {Identifiers.Escape(expression)}, which disposes it on release",
-                _ => Task.FromResult(context.Document.WithSyntaxRoot(root.ReplaceNode(first, replacement))), "GPX5002.UseContext"), diagnostic);
-        }
-    }
+            site.Replace($"Create the source with {Identifiers.Escape(expression)}, which disposes it on release", first, replacement);
+        });
 }

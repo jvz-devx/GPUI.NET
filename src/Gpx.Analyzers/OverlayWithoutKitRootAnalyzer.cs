@@ -1,9 +1,5 @@
 using System.Collections.Concurrent;
-using System.Collections.Immutable;
 using System.Linq;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.Diagnostics;
-using Microsoft.CodeAnalysis.Operations;
 
 namespace Gpx.Analyzers;
 
@@ -24,11 +20,11 @@ public sealed class OverlayWithoutKitRootAnalyzer : DiagnosticAnalyzer
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterCompilationStartAction(start =>
+        context.OnCompilation(GpxSymbols.TryCreate, static (start, gpx) =>
         {
             var compilation = start.Compilation;
             if (compilation.Options.OutputKind is not (OutputKind.ConsoleApplication or OutputKind.WindowsApplication)) return;
-            if (GpxSymbols.TryCreate(compilation) is not { Kit: { } kit }) return;
+            if (gpx.Kit is not { } kit) return;
             if (KitMayBeRootedElsewhere(compilation, kit.ContainingAssembly)) return;
             var overlayTypes = ImmutableArray.CreateBuilder<INamedTypeSymbol>();
             foreach (string name in s_overlays)

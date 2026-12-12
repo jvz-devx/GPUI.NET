@@ -1,8 +1,4 @@
-using System.Collections.Immutable;
-using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Microsoft.CodeAnalysis.Diagnostics;
-using Microsoft.CodeAnalysis.Operations;
 
 namespace Gpx.Analyzers;
 
@@ -19,9 +15,8 @@ public sealed class MissingElementIdAnalyzer : DiagnosticAnalyzer
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterCompilationStartAction(start =>
+        context.OnCompilation(RenderPhaseSymbols.TryCreate, static (start, symbols) =>
         {
-            if (RenderPhaseSymbols.TryCreate(start.Compilation) is not { } symbols) return;
             var chains = new ElementChains(symbols);
             start.RegisterOperationAction(operation =>
             {
@@ -36,13 +31,14 @@ public sealed class MissingElementIdAnalyzer : DiagnosticAnalyzer
 /// or <c>OnClick(...)</c>), or the whole call when the syntax has no name.</summary>
 internal static class CallName
 {
-    public static Location Location(IInvocationOperation call) => call.Syntax is InvocationExpressionSyntax invocation
-        ? invocation.Expression switch
-        {
-            MemberAccessExpressionSyntax member => member.Name.Identifier.GetLocation(),
-            MemberBindingExpressionSyntax binding => binding.Name.Identifier.GetLocation(),
-            SimpleNameSyntax name => name.Identifier.GetLocation(),
-            _ => invocation.GetLocation(),
-        }
-        : call.Syntax.GetLocation();
+    public static SimpleNameSyntax? Name(ExpressionSyntax? expression) => expression switch
+    {
+        MemberAccessExpressionSyntax member => member.Name,
+        MemberBindingExpressionSyntax binding => binding.Name,
+        SimpleNameSyntax simple => simple,
+        _ => null,
+    };
+
+    public static Location Location(IInvocationOperation call) =>
+        Name((call.Syntax as InvocationExpressionSyntax)?.Expression)?.Identifier.GetLocation() ?? call.Syntax.GetLocation();
 }

@@ -1,8 +1,3 @@
-using System.Collections.Immutable;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.Diagnostics;
-using Microsoft.CodeAnalysis.Operations;
-
 namespace Gpx.Analyzers;
 
 /// <summary>GPX1003: <c>cx.New(...)</c> straight in the body of <c>IRender&lt;T&gt;.Render</c> or <c>IRenderOnce.Render</c>, on a
@@ -24,9 +19,9 @@ public sealed class EntityPerRenderAnalyzer : DiagnosticAnalyzer
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterCompilationStartAction(start =>
+        context.OnCompilation(GpxSymbols.TryCreate, static (start, gpx) =>
         {
-            if (GpxSymbols.TryCreate(start.Compilation) is not { } gpx || gpx.IRender is null && gpx.IRenderOnce is null) return;
+            if (gpx.IRender is null && gpx.IRenderOnce is null) return;
             start.RegisterOperationAction(operation =>
             {
                 var call = (IInvocationOperation)operation.Operation;
@@ -84,8 +79,7 @@ public sealed class EntityPerRenderAnalyzer : DiagnosticAnalyzer
     static bool LocalOnly(ILocalSymbol local, IOperation anchor, int depth)
     {
         if (depth > 4) return false;
-        var root = anchor;
-        while (root.Parent is { } parent) root = parent;
+        var root = Statements.Root(anchor);
         foreach (var reference in root.Descendants().OfType<ILocalReferenceOperation>())
         {
             if (!SymbolEqualityComparer.Default.Equals(reference.Local, local) || reference.IsDeclaration) continue;

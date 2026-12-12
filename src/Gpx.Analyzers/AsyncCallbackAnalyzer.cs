@@ -1,8 +1,3 @@
-using System.Collections.Immutable;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.Diagnostics;
-using Microsoft.CodeAnalysis.Operations;
-
 namespace Gpx.Analyzers;
 
 /// <summary>GPX0001: an async lambda, an async method group, or a lambda that drops the task its body returns, passed to a synchronous
@@ -20,15 +15,11 @@ public sealed class AsyncCallbackAnalyzer : DiagnosticAnalyzer
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterCompilationStartAction(start =>
+        context.OnOperation(GpxSymbols.TryCreate, static (operation, gpx) =>
         {
-            if (GpxSymbols.TryCreate(start.Compilation) is not { } gpx) return;
-            start.RegisterOperationAction(operation =>
-            {
-                if (AsyncCallbacks.Find((IDelegateCreationOperation)operation.Operation, gpx) is not { Guarded: false } binding) return;
-                operation.ReportDiagnostic(Diagnostic.Create(GpxRules.AsyncCallback, binding.Location, binding.Description, binding.Parameter.Name,
-                    binding.Method.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat)));
-            }, OperationKind.DelegateCreation);
-        });
+            if (AsyncCallbacks.Find((IDelegateCreationOperation)operation.Operation, gpx) is not { Guarded: false } binding) return;
+            operation.ReportDiagnostic(Diagnostic.Create(GpxRules.AsyncCallback, binding.Location, binding.Description, binding.Parameter.Name,
+                binding.Method.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat)));
+        }, OperationKind.DelegateCreation);
     }
 }

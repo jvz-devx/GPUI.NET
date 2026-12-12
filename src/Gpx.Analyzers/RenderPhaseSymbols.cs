@@ -1,6 +1,3 @@
-using System.Collections.Immutable;
-using Microsoft.CodeAnalysis;
-
 namespace Gpx.Analyzers;
 
 /// <summary>The render-phase and cache rules' view of the Gpx symbols (GPX6xxx, GPX7xxx): the shared <see cref="GpxSymbols"/> plus the
@@ -49,7 +46,10 @@ internal sealed class RenderPhaseSymbols
     /// <c>ListElement</c>. <c>UniformList</c> is not one: its constructor takes the id.</summary>
     public ImmutableArray<INamedTypeSymbol> IdlessElements { get; }
 
-    public static RenderPhaseSymbols? TryCreate(Compilation compilation)
+    static readonly CompilationCache<RenderPhaseSymbols> s_cache = new(Create);
+    public static RenderPhaseSymbols? TryCreate(Compilation compilation) => s_cache.Get(compilation);
+
+    static RenderPhaseSymbols? Create(Compilation compilation)
     {
         if (GpxSymbols.TryCreate(compilation) is not { Window: { } window, Ui: { } ui, IInteractiveElement: { } interactive } gpx) return null;
         return new RenderPhaseSymbols(gpx, compilation, window, ui, interactive);

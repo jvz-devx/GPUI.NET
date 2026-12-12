@@ -1,8 +1,4 @@
 using System.Collections.Generic;
-using System.Collections.Immutable;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.Diagnostics;
-using Microsoft.CodeAnalysis.Operations;
 
 namespace Gpx.Analyzers;
 
@@ -27,9 +23,9 @@ public sealed class DuplicateButtonLabelAnalyzer : DiagnosticAnalyzer
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterCompilationStartAction(start =>
+        context.OnCompilation(RenderPhaseSymbols.TryCreate, static (start, symbols) =>
         {
-            if (RenderPhaseSymbols.TryCreate(start.Compilation) is not { } symbols || symbols.Gpx.Kit is not { } kit) return;
+            if (symbols.Gpx.Kit is not { } kit) return;
             if (start.Compilation.GetTypeByMetadataName("Gpx.ComponentKit.Button") is not { } button) return;
             var kitRoot = start.Compilation.GetTypeByMetadataName("Gpx.ComponentKit.Base.KitRoot");
             var buttons = new Buttons(symbols, kit, button, kitRoot);

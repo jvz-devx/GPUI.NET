@@ -1,8 +1,4 @@
 using System.Collections.Concurrent;
-using System.Collections.Immutable;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.Diagnostics;
-using Microsoft.CodeAnalysis.Operations;
 
 namespace Gpx.Analyzers;
 
@@ -54,14 +50,14 @@ public sealed class RenderedStateWithoutNotifyAnalyzer : DiagnosticAnalyzer
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterCompilationStartAction(start =>
+        context.OnCompilation(GpxSymbols.TryCreate, static (start, gpx) =>
         {
-            if (NotifySymbols.TryCreate(start.Compilation) is not { Render: not null } gpx) return;
+            if (gpx.IRender is null) return;
             var table = CallbackTimingTable.Default;
             start.RegisterSymbolStartAction(symbol =>
             {
                 var type = (INamedTypeSymbol)symbol.Symbol;
-                if (!IsView(type, gpx)) return;
+                if (!gpx.RendersItself(type)) return;
                 var blocks = new ConcurrentBag<(ISymbol Owner, ImmutableArray<IOperation> Blocks)>();
                 symbol.RegisterOperationBlockAction(block =>
                 {
@@ -73,10 +69,7 @@ public sealed class RenderedStateWithoutNotifyAnalyzer : DiagnosticAnalyzer
     }
 
     /// <summary>True when <paramref name="type"/> implements <c>IRender&lt;type&gt;</c>.</summary>
-    static bool IsView(INamedTypeSymbol type, NotifySymbols gpx) =>
-        type.AllInterfaces.Any(i => NotifySymbols.IsType(i, gpx.Render) && SymbolEqualityComparer.Default.Equals(i.TypeArguments[0], type));
-
-    static void Analyze(SymbolAnalysisContext end, INamedTypeSymbol type, (ISymbol Owner, ImmutableArray<IOperation> Blocks)[] blocks, NotifySymbols gpx, CallbackTimingTable table)
+    static void Analyze(SymbolAnalysisContext end, INamedTypeSymbol type, (ISymbol Owner, ImmutableArray<IOperation> Blocks)[] blocks, GpxSymbols gpx, CallbackTimingTable table)
     {
         var bodies = new Dictionary<ISymbol, ImmutableArray<IOperation>>(SymbolEqualityComparer.Default);
         foreach (var (owner, operations) in blocks)
@@ -207,7 +200,7 @@ public sealed class RenderedStateWithoutNotifyAnalyzer : DiagnosticAnalyzer
     /// <summary>The body a write counts in, with the <c>Context&lt;T&gt;</c> parameter in scope and the function that owns it, or null
     /// when the write is not in a leased callback of T or a Context&lt;T&gt; method of T, or not through <c>this</c> or the callback's
     /// state parameter.</summary>
-    static (IOperation Body, IParameterSymbol? Context, ISymbol Function)? Owner(IOperation write, ISymbol member, IOperation? instance, INamedTypeSymbol type, NotifySymbols gpx, CallbackTimingTable table)
+    static (IOperation Body, IParameterSymbol? Context, ISymbol Function)? Owner(IOperation write, ISymbol member, IOperation? instance, INamedTypeSymbol type, GpxSymbols gpx, CallbackTimingTable table)
     {
         switch (NotifyFlow.EnclosingFunction(write))
         {
@@ -215,8 +208,7 @@ public sealed class RenderedStateWithoutNotifyAnalyzer : DiagnosticAnalyzer
                 if (member is not IMethodSymbol { IsStatic: false, MethodKind: MethodKind.Ordinary or MethodKind.ExplicitInterfaceImplementation } method ||
                     !IsThis(instance) || OwnContext(method.Parameters, type, gpx) is not { } methodContext)
                     return null;
-                var root = write;
-                while (root.Parent is not null) root = root.Parent;
+                var root = Statements.Root(write);
                 IOperation? body = root is IMethodBodyOperation bodyOperation ? (IOperation?)bodyOperation.BlockBody ?? bodyOperation.ExpressionBody : root;
                 return body is null ? null : (body, methodContext, method);
             case IAnonymousFunctionOperation lambda:
@@ -237,29 +229,29 @@ public sealed class RenderedStateWithoutNotifyAnalyzer : DiagnosticAnalyzer
     }
 
     /// <summary>The name of a callback's <c>Window</c> parameter, unless it is a discard.</summary>
-    static string? WindowParameter(ISymbol function, NotifySymbols gpx) =>
-        function is IMethodSymbol method && method.Parameters.FirstOrDefault(p => NotifySymbols.IsType(p.Type, gpx.Window)) is { IsDiscard: false, Name: not "_" } window ? window.Name : null;
+    static string? WindowParameter(ISymbol function, GpxSymbols gpx) =>
+        function is IMethodSymbol method && method.Parameters.FirstOrDefault(p => GpxSymbols.Is(p.Type, gpx.Window)) is { IsDiscard: false, Name: not "_" } window ? window.Name : null;
 
-    static IParameterSymbol? OwnContext(ImmutableArray<IParameterSymbol> parameters, INamedTypeSymbol type, NotifySymbols gpx) =>
+    static IParameterSymbol? OwnContext(ImmutableArray<IParameterSymbol> parameters, INamedTypeSymbol type, GpxSymbols gpx) =>
         parameters.FirstOrDefault(p => gpx.IsContext(p.Type) && SymbolEqualityComparer.Default.Equals(((INamedTypeSymbol)p.Type).TypeArguments[0], type));
 
     /// <summary>True for the callback of <c>cx.ObserveSelf</c> or <c>cx.Observe(cx.Entity, ...)</c>: it runs because the entity just
     /// notified, so the window is already dirty, and a notify there would loop (GPX2003).</summary>
-    static bool SelfObserver(IAnonymousFunctionOperation lambda, NotifySymbols gpx)
+    static bool SelfObserver(IAnonymousFunctionOperation lambda, GpxSymbols gpx)
     {
         IOperation? current = lambda.Parent;
         while (current is IDelegateCreationOperation or IConversionOperation or IParenthesizedOperation) current = current.Parent;
         if (current is not IArgumentOperation { Parent: IInvocationOperation call }) return false;
         var method = call.TargetMethod;
-        if (NotifySymbols.Is(method, gpx.Context, "ObserveSelf")) return true;
-        if (!NotifySymbols.Is(method, gpx.Context, "Observe") && !NotifySymbols.Is(method, gpx.Context, "ObserveIn")) return false;
+        if (GpxSymbols.Is(method, gpx.Context, "ObserveSelf")) return true;
+        if (!GpxSymbols.Is(method, gpx.Context, "Observe") && !GpxSymbols.Is(method, gpx.Context, "ObserveIn")) return false;
         return NotifyFlow.Unwrap(NotifyFlow.Argument(call, 0)) is IPropertyReferenceOperation { Property.Name: "Entity" } owner &&
             gpx.IsContext(owner.Property.ContainingType) &&
             SymbolEqualityComparer.Default.Equals(NotifyFlow.Key(owner.Instance), NotifyFlow.Key(call.Instance));
     }
 
     /// <summary>True when the body notifies T, refreshes a window, or passes an App, Context or Window on.</summary>
-    static bool Silenced(IOperation body, INamedTypeSymbol type, NotifySymbols gpx, IOperation? except)
+    static bool Silenced(IOperation body, INamedTypeSymbol type, GpxSymbols gpx, IOperation? except)
     {
         foreach (var operation in body.DescendantsAndSelf())
         {
@@ -273,8 +265,8 @@ public sealed class RenderedStateWithoutNotifyAnalyzer : DiagnosticAnalyzer
                     continue;
                 }
                 var method = call.TargetMethod;
-                if (method.Name is "Refresh" or "RefreshPaint" or "RequestAnimationFrame" && NotifySymbols.Is(method, gpx.Window, method.Name)) return true;
-                if (method.Name is "Refresh" or "RefreshWindows" && NotifySymbols.Is(method, gpx.App, method.Name)) return true;
+                if (method.Name is "Refresh" or "RefreshPaint" or "RequestAnimationFrame" && GpxSymbols.Is(method, gpx.Window, method.Name)) return true;
+                if (method.Name is "Refresh" or "RefreshWindows" && GpxSymbols.Is(method, gpx.App, method.Name)) return true;
                 if (!ReferenceEquals(call, except) && call.Arguments.Any(a => HandsOn(a.Value, gpx))) return true;
             }
             else if (operation is IObjectCreationOperation creation && creation.Arguments.Any(a => HandsOn(a.Value, gpx))) return true;
@@ -287,7 +279,7 @@ public sealed class RenderedStateWithoutNotifyAnalyzer : DiagnosticAnalyzer
     /// <summary>True for a private method of T that T calls, where every call sits in a body that notifies T or refreshes (the call
     /// itself handing on the context does not count): <c>void Start(Context&lt;T&gt; cx) { _x = ...; }</c> called as
     /// <c>Start(cx); cx.Notify();</c>. One level: the callers' own callers are not followed.</summary>
-    static bool CallersNotify(ISymbol function, INamedTypeSymbol type, Dictionary<ISymbol, ImmutableArray<IOperation>> bodies, NotifySymbols gpx)
+    static bool CallersNotify(ISymbol function, INamedTypeSymbol type, Dictionary<ISymbol, ImmutableArray<IOperation>> bodies, GpxSymbols gpx)
     {
         if (function is not IMethodSymbol { DeclaredAccessibility: Accessibility.Private, MethodKind: MethodKind.Ordinary } method) return false;
         int calls = 0;
@@ -308,17 +300,16 @@ public sealed class RenderedStateWithoutNotifyAnalyzer : DiagnosticAnalyzer
         {
             case IAnonymousFunctionOperation lambda: return lambda.Body;
             case null:
-                var root = operation;
-                while (root.Parent is not null) root = root.Parent;
+                var root = Statements.Root(operation);
                 return root is IMethodBodyOperation body ? (IOperation?)body.BlockBody ?? body.ExpressionBody : root;
             default: return null;
         }
     }
 
-    static bool HandsOn(IOperation value, NotifySymbols gpx)
+    static bool HandsOn(IOperation value, GpxSymbols gpx)
     {
         var type = NotifyFlow.Unwrap(value)?.Type;
-        return gpx.Gpx.IsApp(type) || NotifySymbols.IsType(type, gpx.Window);
+        return gpx.IsApp(type) || GpxSymbols.Is(type, gpx.Window);
     }
 
     /// <summary>True when a lambda lies between <paramref name="operation"/> and <paramref name="body"/>.</summary>
@@ -335,19 +326,10 @@ public sealed class RenderedStateWithoutNotifyAnalyzer : DiagnosticAnalyzer
     {
         if (function is not IMethodSymbol { ReturnsVoid: true, IsAsync: false }) return false;
         foreach (var operation in body.DescendantsAndSelf())
-            if (!operation.IsImplicit && operation is IReturnOperation or IThrowOperation or IBranchOperation && SameFunction(operation, body))
+            if (!operation.IsImplicit && operation is IReturnOperation or IThrowOperation or IBranchOperation &&
+                (ReferenceEquals(operation, body) || NotifyFlow.InSameFunction(operation, body)))
                 return false;
         return true;
-    }
-
-    static bool SameFunction(IOperation operation, IOperation body)
-    {
-        for (var parent = operation.Parent; parent is not null; parent = parent.Parent)
-        {
-            if (ReferenceEquals(parent, body)) return true;
-            if (parent is IAnonymousFunctionOperation or ILocalFunctionOperation) return false;
-        }
-        return ReferenceEquals(operation, body);
     }
 
     /// <summary>The lambda or method declaration whose body <paramref name="body"/> is.</summary>

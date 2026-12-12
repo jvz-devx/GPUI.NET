@@ -1,5 +1,3 @@
-using Microsoft.CodeAnalysis;
-
 namespace Gpx.Analyzers;
 
 /// <summary>When code runs relative to a window frame, as the render-phase rules need it. Read from <c>Window.DrawFull</c>: next-frame

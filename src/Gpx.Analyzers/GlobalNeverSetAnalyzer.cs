@@ -1,9 +1,5 @@
 using System.Collections.Concurrent;
-using System.Collections.Immutable;
-using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Microsoft.CodeAnalysis.Diagnostics;
-using Microsoft.CodeAnalysis.Operations;
 
 namespace Gpx.Analyzers;
 
@@ -34,9 +30,8 @@ public sealed class GlobalNeverSetAnalyzer : DiagnosticAnalyzer
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterCompilationStartAction(start =>
+        context.OnCompilation(GpxSymbols.TryCreate, static (start, gpx) =>
         {
-            if (GpxSymbols.TryCreate(start.Compilation) is not { } gpx) return;
             var compilation = start.Compilation;
             bool friends = compilation.Assembly.GetAttributes().Any(a =>
                 a.AttributeClass?.ToDisplayString() == "System.Runtime.CompilerServices.InternalsVisibleToAttribute");
@@ -64,7 +59,7 @@ public sealed class GlobalNeverSetAnalyzer : DiagnosticAnalyzer
                         if (gpx.IsObsoleteError(method) || global is not INamedTypeSymbol type || ContainsTypeParameter(type) ||
                             !SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, compilation.Assembly) || !Hidden(type, friends))
                             return;
-                        var name = NameSyntax(call.Syntax);
+                        var name = CallName.Name((call.Syntax as InvocationExpressionSyntax)?.Expression);
                         bool canCreate = method.Name == "Global" && call.Arguments.Length == 0 && name is GenericNameSyntax &&
                             CanCreate(type, compilation, operation.ContainingSymbol.ContainingType);
                         reads.Add(new Read(type, method.Name, (name ?? call.Syntax).GetLocation(), canCreate));
@@ -138,13 +133,4 @@ public sealed class GlobalNeverSetAnalyzer : DiagnosticAnalyzer
     static bool CanCreate(INamedTypeSymbol type, Compilation compilation, INamedTypeSymbol? within) =>
         within is not null && type.TypeKind == TypeKind.Class && !type.IsAbstract && !type.IsStatic &&
         type.InstanceConstructors.Any(c => c.Parameters.Length == 0 && compilation.IsSymbolAccessibleWithin(c, within));
-
-    /// <summary>The method name of the call: <c>Global&lt;G&gt;</c> in <c>app.Global&lt;G&gt;()</c>.</summary>
-    static SimpleNameSyntax? NameSyntax(SyntaxNode call) => call is InvocationExpressionSyntax { Expression: var expression } ? expression switch
-    {
-        MemberAccessExpressionSyntax member => member.Name,
-        MemberBindingExpressionSyntax binding => binding.Name,
-        SimpleNameSyntax simple => simple,
-        _ => null,
-    } : null;
 }

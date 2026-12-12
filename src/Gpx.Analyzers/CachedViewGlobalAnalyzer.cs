@@ -1,9 +1,5 @@
 using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.Collections.Immutable;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.Diagnostics;
-using Microsoft.CodeAnalysis.Operations;
 
 namespace Gpx.Analyzers;
 
@@ -25,9 +21,9 @@ public sealed class CachedViewGlobalAnalyzer : DiagnosticAnalyzer
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterCompilationStartAction(start =>
+        context.OnCompilation(GpxSymbols.TryCreate, static (start, gpx) =>
         {
-            if (GpxSymbols.TryCreate(start.Compilation) is not { Entity: { } entity } gpx) return;
+            if (gpx.Entity is not { } entity) return;
             if (start.Compilation.GetTypeByMetadataName("Gpx.AnyView") is not { } anyView) return;
             var cached = new ConcurrentDictionary<ITypeSymbol, byte>(SymbolEqualityComparer.Default);
             var observed = new ConcurrentDictionary<(ITypeSymbol View, ITypeSymbol Global), byte>(Pairs.Instance);
@@ -38,7 +34,7 @@ public sealed class CachedViewGlobalAnalyzer : DiagnosticAnalyzer
                 var method = call.TargetMethod;
                 if (method.Name == "Cached" && SymbolEqualityComparer.Default.Equals(method.ContainingType, anyView))
                 {
-                    if (Unwrap(call.Instance) is IInvocationOperation { TargetMethod: { Name: "ToAnyView", ContainingType: { } owner } } &&
+                    if (NotifyFlow.Unwrap(call.Instance) is IInvocationOperation { TargetMethod: { Name: "ToAnyView", ContainingType: { } owner } } &&
                         GpxSymbols.Is(owner, entity) && owner.TypeArguments.Length == 1 && owner.TypeArguments[0] is INamedTypeSymbol view)
                         cached.TryAdd(view.OriginalDefinition, 0);
                     return;
@@ -80,13 +76,6 @@ public sealed class CachedViewGlobalAnalyzer : DiagnosticAnalyzer
                 }
             });
         });
-    }
-
-    static IOperation? Unwrap(IOperation? operation)
-    {
-        while (operation is IConversionOperation or IParenthesizedOperation)
-            operation = operation is IConversionOperation conversion ? conversion.Operand : ((IParenthesizedOperation)operation).Operand;
-        return operation;
     }
 
     sealed class Pairs : IEqualityComparer<(ITypeSymbol View, ITypeSymbol Global)>

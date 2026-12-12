@@ -1,10 +1,3 @@
-using System.Collections.Immutable;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CodeActions;
-using Microsoft.CodeAnalysis.CodeFixes;
-using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
-
 namespace Gpx.Analyzers.CodeFixes;
 
 /// <summary>Fixes GPX5001 for a dropped Subscription made on the root App by registering it through the entity's context instead:
@@ -23,30 +16,24 @@ public sealed class RegisterOnContextCodeFix : CodeFixProvider
     public override FixAllProvider GetFixAllProvider() => WellKnownFixAllProviders.BatchFixer;
 
     /// <inheritdoc/>
-    public override async Task RegisterCodeFixesAsync(CodeFixContext context)
-    {
-        var root = await context.Document.GetSyntaxRootAsync(context.CancellationToken).ConfigureAwait(false);
-        var model = await context.Document.GetSemanticModelAsync(context.CancellationToken).ConfigureAwait(false);
-        if (root is null || model is null) return;
-        foreach (var diagnostic in context.Diagnostics)
+    public override Task RegisterCodeFixesAsync(CodeFixContext context) =>
+        context.ForEachAsync("GPX5001.RegisterOnContext", static (site, model) =>
         {
-            if (!diagnostic.Properties.TryGetValue(OwnerlessRegistrationAnalyzer.ContextProperty, out var cx) || cx is null) continue;
-            if (root.FindNode(diagnostic.Location.SourceSpan, getInnermostNodeForTie: true)?.FirstAncestorOrSelf<InvocationExpressionSyntax>() is not
-                { Expression: MemberAccessExpressionSyntax access }) continue;
+            if (!site.Diagnostic.Properties.TryGetValue(OwnerlessRegistrationAnalyzer.ContextProperty, out var cx) || cx is null) return;
+            if (site.Invocation is not
+                { Expression: MemberAccessExpressionSyntax access }) return;
             // ThemeExtensions.ObserveTheme(app, ...): the expression before the dot is a type, not the receiver.
-            if (model.GetSymbolInfo(access.Expression, context.CancellationToken).Symbol is ITypeSymbol) continue;
+            if (model.GetSymbolInfo(access.Expression, site.Cancellation).Symbol is ITypeSymbol) return;
             var receiver = Identifiers.Name(cx).WithTriviaFrom(access.Expression);
             SyntaxNode target = access.Expression, replacement = receiver;
-            if (diagnostic.Properties.TryGetValue(OwnerlessRegistrationAnalyzer.MethodProperty, out var method) && method is not null)
+            if (site.Diagnostic.Properties.TryGetValue(OwnerlessRegistrationAnalyzer.MethodProperty, out var method) && method is not null)
             {
                 // cx.SystemWindowTabs.Observe(f) -> cx.ObserveSystemWindowTabs(f): replace the whole member access.
                 target = access;
                 replacement = access.WithExpression(receiver).WithName(SyntaxFactory.IdentifierName(method).WithTriviaFrom(access.Name));
             }
-            context.RegisterCodeFix(CodeAction.Create($"Register it through {Identifiers.Escape(cx)}, so it ends when the entity is released",
-                _ => Task.FromResult(context.Document.WithSyntaxRoot(root.ReplaceNode(target, replacement))), "GPX5001.RegisterOnContext"), diagnostic);
-        }
-    }
+            site.Replace($"Register it through {Identifiers.Escape(cx)}, so it ends when the entity is released", target, replacement);
+        });
 }
 
 /// <summary>Identifier helpers shared by the code fixes.</summary>

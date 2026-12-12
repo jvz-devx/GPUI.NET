@@ -1,63 +1,21 @@
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.Operations;
-
 namespace Gpx.Analyzers;
 
-/// <summary>The Gpx types and recognisers the notification and lifetime rules (GPX2xxx, GPX5xxx) key on. The types come from the
-/// shared <see cref="GpxSymbols"/>, plus the three extension and theme types it does not resolve; null when the compilation does
-/// not reference Gpx.</summary>
-internal sealed class NotifySymbols
+/// <summary>Notification and lifetime checks shared by the GPX2xxx and GPX5xxx rules.</summary>
+internal sealed partial class GpxSymbols
 {
-    NotifySymbols(GpxSymbols gpx, Compilation compilation)
-    {
-        Gpx = gpx;
-        Compilation = compilation;
-        ContextExtensions = compilation.GetTypeByMetadataName("Gpx.ContextExtensions");
-        ThemeExtensions = compilation.GetTypeByMetadataName("Gpx.Styling.ThemeExtensions");
-        ActiveTheme = compilation.GetTypeByMetadataName("Gpx.Styling.ActiveTheme");
-        SystemWindowTabController = compilation.GetTypeByMetadataName("Gpx.SystemWindowTabController");
-    }
-
-    public GpxSymbols Gpx { get; }
-    public Compilation Compilation { get; }
-    public INamedTypeSymbol App => Gpx.App;
-    public INamedTypeSymbol? Context => Gpx.Context;
-    public INamedTypeSymbol? Entity => Gpx.Entity;
-    public INamedTypeSymbol? AnyEntity => Gpx.AnyEntity;
-    public INamedTypeSymbol? Window => Gpx.Window;
-    public INamedTypeSymbol? AnyWindowHandle => Gpx.AnyWindowHandle;
-    public INamedTypeSymbol? WindowHandle => Gpx.WindowHandle;
-    public INamedTypeSymbol? Render => Gpx.IRender;
-    public INamedTypeSymbol? SurfaceSource => Gpx.SurfaceSource;
-    public INamedTypeSymbol? Subscription => Gpx.Subscription;
-
-    // Types the shared GpxSymbols does not resolve.
-    public INamedTypeSymbol? ContextExtensions { get; }
-    public INamedTypeSymbol? ThemeExtensions { get; }
-    public INamedTypeSymbol? ActiveTheme { get; }
-    public INamedTypeSymbol? SystemWindowTabController { get; }
-
-    public static NotifySymbols? TryCreate(Compilation compilation) =>
-        GpxSymbols.TryCreate(compilation) is { } gpx ? new NotifySymbols(gpx, compilation) : null;
-
     /// <summary>True when <paramref name="method"/> is the member <paramref name="name"/> declared on <paramref name="type"/> (generic
     /// definitions compared, so <c>Context&lt;Foo&gt;.Notify</c> matches <c>Context&lt;T&gt;.Notify</c>).</summary>
     public static bool Is(IMethodSymbol method, INamedTypeSymbol? type, string name) =>
-        type is not null && method.Name == name && SymbolEqualityComparer.Default.Equals(method.ContainingType?.OriginalDefinition, type);
-
-    public static bool IsType(ITypeSymbol? type, INamedTypeSymbol? definition) => GpxSymbols.Is(type, definition);
-
-    /// <summary>True for a constructed <c>Context&lt;T&gt;</c>.</summary>
-    public bool IsContext(ITypeSymbol? type) => Gpx.IsContext(type);
+        method.Name == name && Is(method.ContainingType, type);
 
     /// <summary>True for <c>Window</c>.</summary>
-    public bool IsWindow(ITypeSymbol? type) => IsType(type, Window);
+    public bool IsWindow(ITypeSymbol? type) => Is(type, Window);
 
     /// <summary>True for <c>AnyWindowHandle</c> and <c>WindowHandle&lt;V&gt;</c>.</summary>
     public bool IsWindowHandle(ITypeSymbol? type)
     {
         for (var t = type as INamedTypeSymbol; t is not null; t = t.BaseType)
-            if (IsType(t, AnyWindowHandle)) return true;
+            if (Is(t, AnyWindowHandle)) return true;
         return false;
     }
 
@@ -77,7 +35,7 @@ internal sealed class NotifySymbols
             switch (NotifyFlow.Unwrap(invocation.Arguments[0].Value))
             {
                 case IPropertyReferenceOperation { Property.Name: "EntityId" } id when IsContext(id.Property.ContainingType): context = id.Instance; break;
-                case IPropertyReferenceOperation { Property.Name: "Id" } id when IsType(id.Property.ContainingType, AnyEntity): entity = id.Instance; break;
+                case IPropertyReferenceOperation { Property.Name: "Id" } id when Is(id.Property.ContainingType, AnyEntity): entity = id.Instance; break;
                 default: return true;
             }
         }
@@ -93,11 +51,11 @@ internal sealed class NotifySymbols
     /// <summary>The <c>IRender&lt;T&gt;.Render</c> implementation when <paramref name="method"/> is one, else null.</summary>
     public IMethodSymbol? RenderInterfaceMethod(IMethodSymbol method)
     {
-        if (Render is null || method.Name != "Render" && method.ExplicitInterfaceImplementations.Length == 0) return null;
+        if (IRender is null || method.Name != "Render" && method.ExplicitInterfaceImplementations.Length == 0) return null;
         if (method.ContainingType is not { } type) return null;
         foreach (var candidate in type.AllInterfaces)
         {
-            if (!SymbolEqualityComparer.Default.Equals(candidate.OriginalDefinition, Render)) continue;
+            if (!SymbolEqualityComparer.Default.Equals(candidate.OriginalDefinition, IRender)) continue;
             foreach (var member in candidate.GetMembers("Render"))
                 if (member is IMethodSymbol render && SymbolEqualityComparer.Default.Equals(type.FindImplementationForInterfaceMember(render), method))
                     return render;
@@ -110,12 +68,7 @@ internal sealed class NotifySymbols
 internal static class NotifyFlow
 {
     /// <summary>Strips conversions and parentheses.</summary>
-    public static IOperation? Unwrap(IOperation? operation)
-    {
-        while (operation is IConversionOperation or IParenthesizedOperation)
-            operation = operation is IConversionOperation conversion ? conversion.Operand : ((IParenthesizedOperation)operation).Operand;
-        return operation;
-    }
+    public static IOperation? Unwrap(IOperation? operation) => operation is null ? null : Statements.Unwrap(operation);
 
     /// <summary>The symbol an expression names when it is a plain local, parameter, field or property read (the last two on
     /// <c>this</c> or static), else null. Two expressions with the same key denote the same value while the symbol is not
@@ -135,13 +88,8 @@ internal static class NotifyFlow
 
     /// <summary>The lambda passed for the parameter at <paramref name="ordinal"/>, or null (method groups and stored delegates are
     /// not followed).</summary>
-    public static IAnonymousFunctionOperation? LambdaArgument(IInvocationOperation invocation, int ordinal)
-    {
-        foreach (var argument in invocation.Arguments)
-            if (argument.Parameter?.Ordinal == ordinal)
-                return Unwrap(argument.Value) is IDelegateCreationOperation { Target: IAnonymousFunctionOperation lambda } ? lambda : null;
-        return null;
-    }
+    public static IAnonymousFunctionOperation? LambdaArgument(IInvocationOperation invocation, int ordinal) =>
+        Unwrap(Argument(invocation, ordinal)) is IDelegateCreationOperation { Target: IAnonymousFunctionOperation lambda } ? lambda : null;
 
     /// <summary>The argument passed for the parameter at <paramref name="ordinal"/>.</summary>
     public static IOperation? Argument(IInvocationOperation invocation, int ordinal)

@@ -1,10 +1,3 @@
-using System.Collections.Immutable;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CodeActions;
-using Microsoft.CodeAnalysis.CodeFixes;
-using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
-
 namespace Gpx.Analyzers.CodeFixes;
 
 /// <summary>Fixes GPX6009 by appending <c>.Id("save-2")</c> to the repeated button (<c>Kit.Button("Save").Id("save-2")</c>): the
@@ -20,30 +13,19 @@ public sealed class AddButtonIdCodeFix : CodeFixProvider
     public override FixAllProvider? GetFixAllProvider() => null;
 
     /// <inheritdoc/>
-    public override async Task RegisterCodeFixesAsync(CodeFixContext context)
-    {
-        var document = context.Document;
-        var root = await document.GetSyntaxRootAsync(context.CancellationToken).ConfigureAwait(false);
-        if (root is null) return;
-        foreach (var diagnostic in context.Diagnostics)
+    public override Task RegisterCodeFixesAsync(CodeFixContext context) =>
+        context.ForEachAsync("GPX6009.AddId", static site =>
         {
-            if (diagnostic.Properties.ContainsKey(DuplicateButtonLabelAnalyzer.LocalProperty)) continue;
-            var node = root.FindNode(diagnostic.Location.SourceSpan, getInnermostNodeForTie: true);
+            if (site.Diagnostic.Properties.ContainsKey(DuplicateButtonLabelAnalyzer.LocalProperty)) return;
+            var node = site.Node;
             // The diagnostic covers `new Button(...)` itself, or the `Button` name of `Kit.Button(...)`.
             ExpressionSyntax? created = node as ObjectCreationExpressionSyntax ?? (ExpressionSyntax?)node.FirstAncestorOrSelf<InvocationExpressionSyntax>();
-            if (created is not (InvocationExpressionSyntax { ArgumentList.Arguments.Count: 1 } or ObjectCreationExpressionSyntax { ArgumentList.Arguments.Count: 1 })) continue;
+            if (created is not (InvocationExpressionSyntax { ArgumentList.Arguments.Count: 1 } or ObjectCreationExpressionSyntax { ArgumentList.Arguments.Count: 1 })) return;
             var argument = created is InvocationExpressionSyntax invocation ? invocation.ArgumentList.Arguments[0] : ((ObjectCreationExpressionSyntax)created).ArgumentList!.Arguments[0];
-            if (argument.Expression is not LiteralExpressionSyntax { Token.Value: string label }) continue;
-            if (!diagnostic.Properties.TryGetValue(DuplicateButtonLabelAnalyzer.IndexProperty, out var indexText) || !int.TryParse(indexText, out int index)) continue;
+            if (argument.Expression is not LiteralExpressionSyntax { Token.Value: string label }) return;
+            if (!site.Diagnostic.Properties.TryGetValue(DuplicateButtonLabelAnalyzer.IndexProperty, out var indexText) || !int.TryParse(indexText, out int index)) return;
             string kebab = IdText.Kebab(label);
             string name = IdNames.Unique(kebab.Length > 0 ? kebab : "button", created, startAt: index);
-            var replacement = SyntaxFactory.InvocationExpression(
-                    SyntaxFactory.MemberAccessExpression(SyntaxKind.SimpleMemberAccessExpression, created.WithoutTrailingTrivia(), SyntaxFactory.IdentifierName("Id")),
-                    SyntaxFactory.ArgumentList(SyntaxFactory.SingletonSeparatedList(SyntaxFactory.Argument(
-                        SyntaxFactory.LiteralExpression(SyntaxKind.StringLiteralExpression, SyntaxFactory.Literal(name))))))
-                .WithTrailingTrivia(created.GetTrailingTrivia());
-            context.RegisterCodeFix(CodeAction.Create($"Add .Id(\"{name}\")",
-                _ => Task.FromResult(document.WithSyntaxRoot(root.ReplaceNode(created, replacement))), "GPX6009.AddId"), diagnostic);
-        }
-    }
+            site.AddId(created, name);
+        });
 }

@@ -1,7 +1,3 @@
-using System.Collections.Immutable;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.Diagnostics;
-using Microsoft.CodeAnalysis.Operations;
 using Microsoft.CodeAnalysis.Text;
 
 namespace Gpx.Analyzers;
@@ -20,17 +16,13 @@ public sealed class UseStateInLoopAnalyzer : DiagnosticAnalyzer
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterCompilationStartAction(start =>
+        context.OnOperation(RenderPhaseSymbols.TryCreate, static (operation, symbols) =>
         {
-            if (RenderPhaseSymbols.TryCreate(start.Compilation) is not { } symbols) return;
-            start.RegisterOperationAction(operation =>
-            {
-                var call = (IInvocationOperation)operation.Operation;
-                if (Find(call, symbols) is not { } repeat) return;
-                operation.ReportDiagnostic(Diagnostic.Create(GpxRules.UseStateInLoop, CallName.Location(call), call.TargetMethod.Name,
-                    repeat is ILoopOperation ? "in a loop" : IsItemBuilder((IAnonymousFunctionOperation)repeat, symbols) ? "in a Ui.List item builder" : "in a per-item callback"));
-            }, OperationKind.Invocation);
-        });
+            var call = (IInvocationOperation)operation.Operation;
+            if (Find(call, symbols) is not { } repeat) return;
+            operation.ReportDiagnostic(Diagnostic.Create(GpxRules.UseStateInLoop, CallName.Location(call), call.TargetMethod.Name,
+                repeat is ILoopOperation ? "in a loop" : IsItemBuilder((IAnonymousFunctionOperation)repeat, symbols) ? "in a Ui.List item builder" : "in a per-item callback"));
+        }, OperationKind.Invocation);
     }
 
     /// <summary>The loop or item-builder lambda that repeats <paramref name="call"/> with the same key, else null.</summary>

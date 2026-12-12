@@ -1,8 +1,3 @@
-using System.Collections.Immutable;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.Diagnostics;
-using Microsoft.CodeAnalysis.Operations;
-
 namespace Gpx.Analyzers;
 
 /// <summary>GPX0101: constant keystroke text passed to <c>Keystroke.Parse</c> or a <c>KeyBinding</c> constructor that the runtime parser
@@ -22,30 +17,6 @@ public sealed class KeystrokeAnalyzer : DiagnosticAnalyzer
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterCompilationStartAction(start =>
-        {
-            if (GpxSymbols.TryCreate(start.Compilation) is null || KeymapText.Create(start.Compilation) is not { } apis) return;
-            start.RegisterOperationAction(operation =>
-            {
-                var (method, arguments) = KeymapText.Call(operation.Operation);
-                List<(string, IOperation)>? constants = null;
-                foreach (var (argument, kind) in apis.Arguments(method, arguments))
-                {
-                    if (kind is not (KeymapTextKind.Keystroke or KeymapTextKind.Sequence)) continue;
-                    (constants ??= []).Clear();
-                    KeymapText.Constants(argument.Value, constants);
-                    bool secondaryIsPlatform = KeymapText.SecondaryIsPlatform(arguments);
-                    foreach (var (text, value) in constants)
-                    {
-                        if (KeymapText.Check(text, kind, secondaryIsPlatform, out string? fixedText) is not { } reason) continue;
-                        var properties = fixedText is not null && KeymapText.IsStringLiteral(value)
-                            ? ImmutableDictionary<string, string?>.Empty.Add(FixedTextProperty, fixedText)
-                            : ImmutableDictionary<string, string?>.Empty;
-                        operation.ReportDiagnostic(Diagnostic.Create(GpxRules.InvalidKeystroke, value.Syntax.GetLocation(), properties,
-                            KeymapText.Show(text), reason));
-                    }
-                }
-            }, OperationKind.Invocation, OperationKind.ObjectCreation);
-        });
+        KeymapText.Register(context, keystrokes: true);
     }
 }
