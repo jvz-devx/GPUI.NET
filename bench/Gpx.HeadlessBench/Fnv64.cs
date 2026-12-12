@@ -19,6 +19,15 @@ struct Fnv64
         return h.Value;
     }
 
+    public static ulong Of(RgbaImage image)
+    {
+        var h = New();
+        h.Add(image.Width);
+        h.Add(image.Height);
+        h.Add(image.Pixels);
+        return h.Value;
+    }
+
     public void Add(ReadOnlySpan<byte> bytes)
     {
         ulong h = _hash;

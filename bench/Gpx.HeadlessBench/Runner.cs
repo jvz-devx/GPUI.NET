@@ -87,7 +87,7 @@ static class Runner
             for (int i = 0; i < iters; i++) ms[i] = ticks[i] * 1000.0 / Stopwatch.Frequency;
             result.SamplesMs.AddRange(ms);
             Array.Sort(ms);
-            result.RoundP50Ms.Add(Stats.Percentile(ms, 0.50));
+            result.RoundP50Ms.Add(Examples.Summary.Percentile(ms, 0.50));
             result.Bytes += bytes; result.Iterations += iters;
             result.Gc0 += gc0; result.Gc1 += gc1; result.Gc2 += gc2;
             result.Rounds++;

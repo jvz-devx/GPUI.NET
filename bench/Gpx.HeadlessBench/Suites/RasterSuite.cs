@@ -36,14 +36,7 @@ static class RasterSuite
             {
                 Step = () => last = SoftwareRaster.Render(scene, atlas),
                 CanonicalSteps = 1,
-                Checksum = () =>
-                {
-                    var image = last ?? SoftwareRaster.Render(scene, atlas);   // the picture the canonical step made
-                    var hash = Fnv64.New();
-                    hash.Add(image.Width); hash.Add(image.Height);
-                    hash.Add(image.Pixels);
-                    return hash.Value;
-                },
+                Checksum = () => Fnv64.Of(last ?? SoftwareRaster.Render(scene, atlas)),
                 Detail = () => $"prims={primitives} {SceneHash.Counts(scene)}",
                 Picture = () => last,
                 Cleanup = () => { GC.KeepAlive(last); GC.KeepAlive(tiles); },

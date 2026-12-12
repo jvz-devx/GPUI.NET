@@ -28,6 +28,7 @@
     <PublishReferencesSymbols>false</PublishReferencesSymbols>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../examples/Shared/Stats.cs" Link="Shared/Stats.cs" />
     <ProjectReference Include="$(GpxRoot)src/Gpx/Gpx.csproj" />
     <ProjectReference Include="$(GpxRoot)src/Gpx.Components/Gpx.Components.csproj" />
     <ProjectReference Include="$(GpxRoot)src/Gpx.Kit/Gpx.Kit.csproj" />

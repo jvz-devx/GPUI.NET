@@ -51,21 +51,8 @@ static class TextSuite
             return stage.Run(() => stage.Update(move));
         }, divisor: 5);
 
-        yield return new Scenario("text", "multi-run-120-lines-paint", () =>
-        {
-            var (lines, runs) = MultiRun(120);
-            var stage = Stage.Open(WindowSize, (_, _, _) => MultiRunView(lines, runs));
-            Expect.AtLeast(stage.Scene.MonochromeSprites.Count, 5000, "multi-run glyphs");
-            return stage.Run(stage.RefreshPaint);
-        });
-
-        yield return new Scenario("text", "multi-run-120-lines-full-frame", () =>
-        {
-            var (lines, runs) = MultiRun(120);
-            var stage = Stage.Open(WindowSize, (_, _, _) => MultiRunView(lines, runs));
-            Expect.AtLeast(stage.Scene.MonochromeSprites.Count, 5000, "multi-run glyphs");
-            return stage.Run(stage.Refresh);
-        });
+        yield return new Scenario("text", "multi-run-120-lines-paint", () => MultiRunFrames(paintOnly: true));
+        yield return new Scenario("text", "multi-run-120-lines-full-frame", () => MultiRunFrames(paintOnly: false));
 
         // 1,600 distinct glyphs on screen: past the 1,024 entries the atlas holds strongly, so the rest live through the scene.
         yield return new Scenario("text", "atlas-1600-glyphs-paint", () =>
@@ -73,7 +60,7 @@ static class TextSuite
             string[] page = GlyphPage(0x4E00, 1600);
             var stage = Stage.Open(WindowSize, (_, _, _) => GlyphView(page, Rgba.Black));
             Expect.AtLeast(stage.Scene.MonochromeSprites.Count, 1600, "distinct glyph sprites");
-            return stage.Run(stage.RefreshPaint, detail: () => AtlasCounters(stage));
+            return stage.Run(stage.RefreshPaint, detail: stage.AtlasCounters);
         });
 
         // Two pages of 1,600 glyphs shown in turn: every frame asks the atlas for 1,600 glyphs the last frame did not use.
@@ -85,7 +72,7 @@ static class TextSuite
             var blue = Rgba.FromRgb(0x2f6feb);
             var stage = Stage.Open(WindowSize, (view, _, _) => (view.Tick & 1) == 0 ? GlyphView(even, Rgba.Black) : GlyphView(odd, blue));
             Expect.AtLeast(stage.Scene.MonochromeSprites.Count, 1600, "distinct glyph sprites");
-            return stage.Run(stage.NotifyRoot, canonicalSteps: 1, detail: () => AtlasCounters(stage));
+            return stage.Run(stage.NotifyRoot, canonicalSteps: 1, detail: stage.AtlasCounters);
         });
 
         yield return new Scenario("text", "uniform-list-10k-scroll", () =>
@@ -120,10 +107,12 @@ static class TextSuite
 
     static SkipException NotLinux() => new("real text shaping needs the Linux text system");
 
-    static string AtlasCounters(Stage stage)
+    static ScenarioRun MultiRunFrames(bool paintOnly)
     {
-        var atlas = stage.Cx.PlatformWindow(stage.Window).Atlas;
-        return $"tiles={atlas.TileCount} builds={atlas.BuildCount}";
+        var (lines, runs) = MultiRun(120);
+        var stage = Stage.Open(WindowSize, (_, _, _) => MultiRunView(lines, runs));
+        Expect.AtLeast(stage.Scene.MonochromeSprites.Count, 5000, "multi-run glyphs");
+        return stage.Frames(paintOnly);
     }
 
     /// <summary>10,000 one-line children in a vertical scroll container; the window clips all but about 40 of them.</summary>

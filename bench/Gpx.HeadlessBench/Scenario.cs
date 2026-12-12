@@ -82,23 +82,9 @@ sealed class Result(Scenario scenario)
 
     public void Finish()
     {
-        if (SamplesMs.Count == 0) return;
-        var sorted = SamplesMs.ToArray();
-        Array.Sort(sorted);
-        P50 = Stats.Percentile(sorted, 0.50);
-        P95 = Stats.Percentile(sorted, 0.95);
-        Min = sorted[0];
-        double sum = 0;
-        foreach (double v in sorted) sum += v;
-        Mean = sum / sorted.Length;
+        var summary = Examples.Summary.Of(SamplesMs);
+        (P50, P95, Mean, Min) = (summary.P50, summary.P95, summary.Mean, summary.Min);
     }
-}
-
-static class Stats
-{
-    /// <summary>Nearest-rank percentile of an ascending array.</summary>
-    public static double Percentile(double[] sorted, double p) =>
-        sorted.Length == 0 ? 0 : sorted[Math.Clamp((int)Math.Ceiling(p * sorted.Length) - 1, 0, sorted.Length - 1)];
 }
 
 /// <summary>xorshift64*: the same sequence on every runtime, independent of System.Random's implementation.</summary>

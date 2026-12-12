@@ -81,14 +81,18 @@ sealed class Stage : IDisposable
         return h.Value;
     }
 
-    public ulong PixelHash()
+    public ulong PixelHash() =>
+        Fnv64.Of(Cx.Capture(Window) ?? throw new InvalidOperationException("the window has not presented a frame"));
+
+    public string AtlasCounters()
     {
-        var image = Cx.Capture(Window) ?? throw new InvalidOperationException("the window has not presented a frame");
-        var h = Fnv64.New();
-        h.Add(image.Width); h.Add(image.Height);
-        h.Add(image.Pixels);
-        return h.Value;
+        var atlas = Cx.PlatformWindow(Window).Atlas;
+        return $"tiles={atlas.TileCount} builds={atlas.BuildCount}";
     }
+
+    // Choose the delegate at setup, never inside a timed step.
+    public ScenarioRun Frames(bool paintOnly, Func<string>? detail = null) =>
+        Run(paintOnly ? RefreshPaint : Refresh, detail: detail);
 
     /// <summary>Primitive counts and the scene and pixel hashes of the frame <see cref="Checksum"/> last looked at.</summary>
     public string Detail()

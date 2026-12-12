@@ -80,21 +80,8 @@ static class ImgSuite
         });
 
         // 200 decoded 64x64 images shown at 48x48: after the first frame every tile is in the atlas.
-        yield return new Scenario("img", "img-200-cached-full-frame", () =>
-        {
-            var sources = Sources(200, 64);
-            var stage = Stage.Open(WindowSize, (_, _, _) => Gallery(sources));
-            Expect.AtLeast(stage.Scene.PolychromeSprites.Count, 200, "image sprites");
-            return stage.Run(stage.Refresh, detail: () => AtlasCounters(stage));
-        });
-
-        yield return new Scenario("img", "img-200-cached-paint", () =>
-        {
-            var sources = Sources(200, 64);
-            var stage = Stage.Open(WindowSize, (_, _, _) => Gallery(sources));
-            Expect.AtLeast(stage.Scene.PolychromeSprites.Count, 200, "image sprites");
-            return stage.Run(stage.RefreshPaint, detail: () => AtlasCounters(stage));
-        });
+        yield return new Scenario("img", "img-200-cached-full-frame", () => CachedImages(paintOnly: false));
+        yield return new Scenario("img", "img-200-cached-paint", () => CachedImages(paintOnly: true));
 
         // Four new 1024x1024 images every frame, shown at 512x512: each frame premultiplies and downsamples 4 x 1 MP.
         yield return new Scenario("img", "img-downsample-4x1024-to-512", () =>
@@ -108,7 +95,7 @@ static class ImgSuite
                 return root;
             });
             Expect.AtLeast(stage.Scene.PolychromeSprites.Count, 4, "image sprites");
-            return stage.Run(stage.NotifyRoot, detail: () => AtlasCounters(stage));
+            return stage.Run(stage.NotifyRoot, detail: stage.AtlasCounters);
         });
 
         // 500 divs with a repeating opacity animation; one step is one 16 ms tick of the headless clock.
@@ -135,10 +122,12 @@ static class ImgSuite
         });
     }
 
-    static string AtlasCounters(Stage stage)
+    static ScenarioRun CachedImages(bool paintOnly)
     {
-        var atlas = stage.Cx.PlatformWindow(stage.Window).Atlas;
-        return $"tiles={atlas.TileCount} builds={atlas.BuildCount}";
+        var sources = Sources(200, 64);
+        var stage = Stage.Open(WindowSize, (_, _, _) => Gallery(sources));
+        Expect.AtLeast(stage.Scene.PolychromeSprites.Count, 200, "image sprites");
+        return stage.Frames(paintOnly, stage.AtlasCounters);
     }
 
     static IIntoElement Gallery(ImageSource[] sources)

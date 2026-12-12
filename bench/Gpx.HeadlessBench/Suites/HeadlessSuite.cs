@@ -15,17 +15,8 @@ static class HeadlessSuite
 
     public static IEnumerable<Scenario> Scenarios()
     {
-        yield return new Scenario("headless", "present-dashboard-full-frame", () =>
-        {
-            var stage = OpenDashboard();
-            return stage.Run(stage.Refresh);
-        });
-
-        yield return new Scenario("headless", "present-dashboard-paint", () =>
-        {
-            var stage = OpenDashboard();
-            return stage.Run(stage.RefreshPaint);
-        });
+        yield return new Scenario("headless", "present-dashboard-full-frame", () => OpenDashboard().Frames(paintOnly: false));
+        yield return new Scenario("headless", "present-dashboard-paint", () => OpenDashboard().Frames(paintOnly: true));
 
         // The software raster of the last presented scene, as a screenshot test calls it.
         yield return new Scenario("headless", "capture-dashboard-1280x720", () =>
@@ -84,16 +75,8 @@ static class HeadlessSuite
             {
                 stage.Refresh();
                 png = HeadlessPng.Encode(cx.Capture(window) ?? throw new InvalidOperationException("no frame to capture"));
-            }, canonicalSteps: 1, detail: () => $"png_bytes={png!.Length}", extra: () => PixelHash(Decode(png!)));
+            }, canonicalSteps: 1, detail: () => $"png_bytes={png!.Length}", extra: () => Fnv64.Of(Decode(png!)));
         }, divisor: 5);
-    }
-
-    static ulong PixelHash(RgbaImage image)
-    {
-        var h = Fnv64.New();
-        h.Add(image.Width); h.Add(image.Height);
-        h.Add(image.Pixels);
-        return h.Value;
     }
 
     static RgbaImage Decode(byte[] png) => HeadlessPng.Decode(png)?.First ?? throw new ScenarioShapeException("the PNG did not decode");
@@ -103,7 +86,7 @@ static class HeadlessSuite
         var back = Decode(png);
         if (back.Width != image.Width || back.Height != image.Height || !back.Pixels.AsSpan().SequenceEqual(image.Pixels))
             throw new ScenarioShapeException("PNG decode did not give back the encoded pixels");
-        return PixelHash(back);
+        return Fnv64.Of(back);
     }
 
     static RgbaImage DashboardImage()
