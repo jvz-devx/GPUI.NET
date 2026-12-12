@@ -233,7 +233,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, rid: linux-x64 }
+          - rid: linux-x64
+            os: >-
+              ${{ vars.GPX_BOAT_CI == 'true' && github.actor == github.repository_owner &&
+                  github.triggering_actor == github.repository_owner && 'boat-large' || 'ubuntu-latest' }}
           - { os: windows-latest, rid: win-x64 }
           - { os: macos-15, rid: osx-arm64 }
     runs-on: ${{ matrix.os }}
@@ -248,6 +251,9 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
+      - name: Use a writable SDK directory on Boat
+        if: runner.environment == 'self-hosted'
+        run: echo "DOTNET_INSTALL_DIR=$RUNNER_TEMP/dotnet" >> "$GITHUB_ENV"
       - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
         with:
           global-json-file: global.json

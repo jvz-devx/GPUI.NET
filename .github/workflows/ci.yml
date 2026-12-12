@@ -27,7 +27,10 @@ jobs:
   linux:
     name: Linux x64
     needs: wgpu
-    runs-on: ubuntu-latest
+    runs-on: >-
+      ${{ vars.GPX_BOAT_CI == 'true' && github.event_name != 'pull_request' &&
+          github.actor == github.repository_owner && github.triggering_actor == github.repository_owner &&
+          'boat-large' || 'ubuntu-latest' }}
     timeout-minutes: 45
     env:
       GPX_MAXCPU: '2'
@@ -39,6 +42,11 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
+      - name: Configure the Boat build
+        if: runner.environment == 'self-hosted'
+        run: |
+          echo "DOTNET_INSTALL_DIR=$RUNNER_TEMP/dotnet" >> "$GITHUB_ENV"
+          echo 'GPX_MAXCPU=8' >> "$GITHUB_ENV"
       - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
         id: sdk
         with:
@@ -48,7 +56,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwayland-client0 libwayland-server0 libwayland-cursor0 libxkbcommon0 \
             libfontconfig1 libfreetype6 libharfbuzz0b libfribidi0 librsvg2-2 libwebp7 libwebpdemux2 \
-            fonts-dejavu fonts-noto-cjk fonts-noto-color-emoji clang libvulkan1 mesa-vulkan-drivers
+            fonts-dejavu fonts-noto-cjk fonts-noto-color-emoji clang libvulkan1 mesa-vulkan-drivers jq libdigest-sha-perl
           mkdir -p test-evidence
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
@@ -59,13 +67,13 @@ jobs:
           GPX_REQUIRE_WGPU: '1'
         run: |
           native/wgpu/fetch.sh --verify linux-x64
-          dotnet build tests/Gpx.Wgpu.Tests -c Release -r linux-x64 -warnaserror -m:2 -p:GpxWgpu=true
+          dotnet build tests/Gpx.Wgpu.Tests -c Release -r linux-x64 -warnaserror -m:"$GPX_MAXCPU" -p:GpxWgpu=true
           exe=artifacts/bin/Gpx.Wgpu.Tests/release_linux-x64/Gpx.Wgpu.Tests
           "$exe" --filter "abi/struct sizes" 2>&1 | tee test-evidence/wgpu-abi.log
           "$exe" --filter "abi/loaded wgpu-native" 2>&1 | tee test-evidence/wgpu-draw.log
       - name: Build linux.slnf (Release, -warnaserror)
         run: |
-          dotnet build scripts/gx/linux.slnf -c Release -warnaserror -m:2 -nodeReuse:false -p:UseSharedCompilation=false \
+          dotnet build scripts/gx/linux.slnf -c Release -warnaserror -m:"$GPX_MAXCPU" -nodeReuse:false -p:UseSharedCompilation=false \
             2>&1 | tee test-evidence/linux-release-build.log
       - name: Build managed.slnx (Release, -warnaserror) and check the public API
         if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
@@ -96,7 +104,7 @@ jobs:
       - name: First-hour walkthrough (gpx-app template from the packages)
         if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
         run: |
-          sudo apt-get install -y xvfb libx11-6 libxi6 libxrandr2 zlib1g-dev
+          sudo apt-get install -y xvfb xauth libx11-6 libxi6 libxrandr2 zlib1g-dev
           set +e
           xvfb-run -a dotnet run --file packaging/first-hour.cs -- --pack --aot --window on --work "$RUNNER_TEMP/first-hour" 2>&1 | tee test-evidence/first-hour.log
           rc=${PIPESTATUS[0]}

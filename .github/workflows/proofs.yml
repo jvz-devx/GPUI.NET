@@ -19,7 +19,10 @@ permissions:
 jobs:
   dafny:
     name: Dafny models
-    runs-on: ubuntu-latest
+    runs-on: >-
+      ${{ vars.GPX_BOAT_CI == 'true' && github.event_name != 'pull_request' &&
+          github.actor == github.repository_owner && github.triggering_actor == github.repository_owner &&
+          'boat-large' || 'ubuntu-latest' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09

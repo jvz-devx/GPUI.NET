@@ -295,12 +295,25 @@ Linux pr-check in [`headless.yml`](../.github/workflows/headless.yml):
 
 | Job | Checks |
 |---|---|
-| Linux x64 (`ubuntu-latest`) | wgpu ABI probe and offscreen draw; `scripts/gx/linux.slnf` Release `-warnaserror`; `gx.cs api-check` (builds `managed.slnx` Release `-warnaserror`); `tools/stylegen/test_generate.py`; portable suites; `kit-add-check.sh --pack`; `first-hour.cs --pack --aot --window on` under Xvfb; doc links |
+| Linux x64 (`ubuntu-latest` or `boat-large`) | wgpu ABI probe and offscreen draw; `scripts/gx/linux.slnf` Release `-warnaserror`; `gx.cs api-check` (builds `managed.slnx` Release `-warnaserror`); `tools/stylegen/test_generate.py`; portable suites; `kit-add-check.sh --pack`; `first-hour.cs --pack --aot --window on` under Xvfb; doc links |
 | macOS arm64 (`macos-15`) | verify staged wgpu-native builds; `Gpx.slnx` Release `-warnaserror`; `api-check`; portable suites; `Gpx.Render.Tests`; `kit-add-check.sh` (project); `pack.sh` (`0.1.0-local`); `verify-packages.sh`; `kit-add-check.sh --feed` |
 | Windows x64 (`windows-latest`) | `Gpx.Windows.Tests`, `Gpx.Core.Tests`, `Gpx.Kit.Tests`, `Gpx.Input.Tests` Release `-warnaserror` for `win-x64` without wgpu; portable suites; desktop and wgpu suites; `first-hour.cs --pack --aot --window on` |
 
 The macOS jobs use `actions/setup-dotnet` with `global.json` and link that SDK to `.tools/dotnet-sdk-11.0.100`, where
 `scripts/env.sh` expects it. They pass `--min-free-gib 10` to `pack.sh` and set `GPX_MIN_FREE_GIB=10` for `fetch.sh`.
+
+### Boat Linux runners
+
+The GitHub-hosted runners are the default. To opt in, first verify with `boat ci repos` that
+[Boat CI](https://docs.boat.dev/ci) accepts this repository and that the account can run `boat-large`.
+Public repository access is an account-wide setting. Restrict it to the owner's GitHub login.
+Then set the repository Actions variable `GPX_BOAT_CI` to `true`. Remove it to use GitHub-hosted
+runners again. A refused Boat job does not automatically move to another runner.
+
+Only runs started and triggered by the repository owner are eligible. Pull requests always stay on
+GitHub-hosted runners. The Linux build, headless checks, Dafny proofs and Linux release consumer use
+fresh Boat runners. The native Linux wgpu build stays on Ubuntu 22.04 to preserve its system library
+baseline. Windows, macOS and the write-enabled publication job remain on GitHub-hosted runners.
 
 ### Release workflow
 

@@ -11,7 +11,10 @@ permissions:
 
 jobs:
   headless:
-    runs-on: ubuntu-latest
+    runs-on: >-
+      ${{ vars.GPX_BOAT_CI == 'true' && github.event_name != 'pull_request' &&
+          github.actor == github.repository_owner && github.triggering_actor == github.repository_owner &&
+          'boat-large' || 'ubuntu-latest' }}
     timeout-minutes: 30
     env:
       GPX_MAXCPU: '2'
@@ -25,6 +28,11 @@ jobs:
           persist-credentials: false
       # pr-check runs proofs/check.sh and proofs/selftest.sh with the flake's Dafny.
       - uses: cachix/install-nix-action@bb0495a1086c46893eee56f32fd192dfe4a15bb9 # v32.0.0
+      - name: Configure the Boat build
+        if: runner.environment == 'self-hosted'
+        run: |
+          echo "DOTNET_INSTALL_DIR=$RUNNER_TEMP/dotnet" >> "$GITHUB_ENV"
+          echo 'GPX_MAXCPU=8' >> "$GITHUB_ENV"
       - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
         id: sdk
         with:
@@ -34,7 +42,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwayland-client0 libwayland-server0 libwayland-cursor0 libxkbcommon0 \
             libfontconfig1 libfreetype6 libharfbuzz0b libfribidi0 librsvg2-2 libwebp7 libwebpdemux2 \
-            fonts-dejavu fonts-noto-cjk fonts-noto-color-emoji dbus
+            fonts-dejavu fonts-noto-cjk fonts-noto-color-emoji dbus jq libdigest-sha-perl
       - name: Check API, compile test projects, and run headless tests
         run: |
           mkdir -p test-evidence
@@ -54,7 +62,7 @@ jobs:
           mkdir -p test-evidence
           export GPX_ARTIFACTS_PATH="$PWD/artifacts"
           for suite in Gpx.Linux.Tests Gpx.Wgpu.Tests Gpx.Style.Tests Gpx.Windows.Tests Gpx.Testing.Validation; do
-            dotnet build "tests/$suite/$suite.csproj" -r linux-x64 -m:2 -warnaserror -p:GpxMacNative=false -p:GpxWgpu=false \
+            dotnet build "tests/$suite/$suite.csproj" -r linux-x64 -m:"$GPX_MAXCPU" -warnaserror -p:GpxMacNative=false -p:GpxWgpu=false \
               "-p:ArtifactsPath=$GPX_ARTIFACTS_PATH" 2>&1 | tee "test-evidence/$suite.prerequisites-build.log"
           done
           python3 tests/Gpx.Wgpu.Tests/check-prerequisites.py "$GPX_ARTIFACTS_PATH" 2>&1 | tee test-evidence/check-prerequisites.log
