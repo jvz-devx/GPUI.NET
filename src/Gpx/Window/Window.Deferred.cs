@@ -27,7 +27,7 @@ public sealed partial class Window
         /// <summary>Dispatch node active at the point of deferral. The content dispatches as its child, so a popover's key context
         /// chains to its opener and its actions bubble there (GPUI: DeferredDraw.parent_node + dispatch_tree.set_active_node).</summary>
         public int DispatchParent;
-        public AccessScope Access;
+        public WindowViewCache.AccessScope Access;
     }
 
     enum FramePhase { Idle, Layout, Prepaint, Paint }
@@ -66,7 +66,7 @@ public sealed partial class Window
             Rem = RemSize,
             Mask = contentMask,
             DispatchParent = _nextInput.Dispatch.ActiveId,
-            Access = _accessScope,
+            Access = ViewCache.CurrentAccess,
         });
         return _deferred[^1];
     }
@@ -110,10 +110,10 @@ public sealed partial class Window
             {
                 var d = _deferred[i];
                 RestoreStacks(d);
-                var previous = SetAccessScope(d.Access);
+                var previous = ViewCache.SetAccessScope(d.Access);
                 float rem = RemSize; RemSize = d.Rem;
                 try { WithContentMask(d.Mask, () => WithAbsoluteElementOffset(d.Offset, () => d.Element.Prepaint(this, cx))); }
-                finally { SetAccessScope(previous); RemSize = rem; }
+                finally { ViewCache.SetAccessScope(previous); RemSize = rem; }
             }
             start = end;
         }
@@ -127,11 +127,11 @@ public sealed partial class Window
         {
             var d = _deferred[i];
             RestoreStacks(d);
-            var previous = SetAccessScope(new(d.Access.DeferredPaint, null));
+            var previous = ViewCache.SetAccessScope(new(d.Access.DeferredPaint, null));
             float rem = RemSize; RemSize = d.Rem;
             _nextInput.Dispatch.PushActive(d.DispatchParent);
             try { WithContentMask(d.Mask, () => d.Element.Paint(this, cx)); }
-            finally { _nextInput.Dispatch.PopActive(); SetAccessScope(previous); RemSize = rem; }
+            finally { _nextInput.Dispatch.PopActive(); ViewCache.SetAccessScope(previous); RemSize = rem; }
         }
         ResetFrameStacks();
     }

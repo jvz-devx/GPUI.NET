@@ -389,12 +389,7 @@ public sealed partial class Window
         bool hovered = _input.Pointer.Captured == id || (ignoreKeyboardModality || !LastInputWasKeyboard) && CurrentHitTest().Hovers(id);
         if (track && _inFrame && _phase == FramePhase.Paint && _inputDepth == 0)
         {
-            PaintInput? input = null;
-            if (_activePaintRecord is { } record)
-            {
-                input = record.HoverInput ??= new PaintInput();
-                TrackPaintInput(input);
-            }
+            var input = Replay.TrackHover();
             _nextInput.HoverWatches.Add(new(id, hovered, ignoreKeyboardModality, input));
         }
         return hovered;

@@ -261,8 +261,8 @@ internal sealed class WindowAccessibility(Window _window, AppCore _core) : IPlat
         var start = buffer.Start;
         if (_accessibilityActive)
         {
-            buffer.A11yNodes = Window.Slice(_a11yNext, start.A11yNodes);
-            buffer.A11yActiveDescendantFor = Window.Slice(_a11yActiveDescForNext, start.A11yActiveDescendantFor);
+            buffer.A11yNodes = WindowViewReplay.Slice(_a11yNext, start.A11yNodes);
+            buffer.A11yActiveDescendantFor = WindowViewReplay.Slice(_a11yActiveDescForNext, start.A11yActiveDescendantFor);
             foreach (var node in buffer.A11yNodes)
                 foreach (var action in ReplayActions)
                     if (_a11yActionsNext.TryGetValue((node.Id, action), out var handler)) (buffer.A11yActions ??= new())[(node.Id, action)] = handler;

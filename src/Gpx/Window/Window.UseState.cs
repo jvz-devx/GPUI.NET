@@ -5,7 +5,6 @@ namespace Gpx;
 
 public sealed partial class Window
 {
-    List<(GlobalElementId, Type)>? _stateCapture;
     /// <summary>Depth of open debug_below scopes during paint (debug builds).</summary>
     internal int DebugBelowDepth;
     /// <summary>Order key for App.WindowStack: set when the window opens or becomes active.</summary>
@@ -114,7 +113,7 @@ public sealed partial class Window
         {
             if (_nextState.ContainsKey(key)) continue;
             if (_renderedState.Remove(key, out var v)) _nextState[key] = v;
-            _stateCapture?.Add(key);
+            ViewCache.RecordState(key);
             if (_phase == FramePhase.Layout) _layoutPhaseStateKeys.Add(key);
         }
     }

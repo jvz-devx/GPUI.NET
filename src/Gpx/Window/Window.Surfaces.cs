@@ -24,7 +24,7 @@ public sealed partial class Window
         var device = bounds.Scale(_scale);
         var size = new IntSize(Math.Max(0, (int)MathF.Round(device.Width)), Math.Max(0, (int)MathF.Round(device.Height)));
         _nextPaintedSurfaces.Add(source);
-        _surfacePaints++;
+        Replay.SurfacePainted();
         if (source.PrepareForPaint(this, size) is not { } gen) return;
         _scene.Insert(new SurfaceSprite
         {
