@@ -725,6 +725,17 @@ static partial class AtspiTests
             Assert.Equal(90u, (uint)b.Call(P(12), Atspi.IAccessible, "GetRole")[0]);
             Assert.Equal(10u, (uint)b.Call(P(10), Atspi.IAccessible, "GetRole")[0]);
             Assert.Equal("-1,0", string.Join(",", (object[])b.Get(P(10), Atspi.ITableCell, "Position")), "header cell: no data row");
+
+            // Workbench selects a row for deletion but only a range of its cells for copying.
+            var nodes = Nodes();
+            nodes[13] = nodes[13] with { Selected = false };
+            nodes[14] = nodes[14] with { Selected = true };
+            rig.Source.Set(new AccessibilityTree(nodes, 1));
+            Assert.True((bool)b.Call(g, Atspi.ITable, "IsRowSelected", "i", 50)[0]);
+            Assert.False((bool)b.Call(g, Atspi.ITable, "IsSelected", "ii", 50, 0)[0]);
+            Assert.True((bool)b.Call(g, Atspi.ITable, "IsSelected", "ii", 50, 1)[0]);
+            Assert.False((bool)b.Call(g, Atspi.ITable, "GetRowColumnExtentsAtIndex", "i", 100)[5]);
+            Assert.False((bool)b.Call(g, Atspi.ITable, "IsSelected", "ii", 50, 2)[0], "outside the grid");
         });
 
         t.Test("events/name, state, value, children and focus changes become AT-SPI signals with exact bodies", () =>

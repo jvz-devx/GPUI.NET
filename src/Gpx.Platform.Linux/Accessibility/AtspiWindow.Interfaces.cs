@@ -453,6 +453,15 @@ internal sealed partial class AtspiWindow
     {
         var (rows, cols) = TableSize(s, g);
         var b = m.Signature.Length > 0 ? m.ReadBody() : [];
+        bool IsSelected(int row, int column)
+        {
+            if (row < 0 || row >= rows || column < 0 || column >= cols) return false;
+            int cell = CellAt(s, g, row, column);
+            // A selected row may contain a partial cell range. Only inherit row selection
+            // when the cell does not expose a selection state of its own.
+            if (cell >= 0 && s.Tree.Nodes[cell].Selected is bool selected) return selected;
+            return SelectedRows(s, g).Contains(row);
+        }
         object[] RefOrNull(int i) => i >= 0 ? _bridge.Ref(NodePath(s.Keys[i])) : Atspi.Null;
         switch (m.Member)
         {
@@ -469,18 +478,14 @@ internal sealed partial class AtspiWindow
             case "GetSelectedColumns": return m.CreateReply("ai", Array.Empty<int>());
             case "IsRowSelected": return m.CreateReply("b", SelectedRows(s, g).Contains((int)b[0]));
             case "IsColumnSelected": return m.CreateReply("b", false);
-            case "IsSelected":
-            {
-                int c = CellAt(s, g, (int)b[0], (int)b[1]);
-                return m.CreateReply("b", (c >= 0 && s.Tree.Nodes[c].Selected == true) || SelectedRows(s, g).Contains((int)b[0]));
-            }
+            case "IsSelected": return m.CreateReply("b", IsSelected((int)b[0], (int)b[1]));
             case "AddRowSelection" or "AddColumnSelection" or "RemoveRowSelection" or "RemoveColumnSelection": return m.CreateReply("b", false);
             case "GetRowColumnExtentsAtIndex":
             {
                 int k = (int)b[0];
                 if (cols <= 0 || k < 0 || k >= rows * cols) return m.CreateReply("biiiib", false, 0, 0, 0, 0, false);
-                int r = k / cols, c = k % cols, cell = CellAt(s, g, r, c);
-                return m.CreateReply("biiiib", true, r, c, 1, 1, (cell >= 0 && s.Tree.Nodes[cell].Selected == true) || SelectedRows(s, g).Contains(r));
+                int r = k / cols, c = k % cols;
+                return m.CreateReply("biiiib", true, r, c, 1, 1, IsSelected(r, c));
             }
             default: return NotImplemented(m);
         }

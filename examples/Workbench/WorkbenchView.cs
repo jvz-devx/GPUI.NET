@@ -114,7 +114,7 @@ public sealed class WorkbenchView : IRender<WorkbenchView>
 
         var dialog = Kit.Dialog("delete-dialog", s.DeleteDialogOpen)
             .Title("Delete selected rows?")
-            .Description($"{selected:N0} rows will be removed from {s.DatasetName}. This cannot be undone in this sample.")
+            .Description($"{selected:N0} {(selected == 1 ? "row" : "rows")} will be removed from {s.DatasetName}. This cannot be undone in this sample.")
             .Footer(Probe.Wrap("delete-cancel", Kit.Button("Cancel").Outline().Id("delete-cancel")
                         .OnClick((_, _, app) => Update(state, app, (st, c2) => st.SetDeleteDialogOpen(false, c2)))),
                     Probe.Wrap("delete-confirm", Kit.Button("Delete").Destructive().Id("delete-confirm")
