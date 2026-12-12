@@ -36,13 +36,10 @@ internal sealed class WaylandDisplayRegistry : IDisposable
         public int RegistrationOrder;
         public Action? ReleaseOutputProxy;
         public Action? ReleaseXdgOutputProxy;
-        public bool HasXdgOutputProxy;
 
         // Pending wl_output properties
-        public bool HasGeometry;
         public int GeomX, GeomY;
         public int PhysicalWidthMm, PhysicalHeightMm;
-        public int Subpixel;
         public string Make = "";
         public string Model = "";
         public int Transform;
@@ -57,16 +54,12 @@ internal sealed class WaylandDisplayRegistry : IDisposable
 
         // Pending zxdg_output_v1 properties
         public bool HasXdgOutput;
-        public uint XdgOutputVersion;
-        public bool HasLogicalPosition;
-        public int LogicalX, LogicalY;
-        public bool HasLogicalSize;
-        public int LogicalWidth, LogicalHeight;
+        public Point? LogicalPosition;
+        public IntSize LogicalSize;
         public string? XdgName;
         public string? XdgDescription;
 
         // Committed state
-        public bool Committed;
         public WaylandDisplayInfo? CommittedInfo;
     }
 
@@ -120,12 +113,10 @@ internal sealed class WaylandDisplayRegistry : IDisposable
     public void HandleGeometry(uint globalName, int x, int y, int physicalWidthMm, int physicalHeightMm, int subpixel, string make, string model, int transform)
     {
         if (!_outputs.TryGetValue(globalName, out var o)) return;
-        o.HasGeometry = true;
         o.GeomX = x;
         o.GeomY = y;
         o.PhysicalWidthMm = physicalWidthMm;
         o.PhysicalHeightMm = physicalHeightMm;
-        o.Subpixel = subpixel;
         o.Make = make ?? "";
         o.Model = model ?? "";
         o.Transform = transform;
@@ -135,19 +126,12 @@ internal sealed class WaylandDisplayRegistry : IDisposable
     public void HandleMode(uint globalName, uint flags, int width, int height, int refreshMillihertz)
     {
         if (!_outputs.TryGetValue(globalName, out var o)) return;
-        bool isCurrent = (flags & (uint)WlOutputModeFlags.Current) != 0;
-        if (!isCurrent && o.HasCurrentMode) return;
-        if (isCurrent || !o.HasCurrentMode)
-        {
-            o.HasCurrentMode = isCurrent || o.HasCurrentMode;
-            if (isCurrent)
-            {
-                o.ModeWidth = width;
-                o.ModeHeight = height;
-                o.RefreshMillihertz = refreshMillihertz;
-            }
-        }
-        if (o.OutputVersion < 2 && o.HasCurrentMode) CommitEntry(o);
+        if ((flags & (uint)WlOutputModeFlags.Current) == 0) return;
+        o.HasCurrentMode = true;
+        o.ModeWidth = width;
+        o.ModeHeight = height;
+        o.RefreshMillihertz = refreshMillihertz;
+        if (o.OutputVersion < 2) CommitEntry(o);
     }
 
     public void HandleScale(uint globalName, int factor)
@@ -178,18 +162,14 @@ internal sealed class WaylandDisplayRegistry : IDisposable
     {
         if (!_outputs.TryGetValue(globalName, out var o)) return;
         o.HasXdgOutput = true;
-        o.HasLogicalPosition = true;
-        o.LogicalX = x;
-        o.LogicalY = y;
+        o.LogicalPosition = new Point(x, y);
     }
 
     public void HandleXdgLogicalSize(uint globalName, int width, int height)
     {
         if (!_outputs.TryGetValue(globalName, out var o)) return;
         o.HasXdgOutput = true;
-        o.HasLogicalSize = true;
-        o.LogicalWidth = width;
-        o.LogicalHeight = height;
+        o.LogicalSize = new IntSize(width, height);
     }
 
     public void HandleXdgName(uint globalName, string name)
@@ -218,36 +198,20 @@ internal sealed class WaylandDisplayRegistry : IDisposable
     public bool HandleGlobalRemove(uint globalName)
     {
         if (!_outputs.Remove(globalName, out var o)) return false;
-        bool wasCommitted = o.Committed;
         ReleaseEntryProxies(o);
-        if (wasCommitted)
-        {
-            RebuildSnapshot(fireChanged: true);
-        }
+        if (o.CommittedInfo is not null) RebuildSnapshot();
         return true;
     }
 
     // ---- Live Linux proxy binding ----
 
     [SupportedOSPlatform("linux")]
-    internal unsafe void BindOutput(WaylandProxy registry, uint globalName, uint advertisedVersion, WaylandProxy? xdgOutputManager)
+    internal unsafe void BindOutput(WaylandGlobals globals, WaylandGlobalAnnouncement global, WaylandProxy? xdgOutputManager)
     {
+        uint globalName = global.Name;
         if (_outputs.ContainsKey(globalName)) return;
-        uint bindVersion = Math.Clamp(advertisedVersion, 1u, 4u);
-
-        WlArgument* bindArgs = stackalloc WlArgument[4];
-        bindArgs[0] = WlArgument.FromUInt(globalName);
-        bindArgs[1] = WlArgument.FromString(WaylandInterfaces.WlOutput->Name);
-        bindArgs[2] = WlArgument.FromUInt(bindVersion);
-        bindArgs[3] = WlArgument.FromNewId(0);
-
-        var outputProxy = registry.MarshalNewObject(
-            WlRegistryOp.Bind,
-            WaylandInterfaces.WlOutput,
-            new ReadOnlySpan<WlArgument>(bindArgs, 4),
-            versionOverride: bindVersion);
-
-        RegisterOutput(globalName, outputProxy.ObjectId, bindVersion, outputProxy.Handle);
+        var outputProxy = globals.Bind(global, WaylandInterfaces.WlOutput);
+        RegisterOutput(globalName, outputProxy.ObjectId, outputProxy.Version, outputProxy.Handle);
         var entry = _outputs[globalName];
         entry.ReleaseOutputProxy = () => outputProxy.MarshalDestroyIfSupported(WlOutputOp.Release, minVersion: 3);
 
@@ -296,7 +260,7 @@ internal sealed class WaylandDisplayRegistry : IDisposable
         if (!xdgOutputManager.IsAlive) return;
         foreach (var entry in _outputs.Values)
         {
-            if (entry.HasXdgOutputProxy || entry.OutputProxyHandle == 0) continue;
+            if (entry.ReleaseXdgOutputProxy is not null || entry.OutputProxyHandle == 0) continue;
             var outputProxy = WaylandDispatch.TryFromNativeProxy(entry.OutputProxyHandle);
             if (outputProxy is { IsAlive: true })
                 AttachXdgOutputToEntry(entry, outputProxy, xdgOutputManager);
@@ -306,7 +270,7 @@ internal sealed class WaylandDisplayRegistry : IDisposable
     [SupportedOSPlatform("linux")]
     unsafe void AttachXdgOutputToEntry(OutputEntry entry, WaylandProxy outputProxy, WaylandProxy xdgOutputManager)
     {
-        if (entry.HasXdgOutputProxy) return;
+        if (entry.ReleaseXdgOutputProxy is not null) return;
         uint globalName = entry.GlobalName;
 
         WlArgument* args = stackalloc WlArgument[2];
@@ -318,8 +282,6 @@ internal sealed class WaylandDisplayRegistry : IDisposable
             WaylandInterfaces.ZxdgOutputV1,
             new ReadOnlySpan<WlArgument>(args, 2));
 
-        entry.HasXdgOutputProxy = true;
-        entry.XdgOutputVersion = xdgOutput.Version;
         entry.ReleaseXdgOutputProxy = () => xdgOutput.MarshalDestroy(ZxdgOutputV1Op.Destroy);
 
         xdgOutput.SetListener((_, opcode, ev) =>
@@ -360,7 +322,6 @@ internal sealed class WaylandDisplayRegistry : IDisposable
         // Destroy child zxdg_output_v1 before wl_output.
         var releaseXdg = entry.ReleaseXdgOutputProxy;
         entry.ReleaseXdgOutputProxy = null;
-        entry.HasXdgOutputProxy = false;
         releaseXdg?.Invoke();
 
         var releaseOut = entry.ReleaseOutputProxy;
@@ -370,48 +331,27 @@ internal sealed class WaylandDisplayRegistry : IDisposable
 
     void CommitEntry(OutputEntry o)
     {
-        // Need at least a current mode or an xdg logical size to form valid bounds.
-        if (!o.HasCurrentMode && !(o.HasLogicalSize && o.LogicalWidth > 0 && o.LogicalHeight > 0))
-            return;
+        bool logical = o.LogicalSize is { Width: > 0, Height: > 0 };
+        if (!o.HasCurrentMode && !logical) return;
 
-        // Effective physical pixel size after 90/270-degree output transforms (wl_output.transform odd values).
+        // Odd wl_output transforms rotate by 90 or 270 degrees. Prefer the compositor's
+        // logical bounds, preserving fractional scale only for plausible ratios.
         bool rotated = (o.Transform & 1) != 0;
-        int effPxW = rotated ? o.ModeHeight : o.ModeWidth;
-        int effPxH = rotated ? o.ModeWidth : o.ModeHeight;
-
-        float x, y, width, height, scale;
-        int intScale = Math.Max(1, o.IntegerScale);
-
-        if (o.HasLogicalSize && o.LogicalWidth > 0 && o.LogicalHeight > 0)
+        int pixelWidth = rotated ? o.ModeHeight : o.ModeWidth;
+        int pixelHeight = rotated ? o.ModeWidth : o.ModeHeight;
+        float scale = o.IntegerScale;
+        var origin = new Point(o.GeomX, o.GeomY);
+        if (logical)
         {
-            x = o.HasLogicalPosition ? o.LogicalX : o.GeomX;
-            y = o.HasLogicalPosition ? o.LogicalY : o.GeomY;
-            width = o.LogicalWidth;
-            height = o.LogicalHeight;
-
-            if (o.HasCurrentMode && effPxW > 0)
-            {
-                float derived = effPxW / (float)o.LogicalWidth;
-                // Guard against implausible ratios; otherwise preserve fractional scale (e.g. 1.25, 1.5, 2.0).
-                scale = derived is >= 0.5f and <= 20f ? derived : intScale;
-            }
-            else
-            {
-                scale = intScale;
-            }
+            origin = o.LogicalPosition ?? origin;
+            float ratio = pixelWidth / (float)o.LogicalSize.Width;
+            if (o.HasCurrentMode && ratio is >= 0.5f and <= 20f) scale = ratio;
         }
-        else
-        {
-            x = o.GeomX;
-            y = o.GeomY;
-            scale = intScale;
-            width = effPxW / scale;
-            height = effPxH / scale;
-        }
-
+        var size = logical ? new Size(o.LogicalSize.Width, o.LogicalSize.Height)
+                           : new Size(pixelWidth / scale, pixelHeight / scale);
+        var bounds = new Bounds(origin, size);
         float refreshHz = o.RefreshMillihertz > 0 ? o.RefreshMillihertz / 1000f : 0f;
         uint id = o.OutputObjectId != 0 ? o.OutputObjectId : o.GlobalName;
-        var bounds = new Bounds(x, y, width, height);
         string name = !string.IsNullOrEmpty(o.OutputName)
             ? o.OutputName
             : !string.IsNullOrEmpty(o.XdgName)
@@ -421,7 +361,6 @@ internal sealed class WaylandDisplayRegistry : IDisposable
             ? o.OutputDescription
             : o.XdgDescription ?? "";
 
-        var prev = o.CommittedInfo;
         var pd = new PlatformDisplay(id, IsPrimary: false, bounds, bounds, scale, refreshHz);
         var info = new WaylandDisplayInfo(
             pd,
@@ -434,65 +373,30 @@ internal sealed class WaylandDisplayRegistry : IDisposable
             o.Model,
             o.PhysicalWidthMm,
             o.PhysicalHeightMm,
-            intScale,
+            o.IntegerScale,
             o.HasXdgOutput);
 
-        o.Committed = true;
+        // Primary status belongs only to the published snapshot. Compare the complete
+        // committed record so that a monitor swap at the same mode is observable.
+        if (o.CommittedInfo == info) return;
         o.CommittedInfo = info;
-
-        // Only fire OnDisplaysChanged if the committed snapshot actually changed.
-        if (prev is null || !InfoContentEquals(prev, info))
-            RebuildSnapshot(fireChanged: true);
+        RebuildSnapshot();
     }
 
-    static bool InfoContentEquals(WaylandDisplayInfo a, WaylandDisplayInfo b) =>
-        a.Display with { IsPrimary = false } == b.Display with { IsPrimary = false }
-        && a.Name == b.Name
-        && a.Description == b.Description
-        && a.IntegerScale == b.IntegerScale
-        && a.HasXdgOutput == b.HasXdgOutput;
-
-    void RebuildSnapshot(bool fireChanged)
+    void RebuildSnapshot()
     {
-        var committed = _outputs.Values
-            .Where(o => o.Committed && o.CommittedInfo is not null)
-            .OrderBy(o => o.RegistrationOrder)
-            .ToList();
-
-        if (committed.Count == 0)
+        var infos = _outputs.Values.Where(o => o.CommittedInfo is not null)
+            .OrderBy(o => o.RegistrationOrder).Select(o => o.CommittedInfo!).ToArray();
+        if (infos.Length > 0)
         {
-            bool hadAny = _displays.Length > 0;
-            _displays = [];
-            _displayInfos = [];
-            if (fireChanged && hadAny) OnDisplaysChanged?.Invoke();
-            return;
+            // Promote the first output at the origin, preserving registration order for the rest.
+            int primary = Math.Max(0, Array.FindIndex(infos, info => info.Display.Bounds.Origin == Point.Zero));
+            var selected = infos[primary];
+            if (primary != 0) Array.Copy(infos, 0, infos, 1, primary);
+            infos[0] = selected with { Display = selected.Display with { IsPrimary = true } };
         }
-
-        // Primary heuristic: output whose logical origin is (0, 0), else first registered committed output.
-        int primaryIndex = committed.FindIndex(o => o.CommittedInfo!.Display.Bounds.Origin.X == 0 && o.CommittedInfo.Display.Bounds.Origin.Y == 0);
-        if (primaryIndex < 0) primaryIndex = 0;
-
-        var infos = new WaylandDisplayInfo[committed.Count];
-        var displays = new PlatformDisplay[committed.Count];
-
-        int dst = 0;
-        for (int pass = 0; pass < 2; pass++)
-        {
-            for (int i = 0; i < committed.Count; i++)
-            {
-                bool isPrimary = i == primaryIndex;
-                if ((pass == 0) != isPrimary) continue;
-                var baseInfo = committed[i].CommittedInfo!;
-                var pd = baseInfo.Display with { IsPrimary = isPrimary };
-                infos[dst] = baseInfo with { Display = pd };
-                displays[dst] = pd;
-                dst++;
-            }
-        }
-
         _displayInfos = infos;
-        _displays = displays;
-
-        if (fireChanged) OnDisplaysChanged?.Invoke();
+        _displays = Array.ConvertAll(infos, info => info.Display);
+        OnDisplaysChanged?.Invoke();
     }
 }

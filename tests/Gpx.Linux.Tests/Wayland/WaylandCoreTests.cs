@@ -287,6 +287,18 @@ static unsafe class WaylandCoreTests
             Assert.True(reg.Displays[0].IsPrimary);
             Assert.NotNull(reg.FindByOutputHandle(0x200));
             Assert.Null(reg.FindByOutputHandle(0x100));
+
+            // Same mode, different physical monitor. Keep the old snapshot until done.
+            reg.HandleGeometry(20, 1920, 0, 610, 350, 0, "Dell", "New panel", 0);
+            Assert.Equal("U2419H", reg.DisplayInfos[0].Model);
+            reg.HandleDone(20);
+            Assert.Equal("New panel", reg.DisplayInfos[0].Model);
+            Assert.Equal(610, reg.DisplayInfos[0].PhysicalWidthMm);
+            reg.HandleDone(20);
+            Assert.Equal(4, changes, "one notification for the new monitor");
+            Assert.True(reg.HandleGlobalRemove(20));
+            Assert.Equal(0, reg.Displays.Count);
+            Assert.Equal(5, changes);
         });
 
         t.Test("displays/zxdg_output_v1 logical override, fractional scale and rotation", () =>
@@ -428,7 +440,8 @@ static unsafe class WaylandCoreTests
         server.AddGlobal("zwp_text_input_manager_v3", 2); // higher than max 1 -> must clamp to 1
         server.AddGlobal("xdg_activation_v1", 1);
         server.AddGlobal("xdg_wm_dialog_v1", 1);
-        server.AddGlobal("wp_cursor_shape_manager_v1", 2); // higher than max 1 -> must clamp to 1
+        const string cursor = "wp_cursor_shape_manager_v1";
+        uint cursorId = server.AddGlobal(cursor, 2); // higher than max 1 -> must clamp to 1
         uint out2 = server.AddOutput(new MockOutputConfig(
             X: 2560, Y: 0, ModeWidth: 1920, ModeHeight: 1080, RefreshMillihertz: 120_000, Scale: 1,
             Name: "HDMI-A-1", Description: "External 1080p", LogicalX: 2560, LogicalY: 0, LogicalWidth: 1920, LogicalHeight: 1080), version: 4);
@@ -499,6 +512,23 @@ static unsafe class WaylandCoreTests
             Assert.Equal(1, conn.Displays.Displays.Count);
             Assert.NotNull(conn.Displays.FindByGlobalName(out1));
             Assert.Null(conn.Displays.FindByGlobalName(out2));
+
+            var first = conn.Globals.CursorShapeManager!;
+            uint duplicate = server.AddGlobal(cursor, 1);
+            server.RemoveGlobal(duplicate);
+            Assert.True(conn.Roundtrip() >= 0);
+            Assert.True(ReferenceEquals(first, conn.Globals.CursorShapeManager) && first.IsAlive);
+            Assert.Equal(2u, conn.Globals.GetAdvertisedVersion(cursor));
+            server.RemoveGlobal(cursorId);
+            Assert.True(conn.Roundtrip() >= 0);
+            Assert.False(first.IsAlive);
+            Assert.False(conn.Globals.HasCursorShape);
+            Assert.Equal(0u, conn.Globals.GetBoundVersion(cursor));
+            Assert.Equal(0u, conn.Globals.GetAdvertisedVersion(cursor));
+            server.AddGlobal(cursor, 2);
+            Assert.True(conn.Roundtrip() >= 0);
+            Assert.True(conn.Globals.HasCursorShape);
+            Assert.Equal(1u, conn.Globals.GetBoundVersion(cursor));
         }
 
         // Zero GCHandle leaks after WaylandConnection.Dispose().

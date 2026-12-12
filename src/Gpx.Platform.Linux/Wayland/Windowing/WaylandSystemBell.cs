@@ -35,7 +35,7 @@ internal static unsafe class WaylandSystemBell
         foreach (var global in globals.Globals.Values)
         {
             if (global.Interface != "xdg_system_bell_v1") continue;
-            var bell = globals.Bind(global.Name, Interface, global.AdvertisedVersion, 1);
+            var bell = globals.Bind(global, Interface);
             try { bell.MarshalVoid(1, [WlArgument.FromObject(surface)]); }
             finally { bell.MarshalDestroy(0); }
             return;

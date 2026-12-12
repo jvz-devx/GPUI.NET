@@ -57,8 +57,8 @@ internal sealed unsafe class WaylandSeat : IDisposable
         var global = _connection.Globals.Globals.Values.FirstOrDefault(g => g.Interface == "wl_seat" && g.AdvertisedVersion >= 5);
         if (global.Interface == null) return;
         // Connect() has dispatched the original seat's capabilities. A fresh binding gets its own initial event.
-        _seat = _connection.Globals.Bind(global.Name, WaylandInterfaces.WlSeat, global.AdvertisedVersion,
-            WaylandGlobals.MaxSeatVersion, (_, op, a) => { if (op == WlSeatEvt.Capabilities) Capabilities((WlSeatCapability)a.UInt(0)); });
+        _seat = _connection.Globals.Bind(global, WaylandInterfaces.WlSeat,
+            (_, op, a) => { if (op == WlSeatEvt.Capabilities) Capabilities((WlSeatCapability)a.UInt(0)); });
         _seatName = global.Name;
         Clipboard = new(_connection, _seat, false, _host);
         Primary = new(_connection, _seat, true, _host);
@@ -108,7 +108,7 @@ internal sealed unsafe class WaylandSeat : IDisposable
         {
             var g = _connection.Globals.Globals.Values.FirstOrDefault(g => g.Interface == "zwp_pointer_gestures_v1");
             if (g.Interface == null) return;
-            _gestureManager = _connection.Globals.Bind(g.Name, WaylandGesturesProtocol.Manager, g.AdvertisedVersion, 2);
+            _gestureManager = _connection.Globals.Bind(g, WaylandGesturesProtocol.Manager);
             _gestureName = g.Name;
         }
         _pinchDevice = _gestureManager.MarshalNewObject(1, WaylandGesturesProtocol.Pinch,
