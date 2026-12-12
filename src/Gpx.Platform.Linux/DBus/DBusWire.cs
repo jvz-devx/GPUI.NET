@@ -69,14 +69,25 @@ internal static class DBusSignature
     public static string[] Split(string sig)
     {
         if (sig.Length > MaxLength) throw new DBusProtocolException("signature longer than 255");
-        var list = new List<string>();
-        for (int i = 0; i < sig.Length;)
+        if (sig.Length == 0) return [];
+        int first = CompleteTypeLength(sig, 0);
+        if (first == sig.Length) return [sig];
+        var list = new List<string> { sig[..first] };
+        for (int i = first; i < sig.Length;)
         {
             int n = CompleteTypeLength(sig, i);
             list.Add(sig.Substring(i, n));
             i += n;
         }
         return [.. list];
+    }
+
+    /// <summary>Key and value signatures of a dictionary entry, without its braces.</summary>
+    internal static (string Key, string Value) DictionaryTypes(string entry)
+    {
+        string inner = entry[1..^1];
+        int split = CompleteTypeLength(inner, 0);
+        return (inner[..split], inner[split..]);
     }
 
     /// <summary>Whether sig is a valid signature (any number of complete types).</summary>
@@ -228,18 +239,13 @@ internal sealed class DBusWriter
             case 'a':
             {
                 string elem = type[1..];
+                var t = BeginArray(DBusSignature.Alignment(elem[0]));
                 if (elem[0] == '{')
                 {
-                    string inner = elem[1..^1];
-                    int keyLen = DBusSignature.CompleteTypeLength(inner, 0);
-                    string kt = inner[..keyLen], vt = inner[keyLen..];
-                    var tok = BeginArray(8);
+                    var (kt, vt) = DBusSignature.DictionaryTypes(elem);
                     foreach (var (k, v) in Entries(value, type)) { Pad(8); Write(kt, k); Write(vt, v); }
-                    EndArray(tok);
-                    return;
                 }
-                var t = BeginArray(DBusSignature.Alignment(elem[0]));
-                if (elem == "y" && value is byte[] bytes) bytes.CopyTo(Grow(bytes.Length));
+                else if (elem == "y" && value is byte[] bytes) bytes.CopyTo(Grow(bytes.Length));
                 else if (value is IEnumerable e and not string) foreach (var item in e) Write(elem, item!);
                 else throw Mismatch(type, value);
                 EndArray(t);
@@ -273,6 +279,7 @@ internal sealed class DBusWriter
 /// kept), other arrays object[], structs object[].</summary>
 internal sealed class DBusReader
 {
+    static readonly UTF8Encoding StrictUtf8 = new(false, true);
     readonly byte[] _data;
     readonly int _end;
     int _pos;
@@ -340,7 +347,7 @@ internal sealed class DBusReader
         if (s[^1] != 0) throw new DBusProtocolException("string not NUL terminated");
         var body = s[..^1];
         if (body.Contains((byte)0)) throw new DBusProtocolException("string contains NUL");
-        try { return new UTF8Encoding(false, true).GetString(body); }
+        try { return StrictUtf8.GetString(body); }
         catch (DecoderFallbackException) { throw new DBusProtocolException("string is not valid UTF-8"); }
     }
 
@@ -404,10 +411,7 @@ internal sealed class DBusReader
             case '(':
             {
                 Align(8);
-                var fields = DBusSignature.Split(type[1..^1]);
-                var r = new object[fields.Length];
-                for (int i = 0; i < fields.Length; i++) r[i] = Read(fields[i]);
-                return r;
+                return ReadValues(type[1..^1]);
             }
             case 'a':
             {
@@ -420,9 +424,7 @@ internal sealed class DBusReader
                 if (elem == "y") return Take((int)n).ToArray();
                 if (elem[0] == '{')
                 {
-                    string inner = elem[1..^1];
-                    int keyLen = DBusSignature.CompleteTypeLength(inner, 0);
-                    string kt = inner[..keyLen], vt = inner[keyLen..];
+                    var (kt, vt) = DBusSignature.DictionaryTypes(elem);
                     var d = new Dictionary<object, object>();
                     while (_pos < end) { Align(8); var k = Read(kt); d[k] = Read(vt); }
                     if (_pos != end) throw new DBusProtocolException("array length does not match its elements");

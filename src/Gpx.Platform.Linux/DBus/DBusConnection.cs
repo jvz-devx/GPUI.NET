@@ -299,20 +299,32 @@ internal sealed class DBusConnection : IDisposable
         return reply.ReadBody();
     }
 
+    // Both reply paths must reserve the serial under the write lock before a fast peer can answer.
+    uint RegisterAndSend<T>(DBusMessage call, ConcurrentDictionary<uint, T> replies, T waiter)
+    {
+        if (call.Type != DBusMessageType.MethodCall) throw new ArgumentException("not a method call", nameof(call));
+        lock (_writeLock)
+        {
+            uint serial = (uint)(_serial + 1);
+            replies[serial] = waiter;
+            try
+            {
+                if (Send(call) != serial) throw new InvalidOperationException("serial mismatch");
+                return serial;
+            }
+            catch
+            {
+                replies.TryRemove(serial, out _);
+                throw;
+            }
+        }
+    }
+
     /// <summary>Like <see cref="CallAsync"/> but returns the reply message.</summary>
     public Task<DBusMessage> CallRawAsync(DBusMessage call, TimeSpan? timeout = null)
     {
-        if (call.Type != DBusMessageType.MethodCall) throw new ArgumentException("not a method call", nameof(call));
         var tcs = new TaskCompletionSource<DBusMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
-        uint serial;
-        lock (_writeLock)
-        {
-            // Register before writing so a fast reply cannot arrive before the waiter exists.
-            serial = (uint)(_serial + 1);
-            _pending[serial] = tcs;
-            try { uint s = Send(call); if (s != serial) throw new InvalidOperationException("serial mismatch"); }
-            catch { _pending.TryRemove(serial, out _); throw; }
-        }
+        uint serial = RegisterAndSend(call, _pending, tcs);
         var limit = timeout ?? DefaultCallTimeout;
         if (limit != Timeout.InfiniteTimeSpan)
         {
@@ -344,27 +356,22 @@ internal sealed class DBusConnection : IDisposable
     /// timeout or a closed connection onReply gets a synthetic error message (ErrorName Timeout / Disconnected).</summary>
     public void CallWithCallback(DBusMessage call, Action<DBusMessage> onReply, TimeSpan? timeout = null)
     {
-        if (call.Type != DBusMessageType.MethodCall) throw new ArgumentException("not a method call", nameof(call));
-        uint serial;
-        lock (_writeLock)
-        {
-            serial = (uint)(_serial + 1);
-            _callbacks[serial] = onReply;
-            try { uint s = Send(call); if (s != serial) throw new InvalidOperationException("serial mismatch"); }
-            catch { _callbacks.TryRemove(serial, out _); throw; }
-        }
+        uint serial = RegisterAndSend(call, _callbacks, onReply);
         var limit = timeout ?? DefaultCallTimeout;
         if (limit == Timeout.InfiniteTimeSpan) return;
         Timer? timer = null;
         timer = new Timer(_ =>
         {
             timer?.Dispose();
-            if (_callbacks.TryRemove(serial, out var cb))
-            {
-                var err = new DBusMessage { Type = DBusMessageType.Error, ErrorName = DBusNames.ErrorTimeout, ReplySerial = serial };
-                _post(() => cb(err));
-            }
+            FailCallback(serial, DBusNames.ErrorTimeout);
         }, null, limit, Timeout.InfiniteTimeSpan);
+    }
+
+    void FailCallback(uint serial, string error)
+    {
+        if (!_callbacks.TryRemove(serial, out var cb)) return;
+        var reply = new DBusMessage { Type = DBusMessageType.Error, ErrorName = error, ReplySerial = serial };
+        _post(() => cb(reply));
     }
 
     /// <summary>Emits a signal.</summary>
@@ -453,18 +460,14 @@ internal sealed class DBusConnection : IDisposable
     /// <summary>Reads one framed message from a stream (blocking). Null at a clean end of stream before a message starts.</summary>
     public static DBusMessage? ReadMessage(Stream s)
     {
-        var head = new byte[16];
-        int got = 0;
-        while (got < 16)
-        {
-            int n = s.Read(head, got, 16 - got);
-            if (n == 0) { if (got == 0) return null; throw new IOException("connection closed inside a message"); }
-            got += n;
-        }
+        Span<byte> head = stackalloc byte[16];
+        int got = s.ReadAtLeast(head, head.Length, throwOnEndOfStream: false);
+        if (got == 0) return null;
+        if (got != head.Length) throw new IOException("connection closed inside a message");
         int total = DBusMessage.FrameLength(head);
         var buf = new byte[total];
-        head.CopyTo(buf, 0);
-        s.ReadExactly(buf, 16, total - 16);
+        head.CopyTo(buf);
+        s.ReadExactly(buf.AsSpan(head.Length));
         return DBusMessage.Decode(buf);
     }
 
@@ -538,12 +541,7 @@ internal sealed class DBusConnection : IDisposable
         var err = new DBusErrorException(DBusNames.ErrorDisconnected, "the D-Bus connection closed" + (reason is null ? "" : ": " + reason.Message));
         foreach (var key in _pending.Keys.ToArray())
             if (_pending.TryRemove(key, out var t)) t.TrySetException(err);
-        foreach (var key in _callbacks.Keys.ToArray())
-            if (_callbacks.TryRemove(key, out var cb))
-            {
-                var e = new DBusMessage { Type = DBusMessageType.Error, ErrorName = DBusNames.ErrorDisconnected, ReplySerial = key };
-                _post(() => cb(e));
-            }
+        foreach (var key in _callbacks.Keys.ToArray()) FailCallback(key, DBusNames.ErrorDisconnected);
         try { _stream.Dispose(); } catch (Exception) { }
         if (Closed is { } handler) _post(() => handler(reason));
     }
