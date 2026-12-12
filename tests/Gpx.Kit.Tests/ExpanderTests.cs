@@ -113,9 +113,8 @@ static class ExpanderTests
                 Assert.Equal("Network", tree.Focused >= 0 ? tree.Nodes[tree.Focused].Label : null, "an accessibility press focuses the header");
             });
 
-            t.Test("regress/expander: content shows exactly when open, and Expand and Collapse never invert the state", () =>
-            {
-                Prop.ForAll(g =>
+            t.Property("regress/expander: content shows exactly when open, and Expand and Collapse never invert the state",
+                g =>
                 {
                     bool controlled = g.Bool();
                     bool start = g.Bool();
@@ -153,7 +152,6 @@ static class ExpanderTests
                         if (controlled) Assert.Equal(model, appOpen, $"after {op} the app holds {appOpen}");
                     }
                 }, cases: 50);
-            });
         });
     }
 }

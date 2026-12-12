@@ -187,9 +187,8 @@ static class ToolingRegressionTests
         });
 
         // 61bf388
-        t.Test("gx: a runner that skipped everything or rejected its arguments stays skipped or invalid in the summary", () =>
-        {
-            Prop.ForAll(g => (Rc: g.Pick(0, 1, 2, 3, 4, 124, 5, -1, 137), Filter: g.Bool() ? "f" : null), x =>
+        t.Property("gx: a runner that skipped everything or rejected its arguments stays skipped or invalid in the summary",
+            g => (Rc: g.Pick(0, 1, 2, 3, 4, 124, 5, -1, 137), Filter: g.Bool() ? "f" : null), x =>
             {
                 string status = Policy.SuiteStatus(0, x.Rc, x.Filter);
                 string expected = x.Rc switch { 0 => "pass", 2 => "invalid", 3 when x.Filter != null => "no_matches", 4 => "skipped", 124 => "timeout", _ => "fail" };
@@ -201,12 +200,10 @@ static class ToolingRegressionTests
                 if (status == "skipped") Assert.Equal(("skipped", false, 4), (overall, ok, exit));
                 if (status == "invalid") Assert.Equal(("fail", false, 2), (overall, ok, exit));
             });
-        });
 
         // ae43c9c
-        t.Test("gx: a run in which no suite passed never succeeds", () =>
-        {
-            Prop.ForAll(g => (Statuses: g.List(1, 6, h => h.Pick("skipped", "no_matches", "fail", "timeout", "build_failed", "invalid")),
+        t.Property("gx: a run in which no suite passed never succeeds",
+            g => (Statuses: g.List(1, 6, h => h.Pick("skipped", "no_matches", "fail", "timeout", "build_failed", "invalid")),
                 List: g.Bool(), Required: g.Bool()), x =>
             {
                 var (overall, ok, exit) = Policy.Outcome(x.Statuses.Select(s => Result(s, s == "skipped" ? 4 : 1)).ToList(), x.List, x.Required);
@@ -215,12 +212,10 @@ static class ToolingRegressionTests
                 if (!x.Required && x.Statuses.Contains("skipped") && x.Statuses.All(s => s is "skipped" or "no_matches"))
                     Assert.Equal(("skipped", 4), (overall, exit));
             });
-        });
 
         // 1fdcfb6
-        t.Test("gx: a filter that matches in only some suites passes when one suite passed and none failed", () =>
-        {
-            Prop.ForAll(g =>
+        t.Property("gx: a filter that matches in only some suites passes when one suite passed and none failed",
+            g =>
             {
                 var statuses = g.List(0, 6, h => h.Pick("pass", "no_matches", "skipped"));
                 statuses.Insert(g.Int(0, statuses.Count), "pass");
@@ -235,7 +230,6 @@ static class ToolingRegressionTests
                 Assert.Equal(failed ? 1 : 0, exit, overall);
                 if (!failed) Assert.Equal(x.List ? "listed" : "pass", overall);
             });
-        });
 
         // 392a075 (duplicate ids) and b4aa51d (unlisted tests of any status in portable suites)
         t.Test("gx: the exact-ID check reports duplicate, missing and unlisted ids without throwing", () =>
@@ -320,16 +314,14 @@ static class ToolingRegressionTests
         });
 
         // 0899aaf
-        t.Test("gx: the missing-SDK hint names the current host's setup command only", () =>
-        {
-            Prop.ForAll(g => (Host: g.Pick("linux", "windows", "macos"), Pin: $"{g.Int(8, 12)}.0.{g.Int(100, 400)}"), x =>
+        t.Property("gx: the missing-SDK hint names the current host's setup command only",
+            g => (Host: g.Pick("linux", "windows", "macos"), Pin: $"{g.Int(8, 12)}.0.{g.Int(100, 400)}"), x =>
             {
                 string hint = Policy.SdkHint(x.Host, x.Pin);
                 Assert.Equal(x.Host == "windows", hint.Contains("gx.cmd", StringComparison.Ordinal), hint);
                 Assert.Equal(x.Host == "macos", hint.Contains("./gx", StringComparison.Ordinal), hint);
                 Assert.Equal(x.Host == "linux", hint.Contains(x.Pin, StringComparison.Ordinal), hint);
             }, cases: 50);
-        });
 
         // 0767174
         t.Test("gx: a test run checks free space on the volume of every output it writes, including folders not created yet", () =>

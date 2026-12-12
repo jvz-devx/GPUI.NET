@@ -82,9 +82,8 @@ static class RadioGroupTests
                 Assert.Equal("Small", tree.Focused >= 0 ? tree.Nodes[tree.Focused].Label : null, "an accessibility press focuses the radio");
             });
 
-            t.Test("regress/radio: arrow keys only ever check enabled options, and every enabled option is reachable", () =>
-            {
-                Prop.ForAll(g =>
+            t.Property("regress/radio: arrow keys only ever check enabled options, and every enabled option is reachable",
+                g =>
                 {
                     int n = g.Int(1, 6);
                     var disabled = Enumerable.Range(0, n).Select(_ => g.Chance(0.35)).ToArray();
@@ -115,7 +114,6 @@ static class RadioGroupTests
                     for (int i = 0; i < n; i++) { cx.SimulateKeystrokes("down"); seen.Add(value!); }
                     Assert.True(enabled.SetEquals(seen) || enabled.Count == 1, $"Down cycles through every enabled option: saw {string.Join(",", seen)}");
                 }, cases: 60);
-            });
         });
     }
 }

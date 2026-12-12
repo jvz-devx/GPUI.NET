@@ -383,9 +383,8 @@ static class NumericUpDownTests
                 cx.SimulateMouseUp(at); cx.RunUntilParked();
             }));
 
-            t.Test("regress/numeric: every reported value is in range and rounded, and a commit shows the value", () =>
-            {
-                Prop.ForAll(g =>
+            t.Property("regress/numeric: every reported value is in range and rounded, and a commit shows the value",
+                g =>
                 {
                     double min = g.Pick(-100.0, -1.5, 0.0, 7.0);
                     double max = min + g.Pick(0.0, 1.0, 10.0, 250.5);
@@ -452,7 +451,6 @@ static class NumericUpDownTests
                         }
                     }
                 }), cases: 60);
-            });
         });
     }
 }

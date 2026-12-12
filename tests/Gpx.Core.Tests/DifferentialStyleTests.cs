@@ -58,9 +58,8 @@ static class DifferentialStyleTests
         // StyleRefinement and its TextStyleRefinement keep their rarely set fields in lazily created objects that Clone copies and
         // Refine fills: a model of the last value set per property must read back from every refinement, whichever refinement or
         // clone was written.
-        tests.Test("style refinement storage: random sets, clears, clones and refines read back what a per-property model holds", () =>
-        {
-            Prop.ForAll(g => g.List(1, 80, NextStorageOp), ops =>
+        tests.Property("style refinement storage: random sets, clears, clones and refines read back what a per-property model holds",
+            g => g.List(1, 80, NextStorageOp), ops =>
             {
                 var refinements = new List<(StyleRefinement R, Dictionary<string, object?> Model)> { (new(), new()) };
                 for (int step = 0; step < ops.Count; step++)
@@ -89,7 +88,6 @@ static class DifferentialStyleTests
                     }
                 }
             }, cases: 150);
-        });
     });
 
     static string Key(PropertyInfo p, bool onText) => onText ? "Text." + p.Name : p.Name;

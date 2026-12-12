@@ -105,9 +105,8 @@ static class SoftWrapTests
             Assert.Equal(Word[..24] + "Z" + Word[24..] + "\nend", r.T.Text, "typing at the row's end inserts at the break");
         });
 
-        t.Test("regress/softwrap: End lands on its row, at or before the row's end, Home then goes to the row's start, and the caret paints on that row", () =>
-        {
-            Prop.ForAll(g =>
+        t.Property("regress/softwrap: End lands on its row, at or before the row's end, Home then goes to the row's start, and the caret paints on that row",
+            g =>
             {
                 var words = g.List(1, 16, g2 => g2.Pick("a", "bb", "ccc", "verylongwordwithoutanyspaces", "\n", "x y", "é́"));
                 return (string.Join(" ", words), g.Pick(40f, 77f, 120f, 200f));
@@ -134,7 +133,6 @@ static class SoftWrapTests
                     Assert.Equal(rows[i].Start, r.Caret, $"home after end on row {i} of '{text}' at {width}");
                 }
             }, cases: 40);
-        });
 
         t.Test("a long line wraps at the field width; up/down move by row with a kept x; home/end stay on the row", () =>
         {
@@ -209,9 +207,8 @@ static class SoftWrapTests
             Assert.Equal<int?>(last + 1, r.H.CharacterIndexForPoint(new Point(o.X + 8, o.Y + 1.5f * r.Lh)));
         });
 
-        t.Test("a field wide enough for every line matches the field without wrap: caret, IME bounds, hit tests and height", () =>
-        {
-            Prop.ForAll(g => g.List(1, 4, g2 => g2.String(0, 20, "ab cé́")), lines =>
+        t.Property("a field wide enough for every line matches the field without wrap: caret, IME bounds, hit tests and height",
+            g => g.List(1, 4, g2 => g2.String(0, 20, "ab cé́")), lines =>
             {
                 string text = string.Join("\n", lines);
                 var wrapped = Open(text, wrap: true, width: 400);
@@ -230,11 +227,9 @@ static class SoftWrapTests
                         Assert.Equal(plain.H.CharacterIndexForPoint(new Point(op.X + x, op.Y + y)), wrapped.H.CharacterIndexForPoint(new Point(ow.X + x, ow.Y + y)),
                             $"hit test at {x},{y} in {text}");
             }, cases: 25);
-        });
 
-        t.Test("regress/softwrap: after edits, IME composition and width changes the rows equal a fresh wrap of the text", () =>
-        {
-            Prop.ForAll(g => g.List(1, 12, g2 => (g2.Pick("type", "newline", "delete", "mark", "width"), g2.Int(0, 1000), g2.Pick("ab ", "verylongword ", "x\ny ", "é́"))),
+        t.Property("regress/softwrap: after edits, IME composition and width changes the rows equal a fresh wrap of the text",
+            g => g.List(1, 12, g2 => (g2.Pick("type", "newline", "delete", "mark", "width"), g2.Int(0, 1000), g2.Pick("ab ", "verylongword ", "x\ny ", "é́"))),
             ops =>
             {
                 var r = Open("one two three\nfour five six seven eight nine\nten", width: 120);
@@ -260,11 +255,9 @@ static class SoftWrapTests
                     if (op == "mark") { r.H.UnmarkText(); r.Cx.RunUntilParked(); }
                 }
             }, cases: 50);
-        });
 
-        t.Test("regress/softwrap: each caret position hit-tests back to its index, Down from the start visits every row once, the height is rows times the line height", () =>
-        {
-            Prop.ForAll(g =>
+        t.Property("regress/softwrap: each caret position hit-tests back to its index, Down from the start visits every row once, the height is rows times the line height",
+            g =>
             {
                 var words = g.List(1, 30, g2 => g2.Pick("a", "bb", "ccc", "dddd", "verylongwordwithoutanyspaces", "\n", "x y", "é́"));
                 float width = g.Pick(40f, 77f, 120f, 200f, 333f);
@@ -299,6 +292,5 @@ static class SoftWrapTests
                 r.Cx.SimulateKeystrokes("down");
                 Assert.Equal(text.Length, r.Caret, "down on the last row: the end");
             }, cases: 60);
-        });
     });
 }

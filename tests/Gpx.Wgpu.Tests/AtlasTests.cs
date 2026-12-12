@@ -42,9 +42,8 @@ static class AtlasTests
 
         // R12-ARCH: the Metal and wgpu atlases carried separate skyline copies; the shared packer must place every tile where the
         // Metal copy (MetalSkylineOracle below, verbatim) did, and Extend must keep earlier tiles valid.
-        t.Test("skyline packing: the shared packer places tiles exactly as the Metal copy did and never overlaps", () =>
-        {
-            Prop.ForAll(g => (W: g.Int(16, 600), H: g.Int(16, 600), Seed: g.Int(0, int.MaxValue), Grow: g.Bool()), c =>
+        t.Property("skyline packing: the shared packer places tiles exactly as the Metal copy did and never overlaps",
+            g => (W: g.Int(16, 600), H: g.Int(16, 600), Seed: g.Int(0, int.MaxValue), Grow: g.Bool()), c =>
             {
                 var rng = new Random(c.Seed);
                 var shared = new AtlasSkyline(c.W, c.H);
@@ -73,7 +72,6 @@ static class AtlasTests
                     rects.Add((x, y, w, h));
                 }
             }, cases: 150);
-        });
 
         WgpuChecks.Native.Test(t, "fitted 8000x6000 and 4096x4096 images upload", () =>
         {

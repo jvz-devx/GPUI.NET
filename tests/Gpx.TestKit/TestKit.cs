@@ -16,6 +16,10 @@ public sealed class TestRegistry
     /// <summary>Registers a synchronous callback that runs on the runner thread. The runner rejects callbacks whose target
     /// methods have an async state-machine marker; it cannot detect async work started by a synchronous callback.</summary>
     public void Test(string name, Action body) => Add(name, body, null);
+    /// <summary>Registers a seeded property. Generation and checking start only when this test is selected.</summary>
+    public void Property<T>(string name, Func<Gen, T> generate, Action<T> check, int cases = Prop.DefaultCases, ulong seed = Prop.DefaultSeed) =>
+        Test(name, () => Prop.ForAll(generate, check, cases, seed));
+
     public void Skip(string name, string reason) => Add(name, () => { }, reason);
 
     void Add(string name, Action body, string? skip)
@@ -66,6 +70,13 @@ public static class Assert
 /// 3 for an empty selection, 4 when all selected tests skip.</summary>
 public static class TestRunner
 {
+    public static void RequireSynchronous(Delegate body)
+    {
+        foreach (var callback in body.GetInvocationList())
+            if (callback.Method.IsDefined(typeof(AsyncStateMachineAttribute), inherit: false))
+                throw new AssertionException("Test callbacks must run synchronously; async void is not supported. Complete async setup before the callback; keep test work and assertions synchronous on the runner thread.");
+    }
+
     public static int Run(string suiteName, string[] args, params Action<TestRegistry>[] suites)
     {
         string? filter = null, results = null, only = null; bool list = false, recordFixture = false;
@@ -125,9 +136,7 @@ public static class TestRunner
             {
                 try
                 {
-                    foreach (var callback in body.GetInvocationList())
-                        if (callback.Method.IsDefined(typeof(AsyncStateMachineAttribute), inherit: false))
-                            throw new AssertionException("Test callbacks must run synchronously; async void is not supported. Complete async setup before the callback; keep test work and assertions synchronous on the runner thread.");
+                    RequireSynchronous(body);
                     AppContext.SetData("GpxCurrentTest", name); // per-test coverage for tools/mutate
                     body(); status = "pass"; pass++;
                 }

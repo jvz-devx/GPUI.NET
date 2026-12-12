@@ -64,7 +64,7 @@ static class H
     public static void AppTest(this TestRegistry tests, string name, Size? size, float scale, Action<TestAppContext> run, int? seed = null) =>
         tests.Test(name, () =>
         {
-            RequireSynchronous(run);
+            TestRunner.RequireSynchronous(run);
             using var cx = TestAppContext.New(size, scale, seed);
             run(cx);
         });
@@ -73,20 +73,13 @@ static class H
         Action<T, TestAppContext> check, int cases = Prop.DefaultCases, Size? size = null, int? seed = null) =>
         tests.Test(name, () =>
         {
-            RequireSynchronous(check);
+            TestRunner.RequireSynchronous(check);
             Prop.ForAll(generate, input =>
             {
                 using var cx = TestAppContext.New(size, seed: seed);
                 check(input, cx);
             }, cases);
         });
-
-    static void RequireSynchronous(Delegate run)
-    {
-        foreach (var callback in run.GetInvocationList())
-            if (callback.Method.IsDefined(typeof(AsyncStateMachineAttribute), inherit: false))
-                throw new AssertionException("App tests must run synchronously.");
-    }
 
     public static TestAppContext Window(out WindowHandle<FnView> handle,
         Func<FnView, Window, Context<FnView>, IIntoElement> render, float w = 400, float h = 300, float scale = 1)

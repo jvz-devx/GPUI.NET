@@ -170,9 +170,8 @@ static class ListBoxTests
                 Assert.Equal(0, cx2.Window!.TabOrder.Count);
             });
 
-            t.Test("regress/listbox: selection, cursor and anchor stay inside the items, a single selection holds at most one, over random item and selection changes", () =>
-            {
-                Prop.ForAll(g =>
+            t.Property("regress/listbox: selection, cursor and anchor stay inside the items, a single selection holds at most one, over random item and selection changes",
+                g =>
                 {
                     var mode = g.Bool() ? ListBoxSelectionMode.Multiple : ListBoxSelectionMode.Single;
                     var ops = g.List(1, 40, g2 => (g2.Int(0, 8), g2.Int(-2, 30), g2.Bool(), g2.Bool()));
@@ -217,7 +216,6 @@ static class ListBoxTests
                         }
                     }
                 }, cases: 300);
-            });
         });
     }
 }

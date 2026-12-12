@@ -44,7 +44,8 @@ public sealed class WgpuPrerequisite(Func<string> readVersion, string pinnedVers
         if (_missing.Value is { } reason) Unavailable(reason);
     }
 
-    public void Test(TestRegistry tests, string name, Action body) => tests.Test(name, () => { Check(); body(); });
+    // Keep the original callback visible to the runner's async-void check.
+    public void Test(TestRegistry tests, string name, Action body) => tests.Test(name, (Action)Check + body);
 
     public void Register(TestRegistry tests, bool requireSkips, string? skipReason, params Action<TestRegistry>[] suites)
     {

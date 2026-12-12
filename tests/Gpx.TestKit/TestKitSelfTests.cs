@@ -34,12 +34,23 @@ public static class TestKitSelfTests
             try
             {
                 Console.SetOut(output);
-                exit = TestRunner.Run("async-void probe", [], registry => registry.Test("delayed assertion", body));
+                exit = TestRunner.Run("async-void probe", [], registry =>
+                {
+                    registry.Test("delayed assertion", body);
+                    new WgpuPrerequisite(() => "v", "v").Test(registry, "wrapped assertion", body);
+                });
             }
             finally { Console.SetOut(previous); }
             Assert.Equal(1, exit);
             Assert.True(output.ToString().Contains("async void is not supported", StringComparison.Ordinal), output.ToString());
             Assert.True(output.ToString().Contains("Complete async setup before the callback", StringComparison.Ordinal), output.ToString());
+            Assert.True(output.ToString().Contains("FAIL wrapped assertion", StringComparison.Ordinal), output.ToString());
+            Assert.False(entered);
+
+            // The outer registered test is synchronous even when a property check is async void.
+            Action<int> delayed = async _ => { entered = true; await gate.Task; Assert.Fail("late property"); };
+            var error = Assert.Throws<AssertionException>(() => Prop.ForAll(_ => 1, delayed + (_ => { }), cases: 1));
+            Assert.True(error.Message.Contains("async void is not supported", StringComparison.Ordinal));
             Assert.False(entered);
         });
         t.Test("Near rejects nonfinite operands and invalid tolerances", () =>

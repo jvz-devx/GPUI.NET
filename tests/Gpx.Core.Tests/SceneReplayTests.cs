@@ -9,9 +9,8 @@ static class SceneReplayTests
         // Capture makes every Order and every path's VertexStart relative to the mark; Replay moves both onto the new scene. Before
         // this test nothing pinned the VertexStart half: a Capture that skipped it still passed every Core test, while a replayed
         // path then drew other triangles.
-        t.Test("a sub-range replayed into another scene paints the same primitives, paths on their own triangles, in the same order", () =>
-        {
-            Prop.ForAll(g => (Seed: g.Int(0, int.MaxValue), Before: g.Int(0, 30), Range: g.Int(1, 40), Prefix: g.Int(0, 30), Reuse: g.Bool()), x =>
+        t.Property("a sub-range replayed into another scene paints the same primitives, paths on their own triangles, in the same order",
+            g => (Seed: g.Int(0, int.MaxValue), Before: g.Int(0, 30), Range: g.Int(1, 40), Prefix: g.Int(0, 30), Reuse: g.Bool()), x =>
             {
                 var rng = new Random(x.Seed);
                 var source = new Scene();
@@ -29,7 +28,6 @@ static class SceneReplayTests
                 target.Replay(range, origin, start, end);
                 Assert.SequenceEqual(Painted(source, start, end), Painted(target, at, target.Mark()));
             });
-        });
     });
 
     static readonly Bounds All = new(0, 0, 200, 200);

@@ -133,9 +133,8 @@ static class SliderTests
                 Assert.Equal(100.0, H.Ax(cx).Nodes.Single(n => n.Role == AccessibilityRole.Slider).NumericValue);
             });
 
-            t.Test("regress/slider: a shown value is always in [min, max], on a step from min, and showing it again keeps it", () =>
-            {
-                Prop.ForAll(g =>
+            t.Property("regress/slider: a shown value is always in [min, max], on a step from min, and showing it again keeps it",
+                g =>
                 {
                     double min = Math.Round(g.Float(-1000, 1000), g.Int(0, 3));
                     double span = Math.Round(g.Float(0, 1000), g.Int(0, 3));
@@ -151,11 +150,9 @@ static class SliderTests
                     if (double.IsFinite(x.value) && x.value >= x.min && x.value <= x.max && x.step > 0 && OnStep(x.value, x.min, x.step))
                         Assert.True(Math.Abs(v - x.value) < 1e-6 * Math.Max(1, Math.Abs(x.value)), $"an allowed value {x.value} moved to {v}");
                 }, cases: 500);
-            });
 
-            t.Test("regress/slider: every value reported by keys, clicks and drags is in [min, max] and on a step", () =>
-            {
-                Prop.ForAll(g =>
+            t.Property("regress/slider: every value reported by keys, clicks and drags is in [min, max] and on a step",
+                g =>
                 {
                     double min = g.Int(-50, 50), span = g.Pick(0, 1, 9, 10, 100, 37);
                     double step = g.Pick(1, 3, 0.5, 4, 0);
@@ -189,7 +186,6 @@ static class SliderTests
                     }
                     for (int i = 1; i < reported.Count; i++) Assert.True(reported[i] != reported[i - 1], "the same value reported twice in a row");
                 }, cases: 40);
-            });
         });
     }
 

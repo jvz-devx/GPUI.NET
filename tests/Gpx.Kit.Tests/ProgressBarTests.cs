@@ -103,9 +103,8 @@ static class ProgressBarTests
                 Assert.Equal(frames, cx2.Window!.Diagnostics.Frames, "no frames with reduce motion");
             });
 
-            t.Test("regress/progress: the fill fraction is in [0, 1] for any value and range", () =>
-            {
-                Prop.ForAll(g => (g.Pick<double>(double.NaN, double.PositiveInfinity, double.NegativeInfinity, g.Float(-500, 500)), (double)g.Float(-100, 100), (double)g.Float(0, 300)),
+            t.Property("regress/progress: the fill fraction is in [0, 1] for any value and range",
+                g => (g.Pick<double>(double.NaN, double.PositiveInfinity, double.NegativeInfinity, g.Float(-500, 500)), (double)g.Float(-100, 100), (double)g.Float(0, 300)),
                     x =>
                     {
                         var (value, min, span) = x;
@@ -114,7 +113,6 @@ static class ProgressBarTests
                         if (double.IsFinite(value) && span > 0 && value >= min && value <= min + span)
                             Assert.Near((float)((value - min) / span), (float)f, 1e-5f);
                     }, cases: 300);
-            });
         });
     }
 }

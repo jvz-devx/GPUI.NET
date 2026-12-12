@@ -195,9 +195,8 @@ static class SplitterTests
                 Assert.True(Math.Abs(H.B(left).Right + Splitter.HandleSize - inn.Left) <= Eps, "the inner splitter starts after the outer handle: " + at);
             });
 
-            t.Test("regress/splitter: panes and handle tile the container and keep their minimums over random drags, keys, actions and resizes", () =>
-            {
-                Prop.ForAll(g =>
+            t.Property("regress/splitter: panes and handle tile the container and keep their minimums over random drags, keys, actions and resizes",
+                g =>
                 {
                     bool vertical = g.Bool();
                     bool rtl = !vertical && g.Bool();
@@ -269,7 +268,6 @@ static class SplitterTests
                             $"after {op}: value {node.NumericValue} outside {node.MinValue}..{node.MaxValue}");
                     }
                 }, cases: 60);
-            });
         });
     }
 }

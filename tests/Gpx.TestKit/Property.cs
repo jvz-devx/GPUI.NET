@@ -10,11 +10,13 @@ namespace Gpx.Testing;
 public static class Prop
 {
     public const int DefaultCases = 200;
+    public const ulong DefaultSeed = 0x6770785F70726F70;
 
-    public static void ForAll<T>(Func<Gen, T> generate, Action<T> check, int cases = DefaultCases, ulong seed = 0x6770785F70726F70)
+    public static void ForAll<T>(Func<Gen, T> generate, Action<T> check, int cases = DefaultCases, ulong seed = DefaultSeed)
     {
         ArgumentNullException.ThrowIfNull(generate);
         ArgumentNullException.ThrowIfNull(check);
+        TestRunner.RequireSynchronous(check);
         bool replay = TryEnv("GPX_PROP_SEED", out ulong envSeed);
         if (replay) seed = envSeed;
         if (TryEnv("GPX_PROP_CASES", out ulong envCases) && envCases > 0) cases = (int)Math.Min(envCases, int.MaxValue);
