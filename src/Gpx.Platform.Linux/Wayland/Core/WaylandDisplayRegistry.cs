@@ -134,65 +134,40 @@ internal sealed class WaylandDisplayRegistry : IDisposable
         if (o.OutputVersion < 2) CommitEntry(o);
     }
 
-    public void HandleScale(uint globalName, int factor)
+    // A late event for a removed global has no target. Any XDG event (including done)
+    // marks that output as having the extension, even if it supplied no usable geometry.
+    OutputEntry? XdgOutput(uint name)
     {
-        if (!_outputs.TryGetValue(globalName, out var o)) return;
-        o.IntegerScale = Math.Max(1, factor);
+        var entry = _outputs.GetValueOrDefault(name);
+        entry?.HasXdgOutput = true;
+        return entry;
     }
 
-    public void HandleName(uint globalName, string name)
-    {
-        if (!_outputs.TryGetValue(globalName, out var o)) return;
-        o.OutputName = name;
-    }
+    public void HandleScale(uint globalName, int factor) =>
+        _outputs.GetValueOrDefault(globalName)?.IntegerScale = Math.Max(1, factor);
 
-    public void HandleDescription(uint globalName, string description)
-    {
-        if (!_outputs.TryGetValue(globalName, out var o)) return;
-        o.OutputDescription = description;
-    }
+    public void HandleName(uint globalName, string name) =>
+        _outputs.GetValueOrDefault(globalName)?.OutputName = name;
 
-    public void HandleDone(uint globalName)
-    {
-        if (!_outputs.TryGetValue(globalName, out var o)) return;
-        CommitEntry(o);
-    }
+    public void HandleDescription(uint globalName, string description) =>
+        _outputs.GetValueOrDefault(globalName)?.OutputDescription = description;
 
-    public void HandleXdgLogicalPosition(uint globalName, int x, int y)
-    {
-        if (!_outputs.TryGetValue(globalName, out var o)) return;
-        o.HasXdgOutput = true;
-        o.LogicalPosition = new Point(x, y);
-    }
+    public void HandleDone(uint globalName) => CommitEntry(_outputs.GetValueOrDefault(globalName));
 
-    public void HandleXdgLogicalSize(uint globalName, int width, int height)
-    {
-        if (!_outputs.TryGetValue(globalName, out var o)) return;
-        o.HasXdgOutput = true;
-        o.LogicalSize = new IntSize(width, height);
-    }
+    public void HandleXdgLogicalPosition(uint globalName, int x, int y) =>
+        XdgOutput(globalName)?.LogicalPosition = new Point(x, y);
 
-    public void HandleXdgName(uint globalName, string name)
-    {
-        if (!_outputs.TryGetValue(globalName, out var o)) return;
-        o.HasXdgOutput = true;
-        o.XdgName = name;
-    }
+    public void HandleXdgLogicalSize(uint globalName, int width, int height) =>
+        XdgOutput(globalName)?.LogicalSize = new IntSize(width, height);
 
-    public void HandleXdgDescription(uint globalName, string description)
-    {
-        if (!_outputs.TryGetValue(globalName, out var o)) return;
-        o.HasXdgOutput = true;
-        o.XdgDescription = description;
-    }
+    public void HandleXdgName(uint globalName, string name) =>
+        XdgOutput(globalName)?.XdgName = name;
+
+    public void HandleXdgDescription(uint globalName, string description) =>
+        XdgOutput(globalName)?.XdgDescription = description;
 
     /// <summary>Commits pending state on <c>zxdg_output_v1.done</c> (used by v1/v2 compositors; harmless no-op on v3 when unchanged).</summary>
-    public void HandleXdgDone(uint globalName)
-    {
-        if (!_outputs.TryGetValue(globalName, out var o)) return;
-        o.HasXdgOutput = true;
-        CommitEntry(o);
-    }
+    public void HandleXdgDone(uint globalName) => CommitEntry(XdgOutput(globalName));
 
     /// <summary>Removes an output on <c>wl_registry.global_remove</c>, destroys its proxies, and notifies listeners if it was committed.</summary>
     public bool HandleGlobalRemove(uint globalName)
@@ -273,14 +248,8 @@ internal sealed class WaylandDisplayRegistry : IDisposable
         if (entry.ReleaseXdgOutputProxy is not null) return;
         uint globalName = entry.GlobalName;
 
-        WlArgument* args = stackalloc WlArgument[2];
-        args[0] = WlArgument.FromNewId(0);
-        args[1] = WlArgument.FromObject(outputProxy.Handle);
-
-        var xdgOutput = xdgOutputManager.MarshalNewObject(
-            ZxdgOutputManagerV1Op.GetXdgOutput,
-            WaylandInterfaces.ZxdgOutputV1,
-            new ReadOnlySpan<WlArgument>(args, 2));
+        var xdgOutput = xdgOutputManager.MarshalNewObject(ZxdgOutputManagerV1Op.GetXdgOutput,
+            WaylandInterfaces.ZxdgOutputV1, [WlArgument.FromNewId(), WlArgument.FromObject(outputProxy.Handle)]);
 
         entry.ReleaseXdgOutputProxy = () => xdgOutput.MarshalDestroy(ZxdgOutputV1Op.Destroy);
 
@@ -329,8 +298,9 @@ internal sealed class WaylandDisplayRegistry : IDisposable
         releaseOut?.Invoke();
     }
 
-    void CommitEntry(OutputEntry o)
+    void CommitEntry(OutputEntry? o)
     {
+        if (o is null) return;
         bool logical = o.LogicalSize is { Width: > 0, Height: > 0 };
         if (!o.HasCurrentMode && !logical) return;
 

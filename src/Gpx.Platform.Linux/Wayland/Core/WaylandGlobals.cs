@@ -117,17 +117,9 @@ internal sealed unsafe class WaylandGlobals : IDisposable
     {
         if (iface == null) throw new InvalidOperationException($"Missing descriptor for {global.Interface}.");
         uint bindVersion = Math.Clamp(global.AdvertisedVersion, 1u, (uint)iface->Version);
-        WlArgument* args = stackalloc WlArgument[4];
-        args[0] = WlArgument.FromUInt(global.Name);
-        args[1] = WlArgument.FromString(iface->Name);
-        args[2] = WlArgument.FromUInt(bindVersion);
-        args[3] = WlArgument.FromNewId(0);
-        return _registry.MarshalNewObject(
-            WlRegistryOp.Bind,
-            iface,
-            new ReadOnlySpan<WlArgument>(args, 4),
-            versionOverride: bindVersion,
-            listener: listener);
+        return _registry.MarshalNewObject(WlRegistryOp.Bind, iface,
+            [WlArgument.FromUInt(global.Name), WlArgument.FromString(iface->Name), WlArgument.FromUInt(bindVersion), WlArgument.FromNewId()],
+            versionOverride: bindVersion, listener: listener);
     }
 
     void OnRegistryEvent(WaylandProxy proxy, uint opcode, WlEventArgs args)
