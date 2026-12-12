@@ -36,13 +36,17 @@ static unsafe class NativeLifetimeTests
         using var enteredPoll = new ManualResetEventSlim();
         using var released = new ManualResetEventSlim();
         WGPUCallbackInfo registration = default;
-        int releases = 0;
-        var context = new WgpuContext(enteredPoll.Set, () => { Interlocked.Increment(ref releases); released.Set(); }, callback => registration = callback);
+        int releases = 0, maps = 0;
+        var context = new WgpuContext(enteredPoll.Set, () => { Interlocked.Increment(ref releases); released.Set(); },
+            callback => { maps++; registration = callback; });
         var renderer = new WgpuRenderer(context, null);
         renderer.StartTimingWorker(() => leaveWorker.Wait());
         renderer.MapSlot(0);
         try
         {
+            // A second wake after the poll deadline must resume the outstanding map, never submit it again.
+            renderer.MapSlot(0);
+            Assert.Equal(1, maps, "a pending timing readback was submitted twice");
             renderer.Dispose();
             Assert.True(renderer.OwnsTimingSlots, "timing slots freed while worker was still alive");
             Assert.Equal(0, Volatile.Read(ref releases));

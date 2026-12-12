@@ -53,7 +53,7 @@ internal sealed unsafe partial class WgpuRenderer
     [StructLayout(LayoutKind.Sequential)]
     struct TimingSlot
     {
-        public int State;          // 0 free, 1 submitted (map requested)
+        public bool MapRequested;  // timing worker owns the slot until the mapped range is released
         public int MapDone;        // written by the map callback
         public uint MapStatus;
         public int Presented;
@@ -61,7 +61,7 @@ internal sealed unsafe partial class WgpuRenderer
         public uint WorkStatus;
         public int PendingCallbacks;
         public int Redraw;         // RedrawName index of the frame
-        public long Frame;
+        public ulong WorkDoneNs;
         public double CpuMs, AcquireMs, PresentMs;
         public ulong SubmitNs, PresentNs;
     }
@@ -164,9 +164,18 @@ internal sealed unsafe partial class WgpuRenderer
 
     static readonly bool s_lateResolve = Environment.GetEnvironmentVariable("GPX_WGPU_TS_RESOLVE") != "inline";
 
-    internal void MapSlot(int slot)
+    internal void MapSlot(int slot, bool lateResolve = false)
     {
         var state = &_slots[slot];
+        // A slow poll can exhaust the deadline just as mapping begins. On the next
+        // wake, wait for that same callback: a mapped buffer is not a copy target.
+        if (state->MapRequested) return;
+        state->MapRequested = true;
+        if (lateResolve)
+        {
+            state->WorkDoneNs = ToNs(Stopwatch.GetTimestamp());
+            SubmitLateResolve(slot);
+        }
         var cb = new WGPUCallbackInfo
         {
             Mode = WGPUCallbackMode.AllowSpontaneous,
@@ -231,7 +240,7 @@ internal sealed unsafe partial class WgpuRenderer
             return;
         }
         var s = &_slots[slot];
-        s->State = 1; s->MapDone = 0; s->MapStatus = 0; s->WorkDone = 0; s->WorkStatus = 0;
+        s->MapRequested = false; s->MapDone = 0; s->MapStatus = 0; s->WorkDone = 0; s->WorkStatus = 0; s->WorkDoneNs = 0;
         s->CpuMs = cpuMs; s->AcquireMs = acquireMs; s->PresentMs = presentMs; s->SubmitNs = submitNs; s->PresentNs = presentNs; s->Presented = presented ? 1 : 0;
         s->Redraw = _lastRedraw;
         if (s_lateResolve)
@@ -266,7 +275,6 @@ internal sealed unsafe partial class WgpuRenderer
                     int slot = (int)(tail % TimingSlots);
                     var s = &_slots[slot];
                     var sw = Stopwatch.StartNew();
-                    ulong doneNs0 = 0;
                     if (s_lateResolve)
                     {
                         while (Volatile.Read(ref s->WorkDone) == 0 && sw.ElapsedMilliseconds < 5000)
@@ -275,8 +283,8 @@ internal sealed unsafe partial class WgpuRenderer
                             wgpuInstanceProcessEvents(_ctx.Instance);
                             if (Volatile.Read(ref s->WorkDone) == 0) Thread.Sleep(0);
                         }
-                        doneNs0 = ToNs(Stopwatch.GetTimestamp());
-                        if (Volatile.Read(ref s->WorkDone) != 0) { SubmitLateResolve(slot); MapSlot(slot); }
+                        if (Volatile.Read(ref s->WorkDone) == 0) break;
+                        MapSlot(slot, lateResolve: true);
                     }
                     while (Volatile.Read(ref s->MapDone) == 0 && sw.ElapsedMilliseconds < 5000)
                     {
@@ -284,10 +292,12 @@ internal sealed unsafe partial class WgpuRenderer
                         wgpuInstanceProcessEvents(_ctx.Instance);
                         if (Volatile.Read(ref s->MapDone) == 0) Thread.Sleep(0);
                     }
-                    ulong doneNs = doneNs0 != 0 ? doneNs0 : ToNs(Stopwatch.GetTimestamp());
+                    // Decide once. A callback arriving after the timeout must not advance
+                    // the tail until we have consumed and unmapped its result.
+                    if (Volatile.Read(ref s->MapDone) == 0) break;
+                    ulong doneNs = s_lateResolve ? s->WorkDoneNs : ToNs(Stopwatch.GetTimestamp());
                     double? gpu = null; string? reason = null;
-                    if (Volatile.Read(ref s->MapDone) == 0) reason = "timestamp readback timed out";
-                    else if (s->MapStatus != (uint)WGPUMapAsyncStatus.Success) reason = "timestamp readback " + ((WGPUMapAsyncStatus)s->MapStatus);
+                    if (s->MapStatus != (uint)WGPUMapAsyncStatus.Success) reason = "timestamp readback " + ((WGPUMapAsyncStatus)s->MapStatus);
                     else
                     {
                         var p = (ulong*)wgpuBufferGetConstMappedRange(_readBuffers[slot], 0, 16);
@@ -296,12 +306,10 @@ internal sealed unsafe partial class WgpuRenderer
                         else gpu = (p[1] - p[0]) * _ctx.TimestampPeriodNs / 1e6;
                         wgpuBufferUnmap(_readBuffers[slot]);
                     }
-                    if (Volatile.Read(ref s->MapDone) == 0) break;   // the device is stuck: leave the slot in flight
                     long n = Interlocked.Increment(ref s_frameCounter);
                     var t = new WgpuFrameTiming(n, s->CpuMs, gpu, reason, s->SubmitNs, s->Presented != 0 ? s->PresentNs : null, doneNs, s->Presented != 0)
                         { AcquireMs = s->AcquireMs < 0 ? null : s->AcquireMs, PresentMs = s->PresentMs < 0 ? null : s->PresentMs,
                           Redraw = RedrawName(s->Redraw) };
-                    s->State = 0;
                     Complete(t);
                     lock (_timingLock) { _timingTail++; Monitor.PulseAll(_timingLock); }
                 }
