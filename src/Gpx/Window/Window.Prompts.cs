@@ -277,7 +277,7 @@ public sealed partial class Window
     {
         try
         {
-            if (prompt.Focus is { } own && FocusContains(own, _focus))
+            if (prompt.Focus is { } own && FocusContains(own, FocusedHandle))
             {
                 if (prompt.PreviousFocus is { } previous) Focus(previous); else Blur();
             }

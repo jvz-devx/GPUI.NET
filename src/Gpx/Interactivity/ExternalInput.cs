@@ -10,31 +10,6 @@ internal sealed class EmptyDragPreview : IRender<EmptyDragPreview>
     public IIntoElement Render(Window window, Context<EmptyDragPreview> cx) => Ui.Empty();
 }
 
-public sealed partial class Window
-{
-    DispatchEventResult DispatchFileDrop(FileDropEvent fd, App cx)
-    {
-        switch (fd.Phase)
-        {
-            case FileDropPhase.Entered:
-                if (ActiveDrag is null)
-                {
-                    var paths = fd.Paths ?? new ExternalPaths([]);
-                    StartDrag(new ActiveDrag(paths, EmptyDragPreview.Create(cx), Point.Zero, null), ownsPreview: true);
-                }
-                return DispatchPlatformInputCore(new MouseMoveEvent(fd.Position, MouseButton.Left, Modifiers.None), cx);
-            case FileDropPhase.Pending:
-                return DispatchPlatformInputCore(new MouseMoveEvent(fd.Position, MouseButton.Left, Modifiers.None), cx);
-            case FileDropPhase.Submit:
-                cx.Activate(true);
-                return DispatchPlatformInputCore(new MouseUpEvent(MouseButton.Left, fd.Position, Modifiers.None, 1), cx);
-            default:
-                if (ActiveDrag?.Value is ExternalPaths) EndActiveDrag();
-                return DispatchEventResult.Unhandled;
-        }
-    }
-}
-
 public sealed partial class Interactivity
 {
     // Created on first registration, in the rare-members object: most interactive elements never take pressure or pinch input.

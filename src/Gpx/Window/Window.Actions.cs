@@ -57,7 +57,7 @@ public sealed partial class Window
         _core.CheckThread("Window.DispatchAction");
         CheckApp(cx);
         if (IsClosed) return;
-        var focus = _focus;
+        var focus = FocusedHandle;
         bool caused = _inputDepth > 0; // dispatched by an input listener: a replay reproduces it from the input itself
         cx.Defer(app =>
         {
@@ -76,7 +76,7 @@ public sealed partial class Window
     /// <returns>True when a listener stopped propagation (handled it); false when nothing did or the window is closed.</returns>
     /// <exception cref="InvalidOperationException">Called off the UI thread, or <paramref name="cx"/> belongs to another
     /// application.</exception>
-    public bool DispatchActionNow(IAction action, App cx) { _core.CheckThread("Window.DispatchActionNow"); return DispatchActionFrom(_focus, action, cx); }
+    public bool DispatchActionNow(IAction action, App cx) { _core.CheckThread("Window.DispatchActionNow"); return DispatchActionFrom(FocusedHandle, action, cx); }
 
     // Every caller is a public entry point on the UI thread; api names it in the thread guard (FocusHandle.DispatchAction calls in here directly).
     internal bool DispatchActionFrom(FocusHandle? from, IAction action, App cx, string api = "Window.DispatchAction")
@@ -85,63 +85,15 @@ public sealed partial class Window
         CheckApp(cx);
         if (from is not null) CheckFocusOwner(from);
         if (IsClosed) return false;
-        var tree = _renderedInput.Dispatch;
-        int node = from is not null && tree.FocusableNode(from.Id) is { } n ? n : tree.UnfocusedTarget();
+        int node = _renderedInput.Target(from);
         RecordAction(action);
         bool handled;
         _inputWalks++;
         _inputDepth++;
-        try { handled = DispatchActionOnNode(node, action, cx); }
+        try { handled = WindowInputDispatcher.DispatchAction(this, _renderedInput, node, action, cx); }
         finally { _inputDepth--; EndInputWalk(); }
         if (!handled) ReportUnhandledAction(action);
         return handled;
-    }
-
-    /// <summary>Returns true when some listener handled (stopped) the action.</summary>
-    internal bool DispatchActionOnNode(int node, IAction action, App cx)
-    {
-        var tree = _renderedInput.Dispatch;
-        var path = tree.DispatchPath(node);
-        var type = action.GetType();
-        cx.PropagateEvent = true;
-
-        // Global capture.
-        foreach (var l in cx.GlobalActionListeners(type))
-        {
-            l(action, DispatchPhase.Capture, cx);
-            if (IsClosed || !cx.PropagateEvent) return true;
-        }
-        // Window capture: root → target.
-        foreach (var id in path)
-            if (tree.Node(id).ActionListeners is { } ls)
-                foreach (var (t, l) in ls.ToArray())
-                    if (t == type) { l(action, DispatchPhase.Capture, this, cx); if (IsClosed || !cx.PropagateEvent) return true; }
-        // Window bubble: target → root. Handling stops propagation by default.
-        for (int i = path.Count - 1; i >= 0; i--)
-            if (tree.Node(path[i]).ActionListeners is { } ls)
-                foreach (var (t, l) in ls.ToArray())
-                    if (t == type)
-                    {
-                        cx.PropagateEvent = false;
-                        l(action, DispatchPhase.Bubble, this, cx);
-                        if (IsClosed || !cx.PropagateEvent) return true;
-                    }
-        // Global bubble (most recently registered first).
-        var globals = cx.GlobalActionListeners(type);
-        for (int i = globals.Length - 1; i >= 0; i--)
-        {
-            cx.PropagateEvent = false;
-            globals[i](action, DispatchPhase.Bubble, cx);
-            if (IsClosed || !cx.PropagateEvent) return true;
-        }
-        // Built-in window actions.
-        switch (action)
-        {
-            case WindowActions.FocusNext: FocusNext(); cx.PropagateEvent = false; return true;
-            case WindowActions.FocusPrev: FocusPrev(); cx.PropagateEvent = false; return true;
-        }
-        cx.PropagateEvent = true;
-        return false;
     }
 
     /// <summary>True when an action listener for this action type exists on the focused path or at App level.</summary>
@@ -157,7 +109,7 @@ public sealed partial class Window
         CheckApp(cx);
         var tree = _renderedInput.Dispatch;
         var type = action.GetType();
-        return tree.AvailableActionTypes(FocusNode()).Contains(type) || cx.GlobalActionListeners(type).Length > 0
+        return tree.AvailableActionTypes(_renderedInput.Target(FocusedHandle)).Contains(type) || cx.GlobalActionListeners(type).Length > 0
             || action is WindowActions.FocusNext or WindowActions.FocusPrev;
     }
 
@@ -165,7 +117,7 @@ public sealed partial class Window
     internal IReadOnlyList<KeyContext> ContextStack()
     {
         var tree = _renderedInput.Dispatch;
-        return tree.ContextStack(tree.DispatchPath(FocusNode()));
+        return tree.ContextStack(tree.DispatchPath(_renderedInput.Target(FocusedHandle)));
     }
 
     /// <summary>Bindings for the action that are active for the focused element (last = highest precedence).</summary>

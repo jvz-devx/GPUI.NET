@@ -5,25 +5,15 @@ namespace Gpx;
 
 public sealed partial class Window
 {
-    FocusHandle? _focus;
-    bool _focusEnabled = true;
-    bool _windowActive = true;
-    long _focusGeneration;
-    readonly List<FocusListener> _focusListeners = [];
+    readonly WindowFocus _focus = new();
+    readonly WindowFocusListeners _focusListeners = new();
 
-    sealed class FocusListener
-    {
-        public required FocusHandle Handle;
-        public required bool In;
-        public Action<Window, App>? OnIn;
-        public Action<FocusOutEvent, Window, App>? OnOut;
-        public bool Active = true;
-    }
+    internal bool FocusActive => _focus.Active;
 
     /// <summary>The focused element's handle, or null.</summary>
-    public FocusHandle? FocusedHandle => _focus;
+    public FocusHandle? FocusedHandle => _focus.Current;
     /// <summary>Incremented whenever focus moves (used by keyboard activation).</summary>
-    internal long FocusGeneration => _focusGeneration;
+    internal long FocusGeneration => _focus.Generation;
 
     /// <summary>Moves focus to the handle's element. Clears pending multi-keystroke input and re-renders.</summary>
     /// <remarks>Does nothing when the handle is already focused or focus was disabled with <see cref="DisableFocus"/>. The handle
@@ -37,9 +27,7 @@ public sealed partial class Window
         _core.CheckThread("Window.Focus");
         ObjectDisposedException.ThrowIf(IsClosed, this);
         CheckFocusOwner(handle);
-        if (!_focusEnabled || _focus?.Id == handle.Id) return;
-        _focus = handle;
-        _focusGeneration++;
+        if (!_focus.MoveTo(handle)) return;
         ClearPendingKeystrokes();
         RecordFocusChange(handle);
         Refresh();
@@ -51,15 +39,14 @@ public sealed partial class Window
     {
         _core.CheckThread("Window.Blur");
         ClearPendingKeystrokes();
-        if (!_focusEnabled) return;
-        if (_focus is not null) { _focusGeneration++; RecordFocusChange(null); }
-        _focus = null;
+        if (!_focus.Enabled) return;
+        if (_focus.MoveTo(null)) RecordFocusChange(null);
         Refresh();
     }
 
     /// <summary>Blurs and prevents any element from taking focus again.</summary>
     /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
-    public void DisableFocus() { _core.CheckThread("Window.DisableFocus"); Blur(); _focusEnabled = false; }
+    public void DisableFocus() { _core.CheckThread("Window.DisableFocus"); Blur(); _focus.Disable(); }
 
     /// <summary>Moves focus to the next tab stop of the last rendered frame (tab-index order, then tree order; wraps).</summary>
     /// <remarks>Does nothing when the last frame had no tab stops or focus is disabled.</remarks>
@@ -67,8 +54,7 @@ public sealed partial class Window
     public void FocusNext()
     {
         _core.CheckThread("Window.FocusNext");
-        if (!_focusEnabled) return;
-        if (_renderedInput.TabStops.Next(_focus?.Id) is { } h) Focus(h);
+        if (_focus.Next(_renderedInput.TabStops) is { } h) Focus(h);
     }
 
     /// <summary>Moves focus to the previous tab stop (wraps).</summary>
@@ -77,8 +63,7 @@ public sealed partial class Window
     public void FocusPrev()
     {
         _core.CheckThread("Window.FocusPrev");
-        if (!_focusEnabled) return;
-        if (_renderedInput.TabStops.Prev(_focus?.Id) is { } h) Focus(h);
+        if (_focus.Previous(_renderedInput.TabStops) is { } h) Focus(h);
     }
 
     /// <summary>Tab stops of the last rendered frame in traversal order.</summary>
@@ -118,7 +103,9 @@ public sealed partial class Window
     public IDisposable OnFocusIn(FocusHandle handle, App cx, Action<Window, App> listener)
     {
         _core.CheckThread("Window.OnFocusIn");
-        return AddFocusListener(new FocusListener { Handle = handle, In = true, OnIn = listener }, cx);
+        CheckApp(cx);
+        CheckFocusOwner(handle);
+        return IsClosed ? _core.InactiveSubscription : _focusListeners.Subscribe(handle, _core.Affinity, onIn: listener);
     }
 
     /// <summary>Rejects asynchronous callbacks.</summary>
@@ -137,42 +124,16 @@ public sealed partial class Window
     public IDisposable OnFocusOut(FocusHandle handle, App cx, Action<FocusOutEvent, Window, App> listener)
     {
         _core.CheckThread("Window.OnFocusOut");
-        return AddFocusListener(new FocusListener { Handle = handle, In = false, OnOut = listener }, cx);
-    }
-
-    Subscription AddFocusListener(FocusListener l, App cx)
-    {
         CheckApp(cx);
-        CheckFocusOwner(l.Handle);
-        if (IsClosed) return _core.InactiveSubscription;
-        _focusListeners.Add(l);
-        return new Subscription(_core.Affinity, () => { l.Active = false; _focusListeners.Remove(l); });
-    }
-
-    void FireFocusEvents(List<FocusHandle> prev, List<FocusHandle> cur, App cx, ref CallbackErrors errors)
-    {
-        if (prev.Count == cur.Count && prev.SequenceEqual(cur)) return;
-        var focusBefore = _focus;
-        foreach (var l in _focusListeners.ToArray())
-        {
-            if (IsClosed) break;
-            if (!l.Active) continue;
-            bool inPrev = prev.Contains(l.Handle), inCur = cur.Contains(l.Handle);
-            try
-            {
-                if (l.In && !inPrev && inCur) l.OnIn!(this, cx);
-                else if (!l.In && inPrev && !inCur) l.OnOut!(new FocusOutEvent(prev[^1]), this, cx);
-            }
-            catch (Exception error) { errors.Add(error); }
-        }
-        if (_focus != focusBefore) Refresh();
+        CheckFocusOwner(handle);
+        return IsClosed ? _core.InactiveSubscription : _focusListeners.Subscribe(handle, _core.Affinity, onOut: listener);
     }
 
     /// <summary>B calls this from IPlatformWindow.OnActiveStatusChange. Like GPUI, focus is kept while the window is inactive,
     /// but focus-out listeners fire (and focus-in fires again on reactivation).</summary>
     internal void OnWindowActivationChanged(bool active, App cx)
     {
-        _windowActive = active;
+        _focus.SetActive(active);
         RecordActivation(active);
         if (!active) ClearPendingKeystrokes();
         Refresh();

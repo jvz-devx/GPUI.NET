@@ -215,7 +215,7 @@ public sealed partial class Window
         var buffer = record.Buffer;
         int start = record.Start - buffer.Start, end = start + record.Count;
         for (int index = start; index < end; index++)
-            if (buffer.Hitboxes[index].VisibleBounds.Contains(_mousePosition)) return false;
+            if (buffer.Hitboxes[index].VisibleBounds.Contains(MousePosition)) return false;
         return true;
     }
     void ClearReplayCaptures() { _activePrepaintRecord = null; _activePaintRecord = null; }
@@ -271,7 +271,7 @@ public sealed partial class Window
             SnapshotPrepaint(detached);
             record.Rebase(detached, target - record.Start);
         }
-        _hitTestStale = true;
+        _input.Pointer.InvalidateHitTest();
         CachedViewReplays++;
     }
 
@@ -464,7 +464,7 @@ public sealed partial class Window
         for (int index = first; index < first + prepaint.Count; index++)
         {
             var hitbox = hitboxes.Hitboxes[index];
-            if (hitbox.Bounds.Offset(delta).Intersect(MoveMask(hitbox.ContentMask, mask, delta)).Contains(_mousePosition)) return false;
+            if (hitbox.Bounds.Offset(delta).Intersect(MoveMask(hitbox.ContentMask, mask, delta)).Contains(MousePosition)) return false;
         }
         return true;
     }

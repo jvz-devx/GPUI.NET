@@ -326,7 +326,7 @@ public sealed partial class Window
     public string KeyContextPath() => string.Join(" > ", ContextStack().Select(c => c.ToString()).Where(s => s.Length > 0));
 
     /// <summary>GlobalElementId path ("root/dialog/ok") of the element tracking the focused handle, or null.</summary>
-    public string? FocusedElementId => _focus is { } f && _renderedInput.FocusOwners.TryGetValue(f.Id, out var g) ? g.ToString() : null;
+    public string? FocusedElementId => FocusedHandle is { } f && _renderedInput.FocusOwners.TryGetValue(f.Id, out var g) ? g.ToString() : null;
 
     internal void SetHitboxOwner(HitboxId hitbox, GlobalElementId id) => _nextInput.HitboxOwners[hitbox] = id;
     internal void SetFocusOwner(FocusId focus, GlobalElementId id) => _nextInput.FocusOwners[focus] = id;
