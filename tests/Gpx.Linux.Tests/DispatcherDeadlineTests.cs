@@ -8,31 +8,33 @@ static class DispatcherDeadlineTests
     {
         // 9cddd45
         suite.LinuxTest("regress/dispatcher: timers run in (deadline, submission) order through one alarm despite late newest-first delivery",
-            () => { if (OperatingSystem.IsLinux()) Order(); });
+            Env.IsLinux ? DispatcherDeadlineCases.Order : null);
         suite.Group("x2/dispatcher/DispatchAfter", Cases);
     }
 
     static void Cases(TestRegistry tests)
     {
-        tests.LinuxTest("an early alarm does not deliver a callback", () => { if (OperatingSystem.IsLinux()) Early(); });
-        tests.LinuxTest("delivers an outstanding deadline across signed timestamp wrap", () => { if (OperatingSystem.IsLinux()) Wrap(); });
-        tests.LinuxTest("shared real alarm does not retain a completed caller's execution context", () => { if (OperatingSystem.IsLinux()) Context(); });
-        tests.LinuxTest("can create the first real alarm when context flow is already suppressed", () => { if (OperatingSystem.IsLinux()) Suppressed(); });
-        tests.LinuxTest("dispose drops future and already posted timer callbacks", () => { if (OperatingSystem.IsLinux()) Cancel(); });
-        tests.LinuxTest("rejects over-range delays and delivers the maximum without shortening it", () => { if (OperatingSystem.IsLinux()) DelayRange(); });
+        tests.LinuxTest("an early alarm does not deliver a callback", Env.IsLinux ? DispatcherDeadlineCases.Early : null);
+        tests.LinuxTest("delivers an outstanding deadline across signed timestamp wrap", Env.IsLinux ? DispatcherDeadlineCases.Wrap : null);
+        tests.LinuxTest("shared real alarm does not retain a completed caller's execution context", Env.IsLinux ? DispatcherDeadlineCases.Context : null);
+        tests.LinuxTest("can create the first real alarm when context flow is already suppressed", Env.IsLinux ? DispatcherDeadlineCases.Suppressed : null);
+        tests.LinuxTest("dispose drops future and already posted timer callbacks", Env.IsLinux ? DispatcherDeadlineCases.Cancel : null);
+        tests.LinuxTest("rejects over-range delays and delivers the maximum without shortening it", Env.IsLinux ? DispatcherDeadlineCases.DelayRange : null);
     }
+}
 
+[SupportedOSPlatform("linux")]
+static class DispatcherDeadlineCases
+{
     // Late: a zero-delay timer registered after the final advance, when every earlier deadline is overdue. The pinned case is
     // the x2 test 90823d8 replaced: 90, 30, 60 and 30 ms at once, then zero delay after 100 ms runs first, tie, middle, last, now.
-    [SupportedOSPlatform("linux")]
-    static void Order()
+    internal static void Order()
     {
         OrderCase([(0, 90), (0, 30), (0, 60), (0, 30)], late: true);
         Prop.ForAll(g => (Steps: g.List(1, 12, s => (Advance: s.Int(0, 40), Delay: s.Pick(0, 0, s.Int(0, 90)))), Late: g.Bool()),
             x => OrderCase(x.Steps, x.Late));
     }
 
-    [SupportedOSPlatform("linux")]
     static void OrderCase(List<(int Advance, int Delay)> steps, bool late)
     {
         var clock = new ManualDispatcherClock();
@@ -60,8 +62,7 @@ static class DispatcherDeadlineTests
         Assert.SequenceEqual(expected.OrderBy(e => e.Deadline).ThenBy(e => e.Id).Select(e => e.Id), order);
     }
 
-    [SupportedOSPlatform("linux")]
-    static void Early()
+    internal static void Early()
     {
         var clock = new ManualDispatcherClock();
         using var dispatcher = new LinuxDispatcher(clock);
@@ -71,8 +72,7 @@ static class DispatcherDeadlineTests
         Assert.Equal(1, clock.ArmedCount);
     }
 
-    [SupportedOSPlatform("linux")]
-    static void Wrap()
+    internal static void Wrap()
     {
         var clock = new ManualDispatcherClock(long.MaxValue - 5_000_000);
         using var dispatcher = new LinuxDispatcher(clock);
@@ -84,8 +84,7 @@ static class DispatcherDeadlineTests
         Assert.True(ran, "the deadline has passed even though the timestamp wrapped");
     }
 
-    [SupportedOSPlatform("linux")]
-    static void Context()
+    internal static void Context()
     {
         using var dispatcher = new LinuxDispatcher();
         bool ran = false;
@@ -100,8 +99,7 @@ static class DispatcherDeadlineTests
         }, TimeSpan.FromSeconds(2)), "the unrelated alarm must not root the first caller's AsyncLocal value");
     }
 
-    [SupportedOSPlatform("linux")]
-    static void Cancel()
+    internal static void Cancel()
     {
         var clock = new ManualDispatcherClock();
         using var dispatcher = new LinuxDispatcher(clock);
@@ -122,8 +120,7 @@ static class DispatcherDeadlineTests
         Assert.False(future.IsAlive);
     }
 
-    [SupportedOSPlatform("linux")]
-    static void Suppressed()
+    internal static void Suppressed()
     {
         using var dispatcher = new LinuxDispatcher();
         bool ran = false;
@@ -135,8 +132,7 @@ static class DispatcherDeadlineTests
         Assert.True(SpinWait.SpinUntil(() => { dispatcher.Drain(); return ran; }, TimeSpan.FromSeconds(5)));
     }
 
-    [SupportedOSPlatform("linux")]
-    static void DelayRange()
+    internal static void DelayRange()
     {
         var clock = new ManualDispatcherClock();
         using var dispatcher = new LinuxDispatcher(clock);
@@ -153,7 +149,6 @@ static class DispatcherDeadlineTests
         Assert.True(ran);
     }
 
-    [SupportedOSPlatform("linux")]
     [MethodImpl(MethodImplOptions.NoInlining)]
     static WeakReference RegisterTarget(LinuxDispatcher dispatcher, TimeSpan delay, Action called)
     {
@@ -162,7 +157,6 @@ static class DispatcherDeadlineTests
         return new WeakReference(target);
     }
 
-    [SupportedOSPlatform("linux")]
     [MethodImpl(MethodImplOptions.NoInlining)]
     static WeakReference RegisterWithAmbientValue(LinuxDispatcher dispatcher, Action action)
     {

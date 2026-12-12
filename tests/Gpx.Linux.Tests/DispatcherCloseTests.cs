@@ -6,20 +6,23 @@ static class DispatcherCloseTests
     {
         // 50b03fb
         suite.LinuxTest("regress/dispatcher: after Dispose no submission runs or touches the eventfd, and earlier work ran once in order",
-            () => { if (OperatingSystem.IsLinux()) Interleaved(); });
+            Env.IsLinux ? DispatcherCloseCases.Interleaved : null);
         suite.Group("x2/dispatcher/close", Cases);
     }
 
     static void Cases(TestRegistry tests)
     {
-        tests.LinuxTest("drops direct and delayed submissions after close", () => { if (OperatingSystem.IsLinux()) AfterClose(); });
-        tests.LinuxTest("waits for an in-flight eventfd write before close", () => { if (OperatingSystem.IsLinux()) DuringWrite(); });
-        tests.LinuxTest("waits for an in-flight timer arm and ignores its stale callback", () => { if (OperatingSystem.IsLinux()) DuringArm(); });
+        tests.LinuxTest("drops direct and delayed submissions after close", Env.IsLinux ? DispatcherCloseCases.AfterClose : null);
+        tests.LinuxTest("waits for an in-flight eventfd write before close", Env.IsLinux ? DispatcherCloseCases.DuringWrite : null);
+        tests.LinuxTest("waits for an in-flight timer arm and ignores its stale callback", Env.IsLinux ? DispatcherCloseCases.DuringArm : null);
     }
+}
 
+[SupportedOSPlatform("linux")]
+static class DispatcherCloseCases
+{
     // Ops: 0 dispatch, 1 zero-delay DispatchAfter, 2 drain, 3 dispose.
-    [SupportedOSPlatform("linux")]
-    static void Interleaved() => Prop.ForAll(g => g.List(1, 16, s => s.Pick(0, 0, 1, 2, 2, 3)), ops =>
+    internal static void Interleaved() => Prop.ForAll(g => g.List(1, 16, s => s.Pick(0, 0, 1, 2, 2, 3)), ops =>
     {
         var clock = new ManualDispatcherClock();
         using var wake = new FakeWakeFd();
@@ -53,8 +56,7 @@ static class DispatcherCloseTests
         Assert.SequenceEqual(Enumerable.Range(0, drained), ran, $"exactly the work drained before Dispose (closed after {closedAt} submissions) ran, once, in order");
     });
 
-    [SupportedOSPlatform("linux")]
-    static void AfterClose()
+    internal static void AfterClose()
     {
         var clock = new ManualDispatcherClock();
         using var wake = new FakeWakeFd();
@@ -73,8 +75,7 @@ static class DispatcherCloseTests
         Assert.Equal(0, wake.IOAfterClose);
     }
 
-    [SupportedOSPlatform("linux")]
-    static void DuringWrite()
+    internal static void DuringWrite()
     {
         using var wake = new FakeWakeFd();
         using var dispatcher = new LinuxDispatcher(wake: wake);
@@ -86,8 +87,7 @@ static class DispatcherCloseTests
         Assert.Equal(0, wake.IOAfterClose, "an eventfd write used a closed descriptor");
     }
 
-    [SupportedOSPlatform("linux")]
-    static void DuringArm()
+    internal static void DuringArm()
     {
         using var wake = new FakeWakeFd();
         using var entered = new ManualResetEventSlim();
@@ -104,7 +104,6 @@ static class DispatcherCloseTests
         Assert.Equal(0, wake.IOAfterClose);
     }
 
-    [SupportedOSPlatform("linux")]
     static void RaceClose(LinuxDispatcher dispatcher, FakeWakeFd wake, ManualResetEventSlim entered, ManualResetEventSlim release, Task submit)
     {
         using var disposing = new ManualResetEventSlim();

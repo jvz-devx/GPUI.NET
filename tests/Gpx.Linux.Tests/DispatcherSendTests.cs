@@ -8,19 +8,22 @@ static class DispatcherSendTests
     {
         // ab335c9
         suite.LinuxTest("regress/dispatcher-send: Dispose releases every queued and later synchronous Send without running it",
-            () => { if (OperatingSystem.IsLinux()) ReleaseSends(); });
+            Env.IsLinux ? DispatcherSendCases.ReleaseSends : null);
         suite.Group("x2/dispatcher/send", Cases);
     }
 
     static void Cases(TestRegistry tests)
     {
-        tests.LinuxTest("returns after app quit drops a queued send", () => { if (OperatingSystem.IsLinux()) CancelSend(quitApp: true); });
-        tests.LinuxTest("returns for queued and future sends when the dispatcher closes", () => { if (OperatingSystem.IsLinux()) CancelSend(quitApp: false); });
-        tests.LinuxTest("executes once and propagates the original callback exception", () => { if (OperatingSystem.IsLinux()) ExecuteSend(); });
+        tests.LinuxTest("returns after app quit drops a queued send", Env.IsLinux ? DispatcherSendCases.CancelOnQuit : null);
+        tests.LinuxTest("returns for queued and future sends when the dispatcher closes", Env.IsLinux ? DispatcherSendCases.CancelOnClose : null);
+        tests.LinuxTest("executes once and propagates the original callback exception", Env.IsLinux ? DispatcherSendCases.ExecuteSend : null);
     }
+}
 
-    [SupportedOSPlatform("linux")]
-    static void ReleaseSends() => Prop.ForAll(g => (Queued: g.Int(1, 3), Later: g.Int(0, 2), Quit: g.Bool()), input =>
+[SupportedOSPlatform("linux")]
+static class DispatcherSendCases
+{
+    internal static void ReleaseSends() => Prop.ForAll(g => (Queued: g.Int(1, 3), Later: g.Int(0, 2), Quit: g.Bool()), input =>
     {
         using var dispatcher = new LinuxDispatcher();
         var (app, context) = Start(dispatcher);
@@ -39,7 +42,9 @@ static class DispatcherSendTests
         app.Quit();
     }, cases: 12);
 
-    [SupportedOSPlatform("linux")]
+    internal static void CancelOnQuit() => CancelSend(quitApp: true);
+    internal static void CancelOnClose() => CancelSend(quitApp: false);
+
     static void CancelSend(bool quitApp)
     {
         using var dispatcher = new LinuxDispatcher();
@@ -61,8 +66,7 @@ static class DispatcherSendTests
         app.Quit();
     }
 
-    [SupportedOSPlatform("linux")]
-    static void ExecuteSend()
+    internal static void ExecuteSend()
     {
         using var dispatcher = new LinuxDispatcher();
         var (app, context) = Start(dispatcher);
@@ -83,7 +87,6 @@ static class DispatcherSendTests
         app.Quit();
     }
 
-    [SupportedOSPlatform("linux")]
     static (App App, SynchronizationContext Context) Start(LinuxDispatcher dispatcher)
     {
         var app = Application.New(new DispatcherPlatform(dispatcher)).App;
@@ -94,7 +97,6 @@ static class DispatcherSendTests
         return (app, captured!);
     }
 
-    [SupportedOSPlatform("linux")]
     static void WaitForSend(LinuxDispatcher dispatcher) =>
         Assert.True(SpinWait.SpinUntil(() => dispatcher.Pending == 1, TimeSpan.FromSeconds(5)), "Send did not queue");
 

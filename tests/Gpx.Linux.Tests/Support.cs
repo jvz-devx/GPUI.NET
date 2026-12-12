@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using Gpx.Platform.Linux.Interop;
 using Gpx.Platform.Linux.Wayland;
 using Gpx.Platform.Linux.Wayland.Interop;
 
@@ -8,6 +9,7 @@ namespace Gpx.Linux.Tests;
 /// <summary>Skip helpers: Linux-only and display-only tests register as SKIP with the reason elsewhere.</summary>
 static class Env
 {
+    [SupportedOSPlatformGuard("linux")]
     public static bool IsLinux => OperatingSystem.IsLinux();
     public static bool HasDisplay => OperatingSystem.IsLinux() && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DISPLAY"))
         && LinuxBackendSelection.Select(Environment.GetEnvironmentVariable, () => WaylandNative.IsAvailable) == LinuxBackend.X11;
@@ -28,15 +30,25 @@ static class Env
             if (dir.Length > 0 && File.Exists(Path.Combine(dir, tool))) return Path.Combine(dir, tool);
         return null;
     }
-    public static void LinuxTest(this TestRegistry t, string name, Action body)
-    { if (IsLinux) t.Test(name, body); else t.Skip(name, "Linux only"); }
-    public static void DesktopTest(this TestRegistry t, string name, Action body)
+    [SupportedOSPlatform("linux")]
+    internal static unsafe bool Readable(int fd, int timeoutMs)
+    {
+        var f = new LibC.PollFd { fd = fd, events = LibC.POLLIN };
+        return LibC.poll(&f, 1, timeoutMs) == 1 && (f.revents & LibC.POLLIN) != 0;
+    }
+
+    public static void LinuxTest(this TestRegistry t, string name, Action? body)
+    {
+        if (!IsLinux) t.Skip(name, "Linux only");
+        else t.Test(name, body ?? throw new ArgumentNullException(nameof(body)));
+    }
+    public static void DesktopTest(this TestRegistry t, string name, Action? body)
     {
         if (!OperatingSystem.IsLinux()) { t.Skip(name, "Linux only"); return; }
         bool wayland = !string.Equals(Environment.GetEnvironmentVariable("GPX_LINUX_BACKEND"), "x11", StringComparison.OrdinalIgnoreCase)
             && (LinuxBackendSelection.TrySocket(Environment.GetEnvironmentVariable("WAYLAND_SOCKET"), out _) ||
                 !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY"))) && WaylandNative.IsAvailable;
-        if (wayland || HasDisplay) t.Test(name, body);
+        if (wayland || HasDisplay) t.Test(name, body ?? throw new ArgumentNullException(nameof(body)));
         else t.Skip(name, "requires Wayland or X11");
     }
     public static void DisplayTest(this TestRegistry t, string name, Action body)

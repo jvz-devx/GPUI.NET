@@ -1,5 +1,4 @@
 using Gpx.TestShared;
-using Gpx.Platform.Linux.Interop;
 
 namespace Gpx.Linux.Tests;
 
@@ -11,21 +10,24 @@ static class DispatcherTurnTests
     public static void Register(TestRegistry suite) => suite.Group("dispatcher/turn", tests =>
     {
         tests.LinuxTest("bursts of every size around the buffer growth points run once each in submission order, one eventfd write and one read per burst",
-            () => { if (OperatingSystem.IsLinux()) Bursts(); });
+            Env.IsLinux ? DispatcherTurnCases.Bursts : null);
         tests.LinuxTest("a turn with nothing queued and no wakeup pending makes no eventfd call",
-            () => { if (OperatingSystem.IsLinux()) IdleTurn(); });
+            Env.IsLinux ? DispatcherTurnCases.IdleTurn : null);
         tests.LinuxTest("a drain inside a running item finishes the outer turn first, then newer work, each item once",
-            () => { if (OperatingSystem.IsLinux()) NestedDrain(); });
+            Env.IsLinux ? DispatcherTurnCases.NestedDrain : null);
         tests.LinuxTest("dispose from a running item drops the rest of the turn and later submissions, releases them and closes the eventfd once",
-            () => { if (OperatingSystem.IsLinux()) DisposeFromItem(); });
+            Env.IsLinux ? DispatcherTurnCases.DisposeFromItem : null);
         tests.LinuxTest("dispose from another thread stops the turn before its next item",
-            () => { if (OperatingSystem.IsLinux()) DisposeFromOtherThread(); });
+            Env.IsLinux ? DispatcherTurnCases.DisposeFromOtherThread : null);
         tests.LinuxTest("the eventfd is readable exactly while work waits: four producers and a poll loop miss no wakeup and keep each producer's order",
-            () => { if (OperatingSystem.IsLinux()) PollLoop(); });
+            Env.IsLinux ? DispatcherTurnCases.PollLoop : null);
     });
+}
 
-    [SupportedOSPlatform("linux")]
-    static void Bursts()
+[SupportedOSPlatform("linux")]
+static class DispatcherTurnCases
+{
+    internal static void Bursts()
     {
         var wake = new CountingWakeFd();
         using var dispatcher = new LinuxDispatcher(wake: wake);
@@ -41,8 +43,7 @@ static class DispatcherTurnTests
         Assert.Equal(0, wake.ReadsWhileEmpty, "no read of an eventfd that had nothing to clear");
     }
 
-    [SupportedOSPlatform("linux")]
-    static void IdleTurn()
+    internal static void IdleTurn()
     {
         var wake = new CountingWakeFd();
         using var dispatcher = new LinuxDispatcher(wake: wake);
@@ -68,8 +69,7 @@ static class DispatcherTurnTests
         Assert.Equal(0, wake.ReadsWhileEmpty);
     }
 
-    [SupportedOSPlatform("linux")]
-    static void NestedDrain()
+    internal static void NestedDrain()
     {
         var wake = new CountingWakeFd();
         using var dispatcher = new LinuxDispatcher(wake: wake);
@@ -91,12 +91,10 @@ static class DispatcherTurnTests
         Assert.False(wake.Readable);
     }
 
-    [SupportedOSPlatform("linux")]
     static DispatcherTurnChecks Checks(LinuxDispatcher dispatcher) =>
         new(dispatcher, dispatcher.Drain, () => dispatcher.Pending, dispatcher.Dispose);
 
-    [SupportedOSPlatform("linux")]
-    static void DisposeFromItem()
+    internal static void DisposeFromItem()
     {
         var wake = new CountingWakeFd();
         var dispatcher = new LinuxDispatcher(wake: wake);
@@ -107,8 +105,7 @@ static class DispatcherTurnTests
         });
     }
 
-    [SupportedOSPlatform("linux")]
-    static void DisposeFromOtherThread()
+    internal static void DisposeFromOtherThread()
     {
         var wake = new CountingWakeFd();
         var dispatcher = new LinuxDispatcher(wake: wake);
@@ -121,8 +118,7 @@ static class DispatcherTurnTests
 
     /// <summary>The run loop's shape on the real eventfd: block in poll, drain, repeat. A wakeup that is lost shows as a poll that
     /// times out while work waits; a wakeup that is never cleared shows as a readable eventfd with nothing pending.</summary>
-    [SupportedOSPlatform("linux")]
-    static void PollLoop()
+    internal static void PollLoop()
     {
         using var dispatcher = new LinuxDispatcher();
         const int producers = 4, each = 5_000;
@@ -146,11 +142,11 @@ static class DispatcherTurnTests
         start.Set();
         while (ran < producers * each)
         {
-            Assert.True(Readable(dispatcher.WakeFd, 10_000), $"no wakeup within 10 s with {producers * each - ran} items outstanding");
+            Assert.True(Env.Readable(dispatcher.WakeFd, 10_000), $"no wakeup within 10 s with {producers * each - ran} items outstanding");
             dispatcher.Drain();
             turns++;
             int before = dispatcher.Pending;
-            bool readable = Readable(dispatcher.WakeFd, 0);
+            bool readable = Env.Readable(dispatcher.WakeFd, 0);
             int after = dispatcher.Pending;
             if (before > 0) Assert.True(readable, "work waits but the eventfd is not readable");
             if (readable) Assert.True(after > 0, "the eventfd is readable but nothing waits");
@@ -159,15 +155,8 @@ static class DispatcherTurnTests
         Assert.Equal(producers * each, ran);
         Assert.Equal(0, outOfOrder);
         Assert.Equal(0, dispatcher.Pending);
-        Assert.False(Readable(dispatcher.WakeFd, 0), "idle again: the eventfd is clear");
+        Assert.False(Env.Readable(dispatcher.WakeFd, 0), "idle again: the eventfd is clear");
         Assert.True(turns > 1, "the items arrived over more than one turn");
-    }
-
-    [SupportedOSPlatform("linux")]
-    static unsafe bool Readable(int fd, int timeoutMs)
-    {
-        var poll = new LibC.PollFd { fd = fd, events = LibC.POLLIN };
-        return LibC.poll(&poll, 1, timeoutMs) == 1 && (poll.revents & LibC.POLLIN) != 0;
     }
 
     /// <summary>An eventfd model that counts the calls: a write makes it readable, a read clears it. The dispatcher calls it under its
