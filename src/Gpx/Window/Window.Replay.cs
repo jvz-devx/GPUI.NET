@@ -147,7 +147,6 @@ internal sealed class PaintBuffer(PaintPosition start)
 
 public sealed partial class Window
 {
-    static readonly AccessibilityAction[] ReplayActions = Enum.GetValues<AccessibilityAction>();
     bool _paintRequested, _paintRefreshFrame;
     bool _scrollPaintRequested, _scrollPaint;
     int _surfacePaints;
@@ -281,7 +280,7 @@ public sealed partial class Window
     }
 
     PaintPosition PaintPositionNow() => new(_scene.Mark(), _nextInput.MouseListeners.Count, _nextInput.Cursors.Count, _nextInput.HoverWatches.Count,
-        _nextInput.Dispatch.MarkRange(), _nextInput.TabStops.LogCount, _surfacePaints, _a11yNext.Count, _a11yActiveDescForNext.Count);
+        _nextInput.Dispatch.MarkRange(), _nextInput.TabStops.LogCount, _surfacePaints, Accessibility.NodeCount, Accessibility.OwnerCount);
 
     /// <summary>Starts recording what is painted next. At the top level, previous is reused when it owns its buffer and has
     /// no children: the record and buffer are refilled and the snapshot reuses the buffer's storage.</summary>
@@ -294,12 +293,12 @@ public sealed partial class Window
         if (reused)
         {
             record = previous!;
-            record.Restart(start, _accessibilityActive, _groupOrder);
+            record.Restart(start, AccessibilityActive, _groupOrder);
         }
-        else record = new PaintRecord(parent?.Buffer ?? new(start), start, _accessibilityActive) { GroupFloor = _groupOrder };
+        else record = new PaintRecord(parent?.Buffer ?? new(start), start, AccessibilityActive) { GroupFloor = _groupOrder };
         record.Inspected = CollectInputNodes;
         _activePaintRecord = record;
-        return new(record, parent, _nextInput.InputHandler, _a11yFocusNext, _a11yActiveDescNext, reused);
+        return new(record, parent, _nextInput.InputHandler, Accessibility.FocusIndex, Accessibility.ActiveDescendantIndex, reused);
     }
 
     internal PaintRecord CapturePaint(PaintMark mark, PaintRecord? previous)
@@ -311,10 +310,7 @@ public sealed partial class Window
         record.Atlas = start.Scene.MonochromeSprites != end.Scene.MonochromeSprites ||
             start.Scene.PolychromeSprites != end.Scene.PolychromeSprites ? PlatformWindow.SpriteAtlas : null;
         if (!ReferenceEquals(mark.InputHandler, _nextInput.InputHandler)) record.InputHandler = _nextInput.InputHandler;
-        if (_a11yFocusNext >= start.A11yNodes && _a11yFocusNext != mark.A11yFocus)
-            record.A11yFocus = _a11yFocusNext - start.A11yNodes;
-        if (_a11yActiveDescNext >= start.A11yNodes && _a11yActiveDescNext != mark.A11yActiveDescendant)
-            record.A11yActiveDescendant = _a11yActiveDescNext - start.A11yNodes;
+        Accessibility.CaptureFocus(mark);
         if (mark.Parent is { } parent)
         {
             parent.AddChild(record);
@@ -353,41 +349,12 @@ public sealed partial class Window
             if (_nextInput.FocusOwners.TryGetValue(focus.Id, out var owner)) (buffer.FocusOwners ??= new())[focus.Id] = owner;
             if (_nextInput.SecureFocus.Contains(focus.Id)) (buffer.SecureFocus ??= new()).Add(focus.Id);
         }
-        if (_accessibilityActive)
-        {
-            buffer.A11yNodes = Slice(_a11yNext, start.A11yNodes);
-            buffer.A11yActiveDescendantFor = Slice(_a11yActiveDescForNext, start.A11yActiveDescendantFor);
-            foreach (var node in buffer.A11yNodes)
-                foreach (var action in ReplayActions)
-                    if (_a11yActionsNext.TryGetValue((node.Id, action), out var handler)) (buffer.A11yActions ??= new())[(node.Id, action)] = handler;
-        }
+        Accessibility.Capture(buffer);
     }
 
     internal void EndPaintCapture(PaintMark mark) => _activePaintRecord = mark.Parent;
 
-    static T[] Slice<T>(List<T> list, int from) => System.Runtime.InteropServices.CollectionsMarshal.AsSpan(list)[from..].ToArray();
-
-    void ReplayAccessibility(PaintRecord record)
-    {
-        var buffer = record.Buffer;
-        int from = record.Start.A11yNodes, end = record.End.A11yNodes;
-        if (!_accessibilityActive || from == end) return;
-        int offset = _a11yNext.Count - from, attach = _a11yStack.Count > 0 ? _a11yStack[^1] : -1;
-        for (int index = from; index < end; index++)
-        {
-            var node = buffer.A11yNodes[index - buffer.Start.A11yNodes];
-            _a11yNext.Add(node with { Index = index + offset, Parent = node.Parent < from ? attach : node.Parent + offset });
-            foreach (var action in ReplayActions)
-                if (buffer.A11yActions?.TryGetValue((node.Id, action), out var handler) == true) _a11yActionsNext[(node.Id, action)] = handler;
-        }
-        if (record.A11yFocus >= 0) _a11yFocusNext = from + offset + record.A11yFocus;
-        if (record.A11yActiveDescendant >= 0) _a11yActiveDescNext = from + offset + record.A11yActiveDescendant;
-        for (int index = record.Start.A11yActiveDescendantFor; index < record.End.A11yActiveDescendantFor; index++)
-        {
-            var entry = buffer.A11yActiveDescendantFor[index - buffer.Start.A11yActiveDescendantFor];
-            if (entry.Index >= from) _a11yActiveDescForNext.Add((entry.Index + offset, entry.Owner));
-        }
-    }
+    internal static T[] Slice<T>(List<T> list, int from) => System.Runtime.InteropServices.CollectionsMarshal.AsSpan(list)[from..].ToArray();
 
     internal void ReplayPaint(PaintRecord record)
     {
@@ -412,7 +379,7 @@ public sealed partial class Window
             _nextInput.TabStops.InsertPath(path, handle);
         }
         if (record.InputHandler is { } handler) _nextInput.InputHandler = handler;
-        ReplayAccessibility(record);
+        Accessibility.Replay(record);
         if (parent is not null)
         {
             record.Rebase(parent.Buffer, start, target);
@@ -455,7 +422,7 @@ public sealed partial class Window
         }
     }
 
-    internal bool CanReplayRecord(PaintRecord record) => record.Replayable && record.Accessibility == _accessibilityActive && !record.Inspected &&
+    internal bool CanReplayRecord(PaintRecord record) => record.Replayable && record.Accessibility == AccessibilityActive && !record.Inspected &&
         (record.Atlas is null || ReferenceEquals(record.Atlas, PlatformWindow.SpriteAtlas));
 
     // ---------------- moved replay: a cached view a scroll moved by whole device pixels (CachedViewElement.CanMove) ----------------

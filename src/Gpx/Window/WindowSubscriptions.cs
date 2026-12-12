@@ -30,7 +30,7 @@ internal sealed class WindowSubscriptions(Window window, AppCore core)
     internal Subscription ObserveVisibility(Action<WindowVisibility, Window, App> f)
     {
         if (window.IsClosed) return core.InactiveSubscription;
-        if (_visibility is null) window.PlatformWindow.OnVisibilityChange = _ => core.Batch(() => Notify(_visibility));
+        if (_visibility is null) window.PlatformWindow.OnVisibilityChange = OnVisibilityChanged;
         return core.AddListObserver(_visibility ??= [], (_, app) => f(window.Visibility, window, app), window: window);
     }
 
@@ -38,10 +38,14 @@ internal sealed class WindowSubscriptions(Window window, AppCore core)
     {
         if (window.IsClosed) return core.InactiveSubscription;
         if (_tabs is null && window.NativeTabs is { } tabs)
-            tabs.OnSystemWindowTabAction = action => core.Batch(() => Notify(_tabs, action));
+            tabs.OnSystemWindowTabAction = OnTabAction;
         // Pass the action through the dispatch, never a shared "last action": callbacks can nest.
         return core.AddListObserver(_tabs ??= [], (payload, app) => f((SystemWindowTabAction)payload!, window, app), window: window);
     }
+
+    // Keep platform hooks outside the registration closures: they outlive individual observers.
+    void OnVisibilityChanged(WindowVisibility _) => core.Batch(() => Notify(_visibility));
+    void OnTabAction(SystemWindowTabAction action) => core.Batch(() => Notify(_tabs, action));
 
     internal void Activated(ref CallbackErrors errors)
     {

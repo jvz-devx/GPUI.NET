@@ -177,7 +177,7 @@ static class AccessibilityIncrementalTests
     }
 
     static object? Field(Window window, string name) =>
-        typeof(Window).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(window);
+        typeof(WindowAccessibility).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(window.Accessibility);
 
     static AccessibilityTree Frame(TestAppContext cx, Window w, bool paintOnly = false)
     {

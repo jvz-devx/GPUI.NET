@@ -396,9 +396,9 @@ public sealed partial class Interactivity
                     owner.PaintScrollListener(hitbox, state, style, window);
                 }
                 owner.PaintKeyboardListeners(hitbox, state, window);
-                if (a11y >= 0) window.PushAccessibilityParent(a11y);
+                if (a11y >= 0) window.Accessibility.PushAccessibilityParent(a11y);
                 callback(style, window, cx, args);
-                if (a11y >= 0) window.PopAccessibilityParent();
+                if (a11y >= 0) window.Accessibility.PopAccessibilityParent();
                 if (hitbox is not null && owner.ScrollFor(state) is { } sh && !style.ScrollbarHidden) owner.PaintScrollbars(sh, bounds, style, window);
                 if (hitbox is not null && owner.Group is not null) window.PopGroupHitbox(owner.Group);
                 if (owner.TabGroup) window.EndTabGroup();

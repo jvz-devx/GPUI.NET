@@ -26,10 +26,10 @@ static class WindowLifecycleTests
     static extern ref Dictionary<(GlobalElementId, Type), object?> NextState(Window window);
 
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_a11yActions")]
-    static extern ref Dictionary<(string, AccessibilityAction), Action<Window, App>> Actions(Window window);
+    static extern ref Dictionary<(string, AccessibilityAction), Action<Window, App>> Actions(WindowAccessibility window);
 
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_a11yActionsNext")]
-    static extern ref Dictionary<(string, AccessibilityAction), Action<Window, App>> NextActions(Window window);
+    static extern ref Dictionary<(string, AccessibilityAction), Action<Window, App>> NextActions(WindowAccessibility window);
 
     const BindingFlags PrivateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
     static int RetainedLines(TextSystem text) =>
@@ -222,8 +222,8 @@ static class WindowLifecycleTests
             if (mode == "inactive") window.AccessibilityActive = false;
             else window.Close();
             Assert.False(window.PerformAccessibilityAction(id, AccessibilityAction.Click, cx.App));
-            Assert.Equal(0, Actions(window).Count);
-            Assert.Equal(0, NextActions(window).Count);
+            Assert.Equal(0, Actions(window.Accessibility).Count);
+            Assert.Equal(0, NextActions(window.Accessibility).Count);
         }
         Assert.Equal(0, actions);
     }

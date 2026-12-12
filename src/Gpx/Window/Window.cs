@@ -73,6 +73,7 @@ public sealed partial class Window
         _core = core;
         PlatformWindow = platformWindow;
         _subscriptions = new WindowSubscriptions(this, core);
+        Accessibility = new WindowAccessibility(this, core);
         Id = id;
         Handle = new AnyWindowHandle(this);
         StackSeq = ++core.StackCounter;
@@ -428,7 +429,7 @@ public sealed partial class Window
         _testRoot = null;
         _subscriptions.Close(ref errors);
         errors.Run(CloseInput);
-        AccessibilityClose();
+        Accessibility.Close();
         errors.Run(ClearCompletedImages);
         TextSystem.ReleaseLineFrame(_textLines);
         _core.RemoveWindow(this);

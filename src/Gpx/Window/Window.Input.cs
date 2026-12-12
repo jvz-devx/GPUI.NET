@@ -108,7 +108,7 @@ public sealed partial class Window
     internal void InputBeginFrame()
     {
         RecordResizeIfChanged();
-        AccessibilityBeginFrame();
+        Accessibility.BeginFrame();
         _nextInput.Clear();
         _inFrame = true;
         _hitTestStale = true;
@@ -178,7 +178,7 @@ public sealed partial class Window
         _hitTestStale = false;
         PlatformWindow.SetInputHandler(_renderedInput.InputHandler);
         ResetCursorStyle(cx);
-        AccessibilityEndFrame();
+        Accessibility.EndFrame();
         if (IsClosed) return;
         var curPath = FocusPathOf(_renderedInput);
         FireFocusEvents(prevPath, curPath, cx, ref focusErrors);

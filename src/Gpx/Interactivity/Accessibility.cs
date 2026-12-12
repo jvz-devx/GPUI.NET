@@ -427,41 +427,41 @@ public sealed partial class Interactivity
         if (!window.AccessibilityActive || Aria is not { Role: { } role } a) return -1;
         if (id is null)
         {
-            window.WarnAccessibility($"{role} node{(a.Label is { } l ? $" \"{l}\"" : "")} dropped: the element has no id. Add .Id(\"some-name\") next to .Role(..) " +
+            window.Accessibility.WarnAccessibility($"{role} node{(a.Label is { } l ? $" \"{l}\"" : "")} dropped: the element has no id. Add .Id(\"some-name\") next to .Role(..) " +
                 "(accessibility nodes need a stable id across frames).");
             return -1;
         }
         var actions = AccessibilityActions.None;
         // Last frame's node for the same id path hands back its key string and built-in handlers, so neither is rebuilt.
-        int previous = window.PreviousAccessibilityIndex(id);
-        var key = window.AccessibilityKey(id, previous);
+        int previous = window.Accessibility.PreviousAccessibilityIndex(id);
+        var key = window.Accessibility.AccessibilityKey(id, previous);
         AccessibilityClickAction? click = null;
         if (a.Click is { } customClick)
         {
             actions |= AccessibilityActions.Click;
-            window.OnAccessibilityAction(key, AccessibilityAction.Click, customClick);
+            window.Accessibility.OnAccessibilityAction(key, AccessibilityAction.Click, customClick);
         }
         else if (_clickListeners is { Count: > 0 } clicks && !a.Disabled)
         {
             actions |= AccessibilityActions.Click;
-            click = window.AccessibilityClickFor(previous, clicks, bounds);
-            window.OnAccessibilityAction(key, AccessibilityAction.Click, click.Handler);
+            click = window.Accessibility.AccessibilityClickFor(previous, clicks, bounds);
+            window.Accessibility.OnAccessibilityAction(key, AccessibilityAction.Click, click.Handler);
         }
         var focusHandle = TrackedFocusHandle ?? state?.FocusHandle;
         AccessibilityFocusAction? focus = null;
         if (focusHandle is { } fh)
         {
             actions |= AccessibilityActions.Focus;
-            focus = window.AccessibilityFocusFor(previous, fh);
-            window.OnAccessibilityAction(key, AccessibilityAction.Focus, focus.Handler);
+            focus = window.Accessibility.AccessibilityFocusFor(previous, fh);
+            window.Accessibility.OnAccessibilityAction(key, AccessibilityAction.Focus, focus.Handler);
         }
         foreach (var (act, h) in OrEmpty(a.OtherActions))
         {
             actions |= (AccessibilityActions)(1 << (int)act);
-            window.OnAccessibilityAction(key, act, h);
+            window.Accessibility.OnAccessibilityAction(key, act, h);
         }
         bool focused = focusHandle?.IsFocused(window) ?? false;
-        return window.AddAccessibilityNode(id, key, role, a, bounds, focused, actions, click, focus);
+        return window.Accessibility.AddAccessibilityNode(id, key, role, a, bounds, focused, actions, click, focus);
     }
 }
 
@@ -601,33 +601,8 @@ internal readonly struct AccessibilityValues
 
 public sealed partial class Window
 {
-    bool _accessibilityActive;
-    readonly List<AccessibilityNode> _a11yNext = [];
-    readonly List<int> _a11yStack = [];
-    // Swapped at the end of each frame: _a11yActions serves PerformAccessibilityAction, _a11yActionsNext collects the next frame.
-    Dictionary<(string, AccessibilityAction), Action<Window, App>> _a11yActionsNext = [], _a11yActions = [];
-    int _a11yFocusNext = -1, _a11yActiveDescNext = -1;
-    readonly List<(int Index, FocusHandle Owner)> _a11yActiveDescForNext = [];
-    AccessibilityTree _a11yTree = new([], -1);
-    // The published tree's nodes (_a11yTree.Nodes) and, per node index, what the frame that made them recorded: the element id
-    // path and the built-in handlers. Nodes replayed from a cached view leave their slot empty. The next frame reads them to
-    // reuse unchanged nodes, keys and handlers; _a11ySlotsNext collects the frame being drawn.
-    AccessibilityNode[] _a11yNodes = [];
-    AccessibilitySlot[] _a11ySlots = [], _a11ySlotsNext = [];
-    int _a11ySlotsUsed, _a11ySlotsNextUsed, _a11ySmallFrames;
-    // Last frame's node index by id path, built on the first id this frame finds at another index (nodes inserted or removed).
-    readonly Dictionary<GlobalElementId, int> _a11yPreviousIndex = [];
-    bool _a11yPreviousIndexBuilt;
-    IPlatformAccessibility? _platformA11y;
-    /// <summary>The adapter handed to IWindowAccessibility.Accessibility (set on the first frame).</summary>
-    internal IPlatformAccessibility? PlatformAccessibility => _platformA11y;
-
-    readonly struct AccessibilitySlot(GlobalElementId id, AccessibilityClickAction? click, AccessibilityFocusAction? focus)
-    {
-        public readonly GlobalElementId? Id = id;
-        public readonly AccessibilityClickAction? Click = click;
-        public readonly AccessibilityFocusAction? Focus = focus;
-    }
+    internal readonly WindowAccessibility Accessibility;
+    internal IPlatformAccessibility? PlatformAccessibility => Accessibility.Attached ? Accessibility : null;
 
     /// <summary>
     /// Turns accessibility tree collection on (the platform layer sets it when an assistive technology asks, tests set it
@@ -638,35 +613,20 @@ public sealed partial class Window
     /// <exception cref="InvalidOperationException">Set off the UI thread.</exception>
     public bool AccessibilityActive
     {
-        get => _accessibilityActive;
-        set
-        {
-            _core.CheckThread("Window.AccessibilityActive");
-            if (IsClosed || _accessibilityActive == value) return;
-            _accessibilityActive = value;
-            if (!value) ClearAccessibilityActions();
-            Refresh();
-        }
+        get => Accessibility.AccessibilityActive;
+        set => Accessibility.AccessibilityActive = value;
     }
 
-    readonly HashSet<string> _a11yWarned = [];
-    readonly List<string> _a11yWarnings = [];
     /// <summary>
     /// Problems found while collecting the tree (for example a <c>.Role(..)</c> on an element without <c>.Id(..)</c>, which produces no
     /// node). Each distinct message is listed once per window and also written once to stderr as <c>[gpx] a11y: ...</c>.
     /// Only filled while <see cref="AccessibilityActive"/> is on.
     /// </summary>
-    public IReadOnlyList<string> AccessibilityWarnings => _a11yWarnings;
-    internal void WarnAccessibility(string message)
-    {
-        if (!_a11yWarned.Add(message)) return;
-        _a11yWarnings.Add(message);
-        Console.Error.WriteLine("[gpx] a11y: " + message);
-    }
+    public IReadOnlyList<string> AccessibilityWarnings => Accessibility.AccessibilityWarnings;
 
     /// <summary>The accessibility tree of the last drawn frame (empty while <see cref="AccessibilityActive"/> is off). A frame whose
     /// nodes and focus are all unchanged keeps the same instance.</summary>
-    public AccessibilityTree AccessibilityTree => _a11yTree;
+    public AccessibilityTree AccessibilityTree => Accessibility.Tree;
 
     /// <summary>Raised after a frame whose accessibility tree differs from the previous one (platform layer: post AX
     /// notifications).</summary>
@@ -675,178 +635,8 @@ public sealed partial class Window
     /// is turned off raises it once with an empty tree when the previous tree had nodes.</remarks>
     public event Action<Window, AccessibilityTree>? AccessibilityTreeChanged
     {
-        add { _core.CheckThread("Window.AccessibilityTreeChanged"); _accessibilityTreeChanged += value; }
-        remove { _core.CheckThread("Window.AccessibilityTreeChanged"); _accessibilityTreeChanged -= value; }
-    }
-
-    Action<Window, AccessibilityTree>? _accessibilityTreeChanged;
-
-    /// <summary>The index of last frame's node for <paramref name="id"/>, or -1. Checks the index the next node gets first.</summary>
-    internal int PreviousAccessibilityIndex(GlobalElementId id)
-    {
-        int index = _a11yNext.Count, count = Math.Min(_a11yNodes.Length, _a11ySlotsUsed);
-        if (index < count && _a11ySlots[index].Id is { } same && (ReferenceEquals(same, id) || same.Equals(id))) return index;
-        if (count == 0) return -1;
-        if (!_a11yPreviousIndexBuilt)
-        {
-            _a11yPreviousIndexBuilt = true;
-            for (int i = 0; i < count; i++) if (_a11ySlots[i].Id is { } previous) _a11yPreviousIndex.TryAdd(previous, i);
-        }
-        return _a11yPreviousIndex.TryGetValue(id, out int found) ? found : -1;
-    }
-
-    /// <summary>Reuse the encoded path only for the same structured id. Its encoding is independent of the frame's culture.</summary>
-    internal string AccessibilityKey(GlobalElementId id, int previous) => previous >= 0 ? _a11yNodes[previous].Id : id.ToString();
-
-    internal AccessibilityClickAction AccessibilityClickFor(int previous, List<Action<ClickEvent, Window, App>> listeners, Bounds bounds) =>
-        previous >= 0 && _a11ySlots[previous].Click is { } last && last.Matches(listeners, bounds) ? last : new(listeners, bounds);
-
-    internal AccessibilityFocusAction AccessibilityFocusFor(int previous, FocusHandle focus) =>
-        previous >= 0 && _a11ySlots[previous].Focus is { } last && ReferenceEquals(last.Focus, focus) ? last : new(focus);
-
-    internal int AddAccessibilityNode(GlobalElementId id, string key, AccessibilityRole role, AriaProperties a, Bounds bounds, bool focused,
-        AccessibilityActions actions, AccessibilityClickAction? click, AccessibilityFocusAction? focus)
-    {
-        int index = _a11yNext.Count;
-        int parent = _a11yStack.Count > 0 ? _a11yStack[^1] : -1;
-        var values = new AccessibilityValues(index, parent, key, role, a, bounds, focused, actions);
-        // Last frame's node at this index is reused only when every value matches, focus included: cached-view capture copies
-        // _a11yNext during paint, so it must hold exactly the node a new one would be.
-        _a11yNext.Add(index < _a11yNodes.Length && values.Matches(_a11yNodes[index]) ? _a11yNodes[index] : values.ToNode());
-        if (index >= _a11ySlotsNext.Length) Array.Resize(ref _a11ySlotsNext, Math.Max(16, index * 2));
-        _a11ySlotsNext[index] = new(id, click, focus);
-        _a11ySlotsNextUsed = index + 1;
-        if (focused) _a11yFocusNext = index;
-        if (a.ActiveDescendant) _a11yActiveDescNext = index;
-        if (a.ActiveDescendantFor is { } owner) _a11yActiveDescForNext.Add((index, owner));
-        return index;
-    }
-
-    internal void PushAccessibilityParent(int index) => _a11yStack.Add(index);
-    internal void PopAccessibilityParent() { if (_a11yStack.Count > 0) _a11yStack.RemoveAt(_a11yStack.Count - 1); }
-    internal void OnAccessibilityAction(string id, AccessibilityAction action, Action<Window, App> handler)
-    {
-        if (_accessibilityActive && !IsClosed) _a11yActionsNext[(id, action)] = handler;
-    }
-
-    void ClearAccessibilityActions()
-    {
-        _a11yActions.Clear();
-        _a11yActionsNext.Clear();
-        Array.Clear(_a11ySlots, 0, _a11ySlotsUsed);
-        Array.Clear(_a11ySlotsNext, 0, _a11ySlotsNextUsed);
-        _a11ySlotsUsed = _a11ySlotsNextUsed = 0;
-        if (_a11yPreviousIndexBuilt) { _a11yPreviousIndex.Clear(); _a11yPreviousIndexBuilt = false; }
-    }
-
-    // Collection is off or the window closed: give back the storage the largest tree grew.
-    void ReleaseAccessibilityStorage()
-    {
-        _a11ySlots = []; _a11ySlotsNext = [];
-        _a11ySmallFrames = 0;
-        _a11yNext.Clear(); _a11yNext.TrimExcess();
-        _a11yStack.Clear();
-        _a11yActiveDescForNext.Clear();
-        _a11yActions.TrimExcess(); _a11yActionsNext.TrimExcess(); _a11yPreviousIndex.TrimExcess();
-    }
-
-    void AccessibilityClose()
-    {
-        _accessibilityActive = false;
-        ClearAccessibilityActions();
-        ReleaseAccessibilityStorage();
-        _a11yNodes = [];
-        _a11yTree = new(_a11yNodes, -1);
-        _accessibilityTreeChanged = null;
-    }
-
-    void AccessibilityBeginFrame()
-    {
-        if (_platformA11y is null)
-        {
-            // Headless clients still need the adapter even without an OS bridge.
-            var adapter = new WindowAccessibility(this, _core);
-            if (PlatformWindow is IWindowAccessibility host) host.Accessibility = adapter;
-            _platformA11y = adapter;
-        }
-        _a11yNext.Clear(); _a11yStack.Clear(); _a11yActionsNext.Clear();
-        _a11yFocusNext = -1; _a11yActiveDescNext = -1; _a11yActiveDescForNext.Clear();
-        // A frame that never reached AccessibilityEndFrame leaves its slots and index behind.
-        if (_a11ySlotsNextUsed > 0) { Array.Clear(_a11ySlotsNext, 0, _a11ySlotsNextUsed); _a11ySlotsNextUsed = 0; }
-        if (_a11yPreviousIndexBuilt) { _a11yPreviousIndex.Clear(); _a11yPreviousIndexBuilt = false; }
-    }
-
-    void AccessibilityEndFrame()
-    {
-        if (!_accessibilityActive)
-        {
-            ClearAccessibilityActions();
-            if (_a11ySlots.Length > 0 || _a11ySlotsNext.Length > 0) ReleaseAccessibilityStorage();
-            // Switching collection off empties the tree; tell the platform bridges so they disconnect the old nodes
-            // (UIA providers, NSAccessibility elements, AT-SPI objects) instead of serving stale ones.
-            if (_a11yTree.Nodes.Count > 0) { _a11yNodes = []; _a11yTree = new(_a11yNodes, -1); _accessibilityTreeChanged?.Invoke(this, _a11yTree); }
-            return;
-        }
-        int focused = _a11yFocusNext;
-        // aria-activedescendant: honored only while a focused node is one of its ancestors (GPUI parity).
-        if (_a11yActiveDescNext >= 0 && focused >= 0)
-            for (int p = _a11yNext[_a11yActiveDescNext].Parent; p >= 0; p = _a11yNext[p].Parent)
-                if (p == focused) { focused = _a11yActiveDescNext; break; }
-        // AriaActiveDescendantFor(owner): honored while owner holds keyboard focus, wherever owner's element is (last claim wins).
-        for (int i = _a11yActiveDescForNext.Count - 1; i >= 0; i--)
-            if (_a11yActiveDescForNext[i].Owner.IsFocused(this)) { focused = _a11yActiveDescForNext[i].Index; break; }
-        // Settle each node's focus (rewritten for all nodes only when an active descendant moved it), then put last frame's node
-        // back wherever this frame's is identical to it. A frame with no change keeps last frame's tree and allocates nothing.
-        // Paint is over: cached-view captures already copied _a11yNext, so these writes reach only the published tree.
-        bool rewriteFocus = focused != _a11yFocusNext;
-        var previous = _a11yNodes;
-        var nodes = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_a11yNext);
-        bool same = nodes.Length == previous.Length && focused == _a11yTree.Focused;
-        bool changed = !same;   // AccessibilityTree.SameAs: same focus and record-equal nodes
-        for (int i = 0; i < nodes.Length; i++)
-        {
-            var node = nodes[i];
-            bool nodeFocused = rewriteFocus ? i == focused : node.Focused;
-            var last = i < previous.Length ? previous[i] : null;
-            if (ReferenceEquals(node, last) && node.Focused == nodeFocused) continue;
-            if (last is not null && new AccessibilityValues(node, nodeFocused).Matches(last)) { nodes[i] = last; continue; }
-            if (node.Focused != nodeFocused) nodes[i] = node = node with { Focused = nodeFocused };
-            same = false;
-            if (!changed && !node.Equals(last)) changed = true;
-        }
-        if (!same)
-        {
-            _a11yNodes = _a11yNext.ToArray();
-            _a11yTree = new AccessibilityTree(_a11yNodes, focused);
-        }
-        (_a11yActions, _a11yActionsNext) = (_a11yActionsNext, _a11yActions);
-        _a11yActionsNext.Clear();
-        _a11yActiveDescForNext.Clear();
-        // This frame's slots become the ones the next frame reads; the frame before's are dropped with what they hold.
-        (_a11ySlots, _a11ySlotsNext) = (_a11ySlotsNext, _a11ySlots);
-        Array.Clear(_a11ySlotsNext, 0, _a11ySlotsUsed);
-        _a11ySlotsUsed = _a11ySlotsNextUsed;
-        _a11ySlotsNextUsed = 0;
-        if (_a11yPreviousIndexBuilt) { _a11yPreviousIndex.Clear(); _a11yPreviousIndexBuilt = false; }
-        ShedAccessibilityStorage();
-        if (changed) _accessibilityTreeChanged?.Invoke(this, _a11yTree);
-    }
-
-    // After eight frames in a row that used a quarter of the node storage or less, shed it to twice that use (at least 256 nodes),
-    // so a tree that shrank for good stops holding its largest frame's arrays and tables.
-    void ShedAccessibilityStorage()
-    {
-        int used = _a11yNext.Count, capacity = _a11yNext.Capacity;
-        if (capacity <= 256 || used > capacity / 4) { _a11ySmallFrames = 0; return; }
-        if (++_a11ySmallFrames < 8) return;
-        _a11ySmallFrames = 0;
-        int keep = Math.Max(256, used * 2);
-        _a11yNext.Capacity = keep;
-        if (_a11ySlots.Length > keep) Array.Resize(ref _a11ySlots, keep);
-        if (_a11ySlotsNext.Length > keep) _a11ySlotsNext = new AccessibilitySlot[keep];
-        _a11yActions.TrimExcess(Math.Max(keep, _a11yActions.Count));
-        _a11yActionsNext.TrimExcess(keep);
-        _a11yPreviousIndex.TrimExcess(keep);
+        add { _core.CheckThread("Window.AccessibilityTreeChanged"); Accessibility.Changed += value; }
+        remove { _core.CheckThread("Window.AccessibilityTreeChanged"); Accessibility.Changed -= value; }
     }
 
     /// <summary>
@@ -863,29 +653,5 @@ public sealed partial class Window
     /// application.</exception>
     /// <remarks>The handler runs synchronously and its exceptions propagate; the window redraws after it returns.</remarks>
     public bool PerformAccessibilityAction(string id, AccessibilityAction action, App cx)
-    {
-        _core.CheckThread("Window.PerformAccessibilityAction");
-        CheckApp(cx);
-        if (IsClosed || !_accessibilityActive || !_a11yActions.TryGetValue((id, action), out var h)) return false;
-        h(this, cx);
-        Refresh();
-        return true;
-    }
-}
-
-/// <summary>Adapter that hands a window's accessibility tree to the platform layer (<see cref="IWindowAccessibility.Accessibility"/>).</summary>
-internal sealed class WindowAccessibility : IPlatformAccessibility
-{
-    readonly Window _window;
-    readonly AppCore _core;
-    internal WindowAccessibility(Window window, AppCore core)
-    {
-        _window = window; _core = core;
-        window.AccessibilityTreeChanged += (_, tree) => TreeChanged?.Invoke(tree);
-    }
-    public bool Active { get => _window.AccessibilityActive; set => _core.Batch(() => { _window.AccessibilityActive = value; }); }
-    public AccessibilityTree Tree => _window.AccessibilityTree;
-    public event Action<AccessibilityTree>? TreeChanged;
-    public bool Perform(string nodeId, AccessibilityAction action) =>
-        _core.Batch(() => !_window.IsClosed && _window.PerformAccessibilityAction(nodeId, action, _core.Root));
+        => Accessibility.PerformAccessibilityAction(id, action, cx);
 }

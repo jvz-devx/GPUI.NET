@@ -219,6 +219,7 @@ core-callback-regressions/raw headless input captures UI context and restores th
 core-callback-regressions/worker close leaves window and root intact until UI close
 core-callback-regressions/worker title change leaves platform title and subsequent tab notifications intact
 core-callback-regressions/worker window mutators and quit-hook registration reject before writing
+decoded image budget/evicted deliveries live until DropImage or the next full frame
 decoded image budget/explicit retain-all survives pressure until the caller drops it
 decoded image budget/preload deduplicates loads and evicts old decoded images
 decoded image budget/visible images over budget settle across refresh and can be dropped
