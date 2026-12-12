@@ -105,11 +105,24 @@ internal sealed class ThreadSymbols
 
     /// <summary>True when <paramref name="type"/> is a main-thread Gpx type or derives from one (Context&lt;T&gt; from App, Entity&lt;T&gt; from
     /// AnyEntity, WindowHandle&lt;V&gt; from AnyWindowHandle).</summary>
-    public bool IsMainThreadType(ITypeSymbol? type)
+    bool IsMainThreadType(ITypeSymbol? type)
     {
         foreach (var target in _mainThreadTypes)
             if (DerivesFrom(type, target)) return true;
         return false;
+    }
+
+    /// <summary>Report a chain like app.ActiveWindow.Focus(h) only at its first main-thread member.</summary>
+    public IEnumerable<(IOperation Operation, ISymbol Member)> MainThreadUses(IEnumerable<IOperation> operations, IOperation? ownedBody)
+    {
+        foreach (var operation in operations)
+        {
+            if (MainThreadMember(operation, ownedBody, out var receiver) is not { } member) continue;
+            if (receiver is not null && Statements.Unwrap(receiver) is IConditionalAccessInstanceOperation)
+                receiver = Statements.ConditionalReceiver(operation) ?? receiver;
+            if (receiver is null || MainThreadMember(Statements.Unwrap(receiver), ownedBody, out _) is null)
+                yield return (operation, member);
+        }
     }
 
     /// <summary>The Gpx member <paramref name="operation"/> uses when that member may only run on the main thread, else null:
@@ -122,15 +135,15 @@ internal sealed class ThreadSymbols
     /// <paramref name="ownedBody"/> (a standalone <c>new Subscription(...)</c> is disposed on its creating thread).</item>
     /// </list>
     /// <c>Equals</c>, <c>GetHashCode</c> and <c>ToString</c> overrides are always safe.</summary>
-    public ISymbol? MainThreadMember(IOperation operation, IOperation? ownedBody)
+    ISymbol? MainThreadMember(IOperation operation, IOperation? ownedBody, out IOperation? instance)
     {
         ISymbol? member;
-        IOperation? instance;
+        instance = null;
         ImmutableArray<IArgumentOperation> arguments = default;
         switch (operation)
         {
             case IInvocationOperation invocation: member = invocation.TargetMethod; instance = invocation.Instance; arguments = invocation.Arguments; break;
-            case IObjectCreationOperation creation: member = creation.Constructor; instance = null; arguments = creation.Arguments; break;
+            case IObjectCreationOperation creation: member = creation.Constructor; arguments = creation.Arguments; break;
             case IPropertyReferenceOperation property: member = property.Property; instance = property.Instance; arguments = property.Arguments; break;
             case IFieldReferenceOperation field: member = field.Field; instance = field.Instance; break;
             case IEventReferenceOperation @event: member = @event.Event; instance = @event.Instance; break;
@@ -146,25 +159,6 @@ internal sealed class ThreadSymbols
                 if (argument.Value is { } value && Statements.Unwrap(value).Type is { } type && (Gpx.IsApp(type) || Gpx.IsWindow(type)))
                     return member;
         return null;
-    }
-
-    /// <summary>True when the receiver of <paramref name="operation"/> is itself a main-thread member access, so a chain such as
-    /// <c>app.ActiveWindow.Focus(h)</c> is reported once, at its first main-thread member.</summary>
-    public bool ReceiverReported(IOperation operation, IOperation? ownedBody)
-    {
-        var instance = operation switch
-        {
-            IInvocationOperation invocation => invocation.Instance,
-            IPropertyReferenceOperation property => property.Instance,
-            IFieldReferenceOperation field => field.Instance,
-            IEventReferenceOperation @event => @event.Instance,
-            _ => null,
-        };
-        if (instance is not null && Statements.Unwrap(instance) is IConditionalAccessInstanceOperation)
-            // a?.B(): the receiver is the conditional access's operand.
-            for (var current = operation.Parent; current is not null; current = current.Parent)
-                if (current is IConditionalAccessOperation access) { instance = access.Operation; break; }
-        return instance is not null && MainThreadMember(Statements.Unwrap(instance), ownedBody) is not null;
     }
 
     bool IsSafeOverride(ISymbol member)
@@ -257,12 +251,7 @@ internal sealed class ThreadSymbols
 
     string? Starter(IArgumentOperation argument)
     {
-        var (method, all) = argument.Parent switch
-        {
-            IInvocationOperation invocation => (invocation.TargetMethod, invocation.Arguments),
-            IObjectCreationOperation construction when construction.Constructor is not null => (construction.Constructor, construction.Arguments),
-            _ => (null, default),
-        };
+        var (method, all) = Statements.Call(argument.Parent);
         if (method is null) return null;
         var type = method.ContainingType?.OriginalDefinition;
         if (Is(type, Gpx.BackgroundExecutor) && method.Name == "Run") return "BackgroundExecutor.Run";
@@ -286,21 +275,6 @@ internal sealed class ThreadSymbols
 
     bool IsDefaultScheduler(IOperation value) =>
         Statements.Unwrap(value) is IPropertyReferenceOperation { Property.Name: "Default" } property && Is(property.Property.ContainingType, _taskScheduler);
-
-    /// <summary>The direct operations of a function body: every descendant except the bodies of nested lambdas, anonymous methods and
-    /// local functions, which run at another time (or on another thread).</summary>
-    public static IEnumerable<IOperation> Direct(IOperation body)
-    {
-        var stack = new Stack<IOperation>();
-        stack.Push(body);
-        while (stack.Count > 0)
-        {
-            var operation = stack.Pop();
-            yield return operation;
-            foreach (var child in operation.ChildOperations)
-                if (child is not (IAnonymousFunctionOperation or ILocalFunctionOperation)) stack.Push(child);
-        }
-    }
 
     /// <summary>The lambda passed as the body of a non-guard <c>App.Spawn</c> or <c>Context&lt;T&gt;.Spawn</c> call, else null.</summary>
     public IAnonymousFunctionOperation? SpawnBody(IInvocationOperation invocation) =>
@@ -351,34 +325,14 @@ internal sealed class ThreadSymbols
         return null;
     }
 
-    /// <summary>The value <paramref name="local"/> is declared with in <paramref name="function"/> and its declarator, when the local is
-    /// never assigned again there.</summary>
-    public static (IOperation Initializer, IOperation Declarator)? SingleInitializer(IOperation function, ILocalSymbol local)
-    {
-        IOperation? initializer = null, declared = null;
-        foreach (var operation in Direct(function))
-            switch (operation)
-            {
-                case IVariableDeclaratorOperation declarator when SymbolEqualityComparer.Default.Equals(declarator.Symbol, local):
-                    initializer = declarator.Initializer?.Value ?? (declarator.Parent as IVariableDeclarationOperation)?.Initializer?.Value;
-                    declared = declarator;
-                    break;
-                case IAssignmentOperation { Target: ILocalReferenceOperation target } when SymbolEqualityComparer.Default.Equals(target.Local, local):
-                case IArgumentOperation { Parameter.RefKind: RefKind.Ref or RefKind.Out, Value: ILocalReferenceOperation passed } when SymbolEqualityComparer.Default.Equals(passed.Local, local):
-                    return null;
-            }
-        return initializer is null || declared is null ? null : (Statements.Unwrap(initializer), declared);
-    }
-
     /// <summary>The <c>ConfigureAwait(false)</c> call <paramref name="await"/> awaits (also <c>ConfigureAwait(options)</c> with a constant
     /// <see cref="System.Threading.Tasks.ConfigureAwaitOptions"/> that lacks ContinueOnCapturedContext), else null. A local awaited
     /// once and declared with that call (<c>var t = x.ConfigureAwait(false); await t;</c>) counts too.</summary>
-    public IInvocationOperation? ConfigureAwaitFalse(IAwaitOperation await)
+    public IInvocationOperation? ConfigureAwaitFalse(IAwaitOperation await, IReadOnlyList<IOperation> operations)
     {
         var awaited = Statements.Unwrap(await.Operation);
-        if (awaited is ILocalReferenceOperation { Local: var local } && EnclosingFunction(await) is { } function &&
-            Direct(function).Count(o => o is ILocalReferenceOperation reference && SymbolEqualityComparer.Default.Equals(reference.Local, local)) == 1 &&
-            SingleInitializer(function, local) is var (initializer, _))
+        if (awaited is ILocalReferenceOperation { Local: var local } &&
+            Statements.SingleInitializer(operations, local, singleUse: true) is var (initializer, _))
             awaited = initializer;
         if (awaited is not IInvocationOperation { TargetMethod.Name: "ConfigureAwait", Arguments.Length: 1 } call ||
             !Gpx.IsTask(call.TargetMethod.ContainingType))

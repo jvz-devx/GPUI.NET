@@ -7,40 +7,32 @@ namespace Gpx.Analyzers.CodeFixes;
 /// type, the call's line and the counter. No fix for <c>foreach</c>, <c>while</c> or item builders, where the right key is domain data
 /// (an item id) the fix cannot know, and none when the call passes its own file or line.</summary>
 [ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(UseKeyedStateCodeFix))]
-public sealed class UseKeyedStateCodeFix : CodeFixProvider
+public sealed class UseKeyedStateCodeFix() : GpxCodeFix([GpxRules.UseStateInLoop.Id], "GPX7001.UseKeyedState", Register)
 {
-    /// <inheritdoc/>
-    public override ImmutableArray<string> FixableDiagnosticIds { get; } = ImmutableArray.Create(GpxRules.UseStateInLoop.Id);
-
-    /// <inheritdoc/>
-    public override FixAllProvider GetFixAllProvider() => WellKnownFixAllProviders.BatchFixer;
-
-    /// <inheritdoc/>
-    public override Task RegisterCodeFixesAsync(CodeFixContext context) =>
-        context.ForEachAsync("GPX7001.UseKeyedState", static (site, model) =>
-        {
-            if (RenderPhaseSymbols.TryCreate(model.Compilation) is not { } symbols) return;
-            var invocation = site.Invocation;
-            if (invocation is null || model.GetOperation(invocation, site.Cancellation) is not IInvocationOperation call) return;
-            if (call.TargetMethod.Name != "UseState" || UseStateInLoopAnalyzer.Find(call, symbols) is not IForLoopOperation loop) return;
-            if (Counter(loop) is not { } counter || HasOuterLoop(loop) || call.Arguments.Count(a => a.ArgumentKind == ArgumentKind.Explicit) != 2) return;
-            if (invocation.Expression is not MemberAccessExpressionSyntax { Name: var name } access) return;
-            string key = $"{call.TargetMethod.TypeArguments[0].Name}:{invocation.GetLocation().GetLineSpan().StartLinePosition.Line + 1}";
-            var keyArgument = SyntaxFactory.Argument(SyntaxFactory.ObjectCreationExpression(
-                    SyntaxFactory.ParseTypeName("global::Gpx.ElementId").WithAdditionalAnnotations(Simplifier.Annotation))
-                .WithArgumentList(SyntaxFactory.ArgumentList(SyntaxFactory.SeparatedList(new[]
-                {
-                    SyntaxFactory.Argument(SyntaxFactory.LiteralExpression(SyntaxKind.StringLiteralExpression, SyntaxFactory.Literal(key))),
-                    SyntaxFactory.Argument(SyntaxFactory.IdentifierName(counter.Name)),
-                }))));
-            SimpleNameSyntax keyed = name is GenericNameSyntax generic
-                ? generic.WithIdentifier(SyntaxFactory.Identifier("UseKeyedState"))
-                : SyntaxFactory.IdentifierName("UseKeyedState");
-            var replacement = invocation
-                .WithExpression(access.WithName(keyed.WithTriviaFrom(name)))
-                .WithArgumentList(invocation.ArgumentList.WithArguments(invocation.ArgumentList.Arguments.Insert(0, keyArgument)));
-            site.Replace("Use UseKeyedState keyed by the loop counter", invocation, replacement);
-        });
+    static void Register(FixSite site, SemanticModel model)
+    {
+        if (RenderPhaseSymbols.TryCreate(model.Compilation) is not { } symbols) return;
+        var invocation = site.Invocation;
+        if (invocation is null || model.GetOperation(invocation, site.Cancellation) is not IInvocationOperation call) return;
+        if (call.TargetMethod.Name != "UseState" || UseStateInLoopAnalyzer.Find(call, symbols) is not IForLoopOperation loop) return;
+        if (Counter(loop) is not { } counter || HasOuterLoop(loop) || call.Arguments.Count(a => a.ArgumentKind == ArgumentKind.Explicit) != 2) return;
+        if (invocation.Expression is not MemberAccessExpressionSyntax { Name: var name } access) return;
+        string key = $"{call.TargetMethod.TypeArguments[0].Name}:{invocation.GetLocation().GetLineSpan().StartLinePosition.Line + 1}";
+        var keyArgument = SyntaxFactory.Argument(SyntaxFactory.ObjectCreationExpression(
+                SyntaxFactory.ParseTypeName("global::Gpx.ElementId").WithAdditionalAnnotations(Simplifier.Annotation))
+            .WithArgumentList(SyntaxFactory.ArgumentList(SyntaxFactory.SeparatedList(new[]
+            {
+                SyntaxFactory.Argument(SyntaxFactory.LiteralExpression(SyntaxKind.StringLiteralExpression, SyntaxFactory.Literal(key))),
+                SyntaxFactory.Argument(SyntaxFactory.IdentifierName(counter.Name)),
+            }))));
+        SimpleNameSyntax keyed = name is GenericNameSyntax generic
+            ? generic.WithIdentifier(SyntaxFactory.Identifier("UseKeyedState"))
+            : SyntaxFactory.IdentifierName("UseKeyedState");
+        var replacement = invocation
+            .WithExpression(access.WithName(keyed.WithTriviaFrom(name)))
+            .WithArgumentList(invocation.ArgumentList.WithArguments(invocation.ArgumentList.Arguments.Insert(0, keyArgument)));
+        site.Replace("Use UseKeyedState keyed by the loop counter", invocation, replacement);
+    }
 
     /// <summary>The loop's single int counter declared in its initializer.</summary>
     static ILocalSymbol? Counter(IForLoopOperation loop) =>

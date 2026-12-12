@@ -17,68 +17,60 @@ namespace Gpx.Analyzers;
 /// released, where Notify silently does nothing. Storing the context's <c>App</c> as such (a parameter typed <c>App</c>) and storing
 /// <c>cx.WeakEntity</c> stay silent.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class ContextStoredAnalyzer : DiagnosticAnalyzer
+public sealed class ContextStoredAnalyzer() : GpxAnalyzer([GpxRules.ContextStored],
+    OnCompilation(GpxSymbols.TryCreate, Register))
 {
-    /// <inheritdoc/>
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = ImmutableArray.Create(GpxRules.ContextStored);
-
-    /// <inheritdoc/>
-    public override void Initialize(AnalysisContext context)
+    static void Register(CompilationStartAnalysisContext start, GpxSymbols gpx)
     {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-        context.EnableConcurrentExecution();
-        context.OnCompilation(GpxSymbols.TryCreate, static (start, gpx) =>
+        if (gpx.Context is null) return;
+        start.RegisterOperationAction(operation =>
         {
-            if (gpx.Context is null) return;
-            start.RegisterOperationAction(operation =>
+            var assignment = (IAssignmentOperation)operation.Operation;
+            if (assignment.Target is IFieldReferenceOperation or IPropertyReferenceOperation && StoredContext(assignment.Value, gpx, OwnMember(assignment.Target)) is { } type)
+                operation.ReportDiagnostic(Diagnostic.Create(GpxRules.ContextStored, assignment.Syntax.GetLocation(), Name(assignment.Target), Display(type)));
+        }, OperationKind.SimpleAssignment, OperationKind.CoalesceAssignment);
+        start.RegisterOperationAction(operation =>
+        {
+            var assignment = (IEventAssignmentOperation)operation.Operation;
+            if (assignment is { Adds: true, EventReference: IEventReferenceOperation target } && OwnMember(target) &&
+                StoredContext(assignment.HandlerValue, gpx, lambdas: true) is { } type)
+                operation.ReportDiagnostic(Diagnostic.Create(GpxRules.ContextStored, assignment.Syntax.GetLocation(), target.Event.Name, Display(type)));
+        }, OperationKind.EventAssignment);
+        start.RegisterOperationAction(operation =>
+        {
+            var initializer = (ISymbolInitializerOperation)operation.Operation;
+            if (StoredContext(initializer.Value, gpx, lambdas: false) is not { } type) return;
+            ISymbol? member = initializer switch
             {
-                var assignment = (IAssignmentOperation)operation.Operation;
-                if (assignment.Target is IFieldReferenceOperation or IPropertyReferenceOperation && StoredContext(assignment.Value, gpx, OwnMember(assignment.Target)) is { } type)
-                    operation.ReportDiagnostic(Diagnostic.Create(GpxRules.ContextStored, assignment.Syntax.GetLocation(), Name(assignment.Target), Display(type)));
-            }, OperationKind.SimpleAssignment, OperationKind.CoalesceAssignment);
-            start.RegisterOperationAction(operation =>
+                IFieldInitializerOperation field => field.InitializedFields.FirstOrDefault(),
+                IPropertyInitializerOperation property => property.InitializedProperties.FirstOrDefault(),
+                _ => null,
+            };
+            if (member is not null)
+                operation.ReportDiagnostic(Diagnostic.Create(GpxRules.ContextStored, initializer.Value.Syntax.GetLocation(), member.Name, Display(type)));
+        }, OperationKind.FieldInitializer, OperationKind.PropertyInitializer);
+        // A captured primary-constructor context is reported once, at the parameter, when its type's pass ends. The set of captured
+        // parameters lives for one type's pass only, so neither the order of the operations nor a partial analysis can change it.
+        start.RegisterSymbolStartAction(type =>
+        {
+            if (type.Symbol is not INamedTypeSymbol named || !named.InstanceConstructors.Any(c => IsPrimaryConstructor(c) && c.Parameters.Any(p => gpx.ContextEntityType(p.Type) is not null)))
+                return;
+            var captured = new ConcurrentDictionary<IParameterSymbol, byte>(SymbolEqualityComparer.Default);
+            type.RegisterOperationAction(operation =>
             {
-                var assignment = (IEventAssignmentOperation)operation.Operation;
-                if (assignment is { Adds: true, EventReference: IEventReferenceOperation target } && OwnMember(target) &&
-                    StoredContext(assignment.HandlerValue, gpx, lambdas: true) is { } type)
-                    operation.ReportDiagnostic(Diagnostic.Create(GpxRules.ContextStored, assignment.Syntax.GetLocation(), target.Event.Name, Display(type)));
-            }, OperationKind.EventAssignment);
-            start.RegisterOperationAction(operation =>
+                var reference = (IParameterReferenceOperation)operation.Operation;
+                var parameter = reference.Parameter;
+                if (gpx.ContextEntityType(parameter.Type) is not null && IsPrimaryConstructor(parameter.ContainingSymbol) &&
+                    SymbolEqualityComparer.Default.Equals(parameter.ContainingSymbol.ContainingType, named) && Captured(reference, parameter.ContainingSymbol))
+                    captured.TryAdd(parameter, 0);
+            }, OperationKind.ParameterReference);
+            type.RegisterSymbolEndAction(end =>
             {
-                var initializer = (ISymbolInitializerOperation)operation.Operation;
-                if (StoredContext(initializer.Value, gpx, lambdas: false) is not { } type) return;
-                ISymbol? member = initializer switch
-                {
-                    IFieldInitializerOperation field => field.InitializedFields.FirstOrDefault(),
-                    IPropertyInitializerOperation property => property.InitializedProperties.FirstOrDefault(),
-                    _ => null,
-                };
-                if (member is not null)
-                    operation.ReportDiagnostic(Diagnostic.Create(GpxRules.ContextStored, initializer.Value.Syntax.GetLocation(), member.Name, Display(type)));
-            }, OperationKind.FieldInitializer, OperationKind.PropertyInitializer);
-            // A captured primary-constructor context is reported once, at the parameter, when its type's pass ends. The set of captured
-            // parameters lives for one type's pass only, so neither the order of the operations nor a partial analysis can change it.
-            start.RegisterSymbolStartAction(type =>
-            {
-                if (type.Symbol is not INamedTypeSymbol named || !named.InstanceConstructors.Any(c => IsPrimaryConstructor(c) && c.Parameters.Any(p => gpx.ContextEntityType(p.Type) is not null)))
-                    return;
-                var captured = new ConcurrentDictionary<IParameterSymbol, byte>(SymbolEqualityComparer.Default);
-                type.RegisterOperationAction(operation =>
-                {
-                    var reference = (IParameterReferenceOperation)operation.Operation;
-                    var parameter = reference.Parameter;
-                    if (gpx.ContextEntityType(parameter.Type) is not null && IsPrimaryConstructor(parameter.ContainingSymbol) &&
-                        SymbolEqualityComparer.Default.Equals(parameter.ContainingSymbol.ContainingType, named) && Captured(reference, parameter.ContainingSymbol))
-                        captured.TryAdd(parameter, 0);
-                }, OperationKind.ParameterReference);
-                type.RegisterSymbolEndAction(end =>
-                {
-                    foreach (var parameter in captured.Keys.OrderBy(p => p.Ordinal))
-                        if (parameter.Locations.FirstOrDefault() is { } location)
-                            end.ReportDiagnostic(Diagnostic.Create(GpxRules.ContextStored, location, parameter.Name, Display(parameter.Type)));
-                });
-            }, SymbolKind.NamedType);
-        });
+                foreach (var parameter in captured.Keys.OrderBy(p => p.Ordinal))
+                    if (parameter.Locations.FirstOrDefault() is { } location)
+                        end.ReportDiagnostic(Diagnostic.Create(GpxRules.ContextStored, location, parameter.Name, Display(parameter.Type)));
+            });
+        }, SymbolKind.NamedType);
     }
 
     /// <summary>The <c>Context&lt;T&gt;</c> type of a stored value (through conversions to <c>App</c> or <c>object</c>), or null.

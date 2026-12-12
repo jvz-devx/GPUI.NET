@@ -17,18 +17,9 @@ namespace Gpx.Analyzers;
 /// </list>
 /// Only statements of the callback lambda itself count, and only unconditional ones (<see cref="NotifyFlow.IsUnconditional"/>).</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class SelfTriggeringObserverAnalyzer : DiagnosticAnalyzer
+public sealed class SelfTriggeringObserverAnalyzer() : GpxAnalyzer([GpxRules.SelfTriggeringObserver],
+    OnOperation(GpxSymbols.TryCreate, Analyze, OperationKind.Invocation))
 {
-    /// <inheritdoc/>
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = ImmutableArray.Create(GpxRules.SelfTriggeringObserver);
-
-    /// <inheritdoc/>
-    public override void Initialize(AnalysisContext context)
-    {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-        context.EnableConcurrentExecution();
-        context.OnOperation(GpxSymbols.TryCreate, Analyze, OperationKind.Invocation);
-    }
 
     /// <summary>What a registration watches: contexts and entity handles that denote the observed entity, an event type it handles,
     /// or a global type.</summary>
@@ -46,9 +37,8 @@ public sealed class SelfTriggeringObserverAnalyzer : DiagnosticAnalyzer
         if (Describe(registration, gpx, out var lambda) is not { } source || lambda is null) return;
         var body = lambda.Body;
         if (DisposesItself(registration, body)) return;
-        foreach (var operation in body.Descendants())
+        foreach (var call in Statements.Direct(body).OfType<IInvocationOperation>())
         {
-            if (operation is not IInvocationOperation call || !NotifyFlow.InSameFunction(call, body)) continue;
             string? what = Retriggers(call, source, gpx);
             if (what is null || !NotifyFlow.IsUnconditional(call, body)) continue;
             context.ReportDiagnostic(Diagnostic.Create(GpxRules.SelfTriggeringObserver, call.Syntax.GetLocation(),
@@ -74,10 +64,7 @@ public sealed class SelfTriggeringObserverAnalyzer : DiagnosticAnalyzer
     /// <summary>The call's receiver, looking through <c>x?.Dispose()</c> to <c>x</c>.</summary>
     static IOperation? Instance(IInvocationOperation call)
     {
-        if (call.Instance is not IConditionalAccessInstanceOperation) return call.Instance;
-        for (var current = call.Parent; current is not null; current = current.Parent)
-            if (current is IConditionalAccessOperation access) return access.Operation;
-        return null;
+        return call.Instance is IConditionalAccessInstanceOperation ? Statements.ConditionalReceiver(call) : call.Instance;
     }
 
     /// <summary>The registration's callback and what it watches, or null when <paramref name="registration"/> is not one this rule knows.</summary>

@@ -3,24 +3,16 @@ namespace Gpx.Analyzers;
 /// <summary>GPX6007: a lasting registration (observer, subscription, release or quit callback, global action listener, key bindings,
 /// focus listener, Spawn) made by an unconditional statement of <c>Render</c>. Render runs every frame, so registrations pile up.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class RenderRegistrationAnalyzer : DiagnosticAnalyzer
+public sealed class RenderRegistrationAnalyzer() : GpxAnalyzer([GpxRules.RegistrationInRender],
+    OnOperation(RenderPhaseSymbols.TryCreate, AnalyzeOperation, OperationKind.Invocation))
 {
-    /// <inheritdoc/>
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = ImmutableArray.Create(GpxRules.RegistrationInRender);
-
-    /// <inheritdoc/>
-    public override void Initialize(AnalysisContext context)
+    static void AnalyzeOperation(OperationAnalysisContext operation, RenderPhaseSymbols symbols)
     {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-        context.EnableConcurrentExecution();
-        context.OnOperation(RenderPhaseSymbols.TryCreate, static (operation, symbols) =>
-        {
-            var call = (IInvocationOperation)operation.Operation;
-            if (!IsRegistration(call.TargetMethod, symbols)) return;
-            if (!ExecutionContexts.IsUnconditionalInRender(call)) return;
-            operation.ReportDiagnostic(Diagnostic.Create(GpxRules.RegistrationInRender, CallName.Location(call),
-                call.TargetMethod.ContainingType.Name + "." + call.TargetMethod.Name));
-        }, OperationKind.Invocation);
+        var call = (IInvocationOperation)operation.Operation;
+        if (!IsRegistration(call.TargetMethod, symbols)) return;
+        if (!ExecutionContexts.IsUnconditionalInRender(call)) return;
+        operation.ReportDiagnostic(Diagnostic.Create(GpxRules.RegistrationInRender, CallName.Location(call),
+            call.TargetMethod.ContainingType.Name + "." + call.TargetMethod.Name));
     }
 
     /// <summary>App and Context (instance or extension methods): Observe*, Subscribe*, On* (not OnNextFrame), Spawn*, BindKeys, AddGlobalActionListener. Window:

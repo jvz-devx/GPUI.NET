@@ -6,37 +6,29 @@ namespace Gpx.Analyzers;
 /// the app, for an <c>App</c> context), which lives until its owner is released. A result stored in a field, a property or through
 /// <c>??=</c> is a cache and stays silent.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class EntityPerRenderAnalyzer : DiagnosticAnalyzer
+public sealed class EntityPerRenderAnalyzer() : GpxAnalyzer([GpxRules.EntityPerRender],
+    OnCompilation(GpxSymbols.TryCreate, Register))
 {
     /// <summary>Diagnostic property: the name of Render's <c>Window</c> parameter, for the UseState code fix.</summary>
     public const string WindowProperty = "Window";
 
-    /// <inheritdoc/>
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = ImmutableArray.Create(GpxRules.EntityPerRender);
-
-    /// <inheritdoc/>
-    public override void Initialize(AnalysisContext context)
+    static void Register(CompilationStartAnalysisContext start, GpxSymbols gpx)
     {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-        context.EnableConcurrentExecution();
-        context.OnCompilation(GpxSymbols.TryCreate, static (start, gpx) =>
+        if (gpx.IRender is null && gpx.IRenderOnce is null) return;
+        start.RegisterOperationAction(operation =>
         {
-            if (gpx.IRender is null && gpx.IRenderOnce is null) return;
-            start.RegisterOperationAction(operation =>
-            {
-                var call = (IInvocationOperation)operation.Operation;
-                if (call.TargetMethod.Name != "New" || !SymbolEqualityComparer.Default.Equals(call.TargetMethod.ContainingType, gpx.App)) return;
-                if (!Statements.IsUnconditional(call) || !ThrownAway(call)) return;
-                var where = ExecutionContexts.Classify(call, CallbackTimingTable.Default);
-                if (where.Timing != CallbackTiming.FrameLayout || where.Function is not null || where.Method is not { } render || !IsRender(render) || !IsViewRender(render, gpx))
-                    return;
-                var properties = ImmutableDictionary<string, string?>.Empty;
-                if (render.Parameters.FirstOrDefault(p => SymbolEqualityComparer.Default.Equals(p.Type, gpx.Window)) is { Name: not ("" or "_"), IsDiscard: false } window)
-                    properties = properties.Add(WindowProperty, window.Name);
-                operation.ReportDiagnostic(Diagnostic.Create(GpxRules.EntityPerRender, EntityBorrowAnalyzer.Location(call), properties,
-                    call.TargetMethod.TypeArguments[0].ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat)));
-            }, OperationKind.Invocation);
-        });
+            var call = (IInvocationOperation)operation.Operation;
+            if (call.TargetMethod.Name != "New" || !SymbolEqualityComparer.Default.Equals(call.TargetMethod.ContainingType, gpx.App)) return;
+            if (!Statements.IsUnconditional(call) || !ThrownAway(call)) return;
+            var where = ExecutionContexts.Classify(call, CallbackTimingTable.Default);
+            if (where.Timing != CallbackTiming.FrameLayout || where.Function is not null || where.Method is not { } render || !IsRender(render) || !IsViewRender(render, gpx))
+                return;
+            var properties = ImmutableDictionary<string, string?>.Empty;
+            if (render.Parameters.FirstOrDefault(p => SymbolEqualityComparer.Default.Equals(p.Type, gpx.Window)) is { Name: not ("" or "_"), IsDiscard: false } window)
+                properties = properties.Add(WindowProperty, window.Name);
+            operation.ReportDiagnostic(Diagnostic.Create(GpxRules.EntityPerRender, EntityBorrowAnalyzer.Location(call), properties,
+                call.TargetMethod.TypeArguments[0].ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat)));
+        }, OperationKind.Invocation);
     }
 
     /// <summary>A method named Render, or an explicit implementation of one (<c>IRender&lt;T&gt;.Render</c>).</summary>

@@ -4,24 +4,17 @@ namespace Gpx.Analyzers.CodeFixes;
 /// (its additional locations), so the continuation resumes on the main thread. Not offered outside Spawn: there, the await's context is
 /// not known to be the main thread. FixAll removes each such call once.</summary>
 [ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(RemoveConfigureAwaitCodeFix))]
-public sealed class RemoveConfigureAwaitCodeFix : CodeFixProvider
+public sealed class RemoveConfigureAwaitCodeFix() : GpxCodeFix([GpxRules.ConfigureAwaitFalse.Id], "GPX3002.RemoveConfigureAwait", Register)
 {
-    const string EquivalenceKey = "GPX3002.RemoveConfigureAwait";
-
-    /// <inheritdoc/>
-    public override ImmutableArray<string> FixableDiagnosticIds { get; } = ImmutableArray.Create(GpxRules.ConfigureAwaitFalse.Id);
-
     /// <inheritdoc/>
     public override FixAllProvider GetFixAllProvider() => FixAll.Instance;
 
-    /// <inheritdoc/>
-    public override Task RegisterCodeFixesAsync(CodeFixContext context) =>
-        context.ForEachAsync(EquivalenceKey, static site =>
-        {
-            var calls = Calls(site.Root, [site.Diagnostic]);
-            if (calls.Count == 0) return;
-            site.Rewrite("Remove ConfigureAwait(false)", tree => Remove(tree, calls));
-        });
+    static void Register(FixSite site)
+    {
+        var calls = Calls(site.Root, [site.Diagnostic]);
+        if (calls.Count == 0) return;
+        site.Rewrite("Remove ConfigureAwait(false)", tree => Remove(tree, calls));
+    }
 
     /// <summary>The <c>x.ConfigureAwait(false)</c> calls behind fixable diagnostics (Spawn bodies only).</summary>
     static List<InvocationExpressionSyntax> Calls(SyntaxNode root, IEnumerable<Diagnostic> diagnostics) =>
@@ -52,25 +45,15 @@ public sealed class RemoveConfigureAwaitCodeFix : CodeFixProvider
 /// <summary>Fixes GPX4002 for the void <c>weak.Update(app, f)</c> statement: <c>weak.TryUpdate(app, f)</c> does nothing when the entity
 /// is gone instead of throwing. <c>Update&lt;R&gt;</c> and <c>Read</c> have no Try form, so they get no fix.</summary>
 [ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(UseTryUpdateCodeFix))]
-public sealed class UseTryUpdateCodeFix : CodeFixProvider
+public sealed class UseTryUpdateCodeFix() : GpxCodeFix([GpxRules.WeakAfterAwait.Id], "GPX4002.UseTryUpdate", Register)
 {
-    const string EquivalenceKey = "GPX4002.UseTryUpdate";
-
-    /// <inheritdoc/>
-    public override ImmutableArray<string> FixableDiagnosticIds { get; } = ImmutableArray.Create(GpxRules.WeakAfterAwait.Id);
-
-    /// <inheritdoc/>
-    public override FixAllProvider GetFixAllProvider() => WellKnownFixAllProviders.BatchFixer;
-
-    /// <inheritdoc/>
-    public override Task RegisterCodeFixesAsync(CodeFixContext context) =>
-        context.ForEachAsync(EquivalenceKey, static site =>
-        {
-            if (!site.Diagnostic.Properties.ContainsKey(WeakAfterAwaitAnalyzer.TryUpdateProperty) ||
-                site.Node is not SimpleNameSyntax name)
-                return;
-            site.Replace("Use TryUpdate", name, SyntaxFactory.IdentifierName("TryUpdate").WithTriviaFrom(name));
-        });
+    static void Register(FixSite site)
+    {
+        if (!site.Diagnostic.Properties.ContainsKey(WeakAfterAwaitAnalyzer.TryUpdateProperty) ||
+            site.Node is not SimpleNameSyntax name)
+            return;
+        site.Replace("Use TryUpdate", name, SyntaxFactory.IdentifierName("TryUpdate").WithTriviaFrom(name));
+    }
 }
 
 /// <summary>Fixes GPX4003 for a window or window handle used as a statement: wraps it in <c>if (!w.IsClosed) ...</c> or
@@ -78,29 +61,19 @@ public sealed class UseTryUpdateCodeFix : CodeFixProvider
 /// entities get no fix: an <c>IsReleased</c> check does not cover the other ways Update throws; capture a WeakEntity and use
 /// TryUpdate instead.</summary>
 [ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(GuardOpenCodeFix))]
-public sealed class GuardOpenCodeFix : CodeFixProvider
+public sealed class GuardOpenCodeFix() : GpxCodeFix([GpxRules.StrongAfterAwait.Id], "GPX4003.GuardOpen", Register)
 {
-    const string EquivalenceKey = "GPX4003.GuardOpen";
-
-    /// <inheritdoc/>
-    public override ImmutableArray<string> FixableDiagnosticIds { get; } = ImmutableArray.Create(GpxRules.StrongAfterAwait.Id);
-
-    /// <inheritdoc/>
-    public override FixAllProvider GetFixAllProvider() => WellKnownFixAllProviders.BatchFixer;
-
-    /// <inheritdoc/>
-    public override Task RegisterCodeFixesAsync(CodeFixContext context) =>
-        context.ForEachAsync(EquivalenceKey, static site =>
-        {
-            if (!site.Diagnostic.Properties.TryGetValue(StrongAfterAwaitAnalyzer.GuardProperty, out var guard) || site.Diagnostic.AdditionalLocations.Count != 1 ||
-                site.Root.FindNode(site.Diagnostic.Location.SourceSpan).FirstAncestorOrSelf<ExpressionStatementSyntax>() is not { Parent: BlockSyntax } statement)
-                return;
-            string target = site.Root.FindNode(site.Diagnostic.AdditionalLocations[0].SourceSpan, getInnermostNodeForTie: true).ToString();
-            string condition = guard == "IsOpen" ? $"{target}.IsOpen" : $"!{target}.IsClosed";
-            var guarded = SyntaxFactory.ParseStatement($"if ({condition}) {statement.WithoutLeadingTrivia().ToFullString()}")
-                .WithLeadingTrivia(statement.GetLeadingTrivia());
-            site.Replace($"Check {condition} first", statement, guarded);
-        });
+    static void Register(FixSite site)
+    {
+        if (!site.Diagnostic.Properties.TryGetValue(StrongAfterAwaitAnalyzer.GuardProperty, out var guard) || site.Diagnostic.AdditionalLocations.Count != 1 ||
+            site.Root.FindNode(site.Diagnostic.Location.SourceSpan).FirstAncestorOrSelf<ExpressionStatementSyntax>() is not { Parent: BlockSyntax } statement)
+            return;
+        string target = site.Root.FindNode(site.Diagnostic.AdditionalLocations[0].SourceSpan, getInnermostNodeForTie: true).ToString();
+        string condition = guard == "IsOpen" ? $"{target}.IsOpen" : $"!{target}.IsClosed";
+        var guarded = SyntaxFactory.ParseStatement($"if ({condition}) {statement.WithoutLeadingTrivia().ToFullString()}")
+            .WithLeadingTrivia(statement.GetLeadingTrivia());
+        site.Replace($"Check {condition} first", statement, guarded);
+    }
 }
 
 /// <summary>Fixes GPX4004: <c>Task.Delay(x)</c> becomes <c>app.BackgroundExecutor.Timer(x)</c> (an int <c>x</c> becomes
@@ -108,23 +81,16 @@ public sealed class GuardOpenCodeFix : CodeFixProvider
 /// Spawn body's App parameter (renamed from a discard when needed). Overloads that take a CancellationToken get no fix: Timer and Run
 /// observe the Spawn's own token instead, so the caller's token would be dropped.</summary>
 [ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(UseBackgroundExecutorCodeFix))]
-public sealed class UseBackgroundExecutorCodeFix : CodeFixProvider
+public sealed class UseBackgroundExecutorCodeFix() : GpxCodeFix([GpxRules.WallClockWait.Id], "GPX4004.UseBackgroundExecutor", Register)
 {
-    const string EquivalenceKey = "GPX4004.UseBackgroundExecutor";
-
-    /// <inheritdoc/>
-    public override ImmutableArray<string> FixableDiagnosticIds { get; } = ImmutableArray.Create(GpxRules.WallClockWait.Id);
-
     /// <inheritdoc/>
     public override FixAllProvider GetFixAllProvider() => FixAll.Instance;
 
-    /// <inheritdoc/>
-    public override Task RegisterCodeFixesAsync(CodeFixContext context) =>
-        context.ForEachAsync(EquivalenceKey, static (site, model) =>
-        {
-            if (Plan(site.Root, model, site.Diagnostic, site.Cancellation) is { } plan)
-                site.Rewrite($"Use BackgroundExecutor.{plan.Replacement}", tree => Apply(tree, [plan]));
-        });
+    static void Register(FixSite site, SemanticModel model)
+    {
+        if (Plan(site.Root, model, site.Diagnostic, site.Cancellation) is { } plan)
+            site.Rewrite($"Use BackgroundExecutor.{plan.Replacement}", tree => Apply(tree, [plan]));
+    }
 
     sealed class Rewrite(InvocationExpressionSyntax call, string replacement, string app, bool milliseconds, SyntaxToken? discard)
     {

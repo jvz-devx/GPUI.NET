@@ -38,12 +38,12 @@ internal sealed class KeymapText
 
     static readonly CompilationCache<KeymapText> s_cache = new(Create);
 
-    public static void Register(AnalysisContext context, bool keystrokes) =>
-        context.OnCompilation(s_cache.Get, (start, apis) =>
+    public static Action<CompilationStartAnalysisContext> Register(bool keystrokes) =>
+        GpxAnalyzer.OnCompilation(s_cache.Get, (start, apis) =>
         {
             start.RegisterOperationAction(operation =>
             {
-                var (method, arguments) = Call(operation.Operation);
+                var (method, arguments) = Statements.Call(operation.Operation);
                 if (method is null || !apis._methods.TryGetValue(method.OriginalDefinition, out var roles)) return;
                 List<(string, IOperation)>? constants = null;
                 foreach (var argument in arguments)
@@ -93,14 +93,6 @@ internal sealed class KeymapText
                 if (member is IMethodSymbol { Parameters.Length: 1 } op && op.Parameters[0].Type.SpecialType == SpecialType.System_String) conversion = op;
         return methods.Count == 0 && conversion is null ? null : new KeymapText(methods, conversion);
     }
-
-    /// <summary>The called method and arguments of an invocation or object creation.</summary>
-    public static (IMethodSymbol? Method, ImmutableArray<IArgumentOperation> Arguments) Call(IOperation operation) => operation switch
-    {
-        IInvocationOperation call => (call.TargetMethod, call.Arguments),
-        IObjectCreationOperation creation => (creation.Constructor, creation.Arguments),
-        _ => (null, ImmutableArray<IArgumentOperation>.Empty),
-    };
 
     static void Report(OperationAnalysisContext context, IOperation argument, KeymapTextKind kind, bool secondaryIsPlatform,
         List<(string, IOperation)> constants)

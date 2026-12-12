@@ -11,28 +11,23 @@ namespace Gpx.Analyzers.CodeFixes;
 /// UseState keys its entity by the calling line, so the two would become one entity. The entity's lifetime changes from "until the owner is released" to "while rendered", which is
 /// what a per-render entity means, but each site is a decision, so there is no Fix All.</summary>
 [ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(EntityPerRenderCodeFix))]
-public sealed class EntityPerRenderCodeFix : CodeFixProvider
+public sealed class EntityPerRenderCodeFix() : GpxCodeFix([GpxRules.EntityPerRender.Id], "GPX1003.UseState", Register)
 {
-    /// <inheritdoc/>
-    public override ImmutableArray<string> FixableDiagnosticIds { get; } = ImmutableArray.Create(GpxRules.EntityPerRender.Id);
-
     /// <inheritdoc/>
     public override FixAllProvider? GetFixAllProvider() => null;
 
-    /// <inheritdoc/>
-    public override Task RegisterCodeFixesAsync(CodeFixContext context) =>
-        context.ForEachAsync("GPX1003.UseState", static (site, model) =>
-        {
-            if (GpxSymbols.TryCreate(model.Compilation) is not { } gpx) return;
-            if (!site.Diagnostic.Properties.TryGetValue(EntityPerRenderAnalyzer.WindowProperty, out var window) || window is null) return;
-            if (site.Invocation is not { } invocation ||
-                invocation.Expression is not MemberAccessExpressionSyntax { Expression: var receiver } ||
-                model.GetOperation(invocation, site.Cancellation) is not IInvocationOperation call || call.Arguments.Length != 1)
-                return;
-            if (SharesLine(invocation, call, model, site.Cancellation)) return;
-            if (Rewrite(invocation, receiver, call, window, gpx, model) is not { } replacement) return;
-            site.Replace($"Use {window}.UseState", invocation, replacement.WithTriviaFrom(invocation));
-        });
+    static void Register(FixSite site, SemanticModel model)
+    {
+        if (GpxSymbols.TryCreate(model.Compilation) is not { } gpx) return;
+        if (!site.Diagnostic.Properties.TryGetValue(EntityPerRenderAnalyzer.WindowProperty, out var window) || window is null) return;
+        if (site.Invocation is not { } invocation ||
+            invocation.Expression is not MemberAccessExpressionSyntax { Expression: var receiver } ||
+            model.GetOperation(invocation, site.Cancellation) is not IInvocationOperation call || call.Arguments.Length != 1)
+            return;
+        if (SharesLine(invocation, call, model, site.Cancellation)) return;
+        if (Rewrite(invocation, receiver, call, window, gpx, model) is not { } replacement) return;
+        site.Replace($"Use {window}.UseState", invocation, replacement.WithTriviaFrom(invocation));
+    }
 
     /// <summary>True when another New or UseState call for the same state type starts on the same line of the same member.</summary>
     static bool SharesLine(InvocationExpressionSyntax invocation, IInvocationOperation call, SemanticModel model, CancellationToken cancellation)

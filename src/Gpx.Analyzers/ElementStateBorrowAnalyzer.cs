@@ -8,44 +8,36 @@ namespace Gpx.Analyzers;
 /// window the same symbol or the outer callback's Window parameter. The walk outward passes only through Gpx callbacks that run
 /// inline.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class ElementStateBorrowAnalyzer : DiagnosticAnalyzer
+public sealed class ElementStateBorrowAnalyzer() : GpxAnalyzer([GpxRules.ElementStateBorrowed],
+    OnCompilation(GpxSymbols.TryCreate, Register))
 {
-    /// <inheritdoc/>
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = ImmutableArray.Create(GpxRules.ElementStateBorrowed);
-
-    /// <inheritdoc/>
-    public override void Initialize(AnalysisContext context)
+    static void Register(CompilationStartAnalysisContext start, GpxSymbols symbols)
     {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-        context.EnableConcurrentExecution();
-        context.OnCompilation(GpxSymbols.TryCreate, static (start, symbols) =>
+        if (symbols.Window is not { } window) return;
+        start.RegisterOperationAction(operation =>
         {
-            if (symbols.Window is not { } window) return;
-            start.RegisterOperationAction(operation =>
+            var call = (IInvocationOperation)operation.Operation;
+            if (!IsStateCall(call.TargetMethod, window) || Key(call, symbols) is not { } inner) return;
+            // The inline callbacks around the call, innermost first; the chain ends at the first one that does not run inline.
+            foreach (var timing in ExecutionContexts.Chain(call, CallbackTimingTable.Default))
             {
-                var call = (IInvocationOperation)operation.Operation;
-                if (!IsStateCall(call.TargetMethod, window) || Key(call, symbols) is not { } inner) return;
-                // The inline callbacks around the call, innermost first; the chain ends at the first one that does not run inline.
-                foreach (var timing in ExecutionContexts.Chain(call, CallbackTimingTable.Default))
+                if (timing.Function is not IAnonymousFunctionOperation function || timing.Timing is not (CallbackTiming.InlineLeased or CallbackTiming.InlineUnleased))
+                    return;
+                var outerCall = function.Parent;
+                while (outerCall is not null and not IInvocationOperation) outerCall = outerCall.Parent;
+                if (outerCall is IInvocationOperation outer && IsStateCall(outer.TargetMethod, window) && Key(outer, symbols) is { } held && Borrows(outer) && Borrows(call) &&
+                    SymbolEqualityComparer.Default.Equals(held.Id, inner.Id) &&
+                    SymbolEqualityComparer.Default.Equals(StateType(outer), StateType(call)) &&
+                    (SymbolEqualityComparer.Default.Equals(held.Window, inner.Window) ||
+                     function.Symbol.Parameters.Any(p => SymbolEqualityComparer.Default.Equals(p, inner.Window) && SymbolEqualityComparer.Default.Equals(p.Type, window))))
                 {
-                    if (timing.Function is not IAnonymousFunctionOperation function || timing.Timing is not (CallbackTiming.InlineLeased or CallbackTiming.InlineUnleased))
-                        return;
-                    var outerCall = function.Parent;
-                    while (outerCall is not null and not IInvocationOperation) outerCall = outerCall.Parent;
-                    if (outerCall is IInvocationOperation outer && IsStateCall(outer.TargetMethod, window) && Key(outer, symbols) is { } held && Borrows(outer) && Borrows(call) &&
-                        SymbolEqualityComparer.Default.Equals(held.Id, inner.Id) &&
-                        SymbolEqualityComparer.Default.Equals(StateType(outer), StateType(call)) &&
-                        (SymbolEqualityComparer.Default.Equals(held.Window, inner.Window) ||
-                         function.Symbol.Parameters.Any(p => SymbolEqualityComparer.Default.Equals(p, inner.Window) && SymbolEqualityComparer.Default.Equals(p.Type, window))))
-                    {
-                        var location = call.Syntax is InvocationExpressionSyntax invocation ? invocation.Expression.GetLocation() : call.Syntax.GetLocation();
-                        operation.ReportDiagnostic(Diagnostic.Create(GpxRules.ElementStateBorrowed, location,
-                            StateType(call).ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat), call.Arguments[0].Value.Syntax.ToString()));
-                        return;
-                    }
+                    var location = call.Syntax is InvocationExpressionSyntax invocation ? invocation.Expression.GetLocation() : call.Syntax.GetLocation();
+                    operation.ReportDiagnostic(Diagnostic.Create(GpxRules.ElementStateBorrowed, location,
+                        StateType(call).ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat), call.Arguments[0].Value.Syntax.ToString()));
+                    return;
                 }
-            }, OperationKind.Invocation);
-        });
+            }
+        }, OperationKind.Invocation);
     }
 
     static bool IsStateCall(IMethodSymbol method, INamedTypeSymbol window) =>

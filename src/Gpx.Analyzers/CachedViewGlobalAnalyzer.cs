@@ -9,72 +9,64 @@ namespace Gpx.Analyzers;
 /// cached view renders again only when an entity it read notifies; global reads are not recorded, so the cached frame keeps the old
 /// value.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class CachedViewGlobalAnalyzer : DiagnosticAnalyzer
+public sealed class CachedViewGlobalAnalyzer() : GpxAnalyzer([GpxRules.CachedViewReadsUnobservedGlobal],
+    OnCompilation(GpxSymbols.TryCreate, Register))
 {
     static readonly HashSet<string> s_reads = ["Global", "TryGlobal", "GlobalOrDefault", "HasGlobal"];
 
-    /// <inheritdoc/>
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = ImmutableArray.Create(GpxRules.CachedViewReadsUnobservedGlobal);
-
-    /// <inheritdoc/>
-    public override void Initialize(AnalysisContext context)
+    static void Register(CompilationStartAnalysisContext start, GpxSymbols gpx)
     {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-        context.EnableConcurrentExecution();
-        context.OnCompilation(GpxSymbols.TryCreate, static (start, gpx) =>
+        if (gpx.Entity is not { } entity) return;
+        if (start.Compilation.GetTypeByMetadataName("Gpx.AnyView") is not { } anyView) return;
+        var cached = new ConcurrentDictionary<ITypeSymbol, byte>(SymbolEqualityComparer.Default);
+        var observed = new ConcurrentDictionary<(ITypeSymbol View, ITypeSymbol Global), byte>(Pairs.Instance);
+        var reads = new ConcurrentBag<(INamedTypeSymbol View, ITypeSymbol Global, Location Location, string What)>();
+        start.RegisterOperationAction(operation =>
         {
-            if (gpx.Entity is not { } entity) return;
-            if (start.Compilation.GetTypeByMetadataName("Gpx.AnyView") is not { } anyView) return;
-            var cached = new ConcurrentDictionary<ITypeSymbol, byte>(SymbolEqualityComparer.Default);
-            var observed = new ConcurrentDictionary<(ITypeSymbol View, ITypeSymbol Global), byte>(Pairs.Instance);
-            var reads = new ConcurrentBag<(INamedTypeSymbol View, ITypeSymbol Global, Location Location, string What)>();
-            start.RegisterOperationAction(operation =>
+            var call = (IInvocationOperation)operation.Operation;
+            var method = call.TargetMethod;
+            if (method.Name == "Cached" && SymbolEqualityComparer.Default.Equals(method.ContainingType, anyView))
             {
-                var call = (IInvocationOperation)operation.Operation;
-                var method = call.TargetMethod;
-                if (method.Name == "Cached" && SymbolEqualityComparer.Default.Equals(method.ContainingType, anyView))
-                {
-                    if (NotifyFlow.Unwrap(call.Instance) is IInvocationOperation { TargetMethod: { Name: "ToAnyView", ContainingType: { } owner } } &&
-                        GpxSymbols.Is(owner, entity) && owner.TypeArguments.Length == 1 && owner.TypeArguments[0] is INamedTypeSymbol view)
-                        cached.TryAdd(view.OriginalDefinition, 0);
-                    return;
-                }
-                if (!method.IsGenericMethod || method.TypeArguments.Length != 1 || !gpx.IsApp(method.ContainingType)) return;
-                var global = method.TypeArguments[0];
-                if (global is ITypeParameterSymbol) return;
-                if (method.Name == "ObserveGlobal")
-                {
-                    if (operation.ContainingSymbol.ContainingType is { } type) observed.TryAdd((type.OriginalDefinition, global), 0);
-                    // An observer in another type counts for every view its callback reaches through an Entity<V>, WeakEntity<V> or
-                    // Context<V> (`cx.ObserveGlobal<G>(app => sidebar.Update(app, (s, c) => c.Notify()))`).
-                    foreach (var argument in call.Arguments)
-                        foreach (var inner in argument.Value.DescendantsAndSelf())
-                            if (inner.Type is INamedTypeSymbol { TypeArguments.Length: 1 } handle && handle.TypeArguments[0] is INamedTypeSymbol view &&
-                                (GpxSymbols.Is(handle, entity) || GpxSymbols.Is(handle, gpx.WeakEntity) || gpx.IsContext(handle)))
-                                observed.TryAdd((view.OriginalDefinition, global), 0);
-                    return;
-                }
-                if (!s_reads.Contains(method.Name)) return;
-                if (operation.ContainingSymbol is not IMethodSymbol { ContainingType: { } viewType } body ||
-                    CallbackTimingTable.Default.ForBody(body) != CallbackTiming.FrameLayout) return;
-                // The view's layout work: its Render body, an inline callback there, or an element builder it passes (list rows,
-                // ContainerQuery). Listeners, Spawn bodies and Canvas callbacks are not.
-                if (ExecutionContexts.Effective(call, CallbackTimingTable.Default).Timing is not (CallbackTiming.FrameLayout or
-                    CallbackTiming.FrameLayoutOrPrepaint)) return;
-                reads.Add((viewType, global, CallName.Location(call), $"{method.Name}<{global.Name}>()"));
-            }, OperationKind.Invocation);
-            start.RegisterCompilationEndAction(end =>
+                if (NotifyFlow.Unwrap(call.Instance) is IInvocationOperation { TargetMethod: { Name: "ToAnyView", ContainingType: { } owner } } &&
+                    GpxSymbols.Is(owner, entity) && owner.TypeArguments.Length == 1 && owner.TypeArguments[0] is INamedTypeSymbol view)
+                    cached.TryAdd(view.OriginalDefinition, 0);
+                return;
+            }
+            if (!method.IsGenericMethod || method.TypeArguments.Length != 1 || !gpx.IsApp(method.ContainingType)) return;
+            var global = method.TypeArguments[0];
+            if (global is ITypeParameterSymbol) return;
+            if (method.Name == "ObserveGlobal")
             {
-                foreach (var (view, global, location, what) in reads)
-                {
-                    if (!cached.ContainsKey(view.OriginalDefinition)) continue;
-                    bool watched = false;
-                    for (INamedTypeSymbol? type = view; type is not null && !watched; type = type.BaseType)
-                        watched = observed.ContainsKey((type.OriginalDefinition, global));
-                    if (!watched)
-                        end.ReportDiagnostic(Diagnostic.Create(GpxRules.CachedViewReadsUnobservedGlobal, location, what, view.Name, global.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)));
-                }
-            });
+                if (operation.ContainingSymbol.ContainingType is { } type) observed.TryAdd((type.OriginalDefinition, global), 0);
+                // An observer in another type counts for every view its callback reaches through an Entity<V>, WeakEntity<V> or
+                // Context<V> (`cx.ObserveGlobal<G>(app => sidebar.Update(app, (s, c) => c.Notify()))`).
+                foreach (var argument in call.Arguments)
+                    foreach (var inner in argument.Value.DescendantsAndSelf())
+                        if (inner.Type is INamedTypeSymbol { TypeArguments.Length: 1 } handle && handle.TypeArguments[0] is INamedTypeSymbol view &&
+                            (GpxSymbols.Is(handle, entity) || GpxSymbols.Is(handle, gpx.WeakEntity) || gpx.IsContext(handle)))
+                            observed.TryAdd((view.OriginalDefinition, global), 0);
+                return;
+            }
+            if (!s_reads.Contains(method.Name)) return;
+            if (operation.ContainingSymbol is not IMethodSymbol { ContainingType: { } viewType } body ||
+                CallbackTimingTable.Default.ForBody(body) != CallbackTiming.FrameLayout) return;
+            // The view's layout work: its Render body, an inline callback there, or an element builder it passes (list rows,
+            // ContainerQuery). Listeners, Spawn bodies and Canvas callbacks are not.
+            if (ExecutionContexts.Effective(call, CallbackTimingTable.Default).Timing is not (CallbackTiming.FrameLayout or
+                CallbackTiming.FrameLayoutOrPrepaint)) return;
+            reads.Add((viewType, global, CallName.Location(call), $"{method.Name}<{global.Name}>()"));
+        }, OperationKind.Invocation);
+        start.RegisterCompilationEndAction(end =>
+        {
+            foreach (var (view, global, location, what) in reads)
+            {
+                if (!cached.ContainsKey(view.OriginalDefinition)) continue;
+                bool watched = false;
+                for (INamedTypeSymbol? type = view; type is not null && !watched; type = type.BaseType)
+                    watched = observed.ContainsKey((type.OriginalDefinition, global));
+                if (!watched)
+                    end.ReportDiagnostic(Diagnostic.Create(GpxRules.CachedViewReadsUnobservedGlobal, location, what, view.Name, global.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)));
+            }
         });
     }
 

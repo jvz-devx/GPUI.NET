@@ -7,7 +7,8 @@ namespace Gpx.Analyzers;
 /// <c>"button:" + label</c> and <c>KitState.Claim</c> throws when one view claims an id twice in a frame. Reported at the second and
 /// later buttons.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class DuplicateButtonLabelAnalyzer : DiagnosticAnalyzer
+public sealed class DuplicateButtonLabelAnalyzer() : GpxAnalyzer([GpxRules.DuplicateButtonLabel],
+    OnCompilation(RenderPhaseSymbols.TryCreate, Register))
 {
     /// <summary>Diagnostic property: the suffix the fix gives the id (2 for the second button, 3 for the third, ...).</summary>
     public const string IndexProperty = "Index";
@@ -15,45 +16,36 @@ public sealed class DuplicateButtonLabelAnalyzer : DiagnosticAnalyzer
     /// <summary>Diagnostic property: set when the claim is a use of a local holding the button, which the fix leaves alone.</summary>
     public const string LocalProperty = "Local";
 
-    /// <inheritdoc/>
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = ImmutableArray.Create(GpxRules.DuplicateButtonLabel);
-
-    /// <inheritdoc/>
-    public override void Initialize(AnalysisContext context)
+    static void Register(CompilationStartAnalysisContext start, RenderPhaseSymbols symbols)
     {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-        context.EnableConcurrentExecution();
-        context.OnCompilation(RenderPhaseSymbols.TryCreate, static (start, symbols) =>
+        if (symbols.Gpx.Kit is not { } kit) return;
+        if (start.Compilation.GetTypeByMetadataName("Gpx.ComponentKit.Button") is not { } button) return;
+        var kitRoot = start.Compilation.GetTypeByMetadataName("Gpx.ComponentKit.Base.KitRoot");
+        var buttons = new Buttons(symbols, kit, button, kitRoot);
+        start.RegisterOperationAction(operation =>
         {
-            if (symbols.Gpx.Kit is not { } kit) return;
-            if (start.Compilation.GetTypeByMetadataName("Gpx.ComponentKit.Button") is not { } button) return;
-            var kitRoot = start.Compilation.GetTypeByMetadataName("Gpx.ComponentKit.Base.KitRoot");
-            var buttons = new Buttons(symbols, kit, button, kitRoot);
-            start.RegisterOperationAction(operation =>
+            if (operation.ContainingSymbol is not IMethodSymbol method || CallbackTimingTable.Default.ForBody(method) != CallbackTiming.FrameLayout) return;
+            // Every claim of a "button:" + label id, in source order: a rendered button, or each rendered use of a local holding one.
+            var claims = new List<(string Label, IOperation Claim)>();
+            foreach (var descendant in operation.Operation.Descendants())
+                if (buttons.Label(descendant) is { } label)
+                    foreach (var claim in buttons.Claims(descendant, operation.Operation))
+                        claims.Add((label, claim));
+            claims.Sort((a, b) => a.Claim.Syntax.SpanStart.CompareTo(b.Claim.Syntax.SpanStart));
+            var seen = new Dictionary<string, (IOperation First, int Count)>(System.StringComparer.Ordinal);
+            foreach (var (label, claim) in claims)
             {
-                if (operation.ContainingSymbol is not IMethodSymbol method || CallbackTimingTable.Default.ForBody(method) != CallbackTiming.FrameLayout) return;
-                // Every claim of a "button:" + label id, in source order: a rendered button, or each rendered use of a local holding one.
-                var claims = new List<(string Label, IOperation Claim)>();
-                foreach (var descendant in operation.Operation.Descendants())
-                    if (buttons.Label(descendant) is { } label)
-                        foreach (var claim in buttons.Claims(descendant, operation.Operation))
-                            claims.Add((label, claim));
-                claims.Sort((a, b) => a.Claim.Syntax.SpanStart.CompareTo(b.Claim.Syntax.SpanStart));
-                var seen = new Dictionary<string, (IOperation First, int Count)>(System.StringComparer.Ordinal);
-                foreach (var (label, claim) in claims)
-                {
-                    if (!seen.TryGetValue(label, out var entry)) { seen[label] = (claim, 1); continue; }
-                    int index = entry.Count + 1;
-                    seen[label] = (entry.First, index);
-                    int line = entry.First.Syntax.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
-                    var properties = ImmutableDictionary<string, string?>.Empty.Add(IndexProperty, index.ToString(System.Globalization.CultureInfo.InvariantCulture));
-                    // A use of a local is not fixable here: an id set on it would apply to every use of that button.
-                    if (claim is ILocalReferenceOperation) properties = properties.Add(LocalProperty, "true");
-                    operation.ReportDiagnostic(Diagnostic.Create(GpxRules.DuplicateButtonLabel, Location(claim),
-                        new[] { entry.First.Syntax.GetLocation() }, properties, label, line, Suggest(label, index)));
-                }
-            }, OperationKind.MethodBody);
-        });
+                if (!seen.TryGetValue(label, out var entry)) { seen[label] = (claim, 1); continue; }
+                int index = entry.Count + 1;
+                seen[label] = (entry.First, index);
+                int line = entry.First.Syntax.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+                var properties = ImmutableDictionary<string, string?>.Empty.Add(IndexProperty, index.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                // A use of a local is not fixable here: an id set on it would apply to every use of that button.
+                if (claim is ILocalReferenceOperation) properties = properties.Add(LocalProperty, "true");
+                operation.ReportDiagnostic(Diagnostic.Create(GpxRules.DuplicateButtonLabel, Location(claim),
+                    new[] { entry.First.Syntax.GetLocation() }, properties, label, line, Suggest(label, index)));
+            }
+        }, OperationKind.MethodBody);
     }
 
     static Location Location(IOperation created) => created is IInvocationOperation call ? CallName.Location(call) : created.Syntax.GetLocation();

@@ -5,29 +5,21 @@ namespace Gpx.Analyzers;
 /// <summary>GPX1001: <c>Read</c>, <c>Update</c> or <c>TryUpdate</c> of an entity inside a callback that already leases it. The leases
 /// come from <see cref="Leases"/>; the entity identity from <see cref="Statements.EntitySymbol"/>.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class EntityBorrowAnalyzer : DiagnosticAnalyzer
+public sealed class EntityBorrowAnalyzer() : GpxAnalyzer([GpxRules.EntityBorrowed],
+    OnOperation(GpxSymbols.TryCreate, AnalyzeOperation, OperationKind.Invocation))
 {
     /// <summary>Diagnostic property: the name to replace a <c>Read</c> with (the state parameter, or <c>this</c>).</summary>
     public const string StateProperty = "State";
 
-    /// <inheritdoc/>
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = ImmutableArray.Create(GpxRules.EntityBorrowed);
-
-    /// <inheritdoc/>
-    public override void Initialize(AnalysisContext context)
+    static void AnalyzeOperation(OperationAnalysisContext operation, GpxSymbols symbols)
     {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-        context.EnableConcurrentExecution();
-        context.OnOperation(GpxSymbols.TryCreate, static (operation, symbols) =>
-        {
-            var call = (IInvocationOperation)operation.Operation;
-            if (Find(call, symbols, operation.CancellationToken) is not { } borrow) return;
-            var properties = ImmutableDictionary<string, string?>.Empty;
-            if (borrow.Lease.StateIsThis) properties = properties.Add(StateProperty, "this");
-            else if (borrow.Lease.State is { } state) properties = properties.Add(StateProperty, state.Name);
-            operation.ReportDiagnostic(Diagnostic.Create(GpxRules.EntityBorrowed, Location(call), properties,
-                borrow.Entity.Syntax.ToString(), borrow.Verb, borrow.Lease.Holder));
-        }, OperationKind.Invocation);
+        var call = (IInvocationOperation)operation.Operation;
+        if (Find(call, symbols, operation.CancellationToken) is not { } borrow) return;
+        var properties = ImmutableDictionary<string, string?>.Empty;
+        if (borrow.Lease.StateIsThis) properties = properties.Add(StateProperty, "this");
+        else if (borrow.Lease.State is { } state) properties = properties.Add(StateProperty, state.Name);
+        operation.ReportDiagnostic(Diagnostic.Create(GpxRules.EntityBorrowed, Location(call), properties,
+            borrow.Entity.Syntax.ToString(), borrow.Verb, borrow.Lease.Holder));
     }
 
     /// <summary>The span GPX1001 reports: the called member with its receiver (<c>cx.Entity.Read</c>), not the arguments.</summary>

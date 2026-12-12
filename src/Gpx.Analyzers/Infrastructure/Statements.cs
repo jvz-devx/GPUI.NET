@@ -11,6 +11,74 @@ internal static class Statements
         return operation;
     }
 
+    /// <summary>The direct operations of a function body: every descendant except the bodies of nested lambdas, anonymous methods and
+    /// local functions, which run at another time (or on another thread).</summary>
+    public static IEnumerable<IOperation> Direct(IOperation body)
+    {
+        var stack = new Stack<IOperation>();
+        stack.Push(body);
+        while (stack.Count > 0)
+        {
+            var operation = stack.Pop();
+            yield return operation;
+            foreach (var child in operation.ChildOperations)
+                if (child is not (IAnonymousFunctionOperation or ILocalFunctionOperation)) stack.Push(child);
+        }
+    }
+
+    /// <summary>A local's initializer and declaration if no direct assignment or ref/out argument
+    /// replaces it. Only the upgrade rule also accepts a pattern binding as the declaration.</summary>
+    public static (IOperation Initializer, IOperation Declarator)? SingleInitializer(IEnumerable<IOperation> operations,
+        ILocalSymbol local, bool singleUse = false, bool patterns = false)
+    {
+        (IOperation? Value, IOperation? Declaration) source = default;
+        int reads = 0;
+        foreach (var operation in operations)
+            switch (operation)
+            {
+                case IVariableDeclaratorOperation declarator when SymbolEqualityComparer.Default.Equals(declarator.Symbol, local):
+                    source = (declarator.Initializer?.Value ?? (declarator.Parent as IVariableDeclarationOperation)?.Initializer?.Value, declarator);
+                    break;
+                case IDeclarationPatternOperation pattern when patterns && SymbolEqualityComparer.Default.Equals(pattern.DeclaredSymbol, local):
+                    source = (pattern.Parent is IRecursivePatternOperation { Parent: IIsPatternOperation outer } ? outer.Value
+                        : (pattern.Parent as IIsPatternOperation)?.Value, pattern);
+                    break;
+                case IRecursivePatternOperation recursive when patterns && SymbolEqualityComparer.Default.Equals(recursive.DeclaredSymbol, local):
+                    source = ((recursive.Parent as IIsPatternOperation)?.Value, recursive);
+                    break;
+                case ILocalReferenceOperation reference when singleUse && SymbolEqualityComparer.Default.Equals(reference.Local, local):
+                    if (++reads > 1) return null;
+                    break;
+                case IAssignmentOperation { Target: ILocalReferenceOperation target } when SymbolEqualityComparer.Default.Equals(target.Local, local):
+                case IArgumentOperation { Parameter.RefKind: RefKind.Ref or RefKind.Out, Value: ILocalReferenceOperation passed } when SymbolEqualityComparer.Default.Equals(passed.Local, local):
+                    return null;
+            }
+        return source is ({ } value, { } declaration) && (!singleUse || reads == 1) ? (Unwrap(value), declaration) : null;
+    }
+
+    /// <summary>The called method and arguments of an invocation or object creation.</summary>
+    public static (IMethodSymbol? Method, ImmutableArray<IArgumentOperation> Arguments) Call(IOperation? operation) => operation switch
+    {
+        IInvocationOperation call => (call.TargetMethod, call.Arguments),
+        IObjectCreationOperation creation => (creation.Constructor, creation.Arguments),
+        _ => (null, ImmutableArray<IArgumentOperation>.Empty),
+    };
+
+    /// <summary>The executable member body, including expression-bodied methods.</summary>
+    public static IOperation? MemberBody(IOperation operation) => Root(operation) switch
+    {
+        IMethodBodyOperation method => method.BlockBody ?? method.ExpressionBody,
+        var root => root,
+    };
+
+    /// <summary>The receiver of the nearest enclosing conditional access.</summary>
+    public static IOperation? ConditionalReceiver(IOperation operation)
+    {
+        for (var parent = operation.Parent; parent is not null; parent = parent.Parent)
+            if (parent is IConditionalAccessOperation access) return access.Operation;
+        return null;
+    }
+
     /// <summary>The operation under implicit and explicit conversions and parentheses.</summary>
     public static IOperation Unwrap(IOperation operation)
     {
@@ -97,9 +165,7 @@ internal static class Statements
                 when GpxSymbols.Is(call.TargetMethod.ContainingType, gpx.Entity) || GpxSymbols.Is(call.TargetMethod.ContainingType, gpx.WeakEntity):
                 return EntitySymbol(call.Instance, gpx, depth);
             case IConditionalAccessInstanceOperation instance:
-                for (var parent = instance.Parent; parent is not null; parent = parent.Parent)
-                    if (parent is IConditionalAccessOperation access) return EntitySymbol(access.Operation, gpx, depth);
-                return null;
+                return EntitySymbol(ConditionalReceiver(instance), gpx, depth);
             case IParameterReferenceOperation parameter:
                 return parameter.Parameter;
             case ILocalReferenceOperation local:

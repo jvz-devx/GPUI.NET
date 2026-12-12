@@ -18,7 +18,8 @@ namespace Gpx.Analyzers;
 /// discarded, a statement of its own, or <c>.Detach()</c>ed. A Subscription stored in a variable, field or collection stays silent
 /// (the owner may dispose it).</para></summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class OwnerlessRegistrationAnalyzer : DiagnosticAnalyzer
+public sealed class OwnerlessRegistrationAnalyzer() : GpxAnalyzer([GpxRules.OwnerlessRegistration],
+    OnOperation(GpxSymbols.TryCreate, Analyze, OperationKind.Invocation))
 {
     /// <summary>Diagnostic property: the name of the member's own <c>Context&lt;T&gt;</c> parameter, which the code fix makes the
     /// receiver. Set only when the call is directly in the member body, where that name cannot be shadowed by a lambda parameter.</summary>
@@ -31,17 +32,6 @@ public sealed class OwnerlessRegistrationAnalyzer : DiagnosticAnalyzer
     static readonly ImmutableHashSet<string> SubscriptionNames = ImmutableHashSet.Create(
         "ObserveGlobal", "ObserveNew", "ObserveAppearance", "ObserveKeyboardLayout", "OnThermalStateChange", "OnPowerModeChange",
         "ObserveSystemWindowTabs");
-
-    /// <inheritdoc/>
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = ImmutableArray.Create(GpxRules.OwnerlessRegistration);
-
-    /// <inheritdoc/>
-    public override void Initialize(AnalysisContext context)
-    {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-        context.EnableConcurrentExecution();
-        context.OnOperation(GpxSymbols.TryCreate, Analyze, OperationKind.Invocation);
-    }
 
     static void Analyze(OperationAnalysisContext context, GpxSymbols gpx)
     {

@@ -5,21 +5,13 @@ namespace Gpx.Analyzers;
 /// <c>[Obsolete(error: true)]</c> guard overload are skipped, because the compiler already reports CS0619 there; the code fix
 /// handles both diagnostics.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class AsyncCallbackAnalyzer : DiagnosticAnalyzer
+public sealed class AsyncCallbackAnalyzer() : GpxAnalyzer([GpxRules.AsyncCallback],
+    OnOperation(GpxSymbols.TryCreate, AnalyzeOperation, OperationKind.DelegateCreation))
 {
-    /// <inheritdoc/>
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = ImmutableArray.Create(GpxRules.AsyncCallback);
-
-    /// <inheritdoc/>
-    public override void Initialize(AnalysisContext context)
+    static void AnalyzeOperation(OperationAnalysisContext operation, GpxSymbols gpx)
     {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-        context.EnableConcurrentExecution();
-        context.OnOperation(GpxSymbols.TryCreate, static (operation, gpx) =>
-        {
-            if (AsyncCallbacks.Find((IDelegateCreationOperation)operation.Operation, gpx) is not { Guarded: false } binding) return;
-            operation.ReportDiagnostic(Diagnostic.Create(GpxRules.AsyncCallback, binding.Location, binding.Description, binding.Parameter.Name,
-                binding.Method.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat)));
-        }, OperationKind.DelegateCreation);
+        if (AsyncCallbacks.Find((IDelegateCreationOperation)operation.Operation, gpx) is not { Guarded: false } binding) return;
+        operation.ReportDiagnostic(Diagnostic.Create(GpxRules.AsyncCallback, binding.Location, binding.Description, binding.Parameter.Name,
+            binding.Method.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat)));
     }
 }

@@ -17,13 +17,8 @@ internal readonly struct FixSite(CodeFixContext context, SyntaxNode root, Diagno
     public InvocationExpressionSyntax? Invocation => Node.FirstAncestorOrSelf<InvocationExpressionSyntax>();
     public CancellationToken Cancellation => context.CancellationToken;
 
-    public void Replace(string title, SyntaxNode target, SyntaxNode replacement)
-    {
-        var document = context.Document;
-        var tree = Root;
-        context.RegisterCodeFix(CodeAction.Create(title,
-            _ => Task.FromResult(document.WithSyntaxRoot(tree.ReplaceNode(target, replacement))), key), Diagnostic);
-    }
+    public void Replace(string title, SyntaxNode target, SyntaxNode replacement) =>
+        Rewrite(title, tree => tree.ReplaceNode(target, replacement));
 
     public void Rewrite(string title, Func<SyntaxNode, SyntaxNode> edit)
     {
@@ -33,22 +28,34 @@ internal readonly struct FixSite(CodeFixContext context, SyntaxNode root, Diagno
     }
 }
 
-internal static class FixRegistration
+/// <summary>Syntax fixes need only the root. Semantic fixes bind the document once for all diagnostics.</summary>
+public abstract class GpxCodeFix : CodeFixProvider
 {
-    public static async Task ForEachAsync(this CodeFixContext context, string key, Action<FixSite> register)
+    readonly string _key;
+    readonly Action<FixSite>? _syntax;
+    readonly Action<FixSite, SemanticModel>? _semantic;
+
+    GpxCodeFix(ImmutableArray<string> ids, string key) => (FixableDiagnosticIds, _key) = (ids, key);
+
+    private protected GpxCodeFix(ImmutableArray<string> ids, string key, Action<FixSite> register)
+        : this(ids, key) => _syntax = register;
+
+    private protected GpxCodeFix(ImmutableArray<string> ids, string key, Action<FixSite, SemanticModel> register)
+        : this(ids, key) => _semantic = register;
+
+    public sealed override ImmutableArray<string> FixableDiagnosticIds { get; }
+    public override FixAllProvider? GetFixAllProvider() => WellKnownFixAllProviders.BatchFixer;
+
+    public sealed override async Task RegisterCodeFixesAsync(CodeFixContext context)
     {
         var root = await context.Document.GetSyntaxRootAsync(context.CancellationToken).ConfigureAwait(false);
         if (root is null) return;
+        var model = _semantic is null ? null : await context.Document.GetSemanticModelAsync(context.CancellationToken).ConfigureAwait(false);
         foreach (var diagnostic in context.Diagnostics)
-            register(new FixSite(context, root, diagnostic, key));
-    }
-
-    public static async Task ForEachAsync(this CodeFixContext context, string key, Action<FixSite, SemanticModel> register)
-    {
-        var root = await context.Document.GetSyntaxRootAsync(context.CancellationToken).ConfigureAwait(false);
-        var model = await context.Document.GetSemanticModelAsync(context.CancellationToken).ConfigureAwait(false);
-        if (root is null || model is null) return;
-        foreach (var diagnostic in context.Diagnostics)
-            register(new FixSite(context, root, diagnostic, key), model);
+        {
+            var site = new FixSite(context, root, diagnostic, _key);
+            if (_syntax is not null) _syntax(site);
+            else if (model is not null) _semantic!(site, model);
+        }
     }
 }

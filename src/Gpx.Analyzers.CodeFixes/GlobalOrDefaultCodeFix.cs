@@ -5,32 +5,22 @@ namespace Gpx.Analyzers.CodeFixes;
 /// when <c>G</c> is a non-abstract class with a parameterless constructor the calling code can use (the analyzer checks that).
 /// <c>UpdateGlobal</c> has no fix: where the global should be set is the author's choice.</summary>
 [ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(GlobalOrDefaultCodeFix))]
-public sealed class GlobalOrDefaultCodeFix : CodeFixProvider
+public sealed class GlobalOrDefaultCodeFix() : GpxCodeFix([GpxRules.GlobalNeverSet.Id], "GPX8004.GlobalOrDefault", Register)
 {
-    const string EquivalenceKey = "GPX8004.GlobalOrDefault";
-
-    /// <inheritdoc/>
-    public override ImmutableArray<string> FixableDiagnosticIds { get; } = ImmutableArray.Create(GpxRules.GlobalNeverSet.Id);
-
-    /// <inheritdoc/>
-    public override FixAllProvider GetFixAllProvider() => WellKnownFixAllProviders.BatchFixer;
-
-    /// <inheritdoc/>
-    public override Task RegisterCodeFixesAsync(CodeFixContext context) =>
-        context.ForEachAsync(EquivalenceKey, static site =>
+    static void Register(FixSite site)
+    {
+        if (!site.Diagnostic.Properties.ContainsKey(GlobalNeverSetAnalyzer.CanCreateProperty)) return;
+        if (site.Node is not GenericNameSyntax { TypeArgumentList.Arguments.Count: 1 } name ||
+            Invocation(name) is not { ArgumentList.Arguments.Count: 0 } invocation)
+            return;
+        var type = name.TypeArgumentList.Arguments[0].WithoutTrivia().ToString();
+        site.Rewrite($"Use GlobalOrDefault(() => new {type}())", tree =>
         {
-            if (!site.Diagnostic.Properties.ContainsKey(GlobalNeverSetAnalyzer.CanCreateProperty)) return;
-            if (site.Node is not GenericNameSyntax { TypeArgumentList.Arguments.Count: 1 } name ||
-                Invocation(name) is not { ArgumentList.Arguments.Count: 0 } invocation)
-                return;
-            var type = name.TypeArgumentList.Arguments[0].WithoutTrivia().ToString();
-            site.Rewrite($"Use GlobalOrDefault(() => new {type}())", tree =>
-            {
-                var fixedCall = invocation.ReplaceNode(name, name.WithIdentifier(SyntaxFactory.Identifier("GlobalOrDefault").WithTriviaFrom(name.Identifier)))
-                    .WithArgumentList(SyntaxFactory.ParseArgumentList($"(() => new {type}())").WithTriviaFrom(invocation.ArgumentList));
-                return tree.ReplaceNode(invocation, fixedCall);
-            });
+            var fixedCall = invocation.ReplaceNode(name, name.WithIdentifier(SyntaxFactory.Identifier("GlobalOrDefault").WithTriviaFrom(name.Identifier)))
+                .WithArgumentList(SyntaxFactory.ParseArgumentList($"(() => new {type}())").WithTriviaFrom(invocation.ArgumentList));
+            return tree.ReplaceNode(invocation, fixedCall);
         });
+    }
 
     /// <summary>The call whose method name is <paramref name="name"/>: <c>app.Global&lt;G&gt;()</c>, <c>app?.Global&lt;G&gt;()</c> or
     /// <c>Global&lt;G&gt;()</c>.</summary>

@@ -4,38 +4,30 @@ namespace Gpx.Analyzers;
 /// created by an unconditional statement of <c>Render</c> and not stored in a field or property. Each frame then gets a fresh handle,
 /// and the scroll position, measured heights or focus of the last frame are lost.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class PerFrameHandleAnalyzer : DiagnosticAnalyzer
+public sealed class PerFrameHandleAnalyzer() : GpxAnalyzer([GpxRules.HandleCreatedInRender],
+    OnCompilation(RenderPhaseSymbols.TryCreate, Register))
 {
-    /// <inheritdoc/>
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = ImmutableArray.Create(GpxRules.HandleCreatedInRender);
-
-    /// <inheritdoc/>
-    public override void Initialize(AnalysisContext context)
+    static void Register(CompilationStartAnalysisContext start, RenderPhaseSymbols symbols)
     {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-        context.EnableConcurrentExecution();
-        context.OnCompilation(RenderPhaseSymbols.TryCreate, static (start, symbols) =>
+        var handles = ImmutableArray.CreateBuilder<ITypeSymbol>();
+        foreach (var type in new[] { symbols.Gpx.ListState, symbols.Gpx.ScrollHandle, symbols.Gpx.UniformListScrollHandle })
+            if (type is not null) handles.Add(type);
+        var handleTypes = handles.ToImmutable();
+        start.RegisterOperationAction(operation =>
         {
-            var handles = ImmutableArray.CreateBuilder<ITypeSymbol>();
-            foreach (var type in new[] { symbols.Gpx.ListState, symbols.Gpx.ScrollHandle, symbols.Gpx.UniformListScrollHandle })
-                if (type is not null) handles.Add(type);
-            var handleTypes = handles.ToImmutable();
-            start.RegisterOperationAction(operation =>
+            var created = operation.Operation;
+            string? what = created switch
             {
-                var created = operation.Operation;
-                string? what = created switch
-                {
-                    IObjectCreationOperation { Type: { } type } when handleTypes.Contains(type, SymbolEqualityComparer.Default) => "new " + type.Name,
-                    IInvocationOperation { TargetMethod: { Name: "FocusHandle", IsStatic: false, Parameters.Length: 0 } method } when
-                        SymbolEqualityComparer.Default.Equals(method.ContainingType.OriginalDefinition, symbols.Gpx.App) => "App.FocusHandle()",
-                    _ => null,
-                };
-                if (what is null || StoredInMember(created)) return;
-                if (!ExecutionContexts.IsUnconditionalInRender(created)) return;
-                operation.ReportDiagnostic(Diagnostic.Create(GpxRules.HandleCreatedInRender,
-                    created is IInvocationOperation call ? CallName.Location(call) : created.Syntax.GetLocation(), what));
-            }, OperationKind.ObjectCreation, OperationKind.Invocation);
-        });
+                IObjectCreationOperation { Type: { } type } when handleTypes.Contains(type, SymbolEqualityComparer.Default) => "new " + type.Name,
+                IInvocationOperation { TargetMethod: { Name: "FocusHandle", IsStatic: false, Parameters.Length: 0 } method } when
+                    SymbolEqualityComparer.Default.Equals(method.ContainingType.OriginalDefinition, symbols.Gpx.App) => "App.FocusHandle()",
+                _ => null,
+            };
+            if (what is null || StoredInMember(created)) return;
+            if (!ExecutionContexts.IsUnconditionalInRender(created)) return;
+            operation.ReportDiagnostic(Diagnostic.Create(GpxRules.HandleCreatedInRender,
+                created is IInvocationOperation call ? CallName.Location(call) : created.Syntax.GetLocation(), what));
+        }, OperationKind.ObjectCreation, OperationKind.Invocation);
     }
 
     /// <summary>True when the value goes straight into a field or property (<c>_list = new ListState(n)</c>): the author keeps it.</summary>

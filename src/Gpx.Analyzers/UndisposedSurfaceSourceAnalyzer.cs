@@ -9,52 +9,39 @@ namespace Gpx.Analyzers;
 /// <c>using</c> or captured into a <c>?.</c> call counts as handed on and stays silent. Fields and properties are checked across the
 /// whole type (all partial parts); locals across the member body.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class UndisposedSurfaceSourceAnalyzer : DiagnosticAnalyzer
+public sealed class UndisposedSurfaceSourceAnalyzer() : GpxAnalyzer([GpxRules.UndisposedSurfaceSource],
+    OnCompilation(GpxSymbols.TryCreate, Register))
 {
     /// <summary>Diagnostic property: the <c>Context&lt;T&gt;</c> expression the code fix passes instead of the App argument.</summary>
     public const string ContextProperty = "Context";
 
-    /// <inheritdoc/>
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = ImmutableArray.Create(GpxRules.UndisposedSurfaceSource);
-
-    /// <inheritdoc/>
-    public override void Initialize(AnalysisContext context)
+    static void Register(CompilationStartAnalysisContext start, GpxSymbols gpx)
     {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-        context.EnableConcurrentExecution();
-        context.OnCompilation(GpxSymbols.TryCreate, static (start, gpx) =>
+        if (gpx.SurfaceSource is null) return;
+        start.RegisterSymbolStartAction(symbol =>
         {
-            if (gpx.SurfaceSource is null) return;
-            start.RegisterSymbolStartAction(symbol =>
+            var creates = new ConcurrentBag<IInvocationOperation>();
+            var handled = new ConcurrentDictionary<ISymbol, bool>(SymbolEqualityComparer.Default);
+            // Operations of nested types belong to the nested type's own pass.
+            bool Own(ISymbol? member) => SymbolEqualityComparer.Default.Equals(member as INamedTypeSymbol ?? member?.ContainingType, symbol.Symbol);
+            symbol.RegisterOperationAction(operation =>
             {
-                var creates = new ConcurrentBag<IInvocationOperation>();
-                var handled = new ConcurrentDictionary<ISymbol, bool>(SymbolEqualityComparer.Default);
-                // Operations of nested types belong to the nested type's own pass.
-                bool Own(ISymbol? member) => SymbolEqualityComparer.Default.Equals(member as INamedTypeSymbol ?? member?.ContainingType, symbol.Symbol);
-                symbol.RegisterOperationAction(operation =>
-                {
-                    if (Own(operation.ContainingSymbol) && IsCreateApp((IInvocationOperation)operation.Operation, gpx)) creates.Add((IInvocationOperation)operation.Operation);
-                }, OperationKind.Invocation);
-                symbol.RegisterOperationAction(operation =>
-                {
-                    var member = operation.Operation switch
-                    {
-                        IFieldReferenceOperation field => (ISymbol)field.Field,
-                        IPropertyReferenceOperation property => property.Property,
-                        _ => null,
-                    };
-                    if (member is not null && IsSource(operation.Operation.Type, gpx) && HandsOn(operation.Operation))
-                        handled[member.OriginalDefinition] = true;
-                }, OperationKind.FieldReference, OperationKind.PropertyReference);
-                symbol.RegisterSymbolEndAction(end =>
-                {
-                    foreach (var create in creates)
-                        if (Leak(create, handled) is { } what)
-                            end.ReportDiagnostic(Diagnostic.Create(GpxRules.UndisposedSurfaceSource, create.Syntax.GetLocation(),
-                                ContextFor(create, gpx) is { } fix ? ImmutableDictionary<string, string?>.Empty.Add(ContextProperty, fix) : null, what));
-                });
-            }, SymbolKind.NamedType);
-        });
+                if (Own(operation.ContainingSymbol) && IsCreateApp((IInvocationOperation)operation.Operation, gpx)) creates.Add((IInvocationOperation)operation.Operation);
+            }, OperationKind.Invocation);
+            symbol.RegisterOperationAction(operation =>
+            {
+                var reference = (IMemberReferenceOperation)operation.Operation;
+                if (IsSource(reference.Type, gpx) && HandsOn(reference))
+                    handled[reference.Member.OriginalDefinition] = true;
+            }, OperationKind.FieldReference, OperationKind.PropertyReference);
+            symbol.RegisterSymbolEndAction(end =>
+            {
+                foreach (var create in creates)
+                    if (Leak(create, handled) is { } what)
+                        end.ReportDiagnostic(Diagnostic.Create(GpxRules.UndisposedSurfaceSource, create.Syntax.GetLocation(),
+                            ContextFor(create, gpx) is { } fix ? ImmutableDictionary<string, string?>.Empty.Add(ContextProperty, fix) : null, what));
+            });
+        }, SymbolKind.NamedType);
     }
 
     static bool IsSource(ITypeSymbol? type, GpxSymbols gpx) => SymbolEqualityComparer.Default.Equals(type, gpx.SurfaceSource);
@@ -70,30 +57,24 @@ public sealed class UndisposedSurfaceSourceAnalyzer : DiagnosticAnalyzer
     {
         IOperation value = create;
         while (value.Parent is IConversionOperation or IParenthesizedOperation) value = value.Parent;
-        switch (value.Parent)
+        if (value.Parent is IExpressionStatementOperation ||
+            value.Parent is ISimpleAssignmentOperation { Target: IDiscardOperation } discard && ReferenceEquals(discard.Value, value))
+            return "is discarded";
+        var storage = value.Parent switch
         {
-            case IExpressionStatementOperation:
-                return "is discarded";
-            case ISimpleAssignmentOperation { Target: IDiscardOperation } discard when ReferenceEquals(discard.Value, value):
-                return "is discarded";
-            case ISimpleAssignmentOperation assignment when ReferenceEquals(assignment.Value, value) && assignment.Parent is IExpressionStatementOperation:
-                return NotifyFlow.Key(assignment.Target) switch
-                {
-                    ILocalSymbol local => LocalLeak(create, local),
-                    ISymbol member when Checked(member) && !handled.ContainsKey(member.OriginalDefinition) => $"is stored in '{member.Name}', which is never disposed",
-                    _ => null,
-                };
-            case IVariableInitializerOperation { Parent: IVariableDeclaratorOperation declarator } when !InUsing(declarator):
-                return LocalLeak(create, declarator.Symbol);
-            case IFieldInitializerOperation initializer when initializer.InitializedFields.Length == 1 && Checked(initializer.InitializedFields[0]) &&
-                !handled.ContainsKey(initializer.InitializedFields[0].OriginalDefinition):
-                return $"is stored in '{initializer.InitializedFields[0].Name}', which is never disposed";
-            case IPropertyInitializerOperation initializer when initializer.InitializedProperties.Length == 1 && Checked(initializer.InitializedProperties[0]) &&
-                !handled.ContainsKey(initializer.InitializedProperties[0].OriginalDefinition):
-                return $"is stored in '{initializer.InitializedProperties[0].Name}', which is never disposed";
-            default:
-                return null;
-        }
+            ISimpleAssignmentOperation { Parent: IExpressionStatementOperation } assignment when ReferenceEquals(assignment.Value, value) =>
+                NotifyFlow.Key(assignment.Target),
+            IVariableInitializerOperation { Parent: IVariableDeclaratorOperation declarator } when !InUsing(declarator) => declarator.Symbol,
+            IFieldInitializerOperation { InitializedFields.Length: 1 } field => field.InitializedFields[0],
+            IPropertyInitializerOperation { InitializedProperties.Length: 1 } property => property.InitializedProperties[0],
+            _ => null,
+        };
+        return storage switch
+        {
+            ILocalSymbol local => LocalLeak(create, local),
+            ISymbol member when Checked(member) && !handled.ContainsKey(member.OriginalDefinition) => $"is stored in '{member.Name}', which is never disposed",
+            _ => null,
+        };
     }
 
     /// <summary>True for a member whose every use this pass sees: a private field or private auto-property of the analysed type. A
@@ -103,8 +84,7 @@ public sealed class UndisposedSurfaceSourceAnalyzer : DiagnosticAnalyzer
     static bool Checked(ISymbol member) => member.DeclaredAccessibility == Accessibility.Private && member.ContainingType.GetTypeMembers().IsEmpty && member switch
     {
         IFieldSymbol => true,
-        IPropertySymbol property => property.ContainingType.GetMembers().OfType<IFieldSymbol>()
-            .Any(f => SymbolEqualityComparer.Default.Equals(f.AssociatedSymbol, property.OriginalDefinition)),
+        IPropertySymbol property => NotifyFlow.IsAutoProperty(property),
         _ => false,
     };
 

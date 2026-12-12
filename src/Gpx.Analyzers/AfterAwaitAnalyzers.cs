@@ -3,48 +3,40 @@ namespace Gpx.Analyzers;
 /// <summary>GPX4002: <c>WeakEntity&lt;T&gt;.Update</c> or <c>Read</c> reached after an await in a Spawn body, with no
 /// <c>Upgrade()</c> check of the same handle in between. Both throw <c>EntityReleasedException</c> once the entity is gone.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class WeakAfterAwaitAnalyzer : DiagnosticAnalyzer
+public sealed class WeakAfterAwaitAnalyzer() : GpxAnalyzer([GpxRules.WeakAfterAwait],
+    OnOperation(ThreadSymbols.TryCreate, AnalyzeOperation, OperationKind.AnonymousFunction))
 {
     /// <summary>Diagnostic property set (to "true") when the call is the void <c>Update(App, Action)</c> as a statement, which the code
     /// fix turns into <c>TryUpdate</c>.</summary>
     public const string TryUpdateProperty = "TryUpdate";
 
-    /// <inheritdoc/>
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = ImmutableArray.Create(GpxRules.WeakAfterAwait);
-
-    /// <inheritdoc/>
-    public override void Initialize(AnalysisContext context)
+    static void AnalyzeOperation(OperationAnalysisContext operation, ThreadSymbols symbols)
     {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-        context.EnableConcurrentExecution();
-        context.OnOperation(ThreadSymbols.TryCreate, static (operation, symbols) =>
+        if (SpawnFlow.Of(operation, symbols) is not { } flow) return;
+        foreach (var candidate in flow.Uses)
         {
-            if (SpawnFlow.Of(operation, symbols) is not { } flow) return;
-            foreach (var candidate in flow.Uses)
-            {
-                if (candidate is not IInvocationOperation { Instance: { } instance, TargetMethod: { Name: "Update" or "Read" } method } call ||
-                    !symbols.IsWeakEntity(method.ContainingType) || symbols.Gpx.IsObsoleteError(method) || !flow.AfterAwait(call))
-                    continue;
-                if (flow.ScopeKeepsAlive(instance, call)) continue;
-                if (flow.Guarded(instance, call, IsUpgrade)) continue;
-                var properties = method.Name == "Update" && call.Parent is IExpressionStatementOperation && ConvertsToAction(call, method)
-                    ? ImmutableDictionary<string, string?>.Empty.Add(TryUpdateProperty, "true") : ImmutableDictionary<string, string?>.Empty;
-                operation.ReportDiagnostic(Diagnostic.Create(GpxRules.WeakAfterAwait, OffThreadAnalyzer.Location(call), properties,
-                    method.ToDisplayString(ThreadSymbols.MemberFormat)));
-            }
+            if (candidate is not IInvocationOperation { Instance: { } instance, TargetMethod: { Name: "Update" or "Read" } method } call ||
+                !symbols.IsWeakEntity(method.ContainingType) || symbols.Gpx.IsObsoleteError(method) || !flow.AfterAwait(call))
+                continue;
+            if (flow.ScopeKeepsAlive(instance, call)) continue;
+            if (flow.Guarded(instance, call, IsUpgrade)) continue;
+            var properties = method.Name == "Update" && call.Parent is IExpressionStatementOperation && ConvertsToAction(call, method)
+                ? ImmutableDictionary<string, string?>.Empty.Add(TryUpdateProperty, "true") : ImmutableDictionary<string, string?>.Empty;
+            operation.ReportDiagnostic(Diagnostic.Create(GpxRules.WeakAfterAwait, OffThreadAnalyzer.Location(call), properties,
+                method.ToDisplayString(ThreadSymbols.MemberFormat)));
+        }
 
-            // TryUpdate takes only an Action. The void Update takes one too; Update<R> (which an expression lambda such as
-            // `(s, c) => s.Count++` binds to) qualifies when its lambda body is an expression that is also a statement.
-            static bool ConvertsToAction(IInvocationOperation call, IMethodSymbol method) =>
-                method.ReturnsVoid || call.Arguments.Length == 2 && call.Arguments[1].Value.Syntax is
-                    Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax { ExpressionBody: { } body } && body is
-                    Microsoft.CodeAnalysis.CSharp.Syntax.AssignmentExpressionSyntax or Microsoft.CodeAnalysis.CSharp.Syntax.InvocationExpressionSyntax or
-                    Microsoft.CodeAnalysis.CSharp.Syntax.BaseObjectCreationExpressionSyntax or Microsoft.CodeAnalysis.CSharp.Syntax.AwaitExpressionSyntax or
-                    Microsoft.CodeAnalysis.CSharp.Syntax.PostfixUnaryExpressionSyntax { RawKind: (int)Microsoft.CodeAnalysis.CSharp.SyntaxKind.PostIncrementExpression or (int)Microsoft.CodeAnalysis.CSharp.SyntaxKind.PostDecrementExpression } or
-                    Microsoft.CodeAnalysis.CSharp.Syntax.PrefixUnaryExpressionSyntax { RawKind: (int)Microsoft.CodeAnalysis.CSharp.SyntaxKind.PreIncrementExpression or (int)Microsoft.CodeAnalysis.CSharp.SyntaxKind.PreDecrementExpression };
+        // TryUpdate takes only an Action. The void Update takes one too; Update<R> (which an expression lambda such as
+        // `(s, c) => s.Count++` binds to) qualifies when its lambda body is an expression that is also a statement.
+        static bool ConvertsToAction(IInvocationOperation call, IMethodSymbol method) =>
+            method.ReturnsVoid || call.Arguments.Length == 2 && call.Arguments[1].Value.Syntax is
+                Microsoft.CodeAnalysis.CSharp.Syntax.LambdaExpressionSyntax { ExpressionBody: { } body } && body is
+                Microsoft.CodeAnalysis.CSharp.Syntax.AssignmentExpressionSyntax or Microsoft.CodeAnalysis.CSharp.Syntax.InvocationExpressionSyntax or
+                Microsoft.CodeAnalysis.CSharp.Syntax.BaseObjectCreationExpressionSyntax or Microsoft.CodeAnalysis.CSharp.Syntax.AwaitExpressionSyntax or
+                Microsoft.CodeAnalysis.CSharp.Syntax.PostfixUnaryExpressionSyntax { RawKind: (int)Microsoft.CodeAnalysis.CSharp.SyntaxKind.PostIncrementExpression or (int)Microsoft.CodeAnalysis.CSharp.SyntaxKind.PostDecrementExpression } or
+                Microsoft.CodeAnalysis.CSharp.Syntax.PrefixUnaryExpressionSyntax { RawKind: (int)Microsoft.CodeAnalysis.CSharp.SyntaxKind.PreIncrementExpression or (int)Microsoft.CodeAnalysis.CSharp.SyntaxKind.PreDecrementExpression };
 
-            bool IsUpgrade(IOperation o) => o is IInvocationOperation { TargetMethod: { Name: "Upgrade" } m } && symbols.IsWeakEntity(m.ContainingType);
-        }, OperationKind.AnonymousFunction);
+        bool IsUpgrade(IOperation o) => o is IInvocationOperation { TargetMethod: { Name: "Upgrade" } m } && symbols.IsWeakEntity(m.ContainingType);
     }
 }
 
@@ -53,50 +45,42 @@ public sealed class WeakAfterAwaitAnalyzer : DiagnosticAnalyzer
 /// a Spawn body with no <c>IsReleased</c>/<c>IsOpen</c>/<c>IsClosed</c> check of the same value in between; also any call on
 /// <c>weak.Upgrade()!</c> after an await.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class StrongAfterAwaitAnalyzer : DiagnosticAnalyzer
+public sealed class StrongAfterAwaitAnalyzer() : GpxAnalyzer([GpxRules.StrongAfterAwait],
+    OnOperation(ThreadSymbols.TryCreate, AnalyzeOperation, OperationKind.AnonymousFunction))
 {
     /// <summary>Diagnostic property naming the guard the code fix wraps the statement in ("!w.IsClosed" style: "IsClosed" or "IsOpen").</summary>
     public const string GuardProperty = "Guard";
 
-    /// <inheritdoc/>
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = ImmutableArray.Create(GpxRules.StrongAfterAwait);
-
-    /// <inheritdoc/>
-    public override void Initialize(AnalysisContext context)
+    static void AnalyzeOperation(OperationAnalysisContext operation, ThreadSymbols symbols)
     {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-        context.EnableConcurrentExecution();
-        context.OnOperation(ThreadSymbols.TryCreate, static (operation, symbols) =>
+        if (SpawnFlow.Of(operation, symbols) is not { } flow) return;
+        foreach (var candidate in flow.Uses)
         {
-            if (SpawnFlow.Of(operation, symbols) is not { } flow) return;
-            foreach (var candidate in flow.Uses)
+            if (candidate is not IInvocationOperation call || !flow.AfterAwait(call)) continue;
+            var method = call.TargetMethod;
+            if (symbols.Gpx.IsObsoleteError(method)) continue;
+            if (call.Instance is { } upgraded && SpawnFlow.IsNullForgiven(upgraded) && Statements.Unwrap(upgraded) is IInvocationOperation
+                { TargetMethod: { Name: "Upgrade" } upgrade } upgradeCall && symbols.IsWeakEntity(upgrade.ContainingType))
             {
-                if (candidate is not IInvocationOperation call || !flow.AfterAwait(call)) continue;
-                var method = call.TargetMethod;
-                if (symbols.Gpx.IsObsoleteError(method)) continue;
-                if (call.Instance is { } upgraded && SpawnFlow.IsNullForgiven(upgraded) && Statements.Unwrap(upgraded) is IInvocationOperation
-                    { TargetMethod: { Name: "Upgrade" } upgrade } upgradeCall && symbols.IsWeakEntity(upgrade.ContainingType))
-                {
-                    if (upgradeCall.Instance is { } weakHandle && flow.ScopeKeepsAlive(weakHandle, call)) continue;
-                    Report(operation, call, null, upgraded.Syntax.ToString() + "!", "entity", "the Upgrade() result for null", null);
-                    continue;
-                }
-                var (target, kind, guard) = Target(call, symbols);
-                if (target is null || SpawnFlow.SymbolOf(target) is not { } symbol) continue;
-                // A body local counts when it holds a weak.Upgrade() result taken before an await (the entity can go meanwhile),
-                // unless it was upgraded from the entity-scoped Spawn's own handle, whose scope ends the body on release.
-                // So does a body local that is never written again and holds a captured value (`var e = counter;`).
-                if (!flow.IsCaptured(symbol) && !AliasesCapture(target, flow) &&
-                    (symbol is not ILocalSymbol local || flow.UpgradedFrom(local, symbols) is not { } source ||
-                    !flow.HeldAcrossAwait(local, call) || flow.ScopeKeepsAlive(source, call)))
-                    continue;
-                if (flow.Guarded(target, call, o => o is IPropertyReferenceOperation { Property: { Name: var name } property } && name == guard && symbols.Gpx.IsGpx(property))) continue;
-                // The entity that owns this cx.Spawn: releasing it cancels the scope, so the body never resumes without it.
-                if (kind == "entity" && flow.OwnerKeepsAlive(target, call)) continue;
-                string text = target.Syntax.ToString();
-                Report(operation, call, target, text, kind!, $"'{text}.{guard}'", guard);
+                if (upgradeCall.Instance is { } weakHandle && flow.ScopeKeepsAlive(weakHandle, call)) continue;
+                Report(operation, call, null, upgraded.Syntax.ToString() + "!", "entity", "the Upgrade() result for null", null);
+                continue;
             }
-        }, OperationKind.AnonymousFunction);
+            var (target, kind, guard) = Target(call, symbols);
+            if (target is null || SpawnFlow.SymbolOf(target) is not { } symbol) continue;
+            // A body local counts when it holds a weak.Upgrade() result taken before an await (the entity can go meanwhile),
+            // unless it was upgraded from the entity-scoped Spawn's own handle, whose scope ends the body on release.
+            // So does a body local that is never written again and holds a captured value (`var e = counter;`).
+            if (!flow.IsCaptured(symbol) && !AliasesCapture(target, flow) &&
+                (symbol is not ILocalSymbol local || flow.UpgradedFrom(local, symbols) is not { } source ||
+                !flow.HeldAcrossAwait(local, call) || flow.ScopeKeepsAlive(source, call)))
+                continue;
+            if (flow.Guarded(target, call, o => o is IPropertyReferenceOperation { Property: { Name: var name } property } && name == guard && symbols.Gpx.IsGpx(property))) continue;
+            // The entity that owns this cx.Spawn: releasing it cancels the scope, so the body never resumes without it.
+            if (kind == "entity" && flow.OwnerKeepsAlive(target, call)) continue;
+            string text = target.Syntax.ToString();
+            Report(operation, call, target, text, kind!, $"'{text}.{guard}'", guard);
+        }
     }
 
     /// <summary>True when <paramref name="target"/> is a body local declared from a captured local, parameter, field or property and

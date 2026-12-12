@@ -8,57 +8,49 @@ namespace Gpx.Analyzers;
 /// in a window without a Kit.Root. Reported once, at the first overlay in source order. Libraries are skipped: the root may live in the
 /// app that uses them.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class OverlayWithoutKitRootAnalyzer : DiagnosticAnalyzer
+public sealed class OverlayWithoutKitRootAnalyzer() : GpxAnalyzer([GpxRules.OverlayWithoutKitRoot],
+    OnCompilation(GpxSymbols.TryCreate, Register))
 {
     static readonly string[] s_overlays = ["Dialog", "ContextMenu", "DropdownMenu", "Select", "Popover", "Tooltip", "CommandPalette"];
 
-    /// <inheritdoc/>
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = ImmutableArray.Create(GpxRules.OverlayWithoutKitRoot);
-
-    /// <inheritdoc/>
-    public override void Initialize(AnalysisContext context)
+    static void Register(CompilationStartAnalysisContext start, GpxSymbols gpx)
     {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-        context.EnableConcurrentExecution();
-        context.OnCompilation(GpxSymbols.TryCreate, static (start, gpx) =>
+        var compilation = start.Compilation;
+        if (compilation.Options.OutputKind is not (OutputKind.ConsoleApplication or OutputKind.WindowsApplication)) return;
+        if (gpx.Kit is not { } kit) return;
+        if (KitMayBeRootedElsewhere(compilation, kit.ContainingAssembly)) return;
+        var overlayTypes = ImmutableArray.CreateBuilder<INamedTypeSymbol>();
+        foreach (string name in s_overlays)
+            if (compilation.GetTypeByMetadataName("Gpx.ComponentKit." + name) is { } type) overlayTypes.Add(type);
+        var overlaySet = overlayTypes.ToImmutable();
+        bool IsOverlay(ITypeSymbol type) => overlaySet.Contains(type.OriginalDefinition, SymbolEqualityComparer.Default);
+        var kitRoot = compilation.GetTypeByMetadataName("Gpx.ComponentKit.Base.KitRoot");
+        int sawRoot = 0;
+        var overlays = new ConcurrentBag<(Location Location, string What)>();
+        start.RegisterOperationAction(operation =>
         {
-            var compilation = start.Compilation;
-            if (compilation.Options.OutputKind is not (OutputKind.ConsoleApplication or OutputKind.WindowsApplication)) return;
-            if (gpx.Kit is not { } kit) return;
-            if (KitMayBeRootedElsewhere(compilation, kit.ContainingAssembly)) return;
-            var overlayTypes = ImmutableArray.CreateBuilder<INamedTypeSymbol>();
-            foreach (string name in s_overlays)
-                if (compilation.GetTypeByMetadataName("Gpx.ComponentKit." + name) is { } type) overlayTypes.Add(type);
-            var overlaySet = overlayTypes.ToImmutable();
-            bool IsOverlay(ITypeSymbol type) => overlaySet.Contains(type.OriginalDefinition, SymbolEqualityComparer.Default);
-            var kitRoot = compilation.GetTypeByMetadataName("Gpx.ComponentKit.Base.KitRoot");
-            int sawRoot = 0;
-            var overlays = new ConcurrentBag<(Location Location, string What)>();
-            start.RegisterOperationAction(operation =>
+            switch (operation.Operation)
             {
-                switch (operation.Operation)
-                {
-                    case IInvocationOperation { TargetMethod: { IsStatic: true } method } call when SymbolEqualityComparer.Default.Equals(method.ContainingType, kit):
-                        if (method.Name == "Root") System.Threading.Interlocked.Exchange(ref sawRoot, 1);
-                        else if (IsOverlay(method.ReturnType) && System.Array.IndexOf(s_overlays, method.Name) >= 0)
-                            overlays.Add((CallName.Location(call), "Kit." + method.Name));
-                        break;
-                    case IObjectCreationOperation { Type: INamedTypeSymbol type } creation:
-                        if (kitRoot is not null && SymbolEqualityComparer.Default.Equals(type, kitRoot)) System.Threading.Interlocked.Exchange(ref sawRoot, 1);
-                        else if (IsOverlay(type)) overlays.Add((creation.Syntax.GetLocation(), "new " + type.Name));
-                        break;
-                }
-            }, OperationKind.Invocation, OperationKind.ObjectCreation);
-            start.RegisterCompilationEndAction(end =>
-            {
-                if (System.Threading.Volatile.Read(ref sawRoot) != 0 || overlays.IsEmpty) return;
-                // The first overlay in source order, so the report does not depend on which thread saw what first.
-                var first = overlays
-                    .OrderBy(o => o.Location.SourceTree?.FilePath ?? "", System.StringComparer.Ordinal)
-                    .ThenBy(o => o.Location.SourceSpan.Start)
-                    .First();
-                end.ReportDiagnostic(Diagnostic.Create(GpxRules.OverlayWithoutKitRoot, first.Location, first.What));
-            });
+                case IInvocationOperation { TargetMethod: { IsStatic: true } method } call when SymbolEqualityComparer.Default.Equals(method.ContainingType, kit):
+                    if (method.Name == "Root") System.Threading.Interlocked.Exchange(ref sawRoot, 1);
+                    else if (IsOverlay(method.ReturnType) && System.Array.IndexOf(s_overlays, method.Name) >= 0)
+                        overlays.Add((CallName.Location(call), "Kit." + method.Name));
+                    break;
+                case IObjectCreationOperation { Type: INamedTypeSymbol type } creation:
+                    if (kitRoot is not null && SymbolEqualityComparer.Default.Equals(type, kitRoot)) System.Threading.Interlocked.Exchange(ref sawRoot, 1);
+                    else if (IsOverlay(type)) overlays.Add((creation.Syntax.GetLocation(), "new " + type.Name));
+                    break;
+            }
+        }, OperationKind.Invocation, OperationKind.ObjectCreation);
+        start.RegisterCompilationEndAction(end =>
+        {
+            if (System.Threading.Volatile.Read(ref sawRoot) != 0 || overlays.IsEmpty) return;
+            // The first overlay in source order, so the report does not depend on which thread saw what first.
+            var first = overlays
+                .OrderBy(o => o.Location.SourceTree?.FilePath ?? "", System.StringComparer.Ordinal)
+                .ThenBy(o => o.Location.SourceSpan.Start)
+                .First();
+            end.ReportDiagnostic(Diagnostic.Create(GpxRules.OverlayWithoutKitRoot, first.Location, first.What));
         });
     }
 

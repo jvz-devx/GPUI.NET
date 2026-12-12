@@ -4,13 +4,10 @@ namespace Gpx.Analyzers.CodeFixes;
 /// <c>Context&lt;T&gt;</c> parameter. An expression body becomes a block. A discarded context parameter (<c>_</c>) is renamed to a
 /// free name first. Offered only when the analyzer marked the body fixable: it returns void and has no explicit return, throw,
 /// break or goto, so the appended statement runs on every path; and the expression body is a statement expression.
-/// FixAll applies the fixes one by one, innermost body first, so a listener inside a fixed method is fixed too.</summary>
+/// FixAll rewrites nested bodies first, so a listener inside a fixed method is fixed too.</summary>
 [ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(AppendNotifyCodeFix))]
-public sealed class AppendNotifyCodeFix : CodeFixProvider
+public sealed class AppendNotifyCodeFix() : GpxCodeFix([GpxRules.RenderedStateWithoutNotify.Id], "GPX2001.AppendNotify", Register)
 {
-    /// <inheritdoc/>
-    public override ImmutableArray<string> FixableDiagnosticIds { get; } = ImmutableArray.Create(GpxRules.RenderedStateWithoutNotify.Id);
-
     /// <inheritdoc/>
     public override FixAllProvider GetFixAllProvider() => FixAllProvider.Create(async (context, document, diagnostics) =>
     {
@@ -19,31 +16,15 @@ public sealed class AppendNotifyCodeFix : CodeFixProvider
         return document.WithSyntaxRoot(Apply(root, diagnostics));
     });
 
-    /// <inheritdoc/>
-    public override Task RegisterCodeFixesAsync(CodeFixContext context) =>
-        context.ForEachAsync("GPX2001.AppendNotify", static site =>
-        {
-            if (Target(site.Root, site.Diagnostic) is not { } target) return;
-            string name = target.Name;
-            site.Rewrite($"Call {name}.Notify() after the change", tree => Apply(tree, ImmutableArray.Create(site.Diagnostic)));
-        });
-
-    readonly struct Fix
+    static void Register(FixSite site)
     {
-        public Fix(SyntaxNode function, string name, bool rename)
-        {
-            Function = function;
-            Name = name;
-            Rename = rename;
-        }
-
-        public SyntaxNode Function { get; }
-        public string Name { get; }
-        public bool Rename { get; }
+        if (Target(site.Root, site.Diagnostic) is not { } target) return;
+        string name = target.Name;
+        site.Rewrite($"Call {name}.Notify() after the change", tree => Apply(tree, ImmutableArray.Create(site.Diagnostic)));
     }
 
     /// <summary>The function to fix and the context name to notify, or null when the diagnostic is not fixable.</summary>
-    static Fix? Target(SyntaxNode root, Diagnostic diagnostic)
+    static (SyntaxNode Function, string Name, string? RenameFrom)? Target(SyntaxNode root, Diagnostic diagnostic)
     {
         if (!diagnostic.Properties.TryGetValue(RenderedStateWithoutNotifyAnalyzer.ContextProperty, out var context) || context is null ||
             diagnostic.AdditionalLocations.Count == 0)
@@ -55,7 +36,7 @@ public sealed class AppendNotifyCodeFix : CodeFixProvider
         var body = Body(function);
         if (body is ExpressionSyntax expression && !IsStatementExpression(expression)) return null;
         if (body is null || rename && ContextParameter(function, context) is null) return null;
-        return new Fix(function, rename ? FreeName(function) : Identifiers.Escape(context), rename);
+        return (function, rename ? FreeName(function) : Identifiers.Escape(context), rename ? context : null);
     }
 
     /// <summary>True for the expressions C# accepts as a statement (assignment, ++/--, call, object creation, await).</summary>
@@ -101,24 +82,18 @@ public sealed class AppendNotifyCodeFix : CodeFixProvider
 
     static SyntaxNode Apply(SyntaxNode root, ImmutableArray<Diagnostic> diagnostics)
     {
-        var fixes = new List<(SyntaxAnnotation Annotation, Fix Fix, string Context)>();
+        var fixes = new Dictionary<SyntaxNode, (string Name, string? RenameFrom)>();
         foreach (var diagnostic in diagnostics)
-            if (Target(root, diagnostic) is { } fix && !fixes.Any(f => f.Fix.Function == fix.Function))
-                fixes.Add((new SyntaxAnnotation(), fix, diagnostic.Properties[RenderedStateWithoutNotifyAnalyzer.ContextProperty]!));
-        root = root.ReplaceNodes(fixes.Select(f => f.Fix.Function), (original, current) =>
-            current.WithAdditionalAnnotations(fixes.First(f => f.Fix.Function == original).Annotation));
-        // Innermost first: an outer function is found again by its annotation after its inner one was rewritten.
-        foreach (var (annotation, fix, context) in fixes.OrderByDescending(f => f.Fix.Function.SpanStart))
+            if (Target(root, diagnostic) is { } fix && !fixes.ContainsKey(fix.Function))
+                fixes.Add(fix.Function, (fix.Name, fix.RenameFrom));
+        // ReplaceNodes passes the body with nested fixes already applied.
+        return root.ReplaceNodes(fixes.Keys, (original, current) =>
         {
-            var function = root.GetAnnotatedNodes(annotation).FirstOrDefault();
-            if (function is null) continue;
-            var rewritten = function;
-            if (fix.Rename && ContextParameter(rewritten, context) is { } parameter)
-                rewritten = rewritten.ReplaceNode(parameter, parameter.WithIdentifier(SyntaxFactory.Identifier(fix.Name).WithTriviaFrom(parameter.Identifier)));
-            rewritten = Append(rewritten, fix.Name);
-            root = root.ReplaceNode(function, rewritten);
-        }
-        return root;
+            var (name, renameFrom) = fixes[original];
+            if (renameFrom is not null && ContextParameter(current, renameFrom) is { } parameter)
+                current = current.ReplaceNode(parameter, parameter.WithIdentifier(SyntaxFactory.Identifier(name).WithTriviaFrom(parameter.Identifier)));
+            return Append(current, name);
+        });
     }
 
     static SyntaxNode Append(SyntaxNode function, string name)

@@ -11,61 +11,52 @@ namespace Gpx.Analyzers;
 /// group in the file.
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class OffThreadAnalyzer : DiagnosticAnalyzer
+public sealed class OffThreadAnalyzer() : GpxAnalyzer([GpxRules.OffThread],
+    OnCompilation(ThreadSymbols.TryCreate, Register))
 {
-    /// <inheritdoc/>
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = ImmutableArray.Create(GpxRules.OffThread);
-
-    /// <inheritdoc/>
-    public override void Initialize(AnalysisContext context)
+    static void Register(CompilationStartAnalysisContext start, ThreadSymbols symbols)
     {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-        context.EnableConcurrentExecution();
-        context.OnCompilation(ThreadSymbols.TryCreate, static (start, symbols) =>
+        // Per file, the names passed as arguments or array elements: where a method group can meet an off-thread starter. A pure
+        // function of the file's syntax, built once per file on first use; the result never depends on analysis order.
+        var arguments = new ConcurrentDictionary<SyntaxTree, Lazy<ILookup<string, SyntaxNode>>>();
+        ILookup<string, SyntaxNode> Arguments(SyntaxTree tree) =>
+            arguments.GetOrAdd(tree, t => new Lazy<ILookup<string, SyntaxNode>>(() => ArgumentNames(t))).Value;
+
+        // Lambdas and anonymous methods, and local functions (which share the member that passes them), at the delegate creation.
+        start.RegisterOperationAction(operation =>
         {
-            // Per file, the names passed as arguments or array elements: where a method group can meet an off-thread starter. A pure
-            // function of the file's syntax, built once per file on first use; the result never depends on analysis order.
-            var arguments = new ConcurrentDictionary<SyntaxTree, Lazy<ILookup<string, SyntaxNode>>>();
-            ILookup<string, SyntaxNode> Arguments(SyntaxTree tree) =>
-                arguments.GetOrAdd(tree, t => new Lazy<ILookup<string, SyntaxNode>>(() => ArgumentNames(t))).Value;
-
-            // Lambdas and anonymous methods, and local functions (which share the member that passes them), at the delegate creation.
-            start.RegisterOperationAction(operation =>
+            var creation = (IDelegateCreationOperation)operation.Operation;
+            if (symbols.OffThreadStarter(creation) is not { } starter) return;
+            var body = creation.Target switch
             {
-                var creation = (IDelegateCreationOperation)operation.Operation;
-                if (symbols.OffThreadStarter(creation) is not { } starter) return;
-                var body = creation.Target switch
-                {
-                    IAnonymousFunctionOperation function => function.Body,
-                    IMethodReferenceOperation { Method: { MethodKind: MethodKind.LocalFunction } local } when creation.SemanticModel is { } model &&
-                        FirstStart(local, model, Arguments(model.SyntaxTree), symbols, operation.CancellationToken) is { } first &&
-                        first.Creation == creation.Syntax => LocalFunctionBody(local, model, operation.CancellationToken),
-                    _ => null,
-                };
-                if (body is not null) Report(operation.ReportDiagnostic, body, starter, symbols);
-            }, OperationKind.DelegateCreation);
+                IAnonymousFunctionOperation function => function.Body,
+                IMethodReferenceOperation { Method: { MethodKind: MethodKind.LocalFunction } local } when creation.SemanticModel is { } model &&
+                    FirstStart(local, model, Arguments(model.SyntaxTree), symbols, operation.CancellationToken) is { } first &&
+                    first.Creation == creation.Syntax => LocalFunctionBody(local, model, operation.CancellationToken),
+                _ => null,
+            };
+            if (body is not null) Report(operation.ReportDiagnostic, body, starter, symbols);
+        }, OperationKind.DelegateCreation);
 
-            // A method used as an off-thread method group: reported in its own body, as part of that method's analysis (an editor that
-            // analyses one member drops diagnostics an action reports in another), once, naming the first such method group in its file.
-            start.RegisterOperationBlockAction(block =>
+        // A method used as an off-thread method group: reported in its own body, as part of that method's analysis (an editor that
+        // analyses one member drops diagnostics an action reports in another), once, naming the first such method group in its file.
+        start.RegisterOperationBlockAction(block =>
+        {
+            if (block.OwningSymbol is not IMethodSymbol { MethodKind: MethodKind.Ordinary } method) return;
+            foreach (var body in block.OperationBlocks)
             {
-                if (block.OwningSymbol is not IMethodSymbol { MethodKind: MethodKind.Ordinary } method) return;
-                foreach (var body in block.OperationBlocks)
-                {
-                    if (body is not IBlockOperation || body.SemanticModel is not { } model) continue;
-                    var names = Arguments(model.SyntaxTree);
-                    if (!names.Contains(method.Name) || FirstStart(method, model, names, symbols, block.CancellationToken) is not { } first) return;
-                    Report(block.ReportDiagnostic, body, first.Starter, symbols);
-                }
-            });
+                if (body is not IBlockOperation || body.SemanticModel is not { } model) continue;
+                var names = Arguments(model.SyntaxTree);
+                if (!names.Contains(method.Name) || FirstStart(method, model, names, symbols, block.CancellationToken) is not { } first) return;
+                Report(block.ReportDiagnostic, body, first.Starter, symbols);
+            }
         });
     }
 
     static void Report(Action<Diagnostic> report, IOperation body, string starter, ThreadSymbols symbols)
     {
-        foreach (var candidate in ThreadSymbols.Direct(body))
-            if (symbols.MainThreadMember(candidate, body) is { } member && !symbols.ReceiverReported(candidate, body))
-                report(Diagnostic.Create(GpxRules.OffThread, Location(candidate), member.ToDisplayString(ThreadSymbols.MemberFormat), starter, symbols.OffThreadOutcome(member)));
+        foreach (var (candidate, member) in symbols.MainThreadUses(Statements.Direct(body), body))
+            report(Diagnostic.Create(GpxRules.OffThread, Location(candidate), member.ToDisplayString(ThreadSymbols.MemberFormat), starter, symbols.OffThreadOutcome(member)));
     }
 
     /// <summary>Every simple name in <paramref name="tree"/> that is (or ends) an argument or an array or collection element, by name.</summary>

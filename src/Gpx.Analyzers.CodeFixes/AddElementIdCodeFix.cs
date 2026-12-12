@@ -6,26 +6,21 @@ namespace Gpx.Analyzers.CodeFixes;
 /// function: every element built there would get the same id, and siblings would then share their state. No FixAll either, because ids
 /// are user-facing names the author should review one by one.</summary>
 [ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(AddElementIdCodeFix))]
-public sealed class AddElementIdCodeFix : CodeFixProvider
+public sealed class AddElementIdCodeFix() : GpxCodeFix([GpxRules.MissingElementId.Id], "GPX6006.AddId", Register)
 {
-    /// <inheritdoc/>
-    public override ImmutableArray<string> FixableDiagnosticIds { get; } = ImmutableArray.Create(GpxRules.MissingElementId.Id);
-
     /// <inheritdoc/>
     public override FixAllProvider? GetFixAllProvider() => null;
 
-    /// <inheritdoc/>
-    public override Task RegisterCodeFixesAsync(CodeFixContext context) =>
-        context.ForEachAsync("GPX6006.AddId", static (site, model) =>
-        {
-            if (RenderPhaseSymbols.TryCreate(model.Compilation) is not { } symbols) return;
-            var invocation = site.Invocation;
-            if (invocation is null || model.GetOperation(invocation, site.Cancellation) is not IInvocationOperation call) return;
-            if (new ElementChains(symbols).Find(call) is not { } chain || chain.Root.Syntax is not ExpressionSyntax rootSyntax) return;
-            if (InRepeatedScope(rootSyntax)) return;
-            string name = Name(chain, rootSyntax, model);
-            site.AddId(rootSyntax, name);
-        });
+    static void Register(FixSite site, SemanticModel model)
+    {
+        if (RenderPhaseSymbols.TryCreate(model.Compilation) is not { } symbols) return;
+        var invocation = site.Invocation;
+        if (invocation is null || model.GetOperation(invocation, site.Cancellation) is not IInvocationOperation call) return;
+        if (new ElementChains(symbols).Find(call) is not { } chain || chain.Root.Syntax is not ExpressionSyntax rootSyntax) return;
+        if (InRepeatedScope(rootSyntax)) return;
+        string name = Name(chain, rootSyntax, model);
+        site.AddId(rootSyntax, name);
+    }
 
     /// <summary>True inside a loop, lambda, anonymous method or local function of the member: the element may be built more than once.</summary>
     static bool InRepeatedScope(SyntaxNode node)

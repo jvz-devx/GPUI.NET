@@ -15,13 +15,16 @@ internal static class UseAfter
     /// <paramref name="first"/> to the function's exit when <paramref name="onEveryPath"/>), without passing a write to
     /// <paramref name="symbol"/> first. A null symbol means nothing resets the state. Both operations must come from the same
     /// operation tree (one GetOperation or one operation action).</summary>
-    public static bool IsReachedAfter(IOperation first, IOperation then, ISymbol? symbol, bool onEveryPath, CancellationToken cancellation = default)
+    public static bool IsReachedAfter(IOperation first, IOperation then, ISymbol? symbol, bool onEveryPath, CancellationToken cancellation = default) =>
+        PathsBetween(first, then, symbol, cancellation) >= (onEveryPath ? Paths.Every : Paths.Some);
+
+    internal enum Paths { None, Some, Every }
+
+    internal static Paths PathsBetween(IOperation first, IOperation then, ISymbol? symbol, CancellationToken cancellation)
     {
-        if (Graph(first, cancellation) is not { } graph) return false;
-        var from = Locate(graph, first.Syntax.Span);
-        var to = Locate(graph, then.Syntax.Span);
-        if (from is null || to is null) return false;
-        return Search(graph, from.Value, to.Value, symbol, onEveryPath);
+        if (Graph(first, cancellation) is not { } graph || Locate(graph, first.Syntax.Span) is not { } from ||
+            Locate(graph, then.Syntax.Span) is not { } to) return Paths.None;
+        return Search(graph, from, to, symbol);
     }
 
     /// <summary>The graph of the innermost method, lambda or local function that contains <paramref name="operation"/>.</summary>
@@ -93,50 +96,36 @@ internal static class UseAfter
         public override int GetHashCode() => Block;
     }
 
-    static bool Search(ControlFlowGraph graph, (int Block, int Index) from, (int Block, int Index) to, ISymbol? symbol, bool onEveryPath)
+    static Paths Search(ControlFlowGraph graph, (int Block, int Index) from, (int Block, int Index) to, ISymbol? symbol)
     {
         // Same block, later operation: reached if nothing in between writes the symbol.
         if (from.Block == to.Block && from.Index < to.Index)
-            return !Writes(graph.Blocks[from.Block], from.Index + 1, to.Index, symbol);
+            return Writes(graph.Blocks[from.Block], from.Index + 1, to.Index, symbol) ? Paths.None : Paths.Every;
         // Leave the first block; a write after `first` in its own block ends every path.
-        if (Writes(graph.Blocks[from.Block], from.Index + 1, int.MaxValue, symbol)) return false;
+        if (Writes(graph.Blocks[from.Block], from.Index + 1, int.MaxValue, symbol)) return Paths.None;
         var visited = new HashSet<Position>();
         var pending = new Stack<Position>();
-        bool reached = false;
-        // False when a path ends without reaching `then` and every path is required.
-        bool Follow(BasicBlock block, ImmutableStack<int> after)
+        bool reached = false, escaped = false;
+        void Follow(BasicBlock block, ImmutableStack<int> after)
         {
             foreach (var next in Successors(graph, block, after))
-            {
-                if (next is null)
-                {
-                    if (onEveryPath) return false;  // a path whose continuation is unknown
-                    continue;
-                }
-                pending.Push(next.Value);
-            }
-            return true;
+                if (next is { } position) pending.Push(position);
+                else escaped = true; // unknown continuation
         }
-        if (!Follow(graph.Blocks[from.Block], ImmutableStack<int>.Empty)) return false;
+        Follow(graph.Blocks[from.Block], ImmutableStack<int>.Empty);
         while (pending.Count > 0)
         {
             var position = pending.Pop();
             if (!visited.Add(position)) continue;
             var block = graph.Blocks[position.Block];
             if (position.Block == to.Block && !Writes(block, 0, to.Index, symbol))
-            {
                 reached = true;
-                if (!onEveryPath) return true;
-                continue;  // this path ends at `then`
-            }
-            if (block.Kind == BasicBlockKind.Exit || Writes(block, 0, int.MaxValue, symbol))
-            {
-                if (onEveryPath) return false;  // a path that never reaches `then`
-                continue;
-            }
-            if (!Follow(block, position.After)) return false;
+            else if (block.Kind == BasicBlockKind.Exit || Writes(block, 0, int.MaxValue, symbol))
+                escaped = true;
+            else Follow(block, position.After);
+            if (reached && escaped) return Paths.Some;
         }
-        return reached;
+        return reached ? Paths.Every : Paths.None;
     }
 
     /// <summary>The positions after <paramref name="block"/> on normal control flow (exceptions are not followed). A null entry is a
@@ -214,13 +203,9 @@ internal static class UseAfter
 
     static bool Refers(IOperation target, ISymbol symbol) => target switch
     {
-        ILocalReferenceOperation local => SymbolEqualityComparer.Default.Equals(local.Local, symbol),
-        IParameterReferenceOperation parameter => SymbolEqualityComparer.Default.Equals(parameter.Parameter, symbol),
-        IFieldReferenceOperation field => SymbolEqualityComparer.Default.Equals(field.Field, symbol),
-        IPropertyReferenceOperation property => SymbolEqualityComparer.Default.Equals(property.Property, symbol),
         ITupleOperation tuple => tuple.Elements.Any(e => Refers(e, symbol)),
         IDeclarationExpressionOperation declaration => Refers(declaration.Expression, symbol),
-        _ => false,
+        _ => SymbolEqualityComparer.Default.Equals(Statements.ReferencedSymbol(target), symbol),
     };
 
     // ---- R10-THREAD: graph from a root, reusable reach with exception handlers ------------------------------------------------

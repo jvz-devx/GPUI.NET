@@ -8,43 +8,35 @@ namespace Gpx.Analyzers;
 /// call that runs it. Reached on every path: Error. Reached on some paths only: Warning, unless an <c>IsReleased</c> check of the
 /// same handle sits between them.</para></summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class ReleasedEntityAnalyzer : DiagnosticAnalyzer
+public sealed class ReleasedEntityAnalyzer() : GpxAnalyzer([GpxRules.EntityUsedAfterRelease],
+    OnCompilation(GpxSymbols.TryCreate, Register))
 {
-    /// <inheritdoc/>
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = ImmutableArray.Create(GpxRules.EntityUsedAfterRelease);
-
-    /// <inheritdoc/>
-    public override void Initialize(AnalysisContext context)
+    static void Register(CompilationStartAnalysisContext start, GpxSymbols gpx)
     {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-        context.EnableConcurrentExecution();
-        context.OnCompilation(GpxSymbols.TryCreate, static (start, gpx) =>
+        if (gpx.AnyEntity is not { } anyEntity) return;
+        start.RegisterOperationBlockStartAction(block =>
         {
-            if (gpx.AnyEntity is not { } anyEntity) return;
-            start.RegisterOperationBlockStartAction(block =>
+            var releases = new List<(IInvocationOperation Call, ISymbol Handle)>();
+            var uses = new List<(IInvocationOperation Call, IOperation Entity, string Verb)>();
+            var gate = new object();
+            block.RegisterOperationAction(operation =>
             {
-                var releases = new List<(IInvocationOperation Call, ISymbol Handle)>();
-                var uses = new List<(IInvocationOperation Call, IOperation Entity, string Verb)>();
-                var gate = new object();
-                block.RegisterOperationAction(operation =>
+                var call = (IInvocationOperation)operation.Operation;
+                if (call.TargetMethod.Name == "Release" && SymbolEqualityComparer.Default.Equals(call.TargetMethod.ContainingType, anyEntity))
                 {
-                    var call = (IInvocationOperation)operation.Operation;
-                    if (call.TargetMethod.Name == "Release" && SymbolEqualityComparer.Default.Equals(call.TargetMethod.ContainingType, anyEntity))
-                    {
-                        if (Statements.EntitySymbol(call.Instance, gpx) is { } handle and (ILocalSymbol or IParameterSymbol))
-                            lock (gate) releases.Add((call, handle));
-                    }
-                    else if (call.TargetMethod.Name != "TryUpdate" && EntityBorrowAnalyzer.Target(call, gpx) is { } target && !gpx.IsObsoleteError(call.TargetMethod))
-                    {
-                        lock (gate) uses.Add((call, target.Entity, target.Verb));
-                    }
-                }, OperationKind.Invocation);
-                block.RegisterOperationBlockEndAction(end =>
+                    if (Statements.EntitySymbol(call.Instance, gpx) is { } handle and (ILocalSymbol or IParameterSymbol))
+                        lock (gate) releases.Add((call, handle));
+                }
+                else if (call.TargetMethod.Name != "TryUpdate" && EntityBorrowAnalyzer.Target(call, gpx) is { } target && !gpx.IsObsoleteError(call.TargetMethod))
                 {
-                    if (releases.Count == 0 || uses.Count == 0) return;
-                    foreach (var use in uses)
-                        Analyze(end, use.Call, use.Entity, use.Verb, releases, gpx);
-                });
+                    lock (gate) uses.Add((call, target.Entity, target.Verb));
+                }
+            }, OperationKind.Invocation);
+            block.RegisterOperationBlockEndAction(end =>
+            {
+                if (releases.Count == 0 || uses.Count == 0) return;
+                foreach (var use in uses)
+                    Analyze(end, use.Call, use.Entity, use.Verb, releases, gpx);
             });
         });
     }
@@ -60,12 +52,13 @@ public sealed class ReleasedEntityAnalyzer : DiagnosticAnalyzer
                 ThroughUpgrade(entity, gpx, release.Call, context.CancellationToken))
                 continue;
             if (Hoist(call, release.Call) is not { } then) continue;
-            if (UseAfter.IsReachedAfter(release.Call, then, handle, onEveryPath: true, context.CancellationToken))
+            var paths = UseAfter.PathsBetween(release.Call, then, handle, context.CancellationToken);
+            if (paths == UseAfter.Paths.Every)
             {
                 found = (release.Call, true);
                 break;
             }
-            if (found is null && UseAfter.IsReachedAfter(release.Call, then, handle, onEveryPath: false, context.CancellationToken) &&
+            if (found is null && paths == UseAfter.Paths.Some &&
                 !Guarded(release.Call, then, handle, gpx, context.CancellationToken))
                 found = (release.Call, false);
         }
@@ -127,9 +120,7 @@ public sealed class ReleasedEntityAnalyzer : DiagnosticAnalyzer
                 case IInvocationOperation { TargetMethod.Name: "Upgrade" } call when GpxSymbols.Is(call.TargetMethod.ContainingType, gpx.WeakEntity):
                     return true;
                 case IConditionalAccessInstanceOperation instance:
-                    IOperation? access = instance.Parent;
-                    while (access is not null and not IConditionalAccessOperation) access = access.Parent;
-                    operation = (access as IConditionalAccessOperation)?.Operation;
+                    operation = Statements.ConditionalReceiver(instance);
                     break;
                 case IInvocationOperation { TargetMethod.Name: "Downgrade" } downgrade:
                     operation = downgrade.Instance;

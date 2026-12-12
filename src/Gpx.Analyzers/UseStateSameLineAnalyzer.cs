@@ -5,40 +5,32 @@ namespace Gpx.Analyzers;
 /// <c>#[track_caller]</c> key has one), so both calls return one entity. The line is the one the compiler passes as the caller line:
 /// the line of the method name. Calls that pass the file or line themselves, and calls in different lambdas, are left alone.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class UseStateSameLineAnalyzer : DiagnosticAnalyzer
+public sealed class UseStateSameLineAnalyzer() : GpxAnalyzer([GpxRules.UseStateSharedLine],
+    OnCompilation(GpxSymbols.TryCreate, Register))
 {
-    /// <inheritdoc/>
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = ImmutableArray.Create(GpxRules.UseStateSharedLine);
-
-    /// <inheritdoc/>
-    public override void Initialize(AnalysisContext context)
+    static void Register(CompilationStartAnalysisContext start, GpxSymbols gpx)
     {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-        context.EnableConcurrentExecution();
-        context.OnCompilation(GpxSymbols.TryCreate, static (start, gpx) =>
+        if (gpx.Window is not { } window) return;
+        start.RegisterOperationAction(operation =>
         {
-            if (gpx.Window is not { } window) return;
-            start.RegisterOperationAction(operation =>
+            var call = (IInvocationOperation)operation.Operation;
+            if (!IsLineKeyed(call, window)) return;
+            var location = CallName.Location(call);
+            int line = location.GetLineSpan().StartLinePosition.Line;
+            var state = call.TargetMethod.TypeArguments[0];
+            IOperation function = call;
+            while (function.Parent is { } parent && function is not (IAnonymousFunctionOperation or ILocalFunctionOperation)) function = parent;
+            foreach (var other in Statements.Direct(function).OfType<IInvocationOperation>())
             {
-                var call = (IInvocationOperation)operation.Operation;
-                if (!IsLineKeyed(call, window)) return;
-                var location = CallName.Location(call);
-                int line = location.GetLineSpan().StartLinePosition.Line;
-                var state = call.TargetMethod.TypeArguments[0];
-                IOperation function = call;
-                while (function.Parent is { } parent && function is not (IAnonymousFunctionOperation or ILocalFunctionOperation)) function = parent;
-                foreach (var other in ThreadSymbols.Direct(function).OfType<IInvocationOperation>())
-                {
-                    if (ReferenceEquals(other, call) || other.Syntax.SpanStart >= call.Syntax.SpanStart || !IsLineKeyed(other, window) ||
-                        !SymbolEqualityComparer.Default.Equals(other.TargetMethod.TypeArguments[0], state) ||
-                        CallName.Location(other).GetLineSpan().StartLinePosition.Line != line)
-                        continue;
-                    operation.ReportDiagnostic(Diagnostic.Create(GpxRules.UseStateSharedLine, location,
-                        state.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat), line + 1));
-                    return;
-                }
-            }, OperationKind.Invocation);
-        });
+                if (ReferenceEquals(other, call) || other.Syntax.SpanStart >= call.Syntax.SpanStart || !IsLineKeyed(other, window) ||
+                    !SymbolEqualityComparer.Default.Equals(other.TargetMethod.TypeArguments[0], state) ||
+                    CallName.Location(other).GetLineSpan().StartLinePosition.Line != line)
+                    continue;
+                operation.ReportDiagnostic(Diagnostic.Create(GpxRules.UseStateSharedLine, location,
+                    state.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat), line + 1));
+                return;
+            }
+        }, OperationKind.Invocation);
     }
 
     /// <summary>A <c>Window.UseState</c> call whose caller file and line are the compiler's defaults.</summary>

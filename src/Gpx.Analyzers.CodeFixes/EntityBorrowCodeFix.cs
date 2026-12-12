@@ -12,30 +12,20 @@ namespace Gpx.Analyzers.CodeFixes;
 /// Both shapes turn code that throws on every run into the code the lease intended. <c>Read&lt;R&gt;</c> projections, window-handle
 /// updates and updates whose result is used get no fix.</summary>
 [ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(EntityBorrowCodeFix))]
-public sealed class EntityBorrowCodeFix : CodeFixProvider
+public sealed class EntityBorrowCodeFix() : GpxCodeFix([GpxRules.EntityBorrowed.Id], "GPX1001.UseLease", Register)
 {
-    const string EquivalenceKey = "GPX1001.UseLease";
-
-    /// <inheritdoc/>
-    public override ImmutableArray<string> FixableDiagnosticIds { get; } = ImmutableArray.Create(GpxRules.EntityBorrowed.Id);
-
-    /// <inheritdoc/>
-    public override FixAllProvider GetFixAllProvider() => WellKnownFixAllProviders.BatchFixer;
-
-    /// <inheritdoc/>
-    public override Task RegisterCodeFixesAsync(CodeFixContext context) =>
-        context.ForEachAsync(EquivalenceKey, static (site, model) =>
-        {
-            if (GpxSymbols.TryCreate(model.Compilation) is not { } symbols) return;
-            if (site.Invocation is not { } invocation ||
-                model.GetOperation(invocation, site.Cancellation) is not IInvocationOperation call ||
-                EntityBorrowAnalyzer.Find(call, symbols, site.Cancellation) is not { } borrow)
-                return;
-            var fix = call.TargetMethod.Name == "Read" ? UseState(invocation, call, borrow, model, symbols) : Inline(invocation, call, borrow, model, symbols);
-            if (fix is null) return;
-            var (title, oldNode, newNodes) = fix.Value;
-            site.Rewrite(title, tree => Replace(tree, oldNode, newNodes));
-        });
+    static void Register(FixSite site, SemanticModel model)
+    {
+        if (GpxSymbols.TryCreate(model.Compilation) is not { } symbols) return;
+        if (site.Invocation is not { } invocation ||
+            model.GetOperation(invocation, site.Cancellation) is not IInvocationOperation call ||
+            EntityBorrowAnalyzer.Find(call, symbols, site.Cancellation) is not { } borrow)
+            return;
+        var fix = call.TargetMethod.Name == "Read" ? UseState(invocation, call, borrow, model, symbols) : Inline(invocation, call, borrow, model, symbols);
+        if (fix is null) return;
+        var (title, oldNode, newNodes) = fix.Value;
+        site.Rewrite(title, tree => Replace(tree, oldNode, newNodes));
+    }
 
     static SyntaxNode Replace(SyntaxNode root, SyntaxNode oldNode, ImmutableArray<SyntaxNode> newNodes) =>
         newNodes.Length == 1 ? root.ReplaceNode(oldNode, newNodes[0]) : root.ReplaceNode(oldNode, newNodes);

@@ -15,41 +15,33 @@ namespace Gpx.Analyzers;
 /// any call or object creation between Close and the use ends the path, and a report is at most a Warning. Computed properties
 /// are not followed: each read can return a different window.</para></summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class WindowUsedAfterCloseAnalyzer : DiagnosticAnalyzer
+public sealed class WindowUsedAfterCloseAnalyzer() : GpxAnalyzer([GpxRules.WindowUsedAfterClose],
+    OnCompilation(GpxSymbols.TryCreate, Register))
 {
-    /// <inheritdoc/>
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = ImmutableArray.Create(GpxRules.WindowUsedAfterClose);
-
-    /// <inheritdoc/>
-    public override void Initialize(AnalysisContext context)
+    static void Register(CompilationStartAnalysisContext start, GpxSymbols gpx)
     {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-        context.EnableConcurrentExecution();
-        context.OnCompilation(GpxSymbols.TryCreate, static (start, gpx) =>
+        if (gpx.Window is null) return;
+        start.RegisterOperationBlockStartAction(block =>
         {
-            if (gpx.Window is null) return;
-            start.RegisterOperationBlockStartAction(block =>
+            // Build control flow graphs only for bodies that close a window.
+            var closes = new StrongBox();
+            block.RegisterOperationAction(operation =>
             {
-                // Build control flow graphs only for bodies that close a window.
-                var closes = new StrongBox();
-                block.RegisterOperationAction(operation =>
+                if (CloseTarget((IInvocationOperation)operation.Operation, gpx) is not null) closes.Seen = true;
+            }, OperationKind.Invocation);
+            block.RegisterOperationBlockEndAction(end =>
+            {
+                if (!closes.Seen) return;
+                // A method's body block has the IMethodBodyOperation as parent; one graph per root.
+                var roots = new HashSet<IOperation>();
+                var body = new Body(end.OperationBlocks);
+                foreach (var operationBlock in end.OperationBlocks)
                 {
-                    if (CloseTarget((IInvocationOperation)operation.Operation, gpx) is not null) closes.Seen = true;
-                }, OperationKind.Invocation);
-                block.RegisterOperationBlockEndAction(end =>
-                {
-                    if (!closes.Seen) return;
-                    // A method's body block has the IMethodBodyOperation as parent; one graph per root.
-                    var roots = new HashSet<IOperation>();
-                    var body = new Body(end.OperationBlocks);
-                    foreach (var operationBlock in end.OperationBlocks)
-                    {
-                        var root = Statements.Root(operationBlock);
-                        if (root is IMethodBodyOperation or IConstructorBodyOperation or IBlockOperation or IFieldInitializerOperation or IPropertyInitializerOperation &&
-                            roots.Add(root))
-                            Analyze(end.GetControlFlowGraph(operationBlock), null, gpx, body, end.ReportDiagnostic, end.CancellationToken);
-                    }
-                });
+                    var root = Statements.Root(operationBlock);
+                    if (root is IMethodBodyOperation or IConstructorBodyOperation or IBlockOperation or IFieldInitializerOperation or IPropertyInitializerOperation &&
+                        roots.Add(root))
+                        Analyze(end.GetControlFlowGraph(operationBlock), null, gpx, body, end.ReportDiagnostic, end.CancellationToken);
+                }
             });
         });
     }
@@ -108,16 +100,12 @@ public sealed class WindowUsedAfterCloseAnalyzer : DiagnosticAnalyzer
                 o is IVariableDeclaratorOperation { Symbol.RefKind: not RefKind.None, Initializer.Value: var value } &&
                 SymbolEqualityComparer.Default.Equals(NotifyFlow.Key(value), symbol)));
 
-        static ISymbol? Function(IOperation operation)
+        static ISymbol? Function(IOperation operation) => NotifyFlow.EnclosingFunction(operation) switch
         {
-            for (var current = operation.Parent; current is not null; current = current.Parent)
-                switch (current)
-                {
-                    case IAnonymousFunctionOperation lambda: return lambda.Symbol;
-                    case ILocalFunctionOperation local: return local.Symbol;
-                }
-            return null;
-        }
+            IAnonymousFunctionOperation lambda => lambda.Symbol,
+            ILocalFunctionOperation local => local.Symbol,
+            _ => null,
+        };
     }
 
     /// <summary>The window a call closes: (variable, false) for <c>w.Close()</c>, (handle, true) for <c>h.Window.Close()</c>.</summary>

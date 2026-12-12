@@ -9,46 +9,38 @@ namespace Gpx.Analyzers;
 /// <c>ToAnyView()</c>. Only concrete classes are reported: an interface, an abstract class or a type parameter can stand for a
 /// type that renders, and <c>object</c> can hold anything.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class EntityElementAnalyzer : DiagnosticAnalyzer
+public sealed class EntityElementAnalyzer() : GpxAnalyzer([GpxRules.EntityNotView],
+    OnCompilation(GpxSymbols.TryCreate, Register))
 {
-    /// <inheritdoc/>
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = ImmutableArray.Create(GpxRules.EntityNotView);
-
-    /// <inheritdoc/>
-    public override void Initialize(AnalysisContext context)
+    static void Register(CompilationStartAnalysisContext start, GpxSymbols symbols)
     {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-        context.EnableConcurrentExecution();
-        context.OnCompilation(GpxSymbols.TryCreate, static (start, symbols) =>
+        if (symbols is not { IRender: { } render, IIntoElement: { } element }) return;
+        start.RegisterOperationAction(operation =>
         {
-            if (symbols is not { IRender: { } render, IIntoElement: { } element }) return;
-            start.RegisterOperationAction(operation =>
+            var conversion = (IConversionOperation)operation.Operation;
+            if (conversion.Operand.Type is not { } source || conversion.Type is not { } target || !MentionsElement(target, element)) return;
+            if (NonView(source, target, symbols, render, element) is { } model)
+                Report(operation.ReportDiagnostic, conversion.Operand.Syntax.GetLocation(), model);
+        }, OperationKind.Conversion);
+        start.RegisterOperationAction(operation =>
+        {
+            var call = (IInvocationOperation)operation.Operation;
+            var method = call.TargetMethod;
+            if (method.Name is "IntoElement" or "ToAnyView" && GpxSymbols.Is(method.ContainingType, symbols.Entity))
             {
-                var conversion = (IConversionOperation)operation.Operation;
-                if (conversion.Operand.Type is not { } source || conversion.Type is not { } target || !MentionsElement(target, element)) return;
-                if (NonView(source, target, symbols, render, element) is { } model)
-                    Report(operation.ReportDiagnostic, conversion.Operand.Syntax.GetLocation(), model);
-            }, OperationKind.Conversion);
-            start.RegisterOperationAction(operation =>
-            {
-                var call = (IInvocationOperation)operation.Operation;
-                var method = call.TargetMethod;
-                if (method.Name is "IntoElement" or "ToAnyView" && GpxSymbols.Is(method.ContainingType, symbols.Entity))
-                {
-                    if (NonView(method.ContainingType.TypeArguments[0], render) is { } model)
-                        Report(operation.ReportDiagnostic, Name(call), model);
-                    return;
-                }
-                if (method.IsGenericMethod && symbols.IsGpx(method))
-                    CheckTypeArguments(method.TypeParameters, method.TypeArguments, call, operation.ReportDiagnostic, symbols, render, element);
-            }, OperationKind.Invocation);
-            start.RegisterOperationAction(operation =>
-            {
-                var creation = (IObjectCreationOperation)operation.Operation;
-                if (creation.Type is INamedTypeSymbol { IsGenericType: true } type && symbols.IsGpx(type))
-                    CheckTypeArguments(type.TypeParameters, type.TypeArguments, creation, operation.ReportDiagnostic, symbols, render, element);
-            }, OperationKind.ObjectCreation);
-        });
+                if (NonView(method.ContainingType.TypeArguments[0], render) is { } model)
+                    Report(operation.ReportDiagnostic, Name(call), model);
+                return;
+            }
+            if (method.IsGenericMethod && symbols.IsGpx(method))
+                CheckTypeArguments(method.TypeParameters, method.TypeArguments, call, operation.ReportDiagnostic, symbols, render, element);
+        }, OperationKind.Invocation);
+        start.RegisterOperationAction(operation =>
+        {
+            var creation = (IObjectCreationOperation)operation.Operation;
+            if (creation.Type is INamedTypeSymbol { IsGenericType: true } type && symbols.IsGpx(type))
+                CheckTypeArguments(type.TypeParameters, type.TypeArguments, creation, operation.ReportDiagnostic, symbols, render, element);
+        }, OperationKind.ObjectCreation);
     }
 
     static void Report(Action<Diagnostic> report, Location location, ITypeSymbol model) =>

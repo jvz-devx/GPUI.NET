@@ -11,43 +11,35 @@ namespace Gpx.Analyzers;
 /// </list>
 /// Only the direct statements of the body; nested lambdas (<c>weak.TryUpdate(app, (self, c) =&gt; ...)</c>) are leased again.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class CapturedLeaseAnalyzer : DiagnosticAnalyzer
+public sealed class CapturedLeaseAnalyzer() : GpxAnalyzer([GpxRules.CapturedLease],
+    OnOperation(ThreadSymbols.TryCreate, AnalyzeOperation, OperationKind.Invocation))
 {
-    /// <inheritdoc/>
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = ImmutableArray.Create(GpxRules.CapturedLease);
-
-    /// <inheritdoc/>
-    public override void Initialize(AnalysisContext context)
+    static void AnalyzeOperation(OperationAnalysisContext operation, ThreadSymbols symbols)
     {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-        context.EnableConcurrentExecution();
-        context.OnOperation(ThreadSymbols.TryCreate, static (operation, symbols) =>
+        var spawn = (IInvocationOperation)operation.Operation;
+        if (symbols.SpawnBody(spawn) is not { } body) return;
+        // The entity type when `this` is the entity: Spawn started from a Context<ThisType>, or ThisType renders itself.
+        var self = operation.ContainingSymbol.ContainingType;
+        bool thisIsEntity = self is not null && (spawn.Instance?.Type is INamedTypeSymbol { TypeArguments.Length: 1 } receiver &&
+            symbols.Gpx.IsContext(receiver) && SymbolEqualityComparer.Default.Equals(receiver.TypeArguments[0], self) || symbols.Gpx.RendersItself(self));
+        foreach (var candidate in Statements.Direct(body))
         {
-            var spawn = (IInvocationOperation)operation.Operation;
-            if (symbols.SpawnBody(spawn) is not { } body) return;
-            // The entity type when `this` is the entity: Spawn started from a Context<ThisType>, or ThisType renders itself.
-            var self = operation.ContainingSymbol.ContainingType;
-            bool thisIsEntity = self is not null && (spawn.Instance?.Type is INamedTypeSymbol { TypeArguments.Length: 1 } receiver &&
-                symbols.Gpx.IsContext(receiver) && SymbolEqualityComparer.Default.Equals(receiver.TypeArguments[0], self) || symbols.Gpx.RendersItself(self));
-            foreach (var candidate in ThreadSymbols.Direct(body))
-            {
-                if (candidate is IParameterReferenceOperation { Parameter: { } context } reference && symbols.Gpx.IsContext(context.Type) &&
-                    !SymbolEqualityComparer.Default.Equals(context.ContainingSymbol, body.Symbol))
-                    Report(operation, reference, $"the context '{context.Name}'");
-                else if (candidate is ILocalReferenceOperation { Local: { } local } captured && symbols.Gpx.IsContext(local.Type) && !Declares(body, local))
-                    Report(operation, captured, $"the context '{local.Name}'");
-                else
-                    foreach (var target in WriteTargets(candidate))
-                    {
-                        if (Root(target) is not { } root) continue;
-                        if (root is IParameterReferenceOperation { Parameter: { } state } && IsLeasedState(state, symbols) &&
-                            !SymbolEqualityComparer.Default.Equals(state.ContainingSymbol, body.Symbol))
-                            Report(operation, target, $"the state '{state.Name}'");
-                        else if (root is IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance } && thisIsEntity)
-                            Report(operation, target, "the entity's own state (this)");
-                    }
-            }
-        }, OperationKind.Invocation);
+            if (candidate is IParameterReferenceOperation { Parameter: { } context } reference && symbols.Gpx.IsContext(context.Type) &&
+                !SymbolEqualityComparer.Default.Equals(context.ContainingSymbol, body.Symbol))
+                Report(operation, reference, $"the context '{context.Name}'");
+            else if (candidate is ILocalReferenceOperation { Local: { } local } captured && symbols.Gpx.IsContext(local.Type) && !Declares(body, local))
+                Report(operation, captured, $"the context '{local.Name}'");
+            else
+                foreach (var target in WriteTargets(candidate))
+                {
+                    if (Root(target) is not { } root) continue;
+                    if (root is IParameterReferenceOperation { Parameter: { } state } && IsLeasedState(state, symbols) &&
+                        !SymbolEqualityComparer.Default.Equals(state.ContainingSymbol, body.Symbol))
+                        Report(operation, target, $"the state '{state.Name}'");
+                    else if (root is IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance } && thisIsEntity)
+                        Report(operation, target, "the entity's own state (this)");
+                }
+        }
     }
 
     static void Report(OperationAnalysisContext context, IOperation at, string what) =>
@@ -64,8 +56,10 @@ public sealed class CapturedLeaseAnalyzer : DiagnosticAnalyzer
             IArgumentOperation { Parameter.RefKind: RefKind.Ref or RefKind.Out } argument => argument.Value,
             _ => null,
         };
+        if (written is IMemberReferenceOperation) yield return written;
+        if (written is not ITupleOperation) yield break;
         var pending = new Stack<IOperation>();
-        if (written is not null) pending.Push(written);
+        pending.Push(written);
         while (pending.Count > 0)
         {
             var target = pending.Pop();
@@ -97,40 +91,32 @@ public sealed class CapturedLeaseAnalyzer : DiagnosticAnalyzer
 /// tick, where real time is the point (caret blink, frame pacing) and a virtual-clock timer would keep a headless run from going idle:
 /// the await sits in a loop of the body, or the body calls the method that started the Spawn again.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class WallClockWaitAnalyzer : DiagnosticAnalyzer
+public sealed class WallClockWaitAnalyzer() : GpxAnalyzer([GpxRules.WallClockWait],
+    OnOperation(ThreadSymbols.TryCreate, AnalyzeOperation, OperationKind.Invocation))
 {
     /// <summary>Diagnostic property: "Timer" or "Run", the BackgroundExecutor member the code fix calls; absent when there is no fix
     /// (an overload that takes a CancellationToken or scheduler options).</summary>
     public const string ReplacementProperty = "Replacement";
 
-    /// <inheritdoc/>
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = ImmutableArray.Create(GpxRules.WallClockWait);
-
-    /// <inheritdoc/>
-    public override void Initialize(AnalysisContext context)
+    static void AnalyzeOperation(OperationAnalysisContext operation, ThreadSymbols symbols)
     {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-        context.EnableConcurrentExecution();
-        context.OnOperation(ThreadSymbols.TryCreate, static (operation, symbols) =>
+        var spawn = (IInvocationOperation)operation.Operation;
+        if (symbols.SpawnBody(spawn) is not { } body) return;
+        bool reschedules = operation.ContainingSymbol is IMethodSymbol starter && body.Descendants().OfType<IInvocationOperation>()
+            .Any(i => SymbolEqualityComparer.Default.Equals(i.TargetMethod.OriginalDefinition, starter.OriginalDefinition));
+        if (reschedules) return;
+        foreach (var await in Statements.Direct(body).OfType<IAwaitOperation>())
         {
-            var spawn = (IInvocationOperation)operation.Operation;
-            if (symbols.SpawnBody(spawn) is not { } body) return;
-            bool reschedules = operation.ContainingSymbol is IMethodSymbol starter && body.Descendants().OfType<IInvocationOperation>()
-                .Any(i => SymbolEqualityComparer.Default.Equals(i.TargetMethod.OriginalDefinition, starter.OriginalDefinition));
-            if (reschedules) return;
-            foreach (var await in ThreadSymbols.Direct(body).OfType<IAwaitOperation>())
-            {
-                var awaited = Statements.Unwrap(await.Operation);
-                if (awaited is IInvocationOperation { TargetMethod.Name: "ConfigureAwait", Instance: { } configured }) awaited = Statements.Unwrap(configured);
-                if (awaited is not IInvocationOperation { TargetMethod: { Name: "Delay" or "Run" } method } call ||
-                    !SymbolEqualityComparer.Default.Equals(method.ContainingType, symbols.Gpx.Task) || InLoop(await, body))
-                    continue;
-                string replacement = method.Name == "Delay" ? "Timer" : "Run";
-                var properties = method.Parameters.Length == 1
-                    ? ImmutableDictionary<string, string?>.Empty.Add(ReplacementProperty, replacement) : ImmutableDictionary<string, string?>.Empty;
-                operation.ReportDiagnostic(Diagnostic.Create(GpxRules.WallClockWait, OffThreadAnalyzer.Location(call), properties, "Task." + method.Name, replacement));
-            }
-        }, OperationKind.Invocation);
+            var awaited = Statements.Unwrap(await.Operation);
+            if (awaited is IInvocationOperation { TargetMethod.Name: "ConfigureAwait", Instance: { } configured }) awaited = Statements.Unwrap(configured);
+            if (awaited is not IInvocationOperation { TargetMethod: { Name: "Delay" or "Run" } method } call ||
+                !SymbolEqualityComparer.Default.Equals(method.ContainingType, symbols.Gpx.Task) || InLoop(await, body))
+                continue;
+            string replacement = method.Name == "Delay" ? "Timer" : "Run";
+            var properties = method.Parameters.Length == 1
+                ? ImmutableDictionary<string, string?>.Empty.Add(ReplacementProperty, replacement) : ImmutableDictionary<string, string?>.Empty;
+            operation.ReportDiagnostic(Diagnostic.Create(GpxRules.WallClockWait, OffThreadAnalyzer.Location(call), properties, "Task." + method.Name, replacement));
+        }
     }
 
     static bool InLoop(IOperation operation, IOperation body)

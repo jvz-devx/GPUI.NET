@@ -42,14 +42,14 @@ internal sealed class SpawnFlow
             }
         // A local function of the body runs where it is called (or turned into a delegate): its operations take the places of those
         // call sites, so one called after an await runs after it.
-        var placedSoFar = new List<IOperation>(Uses);
+        int placed = Uses.Count;
         foreach (var local in operations.SelectMany(o => o.ChildOperations).OfType<ILocalFunctionOperation>())
         {
             if (local.Body is null) continue;
-            var sites = placedSoFar.Where(o => o is IInvocationOperation call && SymbolEqualityComparer.Default.Equals(call.TargetMethod.OriginalDefinition, local.Symbol) ||
+            var sites = Uses.Take(placed).Where(o => o is IInvocationOperation call && SymbolEqualityComparer.Default.Equals(call.TargetMethod.OriginalDefinition, local.Symbol) ||
                 o is IMethodReferenceOperation reference && SymbolEqualityComparer.Default.Equals(reference.Method.OriginalDefinition, local.Symbol)).ToList();
             if (sites.Count == 0) continue;
-            var direct = ThreadSymbols.Direct(local.Body).ToList();
+            var direct = Statements.Direct(local.Body).ToList();
             foreach (var inner in direct.Concat(NestedLambdas(direct).SelectMany(Inside)))
             {
                 _calledFrom[inner] = sites;
@@ -70,7 +70,7 @@ internal sealed class SpawnFlow
     /// <summary>The operations of <paramref name="lambda"/>, and of the followed lambdas inside it.</summary>
     static IEnumerable<IOperation> Inside(IAnonymousFunctionOperation lambda)
     {
-        var direct = ThreadSymbols.Direct(lambda.Body).ToList();
+        var direct = Statements.Direct(lambda.Body).ToList();
         return direct.Concat(NestedLambdas(direct).SelectMany(Inside));
     }
 
@@ -80,7 +80,7 @@ internal sealed class SpawnFlow
         if (operation.Operation is not IAnonymousFunctionOperation body) return null;
         var context = ExecutionContexts.OfFunction(body, CallbackTimingTable.Default);
         if (context.Timing != CallbackTiming.SpawnBody || context.Method is null || symbols.Gpx.IsObsoleteError(context.Method)) return null;
-        var operations = ThreadSymbols.Direct(body).ToList();
+        var operations = Statements.Direct(body).ToList();
         var awaits = operations.OfType<IAwaitOperation>().ToList();
         if (awaits.Count == 0) return null;
         if (UseAfter.Graph(operation.GetControlFlowGraph(), body, operation.CancellationToken) is not { } graph) return null;
@@ -99,7 +99,7 @@ internal sealed class SpawnFlow
         if (!symbols.IsWeakEntity(weak.Type)) return null;
         foreach (var operation in operations)
         {
-            if (operation is IAwaitOperation await && symbols.ConfigureAwaitFalse(await) is not null) return null;
+            if (operation is IAwaitOperation await && symbols.ConfigureAwaitFalse(await, operations) is not null) return null;
             if (operation is IForEachLoopOperation loop && ThreadSymbols.ConfigureAwaitFalse(loop) is not null) return null;
             if (operation is IParameterReferenceOperation reference && SymbolEqualityComparer.Default.Equals(reference.Parameter, weak) && IsWritten(reference))
                 return null;
@@ -120,8 +120,7 @@ internal sealed class SpawnFlow
     public bool ScopeKeepsAlive(IOperation instance, IOperation use)
     {
         if (instance is IConditionalAccessInstanceOperation)
-            for (var parent = instance.Parent; parent is not null; parent = parent.Parent)
-                if (parent is IConditionalAccessOperation access) { instance = access.Operation; break; }
+            instance = Statements.ConditionalReceiver(instance) ?? instance;
         if (_scopedWeak is null || !SymbolEqualityComparer.Default.Equals(SymbolOf(instance), _scopedWeak)) return false;
         return OutsideHandlers(use);
     }
@@ -163,29 +162,10 @@ internal sealed class SpawnFlow
 
     /// <summary>For a local of the body declared from <c>weak.Upgrade()</c> (<c>var e = w.Upgrade();</c> or
     /// <c>w.Upgrade() is { } e</c>) and never assigned again, the weak handle it was upgraded from; else null.</summary>
-    public IOperation? UpgradedFrom(ILocalSymbol local, ThreadSymbols symbols)
-    {
-        IOperation? source = null;
-        foreach (var operation in Operations)
-            switch (operation)
-            {
-                case IVariableDeclaratorOperation declarator when SymbolEqualityComparer.Default.Equals(declarator.Symbol, local):
-                    source = declarator.Initializer?.Value ?? (declarator.Parent as IVariableDeclarationOperation)?.Initializer?.Value;
-                    break;
-                case IDeclarationPatternOperation { DeclaredSymbol: ILocalSymbol declared } pattern when SymbolEqualityComparer.Default.Equals(declared, local):
-                    source = pattern.Parent is IRecursivePatternOperation { Parent: IIsPatternOperation outer } ? outer.Value
-                        : pattern.Parent is IIsPatternOperation direct ? direct.Value : null;
-                    break;
-                case IRecursivePatternOperation { DeclaredSymbol: ILocalSymbol declared } recursive when SymbolEqualityComparer.Default.Equals(declared, local):
-                    source = recursive.Parent is IIsPatternOperation isPattern ? isPattern.Value : null;
-                    break;
-                case IAssignmentOperation { Target: ILocalReferenceOperation target } when SymbolEqualityComparer.Default.Equals(target.Local, local):
-                case IArgumentOperation { Parameter.RefKind: RefKind.Ref or RefKind.Out, Value: ILocalReferenceOperation passed } when SymbolEqualityComparer.Default.Equals(passed.Local, local):
-                    return null;
-            }
-        return source is not null && Statements.Unwrap(source) is IInvocationOperation { TargetMethod.Name: "Upgrade", Instance: { } weak } upgrade &&
-            symbols.IsWeakEntity(upgrade.TargetMethod.ContainingType) ? weak : null;
-    }
+    public IOperation? UpgradedFrom(ILocalSymbol local, ThreadSymbols symbols) =>
+        Statements.SingleInitializer(Operations, local, patterns: true) is
+            (IInvocationOperation { TargetMethod.Name: "Upgrade", Instance: { } weak } upgrade, _) &&
+        symbols.IsWeakEntity(upgrade.TargetMethod.ContainingType) ? weak : null;
 
     /// <summary>True when the value <paramref name="local"/> holds at <paramref name="use"/> can have been read before an await: the
     /// use is reached from an await of the body with no write to the local in between.</summary>
@@ -210,8 +190,8 @@ internal sealed class SpawnFlow
     {
         var symbol = SymbolOf(target);
         int lastAwait = -1;
-        foreach (var operation in Operations)
-            if (operation is IAwaitOperation && operation.Syntax.Span.End <= use.Syntax.SpanStart) lastAwait = Math.Max(lastAwait, operation.Syntax.Span.End);
+        foreach (var operation in _awaits)
+            if (operation.Syntax.Span.End <= use.Syntax.SpanStart) lastAwait = Math.Max(lastAwait, operation.Syntax.Span.End);
         bool Same(IOperation o) => ReceiverOperation(o) is { } receiver &&
             (symbol is not null && SymbolEqualityComparer.Default.Equals(SymbolOf(receiver), symbol) || Statements.IsSameEntity(receiver, target, _gpx, CallbackTimingTable.Default));
         bool Checks(IOperation condition) => condition.DescendantsAndSelf().Any(o =>

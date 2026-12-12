@@ -21,7 +21,8 @@ namespace Gpx.Analyzers;
 /// </list>
 /// One diagnostic per body, at its first write.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class RenderedStateWithoutNotifyAnalyzer : DiagnosticAnalyzer
+public sealed class RenderedStateWithoutNotifyAnalyzer() : GpxAnalyzer([GpxRules.RenderedStateWithoutNotify],
+    OnCompilation(GpxSymbols.TryCreate, Register))
 {
     /// <summary>Diagnostic property: the name of the <c>Context&lt;T&gt;</c> parameter the code fix notifies, present when the body
     /// can take an appended statement (void, no explicit return).</summary>
@@ -42,30 +43,21 @@ public sealed class RenderedStateWithoutNotifyAnalyzer : DiagnosticAnalyzer
         "Reverse", "Enqueue", "Dequeue", "TryDequeue", "Push", "Pop", "TryPop", "TryAdd", "AddFirst", "AddLast", "RemoveFirst",
         "RemoveLast", "Move", "UnionWith", "IntersectWith", "ExceptWith", "SymmetricExceptWith");
 
-    /// <inheritdoc/>
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = ImmutableArray.Create(GpxRules.RenderedStateWithoutNotify);
-
-    /// <inheritdoc/>
-    public override void Initialize(AnalysisContext context)
+    static void Register(CompilationStartAnalysisContext start, GpxSymbols gpx)
     {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-        context.EnableConcurrentExecution();
-        context.OnCompilation(GpxSymbols.TryCreate, static (start, gpx) =>
+        if (gpx.IRender is null) return;
+        var table = CallbackTimingTable.Default;
+        start.RegisterSymbolStartAction(symbol =>
         {
-            if (gpx.IRender is null) return;
-            var table = CallbackTimingTable.Default;
-            start.RegisterSymbolStartAction(symbol =>
+            var type = (INamedTypeSymbol)symbol.Symbol;
+            if (!gpx.RendersItself(type)) return;
+            var blocks = new ConcurrentBag<(ISymbol Owner, ImmutableArray<IOperation> Blocks)>();
+            symbol.RegisterOperationBlockAction(block =>
             {
-                var type = (INamedTypeSymbol)symbol.Symbol;
-                if (!gpx.RendersItself(type)) return;
-                var blocks = new ConcurrentBag<(ISymbol Owner, ImmutableArray<IOperation> Blocks)>();
-                symbol.RegisterOperationBlockAction(block =>
-                {
-                    if (SymbolEqualityComparer.Default.Equals(block.OwningSymbol.ContainingType, type)) blocks.Add((block.OwningSymbol, block.OperationBlocks));
-                });
-                symbol.RegisterSymbolEndAction(end => Analyze(end, type, blocks.ToArray(), gpx, table));
-            }, SymbolKind.NamedType);
-        });
+                if (SymbolEqualityComparer.Default.Equals(block.OwningSymbol.ContainingType, type)) blocks.Add((block.OwningSymbol, block.OperationBlocks));
+            });
+            symbol.RegisterSymbolEndAction(end => Analyze(end, type, blocks.ToArray(), gpx, table));
+        }, SymbolKind.NamedType);
     }
 
     /// <summary>True when <paramref name="type"/> implements <c>IRender&lt;type&gt;</c>.</summary>
@@ -107,7 +99,7 @@ public sealed class RenderedStateWithoutNotifyAnalyzer : DiagnosticAnalyzer
             foreach (var operation in Operations(pair.Value))
             {
                 if (helper && NotifyFlow.EnclosingFunction(operation) is null) continue;
-                if (Written(operation, type) is not { } target || StateMember(target, type) is not { } member || !rendered.Contains(member)) continue;
+                if (Written(operation) is not { } target || StateMember(target, type) is not { } member || !rendered.Contains(member)) continue;
                 var instance = NotifyFlow.Unwrap(target is IMemberReferenceOperation reference ? reference.Instance : null);
                 if (Owner(operation, pair.Key, instance, type, gpx, table) is not { } owner) continue;
                 if (!writes.TryGetValue(owner.Body, out var first) || operation.Syntax.SpanStart < first.Write.Syntax.SpanStart)
@@ -153,15 +145,12 @@ public sealed class RenderedStateWithoutNotifyAnalyzer : DiagnosticAnalyzer
         ISymbol? member = operation switch
         {
             IFieldReferenceOperation { Field: { IsStatic: false, IsConst: false } field } => field,
-            IPropertyReferenceOperation { Property: { IsStatic: false, IsIndexer: false } property } when IsAutoProperty(property) => property,
+            IPropertyReferenceOperation { Property: { IsStatic: false, IsIndexer: false } property } when NotifyFlow.IsAutoProperty(property) => property,
             _ => null,
         };
         member = member?.OriginalDefinition;
         return member is not null && SymbolEqualityComparer.Default.Equals(member.ContainingType, type.OriginalDefinition) ? member : null;
     }
-
-    static bool IsAutoProperty(IPropertySymbol property) =>
-        property.ContainingType.GetMembers().OfType<IFieldSymbol>().Any(f => SymbolEqualityComparer.Default.Equals(f.AssociatedSymbol, property.OriginalDefinition));
 
     /// <summary>True unless the reference is only the target of a plain assignment.</summary>
     static bool IsRead(IOperation reference) =>
@@ -169,7 +158,7 @@ public sealed class RenderedStateWithoutNotifyAnalyzer : DiagnosticAnalyzer
 
     /// <summary>The member reference <paramref name="operation"/> writes: the target of an assignment, <c>++</c> or <c>??=</c>, the
     /// collection of an element store or of a mutating BCL collection call.</summary>
-    static IOperation? Written(IOperation operation, INamedTypeSymbol type)
+    static IOperation? Written(IOperation operation)
     {
         var target = operation switch
         {
@@ -208,9 +197,7 @@ public sealed class RenderedStateWithoutNotifyAnalyzer : DiagnosticAnalyzer
                 if (member is not IMethodSymbol { IsStatic: false, MethodKind: MethodKind.Ordinary or MethodKind.ExplicitInterfaceImplementation } method ||
                     !IsThis(instance) || OwnContext(method.Parameters, type, gpx) is not { } methodContext)
                     return null;
-                var root = Statements.Root(write);
-                IOperation? body = root is IMethodBodyOperation bodyOperation ? (IOperation?)bodyOperation.BlockBody ?? bodyOperation.ExpressionBody : root;
-                return body is null ? null : (body, methodContext, method);
+                return Statements.MemberBody(write) is { } body ? (body, methodContext, method) : null;
             case IAnonymousFunctionOperation lambda:
                 var timing = ExecutionContexts.OfFunction(lambda, table).Timing;
                 // A raw element listener or deferred callback inside T, (e, w, app) => Count++: no Context<T> of its own, so it
@@ -299,9 +286,7 @@ public sealed class RenderedStateWithoutNotifyAnalyzer : DiagnosticAnalyzer
         switch (NotifyFlow.EnclosingFunction(operation))
         {
             case IAnonymousFunctionOperation lambda: return lambda.Body;
-            case null:
-                var root = Statements.Root(operation);
-                return root is IMethodBodyOperation body ? (IOperation?)body.BlockBody ?? body.ExpressionBody : root;
+            case null: return Statements.MemberBody(operation);
             default: return null;
         }
     }
@@ -322,15 +307,8 @@ public sealed class RenderedStateWithoutNotifyAnalyzer : DiagnosticAnalyzer
 
     /// <summary>True when a statement appended to the body runs on every path: the function returns void and has no explicit
     /// return (yield, throw and goto included).</summary>
-    static bool Fixable(IOperation body, ISymbol function)
-    {
-        if (function is not IMethodSymbol { ReturnsVoid: true, IsAsync: false }) return false;
-        foreach (var operation in body.DescendantsAndSelf())
-            if (!operation.IsImplicit && operation is IReturnOperation or IThrowOperation or IBranchOperation &&
-                (ReferenceEquals(operation, body) || NotifyFlow.InSameFunction(operation, body)))
-                return false;
-        return true;
-    }
+    static bool Fixable(IOperation body, ISymbol function) =>
+        function is IMethodSymbol { ReturnsVoid: true, IsAsync: false } && !NotifyFlow.HasJump(body);
 
     /// <summary>The lambda or method declaration whose body <paramref name="body"/> is.</summary>
     static SyntaxNode FunctionSyntax(IOperation body)

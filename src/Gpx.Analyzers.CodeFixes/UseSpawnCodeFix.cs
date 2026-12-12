@@ -12,25 +12,15 @@ namespace Gpx.Analyzers.CodeFixes;
 /// moved code uses the callback's Context, Window or leased state, or for method groups, anonymous methods, callbacks with no App in
 /// reach, or callbacks whose delegate returns something other than void or Task.</summary>
 [ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(UseSpawnCodeFix))]
-public sealed class UseSpawnCodeFix : CodeFixProvider
+public sealed class UseSpawnCodeFix() : GpxCodeFix([GpxRules.AsyncCallback.Id, "CS0619"], "GPX0001.UseSpawn", Register)
 {
-    const string EquivalenceKey = "GPX0001.UseSpawn";
-
-    /// <inheritdoc/>
-    public override ImmutableArray<string> FixableDiagnosticIds { get; } = ImmutableArray.Create(GpxRules.AsyncCallback.Id, "CS0619");
-
-    /// <inheritdoc/>
-    public override FixAllProvider GetFixAllProvider() => WellKnownFixAllProviders.BatchFixer;
-
-    /// <inheritdoc/>
-    public override Task RegisterCodeFixesAsync(CodeFixContext context) =>
-        context.ForEachAsync(EquivalenceKey, static (site, model) =>
-        {
-            if (GpxSymbols.TryCreate(model.Compilation) is not { } gpx) return;
-            foreach (var lambda in Candidates(site.Root, site.Diagnostic))
-                if (Rewrite(lambda, model, gpx, site.Cancellation) is { } rewrite)
-                    site.Replace(rewrite.Title, lambda, rewrite.Replacement);
-        });
+    static void Register(FixSite site, SemanticModel model)
+    {
+        if (GpxSymbols.TryCreate(model.Compilation) is not { } gpx) return;
+        foreach (var lambda in Candidates(site.Root, site.Diagnostic))
+            if (Rewrite(lambda, model, gpx, site.Cancellation) is { } rewrite)
+                site.Replace(rewrite.Title, lambda, rewrite.Replacement);
+    }
 
     /// <summary>GPX0001 points at the lambda's async keyword, or at the expression body whose task it drops. CS0619 covers the whole call to the obsolete member (or its name): the
     /// candidates are the async lambda arguments of that call.</summary>
@@ -59,12 +49,6 @@ public sealed class UseSpawnCodeFix : CodeFixProvider
                     yield return lambda;
             yield break;
         }
-    }
-
-    sealed class Result(string title, LambdaExpressionSyntax replacement)
-    {
-        public string Title { get; } = title;
-        public LambdaExpressionSyntax Replacement { get; } = replacement;
     }
 
     /// <summary>The body split at its first await: the statements before it, the await, the statement holding it (null for an
@@ -141,7 +125,7 @@ public sealed class UseSpawnCodeFix : CodeFixProvider
     /// S and E still run inside the callback and its lease. Only code that already ran after the callback returned moves.
     /// Null (no fix) unless the body splits cleanly (<see cref="FindSplit"/>), E is a <see cref="Hoistable"/> awaitable, and the moved
     /// code does not use what is valid only during the callback: its Context, its Window, the leased state, or a local computed from them.</summary>
-    static Result? Rewrite(LambdaExpressionSyntax lambda, SemanticModel model, GpxSymbols gpx, CancellationToken cancellation)
+    static (string Title, LambdaExpressionSyntax Replacement)? Rewrite(LambdaExpressionSyntax lambda, SemanticModel model, GpxSymbols gpx, CancellationToken cancellation)
     {
         if (model.GetOperation(lambda, cancellation) is not IAnonymousFunctionOperation { Parent: IDelegateCreationOperation creation } function ||
             AsyncCallbacks.Find(creation, gpx) is not { } binding)
@@ -149,16 +133,18 @@ public sealed class UseSpawnCodeFix : CodeFixProvider
         var parameters = function.Symbol.Parameters;
         // After the fix the lambda must bind to a synchronous overload: for a guard call, a sibling with a synchronous delegate of the
         // same arity and parameter name; otherwise the bound delegate itself, if it returns void or a plain Task (the Spawn task).
-        var task = model.Compilation.GetTypeByMetadataName("System.Threading.Tasks.Task");
         if (binding.Parameter.Type is not INamedTypeSymbol { DelegateInvokeMethod: { } invoke }) return null;
         if (binding.Guarded ? !HasSynchronousSibling(binding, parameters.Length, gpx)
-            : !(invoke.ReturnsVoid || SymbolEqualityComparer.Default.Equals(invoke.ReturnType, task)))
+            : !(invoke.ReturnsVoid || SymbolEqualityComparer.Default.Equals(invoke.ReturnType, gpx.Task)))
             return null;
         // The callback returns the Spawn task when its delegate returns Task, or, for a guard call whose value is used (such as
         // `_ = entity.Update(cx, async ...)`), when a synchronous sibling returns a generic result (Update<R>) the task can bind to.
         // A guard whose own delegate returns a type parameter (Wire<TKey, TTask>) would accept that task too, so it gets no return.
+        IOperation? parent = creation.Parent;
+        while (parent is not null and not IInvocationOperation) parent = parent.Parent;
+        var call = parent as IInvocationOperation;
         bool returnsTask = binding.Guarded
-            ? ValueUsed(creation) &&
+            ? call is { Parent: not IExpressionStatementOperation } &&
               binding.Parameter.OriginalDefinition.Type is INamedTypeSymbol { DelegateInvokeMethod.ReturnType: not ITypeParameterSymbol } &&
               HasSynchronousSibling(binding, parameters.Length, gpx, genericResult: true)
             : !invoke.ReturnsVoid;
@@ -173,7 +159,9 @@ public sealed class UseSpawnCodeFix : CodeFixProvider
         // What the moved code must not touch: the callback's Context and Window, the entity state the call leases, and locals the
         // prefix computes from them.
         var stateTypes = parameters.Where(p => gpx.IsContext(p.Type)).Select(p => ((INamedTypeSymbol)p.Type).TypeArguments[0]).ToList();
-        if (ReceiverOf(creation) is INamedTypeSymbol { TypeArguments.Length: 1 } callReceiver &&
+        var receiverTypeAtCall = call?.Instance?.Type ??
+            (call is { TargetMethod.IsExtensionMethod: true, Arguments.Length: > 0 } ? call.Arguments[0].Value.Type : null);
+        if (receiverTypeAtCall is INamedTypeSymbol { TypeArguments.Length: 1 } callReceiver &&
             (GpxSymbols.Is(callReceiver, gpx.Entity) || GpxSymbols.Is(callReceiver, gpx.WeakEntity) || gpx.IsContext(callReceiver)))
             stateTypes.Add(callReceiver.TypeArguments[0]);
         var forbidden = new HashSet<ISymbol>(parameters.Where(p => gpx.IsContext(p.Type) || GpxSymbols.Is(p.Type, gpx.Window) ||
@@ -185,7 +173,6 @@ public sealed class UseSpawnCodeFix : CodeFixProvider
         if (split.Statement is ExpressionStatementSyntax { Expression: AssignmentExpressionSyntax { Left: IdentifierNameSyntax target } } &&
             model.GetSymbolInfo(target, cancellation).Symbol is { } assigned && forbidden.Contains(assigned))
             return null;
-        if (split.Tail.Any(s => Uses(s, forbidden, model, cancellation))) return null;
 
         // The Spawn lambda captures what the moved code uses from outside it: no ref, out or ref-struct variables.
         var movedSpans = split.Tail.Select(s => s.FullSpan).ToList();
@@ -194,6 +181,7 @@ public sealed class UseSpawnCodeFix : CodeFixProvider
             foreach (var id in statement.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>())
             {
                 var symbol = model.GetSymbolInfo(id, cancellation).Symbol;
+                if (symbol is not null && forbidden.Contains(symbol)) return null;
                 bool byRef = symbol switch
                 {
                     ILocalSymbol l => l.IsRef || l.Type.IsRefLikeType,
@@ -276,7 +264,7 @@ public sealed class UseSpawnCodeFix : CodeFixProvider
         }
         var renamed = tokens.Count == 0 ? lambda
             : lambda.ReplaceTokens(tokens.Keys, (original, _) => SyntaxFactory.Identifier(original.LeadingTrivia, tokens[original], original.TrailingTrivia));
-        var parts = FindSplit(renamed)!;
+        var parts = tokens.Count == 0 ? split : FindSplit(renamed)!;
 
         var modifiers = SyntaxFactory.TokenList(renamed.Modifiers.Where(m =>
             !m.IsKind(SyntaxKind.AsyncKeyword) && !(captured && m.IsKind(SyntaxKind.StaticKeyword))));
@@ -319,17 +307,7 @@ public sealed class UseSpawnCodeFix : CodeFixProvider
             replacement.ContainsDiagnostics)
             return null;
         replacement = replacement.WithLeadingTrivia(lambda.GetLeadingTrivia()).WithTrailingTrivia(lambda.GetTrailingTrivia());
-        return new Result($"Run the code after the first await in {receiver}.Spawn", replacement);
-    }
-
-    /// <summary>The type of the call's receiver: the instance, or the first argument of an extension method call.</summary>
-    static ITypeSymbol? ReceiverOf(IDelegateCreationOperation creation)
-    {
-        IOperation? current = creation;
-        while (current is not null and not IInvocationOperation) current = current.Parent;
-        if (current is not IInvocationOperation invocation) return null;
-        return invocation.Instance?.Type ??
-               (invocation.TargetMethod.IsExtensionMethod && invocation.Arguments.Length > 0 ? invocation.Arguments[0].Value.Type : null);
+        return ($"Run the code after the first await in {receiver}.Spawn", replacement);
     }
 
     static bool Uses(SyntaxNode node, HashSet<ISymbol> symbols, SemanticModel model, CancellationToken cancellation) =>
@@ -367,14 +345,6 @@ public sealed class UseSpawnCodeFix : CodeFixProvider
         IParameterSymbol parameter => parameter.Type,
         _ => null,
     };
-
-    /// <summary>True unless the call is an expression statement (including the body of a void arrow method or lambda).</summary>
-    static bool ValueUsed(IDelegateCreationOperation creation)
-    {
-        IOperation? current = creation;
-        while (current is not null and not IInvocationOperation) current = current.Parent;
-        return current is { Parent: not IExpressionStatementOperation };
-    }
 
     static bool HasSynchronousSibling(AsyncCallbackBinding binding, int arity, GpxSymbols gpx, bool genericResult = false)
     {

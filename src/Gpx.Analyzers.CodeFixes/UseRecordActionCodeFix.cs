@@ -7,24 +7,14 @@ namespace Gpx.Analyzers.CodeFixes;
 /// <c>Clone</c>, <c>EqualityContract</c>, <c>PrintMembers</c>, <c>Deconstruct</c>, <c>Equals</c>, <c>GetHashCode</c>). Anything else
 /// has no fix.</summary>
 [ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(UseRecordActionCodeFix))]
-public sealed class UseRecordActionCodeFix : CodeFixProvider
+public sealed class UseRecordActionCodeFix() : GpxCodeFix([GpxRules.ActionReferenceEquality.Id], "GPX8002.UseRecord", Register)
 {
-    const string EquivalenceKey = "GPX8002.UseRecord";
-
-    /// <inheritdoc/>
-    public override ImmutableArray<string> FixableDiagnosticIds { get; } = ImmutableArray.Create(GpxRules.ActionReferenceEquality.Id);
-
-    /// <inheritdoc/>
-    public override FixAllProvider GetFixAllProvider() => WellKnownFixAllProviders.BatchFixer;
-
-    /// <inheritdoc/>
-    public override Task RegisterCodeFixesAsync(CodeFixContext context) =>
-        context.ForEachAsync(EquivalenceKey, static (site, model) =>
-        {
-            if (site.Root.FindToken(site.Diagnostic.Location.SourceSpan.Start).Parent is not ClassDeclarationSyntax declaration) return;
-            if (model.GetDeclaredSymbol(declaration, site.Cancellation) is not { } type || !CanBeRecord(declaration, type)) return;
-            site.Rewrite($"Make '{type.Name}' a record", tree => tree.ReplaceNode(declaration, ToRecord(declaration)));
-        });
+    static void Register(FixSite site, SemanticModel model)
+    {
+        if (site.Root.FindToken(site.Diagnostic.Location.SourceSpan.Start).Parent is not ClassDeclarationSyntax declaration) return;
+        if (model.GetDeclaredSymbol(declaration, site.Cancellation) is not { } type || !CanBeRecord(declaration, type)) return;
+        site.Rewrite($"Make '{type.Name}' a record", tree => tree.ReplaceNode(declaration, ToRecord(declaration)));
+    }
 
     static readonly ImmutableHashSet<string> RecordMembers = ImmutableHashSet.Create("Clone", "EqualityContract", "PrintMembers", "Deconstruct", "<Clone>$", "Equals", "GetHashCode");
 

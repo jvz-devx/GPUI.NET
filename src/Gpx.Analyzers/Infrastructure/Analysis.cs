@@ -16,19 +16,35 @@ internal sealed class CompilationCache<T>(Func<Compilation, T?> create) where T 
     public T? Get(Compilation compilation) => _entries.GetValue(compilation, _factory).Value;
 }
 
-internal static class Analysis
+/// <summary>Each export supplies its descriptors and registration. Only immutable symbols are shared;
+/// registration runs separately for each analyzer and compilation.</summary>
+public abstract class GpxAnalyzer : DiagnosticAnalyzer
 {
-    public static void OnCompilation<T>(this AnalysisContext context, Func<Compilation, T?> symbols,
-        Action<CompilationStartAnalysisContext, T> register) where T : class
+    readonly Action<CompilationStartAnalysisContext> _register;
+
+    private protected GpxAnalyzer(ImmutableArray<DiagnosticDescriptor> rules, Action<CompilationStartAnalysisContext> register)
     {
-        context.RegisterCompilationStartAction(start =>
-        {
-            if (symbols(start.Compilation) is { } resolved) register(start, resolved);
-        });
+        SupportedDiagnostics = rules;
+        _register = register;
     }
 
-    public static void OnOperation<T>(this AnalysisContext context, Func<Compilation, T?> symbols,
+    public sealed override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; }
+
+    public sealed override void Initialize(AnalysisContext context)
+    {
+        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
+        context.EnableConcurrentExecution();
+        context.RegisterCompilationStartAction(_register);
+    }
+
+    internal static Action<CompilationStartAnalysisContext> OnCompilation<T>(Func<Compilation, T?> symbols,
+        Action<CompilationStartAnalysisContext, T> register) where T : class => start =>
+    {
+        if (symbols(start.Compilation) is { } resolved) register(start, resolved);
+    };
+
+    private protected static Action<CompilationStartAnalysisContext> OnOperation<T>(Func<Compilation, T?> symbols,
         Action<OperationAnalysisContext, T> analyze, params OperationKind[] kinds) where T : class =>
-        context.OnCompilation(symbols, (start, resolved) =>
+        OnCompilation(symbols, (start, resolved) =>
             start.RegisterOperationAction(operation => analyze(operation, resolved), kinds));
 }

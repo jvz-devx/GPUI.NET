@@ -16,104 +16,83 @@ namespace Gpx.Analyzers;
 /// local the function awaited on every path from its declaration (control-flow graph), and so is a test body that pumps the dispatcher
 /// (<c>RunUntilParked</c>) between the Spawn and the wait.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class BlockingWaitAnalyzer : DiagnosticAnalyzer
+public sealed class BlockingWaitAnalyzer() : GpxAnalyzer([GpxRules.BlockingWait],
+    OnOperation(ThreadSymbols.TryCreate, AnalyzeOperation, OperationKind.Invocation, OperationKind.PropertyReference))
 {
-    /// <inheritdoc/>
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = ImmutableArray.Create(GpxRules.BlockingWait);
-
-    /// <inheritdoc/>
-    public override void Initialize(AnalysisContext context)
+    static void AnalyzeOperation(OperationAnalysisContext operation, ThreadSymbols symbols)
     {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-        context.EnableConcurrentExecution();
-        context.OnOperation(ThreadSymbols.TryCreate, static (operation, symbols) =>
+        if (Waits(operation.Operation, symbols) is not { } waits) return;
+        var function = ThreadSymbols.EnclosingFunction(operation.Operation);
+        if (function is IAnonymousFunctionOperation lambda && symbols.IsOffThreadFunction(lambda)) return;
+        bool mainThread = function switch
         {
-            var waits = Waits(operation.Operation, symbols);
-            if (waits.Count == 0) return;
-            var function = ThreadSymbols.EnclosingFunction(operation.Operation);
-            if (function is IAnonymousFunctionOperation lambda && symbols.IsOffThreadFunction(lambda)) return;
-            bool mainThread = function switch
+            IAnonymousFunctionOperation f => symbols.IsMainThreadCallback(f),
+            IMethodBodyOperation => operation.ContainingSymbol is IMethodSymbol m && symbols.IsMainThreadMethod(m),
+            _ => false,
+        };
+        foreach (var task in waits.Tasks)
+            if (Blocks(task, adjacentSoFar: true, depth: 0) is { } blocked)
             {
-                IAnonymousFunctionOperation f => symbols.IsMainThreadCallback(f),
-                IMethodBodyOperation => operation.ContainingSymbol is IMethodSymbol m && symbols.IsMainThreadMethod(m),
-                _ => false,
-            };
-            foreach (var (form, task) in waits)
-                if (Blocks(task, adjacentSoFar: true, depth: 0) is { } blocked)
-                {
-                    operation.ReportDiagnostic(Diagnostic.Create(GpxRules.BlockingWait, OffThreadAnalyzer.Location(operation.Operation), form, blocked));
-                    return;
-                }
-
-            // The kind of main-thread task the wait blocks on ("Spawn", "BackgroundExecutor.Timer"), or null. A composite task
-            // (Task.WhenAll of the tasks, task.WaitAsync(...)) blocks when one of its parts does.
-            string? Blocks(IOperation task, bool adjacentSoFar, int depth)
-            {
-                var source = Statements.Unwrap(task);
-                bool adjacent = adjacentSoFar;
-                (ILocalSymbol Local, IOperation Declarator)? declared = null;
-                if (UnderCompletionCheck(operation.Operation, function, (source as ILocalReferenceOperation)?.Local, symbols)) return null;
-                if (source is ILocalReferenceOperation local)
-                {
-                    if (AdjacentAssignment(local.Local, operation.Operation) is { } assigned) source = assigned;
-                    else if (function is null || ThreadSymbols.SingleInitializer(function, local.Local) is not var (initializer, declarator)) return null;
-                    else
-                    {
-                        source = initializer;
-                        adjacent = adjacentSoFar && NothingBetween(declarator, operation.Operation);
-                        declared = (local.Local, declarator);
-                    }
-                }
-                if (source is not IInvocationOperation call) return null;
-                if (Parts(call, symbols) is { } parts)
-                {
-                    if (depth >= 3) return null;
-                    string? found = null;
-                    foreach (var part in parts)
-                        if ((found = Blocks(part, adjacent, depth + 1)) is not null) break;
-                    if (found is null) return null;
-                    return declared is var (whole, at) && !adjacent && AwaitedOnEveryPath(operation, whole, at, symbols) ? null : found;
-                }
-                string? kind = symbols.IsSpawn(call.TargetMethod) ? "Spawn" : symbols.IsTimer(call.TargetMethod) ? "BackgroundExecutor.Timer" : null;
-                if (kind is null || !(mainThread || adjacent && kind == "Spawn")) return null;
-                // A task the function awaited on every path from its declaration to the wait has finished: the wait returns at once.
-                if (declared is var (held, from) && !adjacent && AwaitedOnEveryPath(operation, held, from, symbols)) return null;
-                return kind;
+                operation.ReportDiagnostic(Diagnostic.Create(GpxRules.BlockingWait, OffThreadAnalyzer.Location(operation.Operation), waits.Form, blocked));
+                return;
             }
-        }, OperationKind.Invocation, OperationKind.PropertyReference);
+
+        // The kind of main-thread task the wait blocks on ("Spawn", "BackgroundExecutor.Timer"), or null. A composite task
+        // (Task.WhenAll of the tasks, task.WaitAsync(...)) blocks when one of its parts does.
+        string? Blocks(IOperation task, bool adjacentSoFar, int depth)
+        {
+            var source = Statements.Unwrap(task);
+            bool adjacent = adjacentSoFar;
+            (ILocalSymbol Local, IOperation Declarator)? declared = null;
+            if (UnderCompletionCheck(operation.Operation, function, (source as ILocalReferenceOperation)?.Local, symbols)) return null;
+            if (source is ILocalReferenceOperation local)
+            {
+                if (AdjacentAssignment(local.Local, operation.Operation) is { } assigned) source = assigned;
+                else if (function is null || Statements.SingleInitializer(Statements.Direct(function), local.Local) is not var (initializer, declarator)) return null;
+                else
+                {
+                    source = initializer;
+                    adjacent = adjacentSoFar && NothingBetween(declarator, operation.Operation);
+                    declared = (local.Local, declarator);
+                }
+            }
+            if (source is not IInvocationOperation call) return null;
+            if (Parts(call, symbols) is { } parts)
+            {
+                if (depth >= 3) return null;
+                string? found = null;
+                foreach (var part in parts)
+                    if ((found = Blocks(part, adjacent, depth + 1)) is not null) break;
+                if (found is null) return null;
+                return declared is var (whole, at) && !adjacent && AwaitedOnEveryPath(operation, whole, at, symbols) ? null : found;
+            }
+            string? kind = symbols.IsSpawn(call.TargetMethod) ? "Spawn" : symbols.IsTimer(call.TargetMethod) ? "BackgroundExecutor.Timer" : null;
+            if (kind is null || !(mainThread || adjacent && kind == "Spawn")) return null;
+            // A task the function awaited on every path from its declaration to the wait has finished: the wait returns at once.
+            if (declared is var (held, from) && !adjacent && AwaitedOnEveryPath(operation, held, from, symbols)) return null;
+            return kind;
+        }
     }
 
     /// <summary>The blocking form and each task it waits on (several for WaitAll/WaitAny), or none.</summary>
-    static List<(string Form, IOperation Task)> Waits(IOperation operation, ThreadSymbols symbols)
+    static (string Form, IEnumerable<IOperation> Tasks)? Waits(IOperation operation, ThreadSymbols symbols)
     {
-        var waits = new List<(string, IOperation)>();
         switch (operation)
         {
             case IInvocationOperation { TargetMethod: { Name: "Wait", IsStatic: false } method, Instance: { } waited } when IsTaskType(method.ContainingType, symbols):
-                waits.Add(("Wait()", waited));
-                break;
+                return ("Wait()", [waited]);
             case IInvocationOperation { TargetMethod: { Name: "WaitAll" or "WaitAny", IsStatic: true } method } call when IsTaskType(method.ContainingType, symbols):
-                foreach (var argument in call.Arguments)
-                {
-                    var value = Statements.Unwrap(argument.Value);
-                    if (value is IArrayCreationOperation { Initializer: { } elements })
-                        foreach (var element in elements.ElementValues) waits.Add(("Task." + method.Name, element));
-                    else if (value is ICollectionExpressionOperation collection)
-                        foreach (var element in collection.Elements) waits.Add(("Task." + method.Name, element));
-                    else if (IsTaskType(value.Type, symbols)) waits.Add(("Task." + method.Name, value));
-                }
-                break;
+                return ("Task." + method.Name, TaskArguments(call, symbols));
             case IPropertyReferenceOperation { Property.Name: "Result", Instance: { } read } result when IsTaskType(result.Property.ContainingType, symbols):
-                waits.Add(("Result", read));
-                break;
+                return ("Result", [read]);
             case IInvocationOperation { TargetMethod.Name: "GetResult", Arguments.Length: 0, Instance: { } awaiter }
                 when Statements.Unwrap(awaiter) is IInvocationOperation { TargetMethod.Name: "GetAwaiter", Instance: { } awaitable }:
                 var task = Statements.Unwrap(awaitable);
                 if (task is IInvocationOperation { TargetMethod.Name: "ConfigureAwait", Instance: { } configured }) task = configured;
-                if (IsTaskType(task.Type, symbols)) waits.Add(("GetAwaiter().GetResult()", task));
+                if (IsTaskType(task.Type, symbols)) return ("GetAwaiter().GetResult()", [task]);
                 break;
         }
-        return waits;
+        return null;
     }
 
     /// <summary>The tasks a composite task finishes with: every task of <c>Task.WhenAll(...)</c> (an array, a collection expression or
@@ -124,16 +103,20 @@ public sealed class BlockingWaitAnalyzer : DiagnosticAnalyzer
         var method = call.TargetMethod;
         if (method is { Name: "WaitAsync", IsStatic: false } && call.Instance is { } inner && IsTaskType(method.ContainingType, symbols))
             return new[] { inner };
-        if (method is not { Name: "WhenAll", IsStatic: true } || !IsTaskType(method.ContainingType, symbols)) return null;
-        var parts = new List<IOperation>();
+        return method is { Name: "WhenAll", IsStatic: true } && IsTaskType(method.ContainingType, symbols) ? TaskArguments(call, symbols) : null;
+    }
+
+    static IEnumerable<IOperation> TaskArguments(IInvocationOperation call, ThreadSymbols symbols)
+    {
         foreach (var argument in call.Arguments)
         {
             var value = Statements.Unwrap(argument.Value);
-            if (value is IArrayCreationOperation { Initializer: { } elements }) parts.AddRange(elements.ElementValues);
-            else if (value is ICollectionExpressionOperation collection) parts.AddRange(collection.Elements);
-            else if (IsTaskType(value.Type, symbols)) parts.Add(value);
+            if (value is IArrayCreationOperation { Initializer: { } elements })
+                foreach (var element in elements.ElementValues) yield return element;
+            else if (value is ICollectionExpressionOperation collection)
+                foreach (var element in collection.Elements) yield return element;
+            else if (IsTaskType(value.Type, symbols)) yield return value;
         }
-        return parts;
     }
 
     static bool IsTaskType(ITypeSymbol? type, ThreadSymbols symbols) =>
@@ -224,7 +207,7 @@ public sealed class BlockingWaitAnalyzer : DiagnosticAnalyzer
     static bool IsWhenAnyResult(IOperation operation, IOperation function, ThreadSymbols symbols)
     {
         var value = Statements.Unwrap(operation);
-        if (value is ILocalReferenceOperation local && ThreadSymbols.SingleInitializer(function, local.Local) is var (initializer, _)) value = initializer;
+        if (value is ILocalReferenceOperation local && Statements.SingleInitializer(Statements.Direct(function), local.Local) is var (initializer, _)) value = initializer;
         if (value is not IAwaitOperation await) return false;
         var awaited = Statements.Unwrap(await.Operation);
         if (awaited is IInvocationOperation { TargetMethod.Name: "ConfigureAwait", Instance: { } instance }) awaited = Statements.Unwrap(instance);

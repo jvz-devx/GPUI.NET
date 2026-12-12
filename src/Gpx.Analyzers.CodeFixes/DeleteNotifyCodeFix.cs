@@ -7,21 +7,13 @@ namespace Gpx.Analyzers.CodeFixes;
 /// with no comment before it (deleting would drop the comment). Fix All deletes every reported notify.</summary>
 [ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(DeleteNotifyCodeFix))]
 [ExtensionOrder(Before = nameof(RequestAnimationFrameCodeFix))]
-public sealed class DeleteNotifyCodeFix : CodeFixProvider
+public sealed class DeleteNotifyCodeFix() : GpxCodeFix([GpxRules.NotifyInRender.Id], "GPX2002.Delete", Register)
 {
-    /// <inheritdoc/>
-    public override ImmutableArray<string> FixableDiagnosticIds { get; } = ImmutableArray.Create(GpxRules.NotifyInRender.Id);
-
-    /// <inheritdoc/>
-    public override FixAllProvider GetFixAllProvider() => WellKnownFixAllProviders.BatchFixer;
-
-    /// <inheritdoc/>
-    public override Task RegisterCodeFixesAsync(CodeFixContext context) =>
-        context.ForEachAsync("GPX2002.Delete", static site =>
-        {
-            if (site.Invocation is not { Parent: ExpressionStatementSyntax { Parent: BlockSyntax } statement } ||
-                !statement.GetLeadingTrivia().All(t => t.IsKind(SyntaxKind.WhitespaceTrivia) || t.IsKind(SyntaxKind.EndOfLineTrivia)))
-                return;
-            site.Rewrite("Delete the notify", tree => tree.RemoveNode(statement, SyntaxRemoveOptions.KeepNoTrivia)!);
-        });
+    static void Register(FixSite site)
+    {
+        if (site.Invocation is not { Parent: ExpressionStatementSyntax { Parent: BlockSyntax } statement } ||
+            !statement.GetLeadingTrivia().All(t => t.IsKind(SyntaxKind.WhitespaceTrivia) || t.IsKind(SyntaxKind.EndOfLineTrivia)))
+            return;
+        site.Rewrite("Delete the notify", tree => tree.RemoveNode(statement, SyntaxRemoveOptions.KeepNoTrivia)!);
+    }
 }

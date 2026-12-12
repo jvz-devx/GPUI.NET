@@ -82,6 +82,10 @@ internal static class NotifyFlow
         _ => null,
     };
 
+    public static bool IsAutoProperty(IPropertySymbol property) =>
+        property.ContainingType.GetMembers().OfType<IFieldSymbol>()
+            .Any(f => SymbolEqualityComparer.Default.Equals(f.AssociatedSymbol, property.OriginalDefinition));
+
     /// <summary>The invocation's receiver: <c>Instance</c>, or the first argument of an extension method called in reduced form.</summary>
     public static IOperation? Receiver(IInvocationOperation invocation) =>
         invocation.Instance ?? (invocation.TargetMethod.IsExtensionMethod && invocation.Arguments.Length > 0 ? invocation.Arguments[0].Value : null);
@@ -106,17 +110,15 @@ internal static class NotifyFlow
     public static bool IsUnconditional(IOperation operation, IOperation body)
     {
         if (!InSameFunction(operation, body) || !Statements.IsUnconditional(operation)) return false;
-        int start = operation.Syntax.SpanStart;
-        foreach (var jump in body.Descendants())
-        {
-            if (jump.Syntax.SpanStart >= start || jump.IsImplicit) continue;
-            if (jump is IReturnOperation or IThrowOperation or IBranchOperation && InSameFunction(jump, body)) return false;
-        }
-        return true;
+        return !HasJump(body, operation.Syntax.SpanStart);
     }
 
+    public static bool HasJump(IOperation body, int before = int.MaxValue) =>
+        Statements.Direct(body).Any(o => o is IReturnOperation or IThrowOperation or IBranchOperation &&
+            !o.IsImplicit && o.Syntax.SpanStart < before);
+
     /// <summary>True when no lambda or local function lies between <paramref name="operation"/> and <paramref name="body"/>.</summary>
-    public static bool InSameFunction(IOperation operation, IOperation body)
+    static bool InSameFunction(IOperation operation, IOperation body)
     {
         for (var parent = operation.Parent; parent is not null; parent = parent.Parent)
         {

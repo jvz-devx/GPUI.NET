@@ -5,25 +5,17 @@ namespace Gpx.Analyzers;
 /// <summary>GPX6006: an element chain such as <c>Ui.Div().OnClick(...)</c> that keeps state between frames and has no <c>.Id(...)</c>
 /// (<see cref="ElementChains"/>). Reported at the first stateful call.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class MissingElementIdAnalyzer : DiagnosticAnalyzer
+public sealed class MissingElementIdAnalyzer() : GpxAnalyzer([GpxRules.MissingElementId],
+    OnCompilation(RenderPhaseSymbols.TryCreate, Register))
 {
-    /// <inheritdoc/>
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = ImmutableArray.Create(GpxRules.MissingElementId);
-
-    /// <inheritdoc/>
-    public override void Initialize(AnalysisContext context)
+    static void Register(CompilationStartAnalysisContext start, RenderPhaseSymbols symbols)
     {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-        context.EnableConcurrentExecution();
-        context.OnCompilation(RenderPhaseSymbols.TryCreate, static (start, symbols) =>
+        var chains = new ElementChains(symbols);
+        start.RegisterOperationAction(operation =>
         {
-            var chains = new ElementChains(symbols);
-            start.RegisterOperationAction(operation =>
-            {
-                if (chains.Find((IInvocationOperation)operation.Operation) is { } chain)
-                    operation.ReportDiagnostic(Diagnostic.Create(GpxRules.MissingElementId, CallName.Location(chain.Report), chain.Needs));
-            }, OperationKind.Invocation);
-        });
+            if (chains.Find((IInvocationOperation)operation.Operation) is { } chain)
+                operation.ReportDiagnostic(Diagnostic.Create(GpxRules.MissingElementId, CallName.Location(chain.Report), chain.Needs));
+        }, OperationKind.Invocation);
     }
 }
 

@@ -7,33 +7,25 @@ namespace Gpx.Analyzers.CodeFixes;
 /// offers it only when the call is directly in the member body, so no lambda parameter can shadow the name. No fix for the
 /// permanent action registrations, or for a call written as a static method call.</summary>
 [ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(RegisterOnContextCodeFix))]
-public sealed class RegisterOnContextCodeFix : CodeFixProvider
+public sealed class RegisterOnContextCodeFix() : GpxCodeFix([GpxRules.OwnerlessRegistration.Id], "GPX5001.RegisterOnContext", Register)
 {
-    /// <inheritdoc/>
-    public override ImmutableArray<string> FixableDiagnosticIds { get; } = ImmutableArray.Create(GpxRules.OwnerlessRegistration.Id);
-
-    /// <inheritdoc/>
-    public override FixAllProvider GetFixAllProvider() => WellKnownFixAllProviders.BatchFixer;
-
-    /// <inheritdoc/>
-    public override Task RegisterCodeFixesAsync(CodeFixContext context) =>
-        context.ForEachAsync("GPX5001.RegisterOnContext", static (site, model) =>
+    static void Register(FixSite site, SemanticModel model)
+    {
+        if (!site.Diagnostic.Properties.TryGetValue(OwnerlessRegistrationAnalyzer.ContextProperty, out var cx) || cx is null) return;
+        if (site.Invocation is not
+            { Expression: MemberAccessExpressionSyntax access }) return;
+        // ThemeExtensions.ObserveTheme(app, ...): the expression before the dot is a type, not the receiver.
+        if (model.GetSymbolInfo(access.Expression, site.Cancellation).Symbol is ITypeSymbol) return;
+        var receiver = Identifiers.Name(cx).WithTriviaFrom(access.Expression);
+        SyntaxNode target = access.Expression, replacement = receiver;
+        if (site.Diagnostic.Properties.TryGetValue(OwnerlessRegistrationAnalyzer.MethodProperty, out var method) && method is not null)
         {
-            if (!site.Diagnostic.Properties.TryGetValue(OwnerlessRegistrationAnalyzer.ContextProperty, out var cx) || cx is null) return;
-            if (site.Invocation is not
-                { Expression: MemberAccessExpressionSyntax access }) return;
-            // ThemeExtensions.ObserveTheme(app, ...): the expression before the dot is a type, not the receiver.
-            if (model.GetSymbolInfo(access.Expression, site.Cancellation).Symbol is ITypeSymbol) return;
-            var receiver = Identifiers.Name(cx).WithTriviaFrom(access.Expression);
-            SyntaxNode target = access.Expression, replacement = receiver;
-            if (site.Diagnostic.Properties.TryGetValue(OwnerlessRegistrationAnalyzer.MethodProperty, out var method) && method is not null)
-            {
-                // cx.SystemWindowTabs.Observe(f) -> cx.ObserveSystemWindowTabs(f): replace the whole member access.
-                target = access;
-                replacement = access.WithExpression(receiver).WithName(SyntaxFactory.IdentifierName(method).WithTriviaFrom(access.Name));
-            }
-            site.Replace($"Register it through {Identifiers.Escape(cx)}, so it ends when the entity is released", target, replacement);
-        });
+            // cx.SystemWindowTabs.Observe(f) -> cx.ObserveSystemWindowTabs(f): replace the whole member access.
+            target = access;
+            replacement = access.WithExpression(receiver).WithName(SyntaxFactory.IdentifierName(method).WithTriviaFrom(access.Name));
+        }
+        site.Replace($"Register it through {Identifiers.Escape(cx)}, so it ends when the entity is released", target, replacement);
+    }
 }
 
 /// <summary>Identifier helpers shared by the code fixes.</summary>

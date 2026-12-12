@@ -11,49 +11,41 @@ namespace Gpx.Analyzers;
 /// <item><c>SurfaceSource.Create</c>: <c>maxFramesInFlight</c> below 1.</item>
 /// </list></summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class RejectedArgumentAnalyzer : DiagnosticAnalyzer
+public sealed class RejectedArgumentAnalyzer() : GpxAnalyzer([GpxRules.RejectedArgument],
+    OnCompilation(GpxSymbols.TryCreate, Register))
 {
     enum Check { ImageUri, OpenUrl, OpenWithSystem, AnimationDuration, Animations, FramesInFlight }
 
-    /// <inheritdoc/>
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = ImmutableArray.Create(GpxRules.RejectedArgument);
-
-    /// <inheritdoc/>
-    public override void Initialize(AnalysisContext context)
+    static void Register(CompilationStartAnalysisContext start, GpxSymbols gpx)
     {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-        context.EnableConcurrentExecution();
-        context.OnCompilation(GpxSymbols.TryCreate, static (start, gpx) =>
+        var compilation = start.Compilation;
+        var checks = new Dictionary<IMethodSymbol, (Check Check, string Api)>(SymbolEqualityComparer.Default);
+        void Add(INamedTypeSymbol? type, string name, Check check, string api)
         {
-            var compilation = start.Compilation;
-            var checks = new Dictionary<IMethodSymbol, (Check Check, string Api)>(SymbolEqualityComparer.Default);
-            void Add(INamedTypeSymbol? type, string name, Check check, string api)
+            if (type is null) return;
+            foreach (var member in type.GetMembers(name))
+                if (member is IMethodSymbol method) checks[method] = (check, api);
+        }
+        Add(compilation.GetTypeByMetadataName("Gpx.ImageSource"), "Uri", Check.ImageUri, "ImageSource.Uri");
+        Add(gpx.App, "OpenUrl", Check.OpenUrl, "App.OpenUrl");
+        Add(gpx.App, "OpenWithSystem", Check.OpenWithSystem, "App.OpenWithSystem");
+        Add(compilation.GetTypeByMetadataName("Gpx.Animation"), WellKnownMemberNames.InstanceConstructorName, Check.AnimationDuration, "new Animation");
+        Add(compilation.GetTypeByMetadataName("Gpx.AnimationExtensions"), "WithAnimations", Check.Animations, "WithAnimations");
+        Add(compilation.GetTypeByMetadataName("Gpx.SurfaceSource"), "Create", Check.FramesInFlight, "SurfaceSource.Create");
+        if (checks.Count == 0) return;
+        var symbols = new Bcl(compilation);
+        start.RegisterOperationAction(operation =>
+        {
+            var (method, arguments) = Statements.Call(operation.Operation);
+            if (method is null || !checks.TryGetValue(method.OriginalDefinition, out var entry)) return;
+            foreach (var argument in arguments)
             {
-                if (type is null) return;
-                foreach (var member in type.GetMembers(name))
-                    if (member is IMethodSymbol method) checks[method] = (check, api);
+                if (argument.ArgumentKind == ArgumentKind.DefaultValue || argument.Parameter is not { } parameter) continue;
+                if (Reject(entry.Check, parameter, argument.Value, symbols) is not { } rejection) continue;
+                operation.ReportDiagnostic(Diagnostic.Create(GpxRules.RejectedArgument, argument.Value.Syntax.GetLocation(),
+                    entry.Api, rejection.Reason, rejection.Fix));
             }
-            Add(compilation.GetTypeByMetadataName("Gpx.ImageSource"), "Uri", Check.ImageUri, "ImageSource.Uri");
-            Add(gpx.App, "OpenUrl", Check.OpenUrl, "App.OpenUrl");
-            Add(gpx.App, "OpenWithSystem", Check.OpenWithSystem, "App.OpenWithSystem");
-            Add(compilation.GetTypeByMetadataName("Gpx.Animation"), WellKnownMemberNames.InstanceConstructorName, Check.AnimationDuration, "new Animation");
-            Add(compilation.GetTypeByMetadataName("Gpx.AnimationExtensions"), "WithAnimations", Check.Animations, "WithAnimations");
-            Add(compilation.GetTypeByMetadataName("Gpx.SurfaceSource"), "Create", Check.FramesInFlight, "SurfaceSource.Create");
-            if (checks.Count == 0) return;
-            var symbols = new Bcl(compilation);
-            start.RegisterOperationAction(operation =>
-            {
-                var (method, arguments) = KeymapText.Call(operation.Operation);
-                if (method is null || !checks.TryGetValue(method.OriginalDefinition, out var entry)) return;
-                foreach (var argument in arguments)
-                {
-                    if (argument.ArgumentKind == ArgumentKind.DefaultValue || argument.Parameter is not { } parameter) continue;
-                    if (Reject(entry.Check, parameter, argument.Value, symbols) is not { } rejection) continue;
-                    operation.ReportDiagnostic(Diagnostic.Create(GpxRules.RejectedArgument, argument.Value.Syntax.GetLocation(),
-                        entry.Api, rejection.Reason, rejection.Fix));
-                }
-            }, OperationKind.Invocation, OperationKind.ObjectCreation);
-        });
+        }, OperationKind.Invocation, OperationKind.ObjectCreation);
     }
 
     sealed class Bcl(Compilation compilation)

@@ -8,42 +8,34 @@ namespace Gpx.Analyzers;
 /// elements, Window and App), checked on the type argument for <c>A</c>, or one taking the action type as a <c>System.Type</c>
 /// (<c>OnActionListener</c>, <c>AddGlobalActionListener</c>), checked when the argument is <c>typeof(...)</c>.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class ActionListenerAnalyzer : DiagnosticAnalyzer
+public sealed class ActionListenerAnalyzer() : GpxAnalyzer([GpxRules.AbstractActionListener],
+    OnCompilation(GpxSymbols.TryCreate, Register))
 {
-    /// <inheritdoc/>
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = ImmutableArray.Create(GpxRules.AbstractActionListener);
-
-    /// <inheritdoc/>
-    public override void Initialize(AnalysisContext context)
+    static void Register(CompilationStartAnalysisContext start, GpxSymbols gpx)
     {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-        context.EnableConcurrentExecution();
-        context.OnCompilation(GpxSymbols.TryCreate, static (start, gpx) =>
+        if (gpx.IAction is not { } action ||
+            start.Compilation.GetTypeByMetadataName("System.Type") is not { } systemType)
+            return;
+        start.RegisterOperationAction(operation =>
         {
-            if (gpx.IAction is not { } action ||
-                start.Compilation.GetTypeByMetadataName("System.Type") is not { } systemType)
-                return;
-            start.RegisterOperationAction(operation =>
+            var call = (IInvocationOperation)operation.Operation;
+            var method = call.TargetMethod;
+            if (!gpx.IsGpx(method) || gpx.IsObsoleteError(method)) return;
+            var definition = method.OriginalDefinition;
+            for (int i = 0; i < definition.TypeParameters.Length; i++)
             {
-                var call = (IInvocationOperation)operation.Operation;
-                var method = call.TargetMethod;
-                if (!gpx.IsGpx(method) || gpx.IsObsoleteError(method)) return;
-                var definition = method.OriginalDefinition;
-                for (int i = 0; i < definition.TypeParameters.Length; i++)
-                {
-                    var parameter = definition.TypeParameters[i];
-                    if (!parameter.ConstraintTypes.Contains(action, SymbolEqualityComparer.Default) || !ListensFor(definition, parameter)) continue;
-                    if (Kind(method.TypeArguments[i]) is { } kind)
-                        operation.ReportDiagnostic(Diagnostic.Create(GpxRules.AbstractActionListener, TypeArgumentLocation(call, i),
-                            method.TypeArguments[i].ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat), kind));
-                }
-                foreach (var argument in call.Arguments)
-                    if (argument.Parameter is { } p && SymbolEqualityComparer.Default.Equals(p.Type, systemType) &&
-                        argument.Value is ITypeOfOperation typeOf && ListensFor(definition, action) && Kind(typeOf.TypeOperand) is { } kind)
-                        operation.ReportDiagnostic(Diagnostic.Create(GpxRules.AbstractActionListener, typeOf.Syntax.GetLocation(),
-                            typeOf.TypeOperand.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat), kind));
-            }, OperationKind.Invocation);
-        });
+                var parameter = definition.TypeParameters[i];
+                if (!parameter.ConstraintTypes.Contains(action, SymbolEqualityComparer.Default) || !ListensFor(definition, parameter)) continue;
+                if (Kind(method.TypeArguments[i]) is { } kind)
+                    operation.ReportDiagnostic(Diagnostic.Create(GpxRules.AbstractActionListener, TypeArgumentLocation(call, i),
+                        method.TypeArguments[i].ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat), kind));
+            }
+            foreach (var argument in call.Arguments)
+                if (argument.Parameter is { } p && SymbolEqualityComparer.Default.Equals(p.Type, systemType) &&
+                    argument.Value is ITypeOfOperation typeOf && ListensFor(definition, action) && Kind(typeOf.TypeOperand) is { } kind)
+                    operation.ReportDiagnostic(Diagnostic.Create(GpxRules.AbstractActionListener, typeOf.Syntax.GetLocation(),
+                        typeOf.TypeOperand.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat), kind));
+        }, OperationKind.Invocation);
     }
 
     /// <summary>True when one of the method's delegate parameters receives a value of <paramref name="actionType"/>: the listener.</summary>

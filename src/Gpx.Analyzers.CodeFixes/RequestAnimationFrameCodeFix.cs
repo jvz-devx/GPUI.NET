@@ -6,26 +6,21 @@ namespace Gpx.Analyzers.CodeFixes;
 /// not bump the entity's notify revision. The title names that trade-off, and there is no Fix All: each site needs that judgement.
 /// Offered when the Window parameter has a name.</summary>
 [ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(RequestAnimationFrameCodeFix))]
-public sealed class RequestAnimationFrameCodeFix : CodeFixProvider
+public sealed class RequestAnimationFrameCodeFix() : GpxCodeFix([GpxRules.NotifyInRender.Id], "GPX2002.RequestAnimationFrame", Register)
 {
-    /// <inheritdoc/>
-    public override ImmutableArray<string> FixableDiagnosticIds { get; } = ImmutableArray.Create(GpxRules.NotifyInRender.Id);
-
     /// <summary>None: the replacement is a per-site decision (see the type summary).</summary>
     public override FixAllProvider? GetFixAllProvider() => null;
 
-    /// <inheritdoc/>
-    public override Task RegisterCodeFixesAsync(CodeFixContext context) =>
-        context.ForEachAsync("GPX2002.RequestAnimationFrame", static (site, model) =>
-        {
-            if (site.Invocation is not { Parent: ExpressionStatementSyntax statement } ||
-                model.GetEnclosingSymbol(statement.SpanStart, site.Cancellation) is not IMethodSymbol render ||
-                GpxSymbols.TryCreate(model.Compilation) is not { } gpx ||
-                render.Parameters.FirstOrDefault(p => gpx.IsWindow(p.Type)) is not { Name: not "_" } window)
-                return;
-            string name = Identifiers.Escape(window.Name);
-            var replacement = SyntaxFactory.ParseStatement($"{name}.RequestAnimationFrame();")
-                .WithLeadingTrivia(statement.GetLeadingTrivia()).WithTrailingTrivia(statement.GetTrailingTrivia());
-            site.Replace($"Call {name}.RequestAnimationFrame() instead (animation: redraws only this window and runs no observers)", statement, replacement);
-        });
+    static void Register(FixSite site, SemanticModel model)
+    {
+        if (site.Invocation is not { Parent: ExpressionStatementSyntax statement } ||
+            model.GetEnclosingSymbol(statement.SpanStart, site.Cancellation) is not IMethodSymbol render ||
+            GpxSymbols.TryCreate(model.Compilation) is not { } gpx ||
+            render.Parameters.FirstOrDefault(p => gpx.IsWindow(p.Type)) is not { Name: not "_" } window)
+            return;
+        string name = Identifiers.Escape(window.Name);
+        var replacement = SyntaxFactory.ParseStatement($"{name}.RequestAnimationFrame();")
+            .WithLeadingTrivia(statement.GetLeadingTrivia()).WithTrailingTrivia(statement.GetTrailingTrivia());
+        site.Replace($"Call {name}.RequestAnimationFrame() instead (animation: redraws only this window and runs no observers)", statement, replacement);
+    }
 }

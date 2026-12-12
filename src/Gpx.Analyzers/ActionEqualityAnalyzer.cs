@@ -5,28 +5,20 @@ namespace Gpx.Analyzers;
 /// base class) gives value equality; implementing <c>IEquatable&lt;T&gt;</c> alone does not. Structs and records already compare by
 /// value, and abstract classes are never the runtime type of an action.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class ActionEqualityAnalyzer : DiagnosticAnalyzer
+public sealed class ActionEqualityAnalyzer() : GpxAnalyzer([GpxRules.ActionReferenceEquality],
+    OnCompilation(GpxSymbols.TryCreate, Register))
 {
-    /// <inheritdoc/>
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = ImmutableArray.Create(GpxRules.ActionReferenceEquality);
-
-    /// <inheritdoc/>
-    public override void Initialize(AnalysisContext context)
+    static void Register(CompilationStartAnalysisContext start, GpxSymbols gpx)
     {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-        context.EnableConcurrentExecution();
-        context.OnCompilation(GpxSymbols.TryCreate, static (start, gpx) =>
+        if (gpx.IAction is not { } action) return;
+        start.RegisterSymbolAction(symbol =>
         {
-            if (gpx.IAction is not { } action) return;
-            start.RegisterSymbolAction(symbol =>
-            {
-                var type = (INamedTypeSymbol)symbol.Symbol;
-                if (type.TypeKind != TypeKind.Class || type.IsRecord || type.IsAbstract || type.IsStatic) return;
-                if (!type.AllInterfaces.Contains(action, SymbolEqualityComparer.Default) || OverridesEquals(type)) return;
-                symbol.ReportDiagnostic(Diagnostic.Create(GpxRules.ActionReferenceEquality, type.Locations[0],
-                    type.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat)));
-            }, SymbolKind.NamedType);
-        });
+            var type = (INamedTypeSymbol)symbol.Symbol;
+            if (type.TypeKind != TypeKind.Class || type.IsRecord || type.IsAbstract || type.IsStatic) return;
+            if (!type.AllInterfaces.Contains(action, SymbolEqualityComparer.Default) || OverridesEquals(type)) return;
+            symbol.ReportDiagnostic(Diagnostic.Create(GpxRules.ActionReferenceEquality, type.Locations[0],
+                type.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat)));
+        }, SymbolKind.NamedType);
     }
 
     /// <summary>True when the type or a base class other than <c>object</c> overrides <c>Equals(object)</c>.</summary>

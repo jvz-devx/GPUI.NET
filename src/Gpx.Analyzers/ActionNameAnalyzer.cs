@@ -10,11 +10,9 @@ namespace Gpx.Analyzers;
 /// soon as both are registered in one app. Reported at compilation end, on each source type (or registration) of a name that two
 /// different types share.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class ActionNameAnalyzer : DiagnosticAnalyzer
+public sealed class ActionNameAnalyzer() : GpxAnalyzer([GpxRules.DuplicateActionName],
+    OnCompilation(GpxSymbols.TryCreate, Register))
 {
-    /// <inheritdoc/>
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = ImmutableArray.Create(GpxRules.DuplicateActionName);
-
     sealed class Use(string name, INamedTypeSymbol type, Location? location)
     {
         public string Name { get; } = name;
@@ -22,75 +20,69 @@ public sealed class ActionNameAnalyzer : DiagnosticAnalyzer
         public Location? Location { get; } = location;
     }
 
-    /// <inheritdoc/>
-    public override void Initialize(AnalysisContext context)
+    static void Register(CompilationStartAnalysisContext start, GpxSymbols gpx)
     {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-        context.EnableConcurrentExecution();
-        context.OnCompilation(GpxSymbols.TryCreate, static (start, gpx) =>
+        var compilation = start.Compilation;
+        if (gpx.IAction is not { } action ||
+            action.GetMembers("Name").OfType<IPropertySymbol>().FirstOrDefault() is not { } defaultName)
+            return;
+        var registry = gpx.ActionRegistry;
+        var types = new ConcurrentBag<INamedTypeSymbol>();
+        var constantNames = new ConcurrentDictionary<IPropertySymbol, string>(SymbolEqualityComparer.Default);
+        var registrations = new ConcurrentBag<Use>();
+
+        start.RegisterSymbolAction(symbol =>
         {
-            var compilation = start.Compilation;
-            if (gpx.IAction is not { } action ||
-                action.GetMembers("Name").OfType<IPropertySymbol>().FirstOrDefault() is not { } defaultName)
+            if (symbol.Symbol is INamedTypeSymbol type && IsConcreteAction(type, action)) types.Add(type);
+        }, SymbolKind.NamedType);
+
+        // A Name implementation that returns a constant: `public string Name => "editor::Copy";` or a getter with one return.
+        start.RegisterOperationBlockAction(block =>
+        {
+            if (block.OwningSymbol is not IMethodSymbol { MethodKind: MethodKind.PropertyGet, AssociatedSymbol: IPropertySymbol property } ||
+                property.Name != defaultName.Name && !property.ExplicitInterfaceImplementations.Contains(defaultName, SymbolEqualityComparer.Default))
                 return;
-            var registry = gpx.ActionRegistry;
-            var types = new ConcurrentBag<INamedTypeSymbol>();
-            var constantNames = new ConcurrentDictionary<IPropertySymbol, string>(SymbolEqualityComparer.Default);
-            var registrations = new ConcurrentBag<Use>();
+            foreach (var operation in block.OperationBlocks)
+                if (operation is IBlockOperation { Operations: { Length: 1 } body } && body[0] is IReturnOperation { ReturnedValue.ConstantValue: { HasValue: true, Value: string name } })
+                    constantNames[property] = name;
+        });
 
-            start.RegisterSymbolAction(symbol =>
+        if (registry is not null)
+            start.RegisterOperationAction(operation =>
             {
-                if (symbol.Symbol is INamedTypeSymbol type && IsConcreteAction(type, action)) types.Add(type);
-            }, SymbolKind.NamedType);
-
-            // A Name implementation that returns a constant: `public string Name => "editor::Copy";` or a getter with one return.
-            start.RegisterOperationBlockAction(block =>
-            {
-                if (block.OwningSymbol is not IMethodSymbol { MethodKind: MethodKind.PropertyGet, AssociatedSymbol: IPropertySymbol property } ||
-                    property.Name != defaultName.Name && !property.ExplicitInterfaceImplementations.Contains(defaultName, SymbolEqualityComparer.Default))
+                var call = (IInvocationOperation)operation.Operation;
+                if (!SymbolEqualityComparer.Default.Equals(call.TargetMethod.ContainingType, registry) || call.TargetMethod.Name != "Register" ||
+                    call.TargetMethod.TypeArguments.Length != 1 || call.TargetMethod.TypeArguments[0] is not INamedTypeSymbol registered)
                     return;
-                foreach (var operation in block.OperationBlocks)
-                    if (operation is IBlockOperation { Operations: { Length: 1 } body } && body[0] is IReturnOperation { ReturnedValue.ConstantValue: { HasValue: true, Value: string name } })
-                        constantNames[property] = name;
-            });
+                // Register<IAction>(name, () => new Copy()): the registry keys the name on the action the factory builds.
+                if (!registered.IsSealed && FactoryType(call) is { } built) registered = built;
+                else if (!registered.IsSealed && (registered.TypeKind == TypeKind.Interface || registered.IsAbstract)) return;
+                foreach (var argument in call.Arguments)
+                    if (argument.Parameter?.Type.SpecialType == SpecialType.System_String && argument.Value.ConstantValue.Value is string name)
+                        registrations.Add(new Use(name, registered, argument.Value.Syntax.GetLocation()));
+            }, OperationKind.Invocation);
 
-            if (registry is not null)
-                start.RegisterOperationAction(operation =>
-                {
-                    var call = (IInvocationOperation)operation.Operation;
-                    if (!SymbolEqualityComparer.Default.Equals(call.TargetMethod.ContainingType, registry) || call.TargetMethod.Name != "Register" ||
-                        call.TargetMethod.TypeArguments.Length != 1 || call.TargetMethod.TypeArguments[0] is not INamedTypeSymbol registered)
-                        return;
-                    // Register<IAction>(name, () => new Copy()): the registry keys the name on the action the factory builds.
-                    if (!registered.IsSealed && FactoryType(call) is { } built) registered = built;
-                    else if (!registered.IsSealed && (registered.TypeKind == TypeKind.Interface || registered.IsAbstract)) return;
-                    foreach (var argument in call.Arguments)
-                        if (argument.Parameter?.Type.SpecialType == SpecialType.System_String && argument.Value.ConstantValue.Value is string name)
-                            registrations.Add(new Use(name, registered, argument.Value.Syntax.GetLocation()));
-                }, OperationKind.Invocation);
-
-            start.RegisterCompilationEndAction(end =>
+        start.RegisterCompilationEndAction(end =>
+        {
+            // A registration under the type's own name adds nothing to report: the type's declaration is reported instead.
+            var uses = registrations.Select(r => NameOf(r.Type, defaultName, constantNames) == r.Name ? new Use(r.Name, r.Type, null) : r).ToList();
+            foreach (var type in types)
+                if (NameOf(type, defaultName, constantNames) is { } name) uses.Add(new Use(name, type, type.Locations.FirstOrDefault()));
+            if (uses.Count == 0) return;
+            foreach (var type in FamilyActions(compilation, gpx, action))
+                if (NameOf(type, defaultName, constantNames) is { } name) uses.Add(new Use(name, type, null));
+            foreach (var group in uses.GroupBy(u => u.Name, StringComparer.Ordinal))
             {
-                // A registration under the type's own name adds nothing to report: the type's declaration is reported instead.
-                var uses = registrations.Select(r => NameOf(r.Type, defaultName, constantNames) == r.Name ? new Use(r.Name, r.Type, null) : r).ToList();
-                foreach (var type in types)
-                    if (NameOf(type, defaultName, constantNames) is { } name) uses.Add(new Use(name, type, type.Locations.FirstOrDefault()));
-                if (uses.Count == 0) return;
-                foreach (var type in FamilyActions(compilation, gpx, action))
-                    if (NameOf(type, defaultName, constantNames) is { } name) uses.Add(new Use(name, type, null));
-                foreach (var group in uses.GroupBy(u => u.Name, StringComparer.Ordinal))
+                var distinct = group.GroupBy(u => u.Type, SymbolEqualityComparer.Default).Select(g => g.First()).ToList();
+                if (distinct.Count < 2) continue;
+                foreach (var use in group)
                 {
-                    var distinct = group.GroupBy(u => u.Type, SymbolEqualityComparer.Default).Select(g => g.First()).ToList();
-                    if (distinct.Count < 2) continue;
-                    foreach (var use in group)
-                    {
-                        if (use.Location is not { IsInSource: true } location) continue;
-                        var other = distinct.First(u => !SymbolEqualityComparer.Default.Equals(u.Type, use.Type));
-                        end.ReportDiagnostic(Diagnostic.Create(GpxRules.DuplicateActionName, location, use.Name, Display(use.Type), Display(other.Type),
-                            Suggestion(use.Type)));
-                    }
+                    if (use.Location is not { IsInSource: true } location) continue;
+                    var other = distinct.First(u => !SymbolEqualityComparer.Default.Equals(u.Type, use.Type));
+                    end.ReportDiagnostic(Diagnostic.Create(GpxRules.DuplicateActionName, location, use.Name, Display(use.Type), Display(other.Type),
+                        Suggestion(use.Type)));
                 }
-            });
+            }
         });
     }
 
@@ -103,13 +95,8 @@ public sealed class ActionNameAnalyzer : DiagnosticAnalyzer
             var value = argument.Value;
             while (value is IConversionOperation conversion) value = conversion.Operand;
             if (value is not IDelegateCreationOperation { Target: IAnonymousFunctionOperation lambda }) continue;
-            var pending = new Stack<IOperation>();
-            pending.Push(lambda.Body);
-            while (pending.Count > 0)
+            foreach (var operation in Statements.Direct(lambda.Body))
             {
-                var operation = pending.Pop();
-                if (operation is IAnonymousFunctionOperation or ILocalFunctionOperation) continue;
-                foreach (var child in operation.ChildOperations) pending.Push(child);
                 if (operation is not IReturnOperation { ReturnedValue: { } returned }) continue;
                 while (returned is IConversionOperation inner) returned = inner.Operand;
                 if (returned.Type is not INamedTypeSymbol { TypeKind: TypeKind.Class or TypeKind.Struct, IsAbstract: false } type ||

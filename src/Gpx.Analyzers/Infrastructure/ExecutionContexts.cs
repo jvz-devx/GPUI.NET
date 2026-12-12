@@ -1,28 +1,20 @@
 namespace Gpx.Analyzers;
 
 /// <summary>Where an operation runs: the <see cref="CallbackTiming"/> of its innermost function, and what decided it.</summary>
-internal readonly struct ExecutionContext
+internal readonly struct ExecutionContext(CallbackTiming timing, IOperation? function, IParameterSymbol? parameter, IMethodSymbol? method)
 {
-    public ExecutionContext(CallbackTiming timing, IOperation? function, IParameterSymbol? parameter, IMethodSymbol? method)
-    {
-        Timing = timing;
-        Function = function;
-        Parameter = parameter;
-        Method = method;
-    }
-
     /// <summary>The timing; <see cref="CallbackTiming.Unknown"/> when nothing proves one.</summary>
-    public CallbackTiming Timing { get; }
+    public CallbackTiming Timing { get; } = timing;
 
     /// <summary>The innermost lambda, anonymous method or local function around the operation (the IAnonymousFunctionOperation or
     /// ILocalFunctionOperation), or null when the operation is directly in a method body.</summary>
-    public IOperation? Function { get; }
+    public IOperation? Function { get; } = function;
 
     /// <summary>The callback parameter the function was passed for, when a table entry for it decided the timing.</summary>
-    public IParameterSymbol? Parameter { get; }
+    public IParameterSymbol? Parameter { get; } = parameter;
 
     /// <summary>The method whose body decided the timing (a Render or Element override), or that the callback was passed to.</summary>
-    public IMethodSymbol? Method { get; }
+    public IMethodSymbol? Method { get; } = method;
 
     public bool IsKnown => Timing != CallbackTiming.Unknown;
 
@@ -81,22 +73,17 @@ internal static class ExecutionContexts
 
     static ExecutionContext Classify(IOperation operation, CallbackTimingTable table, int depth)
     {
-        // A lambda or local function itself is created where it stands, so the walk starts at the operation and skips it.
-        for (var current = operation; current is not null; current = current.Parent)
+        // A lambda or local function itself is created where it stands, so skip the operation itself.
+        var current = operation;
+        while (current.Parent is { } parent)
         {
-            if (!ReferenceEquals(current, operation))
-            {
-                if (current is IAnonymousFunctionOperation function) return OfFunction(function, table);
-                if (current is ILocalFunctionOperation local) return OfLocalFunction(local, table, depth);
-            }
-            if (current.Parent is null)
-            {
-                var method = OwningMethod(current);
-                var timing = method is null ? null : table.ForBody(method);
-                return new ExecutionContext(timing ?? CallbackTiming.Unknown, null, null, method);
-            }
+            if (parent is IAnonymousFunctionOperation function) return OfFunction(function, table);
+            if (parent is ILocalFunctionOperation local) return OfLocalFunction(local, table, depth);
+            current = parent;
         }
-        return default;
+        var method = OwningMethod(current);
+        var timing = method is null ? null : table.ForBody(method);
+        return new ExecutionContext(timing ?? CallbackTiming.Unknown, null, null, method);
     }
 
     /// <summary>The timing of the callback a lambda becomes.</summary>
@@ -136,10 +123,9 @@ internal static class ExecutionContexts
         if (depth > 4) return unknown;
         // Every use of the local function in the enclosing body: calls run in the caller's context, method groups in the context of
         // the delegate they become.
-        var root = local.Parent;
-        while (root?.Parent is not null) root = root.Parent;
+        var root = Statements.Root(local);
         ExecutionContext? common = null;
-        foreach (var use in root?.Descendants() ?? Enumerable.Empty<IOperation>())
+        foreach (var use in root.Descendants())
         {
             ExecutionContext context;
             if (IsInside(use, local)) continue;

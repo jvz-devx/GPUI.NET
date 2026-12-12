@@ -6,23 +6,15 @@ namespace Gpx.Analyzers;
 /// <c>List&lt;T&gt;.ForEach</c>, <c>Array.ForEach</c>) (its key is the file and line, so every iteration gets the same entity), or
 /// <c>UseKeyedState</c> there with a key that uses nothing declared in the loop or callback.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class UseStateInLoopAnalyzer : DiagnosticAnalyzer
+public sealed class UseStateInLoopAnalyzer() : GpxAnalyzer([GpxRules.UseStateInLoop],
+    OnOperation(RenderPhaseSymbols.TryCreate, AnalyzeOperation, OperationKind.Invocation))
 {
-    /// <inheritdoc/>
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = ImmutableArray.Create(GpxRules.UseStateInLoop);
-
-    /// <inheritdoc/>
-    public override void Initialize(AnalysisContext context)
+    static void AnalyzeOperation(OperationAnalysisContext operation, RenderPhaseSymbols symbols)
     {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-        context.EnableConcurrentExecution();
-        context.OnOperation(RenderPhaseSymbols.TryCreate, static (operation, symbols) =>
-        {
-            var call = (IInvocationOperation)operation.Operation;
-            if (Find(call, symbols) is not { } repeat) return;
-            operation.ReportDiagnostic(Diagnostic.Create(GpxRules.UseStateInLoop, CallName.Location(call), call.TargetMethod.Name,
-                repeat is ILoopOperation ? "in a loop" : IsItemBuilder((IAnonymousFunctionOperation)repeat, symbols) ? "in a Ui.List item builder" : "in a per-item callback"));
-        }, OperationKind.Invocation);
+        var call = (IInvocationOperation)operation.Operation;
+        if (Find(call, symbols) is not { } repeat) return;
+        operation.ReportDiagnostic(Diagnostic.Create(GpxRules.UseStateInLoop, CallName.Location(call), call.TargetMethod.Name,
+            repeat is ILoopOperation ? "in a loop" : IsItemBuilder((IAnonymousFunctionOperation)repeat, symbols) ? "in a Ui.List item builder" : "in a per-item callback"));
     }
 
     /// <summary>The loop or item-builder lambda that repeats <paramref name="call"/> with the same key, else null.</summary>
