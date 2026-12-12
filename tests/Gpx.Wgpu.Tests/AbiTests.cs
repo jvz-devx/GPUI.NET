@@ -19,9 +19,14 @@ static class AbiTests
             {
                 var parts = line.Split(' ');
                 // "<Struct> size <n> align <n>" | "<Struct>.<field> <off>" | "enum <name> <value>"
-                if (parts.Length == 5 && parts[1] == "size") probe[parts[0] + " size"] = long.Parse(parts[2]);
-                else if (parts.Length == 3 && parts[0] == "enum") probe["enum " + parts[1]] = long.Parse(parts[2]);
-                else if (parts.Length == 2) probe[parts[0]] = long.Parse(parts[1]);
+                if (parts is [var type, "size", var size, "align", var alignment])
+                {
+                    probe.Add(type + " size", long.Parse(size));
+                    probe.Add(type + " align", long.Parse(alignment));
+                }
+                else if (parts is ["enum", var name, var value]) probe.Add("enum " + name, long.Parse(value));
+                else if (parts is [var field, var offset]) probe.Add(field, long.Parse(offset));
+                else throw new FormatException($"Invalid ABI probe line: {line}");
             }
             var managed = AbiLayout.Managed();
             var mismatches = new List<string>();
@@ -32,8 +37,8 @@ static class AbiTests
             }
             foreach (var key in managed.Keys) if (!probe.ContainsKey(key)) mismatches.Add($"{key}: missing from probe");
             Assert.True(mismatches.Count == 0, $"{mismatches.Count} ABI mismatches: " + string.Join("; ", mismatches));
-            Assert.True(probe.Count > 300, $"probe too small ({probe.Count} entries)");
-            Console.WriteLine($"    checked {probe.Count} sizes/offsets/enum values");
+            Assert.True(probe.Count >= 505, $"probe too small ({probe.Count} entries)");
+            Console.WriteLine($"    checked {probe.Count} sizes/alignments/offsets/enum values");
         });
 
         t.Test("device requests favor memory without replacing limits or extensions", () =>

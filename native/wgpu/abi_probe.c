@@ -2,7 +2,7 @@
 // src/Gpx.Renderer.Wgpu/Native/WgpuNative.cs, compiled with clang against the pinned source headers that
 // native/wgpu/fetch.sh extracts to .tools/wgpu-native/<tag>/<rid>/include.
 // Output lines: "<Struct> size <n> align <n>" and "<Struct>.<field> <offset>". Also prints enum sanity values.
-// Generated together with tests/Gpx.Wgpu.Tests/AbiLayout.cs (same field list); do not edit one without the other.
+// Keep this independent of the C# binding. AbiLayout enumerates the managed fields and checks both directions.
 #include <stdio.h>
 #include <stddef.h>
 #include <stdalign.h>
@@ -11,6 +11,15 @@
 
 #define S(T) printf(#T " size %zu align %zu\n", sizeof(T), alignof(T));
 #define F(T, f) printf(#T "." #f " %zu\n", offsetof(T, f));
+
+// Distinct C types, one signature for the six completion descriptors.
+#define CALLBACK(T) \
+    S(T) \
+    F(T, nextInChain) \
+    F(T, mode) \
+    F(T, callback) \
+    F(T, userdata1) \
+    F(T, userdata2)
 
 int main(void) {
     S(WGPUStringView)
@@ -49,42 +58,12 @@ int main(void) {
     F(WGPURequestAdapterOptions, forceFallbackAdapter)
     F(WGPURequestAdapterOptions, backendType)
     F(WGPURequestAdapterOptions, compatibleSurface)
-    S(WGPURequestAdapterCallbackInfo)
-    F(WGPURequestAdapterCallbackInfo, nextInChain)
-    F(WGPURequestAdapterCallbackInfo, mode)
-    F(WGPURequestAdapterCallbackInfo, callback)
-    F(WGPURequestAdapterCallbackInfo, userdata1)
-    F(WGPURequestAdapterCallbackInfo, userdata2)
-    S(WGPURequestDeviceCallbackInfo)
-    F(WGPURequestDeviceCallbackInfo, nextInChain)
-    F(WGPURequestDeviceCallbackInfo, mode)
-    F(WGPURequestDeviceCallbackInfo, callback)
-    F(WGPURequestDeviceCallbackInfo, userdata1)
-    F(WGPURequestDeviceCallbackInfo, userdata2)
-    S(WGPUBufferMapCallbackInfo)
-    F(WGPUBufferMapCallbackInfo, nextInChain)
-    F(WGPUBufferMapCallbackInfo, mode)
-    F(WGPUBufferMapCallbackInfo, callback)
-    F(WGPUBufferMapCallbackInfo, userdata1)
-    F(WGPUBufferMapCallbackInfo, userdata2)
-    S(WGPUDeviceLostCallbackInfo)
-    F(WGPUDeviceLostCallbackInfo, nextInChain)
-    F(WGPUDeviceLostCallbackInfo, mode)
-    F(WGPUDeviceLostCallbackInfo, callback)
-    F(WGPUDeviceLostCallbackInfo, userdata1)
-    F(WGPUDeviceLostCallbackInfo, userdata2)
-    S(WGPUQueueWorkDoneCallbackInfo)
-    F(WGPUQueueWorkDoneCallbackInfo, nextInChain)
-    F(WGPUQueueWorkDoneCallbackInfo, mode)
-    F(WGPUQueueWorkDoneCallbackInfo, callback)
-    F(WGPUQueueWorkDoneCallbackInfo, userdata1)
-    F(WGPUQueueWorkDoneCallbackInfo, userdata2)
-    S(WGPUPopErrorScopeCallbackInfo)
-    F(WGPUPopErrorScopeCallbackInfo, nextInChain)
-    F(WGPUPopErrorScopeCallbackInfo, mode)
-    F(WGPUPopErrorScopeCallbackInfo, callback)
-    F(WGPUPopErrorScopeCallbackInfo, userdata1)
-    F(WGPUPopErrorScopeCallbackInfo, userdata2)
+    CALLBACK(WGPURequestAdapterCallbackInfo)
+    CALLBACK(WGPURequestDeviceCallbackInfo)
+    CALLBACK(WGPUBufferMapCallbackInfo)
+    CALLBACK(WGPUDeviceLostCallbackInfo)
+    CALLBACK(WGPUQueueWorkDoneCallbackInfo)
+    CALLBACK(WGPUPopErrorScopeCallbackInfo)
     S(WGPUUncapturedErrorCallbackInfo)
     F(WGPUUncapturedErrorCallbackInfo, nextInChain)
     F(WGPUUncapturedErrorCallbackInfo, callback)
@@ -106,14 +85,34 @@ int main(void) {
     F(WGPULimits, nextInChain)
     F(WGPULimits, maxTextureDimension1D)
     F(WGPULimits, maxTextureDimension2D)
+    F(WGPULimits, maxTextureDimension3D)
+    F(WGPULimits, maxTextureArrayLayers)
     F(WGPULimits, maxBindGroups)
+    F(WGPULimits, maxBindGroupsPlusVertexBuffers)
+    F(WGPULimits, maxBindingsPerBindGroup)
+    F(WGPULimits, maxDynamicUniformBuffersPerPipelineLayout)
+    F(WGPULimits, maxDynamicStorageBuffersPerPipelineLayout)
+    F(WGPULimits, maxSampledTexturesPerShaderStage)
+    F(WGPULimits, maxSamplersPerShaderStage)
+    F(WGPULimits, maxStorageBuffersPerShaderStage)
+    F(WGPULimits, maxStorageTexturesPerShaderStage)
     F(WGPULimits, maxUniformBuffersPerShaderStage)
     F(WGPULimits, maxUniformBufferBindingSize)
     F(WGPULimits, maxStorageBufferBindingSize)
     F(WGPULimits, minUniformBufferOffsetAlignment)
+    F(WGPULimits, minStorageBufferOffsetAlignment)
     F(WGPULimits, maxVertexBuffers)
     F(WGPULimits, maxBufferSize)
     F(WGPULimits, maxVertexAttributes)
+    F(WGPULimits, maxVertexBufferArrayStride)
+    F(WGPULimits, maxInterStageShaderVariables)
+    F(WGPULimits, maxColorAttachments)
+    F(WGPULimits, maxColorAttachmentBytesPerSample)
+    F(WGPULimits, maxComputeWorkgroupStorageSize)
+    F(WGPULimits, maxComputeInvocationsPerWorkgroup)
+    F(WGPULimits, maxComputeWorkgroupSizeX)
+    F(WGPULimits, maxComputeWorkgroupSizeY)
+    F(WGPULimits, maxComputeWorkgroupSizeZ)
     F(WGPULimits, maxComputeWorkgroupsPerDimension)
     F(WGPULimits, maxImmediateSize)
     S(WGPUNativeLimits)
@@ -398,6 +397,17 @@ int main(void) {
     S(WGPUHubReport)
     F(WGPUHubReport, adapters)
     F(WGPUHubReport, devices)
+    F(WGPUHubReport, queues)
+    F(WGPUHubReport, pipelineLayouts)
+    F(WGPUHubReport, shaderModules)
+    F(WGPUHubReport, bindGroupLayouts)
+    F(WGPUHubReport, bindGroups)
+    F(WGPUHubReport, commandBuffers)
+    F(WGPUHubReport, renderBundles)
+    F(WGPUHubReport, renderPipelines)
+    F(WGPUHubReport, computePipelines)
+    F(WGPUHubReport, pipelineCaches)
+    F(WGPUHubReport, querySets)
     F(WGPUHubReport, buffers)
     F(WGPUHubReport, textures)
     F(WGPUHubReport, textureViews)

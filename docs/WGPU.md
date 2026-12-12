@@ -32,11 +32,11 @@ library are all permissive (MIT, Apache-2.0, BSD-2/3, ISC, Zlib, CC0, Unlicense,
 [Third-party notices](../THIRD_PARTY_NOTICES.md).
 
 ## 4. ABI validation
-`native/wgpu/abi_probe.c` prints the size and alignment of about 60 C structs, every field offset and the enum values the binding uses,
+`native/wgpu/abi_probe.c` prints the size and alignment of 67 C structs, field offsets and selected enum values,
 compiled with clang against the pinned headers in `.tools/wgpu-native/<commit>/<rid>/include`. On macOS and Linux the
 test project builds and runs it (target `GpxWgpuAbiProbe`; without headers the layout test skips with a `native/wgpu/fetch.sh`
 hint; `GpxWgpuAbiProbePublish` copies the output into AOT publish dirs). Test `abi/struct sizes and field offsets match clang probe`
-compares all probe values with the C# layouts. `wgpuGetVersion()` must equal the pin (29.184.62.182), and scene primitive sizes must match
+compares the independent probe with the public instance fields of each mirrored, blittable struct. Both JIT and Native AOT check sizes, alignments, offsets and constants in both directions. `wgpuGetVersion()` must equal the pin (29.184.62.182), and scene primitive sizes must match
 the WGSL storage layouts (Quad 136 B, Shadow 72, Underline 64, Mono 88, Poly 96, Surface 80, InsetShadow 104; the renderer-built GPath
 is 112). The raw binding (`Gpx.Renderer.Wgpu.Native`) is `internal` (visible to Gpx.Wgpu.Tests only); the project builds with CS1591
 enabled and 0 warnings.
