@@ -13,6 +13,7 @@
     <Compile Include="../Shared/ExecutionModeCheck.cs" Link="Shared/ExecutionModeCheck.cs" />
     <Compile Include="../Shared/DispatcherTurnChecks.cs" Link="Shared/DispatcherTurnChecks.cs" />
     <Compile Include="../Shared/ExecutorChecks.cs" Link="Shared/ExecutorChecks.cs" />
+    <Compile Include="../Shared/InputDocument.cs" Link="Shared/InputDocument.cs" />
     <Compile Include="../Shared/ClickSequence.cs" Link="Shared/ClickSequence.cs" />
     <Compile Include="../Shared/DispatcherReleaseChecks.cs" Link="Shared/DispatcherReleaseChecks.cs" />
     <Compile Include="../Shared/DispatcherStopChecks.cs" Link="Shared/DispatcherStopChecks.cs" />

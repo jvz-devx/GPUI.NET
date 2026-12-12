@@ -14,15 +14,6 @@ static class MacSecureTextTests
     static MacPlatform P => WindowTests.P;
     const string Secret = "hunter2🔑";   // 8 graphemes, 9 UTF-16 units
 
-    sealed class FakeTree : IPlatformAccessibility
-    {
-        public bool Active { get; set; }
-        public AccessibilityTree Tree { get; private set; } = new([], -1);
-        public event Action<AccessibilityTree>? TreeChanged;
-        public void Set(AccessibilityTree t) { Tree = t; TreeChanged?.Invoke(t); }
-        public bool Perform(string id, AccessibilityAction a) => false;
-    }
-
     static AccessibilityNode Field(int i, string id, string label, Bounds b, string? value, bool secure, int? length) =>
         new(i, 0, id, null, AccessibilityRole.TextInput, label, null, value, null, null, null, null, null, false, null, null, null,
             null, null, null, null, null, null, null, null, b, false, AccessibilityActions.Focus) { IsSecure = secure, ValueLength = length };

@@ -24,10 +24,18 @@ static partial class SurfaceGateTests
 
     public static void Register(TestRegistry t) => t.Group("gate", t =>
     {
-        t.Test("fake surface: lazy configure on first draw, presents, resize reconfigures before the next acquire", () =>
+        void Surface(string name, string scenario, Action<FakeSurface, WgpuRenderer> check, bool drainErrors = false) =>
+            t.Test(name, () =>
+            {
+                var surface = new FakeSurface();
+                using var renderer = Fake(surface);
+                check(surface, renderer);
+                surface.AssertClean(scenario);
+                if (drainErrors) Assert.Equal(0, WgpuContext.DrainErrors().Length);
+            });
+
+        Surface("fake surface: lazy configure on first draw, presents, resize reconfigures before the next acquire", "lazy configure", (s, r) =>
         {
-            var s = new FakeSurface();
-            using var r = Fake(s);
             Assert.Equal(0, s.Configures, "nothing configured before the first frame");
             DrawRed(r);
             Assert.Equal(1, s.Configures); Assert.Equal(1L, r.ConfigureCount); Assert.Equal(1L, r.PresentedFrames);
@@ -44,9 +52,7 @@ static partial class SurfaceGateTests
             DrawRed(r);
             Assert.Equal(2, s.Configures, "same size: no reconfigure");
             Assert.Null(r.PresentBlockedReason);
-            s.AssertClean("lazy configure");
-            Assert.Equal(0, WgpuContext.DrainErrors().Length);
-        });
+        }, drainErrors: true);
 
         t.Test("composition resize keeps one-to-one pixels, reuses capacity and recovers after a block", () =>
         {
@@ -88,10 +94,8 @@ static partial class SurfaceGateTests
             Assert.Equal(0, WgpuContext.DrainErrors().Length);
         });
 
-        t.Test("failing precondition: frames skipped, surface never configured or acquired; recovery configures at the latest size and presents", () =>
+        Surface("failing precondition: frames skipped, surface never configured or acquired; recovery configures at the latest size and presents", "precondition", (s, r) =>
         {
-            var s = new FakeSurface();
-            using var r = Fake(s);
             string? block = "desktop gone (test)";
             IPresentGatedRenderer gated = r;
             gated.PresentPrecondition = () => block;
@@ -110,13 +114,10 @@ static partial class SurfaceGateTests
             Assert.Equal(1, s.Configures); Assert.Equal((100u, 70u), (s.LastConfig.Width, s.LastConfig.Height));
             Assert.Equal(1L, r.PresentedFrames); Assert.Equal(1L, r.Recoveries);
             Assert.Null(gated.PresentBlockedReason);
-            s.AssertClean("precondition");
         });
 
-        t.Test("skipped draws submit staged writes and retry presents the latest frame", () =>
+        Surface("skipped draws submit staged writes and retry presents the latest frame", "skipped draws", (s, r) =>
         {
-            var s = new FakeSurface();
-            using var r = Fake(s);
             r.FallbackAfter = null;
             r.ReadBackPresentedFrames = true;
             var id = new SurfaceId(71);
@@ -170,14 +171,10 @@ static partial class SurfaceGateTests
             Assert.Equal(1, s.Presents);
             var presented = r.LastPresentedImage ?? throw new AssertionException("deferred present");
             Assert.Equal(0, Diff(capture, presented, 0).Max);
-            s.AssertClean("skipped draws");
-            Assert.Equal(0, WgpuContext.DrainErrors().Length);
-        });
+        }, drainErrors: true);
 
-        t.Test("block while running: the surface is reconfigured from scratch when the precondition clears", () =>
+        Surface("block while running: the surface is reconfigured from scratch when the precondition clears", "block while running", (s, r) =>
         {
-            var s = new FakeSurface();
-            using var r = Fake(s);
             string? block = null;
             r.PresentPrecondition = () => block;
             DrawRed(r); DrawRed(r);
@@ -190,13 +187,10 @@ static partial class SurfaceGateTests
             DrawRed(r);
             Assert.Equal(2, s.Configures, "recovery reconfigures even at the same size");
             Assert.Equal(3L, r.PresentedFrames);
-            s.AssertClean("block while running");
         });
 
-        t.Test("Outdated and Lost reconfigure through the gate; a precondition that closes during recovery skips the frame", () =>
+        Surface("Outdated and Lost reconfigure through the gate; a precondition that closes during recovery skips the frame", "outdated/lost", (s, r) =>
         {
-            var s = new FakeSurface();
-            using var r = Fake(s);
             int calls = 0; int blockOnCall = -1;
             r.PresentPrecondition = () => ++calls == blockOnCall ? "closed during recovery (test)" : null;
             DrawRed(r);
@@ -216,13 +210,10 @@ static partial class SurfaceGateTests
             Assert.Equal("surface lost/outdated after reconfigure", r.LastSkipReason);
             DrawRed(r);
             Assert.Equal(4L, r.PresentedFrames);
-            s.AssertClean("outdated/lost");
         });
 
-        t.Test("capabilities: a changed format list re-chooses the format; missing caps, usage or alpha modes block instead of configuring", () =>
+        Surface("capabilities: a changed format list re-chooses the format; missing caps, usage or alpha modes block instead of configuring", "capabilities", (s, r) =>
         {
-            var s = new FakeSurface();
-            using var r = Fake(s);
             DrawRed(r);
             Assert.Equal("BGRA8Unorm", r.TargetFormat);
             s.Caps = s.Caps! with { Formats = [WGPUTextureFormat.RGBA8Unorm] };
@@ -250,13 +241,10 @@ static partial class SurfaceGateTests
             DrawRed(r);
             Assert.Null(r.PresentBlockedReason);
             Assert.Equal("BGRA8Unorm", r.TargetFormat);
-            s.AssertClean("capabilities");
         });
 
-        t.Test("fallback event: once after FallbackAfter while blocked, never when it recovers in time, again after a new long block", () =>
+        Surface("fallback event: once after FallbackAfter while blocked, never when it recovers in time, again after a new long block", "fallback", (s, r) =>
         {
-            var s = new FakeSurface();
-            using var r = Fake(s);
             var reasons = new List<string>();
             IPresentGatedRenderer gated = r;
             gated.FallbackRequested += reasons.Add;
@@ -278,18 +266,14 @@ static partial class SurfaceGateTests
             block = null; DrawRed(r);
             block = "no fallback (test)"; DrawRed(r); Thread.Sleep(100); DrawRed(r);
             Assert.Equal(2, reasons.Count, "FallbackAfter = null never raises for a blocked period");
-            s.AssertClean("fallback");
         });
 
-        t.Test("a precondition that throws blocks the frame (it never configures)", () =>
+        Surface("a precondition that throws blocks the frame (it never configures)", "throwing precondition", (s, r) =>
         {
-            var s = new FakeSurface();
-            using var r = Fake(s);
             r.PresentPrecondition = () => throw new InvalidOperationException("boom");
             DrawRed(r);
             Assert.Equal(0, s.Configures);
             Assert.True(r.PresentBlockedReason?.Contains("InvalidOperationException: boom") == true, r.PresentBlockedReason ?? "not blocked");
-            s.AssertClean("throwing precondition");
         });
 
         t.Test("hal configure failure is what the precondition must predict: without it the fake records the abort", () =>

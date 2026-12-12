@@ -100,23 +100,14 @@ static unsafe class AccessibilityTests
     static void W(TestRegistry t, string name, Action body) => t.WindowsOnly(name, "Windows only (UI Automation)", body);
 
     /// <summary>A hidden window; core hands its accessibility tree to the Windows window on the first frame (no test wiring).</summary>
-    internal sealed class UiaWindow<TView> : IDisposable where TView : class, IRender<TView>
+    internal sealed class UiaWindow<TView> : AppWindow<TView> where TView : class, IRender<TView>
     {
-        public readonly WindowHandle<TView> Handle;
-        public readonly WindowsWindow Native;
         public readonly WindowsAccessibility A11y;
-        public App App => Shared.Application.App;
-        public TView View => Handle.Read(App);
         public UiaWindow(string title, Point at, Size size, Func<Context<TView>, TView> make, bool active)
+            : base(title, at, size, make, active)
         {
-            Handle = App.OpenWindow(new WindowOptions { Title = title, Show = false, Focus = false, Bounds = new Bounds(at, size) }, (w, cx) => cx.New(make));
-            Native = Shared.Platform.LastOpenedPlatformWindow as WindowsWindow ?? throw new InvalidOperationException("no native window");
-            if (active) Handle.Window.AccessibilityActive = true;
-            Frame();
             A11y = Native.UiAutomation ?? throw new AssertionException("core did not hand the accessibility tree to the Windows window");
         }
-        public void Frame() { Shared.Pump(); Native.DrawNow(); Shared.Pump(); }
-        public void Dispose() { Native.Close(); Shared.Pump(); }
         public string NodeId(string label) => (A11y.Tree.Nodes.FirstOrDefault(n => n.Label == label) ?? throw new AssertionException($"no node {label}")).Id;
         public void* Simple(string label) => A11y.Element(NodeId(label)).Ref(UiaCom.Simple);
         /// <summary>The pattern interface of a node, fetched the way UIAutomationCore does it (GetPatternProvider, then QueryInterface).</summary>
@@ -190,6 +181,51 @@ static unsafe class AccessibilityTests
         }
         OleAut32.SafeArrayDestroy(sa);
         return names;
+    }
+
+    // The visitor may hold the element while the UI thread changes its tree. Return true to stop the walk.
+    internal delegate bool Visit(Unk* element);
+
+    internal sealed class AutomationClient
+    {
+        public readonly ManualResetEventSlim Done = new();
+        public string? Error;
+
+        public AutomationClient(nint hwnd, string name, Visit visit, ManualResetEventSlim? ready = null, string? missing = null)
+        {
+            var client = new Thread(() =>
+            {
+                Unk* uia = null, root = null, cond = null, all = null;
+                try
+                {
+                    Com.Hr(Ole32.CoInitializeEx(null, Ole32.COINIT_MULTITHREADED), "CoInitializeEx");
+                    var clsid = Ole32.CLSID_CUIAutomation; var iid = Iid.IID_IUIAutomation;
+                    Com.Hr(Ole32.CoCreateInstance(&clsid, null, Ole32.CLSCTX_INPROC_SERVER, &iid, (void**)&uia), "CoCreateInstance(CUIAutomation)");
+                    Com.Hr(UiaClient.ElementFromHandle(uia, hwnd, &root), "ElementFromHandle");
+                    Com.Hr(UiaClient.CreateTrueCondition(uia, &cond), "CreateTrueCondition");
+                    Com.Hr(UiaClient.FindAll(root, UiaIds.TreeScope_Descendants, cond, &all), "FindAll");
+                    int n = 0;
+                    Com.Hr(UiaClient.get_Length(all, &n), "get_Length");
+                    for (int i = 0; i < n; i++)
+                    {
+                        Unk* el = null;
+                        Com.Hr(UiaClient.GetElement(all, i, &el), "GetElement");
+                        try { if (visit(el)) return; }
+                        finally { Com.Release(el); }
+                    }
+                    if (missing is not null) throw new InvalidOperationException(missing);
+                }
+                catch (Exception e) { Error = e.Message; }
+                finally
+                {
+                    Com.Release(all); Com.Release(cond); Com.Release(root); Com.Release(uia);
+                    Ole32.CoUninitialize();
+                    ready?.Set();
+                    Done.Set();
+                }
+            }) { IsBackground = true, Name = name };
+            client.Start();
+        }
     }
 
     public static void Register(TestRegistry t) => t.Group("a11y", t =>
@@ -440,69 +476,41 @@ static unsafe class AccessibilityTests
         W(t, "real UIA client (CUIAutomation, MTA thread) finds the controls, invokes, toggles and reads the edit value", () =>
         {
             using var f = Form();
-            string? error = null;
             var found = new List<string>();
             int saves = -1, toggleBefore = -1, toggleAfter = -1;
-            var done = new ManualResetEventSlim();
-            nint hwnd = f.Native.Hwnd;
-            var client = new Thread(() =>
+            var client = new AutomationClient(f.Native.Hwnd, "uia-client", el =>
             {
-                Unk* uia = null, root = null, cond = null, all = null;
-                try
+                int type = 0; nint name = 0;
+                UiaClient.get_CurrentControlType(el, &type);
+                UiaClient.get_CurrentName(el, &name);
+                var s = OleAut32.FromBstr(name) ?? "";
+                OleAut32.SysFreeString(name);
+                found.Add($"{type}:{s}");
+                if (type == UiaIds.UIA_ButtonControlTypeId && s == "Save")
                 {
-                    Com.Hr(Ole32.CoInitializeEx(null, Ole32.COINIT_MULTITHREADED), "CoInitializeEx");
-                    var clsid = Ole32.CLSID_CUIAutomation; var iid = Iid.IID_IUIAutomation;
-                    Com.Hr(Ole32.CoCreateInstance(&clsid, null, Ole32.CLSCTX_INPROC_SERVER, &iid, (void**)&uia), "CoCreateInstance(CUIAutomation)");
-                    Com.Hr(UiaClient.ElementFromHandle(uia, hwnd, &root), "ElementFromHandle");
-                    Com.Hr(UiaClient.CreateTrueCondition(uia, &cond), "CreateTrueCondition");
-                    Com.Hr(UiaClient.FindAll(root, UiaIds.TreeScope_Descendants, cond, &all), "FindAll");
-                    int n = 0;
-                    Com.Hr(UiaClient.get_Length(all, &n), "get_Length");
-                    for (int i = 0; i < n; i++)
-                    {
-                        Unk* el = null;
-                        Com.Hr(UiaClient.GetElement(all, i, &el), "GetElement");
-                        int type = 0; nint name = 0;
-                        UiaClient.get_CurrentControlType(el, &type);
-                        UiaClient.get_CurrentName(el, &name);
-                        var s = OleAut32.FromBstr(name) ?? "";
-                        OleAut32.SysFreeString(name);
-                        found.Add($"{type}:{s}");
-                        if (type == UiaIds.UIA_ButtonControlTypeId && s == "Save")
-                        {
-                            Unk* p = null;
-                            Com.Hr(UiaClient.GetCurrentPattern(el, UiaIds.UIA_InvokePatternId, &p), "GetCurrentPattern(Invoke)");
-                            Com.Hr(UiaClient.Invoke(p), "Invoke");
-                            Com.Release(p);
-                        }
-                        if (type == UiaIds.UIA_CheckBoxControlTypeId)
-                        {
-                            Unk* p = null;
-                            Com.Hr(UiaClient.GetCurrentPattern(el, UiaIds.UIA_TogglePatternId, &p), "GetCurrentPattern(Toggle)");
-                            int state = -1;
-                            UiaClient.get_CurrentToggleState(p, &state);
-                            toggleBefore = state;
-                            Com.Hr(UiaClient.Toggle(p), "Toggle");
-                            Com.Release(p);
-                        }
-                        Com.Release(el);
-                    }
+                    Unk* p = null;
+                    Com.Hr(UiaClient.GetCurrentPattern(el, UiaIds.UIA_InvokePatternId, &p), "GetCurrentPattern(Invoke)");
+                    Com.Hr(UiaClient.Invoke(p), "Invoke");
+                    Com.Release(p);
                 }
-                catch (Exception e) { error = e.Message; }
-                finally
+                if (type == UiaIds.UIA_CheckBoxControlTypeId)
                 {
-                    Com.Release(all); Com.Release(cond); Com.Release(root); Com.Release(uia);
-                    Ole32.CoUninitialize();
-                    done.Set();
+                    Unk* p = null;
+                    Com.Hr(UiaClient.GetCurrentPattern(el, UiaIds.UIA_TogglePatternId, &p), "GetCurrentPattern(Toggle)");
+                    int state = -1;
+                    UiaClient.get_CurrentToggleState(p, &state);
+                    toggleBefore = state;
+                    Com.Hr(UiaClient.Toggle(p), "Toggle");
+                    Com.Release(p);
                 }
-            }) { IsBackground = true, Name = "uia-client" };
-            client.Start();
+                return false;
+            });
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            while (!done.IsSet && sw.ElapsedMilliseconds < 15000) { Shared.Platform.PumpMessages(); Thread.Sleep(2); }
+            while (!client.Done.IsSet && sw.ElapsedMilliseconds < 15000) { Shared.Platform.PumpMessages(); Thread.Sleep(2); }
             f.Frame();
             Console.WriteLine($"   UIA client saw {found.Count} elements: {string.Join(" | ", found)}");
-            Assert.True(done.IsSet, "UIA client finished within 15 s");
-            Assert.True(error is null, "client error: " + error);
+            Assert.True(client.Done.IsSet, "UIA client finished within 15 s");
+            Assert.True(client.Error is null, "client error: " + client.Error);
             saves = f.View.Saves;
             toggleAfter = f.View.Agreed ? 1 : 0;
             Assert.True(found.Contains($"{UiaIds.UIA_ButtonControlTypeId}:Save"), "client found the Save button");

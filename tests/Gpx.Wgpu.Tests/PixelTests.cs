@@ -8,73 +8,7 @@ static class PixelTests
 {
     public static void Register(TestRegistry t) => t.Group("pixels", t =>
     {
-        t.Test("clear color", () =>
-        {
-            var img = W(NewScene(16, 8, new Rgba(0.2f, 0.4f, 0.6f, 1)), "clear");
-            Assert.Equal(16, img.Width); Assert.Equal(8, img.Height);
-            Color(img, 0, 0, 51, 102, 153); Color(img, 15, 7, 51, 102, 153);
-        });
-
-        t.Test("quad fill exact pixel edges", () =>
-        {
-            var s = NewScene(40, 40);
-            s.Insert(Quad(new Bounds(10, 10, 20, 20), Red));
-            var img = W(s, "quad-fill");
-            Color(img, 10, 10, 255, 0, 0); Color(img, 29, 29, 255, 0, 0); Color(img, 20, 20, 255, 0, 0);
-            Color(img, 9, 10, 255, 255, 255); Color(img, 30, 29, 255, 255, 255); Color(img, 10, 30, 255, 255, 255);
-        });
-
-        t.Test("translucent blending is premultiplied over", () =>
-        {
-            var s = NewScene(20, 20, Rgba.White);
-            s.Insert(Quad(new Bounds(0, 0, 20, 20), new Rgba(0, 0, 1, 0.5f)));
-            var img = W(s);
-            Color(img, 10, 10, 127, 127, 255, 255, 2);
-        });
-
-        t.Test("transparent clear keeps straight alpha on readback", () =>
-        {
-            var s = NewScene(10, 10, Rgba.Transparent);
-            s.Insert(Quad(new Bounds(0, 0, 10, 10), new Rgba(1, 0, 0, 0.5f)));
-            var img = W(s);
-            Color(img, 5, 5, 255, 0, 0, 128, 2);
-        });
-
-
-        t.Test("rounded corner antialiasing", () =>
-        {
-            var s = NewScene(60, 60);
-            s.Insert(Quad(new Bounds(10, 10, 40, 40), Blue, radius: 12));
-            var img = W(s, "rounded");
-            Color(img, 10, 10, 255, 255, 255, what: "corner outside radius");
-            Color(img, 30, 10, 0, 0, 255, what: "top edge middle");
-            Color(img, 30, 30, 0, 0, 255, what: "center");
-            var p = Px(img, 13, 13);
-            Assert.True(p.R > 10 && p.R < 245, $"expected partial coverage at the arc, got {p}");
-            Color(img, 16, 16, 0, 0, 255, tol: 3, what: "inside arc");
-        });
-
-        t.Test("borders: ring over background, inner fill", () =>
-        {
-            var s = NewScene(40, 40);
-            s.Insert(Quad(new Bounds(5, 5, 30, 30), Blue, border: 4, borderColor: Red));
-            var img = W(s, "border");
-            Color(img, 6, 20, 255, 0, 0, what: "left border");
-            Color(img, 20, 33, 255, 0, 0, what: "bottom border");
-            Color(img, 20, 20, 0, 0, 255, what: "inside");
-            Color(img, 9, 20, 0, 0, 255, what: "first inner pixel");
-        });
-
-        t.Test("per-side border widths", () =>
-        {
-            var s = NewScene(40, 40);
-            var q = Quad(new Bounds(0, 0, 40, 40), Rgba.White, borderColor: Green);
-            q.BorderWidths = new Edges(Top: 0, Right: 10, Bottom: 0, Left: 2);
-            s.Insert(q);
-            var img = W(s);
-            Color(img, 1, 20, 0, 255, 0); Color(img, 2, 20, 255, 255, 255);
-            Color(img, 31, 20, 0, 255, 0); Color(img, 29, 20, 255, 255, 255); Color(img, 20, 0, 255, 255, 255);
-        });
+        NativePixelChecks.Register(t, W, "transparent clear keeps straight alpha on readback");
 
         t.Test("dashed border alternates dash and gap", () =>
         {

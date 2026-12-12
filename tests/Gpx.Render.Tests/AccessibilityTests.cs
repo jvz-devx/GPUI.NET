@@ -1,21 +1,21 @@
 namespace Gpx.Render.Tests;
 
+sealed class FakeTree : IPlatformAccessibility
+{
+    public bool Active { get; set; }
+    public AccessibilityTree Tree { get; private set; } = new([], -1);
+    public event Action<AccessibilityTree>? TreeChanged;
+    public readonly List<(string Id, AccessibilityAction Action)> Performed = [];
+    public Func<string, AccessibilityAction, bool>? OnPerform;
+    public void Set(AccessibilityTree t) { Tree = t; TreeChanged?.Invoke(t); }
+    public bool Perform(string id, AccessibilityAction a) { Performed.Add((id, a)); return OnPerform?.Invoke(id, a) ?? false; }
+}
+
 /// <summary>PARITY 3.4 (A part): the core's accessibility tree mirrored to NSAccessibility. Checked in-process through the
 /// NSAccessibility protocol (children, role, label, value, frame, hit test, perform press/increment/focus): no TCC permission,
 /// no VoiceOver. The tree comes from a fake IPlatformAccessibility shaped like C's core output.</summary>
 static class AccessibilityTests
 {
-    sealed class FakeTree : IPlatformAccessibility
-    {
-        public bool Active { get; set; }
-        public AccessibilityTree Tree { get; private set; } = new([], -1);
-        public event Action<AccessibilityTree>? TreeChanged;
-        public readonly List<(string Id, AccessibilityAction Action)> Performed = [];
-        public Func<string, AccessibilityAction, bool>? OnPerform;
-        public void Set(AccessibilityTree t) { Tree = t; TreeChanged?.Invoke(t); }
-        public bool Perform(string id, AccessibilityAction a) { Performed.Add((id, a)); return OnPerform?.Invoke(id, a) ?? false; }
-    }
-
     static AccessibilityNode Node(int i, int parent, string id, AccessibilityRole role, string? label, Bounds b,
         AccessibilityActions actions = AccessibilityActions.None, AccessibilityToggled? toggled = null, bool disabled = false,
         double? num = null, double? min = null, double? max = null, string? value = null, string? authorId = null,

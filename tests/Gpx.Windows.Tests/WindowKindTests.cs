@@ -46,13 +46,6 @@ static unsafe class WindowKindTests
         finally { WindowsWindow.DialogOwnerSourceForTests = null; }
     }
 
-    static void PumpUntil(Func<bool> cond, int timeoutMs = 2000)
-    {
-        var sw = System.Diagnostics.Stopwatch.StartNew();
-        while (!cond() && sw.ElapsedMilliseconds < timeoutMs) { P.PumpMessages(); Thread.Sleep(2); }
-        P.PumpMessages();
-    }
-
     public static void Register(TestRegistry t)
     {
         t.Group("portable", t =>
@@ -134,7 +127,7 @@ static unsafe class WindowKindTests
                 Assert.False(Enabled(owner.Hwnd), "owner disabled while the dialog is open (modal, as upstream)");
                 nint hwnd = dlg.Hwnd;
                 User32.PostMessageW(hwnd, WM.CLOSE, 0, 0); // synthetic, same message as the close button
-                PumpUntil(() => User32.IsWindow(hwnd) == 0);
+                WindowFixture.PumpUntil(() => User32.IsWindow(hwnd) == 0);
                 Assert.True(User32.IsWindow(hwnd) == 0, "dialog destroyed");
                 Assert.True(Enabled(owner.Hwnd), "owner enabled again after the dialog was destroyed");
                 Assert.Equal((nint)0, dlg.DialogOwner, "owner released");
@@ -210,7 +203,7 @@ static unsafe class WindowKindTests
                 try
                 {
                     owner.Close();
-                    PumpUntil(() => closed);
+                    WindowFixture.PumpUntil(() => closed);
                     Assert.True(closed, "dialog OnClose ran");
                     Assert.True(User32.IsWindow(dh) == 0, "dialog HWND destroyed");
                     Assert.Equal((nint)0, dlg.DialogOwner, "owner released");

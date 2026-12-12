@@ -8,13 +8,7 @@ namespace Gpx.Windows.Tests;
 #pragma warning disable CA1416 // Windows-only bodies are guarded by WgpuDesktop()
 static class PresentGateTests
 {
-    static WindowsWindow Open() => (WindowsWindow)Shared.Platform.OpenWindow(new WindowOptions
-    {
-        Title = "gpx-wgpu-gate", Show = false, Focus = false, Bounds = new Bounds(new Point(60, 60), new Size(160, 100)),
-        Renderer = RendererPreference.Wgpu,
-    });
-
-    static void DrawSolid(WindowsWindow w, Rgba c) => w.Draw(new Scene { ViewportSize = w.DevicePixelSize, ClearColor = c, ScaleFactor = w.ScaleFactor });
+    static WindowsWindow Open() => WindowFixture.WgpuWindow("gpx-wgpu-gate", new Bounds(60, 60, 160, 100));
 
     public static void Register(TestRegistry t) => t.Group("wgpu/gate", t =>
     {
@@ -25,7 +19,7 @@ static class PresentGateTests
             var r = (WgpuRenderer)w.Renderer!;
             Assert.True(w.PresentGate is not null && r.PresentPrecondition is not null, "gate wired");
             Assert.Null(w.PresentGate!.Check(), "gate open on an interactive desktop: " + w.PresentGate.Reason);
-            DrawSolid(w, new Rgba(0, 1, 0, 1));
+            w.DrawSolid(new Rgba(0, 1, 0, 1));
             Assert.Null(r.PresentBlockedReason);
             Assert.Equal(0, WgpuContext.DrainErrors().Length);
         });
@@ -37,25 +31,24 @@ static class PresentGateTests
             {
                 var r = (WgpuRenderer)w.Renderer!;
                 r.FallbackAfter = null;
-                DrawSolid(w, new Rgba(0, 0, 1, 1));
+                w.DrawSolid(new Rgba(0, 0, 1, 1));
                 long configures = r.ConfigureCount, presented = r.PresentedFrames;
                 Environment.SetEnvironmentVariable(WindowsPresentGate.ForceBlockVariable, "1");
                 try
                 {
-                    DrawSolid(w, new Rgba(1, 0, 0, 1));
+                    w.DrawSolid(new Rgba(1, 0, 0, 1));
                     w.Resize(new Size(200, 130));        // WM_SIZE: Resize + forced redraw, both blocked
                     Shared.Pump();
-                    DrawSolid(w, new Rgba(1, 0, 0, 1));
+                    w.DrawSolid(new Rgba(1, 0, 0, 1));
                     Assert.Equal(configures, r.ConfigureCount, "no configure while blocked");
                     Assert.Equal(presented, r.PresentedFrames, "no present while blocked");
                     Assert.True(r.PresentBlockedReason?.Contains(WindowsPresentGate.ForceBlockVariable) == true, r.PresentBlockedReason ?? "not blocked");
                 }
                 finally { Environment.SetEnvironmentVariable(WindowsPresentGate.ForceBlockVariable, null); }
-                DrawSolid(w, new Rgba(1, 0, 0, 1));
+                w.DrawSolid(new Rgba(1, 0, 0, 1));
                 Assert.Null(r.PresentBlockedReason);
                 Assert.Equal(configures + 1, r.ConfigureCount, "one reconfigure on recovery");
-                var img = Assert.NotNull(w.CaptureFrame());
-                Assert.Equal(w.DevicePixelSize.Width, img.Width);
+                w.CheckCaptureWidth();
                 Assert.Equal(0, WgpuContext.DrainErrors().Length);
             }
             finally { Environment.SetEnvironmentVariable(WindowsPresentGate.ForceBlockVariable, null); w.Dispose(); }
@@ -66,18 +59,17 @@ static class PresentGateTests
             using var w = Open();
             var r = (WgpuRenderer)w.Renderer!;
             r.FallbackAfter = TimeSpan.FromMilliseconds(100);
-            DrawSolid(w, new Rgba(0, 0, 1, 1));
+            w.DrawSolid(new Rgba(0, 0, 1, 1));
             Environment.SetEnvironmentVariable(WindowsPresentGate.ForceBlockVariable, "1");
-            try { DrawSolid(w, Rgba.White); Thread.Sleep(150); DrawSolid(w, Rgba.White); }
+            try { w.DrawSolid(Rgba.White); Thread.Sleep(150); w.DrawSolid(Rgba.White); }
             finally { Environment.SetEnvironmentVariable(WindowsPresentGate.ForceBlockVariable, null); }
             Assert.Equal("wgpu", w.RendererName, "the switch is posted, never done inside Draw");
             Shared.Pump();
             Assert.Equal("software-gdi", w.RendererName);
             Assert.Equal(1, w.RendererSwitches);
             Assert.True(w.FallbackReason?.Contains("presenting stayed blocked") == true, w.FallbackReason ?? "-");
-            DrawSolid(w, new Rgba(0, 1, 0, 1));
-            var img = Assert.NotNull(w.CaptureFrame());
-            Assert.Equal(w.DevicePixelSize.Width, img.Width);
+            w.DrawSolid(new Rgba(0, 1, 0, 1));
+            w.CheckCaptureWidth();
         });
     });
 }

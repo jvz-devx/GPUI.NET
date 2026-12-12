@@ -38,20 +38,12 @@ static unsafe class RegressionTests
         group.Test("context: holders never get a lost context and each context is torn down once, after its last holder", ContextLifetime);
     });
 
-    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<Limits>k__BackingField")]
-    static extern ref WGPULimits DeviceLimits(WgpuContext context);
-
     static byte[]? s_pixels;
     static byte[] Pixels(long length) => s_pixels is { } p && p.Length >= length ? p : s_pixels = new byte[length];
 
     /// <summary>A renderer over a fake context with the given device limit; every created atlas texture size goes to <paramref name="pages"/>.</summary>
-    static WgpuRenderer FakeRenderer(uint limit, List<IntSize> pages, Action<nint>? release = null)
-    {
-        var context = new WgpuContext(() => { }, () => { });
-        DeviceLimits(context).MaxTextureDimension2D = limit;
-        return new WgpuRenderer(context, null, (_, d) => { pages.Add(new((int)d->Size.Width, (int)d->Size.Height)); return pages.Count; },
-            new(_ => 0, (_, _, _) => { }, release ?? (_ => { })));
-    }
+    static WgpuRenderer FakeRenderer(uint limit, List<IntSize> pages, Action<nint>? release = null) =>
+        FakeDevice.Renderer((_, d) => { pages.Add(new((int)d->Size.Width, (int)d->Size.Height)); return pages.Count; }, release, limit);
 
     static void DedicatedPages() => Prop.ForAll(g => (
             Limit: g.Pick(2048u, 3000u, 4096u, 8192u),
@@ -339,10 +331,10 @@ static unsafe class RegressionTests
                     if (expired.Count == 0) break;
                     var stale = expired[pick % expired.Count];
                     expired.Remove(stale);
-                    CompleteMap(stale, Status(status));
+                    FakeDevice.CompleteMap(stale, Status(status));
                 }
                 if (own == Map.Timeout) expired.Add(callback);
-                else CompleteMap(callback, Status(own));
+                else FakeDevice.CompleteMap(callback, Status(own));
             }), null);
             for (current = 0; current < requests.Count; current++)
             {
@@ -351,7 +343,7 @@ static unsafe class RegressionTests
                 var error = Assert.Throws<InvalidOperationException>(() => renderer.MapReadback(0, 16, 0));
                 Assert.Equal($"readback map failed ({(own == Map.Timeout ? "timeout" : own.ToString())})", error.Message, $"request {current}");
             }
-            foreach (var stale in expired) CompleteMap(stale, WGPUMapAsyncStatus.Aborted);
+            foreach (var stale in expired) FakeDevice.CompleteMap(stale, WGPUMapAsyncStatus.Aborted);
         });
 
     static WGPUMapAsyncStatus Status(Map map) => map switch
@@ -360,12 +352,6 @@ static unsafe class RegressionTests
         Map.Aborted => WGPUMapAsyncStatus.Aborted,
         _ => WGPUMapAsyncStatus.Error,
     };
-
-    static void CompleteMap(WGPUCallbackInfo registration, WGPUMapAsyncStatus status)
-    {
-        var callback = (delegate* unmanaged[Cdecl]<WGPUMapAsyncStatus, WGPUStringView, void*, void*, void>)registration.Callback;
-        callback(status, WGPUStringView.Null, registration.Userdata1, registration.Userdata2);
-    }
 
     static readonly string[] s_kinds = ["shadow", "quad", "underline", "mono", "poly", "surface", "path", "inset_shadow"];
     const WGPUTextureFormat Format = WGPUTextureFormat.RGBA8Unorm;

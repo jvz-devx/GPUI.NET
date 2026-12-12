@@ -29,31 +29,22 @@ static class AppTests
 {
     static bool s_bound;
 
-    sealed class Session : IDisposable
+    static void Focus(this AppWindow<Pad> session, Entity<TextInput> input)
     {
-        public readonly WindowHandle<Pad> Handle;
-        public readonly WindowsWindow Native;
-        public App App => Shared.Application.App;
-        public Window Window => Handle.Window;
-        public Pad View => Handle.Read(App);
+        session.Window.Focus(input.Read(session.App).FocusHandle);
+        session.Frame();
+    }
 
-        public Session(Size size)
+    static void W(TestRegistry t, string name, Action<AppWindow<Pad>, WindowsWindow> body, bool clipboard = false) =>
+        t.WindowsOnly(name, "Windows only (core App on the Win32 platform)", () =>
         {
+            if (clipboard) Assert.True(WindowsPlatform.UsesPrivateClipboard, "GPX_PASTEBOARD_NAME must be set (Program sets it)");
             TextInput.DefaultBlinkInterval = null; // deterministic frames
             var app = Shared.Application.App;
             if (!s_bound) { app.BindKeys(new KeyBinding("ctrl-k", new Bump(), "Pad")); s_bound = true; }
-            Handle = app.OpenWindow(new WindowOptions { Title = "gpx-app-test", Show = false, Focus = false, Bounds = new Bounds(new Point(60, 60), size) },
-                (w, cx) => cx.New<Pad>(c => new Pad(c)));
-            Native = Shared.Platform.LastOpenedPlatformWindow as WindowsWindow ?? throw new InvalidOperationException("no native window");
-            Frame();
-        }
-
-        public void Frame() { Shared.Pump(); Native.DrawNow(); Shared.Pump(); }
-        public void Focus(Entity<TextInput> input) { Window.Focus(input.Read(App).FocusHandle); Frame(); }
-        public void Dispose() { Native.Close(); Shared.Pump(); }
-    }
-
-    static void W(TestRegistry t, string name, Action body) => t.WindowsOnly(name, "Windows only (core App on the Win32 platform)", body);
+            using var session = new AppWindow<Pad>("gpx-app-test", new Point(60, 60), new Size(400, 240), c => new Pad(c));
+            body(session, session.Native);
+        });
 
     /// <summary>Pixels that differ from white by more than a small tolerance inside a logical rectangle.</summary>
     static int InkPixels(RgbaImage img, float scale, Bounds logical)
@@ -73,10 +64,8 @@ static class AppTests
     public static void Register(TestRegistry t) => t.Group("app", t =>
     {
         // Clicks are routed by the hitboxes of the last frame, in logical px.
-        W(t, "hit/click lands on the element under the cursor at 1x, after resize, after WM_DPICHANGED", () =>
+        W(t, "hit/click lands on the element under the cursor at 1x, after resize, after WM_DPICHANGED", (s, w) =>
         {
-            using var s = new Session(new Size(400, 240));
-            var w = s.Native;
             Console.WriteLine($"   renderer: {w.RendererInfo.Renderer}/{w.RendererInfo.Backend} adapter='{w.RendererInfo.Adapter}' software={w.RendererInfo.IsSoftware} fallback={w.FallbackReason ?? "-"}");
             w.SimulateClick(new Point(300, 120));
             Assert.Equal(1, s.View.Clicks);
@@ -106,14 +95,11 @@ static class AppTests
             Assert.Equal(2, s.View.Clicks);
             w.SimulateClick(new Point(width * 0.55f, height * 0.5f)); // right half (device px = logical × scale inside SimulateClick)
             Assert.Equal(3, s.View.Clicks);
-            img = Assert.NotNull(w.CaptureFrame());
-            Assert.Equal(w.DevicePixelSize.Width, img.Width);
+            w.CheckCaptureWidth();
         });
 
-        W(t, "focus/tab moves focus between TextInputs, shift-tab back; WM_CHAR text lands in the focused one", () =>
+        W(t, "focus/tab moves focus between TextInputs, shift-tab back; WM_CHAR text lands in the focused one", (s, w) =>
         {
-            using var s = new Session(new Size(400, 240));
-            var w = s.Native;
             s.Focus(s.View.A);
             w.SimulateText("ab");
             s.Frame();
@@ -132,10 +118,8 @@ static class AppTests
             Assert.True(s.Window.FocusedHandle?.Id == s.View.A.Read(s.App).FocusHandle.Id, "shift-tab focused A");
         });
 
-        W(t, "shortcuts/ctrl-k dispatches the bound action from inside a focused TextInput; no text inserted", () =>
+        W(t, "shortcuts/ctrl-k dispatches the bound action from inside a focused TextInput; no text inserted", (s, w) =>
         {
-            using var s = new Session(new Size(400, 240));
-            var w = s.Native;
             s.Focus(s.View.A);
             w.SimulatedModifiers = new Modifiers(Control: true);
             w.SimulateVirtualKey(0x4B, '\u000B');               // VK_K with ctrl: WM_CHAR 0x0B like TranslateMessage
@@ -149,11 +133,8 @@ static class AppTests
             Assert.Equal(1, s.View.Bumps);
         });
 
-        W(t, "shortcuts/TextInput Windows keymap: ctrl-a, ctrl-c, ctrl-v, ctrl-z, ctrl-backspace via WM_KEYDOWN (private clipboard)", () =>
+        W(t, "shortcuts/TextInput Windows keymap: ctrl-a, ctrl-c, ctrl-v, ctrl-z, ctrl-backspace via WM_KEYDOWN (private clipboard)", (s, w) =>
         {
-            Assert.True(WindowsPlatform.UsesPrivateClipboard, "GPX_PASTEBOARD_NAME must be set (Program sets it)");
-            using var s = new Session(new Size(400, 240));
-            var w = s.Native;
             s.Focus(s.View.A);
             w.SimulateText("hello world");
             s.Frame();
@@ -169,12 +150,10 @@ static class AppTests
             Ctrl(0x5A, '\u001A');                               // ctrl-z: undo
             Assert.Equal("hello world", s.View.B.Read(s.App).Text);
             Assert.Equal("hello world", s.View.A.Read(s.App).Text);
-        });
+        }, clipboard: true);
 
-        W(t, "ime/composition marks text inside TextInput, keys go to the IME while composing, commit replaces marked text", () =>
+        W(t, "ime/composition marks text inside TextInput, keys go to the IME while composing, commit replaces marked text", (s, w) =>
         {
-            using var s = new Session(new Size(400, 240));
-            var w = s.Native;
             s.Focus(s.View.A);
             w.SimulateText("ab");
             s.Frame();
@@ -197,10 +176,8 @@ static class AppTests
             Assert.Equal("ab日", s.View.A.Read(s.App).Text);
         });
 
-        W(t, "text/typed text is drawn: DirectWrite glyphs add ink in the input's area of the captured frame", () =>
+        W(t, "text/typed text is drawn: DirectWrite glyphs add ink in the input's area of the captured frame", (s, w) =>
         {
-            using var s = new Session(new Size(400, 240));
-            var w = s.Native;
             s.Focus(s.View.A);
             var area = new Bounds(0, 0, 200, 60);
             int before = InkPixels(Assert.NotNull(w.CaptureFrame()), w.ScaleFactor, area);

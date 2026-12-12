@@ -54,7 +54,7 @@ static unsafe class NativeLifetimeTests
             Assert.True(enteredPoll.Wait(Limit), "cleanup did not get past the worker join");
             Assert.True(renderer.OwnsTimingSlots, "timing slots freed while callback was still outstanding");
             Assert.Equal(0, Volatile.Read(ref releases));
-            CompleteMap(registration, WGPUMapAsyncStatus.Aborted);
+            FakeDevice.CompleteMap(registration, WGPUMapAsyncStatus.Aborted);
             Assert.True(released.Wait(Limit), "cleanup did not release context after callback completion");
             Assert.False(renderer.OwnsTimingSlots);
             Assert.Equal(1, Volatile.Read(ref releases));
@@ -187,11 +187,10 @@ static unsafe class NativeLifetimeTests
     static void AtlasPageAdmissions()
     {
         using var released = new ManualResetEventSlim();
-        var context = new WgpuContext(() => { }, released.Set);
         long resident = 0, peak = 0;
         int nextTexture = 0;
         var bytesByTexture = new Dictionary<nint, long>();
-        using var renderer = new WgpuRenderer(context, null, (device, descriptor) =>
+        using var renderer = FakeDevice.Renderer((device, descriptor) =>
         {
             var bytesPerPixel = descriptor->Format == WGPUTextureFormat.R8Unorm ? 1 : 4;
             var bytes = (long)descriptor->Size.Width * descriptor->Size.Height * bytesPerPixel;
@@ -199,11 +198,11 @@ static unsafe class NativeLifetimeTests
             peak = Math.Max(peak, current);
             bytesByTexture.Add(++nextTexture, bytes);
             return nextTexture;
-        }, new(_ => 0, (_, _, _) => { }, texture =>
+        }, texture =>
         {
             Assert.True(bytesByTexture.Remove(texture, out var bytes));
             Interlocked.Add(ref resident, -bytes);
-        }));
+        }, cleanup: released.Set);
         var atlas = renderer.WgpuAtlas;
         var size = new IntSize(1023, 1023);
         var held = atlas.Insert(AtlasTextureKind.Monochrome, new IntSize(4, 4), new byte[16]);
@@ -232,10 +231,8 @@ static unsafe class NativeLifetimeTests
     static void PinnedAtlasPressure()
     {
         using var released = new ManualResetEventSlim();
-        var context = new WgpuContext(() => { }, released.Set);
         int nextTexture = 0;
-        using var renderer = new WgpuRenderer(context, null, (device, descriptor) => ++nextTexture,
-            new(_ => 0, (_, _, _) => { }, _ => { }));
+        using var renderer = FakeDevice.Renderer((device, descriptor) => ++nextTexture, cleanup: released.Set);
         var atlas = renderer.WgpuAtlas;
         var size = new IntSize(1023, 1023);
         var pixels = new byte[size.Width * size.Height];
@@ -261,10 +258,8 @@ static unsafe class NativeLifetimeTests
     static void AtlasPressureRetriesKey()
     {
         using var released = new ManualResetEventSlim();
-        var context = new WgpuContext(() => { }, released.Set);
         int nextTexture = 0;
-        using var renderer = new WgpuRenderer(context, null, (device, descriptor) => ++nextTexture,
-            new(_ => 0, (_, _, _) => { }, _ => { }));
+        using var renderer = FakeDevice.Renderer((device, descriptor) => ++nextTexture, cleanup: released.Set);
         var atlas = renderer.WgpuAtlas;
         var size = new IntSize(1023, 1023);
         var pixels = new byte[size.Width * size.Height * 4];
@@ -304,20 +299,19 @@ static unsafe class NativeLifetimeTests
         long ceiling = new AtlasPageBudget().EmergencyCeiling;
         var pins = new AtlasTile[checked((int)(ceiling / pageBytes) + 3)];
         using var released = new ManualResetEventSlim();
-        var context = new WgpuContext(() => { }, released.Set);
         long resident = 0, peak = 0;
         int nextTexture = 0, pinnedReleases = 0;
-        using var renderer = new WgpuRenderer(context, null, (_, descriptor) =>
+        using var renderer = FakeDevice.Renderer((_, descriptor) =>
         {
             Assert.Equal(1024u, descriptor->Size.Width);
             Assert.Equal(1024u, descriptor->Size.Height);
             peak = Math.Max(peak, Interlocked.Add(ref resident, pageBytes));
             return ++nextTexture;
-        }, new(_ => 0, (_, _, _) => { }, texture =>
+        }, texture =>
         {
             if (texture <= pins.Length) Interlocked.Increment(ref pinnedReleases);
             Interlocked.Add(ref resident, -pageBytes);
-        }));
+        }, cleanup: released.Set);
         var atlas = renderer.WgpuAtlas;
         var size = new IntSize(1023, 1023);
         var pixels = new byte[size.Width * size.Height * 4];
@@ -349,11 +343,8 @@ static unsafe class NativeLifetimeTests
     static void MaximumAtlasPage()
     {
         using var released = new ManualResetEventSlim();
-        var context = new WgpuContext(() => { }, released.Set);
-        DeviceLimits(context).MaxTextureDimension2D = 8192;
         int nextTexture = 0, textureReleases = 0;
-        using var renderer = new WgpuRenderer(context, null, (_, _) => ++nextTexture,
-            new(_ => 0, (_, _, _) => { }, _ => Interlocked.Increment(ref textureReleases)));
+        using var renderer = FakeDevice.Renderer((_, _) => ++nextTexture, _ => Interlocked.Increment(ref textureReleases), limit: 8192, cleanup: released.Set);
         var atlas = renderer.WgpuAtlas;
         var heldGlyph = atlas.Insert(AtlasTextureKind.Monochrome, new IntSize(4, 4), new byte[16]);
         var size = new IntSize(4095, 4095);
@@ -377,11 +368,8 @@ static unsafe class NativeLifetimeTests
     static void FittedAtlasImages()
     {
         using var released = new ManualResetEventSlim();
-        var context = new WgpuContext(() => { }, released.Set);
-        DeviceLimits(context).MaxTextureDimension2D = 4096;
         int nextTexture = 0;
-        using var renderer = new WgpuRenderer(context, null, (_, _) => ++nextTexture,
-            new(_ => 0, (_, _, _) => { }, _ => { }));
+        using var renderer = FakeDevice.Renderer((_, _) => ++nextTexture, limit: 4096, cleanup: released.Set);
         var atlas = renderer.Atlas;
         Assert.Equal(4095, atlas.MaxTileSize);
         var pixels = new byte[8000 * 6000 * 4];
@@ -399,11 +387,8 @@ static unsafe class NativeLifetimeTests
     static void FrameAtlasPages()
     {
         using var cleanup = new ManualResetEventSlim();
-        var context = new WgpuContext(() => { }, cleanup.Set);
-        DeviceLimits(context).MaxTextureDimension2D = 4096;
         int created = 0, released = 0;
-        using var renderer = new WgpuRenderer(context, null, (_, _) => ++created,
-            new(_ => 0, (_, _, _) => { }, _ => Interlocked.Increment(ref released)));
+        using var renderer = FakeDevice.Renderer((_, _) => ++created, _ => Interlocked.Increment(ref released), limit: 4096, cleanup: cleanup.Set);
         var atlas = renderer.WgpuAtlas;
         var heldRaw = atlas.Insert(AtlasTextureKind.Polychrome, new IntSize(4, 4), new byte[64]);
         var photo = new RgbaImage(512, 512, new byte[512 * 512 * 4]);
@@ -434,19 +419,17 @@ static unsafe class NativeLifetimeTests
     static void FrameAtlasPressure()
     {
         const int visible = 12, frames = 36;
-        var context = new WgpuContext(() => { }, () => { });
-        DeviceLimits(context).MaxTextureDimension2D = 4096;
         int nextTexture = 0;
         long backing = 0, peak = 0;
         var bytes = new long[visible + frames];
-        using var renderer = new WgpuRenderer(context, null, (_, descriptor) =>
+        using var renderer = FakeDevice.Renderer((_, descriptor) =>
         {
             long page = (long)descriptor->Size.Width * descriptor->Size.Height * 4;
             backing += page;
             peak = Math.Max(peak, backing);
             bytes[++nextTexture] = page;
             return nextTexture;
-        }, new(_ => 0, (_, _, _) => { }, texture => backing -= bytes[(int)texture]));
+        }, texture => backing -= bytes[(int)texture], limit: 4096);
         var atlas = renderer.WgpuAtlas;
         var size = new IntSize(1920, 1080);
         var pixels = new byte[size.Width * size.Height * 4];
@@ -471,17 +454,13 @@ static unsafe class NativeLifetimeTests
         GC.KeepAlive(snapshots);
     }
 
-    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<Limits>k__BackingField")]
-    static extern ref WGPULimits DeviceLimits(WgpuContext context);
-
     static void ColdBuilderShutdown()
     {
         using var entered = new ManualResetEventSlim();
         using var finish = new ManualResetEventSlim();
         using var released = new ManualResetEventSlim();
         int creates = 0;
-        using var renderer = new WgpuRenderer(new WgpuContext(() => { }, released.Set), null,
-            (_, _) => ++creates, new(_ => 0, (_, _, _) => { }, _ => { }));
+        using var renderer = FakeDevice.Renderer((_, _) => ++creates, cleanup: released.Set);
         var atlas = renderer.WgpuAtlas;
         var caller = Task.Run(() => Assert.Throws<ObjectDisposedException>(() => atlas.GetOrInsertWith(AtlasKey.ForImage(9), () =>
         {
@@ -582,12 +561,6 @@ static unsafe class NativeLifetimeTests
         finally { leaveRelease.Set(); disposer.Join(Limit); }
         Assert.True(disposed.IsSet, "Dispose did not return after swapchain release completed");
         Console.WriteLine("    Dispose stayed blocked until the fake swapchain release was unblocked");
-    }
-
-    static void CompleteMap(WGPUCallbackInfo registration, WGPUMapAsyncStatus status)
-    {
-        var callback = (delegate* unmanaged[Cdecl]<WGPUMapAsyncStatus, WGPUStringView, void*, void*, void>)registration.Callback;
-        callback(status, WGPUStringView.Null, registration.Userdata1, registration.Userdata2);
     }
 
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_surfaces")]

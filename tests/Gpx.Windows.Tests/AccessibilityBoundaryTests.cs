@@ -82,8 +82,30 @@ static unsafe class AccessibilityBoundaryTests
         }
     }
 
-    static void* Self(UiaEntryPoint e, nint* obj, void* range) => e.InterfaceIndex == UiaTextRange.InterfaceIndex ? range : UiaCom.Iface(obj, e.InterfaceIndex);
     static void* Fn(UiaEntryPoint e) => (e.InterfaceIndex == UiaTextRange.InterfaceIndex ? UiaTextRange.Vtable : UiaCom.Vtable(e.InterfaceIndex))[e.Slot];
+
+    // A provider and text range share the same element. Keep their COM references alive for the entire slot walk.
+    sealed class Provider(UiaElement element) : IDisposable
+    {
+        readonly List<MethodInfo> methods = UnmanagedEntryMethods();
+        public readonly nint* Object = UiaCom.Create(element);
+        readonly void* range = UiaTextRange.Create(new UiaTextRange(element, 0, 0));
+        public readonly byte* Buffer = (byte*)NativeMemory.AllocZeroed(64);
+
+        public MethodInfo Method(UiaEntryPoint e) => MethodOf(e, methods);
+        public int Invoke(UiaEntryPoint e, MethodInfo m, void* output) =>
+            Call(Fn(e), e.InterfaceIndex == UiaTextRange.InterfaceIndex ? range : UiaCom.Iface(Object, e.InterfaceIndex), m, output);
+
+        public int Query(Guid* iid, void** result) =>
+            ((delegate* unmanaged<void*, Guid*, void**, int>)UiaCom.Vtable(UiaCom.Simple)[0])(UiaCom.Iface(Object, UiaCom.Simple), iid, result);
+
+        public void Dispose()
+        {
+            NativeMemory.Free(Buffer);
+            UiaCom.Release(Object);
+            ((delegate* unmanaged<void*, uint>)UiaTextRange.Vtable[2])(range);
+        }
+    }
 
     const uint Sentinel = 0xCDCDCDCD;
     static bool OutIsEmpty(Type elem, byte* buf) =>
@@ -124,158 +146,121 @@ static unsafe class AccessibilityBoundaryTests
 
             t.Test("removed (disconnected) elements answer UIA_E_ELEMENTNOTAVAILABLE from every provider method and reset its out-parameter", () =>
             {
-                var methods = UnmanagedEntryMethods();
                 long faults = UiaBoundary.Faults, rejected = UiaBoundary.Rejected;
-                var dead = new UiaElement(null!, "gone", 7) { Alive = false };
-                nint* obj = UiaCom.Create(dead);
-                void* range = UiaTextRange.Create(new UiaTextRange(dead, 0, 0));
-                byte* buf = (byte*)NativeMemory.AllocZeroed(64);
+                using var provider = new Provider(new UiaElement(null!, "gone", 7) { Alive = false });
+                var obj = provider.Object;
+                var buf = provider.Buffer;
                 int checkedSlots = 0;
-                try
+                foreach (var e in UiaBoundary.EntryPoints.Where(e => e.Slot >= 3))
                 {
-                    foreach (var e in UiaBoundary.EntryPoints.Where(e => e.Slot >= 3))
-                    {
-                        var m = MethodOf(e, methods);
-                        void* self = Self(e, obj, range), fn = Fn(e);
-                        new Span<byte>(buf, 64).Fill(0xCD);
-                        int hr = Call(fn, self, m, buf);
-                        int expected = e.Method == "GetProviderOptions" ? UiaCom.S_OK : UiaIds.UIA_E_ELEMENTNOTAVAILABLE;
-                        Assert.Equal(Hr(expected), Hr(hr), $"{e.Interface}.{e.Method} on a removed element");
-                        if (HasOut(m) && hr < 0) Assert.True(OutIsEmpty(OutElement(m), buf), $"{e.Method}: out-parameter reset on failure");
-                        checkedSlots++;
-                    }
-                    Assert.Equal(UiaIds.ProviderOptions_ServerSideProvider, Probe(obj, UiaCom.Simple, Vt.IRawElementProviderSimple.get_ProviderOptions, buf));
-                    // COM identity still holds for a removed element; pattern interfaces are gone.
-                    void* p = null;
-                    var frag = Iid.IID_IRawElementProviderFragment; var invoke = Iid.IID_IInvokeProvider;
-                    var qi = (delegate* unmanaged<void*, Guid*, void**, int>)UiaCom.Vtable(UiaCom.Simple)[0];
-                    Assert.Equal(UiaCom.S_OK, qi(UiaCom.Iface(obj, UiaCom.Simple), &frag, &p), "QI(Fragment) on a removed element");
-                    Assert.True(p == UiaCom.Iface(obj, UiaCom.Fragment), "same object");
-                    Assert.Equal(2L, UiaCom.RefCount(obj), "QI took a reference");
-                    UiaCom.Release(obj);
-                    Assert.Equal(UiaCom.E_NOINTERFACE, qi(UiaCom.Iface(obj, UiaCom.Simple), &invoke, &p), "no Invoke pattern on a removed element");
-                    Assert.True(p == null, "QI failure nulls ppv");
-                    Assert.Equal(0L, UiaBoundary.Faults - faults, "a removed element is not a fault");
-                    Assert.Equal(0L, UiaBoundary.Rejected - rejected, "nothing rejected");
-                    Console.WriteLine($"   {checkedSlots} provider and text-range methods answered UIA_E_ELEMENTNOTAVAILABLE (get_ProviderOptions: S_OK)");
+                    var m = provider.Method(e);
+                    new Span<byte>(buf, 64).Fill(0xCD);
+                    int hr = provider.Invoke(e, m, buf);
+                    int expected = e.Method == "GetProviderOptions" ? UiaCom.S_OK : UiaIds.UIA_E_ELEMENTNOTAVAILABLE;
+                    Assert.Equal(Hr(expected), Hr(hr), $"{e.Interface}.{e.Method} on a removed element");
+                    if (HasOut(m) && hr < 0) Assert.True(OutIsEmpty(OutElement(m), buf), $"{e.Method}: out-parameter reset on failure");
+                    checkedSlots++;
                 }
-                finally
-                {
-                    NativeMemory.Free(buf);
-                    UiaCom.Release(obj);
-                    ((delegate* unmanaged<void*, uint>)UiaTextRange.Vtable[2])(range);
-                }
+                Assert.Equal(UiaIds.ProviderOptions_ServerSideProvider, Probe(obj, UiaCom.Simple, Vt.IRawElementProviderSimple.get_ProviderOptions, buf));
+                // COM identity still holds for a removed element; pattern interfaces are gone.
+                void* p = null;
+                var frag = Iid.IID_IRawElementProviderFragment; var invoke = Iid.IID_IInvokeProvider;
+                Assert.Equal(UiaCom.S_OK, provider.Query(&frag, &p), "QI(Fragment) on a removed element");
+                Assert.True(p == UiaCom.Iface(obj, UiaCom.Fragment), "same object");
+                Assert.Equal(2L, UiaCom.RefCount(obj), "QI took a reference");
+                UiaCom.Release(obj);
+                Assert.Equal(UiaCom.E_NOINTERFACE, provider.Query(&invoke, &p), "no Invoke pattern on a removed element");
+                Assert.True(p == null, "QI failure nulls ppv");
+                Assert.Equal(0L, UiaBoundary.Faults - faults, "a removed element is not a fault");
+                Assert.Equal(0L, UiaBoundary.Rejected - rejected, "nothing rejected");
+                Console.WriteLine($"   {checkedSlots} provider and text-range methods answered UIA_E_ELEMENTNOTAVAILABLE (get_ProviderOptions: S_OK)");
             });
 
             t.Test("null out-pointers and null interface pointers are rejected with E_INVALIDARG (QueryInterface ppv: E_POINTER) before provider code runs", () =>
             {
-                var methods = UnmanagedEntryMethods();
                 long faults = UiaBoundary.Faults, rejected = UiaBoundary.Rejected;
-                var orphan = new UiaElement(null!, "orphan", 9); // alive, but without a tree: any provider code that ran would throw
-                nint* obj = UiaCom.Create(orphan);
-                void* range = UiaTextRange.Create(new UiaTextRange(orphan, 0, 0));
-                byte* buf = (byte*)NativeMemory.AllocZeroed(64);
+                using var provider = new Provider(new UiaElement(null!, "orphan", 9)); // alive, but without a tree: any provider code that ran would throw
+                var buf = provider.Buffer;
                 int nullOut = 0, nullSelf = 0;
-                try
+                foreach (var e in UiaBoundary.EntryPoints)
                 {
-                    foreach (var e in UiaBoundary.EntryPoints)
+                    var m = provider.Method(e);
+                    if (HasOut(m))
                     {
-                        var m = MethodOf(e, methods);
-                        void* self = Self(e, obj, range), fn = Fn(e);
-                        if (HasOut(m))
-                        {
-                            Assert.Equal(Hr(UiaCom.E_INVALIDARG), Hr(Call(fn, self, m, null)), $"{e.Interface}.{e.Method}(ret = null)");
-                            nullOut++;
-                        }
-                        if (e.Slot == 1 || e.Slot == 2) Assert.Equal(0, Call(fn, null, m, null), $"{e.Method}(null) returns 0");
-                        else if (e.Slot >= 3 || e.Method == "QueryInterface")
-                        {
-                            Assert.Equal(Hr(UiaCom.E_INVALIDARG), Hr(Call(fn, null, m, buf)), $"{e.Interface}.{e.Method}(self = null)");
-                            nullSelf++;
-                        }
+                        Assert.Equal(Hr(UiaCom.E_INVALIDARG), Hr(provider.Invoke(e, m, null)), $"{e.Interface}.{e.Method}(ret = null)");
+                        nullOut++;
                     }
-                    var iid = Iid.IID_IUnknown;
-                    var qi = (delegate* unmanaged<void*, Guid*, void**, int>)UiaCom.Vtable(UiaCom.Simple)[0];
-                    Assert.Equal(Hr(UiaBoundary.E_POINTER), Hr(qi(UiaCom.Iface(obj, UiaCom.Simple), &iid, null)), "QI(ppv = null)");
-                    void* p = (void*)1;
-                    Assert.Equal(Hr(UiaCom.E_INVALIDARG), Hr(qi(UiaCom.Iface(obj, UiaCom.Simple), null, &p)), "QI(iid = null)");
-                    Assert.True(p == null, "ppv cleared");
-                    Assert.Equal(0L, UiaBoundary.Faults - faults, "rejections never reach provider code");
-                    Assert.True(UiaBoundary.Rejected - rejected >= nullOut + nullSelf, $"every rejection is counted ({UiaBoundary.Rejected - rejected})");
-                    Console.WriteLine($"   {nullOut} out-parameters and {nullSelf} entry points checked with null; rejected={UiaBoundary.Rejected - rejected}");
+                    if (e.Slot == 1 || e.Slot == 2) Assert.Equal(0, Call(Fn(e), null, m, null), $"{e.Method}(null) returns 0");
+                    else if (e.Slot >= 3 || e.Method == "QueryInterface")
+                    {
+                        Assert.Equal(Hr(UiaCom.E_INVALIDARG), Hr(Call(Fn(e), null, m, buf)), $"{e.Interface}.{e.Method}(self = null)");
+                        nullSelf++;
+                    }
                 }
-                finally { NativeMemory.Free(buf); UiaCom.Release(obj); ((delegate* unmanaged<void*, uint>)UiaTextRange.Vtable[2])(range); }
+                var iid = Iid.IID_IUnknown;
+                Assert.Equal(Hr(UiaBoundary.E_POINTER), Hr(provider.Query(&iid, null)), "QI(ppv = null)");
+                void* p = (void*)1;
+                Assert.Equal(Hr(UiaCom.E_INVALIDARG), Hr(provider.Query(null, &p)), "QI(iid = null)");
+                Assert.True(p == null, "ppv cleared");
+                Assert.Equal(0L, UiaBoundary.Faults - faults, "rejections never reach provider code");
+                Assert.True(UiaBoundary.Rejected - rejected >= nullOut + nullSelf, $"every rejection is counted ({UiaBoundary.Rejected - rejected})");
+                Console.WriteLine($"   {nullOut} out-parameters and {nullSelf} entry points checked with null; rejected={UiaBoundary.Rejected - rejected}");
             });
 
             t.Test("a provider method that throws returns a failure HRESULT, resets its out-parameter and is recorded; no exception leaves the vtable call", () =>
             {
-                var methods = UnmanagedEntryMethods();
                 long faults = UiaBoundary.Faults;
-                var orphan = new UiaElement(null!, "orphan", 11); // alive, no owner: tree lookups throw NullReferenceException inside the guard
-                nint* obj = UiaCom.Create(orphan);
-                void* range = UiaTextRange.Create(new UiaTextRange(orphan, 0, 0));
-                byte* buf = (byte*)NativeMemory.AllocZeroed(64);
+                using var provider = new Provider(new UiaElement(null!, "orphan", 11)); // alive, no owner: tree lookups throw NullReferenceException inside the guard
+                var buf = provider.Buffer;
                 int calls = 0, failed = 0, efail = 0;
                 var outcomes = new List<string>();
-                try
+                foreach (var e in UiaBoundary.EntryPoints.Where(e => e.Slot >= 3))
                 {
-                    foreach (var e in UiaBoundary.EntryPoints.Where(e => e.Slot >= 3))
+                    var m = provider.Method(e);
+                    new Span<byte>(buf, 64).Fill(0xCD);
+                    int hr = provider.Invoke(e, m, buf); // an escaping exception would fail this test (JIT) or kill the process (AOT)
+                    calls++;
+                    Assert.True(hr == UiaCom.S_OK || hr < 0, $"{e.Method}: S_OK or a failure HRESULT, got {Hr(hr)}");
+                    if (hr < 0)
                     {
-                        var m = MethodOf(e, methods);
-                        void* self = Self(e, obj, range), fn = Fn(e);
-                        new Span<byte>(buf, 64).Fill(0xCD);
-                        int hr = Call(fn, self, m, buf); // an escaping exception would fail this test (JIT) or kill the process (AOT)
-                        calls++;
-                        Assert.True(hr == UiaCom.S_OK || hr < 0, $"{e.Method}: S_OK or a failure HRESULT, got {Hr(hr)}");
-                        if (hr < 0)
-                        {
-                            failed++;
-                            if (hr == UiaCom.E_FAIL) efail++;
-                            if (HasOut(m)) Assert.True(OutIsEmpty(OutElement(m), buf), $"{e.Method}: out-parameter reset after {Hr(hr)}");
-                        }
-                        outcomes.Add($"{e.Method}={(hr == 0 ? "ok" : Hr(hr))}");
+                        failed++;
+                        if (hr == UiaCom.E_FAIL) efail++;
+                        if (HasOut(m)) Assert.True(OutIsEmpty(OutElement(m), buf), $"{e.Method}: out-parameter reset after {Hr(hr)}");
                     }
-                    // QueryInterface for a pattern consults the (missing) tree: guarded too.
-                    var invoke = Iid.IID_IInvokeProvider;
-                    void* p = (void*)1;
-                    int qhr = ((delegate* unmanaged<void*, Guid*, void**, int>)UiaCom.Vtable(UiaCom.Simple)[0])(UiaCom.Iface(obj, UiaCom.Simple), &invoke, &p);
-                    Assert.Equal(Hr(UiaCom.E_FAIL), Hr(qhr), "QI(Invoke) with a throwing Supports()");
-                    Assert.True(p == null, "QI failure nulls ppv");
-                    long recorded = UiaBoundary.Faults - faults;
-                    Assert.True(efail >= 20, $"most provider methods reached the throwing tree lookup ({efail} E_FAIL)");
-                    Assert.True(recorded >= efail + 1, $"every E_FAIL is a recorded fault (faults {recorded}, E_FAIL {efail} + QI)");
-                    Assert.True(UiaBoundary.Recent.Any(r => r.StartsWith("fault GetPropertyValue: NullReferenceException", StringComparison.Ordinal)), "fault log names the entry point and exception");
-                    Console.WriteLine($"   {calls} calls: {failed} failed ({efail} E_FAIL), {recorded} faults recorded; e.g. {string.Join(" ", outcomes.Take(6))}");
+                    outcomes.Add($"{e.Method}={(hr == 0 ? "ok" : Hr(hr))}");
                 }
-                finally { NativeMemory.Free(buf); UiaCom.Release(obj); ((delegate* unmanaged<void*, uint>)UiaTextRange.Vtable[2])(range); }
+                // QueryInterface for a pattern consults the (missing) tree: guarded too.
+                var invoke = Iid.IID_IInvokeProvider;
+                void* p = (void*)1;
+                int qhr = provider.Query(&invoke, &p);
+                Assert.Equal(Hr(UiaCom.E_FAIL), Hr(qhr), "QI(Invoke) with a throwing Supports()");
+                Assert.True(p == null, "QI failure nulls ppv");
+                long recorded = UiaBoundary.Faults - faults;
+                Assert.True(efail >= 20, $"most provider methods reached the throwing tree lookup ({efail} E_FAIL)");
+                Assert.True(recorded >= efail + 1, $"every E_FAIL is a recorded fault (faults {recorded}, E_FAIL {efail} + QI)");
+                Assert.True(UiaBoundary.Recent.Any(r => r.StartsWith("fault GetPropertyValue: NullReferenceException", StringComparison.Ordinal)), "fault log names the entry point and exception");
+                Console.WriteLine($"   {calls} calls: {failed} failed ({efail} E_FAIL), {recorded} faults recorded; e.g. {string.Join(" ", outcomes.Take(6))}");
             });
 
             t.Test("an invalid non-null out-pointer faults on its first write: failure HRESULT, one recorded fault per call, never written again from the handler (AOT 0xC0000409)", () =>
             {
                 // VM AOT crash: the catch handler wrote through the faulting ret again. Null-page address: NullReferenceException on every OS.
-                var methods = UnmanagedEntryMethods();
                 var bogus = (void*)(OperatingSystem.IsWindows() ? 10007 : 0x10);
-                var orphan = new UiaElement(null!, "orphan", 13);
-                nint* obj = UiaCom.Create(orphan);
-                void* range = UiaTextRange.Create(new UiaTextRange(orphan, 0, 0));
+                using var provider = new Provider(new UiaElement(null!, "orphan", 13));
                 int calls = 0;
-                try
+                foreach (var e in UiaBoundary.EntryPoints.Where(e => e.Method == "QueryInterface" || e.Slot >= 3))
                 {
-                    foreach (var e in UiaBoundary.EntryPoints.Where(e => e.Method == "QueryInterface" || e.Slot >= 3))
-                    {
-                        var m = MethodOf(e, methods);
-                        if (e.Method != "QueryInterface" && !HasOut(m)) continue;
-                        long before = UiaBoundary.Faults;
-                        int hr = Call(Fn(e), Self(e, obj, range), m, bogus); // the process dying here is the failure (AOT)
-                        Assert.Equal(Hr(UiaCom.E_FAIL), Hr(hr), $"{e.Interface}.{e.Method}(ret = {(nint)bogus})");
-                        Assert.Equal(1L, UiaBoundary.Faults - before, $"{e.Interface}.{e.Method}: exactly one recorded fault");
-                        Assert.True(UiaBoundary.Recent[^1].Contains("NullReferenceException"), UiaBoundary.Recent[^1]);
-                        calls++;
-                    }
-                    Assert.True(calls >= 60, $"every out-parameter entry point was called ({calls})");
-                    Console.WriteLine($"   {calls} entry points called with out-pointer {(nint)bogus}: E_FAIL, one fault each, process alive");
+                    var m = provider.Method(e);
+                    if (e.Method != "QueryInterface" && !HasOut(m)) continue;
+                    long before = UiaBoundary.Faults;
+                    int hr = provider.Invoke(e, m, bogus); // the process dying here is the failure (AOT)
+                    Assert.Equal(Hr(UiaCom.E_FAIL), Hr(hr), $"{e.Interface}.{e.Method}(ret = {(nint)bogus})");
+                    Assert.Equal(1L, UiaBoundary.Faults - before, $"{e.Interface}.{e.Method}: exactly one recorded fault");
+                    Assert.True(UiaBoundary.Recent[^1].Contains("NullReferenceException"), UiaBoundary.Recent[^1]);
+                    calls++;
                 }
-                finally { UiaCom.Release(obj); ((delegate* unmanaged<void*, uint>)UiaTextRange.Vtable[2])(range); }
+                Assert.True(calls >= 60, $"every out-parameter entry point was called ({calls})");
+                Console.WriteLine($"   {calls} entry points called with out-pointer {(nint)bogus}: E_FAIL, one fault each, process alive");
             });
 
             t.Test("IDropTarget guard: an invalid effect pointer gives E_UNEXPECTED without a second write; a throwing body resets a valid effect to DROPEFFECT_NONE", () =>
@@ -465,60 +450,33 @@ static unsafe class AccessibilityBoundaryTests
             {
                 using var f = Lifecycle();
                 long faults = UiaBoundary.Faults;
-                nint hwnd = f.Native.Hwnd;
-                string? error = null;
                 int hrBefore = -1, hrAfter = 0;
                 string? nameBefore = null;
                 var ready = new ManualResetEventSlim();
                 var removed = new ManualResetEventSlim();
-                var done = new ManualResetEventSlim();
-                var client = new Thread(() =>
+                var client = new AutomationClient(f.Native.Hwnd, "uia-stale-client", el =>
                 {
-                    Unk* uia = null, root = null, cond = null, all = null, extra = null;
-                    try
-                    {
-                        Com.Hr(Ole32.CoInitializeEx(null, Ole32.COINIT_MULTITHREADED), "CoInitializeEx");
-                        var clsid = Ole32.CLSID_CUIAutomation; var iid = Iid.IID_IUIAutomation;
-                        Com.Hr(Ole32.CoCreateInstance(&clsid, null, Ole32.CLSCTX_INPROC_SERVER, &iid, (void**)&uia), "CoCreateInstance(CUIAutomation)");
-                        Com.Hr(UiaClient.ElementFromHandle(uia, hwnd, &root), "ElementFromHandle");
-                        Com.Hr(UiaClient.CreateTrueCondition(uia, &cond), "CreateTrueCondition");
-                        Com.Hr(UiaClient.FindAll(root, UiaIds.TreeScope_Descendants, cond, &all), "FindAll");
-                        int n = 0;
-                        Com.Hr(UiaClient.get_Length(all, &n), "get_Length");
-                        for (int i = 0; i < n && extra == null; i++)
-                        {
-                            Unk* el = null;
-                            Com.Hr(UiaClient.GetElement(all, i, &el), "GetElement");
-                            nint name = 0;
-                            int hr = UiaClient.get_CurrentName(el, &name);
-                            var s = OleAut32.FromBstr(name);
-                            OleAut32.SysFreeString(name);
-                            if (s == "Extra") { extra = el; hrBefore = hr; nameBefore = s; } else Com.Release(el);
-                        }
-                        if (extra == null) throw new InvalidOperationException("client did not find Extra");
-                        ready.Set();
-                        if (!removed.Wait(15000)) throw new TimeoutException("UI thread did not remove the node");
-                        nint after = 0;
-                        hrAfter = UiaClient.get_CurrentName(extra, &after);
-                        OleAut32.SysFreeString(after);
-                    }
-                    catch (Exception e) { error = e.Message; }
-                    finally
-                    {
-                        Com.Release(extra); Com.Release(all); Com.Release(cond); Com.Release(root); Com.Release(uia);
-                        Ole32.CoUninitialize();
-                        ready.Set();
-                        done.Set();
-                    }
-                }) { IsBackground = true, Name = "uia-stale-client" };
-                client.Start();
+                    nint name = 0;
+                    int hr = UiaClient.get_CurrentName(el, &name);
+                    var s = OleAut32.FromBstr(name);
+                    OleAut32.SysFreeString(name);
+                    if (s != "Extra") return false;
+                    hrBefore = hr;
+                    nameBefore = s;
+                    ready.Set();
+                    if (!removed.Wait(15000)) throw new TimeoutException("UI thread did not remove the node");
+                    nint after = 0;
+                    hrAfter = UiaClient.get_CurrentName(el, &after);
+                    OleAut32.SysFreeString(after);
+                    return true;
+                }, ready, "client did not find Extra");
                 var sw = System.Diagnostics.Stopwatch.StartNew();
                 while (!ready.IsSet && sw.ElapsedMilliseconds < 15000) { Shared.Platform.PumpMessages(); Thread.Sleep(2); }
                 f.SetExtra(false);
                 removed.Set();
-                while (!done.IsSet && sw.ElapsedMilliseconds < 30000) { Shared.Platform.PumpMessages(); Thread.Sleep(2); }
-                Assert.True(done.IsSet, "client finished");
-                Assert.Null(error);
+                while (!client.Done.IsSet && sw.ElapsedMilliseconds < 30000) { Shared.Platform.PumpMessages(); Thread.Sleep(2); }
+                Assert.True(client.Done.IsSet, "client finished");
+                Assert.Null(client.Error);
                 Console.WriteLine($"   before removal: hr={Hr(hrBefore)} name={nameBefore}; after: hr={Hr(hrAfter)}");
                 Assert.Equal(0, hrBefore);
                 Assert.Equal(Hr(UiaIds.UIA_E_ELEMENTNOTAVAILABLE), Hr(hrAfter), "stale element after removal");

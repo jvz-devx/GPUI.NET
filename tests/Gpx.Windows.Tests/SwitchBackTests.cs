@@ -9,31 +9,29 @@ namespace Gpx.Windows.Tests;
 #pragma warning disable CA1416 // Windows-only bodies are guarded by WgpuDesktop()
 static class SwitchBackTests
 {
-    sealed class FakeGpu(string name = "wgpu") : IRenderer, IPresentGatedRenderer
+    abstract class FakeRenderer(RendererInfo info) : IRenderer
     {
-        public RendererInfo Info { get; } = new(name, name == "wgpu" ? "Dx12" : "Dx11", "fake", "IntegratedGpu", false, "fake");
-        public IPlatformAtlas Atlas => throw new NotSupportedException();
-        public Func<string?>? PresentPrecondition { get; set; }
-        public string? PresentBlockedReason => PresentPrecondition?.Invoke();
-        public event Action<string>? FallbackRequested;
         public bool Disposed;
-        public void Raise(string why) => FallbackRequested?.Invoke(why);
+        public RendererInfo Info => info;
+        public IPlatformAtlas Atlas => throw new NotSupportedException();
         public void Resize(IntSize devicePixels, float scaleFactor) { }
         public void Draw(Scene scene) { }
         public RgbaImage? Capture() => null;
         public void Dispose() => Disposed = true;
     }
 
-    sealed class FakeSoftware(string reason) : IRenderer
+    sealed class FakeGpu(string name = "wgpu")
+        : FakeRenderer(new(name, name == "wgpu" ? "Dx12" : "Dx11", "fake", "IntegratedGpu", false, "fake")), IPresentGatedRenderer
+    {
+        public Func<string?>? PresentPrecondition { get; set; }
+        public string? PresentBlockedReason => PresentPrecondition?.Invoke();
+        public event Action<string>? FallbackRequested;
+        public void Raise(string why) => FallbackRequested?.Invoke(why);
+    }
+
+    sealed class FakeSoftware(string reason) : FakeRenderer(new("software-gdi", "Gdi", "cpu", "Cpu", true, reason))
     {
         public string Reason = reason;
-        public bool Disposed;
-        public RendererInfo Info { get; } = new("software-gdi", "Gdi", "cpu", "Cpu", true, reason);
-        public IPlatformAtlas Atlas => throw new NotSupportedException();
-        public void Resize(IntSize devicePixels, float scaleFactor) { }
-        public void Draw(Scene scene) { }
-        public RgbaImage? Capture() => null;
-        public void Dispose() => Disposed = true;
     }
 
     sealed class FakeHost(GatedRendererLifetime rendering, RendererSelection.Startup? startup = null) : IRendererSwitchHost
@@ -368,22 +366,17 @@ static class SwitchBackTests
 
         t.Group("wgpu/switch-back", t =>
         {
-            static void DrawSolid(WindowsWindow w, Rgba c) => w.Draw(new Scene { ViewportSize = w.DevicePixelSize, ClearColor = c, ScaleFactor = w.ScaleFactor });
             // A wgpu window forced onto software-gdi by a present block, with switch-back after `after`; cleans both variables up.
             static void FallenBack(string after, Action<WindowsWindow> body)
             {
                 Environment.SetEnvironmentVariable(SwitchBackOptions.AfterVariable, after);
-                var w = (WindowsWindow)Shared.Platform.OpenWindow(new WindowOptions
-                {
-                    Title = "gpx-wgpu-switch-back", Show = false, Focus = false, Bounds = new Bounds(new Point(60, 60), new Size(160, 100)),
-                    Renderer = RendererPreference.Wgpu,
-                });
+                var w = WindowFixture.WgpuWindow("gpx-wgpu-switch-back", new Bounds(60, 60, 160, 100));
                 try
                 {
                     ((WgpuRenderer)w.Renderer!).FallbackAfter = TimeSpan.FromMilliseconds(100);
-                    DrawSolid(w, Rgba.White);
+                    w.DrawSolid(Rgba.White);
                     Environment.SetEnvironmentVariable(WindowsPresentGate.ForceBlockVariable, "1");
-                    DrawSolid(w, Rgba.White); Thread.Sleep(150); DrawSolid(w, Rgba.White);
+                    w.DrawSolid(Rgba.White); Thread.Sleep(150); w.DrawSolid(Rgba.White);
                     Shared.Pump();
                     Assert.Equal("software-gdi", w.RendererName, "fell back");
                     body(w);
@@ -411,10 +404,9 @@ static class SwitchBackTests
                     Assert.Null(w.FallbackReason);
                     var r = (WgpuRenderer)w.Renderer!;
                     Assert.True(r.PresentPrecondition is not null, "gate wired on the new renderer");
-                    DrawSolid(w, new Rgba(0, 1, 0, 1));
+                    w.DrawSolid(new Rgba(0, 1, 0, 1));
                     Assert.Null(r.PresentBlockedReason);
-                    var img = Assert.NotNull(w.CaptureFrame());
-                    Assert.Equal(w.DevicePixelSize.Width, img.Width);
+                    w.CheckCaptureWidth();
                     Assert.Equal(0, WgpuContext.DrainErrors().Length);
                 }));
 

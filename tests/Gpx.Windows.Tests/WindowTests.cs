@@ -3,33 +3,11 @@ using Gpx.Platform.Windows.Rendering;
 namespace Gpx.Windows.Tests;
 
 /// <summary>Minimal text document implementing the IME bridge, for synthetic WM_CHAR / IME tests.</summary>
-sealed class TestInputHandler : IPlatformInputHandler
+sealed class TestInputHandler : Gpx.TestShared.InputDocument
 {
-    public string Text = "";
-    public Utf16Range Selection;
-    public Utf16Range? Marked;
-    public bool AcceptsTextInput => true;
-    public Utf16Selection? SelectedTextRange(bool ignoreDisabledInput) => new(Selection, false);
-    public Utf16Range? MarkedTextRange() => Marked;
-    public string? TextForRange(Utf16Range range, out Utf16Range adjusted) { adjusted = range; return Text[range.Start..range.End]; }
-    public void ReplaceTextInRange(Utf16Range? r, string text)
-    {
-        var range = r ?? Marked ?? Selection;
-        Text = Text[..range.Start] + text + Text[range.End..];
-        Selection = new(range.Start + text.Length, range.Start + text.Length);
-        Marked = null;
-    }
-    public void ReplaceAndMarkTextInRange(Utf16Range? r, string text, Utf16Range? sel)
-    {
-        var range = r ?? Marked ?? Selection;
-        Text = Text[..range.Start] + text + Text[range.End..];
-        Marked = text.Length == 0 ? null : new Utf16Range(range.Start, range.Start + text.Length);
-        var s = sel ?? new Utf16Range(text.Length, text.Length);
-        Selection = new(range.Start + s.Start, range.Start + s.End);
-    }
-    public void UnmarkText() => Marked = null;
-    public Bounds? BoundsForRange(Utf16Range range) => new Bounds(10 + range.Start * 8, 10, 8, 16);
-    public int? CharacterIndexForPoint(Point point) => null;
+    public override string? TextForRange(Utf16Range range, out Utf16Range adjusted) { adjusted = range; return Text[range.Start..range.End]; }
+    public override Bounds? BoundsForRange(Utf16Range range) => new Bounds(10 + range.Start * 8, 10, 8, 16);
+    public override int? CharacterIndexForPoint(Point point) => null;
 }
 
 #pragma warning disable CA1416 // every body runs only on Windows (W() registers a SKIP elsewhere)
@@ -37,7 +15,12 @@ static unsafe class WindowTests
 {
     static WindowsPlatform P => Shared.Platform;
 
-    static void W(TestRegistry t, string name, Action body) => t.WindowsOnly(name, "Windows only (Win32 window/message loop)", body);
+    static void W(TestRegistry t, string name, Action<Harness> body, Size? size = null) =>
+        t.WindowsOnly(name, "Windows only (Win32 window/message loop)", () =>
+        {
+            using var harness = new Harness(size);
+            body(harness);
+        });
 
     sealed class Harness : IDisposable
     {
@@ -53,22 +36,20 @@ static unsafe class WindowTests
             Window.OnResize = (s, f) => Resizes.Add((s, f));
             Window.OnRequestFrame = _ => Frames++;
         }
+        public TestInputHandler Input(string text = "")
+        {
+            var doc = new TestInputHandler { Text = text, Selection = new(text.Length, text.Length) };
+            Window.SetInputHandler(doc);
+            return doc;
+        }
         public T Last<T>() where T : PlatformInput => (T)Events.Last(e => e is T);
         public void Dispose() => Window.Dispose();
     }
 
-    static void PumpUntil(Func<bool> cond, int timeoutMs = 2000)
-    {
-        var sw = System.Diagnostics.Stopwatch.StartNew();
-        while (!cond() && sw.ElapsedMilliseconds < timeoutMs) { P.PumpMessages(); Thread.Sleep(2); }
-        P.PumpMessages();
-    }
-
     public static void Register(TestRegistry t) => t.Group("window", t =>
     {
-        W(t, "open/hidden window has hwnd, logical size, Win32Hwnd surface, renderer info", () =>
+        W(t, "open/hidden window has hwnd, logical size, Win32Hwnd surface, renderer info", h =>
         {
-            using var h = new Harness(new Size(320, 240));
             var w = h.Window;
             Assert.True(w.Hwnd != 0, "hwnd");
             Assert.Near(320, w.ContentSize.Width, 1.0f); Assert.Near(240, w.ContentSize.Height, 1.0f);
@@ -77,10 +58,9 @@ static unsafe class WindowTests
             Assert.Equal(w.Hwnd, w.Surface.Handle0);
             Assert.True(w.Surface.Handle1 != 0, "hinstance");
             Console.WriteLine($"   renderer: {w.RendererInfo} fallback-reason: {w.FallbackReason ?? "-"} dpi-awareness: {P.DpiAwareness}");
-        });
-        W(t, "mouse/click → move, down (count 1, logical px), up; second click counts 2", () =>
+        }, new Size(320, 240));
+        W(t, "mouse/click → move, down (count 1, logical px), up; second click counts 2", h =>
         {
-            using var h = new Harness();
             h.Window.SimulateClick(new Point(50, 40));
             var down = h.Last<MouseDownEvent>();
             Assert.Equal(MouseButton.Left, down.Button);
@@ -91,9 +71,8 @@ static unsafe class WindowTests
             Assert.Equal(2, h.Last<MouseDownEvent>().ClickCount);
             Assert.Near(50, h.Window.MousePosition.X, 1f);
         });
-        W(t, "mouse/wheel forward → +y lines at the cursor position", () =>
+        W(t, "mouse/wheel forward → +y lines at the cursor position", h =>
         {
-            using var h = new Harness();
             var pt = new POINT { x = (int)(30 * h.Window.ScaleFactor), y = (int)(20 * h.Window.ScaleFactor) };
             User32.ClientToScreen(h.Window.Hwnd, &pt);
             h.Window.SendMessage(0x020A, (nuint)(120 << 16), WindowsWindow.MakeLParam(pt.x, pt.y));
@@ -102,22 +81,18 @@ static unsafe class WindowTests
             Assert.True(e.Delta.Delta.Y > 0 && e.Delta.Delta.X == 0, "delta " + e.Delta.Delta);
             Assert.Near(30, e.Position.X, 1f); Assert.Near(20, e.Position.Y, 1f);
         });
-        W(t, "keys/unhandled keydown → KeyDown 'a' then WM_CHAR inserts text", () =>
+        W(t, "keys/unhandled keydown → KeyDown 'a' then WM_CHAR inserts text", h =>
         {
-            using var h = new Harness();
-            var doc = new TestInputHandler();
-            h.Window.SetInputHandler(doc);
+            var doc = h.Input();
             h.Window.SimulateVirtualKey(0x41, 'a');
             var kd = h.Last<KeyDownEvent>();
             Assert.Equal("a", kd.Keystroke.Key);
             Assert.True(h.Events.OfType<KeyUpEvent>().Any(), "keyup");
             Assert.Equal("a", doc.Text);
         });
-        W(t, "keys/handled keydown suppresses its WM_CHAR (bindings win over text)", () =>
+        W(t, "keys/handled keydown suppresses its WM_CHAR (bindings win over text)", h =>
         {
-            using var h = new Harness();
-            var doc = new TestInputHandler();
-            h.Window.SetInputHandler(doc);
+            var doc = h.Input();
             h.Result = e => e is KeyDownEvent ? DispatchEventResult.Handled : DispatchEventResult.Unhandled;
             h.Window.SimulateVirtualKey(0x41, 'a');
             Assert.Equal("", doc.Text);
@@ -125,22 +100,18 @@ static unsafe class WindowTests
             h.Window.SimulateVirtualKey(0x42, 'b');
             Assert.Equal("b", doc.Text);
         });
-        W(t, "keys/named keys and surrogate pair text", () =>
+        W(t, "keys/named keys and surrogate pair text", h =>
         {
-            using var h = new Harness();
-            var doc = new TestInputHandler();
-            h.Window.SetInputHandler(doc);
+            var doc = h.Input();
             h.Window.SimulateVirtualKey(0x09, '\t');
             Assert.Equal("tab", h.Last<KeyDownEvent>().Keystroke.Key);
             Assert.Equal("", doc.Text); // control chars never inserted
             h.Window.SimulateText("😀");
             Assert.Equal("😀", doc.Text);
         });
-        W(t, "ime/marked text then commit (synthetic, our bridge only)", () =>
+        W(t, "ime/marked text then commit (synthetic, our bridge only)", h =>
         {
-            using var h = new Harness();
-            var doc = new TestInputHandler { Text = "x", Selection = new(1, 1) };
-            h.Window.SetInputHandler(doc);
+            var doc = h.Input("x");
             h.Window.SimulateImeComposition("にほ", 2);
             Assert.Equal("xにほ", doc.Text);
             Assert.Equal(new Utf16Range(1, 3), doc.Marked!.Value);
@@ -153,9 +124,8 @@ static unsafe class WindowTests
             h.Window.SimulateVirtualKey(0x25);
             Assert.Equal(before + 1, h.Events.OfType<KeyDownEvent>().Count());
         });
-        W(t, "dpi/WM_DPICHANGED updates scale, size and hit coordinates", () =>
+        W(t, "dpi/WM_DPICHANGED updates scale, size and hit coordinates", h =>
         {
-            using var h = new Harness(new Size(300, 200));
             uint newDpi = h.Window.Dpi == 144 ? 192u : 144u;
             float s = newDpi / 96f;
             var r = new RECT { left = 100, top = 100, right = 100 + (int)(320 * s), bottom = 100 + (int)(260 * s) };
@@ -174,29 +144,26 @@ static unsafe class WindowTests
             h.Window.SendMessage(WM.DPICHANGED, 120 | (120 << 16), (nint)(&same));
             Assert.Equal(2, h.Resizes.Count);
             Assert.Equal((h.Window.ContentSize, 1.25f), h.Resizes[1]);
-        });
-        W(t, "resize/Resize sets the logical content size and reports it", () =>
+        }, new Size(300, 200));
+        W(t, "resize/Resize sets the logical content size and reports it", h =>
         {
-            using var h = new Harness();
             h.Window.Resize(new Size(400, 260));
             Assert.Near(400, h.Window.ContentSize.Width, 1f); Assert.Near(260, h.Window.ContentSize.Height, 1f);
             Assert.True(h.Resizes.Count > 0);
             Assert.Near(400, h.Resizes[^1].Size.Width, 1f);
         });
-        W(t, "frames/RequestFrame delivers one OnRequestFrame, idle delivers none", () =>
+        W(t, "frames/RequestFrame delivers one OnRequestFrame, idle delivers none", h =>
         {
-            using var h = new Harness();
             P.PumpMessages();
             int start = h.Frames;
             h.Window.RequestFrame();
-            PumpUntil(() => h.Frames > start, 1000);
+            WindowFixture.PumpUntil(() => h.Frames > start, 1000);
             Assert.Equal(start + 1, h.Frames);
             Thread.Sleep(100); P.PumpMessages();
             Assert.Equal(start + 1, h.Frames);
         });
-        W(t, "close/OnShouldClose veto, then close fires OnClose once", () =>
+        W(t, "close/OnShouldClose veto, then close fires OnClose once", h =>
         {
-            using var h = new Harness();
             int closed = 0; bool allow = false;
             h.Window.OnShouldClose = () => allow;
             h.Window.OnClose = () => closed++;
@@ -208,10 +175,9 @@ static unsafe class WindowTests
             h.Window.Dispose(); h.Window.Dispose();
             Assert.Equal(1, closed);
         });
-        W(t, "render/software fallback draws a scene and CaptureFrame reads it back (CPU, labelled)", () =>
+        W(t, "render/software fallback draws a scene and CaptureFrame reads it back (CPU, labelled)", h =>
         {
             // 100x80 is below Windows' minimum tracking width (VM clamped the client to 120 px): legal size, draw at the real client size.
-            using var h = new Harness(new Size(200, 120));
             Assert.True(h.Window.Renderer is SoftwareGdiRenderer || !h.Window.RendererInfo.IsSoftware, "fallback is labelled software");
             var dev = h.Window.DevicePixelSize;
             Console.WriteLine($"   client {dev.Width}x{dev.Height} device px at scale {h.Window.ScaleFactor}");
@@ -225,10 +191,9 @@ static unsafe class WindowTests
             Assert.True(inside.R > 0.95f && inside.G < 0.05f, "inside " + inside);
             Assert.True(outside.R > 0.95f && outside.G > 0.95f, "outside " + outside);
             Console.WriteLine($"   renderer: {h.Window.RendererInfo}");
-        });
-        W(t, "menus/menu command dispatches the item's action", () =>
+        }, new Size(200, 120));
+        W(t, "menus/menu command dispatches the item's action", h =>
         {
-            using var h = new Harness();
             IAction? got = null;
             P.OnMenuAction = a => got = a;
             try
@@ -240,9 +205,8 @@ static unsafe class WindowTests
             finally { P.SetMenus([]); } // A menu bar left behind shrank later windows' client areas (system/fullscreen in full runs)
         });
 
-        W(t, "menus/validation: WM_INITMENUPOPUP greys out items whose action has no handler", () =>
+        W(t, "menus/validation: WM_INITMENUPOPUP greys out items whose action has no handler", h =>
         {
-            using var h = new Harness();
             var saved = P.OnValidateMenuAction;
             try
             {
@@ -257,9 +221,8 @@ static unsafe class WindowTests
             finally { P.OnValidateMenuAction = saved; P.SetMenus([]); }
         });
 
-        W(t, "dragdrop/WM_DROPFILES: an HDROP becomes FileDropEvent Entered(paths) → Pending → Submit at the drop point", () =>
+        W(t, "dragdrop/WM_DROPFILES: an HDROP becomes FileDropEvent Entered(paths) → Pending → Submit at the drop point", h =>
         {
-            using var h = new Harness();
             string[] paths = [@"C:\Windows\win.ini", @"C:\gpx test\ünïcode.txt"];
             var chars = string.Join("\0", paths) + "\0\0";
             int header = sizeof(DROPFILES);
@@ -282,9 +245,8 @@ static unsafe class WindowTests
 
         if (OperatingSystem.IsWindows() && P.DragDropMode != "ole")
             t.Skip("dragdrop/OLE IDropTarget: a shell IDataObject for a real file drives Entered/Pending/Submit, DragLeave → Exited", "drag-drop mode " + P.DragDropMode);
-        else W(t, "dragdrop/OLE IDropTarget: a shell IDataObject for a real file drives Entered/Pending/Submit, DragLeave → Exited", () =>
+        else W(t, "dragdrop/OLE IDropTarget: a shell IDataObject for a real file drives Entered/Pending/Submit, DragLeave → Exited", h =>
         {
-            using var h = new Harness();
             var target = h.Window.DropTargetObject;
             Assert.True(target != null, "IDropTarget registered");
             var file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "win.ini");

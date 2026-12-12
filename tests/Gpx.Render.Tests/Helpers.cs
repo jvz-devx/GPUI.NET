@@ -52,6 +52,19 @@ static partial class H
         return img;
     }
 
+    // Return the last capture on timeout so the caller can diagnose the actual pixels.
+    public static RgbaImage CaptureUntil(MacWindow window, int attempts, Func<RgbaImage, bool> ready, string failure)
+    {
+        RgbaImage? image = null;
+        for (int i = 0; i < attempts; i++)
+        {
+            WindowTests.P.PumpEvents(0.01);
+            image = window.CaptureFrame();
+            if (image is not null && ready(image)) break;
+        }
+        return image ?? throw new AssertionException(failure);
+    }
+
     /// <summary>Pumps the shared platform until the window's occlusion state and notification count have not changed for 300 ms
     /// (at most 3 s). Returns what it saw, for assertion messages.</summary>
     public static string SettleOcclusion(MacWindow w)

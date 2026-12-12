@@ -8,12 +8,6 @@ static class SurfaceTests
 {
     // 2x2 straight RGBA: TL red, TR blue, BL green, BR white.
     static readonly byte[] Quadrants = [255, 0, 0, 255, 0, 0, 255, 255, 0, 255, 0, 255, 255, 255, 255, 255];
-    static byte[] Solid(int w, int h, byte r, byte g, byte b, byte a = 255)
-    {
-        var px = new byte[w * h * 4];
-        for (int i = 0; i < w * h; i++) { px[i * 4] = r; px[i * 4 + 1] = g; px[i * 4 + 2] = b; px[i * 4 + 3] = a; }
-        return px;
-    }
     static SurfaceSprite Sprite(ulong id, Bounds b, float radius = 0, float opacity = 1, Bounds? mask = null, ulong gen = 1) => new()
     {
         Bounds = b, ContentMask = mask ?? H.Everything, CornerRadii = Corners.All(radius), Opacity = opacity, SurfaceId = new SurfaceId(id), Generation = gen,
@@ -63,9 +57,9 @@ static class SurfaceTests
         t.Test("newest generation wins, stale uploads ignored, opacity multiplies", () =>
         {
             var host = H.Renderer.Surfaces; var id = new SurfaceId(103);
-            host.UploadSurface(id, 1, new IntSize(4, 4), Solid(4, 4, 255, 0, 0));
-            host.UploadSurface(id, 2, new IntSize(4, 4), Solid(4, 4, 0, 255, 0));
-            host.UploadSurface(id, 1, new IntSize(4, 4), Solid(4, 4, 0, 0, 255));   // stale: ignored
+            host.UploadSurface(id, 1, new IntSize(4, 4), NativePixelChecks.Solid(4, 4, 255, 0, 0));
+            host.UploadSurface(id, 2, new IntSize(4, 4), NativePixelChecks.Solid(4, 4, 0, 255, 0));
+            host.UploadSurface(id, 1, new IntSize(4, 4), NativePixelChecks.Solid(4, 4, 0, 0, 255));   // stale: ignored
             var s = H.NewScene(32, 32, new Rgba(0, 0, 0, 0));
             s.Insert(Sprite(103, new Bounds(0, 0, 16, 32)));
             s.Insert(Sprite(103, new Bounds(16, 0, 16, 32), opacity: 0.5f));
@@ -92,7 +86,7 @@ static class SurfaceTests
             for (int i = 0; i < 200; i++)
             {
                 var id = new SurfaceId((ulong)(5000 + i % 7));
-                host.UploadSurface(id, (ulong)i + 1, new IntSize(2 + i % 5, 3), Solid(2 + i % 5, 3, 10, 20, 30));
+                host.UploadSurface(id, (ulong)i + 1, new IntSize(2 + i % 5, 3), NativePixelChecks.Solid(2 + i % 5, 3, 10, 20, 30));
                 if (i % 3 == 2) host.DestroySurface(id);
             }
             Assert.True(host.Count > 0 && MacTestDiagnostics.Counters().SurfacesLive == start + host.Count, "live count tracks the host");
@@ -147,10 +141,7 @@ static class SurfaceTests
         {
             using var target = H.Renderer.Surfaces.CreateMetalTarget(new SurfaceId(202), new IntSize(8, 8))!;
             target.DebugClear(new Rgba(0, 1, 0, 1)); target.Present(1);
-            var s = H.NewScene(64, 64, new Rgba(1, 1, 1, 0));
-            s.Insert(Sprite(202, new Bounds(10, 10, 40, 40), radius: 10, mask: new Bounds(0, 0, 45, 64)));
-            s.Insert(H.Quad(new Bounds(40, 40, 20, 20), new Rgba(0, 0, 0, 1)));
-            var img = H.Metal(s, "surface-gpu-composite");
+            var img = H.Metal(Composite(202), "surface-gpu-composite");
             H.Color(img, 25, 25, 0, 255, 0, tol: 1, what: "8x8 target stretched to 40x40");
             Assert.True(H.Px(img, 11, 11).A < 40, "rounded corner clipped");
             Assert.True(H.Px(img, 47, 20).A == 0, "content mask clips x >= 45");

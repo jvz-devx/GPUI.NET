@@ -117,14 +117,7 @@ static class MacWindowKindTests
             float sc = mw.ScaleFactor;
             Assert.True(mw.ContentSize == new Size(200, 150), "content size from AppKit: " + mw.ContentSize);
             int X(float v) => (int)(v * sc);
-            RgbaImage? img = null;
-            for (int i = 0; i < 200; i++)
-            {
-                P.PumpEvents(0.01);
-                img = mw.CaptureFrame();
-                if (img is not null && H.Px(img, X(170), X(125)).R > 200) break;
-            }
-            if (img is null) throw new AssertionException("no frame");
+            var img = H.CaptureUntil(mw, 200, frame => H.Px(frame, X(170), X(125)).R > 200, "no frame");
             H.Color(img, X(170), X(125), 255, 0, 0, tol: 2, what: "flipped box at (150,110)-(190,140)");
             H.Color(img, X(152), X(112), 255, 0, 0, tol: 2, what: "its top-left corner moved to 150,110");
             H.Color(img, X(145), X(105), 255, 255, 255, tol: 2, what: "nothing above-left of it");

@@ -15,73 +15,7 @@ static class MetalTests
                 Assert.Equal(new IntSize(size.Width + 1, size.Height + 1), MetalAtlas.PageSizeFor(size));
         });
 
-        t.Test("clear color", () =>
-        {
-            var img = H.Metal(H.NewScene(16, 8, new Rgba(0.2f, 0.4f, 0.6f, 1)), "clear");
-            Assert.Equal(16, img.Width); Assert.Equal(8, img.Height);
-            H.Color(img, 0, 0, 51, 102, 153); H.Color(img, 15, 7, 51, 102, 153);
-        });
-
-        t.Test("quad fill exact pixel edges", () =>
-        {
-            var s = H.NewScene(40, 40);
-            s.Insert(H.Quad(new Bounds(10, 10, 20, 20), Red));
-            var img = H.Metal(s, "quad-fill");
-            H.Color(img, 10, 10, 255, 0, 0); H.Color(img, 29, 29, 255, 0, 0); H.Color(img, 20, 20, 255, 0, 0);
-            H.Color(img, 9, 10, 255, 255, 255); H.Color(img, 30, 29, 255, 255, 255); H.Color(img, 10, 30, 255, 255, 255);
-        });
-
-        t.Test("translucent blending is premultiplied over", () =>
-        {
-            var s = H.NewScene(20, 20, Rgba.White);
-            s.Insert(H.Quad(new Bounds(0, 0, 20, 20), new Rgba(0, 0, 1, 0.5f)));
-            var img = H.Metal(s);
-            H.Color(img, 10, 10, 127, 127, 255, 255, 2);
-        });
-
-        t.Test("transparent clear keeps straight alpha", () =>
-        {
-            var s = H.NewScene(10, 10, Rgba.Transparent);
-            s.Insert(H.Quad(new Bounds(0, 0, 10, 10), new Rgba(1, 0, 0, 0.5f)));
-            var img = H.Metal(s);
-            H.Color(img, 5, 5, 255, 0, 0, 128, 2);
-        });
-
-        t.Test("rounded corner antialiasing", () =>
-        {
-            var s = H.NewScene(60, 60);
-            s.Insert(H.Quad(new Bounds(10, 10, 40, 40), Blue, radius: 12));
-            var img = H.Metal(s, "rounded");
-            H.Color(img, 10, 10, 255, 255, 255, what: "corner outside radius");
-            H.Color(img, 30, 10, 0, 0, 255, what: "top edge middle");
-            H.Color(img, 30, 30, 0, 0, 255, what: "center");
-            // On the 45° diagonal the arc crosses at 12 - 12/√2 ≈ 3.5 px from the corner: pixel (13,13) is cut by the edge.
-            var p = H.Px(img, 13, 13);
-            Assert.True(p.R > 10 && p.R < 245, $"expected partial coverage at the arc, got {p}");
-            H.Color(img, 16, 16, 0, 0, 255, tol: 3, what: "inside arc");
-        });
-
-        t.Test("borders: ring over background, inner fill", () =>
-        {
-            var s = H.NewScene(40, 40);
-            s.Insert(H.Quad(new Bounds(5, 5, 30, 30), Blue, border: 4, borderColor: Red));
-            var img = H.Metal(s, "border");
-            H.Color(img, 6, 20, 255, 0, 0, what: "left border");
-            H.Color(img, 20, 33, 255, 0, 0, what: "bottom border");
-            H.Color(img, 20, 20, 0, 0, 255, what: "inside");
-            H.Color(img, 9, 20, 0, 0, 255, what: "first inner pixel");
-        });
-
-        t.Test("per-side border widths", () =>
-        {
-            var s = H.NewScene(40, 40);
-            var q = H.Quad(new Bounds(0, 0, 40, 40), Rgba.White, borderColor: Green);
-            q.BorderWidths = new Edges(Top: 0, Right: 10, Bottom: 0, Left: 2);
-            s.Insert(q);
-            var img = H.Metal(s);
-            H.Color(img, 1, 20, 0, 255, 0); H.Color(img, 2, 20, 255, 255, 255);
-            H.Color(img, 31, 20, 0, 255, 0); H.Color(img, 29, 20, 255, 255, 255); H.Color(img, 20, 0, 255, 255, 255);
-        });
+        NativePixelChecks.Register(t, H.Metal, "transparent clear keeps straight alpha");
 
         t.Test("dashed border has gaps", () =>
         {

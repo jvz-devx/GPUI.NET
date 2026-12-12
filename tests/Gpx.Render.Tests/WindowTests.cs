@@ -12,39 +12,15 @@ static class WindowTests
     static MacPlatform? s_platform;
     internal static MacPlatform P => s_platform ??= new MacPlatform(new MacPlatformOptions { Background = true, ActivationPolicy = MacActivationPolicy.Accessory, InstallDefaultMenus = false });
 
-    sealed class FakeInput : IPlatformInputHandler
+    sealed class FakeInput : InputDocument
     {
-        public string Text = "";
-        public Utf16Range? Marked;
-        public Utf16Range Selection;
-        public List<string> Log = [];
-        public Utf16Selection? SelectedTextRange(bool ignoreDisabledInput) => new(Selection, false);
-        public Utf16Range? MarkedTextRange() => Marked;
-        public string? TextForRange(Utf16Range r, out Utf16Range adjusted)
+        public override string? TextForRange(Utf16Range r, out Utf16Range adjusted)
         {
             int s = Math.Clamp(r.Start, 0, Text.Length), e = Math.Clamp(r.End, s, Text.Length);
             adjusted = new(s, e); return Text[s..e];
         }
-        public void ReplaceTextInRange(Utf16Range? range, string text)
-        {
-            var r = range ?? Marked ?? Selection;
-            Text = Text[..r.Start] + text + Text[r.End..];
-            Selection = new(r.Start + text.Length, r.Start + text.Length); Marked = null;
-            Log.Add("replace:" + text);
-        }
-        public void ReplaceAndMarkTextInRange(Utf16Range? range, string newText, Utf16Range? sel)
-        {
-            var r = range ?? Marked ?? Selection;
-            Text = Text[..r.Start] + newText + Text[r.End..];
-            Marked = newText.Length > 0 ? new(r.Start, r.Start + newText.Length) : null;
-            var ls = sel ?? new(newText.Length, newText.Length);
-            Selection = new(r.Start + ls.Start, r.Start + ls.End);
-            Log.Add("mark:" + newText);
-        }
-        public void UnmarkText() { Marked = null; Log.Add("unmark"); }
-        public Bounds? BoundsForRange(Utf16Range range) => new Bounds(10 + range.Start * 8, 20, 8, 16);
-        public int? CharacterIndexForPoint(Point point) => (int)((point.X - 10) / 8);
-        public bool AcceptsTextInput => true;
+        public override Bounds? BoundsForRange(Utf16Range range) => new Bounds(10 + range.Start * 8, 20, 8, 16);
+        public override int? CharacterIndexForPoint(Point point) => (int)((point.X - 10) / 8);
     }
 
     sealed class FakeRenderer(PlatformSurface surface, IntSize size) : IRenderer
@@ -72,14 +48,6 @@ static class WindowTests
         public IRenderer CreateOffscreen(IntSize devicePixels, float scaleFactor) => throw new NotSupportedException();
     }
 
-    static Scene SceneFor(MacWindow w, Rgba bg, Rgba fg)
-    {
-        var scale = w.ScaleFactor; var size = w.ContentSize;
-        var s = new Scene { ScaleFactor = scale, ViewportSize = new IntSize((int)(size.Width * scale), (int)(size.Height * scale)), ClearColor = bg };
-        s.Insert(H.Quad(new Bounds(20, 20, 60, 40).Scale(scale), fg, radius: 6 * scale));
-        return s;
-    }
-
     public static void Register(TestRegistry t) => t.WindowGroup("window", t =>
     {
         t.Test("metal window draws and captures presented frame", () =>
@@ -90,16 +58,13 @@ static class WindowTests
                 Assert.Equal("metal", w.RendererName);
                 Assert.Equal(200f, w.ContentSize.Width); Assert.Equal(120f, w.ContentSize.Height);
                 int frames = 0;
-                w.OnRequestFrame = _ => { frames++; w.Draw(SceneFor(w, new Rgba(0, 0, 0.5f, 1), new Rgba(1, 0.5f, 0, 1))); };
+                w.OnRequestFrame = _ => { frames++; w.Draw(NativePixelChecks.WindowScene(w, new Rgba(0, 0, 0.5f, 1), new Rgba(1, 0.5f, 0, 1))); };
                 w.RequestFrame();
                 for (int i = 0; i < 50 && frames == 0; i++) P.PumpEvents(0.02);
                 Assert.True(frames >= 1, "display link delivered a frame");
                 var img = w.CaptureFrame() ?? throw new AssertionException("capture failed");
                 float sc = w.ScaleFactor;
-                Assert.Equal((int)(200 * sc), img.Width);
-                H.Dump(img, "window-capture", "metal");
-                H.Color(img, (int)(50 * sc), (int)(40 * sc), 255, 128, 0, tol: 2, what: "quad in window");
-                H.Color(img, (int)(5 * sc), (int)(5 * sc), 0, 0, 128, tol: 2, what: "clear color");
+                NativePixelChecks.CheckWindow(img, sc, "metal");
                 // Idle: no frame requests → no more frames.
                 int before = frames, forcedBefore = w.Occlusion.ForcedRedraws;
                 P.PumpEvents(0.2);
@@ -116,7 +81,7 @@ static class WindowTests
             using var w = (MacWindow)P.OpenWindow(new WindowOptions { Title = "resize", Bounds = new Bounds(100, 100, 160, 100) });
             Size last = default; bool forced = false;
             w.OnResize = (s, _) => last = s;
-            w.OnRequestFrame = o => { forced |= o.ForceRender; w.Draw(SceneFor(w, Rgba.White, Rgba.Black)); };
+            w.OnRequestFrame = o => { forced |= o.ForceRender; w.Draw(NativePixelChecks.WindowScene(w, Rgba.White, Rgba.Black)); };
             w.Resize(new Size(240, 150));
             Assert.Equal(new Size(240, 150), last);
             Assert.True(forced, "resize triggered a forced synchronous frame");
@@ -216,8 +181,8 @@ static class WindowTests
             for (int i = 0; i < 25; i++)
             {
                 var w = (MacWindow)P.OpenWindow(new WindowOptions { Title = "cycle", Bounds = new Bounds(220, 220, 100, 80) });
-                w.OnRequestFrame = _ => w.Draw(SceneFor(w, Rgba.White, Rgba.Black));
-                w.Draw(SceneFor(w, Rgba.White, Rgba.Black));
+                w.OnRequestFrame = _ => w.Draw(NativePixelChecks.WindowScene(w, Rgba.White, Rgba.Black));
+                w.Draw(NativePixelChecks.WindowScene(w, Rgba.White, Rgba.Black));
                 created++;
                 w.Close(); w.Dispose();
             }
@@ -231,7 +196,7 @@ static class WindowTests
             var p = new MacPlatform(new MacPlatformOptions { Background = true, Renderer = "cg", InstallDefaultMenus = false, ActivationPolicy = MacActivationPolicy.Accessory });
             using var w = (MacWindow)p.OpenWindow(new WindowOptions { Title = "cg", Bounds = new Bounds(240, 240, 120, 80) });
             Assert.Equal("coregraphics", w.RendererName);
-            w.Draw(SceneFor(w, Rgba.White, new Rgba(0, 0.5f, 0, 1)));
+            w.Draw(NativePixelChecks.WindowScene(w, Rgba.White, new Rgba(0, 0.5f, 0, 1)));
             var img = w.CaptureFrame()!;
             H.Color(img, (int)(50 * w.ScaleFactor), (int)(40 * w.ScaleFactor), 0, 128, 0, tol: 2);
         });
@@ -272,7 +237,7 @@ static class WindowTests
                 fake.FailCreate = true;   // Auto + failing factory → built-in Metal with a warning
                 var w4 = (MacWindow)P.OpenWindow(new WindowOptions { Title = "fallback", Bounds = new Bounds(260, 260, 100, 60) });
                 Assert.Equal("metal", w4.RendererName);
-                w4.Draw(SceneFor(w4, Rgba.White, Rgba.Black));
+                w4.Draw(NativePixelChecks.WindowScene(w4, Rgba.White, Rgba.Black));
                 Assert.NotNull(w4.CaptureFrame(), "fallback lane renders");
                 w4.Dispose();
             }
@@ -300,7 +265,7 @@ static class WindowTests
             Released("display-link draw + capture", w =>
             {
                 int f = 0;
-                w.OnRequestFrame = _ => { f++; w.Draw(SceneFor(w, Rgba.White, Rgba.Black)); };
+                w.OnRequestFrame = _ => { f++; w.Draw(NativePixelChecks.WindowScene(w, Rgba.White, Rgba.Black)); };
                 w.RequestFrame();
                 for (int i = 0; i < 50 && f == 0; i++) P.PumpEvents(0.02);
                 Assert.True(w.CaptureFrame() is not null, "capture");
@@ -387,7 +352,7 @@ static class WindowTests
         t.Test("frame timings drain with gpu time", () =>
         {
             using var w = (MacWindow)P.OpenWindow(new WindowOptions { Title = "timings", Bounds = new Bounds(300, 300, 100, 60) });
-            for (int i = 0; i < 3; i++) w.Draw(SceneFor(w, Rgba.White, Rgba.Black));
+            for (int i = 0; i < 3; i++) w.Draw(NativePixelChecks.WindowScene(w, Rgba.White, Rgba.Black));
             var list = new List<FrameTiming>();
             for (int i = 0; i < 50 && list.Count < 3; i++) { P.PumpEvents(0.01); w.DrainFrameTimings(list); }
             Assert.Equal(3, list.Count);

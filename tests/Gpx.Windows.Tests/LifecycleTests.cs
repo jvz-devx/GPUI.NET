@@ -7,8 +7,14 @@ static class LifecycleTests
 {
     static void W(TestRegistry t, string name, Action body) => t.WindowsOnly(name, "Windows only (child process with a Win32 message loop)", body);
 
-    static string Show((int? Exit, string Stdout, string Stderr) r) =>
-        $"exit={(r.Exit?.ToString() ?? "TIMEOUT (killed)")}\n--- stdout\n{r.Stdout.Trim()}\n--- stderr\n{r.Stderr.Trim()}";
+    static (string Stdout, string Stderr, string Log) RunChild(string scenario, int timeoutMs = 60_000)
+    {
+        var r = ChildProcess.Spawn(scenario, timeoutMs: timeoutMs);
+        var log = $"exit={(r.Exit?.ToString() ?? "TIMEOUT (killed)")}\n--- stdout\n{r.Stdout.Trim()}\n--- stderr\n{r.Stderr.Trim()}";
+        Console.WriteLine("   " + log.Replace("\n", "\n   "));
+        Assert.Equal(0, r.Exit, log);
+        return (r.Stdout, r.Stderr, log);
+    }
 
     public static void Register(TestRegistry t)
     {
@@ -29,24 +35,20 @@ static class LifecycleTests
         {
             void Quits(string mode, string scenario) => W(t, $"quit/{mode}: WM_CLOSE on the last window ends Application.Run and the child process exits 0", () =>
             {
-                var r = ChildProcess.Spawn(scenario);
-                Console.WriteLine("   " + Show(r).Replace("\n", "\n   "));
-                Assert.Equal(0, r.Exit, Show(r));
-                Assert.True(r.Stdout.Contains("child: window-closed"), "on_window_closed ran\n" + Show(r));
-                Assert.True(r.Stdout.Contains("child: run-returned closed=True"), "Run returned by itself\n" + Show(r));
-                Assert.False(r.Stdout.Contains("still-running-after-close"), "the app quit on WM_CLOSE, not on the 2 s explicit quit\n" + Show(r));
+                var r = RunChild(scenario);
+                Assert.True(r.Stdout.Contains("child: window-closed"), "on_window_closed ran\n" + r.Log);
+                Assert.True(r.Stdout.Contains("child: run-returned closed=True"), "Run returned by itself\n" + r.Log);
+                Assert.False(r.Stdout.Contains("still-running-after-close"), "the app quit on WM_CLOSE, not on the 2 s explicit quit\n" + r.Log);
             });
             Quits("Default (upstream: quits on Windows)", "quit-default");
             Quits("LastWindowClosed", "quit-lastwindow");
 
             W(t, "quit/Explicit: WM_CLOSE closes the window but the app keeps running until App.Quit (child process)", () =>
             {
-                var r = ChildProcess.Spawn("quit-explicit");
-                Console.WriteLine("   " + Show(r).Replace("\n", "\n   "));
-                Assert.Equal(0, r.Exit, Show(r));
-                Assert.True(r.Stdout.Contains("child: window-closed"), Show(r));
-                Assert.True(r.Stdout.Contains("child: still-running-after-close windows=0"), "still running with no window\n" + Show(r));
-                Assert.True(r.Stdout.Contains("child: run-returned"), Show(r));
+                var r = RunChild("quit-explicit");
+                Assert.True(r.Stdout.Contains("child: window-closed"), r.Log);
+                Assert.True(r.Stdout.Contains("child: still-running-after-close windows=0"), "still running with no window\n" + r.Log);
+                Assert.True(r.Stdout.Contains("child: run-returned"), r.Log);
             });
 
             W(t, "popup: WindowKind.AnchoredPopup is rejected with PopupNotSupportedException and opens no window (as upstream)", () =>
@@ -73,12 +75,10 @@ static class LifecycleTests
             });
             W(t, "an MTA UI thread falls back to WM_DROPFILES and the mode text names the fix (child process)", () =>
             {
-                var r = ChildProcess.Spawn("ole-mta", timeoutMs: 30_000);
-                Console.WriteLine("   " + Show(r).Replace("\n", "\n   "));
-                Assert.Equal(0, r.Exit, Show(r));
-                Assert.True(r.Stdout.Contains("apartment=MTA") && r.Stdout.Contains("ole-hr=0x80010106"), Show(r));
-                Assert.True(r.Stdout.Contains("drag-drop-mode=wm-dropfiles") && r.Stdout.Contains("[STAThread]"), Show(r));
-                Assert.True(r.Stderr.Contains("[gpx-windows] warning: OLE drag and drop is off"), "one warning line on stderr\n" + Show(r));
+                var r = RunChild("ole-mta", timeoutMs: 30_000);
+                Assert.True(r.Stdout.Contains("apartment=MTA") && r.Stdout.Contains("ole-hr=0x80010106"), r.Log);
+                Assert.True(r.Stdout.Contains("drag-drop-mode=wm-dropfiles") && r.Stdout.Contains("[STAThread]"), r.Log);
+                Assert.True(r.Stderr.Contains("[gpx-windows] warning: OLE drag and drop is off"), "one warning line on stderr\n" + r.Log);
             });
         });
     }

@@ -38,14 +38,9 @@ static class SurfaceCoreTests
             {
                 Assert.True(target.DebugClear(color), "producer committed");
                 Assert.True(src.PresentNative(target), "PresentNative");
-                RgbaImage? img = null;
-                for (int i = 0; i < 100; i++)
-                {
-                    P.PumpEvents(0.01);
-                    img = mw.CaptureFrame();
-                    if (img is not null && Math.Abs(H.Px(img, c, c).R - r) <= 2 && Math.Abs(H.Px(img, c, c).G - g) <= 2) break;
-                }
-                H.Color(img ?? throw new AssertionException("capture"), c, c, r, g, b, tol: 2, what: what);
+                var img = H.CaptureUntil(mw, 100,
+                    frame => Math.Abs(H.Px(frame, c, c).R - r) <= 2 && Math.Abs(H.Px(frame, c, c).G - g) <= 2, "capture");
+                H.Color(img, c, c, r, g, b, tol: 2, what: what);
                 H.Color(img, (int)(80 * sc), c, 255, 255, 255, tol: 2, what: "outside the surface stays white");
             }
             Show(new Rgba(1, 0, 0, 1), 255, 0, 0, "first GPU frame (red)");

@@ -20,13 +20,6 @@ static unsafe class NativeTargetTests
         return s;
     }
 
-    static byte[] Solid(int w, int h, byte r, byte g, byte b)
-    {
-        var px = new byte[w * h * 4];
-        for (int i = 0; i < w * h; i++) { px[i * 4] = r; px[i * 4 + 1] = g; px[i * 4 + 2] = b; px[i * 4 + 3] = 255; }
-        return px;
-    }
-
     public static void Register(TestRegistry t) => t.Group("native-target", t =>
     {
         t.Test("INativeSurfaceHost.CreateNativeTarget gives a WgpuSurfaceTarget (Backend wgpu); Present through the interface draws it", () =>
@@ -87,13 +80,13 @@ static unsafe class NativeTargetTests
                 ClearTarget(wt, 0, 1, 0, 1);
                 Assert.True(nt.Present(1));
                 Color(W(SpriteScene(id, 1)), 12, 12, 0, 255, 0, what: "gen 1 GPU present");
-                WR.UploadSurface(id, 2, new IntSize(8, 8), Solid(8, 8, 255, 0, 0));          // CPU frame newer than the present
+                WR.UploadSurface(id, 2, new IntSize(8, 8), NativePixelChecks.Solid(8, 8, 255, 0, 0));          // CPU frame newer than the present
                 Color(W(SpriteScene(id, 2), "native-target-upload-wins"), 12, 12, 255, 0, 0, what: "gen 2 CPU upload wins");
                 Assert.False(nt.Present(2), "present not newer than the upload → false");
                 ClearTarget(wt, 0, 0, 1, 1);
                 Assert.True(nt.Present(3));
                 Color(W(SpriteScene(id, 3)), 12, 12, 0, 0, 255, what: "gen 3 GPU present wins again");
-                WR.UploadSurface(id, 3, new IntSize(8, 8), Solid(8, 8, 255, 255, 0));        // stale (equal) upload: ignored
+                WR.UploadSurface(id, 3, new IntSize(8, 8), NativePixelChecks.Solid(8, 8, 255, 255, 0));        // stale (equal) upload: ignored
                 Color(W(SpriteScene(id, 3)), 12, 12, 0, 0, 255, what: "stale upload ignored");
                 Assert.True(wt.IsValid, "uploads never invalidate the producer's target");
             }

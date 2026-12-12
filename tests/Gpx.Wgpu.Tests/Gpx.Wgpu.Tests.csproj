@@ -15,6 +15,7 @@
     <Using Include="Gpx.Renderer.Wgpu" />
     <Using Include="Gpx.Renderer.Wgpu.Native" />
     <Compile Include="../Shared/RenderFixture.cs" Link="Shared/RenderFixture.cs" />
+    <Compile Include="../Shared/NativePixelChecks.cs" Link="Shared/NativePixelChecks.cs" />
     <Compile Include="../Shared/PathChecks.cs" Link="Shared/PathChecks.cs" />
     <ProjectReference Include="../../src/Gpx/Gpx.csproj" />
     <ProjectReference Include="../../src/Gpx.Platform.Mac/Gpx.Platform.Mac.csproj" />

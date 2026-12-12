@@ -89,8 +89,7 @@ static class WgpuTests
             t.Skip("HWND surface: hidden window renders through wgpu (Renderer = Wgpu) and reads back the frame", Shared.ForcedRendererSkipReason);
         else Win("HWND surface: hidden window renders through wgpu (Renderer = Wgpu) and reads back the frame", () =>
         {
-            var w = (WindowsWindow)Shared.Platform.OpenWindow(new WindowOptions { Title = "gpx-wgpu-test", Show = false, Focus = false,
-                Bounds = new Bounds(new Point(50, 50), new Size(120, 80)), Renderer = RendererPreference.Wgpu });
+            var w = WindowFixture.WgpuWindow("gpx-wgpu-test", new Bounds(new Point(50, 50), new Size(120, 80)));
             try
             {
                 Console.WriteLine("   window renderer: " + Describe(w.RendererInfo) + " fallback=" + (w.FallbackReason ?? "-"));
@@ -136,8 +135,7 @@ static class WgpuTests
         {
             int references = WgpuContext.References;
             var baseline = WgpuRegistryCounts.Read(context);
-            var window = (WindowsWindow)Shared.Platform.OpenWindow(new WindowOptions
-                { Title = "gpx-hwnd-resize", Show = false, Focus = false, Bounds = new Bounds(40, 40, 176, 112), Renderer = RendererPreference.Wgpu });
+            var window = WindowFixture.WgpuWindow("gpx-hwnd-resize", new Bounds(40, 40, 176, 112));
             try
             {
                 Assert.Equal("wgpu", window.RendererName, window.FallbackReason);

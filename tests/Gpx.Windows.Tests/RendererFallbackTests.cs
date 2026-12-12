@@ -198,8 +198,7 @@ static class RendererFallbackTests
                 WindowsWindow? w = null;
                 try
                 {
-                    w = (WindowsWindow)Shared.Platform.OpenWindow(new WindowOptions { Title = "gpx-fallback-test", Show = false, Focus = false,
-                        Bounds = new Bounds(new Point(50, 50), new Size(120, 80)), Renderer = RendererPreference.Wgpu });
+                    w = WindowFixture.WgpuWindow("gpx-fallback-test", new Bounds(new Point(50, 50), new Size(120, 80)));
                     Console.WriteLine("   renderer: " + w.RendererInfo + " | reason: " + w.FallbackReason);
                     Assert.Equal(0, counting.Created, "wgpu CreateForSurface was never called");
                     Assert.Equal("software-gdi", w.RendererName);
