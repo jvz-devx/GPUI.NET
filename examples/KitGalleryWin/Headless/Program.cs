@@ -24,10 +24,7 @@ public static class Program
             var platform = new HeadlessPlatform(size, scale);
             Application.New(platform).Run(cx =>
             {
-                cx.BindKeys(new KeyBinding("secondary-k", new OpenPalette(), "KitGallery"));
-                var handle = cx.OpenWindow(
-                    new WindowOptions { Title = "Gpx Kit Gallery", Bounds = new Bounds(new Point(100, 70), size), BackgroundColor = Gpx.Styling.Theme.Light.Colors.Surface },
-                    (window, cx) => cx.New<GalleryView>(c => new GalleryView(window, c)));
+                var handle = GalleryView.Open(cx, size);
                 var native = platform.OpenWindows[^1];
                 if (t is not null) PortableKitSelfTest.Run(t, cx, handle,
                     new CallbackKitDriver(native.SimulateInput, native.SimulateTextInsertion, "headless-platforminput", true));

@@ -4,6 +4,7 @@
        the two Native AOT builds differ only in the framework they use. Not part of Gpx.slnx, the gate or pr-check. -->
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
   <PropertyGroup>
+    <DefineConstants>$(DefineConstants);CMP_ORDERS</DefineConstants>
     <OutputType>Exe</OutputType>
     <SelfContained>true</SelfContained>
     <PublishAot>true</PublishAot>
@@ -17,6 +18,7 @@
     <PublishReferencesSymbols>false</PublishReferencesSymbols>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)../../examples/Workbench/Orders.cs" Link="Shared/Orders.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)shared/CompareCore.cs" Link="Shared/CompareCore.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)shared/AllocTrace.cs" Link="Shared/AllocTrace.cs" />
   </ItemGroup>

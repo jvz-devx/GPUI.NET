@@ -20,7 +20,8 @@ public sealed class Probe : Element<AnyElement, bool>
 
     /// <summary>Last painted bounds (window logical px), or null if never painted.</summary>
     public static Bounds? BoundsOf(string name) => s_bounds.TryGetValue(name, out var b) ? b : null;
-    public static Point CenterOf(string name) => BoundsOf(name)?.Center ?? throw new InvalidOperationException($"probe '{name}' was not painted");
+    public static Point CenterOf(string name) => RequireBounds(name).Center;
+    public static Bounds RequireBounds(string name) => BoundsOf(name) ?? throw new InvalidOperationException($"probe '{name}' was not painted");
 
     /// <summary>Waits until the window has drawn n more frames (or ~1 s per frame passes: hidden windows may not tick).</summary>
     public static async Task Frames(Window window, int n = 1)

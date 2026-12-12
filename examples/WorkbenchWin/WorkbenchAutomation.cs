@@ -227,12 +227,10 @@ static class WorkbenchAutomation
         {
             var img = native.CaptureFrame();
             if (img is null) { d.Add("renderer", "capture " + name, false, "CaptureFrame returned null", informational: true); return; }
-            var colors = new HashSet<uint>();
-            for (int i = 0; i + 3 < img.Pixels.Length && colors.Count < 4096; i += 4 * 97)
-                colors.Add((uint)(img.Pixels[i] << 16 | img.Pixels[i + 1] << 8 | img.Pixels[i + 2]));
+            int colors = PngWriter.CountColors(img.Pixels);
             string? file = null;
             if (d.Directory is { } dir) { file = Path.Combine(dir, name + ".png"); PngWriter.Write(file, img); }
-            d.Add("renderer", "capture " + name, colors.Count > 1, $"{img.Width}x{img.Height} px read back, ~{colors.Count} distinct sampled colours, png {file ?? "-"}", informational: true);
+            d.Add("renderer", "capture " + name, colors > 1, $"{img.Width}x{img.Height} px read back, ~{colors} distinct sampled colours, png {file ?? "-"}", informational: true);
         }
         catch (Exception e) { d.Exception("capture " + name, e); }
     }

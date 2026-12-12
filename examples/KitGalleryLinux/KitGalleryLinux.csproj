@@ -2,6 +2,7 @@
   <PropertyGroup>
     <GpxMacApp>false</GpxMacApp>
     <GpxExampleShared>false</GpxExampleShared>
+    <GpxExampleCapture>true</GpxExampleCapture>
     <RuntimeIdentifier>linux-x64</RuntimeIdentifier>
   </PropertyGroup>
   <!-- A Native AOT executable never loads the referenced projects' XML docs or PDBs: keep them out of the publish folder.
@@ -15,8 +16,8 @@
     <ProjectReference Include="$(GpxRoot)src/Gpx.Kit/Gpx.Kit.csproj" />
     <ProjectReference Include="$(GpxRoot)src/Gpx.Renderer.Wgpu/Gpx.Renderer.Wgpu.csproj" />
     <ProjectReference Include="$(GpxRoot)tests/Gpx.TestKit/Gpx.TestKit.csproj" />
-    <Compile Include="../KitGallery/GalleryView.cs" LinkBase="KitGallery" />
-    <Compile Include="../Shared/Probe.cs;../Shared/PngWriter.cs;../Shared/CaptureRecord.cs" LinkBase="Shared" />
+    <Compile Include="../KitGallery/GalleryView.cs;../KitGallery/GalleryChecks.cs" LinkBase="KitGallery" />
+    <Compile Include="../Shared/Probe.cs;../Shared/PngWriter.cs;../Shared/CaptureRecord.cs;../Shared/SelfTestSession.cs" LinkBase="Shared" />
     <Compile Include="../KitGalleryWin/Portable/*.cs" LinkBase="Portable" />
   </ItemGroup>
   <Import Project="$(GpxRoot)src/Gpx.Renderer.Wgpu/build/Gpx.Renderer.Wgpu.targets" />

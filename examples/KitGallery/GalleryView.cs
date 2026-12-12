@@ -12,6 +12,17 @@ public sealed record OpenPalette : IAction;
 /// <summary>One card per component group; all values are owned here and passed into Kit components.</summary>
 public sealed class GalleryView : IRender<GalleryView>
 {
+    internal static WindowHandle<GalleryView> Open(App cx, Size? size = null, bool focus = true)
+    {
+        cx.BindKeys(new KeyBinding("secondary-k", new OpenPalette(), "KitGallery"));
+        return cx.OpenWindow(new WindowOptions
+        {
+            Title = "Gpx Kit Gallery", Bounds = new Bounds(new Point(100, 70), size ?? new Size(1120, 820)),
+            Focus = focus,
+            BackgroundColor = Gpx.Styling.Theme.Light.Colors.Surface
+        }, (window, app) => app.New<GalleryView>(c => new GalleryView(window, c)));
+    }
+
     public static GalleryView? Current { get; private set; }
 
     /// <summary>Also the accessible name; the binding is read from the keymap.</summary>

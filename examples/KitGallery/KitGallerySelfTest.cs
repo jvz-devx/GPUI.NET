@@ -9,8 +9,13 @@ namespace KitGalleryExample;
 /// <summary>GPX_SELFTEST=1 / --self-test: drives the real window with synthesized AppKit events and checks state and presented pixels.</summary>
 static class KitGallerySelfTest
 {
-    static uint Rgb(Rgba c) => (uint)((int)MathF.Round(c.R * 255) << 16 | (int)MathF.Round(c.G * 255) << 8 | (int)MathF.Round(c.B * 255));
-    static Bounds B(string probe) => Probe.BoundsOf(probe) ?? throw new InvalidOperationException($"probe '{probe}' was not painted");
+    sealed class AppKitInput(Window native) : IGalleryInput
+    {
+        public void Click(Point logical) => native.SimulateClick(logical);
+        public void Keys(string keys) => native.SimulateKeystrokes(keys);
+        public void Text(string text) => native.SimulateText(text);
+        public bool PrivateClipboard => true;
+    }
 
     public static void Run(SelfTestRunner t, App cx, WindowHandle<GalleryView> handle, Window native)
     {
@@ -18,93 +23,13 @@ static class KitGallerySelfTest
         {
             var window = handle.Window;
             float s = native.ScaleFactor;
-            PixelProbe At(string name, string probe, float dx, float dy, Rgba expect, int tol = 8)
-            {
-                var b = B(probe);
-                return new(name, (int)((b.Left + dx) * s), (int)((dy < 0 ? b.Center.Y : b.Top + dy) * s), Rgb(expect), tol);
-            }
             async Task Frames(int n = 2) => await Probe.Frames(window, n);
             var view = GalleryView.Current!;
 
             await Frames(3);
             t.Renderer(native);
-            string[] probes = ["dark-switch", "btn-primary", "btn-destructive", "open-dialog", "file-menu", "sort", "grid"];
-            var missing = probes.Where(p => Probe.BoundsOf(p) is null).ToList();
-            t.Check("layout:all-probes-painted", missing.Count == 0, missing.Count == 0 ? $"{probes.Length} probes painted" : "missing: " + string.Join(", ", missing));
-            if (missing.Count > 0) return;
+            if (!await GalleryChecks.Exercise(t, cx, view, native, s, new AppKitInput(native))) return;
 
-            var light = KitTheme.Neutral(KitTheme.Light).Colors;
-            t.Capture("light", native,
-                At("primary-fill", "btn-primary", 5, -1, light.Primary),
-                At("destructive-fill", "btn-destructive", 5, -1, light.Destructive));
-
-            // Dialog: open by click, Tab cycles inside, Escape closes and focus returns to the opener (Space reopens it).
-            native.SimulateClick(B("open-dialog").Center);
-            await Frames();
-            t.Check("dialog:opens-on-click", view.DialogOpen, $"open={view.DialogOpen}");
-            t.Capture("dialog-open", native);
-            native.SimulateKeystrokes("tab tab tab");
-            await Frames();
-            t.Check("dialog:tab-stays-inside", view.DialogOpen, "tab x3 keeps the dialog open and focus trapped");
-            native.SimulateKeystrokes("escape");
-            await Frames();
-            t.Check("dialog:escape-closes", !view.DialogOpen, view.Status);
-            int opens = view.DialogOpens;
-            native.SimulateKeystrokes("space");
-            await Frames();
-            t.Check("dialog:focus-restored-to-opener", view.DialogOpen && view.DialogOpens == opens + 1, "space after escape reopened the dialog from the opener");
-            native.SimulateKeystrokes("escape");
-            await Frames();
-
-            // Dropdown: click opens, Down + Enter selects the first item.
-            native.SimulateClick(B("file-menu").Center);
-            await Frames();
-            native.SimulateKeystrokes("down enter");
-            await Frames();
-            t.Check("menu:keyboard-select", view.Status == "Menu: New file", view.Status);
-
-            // Command palette: cmd-k, type, Enter runs the best match.
-            int toasts = cx.Toasts().Count;
-            native.SimulateKeystrokes("secondary-k");
-            await Frames();
-            t.Check("palette:cmd-k-opens", view.PaletteOpen, $"open={view.PaletteOpen}");
-            native.SimulateText("toast");
-            await Frames();
-            native.SimulateKeystrokes("enter");
-            await Frames();
-            t.Check("palette:runs-command", !view.PaletteOpen && cx.Toasts().Count == toasts + 1, view.Status);
-
-            // DataGrid: click a cell, extend with Shift+Down, then sort: the same records stay selected.
-            var g = B("grid");
-            native.SimulateClick(new Point(g.Left + 64 + 40, g.Top + 1 + 36 + 16));
-            await Frames();
-            native.SimulateKeystrokes("down shift-down shift-down");
-            await Frames();
-            var sel = view.Grid.Selection;
-            t.Check("grid:keyboard-range", sel.Cursor?.Row == 3 && sel.SelectedCount(view.Rows) == 3, $"cursor={sel.Cursor}, selected={sel.SelectedCount(view.Rows)}");
-            if (Environment.GetEnvironmentVariable("GPX_PASTEBOARD_NAME") is { Length: > 0 })
-            {
-                native.SimulateKeystrokes("secondary-c");
-                await Frames();
-                var text = cx.ReadClipboardText() ?? "";
-                t.Check("grid:copy-tsv-private-pasteboard", text.Split('\n').Length == 3 && text.Contains("Alan"), text.Replace("\n", "\\n"));
-            }
-            native.SimulateClick(B("sort").Center);
-            await Frames();
-            t.Check("grid:sort-keeps-selection", sel.Cursor?.Row == 3 && sel.IsRowSelected(1) && sel.IsRowSelected(3) && view.Rows.IndexOf(3) != 3,
-                $"cursor={sel.Cursor}, row 3 now at index {view.Rows.IndexOf(3)}");
-
-            // Light → dark through the switch: colors change, geometry does not.
-            var before = probes.ToDictionary(p => p, B);
-            native.SimulateClick(B("dark-switch").Center);
-            await Frames(3);
-            var dark = KitTheme.Neutral(KitTheme.Dark).Colors;
-            t.Check("theme:dark", view.Dark && cx.KitTheme().Appearance == Gpx.Styling.ThemeAppearance.Dark, cx.KitTheme().Name);
-            var moved = probes.Where(p => B(p) != before[p]).ToList();
-            t.Check("theme:geometry-unchanged", moved.Count == 0, moved.Count == 0 ? "probe bounds identical" : "moved: " + string.Join(", ", moved));
-            t.Capture("dark", native,
-                At("primary-fill", "btn-primary", 5, -1, dark.Primary),
-                At("destructive-fill", "btn-destructive", 5, -1, dark.Destructive));
             // Accessibility: walk the NSAccessibility tree in-process (no VoiceOver, no TCC permission).
             async Task<string> DumpUntil(Func<string, bool> ready)
             {

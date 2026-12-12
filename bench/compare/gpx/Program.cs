@@ -9,6 +9,9 @@ namespace CompareGpx;
 
 public static class Program
 {
+#if CMP_LINUX
+    [System.Runtime.Versioning.SupportedOSPlatform("linux")]
+#endif
     [STAThread]
     public static int Main(string[] args)
     {

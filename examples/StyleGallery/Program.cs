@@ -1,19 +1,12 @@
 using Gpx;
-using Gpx.Platform.Mac;
-using Gpx.Renderer.Wgpu;
+using Gpx.Examples;
 
 namespace StyleGalleryExample;
 
 public static class Program
 {
-    public static int Main(string[] args)
-    {
-        // Same renderer selection as the other examples: wgpu registered, GPX_RENDERER=metal picks the built-in Metal renderer.
-        Renderers.Register(new WgpuRendererFactory());
-        var platform = new MacPlatform();
-        var selfTest = Gpx.Examples.SelfTestRunner.Requested(args) ? new Gpx.Examples.SelfTestRunner("StyleGallery", platform, args) : null;
-
-        Application.New(platform).Run(cx =>
+    public static int Main(string[] args) =>
+        MacExample.Run("StyleGallery", args, (cx, selfTest) =>
         {
             cx.BindKeys(
                 new KeyBinding("secondary-t", new ToggleThemeAction(), "Gallery"),
@@ -25,8 +18,6 @@ public static class Program
                 (window, cx) => cx.New<Gallery>(cx => new Gallery(window, cx)));
 
             if (selfTest is not null) StyleGallerySelfTest.Run(selfTest, cx, handle, handle.Window);
-            else if (!Gpx.Examples.SelfTestRunner.NoActivate) cx.Activate(true);
+            else if (!SelfTestRunner.NoActivate) cx.Activate(true);
         });
-        return selfTest?.ExitCode ?? 0;
-    }
 }

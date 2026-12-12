@@ -1,26 +1,15 @@
 using Gpx;
-using Gpx.Platform.Mac;
-using Gpx.Renderer.Wgpu;
+using Gpx.Examples;
 
 namespace KitGalleryExample;
 
 public static class Program
 {
-    public static int Main(string[] args)
-    {
-        Renderers.Register(new WgpuRendererFactory());
-        var platform = new MacPlatform();
-        var selfTest = Gpx.Examples.SelfTestRunner.Requested(args) ? new Gpx.Examples.SelfTestRunner("KitGallery", platform, args) : null;
-
-        Application.New(platform).Run(cx =>
+    public static int Main(string[] args) =>
+        MacExample.Run("KitGallery", args, (cx, selfTest) =>
         {
-            cx.BindKeys(new KeyBinding("secondary-k", new OpenPalette(), "KitGallery"));
-            var handle = cx.OpenWindow(
-                new WindowOptions { Title = "Gpx Kit Gallery", Bounds = new Bounds(100, 70, 1120, 820), BackgroundColor = Gpx.Styling.Theme.Light.Colors.Surface },
-                (window, cx) => cx.New<GalleryView>(cx => new GalleryView(window, cx)));
+            var handle = GalleryView.Open(cx);
             if (selfTest is not null) KitGallerySelfTest.Run(selfTest, cx, handle, handle.Window);
-            else if (!Gpx.Examples.SelfTestRunner.NoActivate) cx.Activate(true);
+            else if (!SelfTestRunner.NoActivate) cx.Activate(true);
         });
-        return selfTest?.ExitCode ?? 0;
-    }
 }

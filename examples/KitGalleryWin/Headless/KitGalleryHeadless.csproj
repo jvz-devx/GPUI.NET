@@ -2,6 +2,7 @@
   <PropertyGroup>
     <GpxMacApp>false</GpxMacApp>
     <GpxExampleShared>false</GpxExampleShared>
+    <GpxExampleCapture>true</GpxExampleCapture>
     <RuntimeIdentifier Condition="$([MSBuild]::IsOSPlatform('OSX'))">osx-arm64</RuntimeIdentifier>
     <RuntimeIdentifier Condition="!$([MSBuild]::IsOSPlatform('OSX'))">$(NETCoreSdkRuntimeIdentifier)</RuntimeIdentifier>
     <RootNamespace>KitGalleryExample</RootNamespace>
@@ -16,8 +17,8 @@
     <ProjectReference Include="$(GpxRoot)src/Gpx.Kit/Gpx.Kit.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="../../KitGallery/GalleryView.cs" LinkBase="KitGallery" />
+    <Compile Include="../../KitGallery/GalleryView.cs;../../KitGallery/GalleryChecks.cs" LinkBase="KitGallery" />
     <Compile Include="../Portable/*.cs" Exclude="../Portable/DesktopGallery.cs" LinkBase="Portable" />
-    <Compile Include="../../Shared/Probe.cs;../../Shared/PngWriter.cs;../../Shared/CaptureRecord.cs" LinkBase="Shared" />
+    <Compile Include="../../Shared/Probe.cs;../../Shared/PngWriter.cs;../../Shared/CaptureRecord.cs;../../Shared/SelfTestSession.cs" LinkBase="Shared" />
   </ItemGroup>
 </Project>

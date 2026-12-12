@@ -241,12 +241,10 @@ sealed class LinuxEvidence
         foreach (var (kind, img) in captures)
         {
             if (img is null) { ev.Log($"capture {name} {kind}: null"); continue; }
-            var colors = new HashSet<uint>();
-            for (int i = 0; i + 3 < img.Pixels.Length && colors.Count < 4096; i += 4 * 97)
-                colors.Add((uint)(img.Pixels[i] << 16 | img.Pixels[i + 1] << 8 | img.Pixels[i + 2]));
+            int colors = PngWriter.CountColors(img.Pixels);
             string file = Path.Combine(ev.Dir!, $"{name}-{kind}.png");
             try { PngWriter.Write(file, img); } catch (Exception e) { ev.Log("png write failed: " + e.Message); }
-            ev.Check($"capture {name} ({kind} readback) is not blank", colors.Count > 8, $"{img.Width}x{img.Height} px, ~{colors.Count} distinct sampled colours, {Path.GetFileName(file)}");
+            ev.Check($"capture {name} ({kind} readback) is not blank", colors > 8, $"{img.Width}x{img.Height} px, ~{colors} distinct sampled colours, {Path.GetFileName(file)}");
         }
     }
 

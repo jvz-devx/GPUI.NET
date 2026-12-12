@@ -9,9 +9,6 @@ namespace KitGalleryExample;
 
 static class PortableKitSelfTest
 {
-    static uint Rgb(Rgba c) => (uint)((int)MathF.Round(c.R * 255) << 16 | (int)MathF.Round(c.G * 255) << 8 | (int)MathF.Round(c.B * 255));
-    static Bounds B(string probe) => Probe.BoundsOf(probe) ?? throw new InvalidOperationException($"probe '{probe}' was not painted");
-
     // Label and the Gpx roles accepted for it (the macOS self-test checks the same controls).
     internal static readonly (string Label, AccessibilityRole[] Roles)[] KeyNodes =
     [
@@ -59,11 +56,6 @@ static class PortableKitSelfTest
             await Frames(3);
             for (int i = 0; i < 20 && Probe.BoundsOf("grid") is null; i++) await Frames(1);
             float s = window.ScaleFactor;
-            PixelProbe At(string name, string probe, float dx, float dy, Rgba expect, int tol = 8)
-            {
-                var b = B(probe);
-                return new(name, (int)((b.Left + dx) * s), (int)((dy < 0 ? b.Center.Y : b.Top + dy) * s), Rgb(expect), tol);
-            }
             var ri = window.RendererInfo;
             t.Fact("renderer", ri.ToString());
             if (Environment.GetEnvironmentVariable("GPX_RENDERER") is "wgpu")
@@ -73,93 +65,7 @@ static class PortableKitSelfTest
             t.Fact("contentSize", $"{window.ViewportSize.Width}x{window.ViewportSize.Height}");
             t.Fact("palette_button_label", GalleryView.PaletteButtonLabel(cx));
 
-            string[] probes = ["dark-switch", "btn-primary", "btn-destructive", "open-dialog", "file-menu", "sort", "grid"];
-            var missing = probes.Where(p => Probe.BoundsOf(p) is null).ToList();
-            t.Check("layout:all-probes-painted", missing.Count == 0, missing.Count == 0 ? $"{probes.Length} probes painted" : "missing: " + string.Join(", ", missing));
-            if (missing.Count > 0) return;
-            var viewport = new Bounds(Point.Zero, window.ViewportSize);
-            var body = view.BodyScroll;
-            var bodyViewport = viewport.Intersect(body.Bounds);
-            var offscreen = probes.Where(p => p is not ("sort" or "grid") &&
-                !(p == "dark-switch" ? viewport : bodyViewport).Contains(B(p).Center)).ToList();
-
-            var light = KitTheme.Neutral(KitTheme.Light).Colors;
-            t.Capture("light", window,
-                At("primary-fill", "btn-primary", 5, -1, light.Primary),
-                At("destructive-fill", "btn-destructive", 5, -1, light.Destructive));
-
-            // Dialog: open by click, Tab cycles inside, Escape closes and focus returns to the opener (Space reopens it).
-            d.Click(B("open-dialog").Center); await Frames();
-            t.Check("dialog:opens-on-click", view.DialogOpen, $"open={view.DialogOpen}");
-            t.Capture("dialog-open", window);
-            bool stayedInside = true;
-            for (int i = 0; i < 3; i++)
-            {
-                d.Keys("tab"); await Frames();
-                stayedInside &= window.FocusPath.Any(node => node.Id?.ToString().Contains("dialog:panel", StringComparison.Ordinal) == true);
-            }
-            t.Check("dialog:tab-stays-inside", view.DialogOpen && stayedInside, $"tab x3 inside dialog: {stayedInside}; focus: {string.Join("/", window.FocusPath.Select(node => node.Id))}");
-            d.Keys("escape"); await Frames();
-            t.Check("dialog:escape-closes", !view.DialogOpen, view.Status);
-            int opens = view.DialogOpens;
-            d.Keys("space"); await Frames();
-            t.Check("dialog:focus-restored-to-opener", view.DialogOpen && view.DialogOpens == opens + 1, "space after escape reopened the dialog from the opener");
-            d.Keys("escape"); await Frames();
-
-            // Dropdown: click opens, Down + Enter selects the first item.
-            d.Click(B("file-menu").Center); await Frames();
-            d.Keys("down enter"); await Frames();
-            t.Check("menu:keyboard-select", view.Status == "Menu: New file", view.Status);
-
-            // Command palette: secondary-k (ctrl-k here), type, Enter runs the best match.
-            d.Keys("secondary-k"); await Frames();
-            t.Check("palette:secondary-k-opens", view.PaletteOpen, $"open={view.PaletteOpen}");
-            d.Text("toast"); await Frames();
-            d.Keys("enter"); await Frames();
-            t.Check("palette:runs-command", !view.PaletteOpen && view.Status == "Toast from palette.", view.Status);
-
-            // DataGrid: click a cell, extend with Shift+Down, then sort: the same records stay selected.
-            var initialOffset = body.Offset;
-            Point FirstCell() => new(B("grid").Left + 64 + 40, B("grid").Top + 1 + 36 + 16);
-            if (!bodyViewport.Contains(B("grid").Center) || !bodyViewport.Contains(B("sort").Center) || !bodyViewport.Contains(FirstCell()))
-            {
-                // Place the sort button and the first rows together inside the scrolling body.
-                body.ScrollBy(new Point(0, bodyViewport.Top + 8 - B("sort").Top));
-                await Frames();
-            }
-            foreach (var probe in new[] { "sort", "grid" })
-                if (!bodyViewport.Contains(B(probe).Center)) offscreen.Add(probe);
-            if (!bodyViewport.Contains(FirstCell())) offscreen.Add("first grid cell");
-            t.Check("layout:probes-inside-viewport", offscreen.Count == 0,
-                $"viewport={viewport.Size}, body={bodyViewport}, scrollY={body.Offset.Y}, sort={B("sort").Center}, grid={B("grid").Center}, cell={FirstCell()}; outside: {string.Join(", ", offscreen)}");
-            d.Click(FirstCell()); await Frames();
-            d.Keys("down shift-down shift-down"); await Frames();
-            var sel = view.Grid.Selection;
-            t.Check("grid:keyboard-range", sel.Cursor?.Row == 3 && sel.SelectedCount(view.Rows) == 3, $"cursor={sel.Cursor}, selected={sel.SelectedCount(view.Rows)}");
-            if (d.PrivateClipboard && Environment.GetEnvironmentVariable("GPX_PASTEBOARD_NAME") is { Length: > 0 })
-            {
-                d.Keys("secondary-c"); await Frames();
-                var text = cx.ReadClipboardText() ?? "";
-                t.Check("grid:copy-tsv-private-clipboard", text.Split('\n').Length == 3 && text.Contains("Alan"), text.Replace("\n", "\\n"));
-            }
-            else t.NotChecked("grid:copy-tsv-private-clipboard", d.PrivateClipboard
-                ? "GPX_PASTEBOARD_NAME not set: copy would write the real clipboard"
-                : "this backend has no private clipboard (GPX_PASTEBOARD_NAME); a copy would write the desktop's clipboard");
-            d.Click(B("sort").Center); await Frames();
-            t.Check("grid:sort-keeps-selection", sel.Cursor?.Row == 3 && sel.IsRowSelected(1) && sel.IsRowSelected(3) && view.Rows.IndexOf(3) != 3,
-                $"cursor={sel.Cursor}, row 3 now at index {view.Rows.IndexOf(3)}");
-
-            // Light -> dark through the switch: colors change, geometry does not.
-            if (body.Offset != initialOffset) { body.Offset = initialOffset; await Frames(); }
-            var before = probes.ToDictionary(p => p, B);
-            d.Click(B("dark-switch").Center); await Frames(3);
-            var dark = KitTheme.Neutral(KitTheme.Dark).Colors;
-            t.Check("theme:dark", view.Dark && cx.KitTheme().Appearance == Gpx.Styling.ThemeAppearance.Dark, cx.KitTheme().Name);
-            var moved = probes.Where(p => B(p) != before[p]).ToList();
-            t.Check("theme:geometry-unchanged", moved.Count == 0, moved.Count == 0 ? "probe bounds identical" : "moved: " + string.Join(", ", moved));
-            t.Capture("dark", window,
-                At("primary-fill", "btn-primary", 5, -1, dark.Primary),
-                At("destructive-fill", "btn-destructive", 5, -1, dark.Destructive));
+            if (!await GalleryChecks.Exercise(t, cx, view, window, s, d)) return;
 
             // Accessibility, Gpx level: the tree every backend exports (NSAccessibility, UIA, AT-SPI read this).
             bool wasActive = window.AccessibilityActive;

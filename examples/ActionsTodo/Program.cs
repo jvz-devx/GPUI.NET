@@ -1,21 +1,12 @@
 using Gpx;
 using Gpx.Examples;
-using Gpx.Platform.Mac;
-using Gpx.Renderer.Wgpu;
 
 namespace ActionsTodoExample;
 
 public static class Program
 {
-    public static int Main(string[] args)
-    {
-        // Register the wgpu renderer. With it registered, windows use wgpu; GPX_RENDERER=metal picks the built-in
-        // Metal renderer instead. Without this line every window uses Metal.
-        Renderers.Register(new WgpuRendererFactory());
-        var platform = new MacPlatform();
-        var selfTest = SelfTestRunner.Requested(args) ? new SelfTestRunner("ActionsTodo", platform, args) : null;
-
-        Application.New(platform).Run(cx =>
+    public static int Main(string[] args) =>
+        MacExample.Run("ActionsTodo", args, (cx, selfTest) =>
         {
             cx.BindKeys(
                 new KeyBinding("secondary-enter", new AddTodo(), "TodoList"),
@@ -44,6 +35,4 @@ public static class Program
             if (selfTest is not null) TodoSelfTest.Run(selfTest, cx, store, main, mainNative, summary, summaryNative);
             else if (!SelfTestRunner.NoActivate) { main.Window.Activate(); cx.Activate(true); }
         });
-        return selfTest?.ExitCode ?? 0;
-    }
 }

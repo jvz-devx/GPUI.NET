@@ -21,22 +21,20 @@ static class WorkbenchSelfTest
             {
                 float sc = native.ScaleFactor;
                 var vp = handle.Window.ViewportSize;
-                uint bg = Rgb(theme.Colors.Background);
+                uint bg = PixelProbe.Rgb(theme.Colors.Background);
                 return [
                     new("header-top-left", (int)(3 * sc), (int)(3 * sc), bg, 6),
                     new("statusbar-bottom-right", (int)((vp.Width - 3) * sc), (int)((vp.Height - 3) * sc), bg, 6),
                 ];
             }
-            static uint Rgb(Rgba c) => (uint)((int)MathF.Round(c.R * 255) << 16 | (int)MathF.Round(c.G * 255) << 8 | (int)MathF.Round(c.B * 255));
             var w = handle.Window;
             WorkbenchView V() => handle.Read(cx);
             WorkbenchState S() => state.Read(cx);
             DataGridStateView G() => new(V().Grid, S().Rows);
             async Task Settle(int n = 2) => await Probe.Frames(w, n);
-            Bounds B(string probe) => Probe.BoundsOf(probe) ?? throw new InvalidOperationException($"probe '{probe}' was not painted");
             Point Cell(int visibleRow, int col)
             {
-                var g = B("grid");
+                var g = Probe.RequireBounds("grid");
                 float x = g.Left + 1;
                 for (int i = 0; i < col; i++) x += ColumnWidths[i];
                 return new Point(x + ColumnWidths[col] / 2, g.Top + 1 + HeaderHeight + visibleRow * RowHeight + RowHeight / 2);
@@ -55,7 +53,7 @@ static class WorkbenchSelfTest
             t.Check("grid:click-selects-cell", G().Cursor == (0, 1) && gridFocus is not null && Equals(w.FocusedHandle, gridFocus), $"cursor={G().Cursor}, focus={Focus()}, grid has focus={Equals(w.FocusedHandle, gridFocus)}");
 
             // 2. Scroll with the wheel, then keyboard jumps to the end and back.
-            var gb = B("grid");
+            var gb = Probe.RequireBounds("grid");
             native.SimulateScroll(new Point(gb.Left + gb.Width / 2, gb.Top + gb.Height / 2), new Point(0, -2400));
             await Settle(3);
             var vr = V().Grid.ScrollHandle.VisibleRange;
@@ -142,7 +140,7 @@ static class WorkbenchSelfTest
             native.SimulateClick(Cell(2, 1));
             native.SimulateKeystrokes("shift-down shift-down");
             await Settle();
-            var del = B("delete-button");
+            var del = Probe.RequireBounds("delete-button");
             var delCenter = new Point(del.Left + del.Width / 2, del.Top + del.Height / 2);
             native.SimulateMouseDown(delCenter);
             await Settle();
@@ -164,7 +162,7 @@ static class WorkbenchSelfTest
 
             // 9. Split view: drag the splitter, then resize and hide/show from the keyboard.
             float w0 = S().SidebarWidth;
-            var sp = B("splitter");
+            var sp = Probe.RequireBounds("splitter");
             var p0 = new Point(sp.Left + sp.Width / 2, sp.Top + sp.Height / 2);
             native.SimulateMouseMove(p0);
             native.SimulateMouseDown(p0);
@@ -173,8 +171,8 @@ static class WorkbenchSelfTest
             native.SimulateMouseUp(new Point(p0.X + 80, p0.Y));
             await Settle();
             float w1 = S().SidebarWidth;
-            t.Check("split:drag-resizes-sidebar", Math.Abs(w1 - (w0 + 80)) <= 1 && Math.Abs(B("splitter").Left - (sp.Left + 80)) <= 1,
-                $"sidebar {w0} → {w1} px, splitter x {sp.Left} → {B("splitter").Left}");
+            t.Check("split:drag-resizes-sidebar", Math.Abs(w1 - (w0 + 80)) <= 1 && Math.Abs(Probe.RequireBounds("splitter").Left - (sp.Left + 80)) <= 1,
+                $"sidebar {w0} → {w1} px, splitter x {sp.Left} → {Probe.RequireBounds("splitter").Left}");
             native.SimulateKeystrokes("secondary-]");
             await Settle();
             t.Check("split:cmd-]-widens", Math.Abs(S().SidebarWidth - (w1 + 20)) <= 1, $"sidebar {w1} → {S().SidebarWidth} px");
@@ -202,7 +200,7 @@ static class WorkbenchSelfTest
             t.Fact("surfaceStatus", surf.Source.Status.ToString());
             t.Fact("surfaceLastError", surf.Source.LastError);
             t.Fact("surfaceSize", $"{surf.Source.Size.Width}x{surf.Source.Size.Height}");
-            var sb = B("surface");
+            var sb = Probe.RequireBounds("surface");
             if (surf.Source.Status == SurfaceStatus.Unsupported)
             {
                 t.Blocked("surface:pixels-change", "renderer has no surface host: " + surf.Source.LastError);
@@ -237,7 +235,7 @@ static class WorkbenchSelfTest
 
             if (surf.Source.Status != SurfaceStatus.Unsupported)
             {
-                var sw = B("animate-switch");
+                var sw = Probe.RequireBounds("animate-switch");
                 native.SimulateClick(new Point(sw.Left + 12, sw.Top + sw.Height / 2));
                 await Settle(2);
                 await SelfTestRunner.Delay(120);
@@ -258,7 +256,7 @@ static class WorkbenchSelfTest
                 SurfacePanel P() => V().Surface.Read(cx);
                 string rname = native.RendererInfo?.Renderer ?? "?";
                 bool expectGpu = rname is "wgpu" or "metal";   // both renderers have GPU targets and the sample has a shader for each
-                var gsw = B("gpu-switch");
+                var gsw = Probe.RequireBounds("gpu-switch");
                 var gswAt = new Point(gsw.Left + 12, gsw.Top + gsw.Height / 2);
                 native.SimulateClick(gswAt);
                 await Settle(2);

@@ -37,13 +37,7 @@ static class DesktopGallery
                 var platform = createPlatform();
                 Application.New(platform).Run(cx =>
                 {
-                    cx.BindKeys(new KeyBinding("secondary-k", new OpenPalette(), "KitGallery"));
-                    var handle = cx.OpenWindow(new WindowOptions
-                    {
-                        Title = "Gpx Kit Gallery", Bounds = new Bounds(100, 70, 1120, 820),
-                        Focus = !KitSelfTestRunner.NoActivate,
-                        BackgroundColor = Gpx.Styling.Theme.Light.Colors.Surface
-                    }, (window, app) => app.New<GalleryView>(c => new GalleryView(window, c)));
+                    var handle = GalleryView.Open(cx, focus: !KitSelfTestRunner.NoActivate);
                     if (evidence is not null) PortableKitSelfTest.Run(evidence, cx, handle, createDriver(platform, handle.Window));
                     else if (!KitSelfTestRunner.NoActivate) cx.Activate(true);
                 });
