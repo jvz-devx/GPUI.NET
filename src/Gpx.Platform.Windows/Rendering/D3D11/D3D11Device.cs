@@ -19,24 +19,24 @@ internal sealed unsafe partial class D3D11Device : IDisposable
     public IntSize Size => _target.Size;
     public nint TargetView => _target.View;
 
-    public D3D11Device(nint hwnd, IntSize size)
+    public D3D11Device(nint hwnd, IntSize size, bool warp)
     {
         _hwnd = hwnd;
         try
         {
             int level = 0xb000; // D3D_FEATURE_LEVEL_11_0 only, for shader model 5.
             fixed (nint* device = &_device, context = &_context)
-                Check(D3D11CreateDevice(0, 1 /* HARDWARE */, 0, 0, &level, 1, 7 /* D3D11_SDK_VERSION */,
-                    device, null, context), "D3D11CreateDevice (hardware FL11_0)");
+                Check(D3D11CreateDevice(0, warp ? 5 /* WARP */ : 1 /* HARDWARE */, 0, 0, &level, 1, 7 /* D3D11_SDK_VERSION */,
+                    device, null, context), warp ? "D3D11CreateDevice (WARP FL11_0)" : "D3D11CreateDevice (hardware FL11_0)");
             size = TargetSize(size);
-            Info = InitializeDxgi(size);
+            Info = InitializeDxgi(size, warp);
             _target = new D3D11Target(_device, size);
         }
         catch { Dispose(); throw; }
     }
 
     // Use the device's actual adapter and its factory, including on hybrid GPU systems.
-    RendererInfo InitializeDxgi(IntSize size)
+    RendererInfo InitializeDxgi(IntSize size, bool warp)
     {
         nint dxgi = 0, adapter = 0, adapter1 = 0;
         try
@@ -51,11 +51,12 @@ internal sealed unsafe partial class D3D11Device : IDisposable
             var description = new ReadOnlySpan<char>(desc.Description, 128);
             int end = description.IndexOf('\0');
             string name = (end < 0 ? description : description[..end]).ToString();
-            if ((desc.Flags & 2 /* DXGI_ADAPTER_FLAG_SOFTWARE */) != 0 || (desc.VendorId == 0x1414 && desc.DeviceId == 0x008c))
+            bool software = (desc.Flags & 2 /* DXGI_ADAPTER_FLAG_SOFTWARE */) != 0 || (desc.VendorId == 0x1414 && desc.DeviceId == 0x008c);
+            if (software && !warp)
                 throw new PlatformNotSupportedException($"D3D11 requires a hardware adapter, got {name}.");
 
             if (_hwnd != 0) CreateSwapChain(adapter, size);
-            return new("d3d11", "Dx11", name, desc.VendorId == 0x15ad ? "VirtualGpu" : "Unknown", false,
+            return new("d3d11", "Dx11", name, software ? "Cpu" : desc.VendorId == 0x15ad ? "VirtualGpu" : "Unknown", software,
                 $"Direct3D 11 FL11_0 ({desc.VendorId:X4}:{desc.DeviceId:X4})");
         }
         finally { Release(ref adapter1); Release(ref adapter); Release(ref dxgi); }

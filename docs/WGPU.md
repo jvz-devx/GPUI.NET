@@ -144,9 +144,10 @@ Windows swaps to software-gdi, X11 and Wayland to their software renderers, macO
 that refuses the swap chain without a visible session change); device loss that wgpu has not yet reported to the device-loss callback;
 and the `SURFACE_VIEW_FORMATS` downlevel flag when a surface offers only sRGB formats. Fixing these needs an error-returning configure.
 
-When a draw cannot acquire a surface texture, the renderer submits queued uploads without a draw or a GPU wait.
-Otherwise each skipped frame can retain staging buffers until the next successful submission. The latest frame
-remains available for capture and retry.
+When a draw cannot acquire a surface texture, the renderer still submits queued uploads. Otherwise each skipped
+frame can retain staging buffers until the next successful submission. Hardware adapters never wait on this path.
+On consecutive skips a CPU adapter can fall behind without swap-chain pacing. The renderer polls for outstanding
+submissions with an 8 ms budget before adding more work. The latest frame remains available for capture and retry.
 
 **Tests.** `gate/*` use a fake surface (tests/Gpx.Wgpu.Tests/FakeSurface.cs) that applies wgpu-core's configure rules
 and asserts no call would have aborted; `window/gate…` and `window/occlusion…` cover real macOS windows.

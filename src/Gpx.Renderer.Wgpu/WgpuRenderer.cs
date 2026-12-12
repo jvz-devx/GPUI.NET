@@ -370,7 +370,7 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
         {
             // Queue writes hold staging memory until the next submit. Flush this frame's buffers and any
             // pre-draw atlas/surface uploads even if no drawable arrives. Capture and retry reuse the buffers.
-            if (!_ctx.DeviceLost) wgpuQueueSubmit(_ctx.Queue, 0, null);
+            SubmitSkippedUploads();
             if (IsDisposed) return;
             RequestFallbackIfBlocked(immediately: _vulkanSurfaceFailed);
             if (IsDisposed) return;
@@ -383,6 +383,22 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
         }
         _pendingPresent = false;
         PresentEncoded(tex, t0);
+    }
+
+    void SubmitSkippedUploads()
+    {
+        // No swap-chain pacing while occluded. On a CPU adapter a burst of writes can starve
+        // the software queue and leave even a tiny capture behind seconds of pending copies.
+        // Give the previous submission a bounded chance to retire. Never block in a native
+        // wait or delay a visible frame, the first skip, or a hardware adapter.
+        if (_pendingPresent && _ctx.Info.IsSoftware)
+        {
+            long start = Stopwatch.GetTimestamp();
+            while (!_ctx.DeviceLost && wgpuDevicePoll(_ctx.Device, 0, null) == 0
+                && Stopwatch.GetElapsedTime(start).TotalMilliseconds < 8)
+                Thread.Sleep(1);
+        }
+        if (!_ctx.DeviceLost) wgpuQueueSubmit(_ctx.Queue, 0, null);
     }
 
     IntSize _lastPresentedSize;

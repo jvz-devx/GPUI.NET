@@ -66,7 +66,9 @@ $env:GPX_TEST_D3D11 = '1'
 ```
 
 Run in an interactive session for the window test. The offscreen tests also work over SSH. The environment
-flag makes a missing hardware device fail the offscreen tests instead of skipping them. The same flag with
+flag requires hardware. Without it, if DXGI lists only software adapters, the tests check that the window
+falls back to GDI and run the same pixel and swap-chain checks on an explicitly created WARP device.
+This does not enable WARP for application windows. The same flag with
 `packaging/verify-consumer.cs --window on` adds a hardware D3D11 window to the JIT and Native AOT checks.
 The installed app checks the selected renderer, reads pixels back and drives three Kit controls.
 

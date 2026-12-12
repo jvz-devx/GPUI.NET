@@ -2,6 +2,7 @@ using Gpx.Platform.Windows;
 using Gpx.Platform.Windows.Interop;
 using Gpx.Platform.Windows.Rendering;
 using Gpx.Platform.Windows.Text;
+using Gpx.Renderer.Wgpu;
 using Gpx.Testing;
 
 namespace Gpx.Windows.Tests;
@@ -16,10 +17,10 @@ static class D3D11Tests
     {
         void Offscreen(string name, Action<D3D11Renderer, Scene> check) => t.WindowsOnly("offscreen/" + name, "Windows D3D11 only", () =>
         {
-            RequireHardware();
+            bool warp = UseWarp();
             var scene = new Scene { ViewportSize = new(64, 48), ClearColor = Rgba.Transparent };
-            using var r = new D3D11Renderer(0, scene.ViewportSize, 1);
-            CheckInfo(r.Info);
+            using var r = new D3D11Renderer(0, scene.ViewportSize, 1, warp);
+            CheckInfo(r.Info, warp);
             check(r, scene);
         });
 
@@ -31,11 +32,13 @@ static class D3D11Tests
         t.WindowsOnly("desktop/GPX_RENDERER=d3d11 presents, blocks and recovers after resize", "Windows HWND only", Desktop);
     });
 
-    // Probe the runtime independently of the renderer. No swap chain: hardware can work in session 0.
-    // The required GPU lane bypasses the skip and lets device creation fail the test.
-    static unsafe void RequireHardware()
+    // D3D_DRIVER_TYPE_HARDWARE can succeed on Basic Render. Use the independent DXGI inventory
+    // to select WARP only on software-only machines; a required hardware lane must still fail.
+    static unsafe bool UseWarp()
     {
-        if (Environment.GetEnvironmentVariable("GPX_TEST_D3D11") == "1") return;
+        if (Environment.GetEnvironmentVariable("GPX_TEST_D3D11") == "1") return false;
+        var adapters = WgpuBackendChoice.Probe();
+        if (adapters.Count > 0 && adapters.All(a => a.Basic)) return true;
         nint device = 0;
         int level = 0;
         int hr = D3D11.D3D11CreateDeviceAndSwapChain(0, 1 /* hardware */, 0, 0, null, 0, 7,
@@ -44,15 +47,18 @@ static class D3D11Tests
         if (hr == unchecked((int)0x887A0004) /* DXGI_ERROR_UNSUPPORTED */ || (hr >= 0 && level < 0xb000))
             throw new TestSkippedException($"No D3D11 hardware at FL11_0 (HRESULT 0x{hr:X8}, level 0x{level:X})");
         Assert.True(hr >= 0, $"D3D11 hardware probe failed: 0x{hr:X8}");
+        return false;
     }
 
-    static void CheckInfo(RendererInfo info)
+    static void CheckInfo(RendererInfo info, bool warp)
     {
         Console.WriteLine("   " + info);
         Assert.Equal("d3d11", info.Renderer);
         Assert.Equal("Dx11", info.Backend);
-        Assert.False(info.IsSoftware || info.DeviceType == "Cpu", info.ToString());
-        Assert.False(string.IsNullOrWhiteSpace(info.Adapter) || info.Adapter.Contains("Basic Render Driver"), info.Adapter);
+        Assert.Equal(warp, info.IsSoftware, info.ToString());
+        Assert.Equal(warp, info.DeviceType == "Cpu", info.DeviceType);
+        Assert.False(string.IsNullOrWhiteSpace(info.Adapter));
+        if (!warp) Assert.False(info.Adapter.Contains("Basic Render Driver"), info.Adapter);
         Assert.True(info.Driver.Contains("FL11_0"), info.Driver);
         if (info.Adapter.Contains("VMware", StringComparison.OrdinalIgnoreCase)) Assert.Equal("VirtualGpu", info.DeviceType);
     }
@@ -204,7 +210,7 @@ static class D3D11Tests
     {
         if (WindowsEnvironment.SessionId == 0 || !WindowsEnvironment.WindowStationVisible)
             throw new TestSkippedException("No interactive desktop for an HWND swap chain");
-        RequireHardware();
+        bool warp = UseWarp();
         var preflight = SwapChainPreflight.Run();
         if (!preflight.Ok) throw new TestSkippedException("HWND preflight: " + preflight.Problem);
 
@@ -214,21 +220,39 @@ static class D3D11Tests
             Focus = false, Bounds = new(50, 50, 180, 110), Renderer = RendererPreference.Software });
         try
         {
-            Assert.True(w.Renderer is D3D11Renderer, $"got {w.RendererInfo}, fallback: {w.FallbackReason}");
-            CheckInfo(w.RendererInfo);
-            Assert.Null(w.FallbackReason);
-            var result = (IPresentationResult)w.Renderer!;
-            var gate = (IPresentGatedRenderer)w.Renderer!;
+            if (warp)
+            {
+                Assert.Equal("software-gdi", w.RendererName);
+                Assert.True(w.FallbackReason?.StartsWith("d3d11 startup failed:", StringComparison.Ordinal) == true, w.FallbackReason);
+            }
+            else
+            {
+                Assert.True(w.Renderer is D3D11Renderer, $"got {w.RendererInfo}, fallback: {w.FallbackReason}");
+                Assert.Null(w.FallbackReason);
+            }
+            // Still exercise a real flip chain and the same pixel checks when the app correctly chose GDI.
+            using var softwareDevice = warp ? new D3D11Renderer(w.Hwnd, w.DevicePixelSize, w.ScaleFactor, warp: true)
+                { PresentPrecondition = WindowsPresentGate.ForWindow(w.Hwnd).Check } : null;
+            var renderer = softwareDevice ?? w.Renderer!;
+            CheckInfo(renderer.Info, warp);
+            var result = (IPresentationResult)renderer;
+            var gate = (IPresentGatedRenderer)renderer;
             var check = Assert.NotNull(gate.PresentPrecondition, "window did not wire the present gate");
-            void Paint(Rgba color) => w.Draw(new Scene { ViewportSize = w.DevicePixelSize, ScaleFactor = w.ScaleFactor, ClearColor = color });
+            void Paint(Rgba color)
+            {
+                var scene = new Scene { ViewportSize = w.DevicePixelSize, ScaleFactor = w.ScaleFactor, ClearColor = color };
+                if (softwareDevice == null) w.Draw(scene);
+                else softwareDevice.Draw(scene);
+            }
             Paint(Red);
             Assert.True(result.LastDrawPresented, gate.PresentBlockedReason);
-            Pixel(Assert.NotNull(w.CaptureFrame()), 5, 5, Red);
+            Pixel(Assert.NotNull(softwareDevice == null ? w.CaptureFrame() : softwareDevice.Capture()), 5, 5, Red);
             var before = w.DevicePixelSize;
             gate.PresentPrecondition = () => "test block";
             try
             {
                 w.Resize(new Size(230, 150));
+                softwareDevice?.Resize(w.DevicePixelSize, w.ScaleFactor);
                 Paint(Green);
                 Assert.False(result.LastDrawPresented);
                 Assert.Equal("test block", gate.PresentBlockedReason);
@@ -238,7 +262,7 @@ static class D3D11Tests
             Assert.True(result.LastDrawPresented, gate.PresentBlockedReason);
             Assert.Null(gate.PresentBlockedReason);
             Assert.NotEqual(before, w.DevicePixelSize);
-            var image = Assert.NotNull(w.CaptureFrame());
+            var image = Assert.NotNull(softwareDevice == null ? w.CaptureFrame() : softwareDevice.Capture());
             Assert.Equal(w.DevicePixelSize, new IntSize(image.Width, image.Height));
             Pixel(image, image.Width - 1, image.Height - 1, Blue);
         }

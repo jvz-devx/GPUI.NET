@@ -28,18 +28,19 @@ internal sealed class D3D11Renderer : IRenderer, IPresentationResult, ISurfaceHo
     long _blockedSince;
     IntSize _requested;
 
-    internal D3D11Renderer(nint hwnd, IntSize devicePixels, float scaleFactor)
+    // Only the native test harness requests WARP. Window selection always requires hardware.
+    internal D3D11Renderer(nint hwnd, IntSize devicePixels, float scaleFactor, bool warp = false)
     {
         _window = hwnd != 0;
         _requested = devicePixels;
-        _gpu = new(hwnd, devicePixels);
+        _gpu = new(hwnd, devicePixels, warp);
         try
         {
             _atlas = new(_gpu);
             _surfaces = new(_gpu);
             _pipeline = new(_gpu);
             if (Environment.GetEnvironmentVariable("GPX_DIAG") == "1")
-                Console.Error.WriteLine("GPX_DIAG {\"renderer\":\"d3d11\",\"backend\":\"dx11\",\"software\":false,\"adapter\":" +
+                Console.Error.WriteLine("GPX_DIAG {\"renderer\":\"d3d11\",\"backend\":\"dx11\",\"software\":" + (Info.IsSoftware ? "true" : "false") + ",\"adapter\":" +
                     JsonText.Quote(Info.Adapter) + ",\"driver\":" + JsonText.Quote(Info.Driver) + "}");
         }
         catch { _pipeline?.Dispose(); _surfaces?.Dispose(); _atlas?.Dispose(); _gpu.Dispose(); throw; }
