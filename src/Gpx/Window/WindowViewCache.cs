@@ -69,6 +69,7 @@ internal sealed class WindowViewCache(Window window, AppCore core)
 
     internal void BeginFrame(bool paintOnly)
     {
+        RowLayoutNodes = 0;
         IsPaintOnlyViewFrame = paintOnly;
         _viewFrame++;
         _divStyleStamp = Interlocked.Increment(ref s_divStyleFrames);
@@ -116,6 +117,7 @@ internal sealed class WindowViewCache(Window window, AppCore core)
 
     internal void EndFrame(bool committed)
     {
+        _rowScratch?.ShrinkPool(RowLayoutNodes);
         _trackingFrame = false;
         _divStyleStamp = 0;
         _lastDivBaseStyle = null;
@@ -132,6 +134,7 @@ internal sealed class WindowViewCache(Window window, AppCore core)
 
     internal void Close()
     {
+        _rowScratch = null;
         _renderedEntities.Clear();
         _rootLayoutEntities.Clear();
         _animatedViews.Clear();
@@ -246,6 +249,26 @@ internal sealed class WindowViewCache(Window window, AppCore core)
 
     internal LayoutEngine.RetainedReadScope ReadCachedLayout(AccessCapture capture) => Layout.ReadRetained(capture.Layout);
 
+    LayoutEngine? _rowScratch;
+    internal int RowLayoutNodes { get; private set; }
+
+    internal Size LayoutRow(AnyElement element, AvailableSize available, App cx, RenderRecord record)
+    {
+        var scratch = _rowScratch ??= new LayoutEngine { BlockTopReuse = true };
+        using var scope = Layout.RequestInto(scratch);
+        try
+        {
+            var size = element.LayoutAsRoot(available, _window, cx);
+            // Only the inspector and cached-view translation need node styles. Rows always prepaint at their new origin.
+            var retained = scratch.CaptureLayout(includeStyles: false);
+            RowLayoutNodes += scratch.NodeCount;
+            record.RetainLayout(retained);
+            Layout.Retain(retained);
+            return size;
+        }
+        finally { scratch.FinishRow(); }
+    }
+
     /// <summary>The index the next layout node of this window's own layout gets, or -1 when nodes go elsewhere (a cached
     /// view's separate layout) or bounds are read from a retained layout.</summary>
     internal int ViewLayoutMark => Layout.IsRedirected ? -1 : Layout.NodeCount;
@@ -323,12 +346,12 @@ internal sealed class WindowViewCache(Window window, AppCore core)
     internal readonly record struct AccessScope(AccessCapture? Capture, AccessCapture? DeferredPaint,
         bool IsRestore = false, AccessCapture? PreviousPaintInputCapture = null);
 
-    internal sealed class AccessCapture
+    internal sealed class AccessCapture(int expectedIds = 0)
     {
-        public readonly List<(GlobalElementId, Type)> States = new();
+        public readonly List<(GlobalElementId, Type)> States = new(expectedIds);
         public Dictionary<EntityId, (ulong Notify, ulong Animation)>? Reads;
         public List<AccessCapture>? Children;
-        List<Window.ElementPath>? _paths;
+        List<Window.ElementPath>? _paths = expectedIds > 0 ? new(expectedIds) : null;
         Dictionary<PaintInput, ulong>? _paintInputs;
         public LayoutEngine.RetainedLayout? Layout;
         /// <summary>A parent capture holds this one in its Children, so it is never emptied for reuse.</summary>

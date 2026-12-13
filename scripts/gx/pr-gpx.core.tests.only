@@ -444,6 +444,7 @@ layout incremental/randomized frames match a fresh engine (flex, grid, wrap, abs
 layout incremental/unchanged measured leaves still get their placement call every frame
 layout incremental/the frame after an engine's first pass, cleared or not, measures as little as later frames
 layout incremental/the frame after a child was laid out again as its own root lays out again instead of reusing that frame's bounds
+layout node retention/the kept row pool shrinks after a wide list leaves the window
 layout node retention/oversized pool sheds backing storage after sustained shrink
 layout node retention/shrinking the full layout releases discarded measurement payloads
 layout node retention/truncating paint-only nodes releases style, measurement and reuse key
@@ -985,6 +986,10 @@ differential/kept list rows: a callback that skips indexes draws what rendering 
 differential/kept list rows: the measured row follows an entity it read
 differential/kept list rows: the measured row follows the list's width
 differential/kept list rows: the measured row follows the rem size
+differential/kept list rows: variable scroll builds and lays out just the entering row
+differential/kept list rows: notifying one variable row rebuilds only it
+differential/kept list rows: uniform scroll lays out just the entering row
+differential/kept list rows: variable rows match fresh pixels across edits and scrolls
 differential/kept list rows: RefreshPaint builds the rows again
 differential/kept list rows: without view reuse, or in a list a view renders itself, every frame builds every row
 differential/animation paint: a canvas animating with RequestAnimationPaint paints every refresh while its sibling view replays, as rendering every view does

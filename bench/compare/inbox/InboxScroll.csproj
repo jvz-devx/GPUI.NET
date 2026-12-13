@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RuntimeIdentifier>linux-x64</RuntimeIdentifier>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Platform.Linux/Gpx.Platform.Linux.csproj" />
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Renderer.Wgpu/Gpx.Renderer.Wgpu.csproj" />
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Kit/Gpx.Kit.csproj" />
+  </ItemGroup>
+  <Import Project="$(GpxRoot)examples/Inbox/Inbox.props" />
+  <Import Project="$(GpxRoot)src/Gpx.Renderer.Wgpu/build/Gpx.Renderer.Wgpu.targets" />
+</Project>

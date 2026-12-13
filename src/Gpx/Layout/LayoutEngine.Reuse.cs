@@ -48,7 +48,7 @@ internal sealed partial class LayoutEngine
         return _nodes[id];
     }
 
-    void ShrinkPool(int retained)
+    internal void ShrinkPool(int retained)
     {
         if (_nodes.Capacity <= PoolReserve || retained > _nodes.Capacity / 4)
         {

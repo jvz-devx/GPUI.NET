@@ -95,8 +95,8 @@ public sealed class UniformList : Element<UniformListState, UniformListState>, I
     int _measureIndex;
     // Lists built while a component that may keep its render renders (Window.SetMemoRender: Kit's DataGrid) keep their rows:
     // a row still visible on the next frame is kept while nothing its build read changed, as a kept render is (RenderRecord),
-    // so a scroll frame builds only the rows that came into view. The measured row is kept the same way. Rows are laid out,
-    // prepainted and painted again every frame.
+    // so a scroll frame builds only the rows that came into view. The measured row is kept the same way. KeptRow
+    // also keeps the layout of ordinary rows. Prepaint and paint run every frame.
     readonly bool _keepRows = Window.InKeepableRender;
     RowCache? _rows;
 
@@ -106,7 +106,7 @@ public sealed class UniformList : Element<UniformListState, UniformListState>, I
     {
         public bool Exact;    // every build returned one row per index, so Rows[k] is row First + k
         public int First;
-        public List<(AnyElement Element, RenderRecord Record)> Rows = new(), Next = new();
+        public List<KeptRow> Rows = new(), Next = new();
         // The measured row per width asked: layout and prepaint may ask with different widths in the same frame.
         public readonly List<Measured> Measures = new(2);
     }
@@ -264,15 +264,17 @@ public sealed class UniformList : Element<UniformListState, UniformListState>, I
                 w.WithContentMask(Div.ClipMask(style, bounds, w.RemSize) ?? bounds, () =>
                 {
                     int i = first;
-                    void Place(AnyElement el)
+                    var available = AvailableSize.Definite(new Size(rowW, itemH));
+                    void Place(AnyElement el, KeptRow? kept = null)
                     {
                         var origin = new Point(inner.Left + scrollOffset.X, inner.Top + offY + i * itemH);
-                        el.LayoutAsRoot(new AvailableSize(AvailableSpace.Definite(rowW), AvailableSpace.Definite(itemH)), w, c);
+                        if (kept is null) el.LayoutAsRoot(available, w, c);
+                        else kept.Layout(available, w, c);
                         el.PrepaintAt(origin, w, c);
                         st.Items.Add(el);
                         i++;
                     }
-                    if (KeepsRows(w)) foreach (var el in BuildKeptRows(first, last, w, c)) Place(el.Element);
+                    if (KeepsRows(w)) foreach (var row in BuildKeptRows(first, last, w, c)) Place(row.Element, row);
                     else
                     {
                         // A RefreshPaint frame builds afresh (the app changed state nothing tracks): what was kept is stale.
@@ -286,7 +288,7 @@ public sealed class UniformList : Element<UniformListState, UniformListState>, I
 
     // Rows first..last: a row built on the last frame is kept while its record holds; every other row is built on its
     // own, so each kept row replays only its own render effects.
-    List<(AnyElement Element, RenderRecord Record)> BuildKeptRows(int first, int last, Window w, App cx)
+    List<KeptRow> BuildKeptRows(int first, int last, Window w, App cx)
     {
         var c = _rows ??= new();
         bool warm = c.Exact;
@@ -296,21 +298,22 @@ public sealed class UniformList : Element<UniformListState, UniformListState>, I
         for (int i = first; i < last; i++)
         {
             int k = i - c.First;
-            if (warm && (uint)k < (uint)c.Rows.Count && c.Rows[k].Record.CanKeep(w))
+            if (warm && (uint)k < (uint)c.Rows.Count && c.Rows[k].Build.CanKeep(w))
             {
                 var row = c.Rows[k];
-                row.Record.Keep(w, cx);
+                row.Build.Keep(w, cx);
                 next.Add(row);
                 continue;
             }
             var record = new RenderRecord();
             var scope = record.Begin(w, cx);
             int added = next.Count;
-            try { foreach (var item in _render(new ItemRange(i, i + 1), w, cx)) next.Add((item.IntoElement(), record)); }
+            try { foreach (var item in _render(new ItemRange(i, i + 1), w, cx)) next.Add(new(item.IntoElement(), record)); }
             finally { record.End(scope, w, cx); }
             exact &= next.Count - added == 1;
         }
         (c.Rows, c.Next) = (next, c.Rows);
+        c.Next.Clear();
         c.First = first;
         c.Exact = exact;
         return next;

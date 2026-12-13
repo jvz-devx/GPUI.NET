@@ -70,7 +70,7 @@ public sealed partial class Window
             AllocatedBytes = alloc - _profileAlloc,
             ViewsRendered = (int)(counts[(int)FrameCounter.Views] - c0[(int)FrameCounter.Views]),
             LayoutComputed = layoutComputed,
-            LayoutNodes = _layout.NodeCount,
+            LayoutNodes = _layout.NodeCount + ViewCache.RowLayoutNodes,
             LayoutVisits = (int)(counts[(int)FrameCounter.LayoutVisits] - c0[(int)FrameCounter.LayoutVisits]),
             AtlasTiles = (int)(counts[(int)FrameCounter.AtlasTiles] - c0[(int)FrameCounter.AtlasTiles]),
             AtlasBytes = counts[(int)FrameCounter.AtlasBytes] - c0[(int)FrameCounter.AtlasBytes],

@@ -675,7 +675,7 @@ public sealed partial class Window
         InspectorPaintOverlay(app);
         FrameProfiler.End(FrameProfilePhase.Paint, paint);
         Diagnostics.PaintPasses++;
-        Diagnostics.LayoutNodes = _layout.NodeCount;
+        Diagnostics.LayoutNodes = _layout.NodeCount + ViewCache.RowLayoutNodes;
     }
 
     void CommitElementStates()

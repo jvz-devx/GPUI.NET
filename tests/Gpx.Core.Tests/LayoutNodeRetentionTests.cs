@@ -42,6 +42,21 @@ static class LayoutNodeRetentionTests
             Assert.True(engine.LastComputeReused);
         });
 
+        group.Test("the kept row pool shrinks after a wide list leaves the window", () =>
+        {
+            bool show = true;
+            var state = new ListState(1);
+            using var cx = H.Window(out var h, (_, _, _) => show
+                ? Ui.List(state, (_, _, _) => Ui.Div().H(30).Children(
+                    Enumerable.Range(0, 1000).Select(_ => Ui.Div().W(10).H(10)))).SizeFull()
+                : Ui.Div());
+            var pool = RowPool(h.Window.ViewCache);
+            Assert.True(pool.PoolStats.Nodes >= 1000, "wide row used the scratch pool");
+            show = false;
+            for (int i = 0; i < 10; i++) cx.RefreshAndDrain(h.Window);
+            Assert.True(pool.PoolStats.Capacity <= 256, $"scratch still holds {pool.PoolStats.Capacity} slots");
+        });
+
         group.Test("oversized pool sheds backing storage after sustained shrink", () =>
         {
             var engine = new LayoutEngine();
@@ -69,6 +84,9 @@ static class LayoutNodeRetentionTests
                 "one-node layouts should retain at most 256 pool slots, one active cache, and 512 KiB managed heap");
         });
     });
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_rowScratch")]
+    static extern ref LayoutEngine RowPool(WindowViewCache cache);
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     static void BuildLargeLayout(LayoutEngine engine)

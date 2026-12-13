@@ -165,7 +165,7 @@ internal sealed partial class LayoutEngine
     const int InitialCacheSize = 4;
 
     static long s_nextOrigin;
-    readonly long _origin = Interlocked.Increment(ref s_nextOrigin);
+    long _origin = Interlocked.Increment(ref s_nextOrigin);
     readonly List<Node> _nodes = new();
     readonly Func<LayoutId, int> _activeIndex;
     readonly List<FlexScratch> _flexScratch = new();
@@ -186,19 +186,30 @@ internal sealed partial class LayoutEngine
 
     internal sealed record RetainedLayout(long Origin, Bounds[] Bounds, Style[] Styles);
 
-    internal RetainedLayout CaptureLayout()
+    internal RetainedLayout CaptureLayout(bool includeStyles = true)
     {
         var bounds = new Bounds[_count];
-        var styles = new Style[_count];
+        var styles = includeStyles ? new Style[_count] : [];
         for (int index = 0; index < _count; index++)
         {
             bounds[index] = _nodes[index].Abs;
-            styles[index] = _nodes[index].Style;
+            if (includeStyles) styles[index] = _nodes[index].Style;
         }
         return new(_origin, bounds, styles);
     }
 
     internal void Retain(RetainedLayout layout) => (_retainedLayouts ??= new()).TryAdd(layout.Origin, layout);
+
+    // A scratch engine can lay out many independent rows. Each retained snapshot needs its own LayoutId
+    // namespace, but the next row can reuse the nodes, child buffers and measure caches (not their contents).
+    internal void FinishRow()
+    {
+        DiscardNodes(0, _count, keepArrays: true);
+        _count = 0;
+        _lastCount = -1;
+        _computes = 1; // as in Truncate: nested roots never reuse the previous root's layout
+        _origin = Interlocked.Increment(ref s_nextOrigin);
+    }
 
     internal LayoutRequestScope RequestInto(LayoutEngine target)
     {

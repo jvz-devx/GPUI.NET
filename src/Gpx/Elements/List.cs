@@ -27,6 +27,7 @@ public sealed class ListState
     int _prefix, _prefixCount;
     double _prefixSum;
     internal readonly ScrollHandle Scrollbar = new();
+    internal ulong StructureVersion { get; private set; }
     bool _alignEnd;
     ListOffset _top;
     bool _followTail;
@@ -79,6 +80,7 @@ public sealed class ListState
     public void Reset(int count)
     {
         CheckThread("ListState.Reset");
+        StructureVersion++;
         SetUnmeasured(count);
         ClearPrefix();
         _alignEnd = false;
@@ -102,6 +104,7 @@ public sealed class ListState
         if (start < 0 || removed < 0 || inserted < 0 || start + removed > _heights.Count)
             throw new ArgumentOutOfRangeException(nameof(start), $"ListState.Splice({start}, {removed}, {inserted}) is outside 0..{_heights.Count}. Fix: splice within the current ItemCount.");
         int count = _heights.Count;
+        StructureVersion++;
         if (start < _prefix) ClearPrefix();
         ForgetHeights(start, start + removed);
         _heights.RemoveRange(start, removed);
@@ -259,6 +262,11 @@ public sealed class ListElement : Element<ListFrameState, ListFrameState>, IStyl
     readonly ListState _list;
     readonly Func<int, Window, App, IIntoElement> _render;
     readonly ListFrameState _frame = new();
+    // Keep only the previous frame, on the element rather than ListState: when a view builds a new
+    // list its callback may close over different data, even if it passes the same state.
+    readonly record struct Row(AnyElement Element, float H, KeptRow? Kept);
+    Dictionary<int, Row> _previous = new(), _current = new();
+    ulong _structure;
 
     /// <summary>Renders item ix on demand.</summary>
     public ListElement(ListState state, Func<int, Window, App, IIntoElement> render) { _list = state; _render = render; }
@@ -283,6 +291,10 @@ public sealed class ListElement : Element<ListFrameState, ListFrameState>, IStyl
         var st = state;
         st.Items.Clear();
         var list = _list;
+        (_previous, _current) = (_current, _previous);
+        _current.Clear();
+        if (_structure != list.StructureVersion || !window.ViewCache.IsViewCacheValid) _previous.Clear();
+        _structure = list.StructureVersion;
         list.Window = window;
         Window.TrackPaintInput(list.PaintInput);
         list.ItemBounds.Clear();
@@ -303,6 +315,7 @@ public sealed class ListElement : Element<ListFrameState, ListFrameState>, IStyl
             list.UpdateScrollbar(inner);
             Interactivity.InsertScrollbarHitboxes(list.Scrollbar, visible, window, variableList: true);
         }
+        _previous.Clear();
         return st;
     }
 
@@ -311,14 +324,32 @@ public sealed class ListElement : Element<ListFrameState, ListFrameState>, IStyl
         int count = list.ItemCount;
         float width = inner.Width, viewport = inner.Height, over = list.Overdraw;
         list.SetWidth(width);
-        var cache = new Dictionary<int, (AnyElement El, float H)>();
-        (AnyElement El, float H) Get(int ix)
+        var available = new AvailableSize(AvailableSpace.Definite(width), AvailableSpace.MaxContent);
+        bool keep = w.ViewCache.CanReuseViews && w.ComponentMemo && !w.Replay.IsPaintRefreshFrame;
+        Row Get(int ix)
         {
-            if (cache.TryGetValue(ix, out var v)) return v;
-            var el = _render(ix, w, c).IntoElement();
-            var size = el.LayoutAsRoot(new AvailableSize(AvailableSpace.Definite(width), AvailableSpace.MaxContent), w, c);
+            if (_current.TryGetValue(ix, out var v)) return v;
+            KeptRow? row = null;
+            AnyElement el;
+            if (!keep) el = _render(ix, w, c).IntoElement();
+            else if (list.HeightOf(ix) is not null && _previous.TryGetValue(ix, out var old)
+                && old.Kept is { } kept && kept.Build.CanKeep(w))
+            {
+                row = kept;
+                row.Build.Keep(w, c);
+                el = row.Element;
+            }
+            else
+            {
+                var record = new RenderRecord();
+                var scope = record.Begin(w, c);
+                try { el = _render(ix, w, c).IntoElement(); }
+                finally { record.End(scope, w, c); }
+                row = new KeptRow(el, record);
+            }
+            var size = row?.Layout(available, w, c) ?? el.LayoutAsRoot(available, w, c);
             list.SetHeight(ix, size.Height);
-            return cache[ix] = (el, size.Height);
+            return _current[ix] = new(el, size.Height, row);
         }
 
         // 1. Anchor: an item index and the y of its top edge (relative to the content top).
@@ -376,7 +407,7 @@ public sealed class ListElement : Element<ListFrameState, ListFrameState>, IStyl
             float y = firstY;
             for (int ix = first; ix <= last; ix++)
             {
-                var (el, h) = Get(ix);
+                var (el, h, _) = Get(ix);
                 var origin = new Point(inner.Left, inner.Top + y);
                 el.PrepaintAt(origin, w, c);
                 st.Items.Add(el);

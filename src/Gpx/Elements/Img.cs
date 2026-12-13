@@ -346,6 +346,7 @@ public sealed class Img : Element<DivFrameState, DivFrameState>, IStyled, IState
 {
     readonly DivFrameState _state = new();
     Func<IIntoElement>? _loading, _fallback;
+    internal bool HasPlaceholder => _loading is not null || _fallback is not null;
     Gpx.ImageCache.Entry? _entry;
 
     /// <summary>Shows source.</summary>

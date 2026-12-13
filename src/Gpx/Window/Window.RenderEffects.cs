@@ -11,10 +11,12 @@ namespace Gpx;
 /// </summary>
 internal sealed class RenderRecord
 {
-    WindowViewCache.AccessCapture _access = new();
+    WindowViewCache.AccessCapture _access = null!; // Begin creates it before the first recording
     TextSystem.LineCapture? _lines;
     readonly List<Window.RenderEffectEntry> _effects = new();
     bool _clean;
+
+    internal void RetainLayout(LayoutEngine.RetainedLayout layout) => _access.Layout = layout;
 
     internal readonly record struct Scope(WindowViewCache.AccessScope Outer, TextSystem.LineCapture? Lines,
         List<Window.RenderEffectEntry>? OuterEffects, ulong Taint);
@@ -31,11 +33,11 @@ internal sealed class RenderRecord
     }
 
     /// <summary>Starts recording a build; pass the result to <see cref="End"/> in a finally.</summary>
-    public Scope Begin(Window w, App cx)
+    public Scope Begin(Window w, App cx, int expectedIds = 0)
     {
         _clean = false;
         _effects.Clear();
-        var access = _access = new();
+        var access = _access = new(expectedIds);
         var outer = w.ViewCache.BeginAccess(access);
         var lines = cx.Core.TextSystem.BeginLineCapture();
         return new(outer, lines, w.BeginRenderEffects(_effects), RenderTaint.Seq);

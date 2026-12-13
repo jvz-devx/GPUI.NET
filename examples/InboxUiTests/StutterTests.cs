@@ -15,13 +15,12 @@ static class InboxStutter
     const int Steps = 30;
     static readonly Point Down = new(0, -90), Up = new(0, 90);
 
-    // Measured on Linux x64 with .NET 11 when the guards were set (headless, 1180x760): a scroll frame lays out 165-221 nodes
-    // with 841-1,213 visits (5.0-5.7 per node); a warm scroll frame allocates up to 384 KB on the UI thread (mean 294 KB), since
-    // Ui.List builds and lays out every visible row each frame. The bounds sit 10-20% above the measured values.
+    // Linux x64, .NET 11, headless at 1180x760. A warm scroll frame allocated up to 164 KB (mean 95 KB).
+    // The cold path can include full frames when an avatar finishes loading, so only warm frames get the tighter visit bound.
     const int MaxScrollNodes = 260;
     const int MaxVisitsPerNode = 7;
-    const long MaxScrollFrameBytes = 450_000;
-    const long MeanScrollFrameBytes = 330_000;
+    const long MaxScrollFrameBytes = 195_000;
+    const long MeanScrollFrameBytes = 110_000;
 
     sealed class Flow : IDisposable
     {
@@ -83,11 +82,12 @@ static class InboxStutter
             List<FrameProfile> frames = [];
             NoGc(() => frames.Clear(), () => { frames.AddRange(f.Scroll(Down, Steps)); f.Scroll(Up, Steps); });
             long max = frames.Max(p => p.AllocatedBytes);
-            Console.WriteLine($"    scroll frame allocations, B: max {max:N0}, mean {frames.Average(p => p.AllocatedBytes):N0} (budget {MaxScrollFrameBytes:N0}, mean {MeanScrollFrameBytes:N0})");
+            Console.WriteLine($"    scroll frame allocations, B: max {max:N0}, mean {frames.Average(p => p.AllocatedBytes):N0} (budget {MaxScrollFrameBytes:N0}, mean {MeanScrollFrameBytes:N0}); max visits {frames.Max(p => p.LayoutVisits)}");
             foreach (var p in frames)
                 Assert.True(p.AllocatedBytes <= MaxScrollFrameBytes, $"a scroll frame allocated {p.AllocatedBytes:N0} B (budget {MaxScrollFrameBytes:N0}): {p}");
             Assert.True(frames.Average(p => p.AllocatedBytes) <= MeanScrollFrameBytes,
                 $"scroll frames allocated {frames.Average(p => p.AllocatedBytes):N0} B on average (budget {MeanScrollFrameBytes:N0})");
+            Assert.True(frames.Max(p => p.LayoutVisits) <= 300, $"too many warm layout visits: {frames.Max(p => p.LayoutVisits)}");
         });
 
         t.Test("scrolling back over warm rows builds no atlas tiles", () =>
@@ -131,8 +131,7 @@ static class InboxStutter
             Console.WriteLine($"    star: {Show(frames)}");
             Assert.False(f.H.Selected.Starred, "four clicks star and unstar the message twice");
             Assert.True(frames.Any(p => p.ViewsRendered > 0), "the click re-renders the view");
-            // Ui.List lays out every visible row each frame (a redraw computes as many node sizes), so only the window's own
-            // layout can be kept.
+            // Starring notifies InboxView itself. It builds a new list with a new callback.
             foreach (var p in frames)
                 Assert.False(p.LayoutComputed, $"starring one message computed the window's layout again: {p}");
         });

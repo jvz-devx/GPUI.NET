@@ -112,20 +112,26 @@ off. Steps that count allocations run inside a no-GC region (`Alloc.Measure`).
 | No tiles for text already drawn | Notes: type a word again, scroll back over rows, resize back to a size already drawn | `AtlasTiles` and `AtlasTextures` are 0: the glyph cache keeps its tiles, nothing grows the atlas |
 | First image once | Inbox: open a message with a photo, then redraw | the photo is uploaded in one frame, and redraws with it on screen build no tile |
 | Returning images | Inbox: scroll down and back over warm rows, switch messages and reopen a photo | `AtlasTiles` and `AtlasTextures` stay at 0 in every frame |
-| One-row change keeps the layout | Inbox: star and unstar the selected message | `LayoutComputed` is false: the window's layout is reused (the list still lays out its visible rows, see below) |
+| One-row change keeps the layout | Inbox: star and unstar the selected message | `LayoutComputed` is false. Inbox notifies the owning view, which builds a new list but reuses the window layout. |
+| Warm list scroll | Inbox: scroll down 30 steps after warming the same rows | at most 300 layout visits and 195,000 B per frame, mean at most 110,000 B |
 | Allocation budget | Notes typing and list scroll, Inbox list scroll | `AllocatedBytes` per frame and its mean stay within budgets set 10-20% above the measured values |
 
 Each bound failed with the protected behavior removed (T1): rows laid out 4,000 px past the viewport, the layout engine's
 measure cache never hit, the atlas cache never hit, layout reuse turned off, and 12-64 KB more allocated per frame (the smaller
 amounts fail only the mean budgets).
 
+The `kept list rows` tests in Gpx.Core.Tests check that scrolling one row builds and lays out one new row, and
+notifying a model read by just one variable-height row rebuilds only that row. They compare the scene and pixels with
+view reuse disabled. Both `Ui.List` and Kit's `UniformList` rows can keep layout for trees of divs, text, images without
+placeholders, SVGs and empty elements. Changes to layout inputs such as available width, scale or inherited text style
+require layout again. Custom elements and components still get their layout callback. Prepaint and paint run at the
+new position, including hit testing and accessibility.
+
 Not covered by the headless guards:
 
 - Pipeline creation. Headless has no GPU, and the gate builds without wgpu, so `Pipelines` is always 0 there. On a real window,
   `GPX_TRACE_LONG_FRAMES=0.001` logs every frame as a `GPX_LONG_FRAME` line; after the first frames every line should have
   `"pipelines":0`. The pipeline tests in Gpx.Wgpu.Tests check on a real device when pipelines are created.
-- Ui.List builds and lays out every visible row each frame, including paint-only scroll frames (about 300 KB per Inbox frame).
-  Kit's DataGrid keeps unchanged rows instead; the "kept list rows" tests in Gpx.Core.Tests guard that.
 - Wall-clock time. Frame times depend on the machine, so they are a local tool: `GPX_TRACE_FRAMES=1` prints one `GPX_FRAME` line
   per frame with CPU and present times, and `bench/compare` measures p50/p95/p99 frame intervals against Avalonia on real
   displays.

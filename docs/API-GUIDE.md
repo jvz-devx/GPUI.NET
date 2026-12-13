@@ -206,6 +206,12 @@ Both lists show an overlay scrollbar when the content overflows. Hover to widen 
 the thumb. The outer 14 px take presses while the scrollbar is present. Use `.ScrollbarHidden()` to leave that strip
 to the rows.
 
+`Ui.List` keeps a visible row while the list element and the data its builder read stay the same. Read each row's
+model inside the callback so notifying that model rebuilds only its row. If you change data outside an entity, call
+`state.RemeasureItems(new ItemRange(index, index + 1))` to rebuild that row, or `state.Remeasure()` for all rows.
+Keep side effects out of the callback. A new list element, such as one returned when the owning view renders again,
+starts with no kept rows.
+
 ## Custom elements
 
 GPUI's `impl Element for Sparkline { request_layout, prepaint, paint }` becomes a subclass of `Element<TLayout, TPrepaint>`:

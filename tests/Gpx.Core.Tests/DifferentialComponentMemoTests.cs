@@ -304,6 +304,10 @@ static class DifferentialComponentMemoTests
         tests.Test("kept list rows: the measured row follows an entity it read", MeasureRead);
         tests.Test("kept list rows: the measured row follows the list's width", MeasureWidth);
         tests.Test("kept list rows: the measured row follows the rem size", MeasureRem);
+        tests.Test("kept list rows: variable scroll builds and lays out just the entering row", VariableScroll);
+        tests.Test("kept list rows: notifying one variable row rebuilds only it", VariableNotify);
+        tests.Test("kept list rows: uniform scroll lays out just the entering row", UniformScroll);
+        tests.Test("kept list rows: variable rows match fresh pixels across edits and scrolls", VariablePixels);
         tests.Test("kept list rows: RefreshPaint builds the rows again", RowRefreshPaint);
         tests.Test("kept list rows: without view reuse, or in a list a view renders itself, every frame builds every row", RowsNotKept);
     });
@@ -585,6 +589,95 @@ static class DifferentialComponentMemoTests
     sealed class SideModel { public Entity<Model>? Model; public int Built; public int Untracked; public List<int> Log = new(); }
 
     static IIntoElement ColorRow(int i, int value) => Ui.Div().H(10).W(100).Bg(Color(i + value));
+
+    static void VariableScroll()
+    {
+        var state = new ListState(5000);
+        var built = new List<int>();
+        using var cx = H.Window(out var h, (_, _, _) => Ui.List(state, (i, _, _) =>
+        {
+            built.Add(i);
+            return Ui.Div().H(i % 2 == 0 ? 20 : 30).W(100).Child($"row {i}");
+        }).SizeFull(), 100, 95);
+        h.Window.Diagnostics.ProfileFrames = true;
+        built.Clear();
+        state.ScrollBy(20);
+        cx.RunUntilParked();
+        Assert.SequenceEqual(new[] { 4 }, built, $"built: {string.Join(',', built)}");
+        var p = h.Window.Diagnostics.LastProfile!;
+        Assert.True(p.PaintOnly && p.LayoutVisits is > 0 and < 12, $"one new row with text: {p}");
+        state.ScrollBy(1);
+        cx.RunUntilParked();
+        Assert.Equal(0, h.Window.Diagnostics.LastProfile!.LayoutVisits, "same four rows at a new offset");
+    }
+
+    static void VariableNotify()
+    {
+        var state = new ListState(40);
+        var built = new List<int>();
+        Entity<Model>[]? models = null;
+        using var cx = H.Window(out var h, (_, _, app) =>
+        {
+            models ??= Enumerable.Range(0, 40).Select(_ => app.New(() => new Model())).ToArray();
+            return Ui.List(state, (i, _, c) =>
+            {
+                built.Add(i);
+                return Ui.Div().H(10 + models[i].Read(c).Value);
+            }).SizeFull();
+        }, 100, 60);
+        h.Window.Diagnostics.ProfileFrames = true;
+        built.Clear();
+        cx.UpdateAndDrain(app => models![2].Update(app, (m, c) => { m.Value = 3; c.Notify(); }));
+        Assert.SequenceEqual(new[] { 2 }, built, $"built: {string.Join(',', built)}");
+        Assert.Equal(33f, state.BoundsForItem(3)!.Value.Top);
+        Assert.Equal(1, h.Window.Diagnostics.LastProfile!.LayoutVisits, "one changed leaf");
+    }
+
+    static void UniformScroll()
+    {
+        using var memo = new ProbeSide(true, (_, _) => List((i, _, _) => ColorRow(i, 0)));
+        memo.Step();
+        memo.Step();
+        memo.Window.Diagnostics.ProfileFrames = true;
+        memo.Scroll(-10);
+        Assert.Equal(1, memo.Window.Diagnostics.LastProfile!.LayoutVisits, "one new leaf");
+    }
+
+    static void VariablePixels()
+    {
+        var a = new ListState(100);
+        var b = new ListState(100);
+        int revision = 0, built = 0;
+        IIntoElement Body(ListState state) => Ui.List(state, (i, _, _) =>
+        {
+            if (state == b) built++;
+            return Ui.Div().Id(i).WFull().H(15 + i % 3 + revision).Bg(Color(i + revision)).Child($"row {i}, v{revision}");
+        }).H(Length.Px(100));
+        using var plain = new ProbeSide(false, (_, _) => Body(a));
+        using var memo = new ProbeSide(true, (_, _) => Body(b));
+        var random = new Random(421);
+        for (int step = 0; step < 24; step++)
+        {
+            float delta = random.Next(-10, 30);
+            if (step % 5 == 4) revision++;
+            int before = built;
+            foreach (var (side, list) in new[] { (plain, a), (memo, b) })
+            {
+                if (step % 5 == 4)
+                {
+                    if (step == 4) list.Splice(0, 1, 2);
+                    else if (step == 9) list.Reset(100);
+                    else if (step == 14) side.Window.RefreshPaint();
+                    else list.Remeasure();
+                }
+                else list.ScrollBy(delta);
+                side.Cx.RunUntilParked();
+            }
+            Assert.Equal(plain.Scene(), memo.Scene(), $"step {step}: scene");
+            Assert.True(plain.Cx.Capture(plain.Window)!.Pixels.AsSpan().SequenceEqual(memo.Cx.Capture(memo.Window)!.Pixels), $"step {step}: pixels");
+            if (step == 1) Assert.True(built - before < b.VisibleRange.Count, "the comparison exercised kept rows");
+        }
+    }
 
     // Rows read a model while they are built; the probe's render does not. Ticks keep every row, a one-row scroll builds only
     // the row that came into view, a model change builds every visible row again; every frame draws what rendering does.
