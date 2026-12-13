@@ -40,13 +40,25 @@ the same actions and move the window between screens with different scales.
   bundled shaper, rasterizer and fonts against the byte budget. Record source,
   versions and redistribution terms before importing any.
 
+## Editing
+
+Open `/index.html?example=Text` for a Kit text area, preview checkbox and
+clear button. Type and paste, compose with an IME, then undo. Use a short
+window and scroll outside the field to move the form. The browser check
+uses Chromium's IME protocol and synthetic clipboard events. Test a real
+keyboard and clipboard by hand before claiming support on another browser.
+
+The focused field owns a transparent textarea at the caret. Only the current
+edit passes through it. The bridge never copies the document into the DOM,
+so mobile autocorrect has no surrounding text. Composition updates mark a
+range and the final commit replaces it. Clipboard events supply plain text
+to synchronous Gpx actions. Programmatic reads outside an event require
+the asynchronous API and browser permission. Wheel units can be pixels,
+lines or pages. Ctrl-wheel stays with the browser for zoom.
+
 ## Next steps
 
-Route wheel deltas through Gpx scrolling. Give the focused editor a hidden
-textarea at the caret for input and composition. Treat preedit and commit as
-different operations. Use browser clipboard events for plain text and avoid
-mirroring secure values. Then exercise the shared KitGallery and build the
-static site. For accessibility, mirror the Gpx accessibility tree by node ID
+Exercise the shared KitGallery. For accessibility, mirror the Gpx accessibility tree by node ID
 into a parallel DOM with roles, names, states and bounds. Route DOM activation
 and focus back to the same Gpx actions, and expose only one editable control.
 

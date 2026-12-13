@@ -40,6 +40,42 @@ async function smoke(browser) {
     await page.waitForFunction(() => document.querySelector("canvas").width === 750);
     assert.deepEqual(errors, []);
     console.log("PASS Counter: glyphs, pointer, arrows, 1.5x DPR and resize");
+
+    await page.setViewportSize({ width: 480, height: 190 });
+    await page.goto("http://localhost/index.html?example=Text");
+    await page.waitForFunction(() => document.activeElement.tagName === "TEXTAREA", null, { timeout: 8000 });
+    const clipboard = (type, text = "") => page.evaluate(([type, text]) => {
+        const data = new DataTransfer();
+        if (text) data.setData("text/plain", text);
+        document.activeElement.dispatchEvent(new ClipboardEvent(type, { clipboardData: data, cancelable: true }));
+        return data.getData("text/plain");
+    }, [type, text]);
+    const selected = async () => {
+        await page.keyboard.press("Control+a");
+        return clipboard("copy");
+    };
+    await page.keyboard.type("Hello!");
+    await page.keyboard.press("Backspace");
+    const session = await page.context().newCDPSession(page);
+    for (const text of ["ni", "nihon"])
+        await session.send("Input.imeSetComposition", { text, selectionStart: text.length, selectionEnd: text.length });
+    await session.send("Input.insertText", { text: "日本" });
+    // A missing commit can still look right until the next edit overwrites the marked range.
+    await page.keyboard.type("!");
+    await settle();
+    assert.equal(await selected(), "Hello日本!", "IME commit");
+    assert.equal(await clipboard("cut"), "Hello日本!");
+    await clipboard("paste", "New message");
+    assert.equal(await selected(), "New message");
+    await settle();
+    const top = () => page.locator("textarea").evaluate(el => el.getBoundingClientRect().top);
+    const before = await top();
+    await page.mouse.move(8, 155);
+    await page.mouse.wheel(0, 100);
+    await page.waitForFunction(y => document.querySelector("textarea").getBoundingClientRect().top < y,
+        before, { timeout: 4000 });
+    assert.deepEqual(errors, []);
+    console.log("PASS Kit editor: typing, Backspace, composition, copy/cut/paste, wheel and caret anchor");
 }
 
 (async () => {

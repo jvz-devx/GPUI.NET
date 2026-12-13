@@ -5,7 +5,8 @@ using Gpx;
 
 static class Program
 {
-    static void Main() => Gpx.Platform.Web.WebPlatform.Start(Open);
+    static void Main(string[] args) =>
+        Gpx.Platform.Web.WebPlatform.Start(args.FirstOrDefault() == "Text" ? Editor.Open : Open);
 
     internal static void Open(App cx)
     {

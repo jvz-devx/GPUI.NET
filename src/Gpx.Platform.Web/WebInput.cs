@@ -2,6 +2,27 @@ namespace Gpx.Platform.Web;
 
 internal static class WebInput
 {
+    // DOM reports motion of the viewport, Gpx reports motion of its contents.
+    internal static ScrollDelta Wheel(Point delta, int mode, Size viewport) => mode switch
+    {
+        1 => new(delta * -1, false),
+        2 => new(new(-delta.X * viewport.Width, -delta.Y * viewport.Height), true),
+        _ => new(delta * -1, true),
+    };
+
+    internal static void Edit(IPlatformInputHandler? handler, string operation, string text)
+    {
+        if (handler is not { AcceptsTextInput: true } || handler is PlatformInputHandler { IsCurrentFocus: false }) return;
+        switch (operation)
+        {
+            case "insert": handler.ReplaceTextInRange(null, text); break;
+            case "mark": handler.ReplaceAndMarkTextInRange(null, text, new(text.Length, text.Length)); break;
+            case "commit" when text.Length != 0 || handler.MarkedTextRange() != null:
+                handler.CommitComposition(null, text);
+                break;
+        }
+    }
+
     internal static PlatformInput Key(string key, int flags, bool down, bool repeat)
     {
         var modifiers = Decode(flags);

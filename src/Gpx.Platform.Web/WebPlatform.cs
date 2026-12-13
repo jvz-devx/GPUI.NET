@@ -13,7 +13,8 @@ internal sealed partial class WebPlatform : IPlatformBackend, IPlatformDispatche
     readonly AppCore _core;
     WebWindow? _window;
     Action? _quit;
-    string? _clipboard;
+    string? _eventText;
+    bool _clipboardEvent;
 
     WebPlatform()
     {
@@ -91,8 +92,40 @@ internal sealed partial class WebPlatform : IPlatformBackend, IPlatformDispatche
     public void OnReopen(Action callback) { }
     public void SetMenus(IReadOnlyList<PlatformMenu> menus) { }
     public Action<IAction>? OnMenuAction { get; set; }
-    public string? ReadClipboardText() => _clipboard;
-    public void WriteClipboardText(string text) => _clipboard = text;
+    // Clipboard events are the only synchronous access browsers provide. Never reuse a previous paste.
+    public string? ReadClipboardText() => _eventText;
+    public void WriteClipboardText(string text)
+    {
+        if (_clipboardEvent) _eventText = text;
+        else WriteText(text);
+    }
+
+    public async Task<ClipboardItem?> ReadFromClipboardAsync()
+    {
+        try { return ClipboardItem.FromString(await ReadText()); }
+        catch (JSException error) { throw new ClipboardReadException(ClipboardReadError.Denied, error.Message); }
+    }
+
+    [JSExport]
+    internal static string? Clipboard(string key, string? text)
+    {
+        if (_current is not { } host) return null;
+        host._eventText = text;
+        host._clipboardEvent = true;
+        try
+        {
+            WebWindow.Key(key, 1, true, false);
+            return host._eventText;
+        }
+        finally
+        {
+            host._clipboardEvent = false;
+            host._eventText = null;
+        }
+    }
+
+    [JSImport("writeText", "gpx")] static partial void WriteText(string text);
+    [JSImport("readText", "gpx")] private static partial Task<string> ReadText();
     public void SetCursorStyle(CursorStyle style) => Cursor(style switch
     {
         CursorStyle.PointingHand => "pointer", CursorStyle.IBeam => "text",

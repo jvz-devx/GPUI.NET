@@ -1049,3 +1049,5 @@ text-a11y/text nodes keep their ids and objects over unchanged frames; changed t
 text-a11y/text in a replayed cached view stays in the tree
 web/input translates browser keys, modifiers and repeat into Gpx bindings
 web/input distinguishes button indices from the pressed-button mask
+web/input converts DOM pixel, line and page scrolling to Gpx deltas
+web/input replaces marked text and commits once to the focused Kit editor

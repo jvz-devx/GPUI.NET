@@ -102,7 +102,49 @@ internal sealed partial class WebWindow : IPlatformWindow
         return !result.Propagate || result.DefaultPrevented;
     }
 
-    public void SetInputHandler(IPlatformInputHandler? handler) { }
+    [JSExport]
+    internal static bool Wheel(double x, double y, double dx, double dy, int mode, int flags)
+    {
+        var result = DispatchEventResult.Unhandled;
+        WebPlatform.Dispatch(w =>
+        {
+            w.MousePosition = new((float)x, (float)y);
+            w.Modifiers = WebInput.Decode(flags);
+            var delta = WebInput.Wheel(new((float)dx, (float)dy), mode, w.ContentSize);
+            result = w.OnInput?.Invoke(new ScrollWheelEvent(w.MousePosition, delta, w.Modifiers)) ?? result;
+        });
+        return !result.Propagate || result.DefaultPrevented;
+    }
+
+    IPlatformInputHandler? _editor;
+    int _field;
+
+    public void SetInputHandler(IPlatformInputHandler? handler)
+    {
+        if (_editor == null && handler == null) return;
+        // A new wrapper is installed each frame. Retain the IME session only while the same field owns focus.
+        if (_editor is not PlatformInputHandler old || handler is not PlatformInputHandler next ||
+            old.FocusIdentity != next.FocusIdentity) _field++;
+        _editor = handler;
+        if (handler is not { AcceptsTextInput: true } || handler.SelectedTextRange(false) is not { } selection)
+        {
+            SyncEditor(0, 0, 0, false);
+            return;
+        }
+        int caret = selection.Reversed ? selection.Range.Start : selection.Range.End;
+        var bounds = handler.BoundsForRange(new(caret, caret)) ?? default;
+        SyncEditor(_field, bounds.Left, bounds.Top, handler.IsSecure);
+    }
+
+    [JSExport]
+    internal static void Edit(int field, string operation, string text) => WebPlatform.Dispatch(w =>
+    {
+        if (field == w._field) WebInput.Edit(w._editor, operation, text);
+    });
+
+    [JSImport("syncEditor", "gpx")]
+    static partial void SyncEditor(int field, double x, double y, bool secure);
+
     public void SetTitle(string title) => SetDocumentTitle(Title = title);
     public void Activate() => FocusCanvas();
     public void Minimize() { }

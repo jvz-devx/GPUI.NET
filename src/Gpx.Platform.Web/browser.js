@@ -5,7 +5,18 @@ export async function start(runtime, canvas) {
     const { WebWindow: win, WebPlatform: app } = exports.Gpx.Platform.Web;
     const controller = new AbortController();
     const options = { signal: controller.signal };
-    const active = () => document.hasFocus() && document.activeElement === canvas;
+    const editor = document.createElement("textarea");
+    editor.tabIndex = -1;
+    editor.autocomplete = "off";
+    editor.autocapitalize = "none";
+    editor.spellcheck = false;
+    editor.setAttribute("aria-label", "Gpx text input");
+    editor.style.cssText = "position:fixed;opacity:0;pointer-events:none;width:1px;height:1px;font-size:16px;padding:0;border:0";
+    canvas.after(editor);
+    let field = 0, composing = 0;
+    const ownsFocus = () => document.activeElement === canvas || document.activeElement === editor;
+    const active = () => document.hasFocus() && ownsFocus();
+    const focus = () => (field ? editor : canvas).focus({ preventScroll: true });
     const viewport = () => {
         const rect = canvas.getBoundingClientRect();
         return [Math.max(1, rect.width), Math.max(1, rect.height), devicePixelRatio, Number(active())];
@@ -15,7 +26,22 @@ export async function start(runtime, canvas) {
         viewport,
         post: action => setTimeout(action, 0),
         cursor: style => canvas.style.cursor = style,
-        focus: () => canvas.focus({ preventScroll: true }),
+        focus,
+        syncEditor(id, x, y, secure) {
+            const rect = canvas.getBoundingClientRect();
+            editor.style.left = rect.left + x + "px";
+            editor.style.top = rect.top + y + "px";
+            editor.style.webkitTextSecurity = secure ? "disc" : "none";
+            if (field === id) return;
+            field = id;
+            editor.value = "";
+            if (ownsFocus()) queueMicrotask(focus);
+        },
+        readText: async () => navigator.clipboard.readText(),
+        writeText: async text => {
+            try { await navigator.clipboard.writeText(text); }
+            catch (error) { console.warn("Clipboard write refused", error); }
+        },
         title: text => document.title = text,
         schedule: () => requestAnimationFrame(() => win.Frame()),
         present(address, width, height) {
@@ -71,7 +97,7 @@ export async function start(runtime, canvas) {
         if (!e.isPrimary) return;
         const rect = canvas.getBoundingClientRect();
         if (e.type === "pointerdown") {
-            canvas.focus({ preventScroll: true });
+            focus();
             canvas.setPointerCapture(e.pointerId);
             clicks = last && last.button === e.button && e.timeStamp - last.timeStamp < 500 &&
                 Math.hypot(last.clientX - e.clientX, last.clientY - e.clientY) < 5 ? clicks + 1 : 1;
@@ -81,16 +107,58 @@ export async function start(runtime, canvas) {
     }
     for (const type of ["pointerdown", "pointerup", "pointermove", "pointerleave", "pointercancel"])
         canvas.addEventListener(type, pointer, options);
-    for (const type of ["keydown", "keyup"])
-        canvas.addEventListener(type, e => {
-            if (!e.isComposing && win.Key(e.key, flags(e), type === "keydown", e.repeat)) e.preventDefault();
+    canvas.addEventListener("wheel", e => {
+        if (e.ctrlKey) return; // Browser zoom.
+        const rect = canvas.getBoundingClientRect();
+        if (win.Wheel(e.clientX - rect.left, e.clientY - rect.top, e.deltaX, e.deltaY, e.deltaMode, flags(e)))
+            e.preventDefault();
+    }, { ...options, passive: false });
+
+    for (const target of [canvas, editor]) {
+        for (const type of ["keydown", "keyup"]) target.addEventListener(type, e => {
+            if (e.isComposing || composing || e.key === "Process" || e.key === "Dead") return;
+            // Let the browser provide clipboardData before dispatching Gpx's synchronous bindings.
+            if (field && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey &&
+                ["c", "v", "x"].includes(e.key.toLowerCase())) return;
+            if (win.Key(e.key, flags(e), type === "keydown", e.repeat)) e.preventDefault();
         }, options);
-    for (const target of [window, canvas])
-        for (const type of ["focus", "blur"]) target.addEventListener(type, () => win.Focus(active()), options);
+    }
+    for (const [type, key] of [["copy", "c"], ["cut", "x"], ["paste", "v"]])
+        editor.addEventListener(type, e => {
+            if (!field || !e.clipboardData) return;
+            e.preventDefault();
+            const text = app.Clipboard(key, type === "paste" ? e.clipboardData.getData("text/plain") : null);
+            if (type !== "paste" && text !== null) e.clipboardData.setData("text/plain", text);
+        }, options);
+
+    editor.addEventListener("compositionstart", () => { composing = field; }, options);
+    editor.addEventListener("compositionupdate", e => {
+        if (composing) win.Edit(composing, "mark", e.data);
+    }, options);
+    editor.addEventListener("compositionend", e => {
+        if (composing) win.Edit(composing, "commit", e.data);
+        composing = 0;
+        editor.value = "";
+    }, options);
+    editor.addEventListener("beforeinput", e => {
+        if (composing || e.isComposing) return;
+        const key = { deleteContentBackward: "Backspace", deleteContentForward: "Delete",
+            insertParagraph: "Enter", insertLineBreak: "Enter" }[e.inputType];
+        if (key && win.Key(key, 0, true, false)) e.preventDefault();
+    }, options);
+    editor.addEventListener("input", e => {
+        if (composing || e.isComposing) return;
+        if (field && editor.value && e.inputType !== "insertFromComposition")
+            win.Edit(field, "insert", editor.value);
+        editor.value = "";
+    }, options);
+    for (const target of [window, canvas, editor])
+        for (const type of ["focus", "blur"]) target.addEventListener(type, () => queueMicrotask(() => win.Focus(active())), options);
     window.addEventListener("pagehide", e => {
         if (e.persisted) return;
         controller.abort();
         observer.disconnect();
+        editor.remove();
         app.Stop();
     }, options);
 }
