@@ -2,7 +2,8 @@
 
 These are historical results, not a performance sign-off for the current checkout. The main measurements
 predate default view reuse, the new Wayland scheduling policy, Windows adapter selection and the low-memory
-wgpu-native build. The Windows tables describe DX12, the default on this VM at the time of the run.
+wgpu-native build. The Windows section was rerun on 2026-12-13 on main 7c9d128b after the VM's display setup changed; the
+December 11 Windows numbers are kept there as history.
 Do not extrapolate the memory savings from a patched DLL to a packaged build without measuring it.
 
 For a new comparison, record the actual backend, binary hashes and refresh rate. Repeat the interleaved runs
@@ -16,18 +17,19 @@ below is the median over 5 interleaved runs with the [min-max] range where it is
 
 ## Summary
 
-Gpx wins on size, Linux startup and memory, CPU while scrolling and typing, and typing frame rate. It loses on idle CPU with
-the animation running, on Windows startup and memory, and on Wayland resize. On Wayland scroll it matches Avalonia's frame rate,
+Gpx wins on size, Linux startup and memory, CPU while scrolling and typing, and typing frame rate. On Windows (rerun on
+2026-12-13) it uses less CPU and memory than Avalonia and is about 55 ms slower to the first frame. It loses on idle CPU with
+the animation running on Linux, and on Wayland resize. On Wayland scroll it matches Avalonia's frame rate,
 and beats its latency only when the CPU runs at high clocks. At the default clocks Gpx pays about one refresh of latency for the
 frame rate, while Avalonia keeps its latency with a frame loop that spins and holds the CPU at 3.8 GHz.
 
-| | Linux (UHD 630) | Windows VM |
+| | Linux (UHD 630) | Windows VM (2026-12-13, 7c9d128b) |
 |---|---|---|
-| Size, publish folder | Gpx 17.0 MB, Avalonia 40.8 MB | Gpx 14.6 MB, Avalonia 42.6 MB |
-| Startup, warm, to first frame | Gpx 181 ms, Avalonia 338 ms (X11) | Gpx 843 ms, Avalonia 301 ms |
-| Memory, idle | Gpx 88.8 MB, Avalonia 148.5 MB (X11) | Gpx 343 MB, Avalonia 87.5 MB |
-| CPU, idle with the animation | Gpx 43.3%, Avalonia 8.4% (X11) | Gpx 67.6%, Avalonia 9.4% |
-| Scroll | even on X11 (59.7 fps each); Wayland below | not valid (the VM composites at 15.6 Hz) |
+| Size, publish folder | Gpx 17.0 MB, Avalonia 40.8 MB | Gpx 14.6 MB, Avalonia 42.6 MB (December 11) |
+| Startup, warm, to first frame | Gpx 181 ms, Avalonia 338 ms (X11) | Gpx 522.6 ms, Avalonia 467.3 ms |
+| Memory, idle | Gpx 88.8 MB, Avalonia 148.5 MB (X11) | Gpx 120.9 MB, Avalonia 141.4 MB |
+| CPU, idle with the animation | Gpx 43.3%, Avalonia 8.4% (X11) | Gpx 10.6%, Avalonia 18.3% |
+| Scroll | even on X11 (59.7 fps each); Wayland below | CPU Gpx 25.1%, Avalonia 44.7%; no frame rates (no present hook) |
 | Typing into the filter | Gpx 54.6 fps, Avalonia 18.5 fps (X11) | not run |
 | Resize | even on X11 after the fix; Gpx behind on Wayland | not run |
 
@@ -54,7 +56,7 @@ Linux idle CPU and allocation per frame moved after these runs: see [Performance
 | Machine | Hardware | OS and stack | Raw data |
 |---|---|---|---|
 | linux-uhd630 | Intel Core i5-8400, UHD 630, 16 GB, one 1920x1080 output at 60 Hz | NixOS, kernel 6.18, GNOME Shell / Mutter 50 Wayland session, XWayland 24.1, Mesa 26.2.5 | `results/linux-uhd630/2026-12-11/` |
-| windows-vm | VM on an Intel N100 host: 2 vCPUs, 4 GB, Intel UHD virtual function (driver 32.0.101.7088), 640x480 session | Windows 11 Enterprise Evaluation, build 26200 | `results/windows-vm/2026-12-11/` |
+| windows-vm | VM on an Intel N100 host: 2 vCPUs, 4 GB, Intel UHD virtual function (driver 32.0.101.7088); 640x480 session at 15.6 Hz on 2026-12-11, 1920x1080 at 60 Hz on the Intel output on 2026-12-13 | Windows 11 Enterprise Evaluation, build 26200 | `results/windows-vm/2026-12-11/`, `results/windows-vm/2026-12-13/` |
 
 ## Size
 
@@ -213,6 +215,59 @@ draws about 60 frames per second instead of 43 (1,784 vs 1,290 presents in 30 s)
 
 ## Windows
 
+From `results/windows-vm/2026-12-13/r16-main`, main 7c9d128b, 5 interleaved runs (binaries and conditions in
+`results/windows-vm/2026-12-13/ENV.md`). The VM now shows its desktop at 1920x1080 and 60 Hz on the Intel output, so Gpx runs on DX12 on the Intel adapter
+with DirectComposition, Avalonia's ANGLE runs on the Intel D3D11 driver, and both draw about 60 frames a second. Windows has
+no present hook, so frame rates and frame times are not reported.
+
+| | Gpx (DX12) | Gpx (Vulkan, `GPX_WGPU_BACKEND=vulkan`) | Avalonia (ANGLE on D3D11) |
+|---|---|---|---|
+| Startup warm, ms | 522.6 [518.3-629.9] | 268.4 [264.7-297.9] | 467.3 [456.0-552.8] |
+| Working set idle, MB | 120.9 [120.9-122.1] | 132.9 [132.8-133.1] | 141.4 [139.1-142.1] |
+| Working set idle with the animation, MB | 125.2 [125.2-126.4] | 152.5 [152.3-152.9] | 163.9 [163.4-173.0] |
+| Working set after 60 s of scroll, MB | 130.6 [130.5-130.8] | 158.4 [157.9-158.5] | 170.3 [170.1-175.1] |
+| CPU idle, animation on | 10.6% [9.7-11.0] | 13.3% [11.5-16.6] | 18.3% [16.0-19.3] |
+| CPU idle, animation off | 0.0% | 0.1% | 0.0% |
+| CPU during scroll | 25.1% [24.9-26.9] | 32.3% [31.5-32.6] | 44.7% [43.4-45.3] |
+| Allocated during scroll, MB | 313.3 | 313.6 | 337.3 |
+
+Single switches on the same build (`r16-arms`, startup warm and idle with the animation, 5 runs each):
+
+| Arm | Startup warm, ms | CPU idle, animation on | Working set, MB |
+|---|---|---|---|
+| main (instrumented build) | 522.5 [510.8-545.3] | 10.1% [9.2-11.4] | 125.2 [125.2-125.6] |
+| memory hint off | 541.6 [538.2-686.2] | 11.0% [9.7-11.3] | 293.3 [289.5-293.6] |
+| old busy bar (`CMP_GPX_BAR=anim`) | 522.1 [510.2-640.7] | 11.9% [10.7-12.6] | 118.4 [118.3-118.7] |
+| partial redraw off (`GPX_WGPU_PARTIAL=0`) | 518.8 [514.7-708.6] | 8.8% [7.9-9.5] | 124.6 [124.6-124.8] |
+| D3D11 renderer (`GPX_RENDERER=d3d11`) | 192.6 [181.1-204.4] | 8.4% [7.9-8.6] | 109.3 [109.2-109.4] |
+
+The memory hint (wgpu-native's MemoryUsage, set since a44e7f3b) is what keeps the working set at 125 MB instead of 293 MB.
+The D3D11 row is computed from the runs, since `tools/analyze.py` only summarizes wgpu runs.
+
+Startup (single diagnostic runs, `diag.txt`): the DX12 context is ready after about 150 ms (adapter 69 ms, device 52 ms), then
+the first frame compiled its pipelines one after another with FXC on the UI thread: quad 118 ms, shadow 60 ms, monochrome
+sprites 21 ms. Vulkan creates a pipeline in about 2 ms. Creating every pipeline on a background thread from the moment the
+surface format is known (R16-PREWARM, cc3d1042) measured, in `r16-prewarm` (5 runs each):
+
+| | main 7c9d128b | with the change |
+|---|---|---|
+| Startup warm, ms | 514.3 [512.6-598.2] | 475.5 [464.9-487.1] |
+| Startup warm with an image in the first frame, ms | 549.1 [543.9-601.8] | 506.3 [496.8-520.9] |
+| CPU idle, animation on | 10.5% [9.5-11.9] | 11.1% [10.6-11.3] |
+| Working set idle with the animation, MB | 125.5 [125.5-126.8] | 126.0 [125.7-127.2] |
+
+An image shown 300 ms after the first frame reached the screen on the next frame in both builds (16.7 and 16.9 ms after the
+request). On Linux the change left startup, idle-anim and scroll unchanged (`results/linux-uhd630/2026-12-13/r16-prewarm-*`).
+
+Memory (VMMap at the end of idle-anim, `diag.txt`): Gpx on DX12 holds 123 MB, of which 60 MB private data, 42 MB images
+(mostly the Intel driver) and 20 MB heap; the D3D11 renderer holds 101 MB.
+
+### December 11 (history)
+
+From `results/windows-vm/2026-12-11/main`, built at 1490670d. The VM's display setup was different then: a 640x480 session
+composited at about 15.6 Hz, with Gpx drawing on DX12 and presenting across adapters, and windows clamped to 644x461. These
+numbers are not comparable with the ones above. Frame rates and frame times from that setup are not valid and are not reported.
+
 From `results/windows-vm/2026-12-11/main`, built at 1490670d. The VM's desktop composites at about 15.6 Hz, so frame rates and
 frame times from it are not valid and are not reported.
 
@@ -330,19 +385,20 @@ Gpx ahead:
 - Wayland scroll at high clocks: about the same frame rate, 1.2 ms less latency, a sixth of the CPU;
 - CPU while scrolling: slightly lower on X11, about a third of Avalonia's on Wayland;
 - allocation per present on Linux, after the R15 performance lane: below Avalonia in idle-anim, scroll and type on X11 and
-  Wayland.
+  Wayland;
+- Windows (VM, 2026-12-13): 42% less CPU at idle with the animation, 44% less while scrolling, 14-24% less working set.
 
 Even:
 - X11 scroll and X11 resize (after the fix).
 
 Gpx behind:
-- CPU at idle with the animation running: 5x Avalonia on X11, 2.7x on Wayland, 7x on Windows in the December 11 runs. Gpx
+- CPU at idle with the animation running on Linux: 5x Avalonia on X11 and 2.7x on Wayland in the December 11 runs. Gpx
   rebuilt and redrew the whole window every frame for a 64 px progress bar. After the R15 performance lane (paint-only
-  animation frames) it is 2.2x Avalonia's CPU on X11 and 1.5x on Wayland, 1.8x and 1.25x per present; Windows was not rerun.
+  animation frames) it is 2.2x Avalonia's CPU on X11 and 1.5x on Wayland, 1.8x and 1.25x per present.
 - Wayland latency at default clocks: one refresh more than Avalonia while frames do not fit (above).
 - Wayland resize: fewer displayed frames at one in flight, more latency at two.
-- Windows (VM, Intel UHD virtual function): 2.8x the startup time, 4x the working set and 7x the idle animation CPU, all traced
-  to the DX12 driver path.
+- Windows startup (VM, 2026-12-13): 522.6 ms to Avalonia's 467.3 ms on DX12, mostly FXC pipeline compiles on the first
+  frame; 475.5 ms with background pipeline creation (cc3d1042). The D3D11 renderer reaches the first frame in 192.6 ms.
 
 ## Not measured
 
