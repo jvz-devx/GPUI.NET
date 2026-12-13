@@ -27,8 +27,11 @@ public sealed class ArchitectureAnalyzer : DiagnosticAnalyzer
     static readonly DiagnosticDescriptor Reflection = Rule("GPA007", "Avoid private reflection",
         "'{0}' searches non-public members by name. Use a typed contract that survives trimming");
 
+    static readonly DiagnosticDescriptor Sibling = Rule("GPA008", "Route app units through AppCore",
+        "'{0}' reaches into '{1}'. App units talk only to AppCore; add the operation to AppCore and forward it there");
+
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
-        [Layer, State, Wait, Allocation, Dependencies, Complexity, Reflection];
+        [Layer, State, Wait, Allocation, Dependencies, Complexity, Reflection, Sibling];
 
     public override void Initialize(AnalysisContext context)
     {
@@ -57,9 +60,15 @@ public sealed class ArchitectureAnalyzer : DiagnosticAnalyzer
                 context.ReportDiagnostic(Diagnostic.Create(Layer, Location.None, name, reference.Name));
     }
 
+    // AppCore is the hub; each unit owns one area of the app and depends on the hub only. A unit that needs another unit's
+    // behaviour goes through an AppCore member, so the units stay independent and AppCore stays the one place that wires them.
+    public static bool IsAppUnit(ITypeSymbol? type) => type is INamedTypeSymbol { ContainingType: null } named &&
+        named.ContainingNamespace?.ToDisplayString() == "Gpx" &&
+        named.Name is "AppAssets" or "AppSystemEvents" or "AppLifecycle" or "AppSubscriptions" or "AppGlobals" or "AppWindows";
+
     static bool IsOwner(INamedTypeSymbol type) => type.ContainingType is null &&
         type.ContainingNamespace.ToDisplayString() == "Gpx" &&
-        type.Name is "AppCore" or "AppWindows" or "SvgSourceCache" or "Window" or "WindowFrameScheduler" or "WindowViewCache" or "WindowViewReplay" or "WindowImages"
+        type.Name is "AppCore" or "AppAssets" or "AppSystemEvents" or "AppLifecycle" or "AppWindows" or "SvgSourceCache" or "Window" or "WindowFrameScheduler" or "WindowViewCache" or "WindowViewReplay" or "WindowImages"
             or "WindowFocus" or "WindowFocusListeners" or "WindowInputDispatcher" or "WindowPointer"
             or "WindowSubscriptions" or "WindowAccessibility" or "AppSubscriptions" or "AppGlobals";
 
@@ -73,6 +82,8 @@ public sealed class ArchitectureAnalyzer : DiagnosticAnalyzer
         if (!IsOwner(type)) return;
         foreach (var member in type.GetMembers())
         {
+            if (IsAppUnit(type) && !member.IsImplicitlyDeclared && MemberType(member) is { } memberType && IsSibling(type, memberType))
+                context.ReportDiagnostic(Diagnostic.Create(Sibling, member.Locations[0], type.Name, memberType.Name));
             if (member.IsImplicitlyDeclared || member.DeclaredAccessibility == Accessibility.Private) continue;
             if (member is IFieldSymbol field && MutableCollection(field.Type) ||
                 member is IPropertySymbol property && MutableCollection(property.Type) ||
@@ -82,6 +93,32 @@ public sealed class ArchitectureAnalyzer : DiagnosticAnalyzer
                     && !(type.Name == "Window" && IsFacadeSetter(setter, context.CancellationToken)))
                 context.ReportDiagnostic(Diagnostic.Create(State, member.Locations[0], member.ToDisplayString()));
         }
+    }
+
+    static ITypeSymbol? MemberType(ISymbol member) => member switch
+    {
+        IFieldSymbol f => f.Type,
+        IPropertySymbol p => p.Type,
+        IMethodSymbol { MethodKind: MethodKind.Ordinary } m => m.ReturnType,
+        _ => null,
+    };
+
+    static bool IsSibling(INamedTypeSymbol unit, ITypeSymbol other) =>
+        IsAppUnit(other) && !SymbolEqualityComparer.Default.Equals(unit, other.OriginalDefinition);
+
+    static void CheckSibling(OperationAnalysisContext context)
+    {
+        if (context.ContainingSymbol.ContainingType is not { } unit || !IsAppUnit(unit)) return;
+        ITypeSymbol? target = context.Operation switch
+        {
+            IMemberReferenceOperation r => r.Member.ContainingType,
+            IInvocationOperation c => c.TargetMethod.ContainingType,
+            IObjectCreationOperation n => n.Type,
+            IVariableDeclaratorOperation d => d.Symbol.Type,
+            _ => null,
+        };
+        if (target is not null && IsSibling(unit, target))
+            context.ReportDiagnostic(Diagnostic.Create(Sibling, context.Operation.Syntax.GetLocation(), unit.Name, target.Name));
     }
 
     // The Window facade forwards writes or checks the UI thread. Auto-setters have no such boundary.
@@ -94,6 +131,9 @@ public sealed class ArchitectureAnalyzer : DiagnosticAnalyzer
         if (context.OwningSymbol is not IMethodSymbol method) return;
         context.RegisterOperationAction(CheckReflection, OperationKind.Invocation);
         var type = method.ContainingType;
+        if (IsAppUnit(type))
+            context.RegisterOperationAction(CheckSibling, OperationKind.Invocation, OperationKind.FieldReference, OperationKind.PropertyReference,
+                OperationKind.MethodReference, OperationKind.EventReference, OperationKind.ObjectCreation, OperationKind.VariableDeclarator);
         bool owner = IsOwner(type);
         bool frame = method.Name is "Render" or "RequestLayout" or "Prepaint" or "Paint" or "DrawFrame" or "DrawFrameCore" or "Repaint" or "DrawRoot";
         if (!owner && !frame) return;

@@ -26,6 +26,7 @@ It is a private build dependency, not one of the analyzers in the Gpx package.
 | GPA005 | Warning | A subsystem constructor takes more than six distinct non-special reference types. |
 | GPA006 | Warning | A subsystem method has over 30 conditional, loop, switch arm, switch case or catch operations. This is a review signal, not a limit on file size. |
 | GPA007 | Error | Reflection on `System.Type` with constant non-public binding flags. The two debug-only hot reload probes inspect metadata intentionally. SDK trimming and AOT analysis remain enabled for cases the rule cannot infer. |
+| GPA008 | Error | An app unit (`AppAssets`, `AppSystemEvents`, `AppLifecycle`, `AppSubscriptions`, `AppGlobals`, `AppWindows`) references another app unit: a member, a field or local of its type, or a new instance. Units talk only to `AppCore`, the hub that wires them; add the operation to `AppCore` and forward it there. |
 
 CI promotes warnings to errors. The [architecture tests](../tests/Gpx.Analyzers.Tests/ArchitectureTests.cs)
 check the evaluated project graph, cycles and build settings, and compile positive and negative examples.

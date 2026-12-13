@@ -8,6 +8,7 @@ architecture/core and platform siblings reject even unused backend references
 architecture/state owners reject exposed fields setters and writable refs
 architecture/frame loops and UI waits distinguish deferred callbacks and cheap values
 architecture/private reflection is rejected and public type metadata stays usable
+architecture/app units reach each other only through AppCore
 architecture/subsystem complexity counts decisions and distinct services
 infrastructure/timing table: every public delegate parameter of Gpx, Components, Kit, Headless and Testing has a line
 infrastructure/timing table: every exact line names a parameter or method body that exists

@@ -106,6 +106,27 @@ static class ArchitectureTests
                 }
                 """), "GPA007"));
 
+        t.Test("app units reach each other only through AppCore", () =>
+        {
+            Check(Library("Gpx", """
+                namespace Gpx;
+                class AppCore {
+                    public readonly AppWindows WindowRegistry = new();
+                    public int WindowCount => WindowRegistry.Count;
+                    public void Quit() {}
+                }
+                sealed class AppWindows { public int Count => 0; }
+                sealed class AppGlobals { public void Set() {} }
+                sealed class AppLifecycle(AppCore core) {
+                    readonly AppGlobals _globals = new();
+                    int Open() => core.WindowRegistry.Count;
+                    void Close() { var registry = core.WindowRegistry; _globals.Set(); }
+                    int Fine() { core.Quit(); Fine2(); return core.WindowCount; }
+                    void Fine2() {}
+                }
+                """), "GPA008", "GPA008", "GPA008", "GPA008");
+        });
+
         t.Test("subsystem complexity counts decisions and distinct services", () =>
         {
             string branches = string.Concat(Enumerable.Repeat("if (x > 0) x--;", 31));

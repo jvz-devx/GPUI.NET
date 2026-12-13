@@ -100,13 +100,8 @@ internal sealed class AppCore
     public readonly TextSystem TextSystem;
     public readonly BackgroundExecutor Background;
     public readonly MainThreadSynchronizationContext SyncContext;
-    readonly CancellationTokenSource _shutdown = new();
-    internal CancellationToken ShutdownToken => _shutdown.Token;
     internal int UpdateDepth { get; private set; }
     internal void BeginUpdate() => UpdateDepth++;
-    internal bool Quitting { get; private set; }
-    internal bool ShutDown { get; private set; }
-    bool _quitRequested;
 
     ulong _nextEntityId = 1;
     internal ulong NextEntityId => _nextEntityId;
@@ -123,21 +118,27 @@ internal sealed class AppCore
     public readonly AppGlobals Globals;
     internal readonly AppWindows WindowRegistry = new();
     internal IReadOnlyList<Window> Windows => WindowRegistry.Snapshot;
-    readonly List<SubEntry> _quitCallbacks = new();
-    readonly List<SubEntry> _windowClosedCallbacks = new();
-    internal int QuitCallbackCount => _quitCallbacks.Count;
-    internal int WindowClosedCallbackCount => _windowClosedCallbacks.Count;
-    internal Subscription OnQuit(Action<App> callback, EntitySlot? owner) =>
-        Quitting ? InactiveSubscription : AddListObserver(_quitCallbacks, callback, owner);
-    internal Subscription OnWindowClosed(Action<App, WindowId> callback, EntitySlot? owner) =>
-        Quitting ? InactiveSubscription : AddListObserver(_windowClosedCallbacks, (id, app) => callback(app, (WindowId)id!), owner);
 
-    internal QuitMode QuitMode { get; private set; } = QuitMode.Default;
-    internal void SetQuitMode(QuitMode mode) { CheckThread(nameof(SetQuitMode)); QuitMode = mode; }
-    /// <summary>Which platform family decides what <see cref="QuitMode.Default"/> means (set from the platform in the constructor;
-    /// tests override it to check every family on one host).</summary>
-    internal QuitPlatformKind QuitPlatform { get; private set; }
-    internal void SetQuitPlatformForTest(QuitPlatformKind kind) => QuitPlatform = kind;
+    // ---- app units. Each owns one area and talks only to this hub, never to a sibling unit (GPA008, docs/ANALYZERS.md).
+    internal readonly AppLifecycle Lifecycle;
+    internal readonly AppAssets AssetStore;
+    internal readonly AppSystemEvents SystemEvents;
+
+    // Lifecycle (AppLifecycle.cs)
+    internal CancellationToken ShutdownToken => Lifecycle.ShutdownToken;
+    internal bool Quitting => Lifecycle.Quitting;
+    internal bool ShutDown => Lifecycle.ShutDown;
+    internal int QuitCallbackCount => Lifecycle.QuitCallbackCount;
+    internal int WindowClosedCallbackCount => Lifecycle.WindowClosedCallbackCount;
+    internal Subscription OnQuit(Action<App> callback, EntitySlot? owner) => Lifecycle.OnQuit(callback, owner);
+    internal Subscription OnWindowClosed(Action<App, WindowId> callback, EntitySlot? owner) => Lifecycle.OnWindowClosed(callback, owner);
+    internal QuitMode QuitMode => Lifecycle.QuitMode;
+    internal void SetQuitMode(QuitMode mode) => Lifecycle.SetQuitMode(mode);
+    internal QuitPlatformKind QuitPlatform => Lifecycle.QuitPlatform;
+    internal void SetQuitPlatformForTest(QuitPlatformKind kind) => Lifecycle.SetQuitPlatformForTest(kind);
+    public void OnWindowClosed(Window w) => Lifecycle.WindowClosed(w);
+    public void Shutdown() => Lifecycle.Shutdown();
+    public void Quit() => Lifecycle.Quit();
     public readonly SpawnScope AppScope;
     /// <summary>Custom in-window prompt renderer (App.SetPromptBuilder); null = native prompt, else the built-in fallback.</summary>
     internal PromptBuilder? PromptBuilder { get; private set; }
@@ -175,7 +176,8 @@ internal sealed class AppCore
                 "started the process (on macOS the first thread; don't wrap it in Task.Run).");
         Platform = platform;
         Affinity = new ThreadAffinity(platform.Dispatcher as IDeterministicScheduler);
-        QuitPlatform = QuitPolicy.KindOf(platform);
+        Lifecycle = new AppLifecycle(this, QuitPolicy.KindOf(platform));
+        AssetStore = new AppAssets(this);
         Subscriptions = new AppSubscriptions(this);
         Globals = new AppGlobals(this);
         Root = new App(this);
@@ -190,79 +192,28 @@ internal sealed class AppCore
         AnimationEpoch = platform.Dispatcher.Now;
         HotReload.Register(this);
         platform.OnMenuAction = a => { if (!ShutDown) Batch(() => Root.DispatchMenuAction(a)); };
-        platform.OnAppearanceChange(() => Batch(() => NotifyWindowsThenObservers(static w => w.PlatformAppearanceChanged(), AppearanceObservers)));
         platform.OnValidateMenuAction = a => !ShutDown && Root.IsMenuActionAvailable(a);
-        platform.OnKeyboardLayoutChange(() => Batch(() => RunListObservers(KeyboardLayoutObservers)));
-        platform.OnThermalStateChange(() => Batch(() => NotifyWindowsThenObservers(static w => w.RetryDeferredFrameNow(), ThermalStateObservers)));
-        platform.OnPowerModeChange(() => Batch(() => NotifyWindowsThenObservers(static w => w.RetryDeferredFrameNow(), PowerModeObservers)));
-        _displays = ReadDisplays(platform);
-        platform.OnDisplaysChange(() => Batch(DisplaysChanged));
+        SystemEvents = new AppSystemEvents(this, platform);
     }
 
-    /// <summary>An app-wide platform change: each window handles it, then the app's observers run. On a thermal or power-mode
-    /// change, frames waiting out a limit are re-checked at once (a lifted limit must not delay them).</summary>
-    void NotifyWindowsThenObservers(Action<Window> notify, List<SubEntry> observers)
-    {
-        var errors = new CallbackErrors();
-        foreach (var window in WindowRegistry.Open) errors.Run(() => notify(window));
-        RunListObservers(observers, null, ref errors);
-        errors.ThrowPrimary();
-    }
+    // Assets (AppAssets.cs)
+    internal IAssetSource? Assets => AssetStore.Source;
+    internal IHttpClient? Http => AssetStore.Http;
+    internal void SetAssetSource(IAssetSource? source) => AssetStore.SetSource(source);
+    internal void SetHttpClient(IHttpClient? client) => AssetStore.SetHttpClient(client);
+    public ImageCache Images => AssetStore.Images;
+    internal SvgSourceCache Svg => AssetStore.Svg;
+    internal void ClearSvg() => AssetStore.ClearSvg();
+    public byte[]? LoadAsset(string path) => AssetStore.Load(path);
 
-    // ---- assets and images (Assets.cs, Elements/Img.cs)
-    internal IAssetSource? Assets { get; private set; }
-    internal IHttpClient? Http { get; private set; }
-    internal void SetAssetSource(IAssetSource? source) { CheckThread(nameof(App.AssetSource)); Assets = source; }
-    internal void SetHttpClient(IHttpClient? client) { CheckThread(nameof(App.HttpClient)); Http = client; }
-    public readonly ImageCache Images = new();
-    SvgSourceCache? _svg;
-    internal SvgSourceCache Svg => _svg ??= new(this);
-    internal void ClearSvg()
-    {
-        _svg?.Clear();
-        _svg = null;
-    }
-    public byte[]? LoadAsset(string path)
-    {
-        if (Assets?.Load(path) is { } d) return d;
-        try { return File.Exists(path) ? File.ReadAllBytes(path) : null; }
-        catch (IOException) { return null; }
-        catch (UnauthorizedAccessException) { return null; }
-    }
+    // System events (AppSystemEvents.cs)
+    internal Subscription ObserveAppearance(Action<App> f, EntitySlot? owner) => SystemEvents.ObserveAppearance(f, owner);
+    internal Subscription ObserveKeyboardLayout(Action<App> f, EntitySlot? owner) => SystemEvents.ObserveKeyboardLayout(f, owner);
+    internal Subscription OnThermalStateChange(Action<App> f, EntitySlot? owner) => SystemEvents.OnThermalStateChange(f, owner);
+    internal Subscription OnPowerModeChange(Action<App> f, EntitySlot? owner) => SystemEvents.OnPowerModeChange(f, owner);
+    internal Subscription ObserveDisplays(Action<DisplayEvent, App> f, EntitySlot? owner) => SystemEvents.ObserveDisplays(f, owner);
+    internal void DisplaysChanged() => SystemEvents.DisplaysChanged();
 
-    // ---- system service observers (App.System.cs)
-    readonly List<SubEntry> AppearanceObservers = new(), KeyboardLayoutObservers = new(), ThermalStateObservers = new(), PowerModeObservers = new();
-    readonly List<SubEntry> DisplayObservers = new();
-    internal Subscription ObserveAppearance(Action<App> f, EntitySlot? owner) => AddListObserver(AppearanceObservers, f, owner);
-    internal Subscription ObserveKeyboardLayout(Action<App> f, EntitySlot? owner) => AddListObserver(KeyboardLayoutObservers, f, owner);
-    internal Subscription OnThermalStateChange(Action<App> f, EntitySlot? owner) => AddListObserver(ThermalStateObservers, f, owner);
-    internal Subscription OnPowerModeChange(Action<App> f, EntitySlot? owner) => AddListObserver(PowerModeObservers, f, owner);
-    internal Subscription ObserveDisplays(Action<DisplayEvent, App> f, EntitySlot? owner) =>
-        AddListObserver(DisplayObservers, (arg, app) => f((DisplayEvent)arg!, app), owner);
-    List<(uint Id, Bounds Bounds, float RefreshHz)> _displays;
-    static List<(uint Id, Bounds Bounds, float RefreshHz)> ReadDisplays(IPlatformBackend p) => [.. p.Displays.Select(d => (d.Id, d.Bounds, d.RefreshHz))];
-    /// <summary>Compares the platform's displays with the last snapshot and reports removed, then added or changed displays to the
-    /// display observers (GPUI: App::displays_changed / display_events). Bounds and refresh rate count as changes, as upstream.</summary>
-    internal void DisplaysChanged()
-    {
-        var previous = _displays;
-        var current = ReadDisplays(Platform);
-        _displays = current;
-        var events = new List<DisplayEvent>();
-        foreach (var p in previous) if (!current.Exists(c => c.Id == p.Id)) events.Add(new DisplayEvent(DisplayEventKind.Removed, p.Id));
-        foreach (var c in current)
-        {
-            int i = previous.FindIndex(p => p.Id == c.Id);
-            if (i < 0) { events.Add(new DisplayEvent(DisplayEventKind.Added, c.Id)); continue; }
-            var changes = DisplayChanges.None;
-            if (previous[i].Bounds != c.Bounds) changes |= DisplayChanges.Bounds;
-            if (previous[i].RefreshHz != c.RefreshHz) changes |= DisplayChanges.RefreshRate;
-            if (changes != DisplayChanges.None) events.Add(new DisplayEvent(DisplayEventKind.Changed, c.Id, changes));
-        }
-        var errors = new CallbackErrors();
-        foreach (var change in events) RunListObservers(DisplayObservers, change, ref errors);
-        errors.ThrowPrimary();
-    }
     public Subscription AddListObserver(List<SubEntry> list, Action<App> f, EntitySlot? subscriber = null)
         => AddListObserver(list, (_, app) => f(app), subscriber);
 
@@ -618,68 +569,11 @@ internal sealed class AppCore
         if (UpdateDepth == 0) FlushEffects();
     }
 
-    // ---------------- lifecycle ----------------
-    /// <summary>Runs on_window_closed callbacks, then applies the quit mode (GPUI: the window-removal path in app.rs: observers first,
-    /// then quit when no window is left and the mode asks for it). A callback that opens a new window keeps the app running.</summary>
-    public void OnWindowClosed(Window w)
+    /// <summary>Shutdown runs inside an effect when a quit was queued during an update: the outer flush cannot run the release
+    /// callbacks and effects queued after Quit, so they run now, before the app counts as shut down.</summary>
+    internal void DrainEffectsIfFlushing()
     {
-        if (Quitting) return;
-        object id = w.Id;
-        Defer(app =>
-        {
-            var errors = new CallbackErrors();
-            RunListObservers(_windowClosedCallbacks, id, ref errors);
-            if (QuitPolicy.QuitsWhenLastWindowCloses(QuitMode, QuitPlatform) && Windows.Count == 0 && !Quitting) errors.Run(app.Quit);
-            errors.ThrowPrimary();
-        });
-    }
-
-    public void Shutdown()
-    {
-        if (Quitting) return;
-        Quitting = true;
-        SyncContext.BeginShutdownCleanup();
-        var errors = new CallbackErrors();
-        errors.Run(_shutdown.Cancel);
-        errors.Run(() => Batch(() =>
-        {
-            RunListObservers(_quitCallbacks, null, ref errors);
-            while (_quitCallbacks.Count > 0) _quitCallbacks[^1].Cancel();
-            while (_windowClosedCallbacks.Count > 0) _windowClosedCallbacks[^1].Cancel();
-            foreach (var w in WindowRegistry.Open) errors.Run(() => w.CloseInternal(fromPlatform: false));
-            errors.Run(ReleaseAll);
-        }));
-        // A quit queued inside an update runs as an effect, so the Batch above could not flush: run the release callbacks
-        // (and effects queued after Quit) now, before the app counts as shut down and the platform stops.
         if (_flushing) RunQueuedEffects();
-        ShutDown = true;
-        errors.Run(AppScope.Cancel);
-        errors.Run(SyncContext.DrainShutdownCleanup);
-        HotReload.Unregister(this);
-        errors.ThrowPrimary();
-    }
-
-    public void Quit()
-    {
-        CheckThread("Quit");
-        if (Quitting || _quitRequested) return;
-        if (UpdateDepth != 0)
-        {
-            _quitRequested = true;
-            EnqueueEffect(QuitNow);
-            return;
-        }
-        QuitNow();
-    }
-
-    void QuitNow()
-    {
-        _quitRequested = false;
-        if (Quitting) return;
-        var errors = new CallbackErrors();
-        errors.Run(Shutdown);
-        errors.Run(Platform.Quit);
-        errors.ThrowPrimary();
     }
 }
 
