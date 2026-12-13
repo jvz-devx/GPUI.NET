@@ -32,12 +32,12 @@ public sealed class Keymap
         // leave its first items listed under the old Version, where the first-key index never sees them.
         KeyBinding[] added = [.. bindings];
         _bindings.AddRange(added);
-        Version++;
+        Version++; RenderTaint.Note();
     }
     /// <summary>Adds one binding.</summary>
-    public void Add(KeyBinding binding) { _bindings.Add(binding); Version++; }
+    public void Add(KeyBinding binding) { _bindings.Add(binding); Version++; RenderTaint.Note(); }
     /// <summary>Removes every binding.</summary>
-    public void Clear() { _bindings.Clear(); Version++; }
+    public void Clear() { _bindings.Clear(); Version++; RenderTaint.Note(); }
 
     /// <summary>Resolves typed input against the context path (root first). Returns matching bindings in precedence order and
     /// whether a longer binding could still match (pending).</summary>

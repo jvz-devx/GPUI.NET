@@ -227,13 +227,70 @@ public interface IRenderOnce : IIntoElement
 }
 
 /// <summary>Element wrapper for <see cref="IRenderOnce"/> components.</summary>
+/// <remarks>A component in a kept view tree is the same instance on later frames and is laid out again. An
+/// component that <see cref="Window.SetMemoRender"/> names then renders under a capture from its second layout on, and a later layout keeps what it
+/// rendered while nothing that render read changed: no entity it read notified or animated, and no paint input it read (a scroll
+/// offset) changed. A refreshed frame (Window.Refresh, a focus change, a global change) renders its view again, so the component
+/// is a new instance then; the text style and everything else the kept tree around it decides are unchanged, or the view would
+/// have rendered again. The render effects it recorded
+/// run again (see <see cref="Window.RenderEffect"/>). A render that made any other change, or laid out another component while
+/// it rendered, is not kept (see <see cref="RenderTaint"/>).</remarks>
 internal sealed class ComponentElement(IRenderOnce component) : Element<AnyElement, bool>
 {
+    sealed class Memo
+    {
+        public AnyElement? Kept;
+        public WindowViewCache.AccessCapture Access = new();
+        public TextSystem.LineCapture? Lines;
+        public readonly List<Window.RenderEffectEntry> Effects = new();
+    }
+
+    Memo? _memo;
+
     /// <inheritdoc/>
     public override (LayoutId, AnyElement) RequestLayout(GlobalElementId? id, Window window, App cx)
     {
-        var child = component.Render(window, cx).IntoElement();
+        // Laid out while another component's render is recorded: that render would not lay this out again when kept.
+        if (window.RecordsRenderEffects) RenderTaint.Note();
+        var child = window.MemoizesComponent(component) ? RenderMemo(window, cx) : component.Render(window, cx).IntoElement();
         return (child.RequestLayout(window, cx), child);
+    }
+
+    AnyElement RenderMemo(Window w, App cx)
+    {
+        var m = _memo;
+        if (m is null)
+        {
+            // Most instances are laid out once (their view renders every frame): the first layout records nothing.
+            _memo = new();
+            return component.Render(w, cx).IntoElement();
+        }
+        if (m.Kept is { } kept && m.Access.IsValid(w.ViewCache) && m.Access.PaintInputsAreCurrent())
+        {
+            w.ViewCache.RetainAccess(m.Access);
+            cx.Core.TextSystem.RetainLines(m.Lines);
+            w.ReplayRenderEffects(m.Effects, cx);
+            w.CountComponentMemo(component, hit: true);
+            return kept;
+        }
+        m.Kept = null;
+        m.Effects.Clear();
+        var access = m.Access = new();
+        var outer = w.ViewCache.BeginAccess(access);
+        var lines = cx.Core.TextSystem.BeginLineCapture();
+        var outerEffects = w.BeginRenderEffects(m.Effects);
+        ulong taint = RenderTaint.Seq;
+        AnyElement child;
+        try { child = component.Render(w, cx).IntoElement(); }
+        finally
+        {
+            w.EndRenderEffects(outerEffects);
+            m.Lines = cx.Core.TextSystem.EndLineCapture(lines);
+            w.ViewCache.SetAccessScope(outer);
+        }
+        if (RenderTaint.Seq == taint) m.Kept = child;
+        w.CountComponentMemo(component, hit: false);
+        return child;
     }
     /// <inheritdoc/>
     public override bool Prepaint(GlobalElementId? id, Bounds bounds, ref AnyElement child, Window window, App cx) { child.Prepaint(window, cx); return true; }

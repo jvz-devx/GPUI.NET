@@ -21,6 +21,10 @@ public static class KitState
 
     static readonly ElementId s_root = "gpx-kit";
 
+    // Kit components whose render a kept view may keep (Gpx's ComponentElement): their render effects go through
+    // Window.RenderEffect. Every Kit component renders through KitState first. Copied source (gx add) is another type.
+    static KitState() => Window.SetMemoRender(static c => c.GetType() is { IsGenericType: true } t && t.GetGenericTypeDefinition() == typeof(DataGrid<>));
+
     /// <summary>The state key for id in the current view/overlay scope.</summary>
     internal static GlobalElementId Key(Window window, ElementId id)
     {
@@ -71,13 +75,19 @@ public static class KitState
     internal static S Claim<S>(Window window, ElementId id, Func<S> create, string what) where S : class
     {
         var key = Key(window, id);
+        // A render effect: a kept render claims its ids again, so a duplicate rendered next to it still throws.
+        window.RenderEffect((key, id, what), static (c, w, _) => ClaimKey(w, c.key, c.id, c.what));
+        return Slot<S>.Resolve(window, key, create);
+    }
+
+    static void ClaimKey(Window window, GlobalElementId key, ElementId id, string what)
+    {
         var ids = s_claimed.GetOrCreateValue(window);
         if (ids.Frame != window.FrameCount) { ids.Frame = window.FrameCount; ids.Ids.Clear(); }
         if (!ids.Ids.Add(key))
             throw new InvalidOperationException(
                 $"Two Kit controls in the same view use the id '{id}' ({what}). Kit keeps focus and press state per id, so they would share it. " +
                 $"Fix: give one of them a unique id, e.g. Kit.Button(\"Save\").Id(\"save-draft\").");
-        return Slot<S>.Resolve(window, key, create);
     }
 
     sealed class FocusHolder { public FocusHandle? Handle; }

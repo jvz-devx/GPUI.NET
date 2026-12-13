@@ -944,6 +944,23 @@ differential/plain view reuse: an offset read while laying out or prepainting sh
 differential/plain view reuse: a Kit dialog in a kept child view stays up while a sibling view notifies every frame
 differential/plain view reuse: a trapped Kit focus scope in a kept view adds its Tab listeners once and cycles as without reuse
 differential/plain view reuse: while one pane changes every frame, the others replay
+differential/component memo: random clicks, keys, dialogs and ticks over every Kit component draw, name and focus what rendering every view every frame does
+differential/component memo: an open Kit dialog in a kept gallery keeps its overlay and traps Tab
+differential/component memo: a render that makes a change (Defer) is never kept
+differential/component memo: a render that makes a change (Notify) is never kept
+differential/component memo: a render that makes a change (NewEntity) is never kept
+differential/component memo: a render that makes a change (FocusHandle) is never kept
+differential/component memo: a render that makes a change (Observe) is never kept
+differential/component memo: a render that makes a change (Spawn) is never kept
+differential/component memo: a render that makes a change (BindKeys) is never kept
+differential/component memo: a Kit data grid in a kept view keeps its render by default and draws what rendering it does
+differential/component memo: a Kit focus scope whose focused button was kept gives focus back when it unmounts
+differential/component memo: Tab cycles a trapped Kit focus scope whose buttons were kept
+differential/component memo: a kept render shows a changed entity it read, and its view does not replay old paint
+differential/component memo: a kept render shows a scroll offset it read once the offset moved
+differential/component memo: lines a kept render shaped stay cached
+differential/component memo: a component laid out by another component's render runs its effects every frame
+differential/component memo: a duplicate Kit id next to a kept component still throws
 differential/atlas residency: random remember, lookup, collect, budget and shed sequences keep the warm set a scan of the entries keeps
 regress/threads: Send from seeded background work runs on the main thread and never deadlocks
 regress/replay-groups: cached views bound to a group inside or outside them paint what a full redraw paints

@@ -530,8 +530,8 @@ public sealed class Subscription : IDisposable
     readonly bool _standalone;
     Action? _onDispose;
     internal static Subscription Inactive => new(new ThreadAffinity(null), (SubEntry?)null);
-    internal Subscription(ThreadAffinity affinity, SubEntry? entry) { _affinity = affinity; _entry = entry; }
-    internal Subscription(ThreadAffinity affinity, Action onDispose) { _affinity = affinity; _onDispose = onDispose; }
+    internal Subscription(ThreadAffinity affinity, SubEntry? entry) { RenderTaint.Note(); _affinity = affinity; _entry = entry; }
+    internal Subscription(ThreadAffinity affinity, Action onDispose) { RenderTaint.Note(); _affinity = affinity; _onDispose = onDispose; }
     /// <summary>Creates a subscription that runs <paramref name="onDispose"/> when disposed. You must dispose it on the thread that created it.</summary>
     /// <param name="onDispose">Run once, by the first <see cref="Dispose"/>; later calls do nothing.</param>
     public Subscription(Action onDispose) : this(new ThreadAffinity(null), onDispose) { _standalone = true; }

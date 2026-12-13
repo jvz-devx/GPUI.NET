@@ -99,6 +99,7 @@ internal sealed class MainThreadSynchronizationContext(IPlatformDispatcher dispa
 
     Task<R> SpawnCore<TTask, R>(Func<TTask> start, Func<TTask, R> result, SpawnScope scope) where TTask : Task
     {
+        RenderTaint.Note();
         var completion = new SpawnCompletion<TTask, R>(scope.Token, result, _completionContext, FailOnSpawnFault);
         try
         {

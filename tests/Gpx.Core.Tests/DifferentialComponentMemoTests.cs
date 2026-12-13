@@ -1,0 +1,640 @@
+using Gpx.ComponentKit;
+using Gpx.ComponentKit.Base;
+using Gpx.Components;
+using Gpx.Headless;
+using Gpx.Testing;
+
+namespace Gpx.Core.Tests;
+
+// Differential: kept component renders (ComponentElement, Window.ComponentMemo). Three apps run the same Kit gallery in a child
+// view and the same operations. The oracle renders every view every frame (view reuse off) and refreshes the window after every
+// operation; the second reuses views; the third reuses views and keeps the render of every Kit component (not only the ones
+// Kit names, see KitState), so every Kit render effect (overlay requests, focus scopes, duplicate-id claims) must be replayed. After every operation, and after a sibling view notifies (so the gallery's tree is kept), the scenes,
+// accessibility trees and focus must be equal.
+static class DifferentialComponentMemoTests
+{
+    sealed class Ticker : IRender<Ticker>
+    {
+        public int Count;
+        public IIntoElement Render(Window window, Context<Ticker> cx) => Ui.Div().W(60).H(20).Child($"tick {Count}");
+    }
+
+    sealed class RootView(Entity<Gallery> gallery, Entity<Ticker> ticker) : IRender<RootView>
+    {
+        public IIntoElement Render(Window window, Context<RootView> cx) =>
+            Kit.Root(Ui.Div().Flex().FlexRow().Child(gallery).Child(ticker));
+    }
+
+    static readonly string[] Plans = ["free", "pro", "team"];
+    static readonly string[] Fruit = ["apple", "banana", "cherry", "date"];
+    static readonly DateOnly Today = new(2026, 3, 12);
+
+    sealed class Gallery : IRender<Gallery>
+    {
+        public bool Checked, On, Dialog, Palette, Scoped;
+        public string Plan = "free", Tab = "a", Select = "pro";
+        public double Slider = 30, Number = 4;
+        public DateOnly? Date = new(2026, 3, 3);
+        public readonly DataGridState<int> Grid = new();
+        public readonly IGridRows<int> Rows = GridRows.From(Enumerable.Range(0, 40).ToList());
+        public readonly ListBoxState<string> List = new();
+        public readonly TreeState<string> Tree = new();
+        public Entity<TextInput>? Field;
+        public readonly List<string> Log = new();
+
+        public IIntoElement Render(Window window, Context<Gallery> cx)
+        {
+            Field ??= TextInput.New(cx);
+            var self = cx.Entity;
+            void Set(Action<Gallery> f, App app) => self.Update(app, (g, c) => { f(g); c.Notify(); });
+            MenuItem[] Items(string name) =>
+            [
+                Kit.MenuLabel(name),
+                Kit.MenuItem("New").OnSelect((_, _) => Log.Add(name + ":new")),
+                Kit.MenuItem("Print").Disabled(),
+                Kit.MenuSeparator(),
+                Kit.MenuItem("Quit").OnSelect((_, _) => Log.Add(name + ":quit")),
+            ];
+            IReadOnlyList<string> Kids(string n) => n == "src" ? ["main.cs", "lib"] : n == "lib" ? ["a.cs"] : [];
+            return Ui.Div().W(1100).Flex().FlexRow().FlexWrap().Gap(6).P(4)
+                .Child(Kit.Button("Save").Id("save").OnClick((_, _, _) => Log.Add("save")))
+                .Child(Kit.Checkbox("check", Checked).Label("Agree").OnChange((v, _, app) => Set(g => g.Checked = v, app)))
+                .Child(Kit.Switch("switch", On).Label("Wifi").OnChange((v, _, app) => Set(g => g.On = v, app)))
+                .Child(Kit.RadioGroup("plan", Plan).AriaLabel("Plan").Option("free", "Free").Option("pro", "Pro").Option("team", "Team")
+                    .OnChange((v, _, app) => Set(g => g.Plan = v, app)))
+                .Child(Ui.Div().W(160).Child(Kit.Slider("slider", Slider).AriaLabel("Volume").OnChange((v, _, app) => Set(g => g.Slider = v, app))))
+                .Child(Ui.Div().W(120).Child(Kit.ProgressBar("progress", 40)))
+                .Child(Kit.Expander("adv", "Advanced").Content(() => Ui.Div().Child("Hidden setting")))
+                .Child(Ui.Div().W(200).H(60).Child(Kit.Splitter("split", Ui.Div().Child("left"), Ui.Div().Child("right"))))
+                .Child(Ui.Div().W(140).Child(Kit.NumericUpDown("qty", Number).AriaLabel("Quantity").OnChange((v, _, app) => Set(g => g.Number = v, app))))
+                .Child(Kit.Calendar("cal", Date).Today(Today).OnChange((v, _, app) => Set(g => g.Date = v, app)))
+                .Child(Kit.DatePicker("due", Date).Today(Today).OnChange((v, _, app) => Set(g => g.Date = v, app)))
+                .Child(Ui.Div().W(160).Child(Kit.TextField(Field).Label("Name")))
+                .Child(Kit.Tabs("tabs", Tab).Tab("a", "Alpha").Tab("b", "Beta").Tab("c", "Gamma")
+                    .OnChange((v, _, app) => Set(g => g.Tab = v, app)))
+                .Child(Kit.DropdownMenu("file", "File").Items(Items("file")))
+                .Child(Kit.ContextMenu("ctx", Ui.Div().W(120).H(40).Child("Right-click")).Items(Items("ctx")))
+                .Child(Kit.Dialog("dialog", Dialog).Title("Discard?").Description("Edits will be lost.")
+                    .Child(Kit.Button("Keep").Id("keep"))
+                    .OnOpenChange((v, _, app) => Set(g => g.Dialog = v, app)))
+                .Child(Kit.Popover("pop", "Filters").Content(() => Ui.Div().Child("Archived").Child(Kit.Button("Apply").Id("apply"))))
+                .Child(Kit.Tooltip("tip", Ui.Div().Child("Hover me"), "A hint"))
+                .Child(Kit.Select("select", Select).AriaLabel("Tier").Option("free", "Free").Option("pro", "Pro").Option("team", "Team")
+                    .OnChange((v, _, app) => Set(g => g.Select = v, app)))
+                .Child(Kit.CommandPalette("palette", Palette)
+                    .Commands(Kit.Command("Open file").OnRun((_, _) => Log.Add("open")), Kit.Command("Sort rows").OnRun((_, _) => Log.Add("sort")))
+                    .OnOpenChange((v, _, app) => Set(g => g.Palette = v, app)))
+                .Child(Ui.Div().W(300).Child(Kit.DataGrid("grid", Grid, Rows).Height(Length.Px(180))
+                    .Column("Id", k => k.ToString()).Column("Name", k => "Row " + k)))
+                .Child(Ui.Div().W(140).Child(Kit.ListBox("fruit", List, Fruit, f => f).Height(Length.Px(110))))
+                .Child(Ui.Div().W(160).Child(Kit.Tree("files", Tree, ["src", "README.md"], Kids, n => n)))
+                .Child(Kit.Button("Before").Id("before"))
+                .Child(new FocusScope("scope", Ui.Div().FlexRow().Child(Kit.Button("In A").Id("in-a")).Child(Kit.Button("In B").Id("in-b")))
+                    .Trap().Restore())
+                .Child(Scoped ? new FocusScope("scope2", Ui.Div().Child(Kit.Button("In C").Id("in-c"))).Restore() : Ui.Div());
+        }
+    }
+
+    sealed class Side : IDisposable
+    {
+        public readonly TestAppContext Cx;
+        public readonly Window Window;
+        public readonly Entity<Gallery> Gallery;
+        public readonly Entity<Ticker> Ticker;
+        public readonly bool Oracle;
+
+        public Side(bool reuse, bool memoAll)
+        {
+            Oracle = !reuse;
+            TextInput.DefaultBlinkInterval = null;
+            Cx = TestAppContext.New(new Size(1200, 900));
+            Entity<Gallery>? gallery = null; Entity<Ticker>? ticker = null;
+            var handle = Cx.OpenWindow((window, app) =>
+            {
+                window.ViewReuse = reuse;
+                window.SetComponentMemo(memoAll);
+                if (memoAll)
+                {
+                    window.SetMemoComponents(static c => c.GetType().Assembly == typeof(Kit).Assembly);
+                    window.CollectMemoHitTypes();
+                }
+                gallery = app.New(() => new Gallery());
+                ticker = app.New(() => new Ticker());
+                return app.New(() => new RootView(gallery, ticker));
+            });
+            Window = handle.Window;
+            Gallery = gallery!;
+            Ticker = ticker!;
+            Cx.SimulateWindowActivation(true);
+            Cx.Update(_ => Window.AccessibilityActive = true);
+            Cx.RunUntilParked();
+        }
+
+        public void Settle()
+        {
+            if (Oracle) Cx.Update(_ => Window.Refresh());
+            Cx.RunUntilParked();
+        }
+
+        public void Dispose() => Cx.Dispose();
+    }
+
+    abstract record Op
+    {
+        public abstract void Apply(Side s, AccessibilityTree oracleTree);
+    }
+
+    sealed record Tick : Op
+    {
+        public override void Apply(Side s, AccessibilityTree _) => s.Cx.Update(app => s.Ticker.Update(app, (t, c) => { t.Count++; c.Notify(); }));
+    }
+
+    sealed record Keys(string Keystrokes) : Op
+    {
+        public override void Apply(Side s, AccessibilityTree _) => s.Cx.SimulateKeystrokes(Keystrokes, s.Window);
+    }
+
+    // Clicks the center of the n-th node (mod the count) of the oracle's accessibility tree that has a size.
+    sealed record ClickNode(int N, bool Right) : Op
+    {
+        public override void Apply(Side s, AccessibilityTree oracle)
+        {
+            var nodes = oracle.Nodes.Where(n => n.Bounds.Size.Width > 0 && n.Bounds.Size.Height > 0).ToList();
+            if (nodes.Count == 0) return;
+            var p = nodes[N % nodes.Count].Bounds.Center;
+            s.Cx.SimulateClick(p, default, Right ? MouseButton.Right : MouseButton.Left, s.Window);
+        }
+    }
+
+    sealed record ClickLabel(string Label) : Op
+    {
+        public override void Apply(Side s, AccessibilityTree oracle)
+        {
+            var node = oracle.Nodes.First(n => n.Label == Label);
+            s.Cx.SimulateClick(node.Bounds.Center, default, MouseButton.Left, s.Window);
+        }
+    }
+
+    sealed record SetModel(int Which, bool Value) : Op
+    {
+        public override void Apply(Side s, AccessibilityTree _) => s.Cx.Update(app => s.Gallery.Update(app, (g, c) =>
+        {
+            if (Which == 0) g.Dialog = Value; else if (Which == 1) g.Palette = Value; else g.Scoped = Value;
+            c.Notify();
+        }));
+    }
+
+    sealed record Move(float X, float Y) : Op
+    {
+        public override void Apply(Side s, AccessibilityTree _) => s.Cx.SimulateMouseMove(new Point(X, Y), null, default, s.Window);
+    }
+
+    static Op NextOp(Gen g) => g.Int(0, 11) switch
+    {
+        0 or 1 => new Tick(),
+        2 or 3 or 4 => new ClickNode(g.Int(0, 400), g.Chance(0.15)),
+        5 => new Keys(g.Pick("tab", "tab", "shift-tab", "escape", "enter", "space", "down", "up", "right", "left", "x", "home")),
+        6 => new Keys(g.Pick("tab tab", "tab enter", "tab space", "down down enter", "tab tab tab")),
+        7 => new SetModel(g.Int(0, 1), g.Bool()),
+        8 => new Move(g.Float(0, 1100), g.Float(0, 800)),
+        _ => new Tick(),
+    };
+
+    static string Ax(Side s) => string.Join("\n", s.Window.AccessibilityTree.Nodes.Select(n => n.ToString()));
+
+    static string Focus(Window w)
+    {
+        var s = w.InputSnapshot();
+        var order = s.TabOrder.ToList();
+        return $"focus {(s.Focused is { } f ? order.IndexOf(f) : -2)} of {order.Count}";
+    }
+
+    static void Check(string what, Side oracle, Side other)
+    {
+        Assert.Equal(string.Join("\n", Rows(oracle.Cx.Scene(oracle.Window)!)), string.Join("\n", Rows(other.Cx.Scene(other.Window)!)), what + ": scene");
+        Assert.Equal(Ax(oracle), Ax(other), what + ": accessibility tree");
+        Assert.Equal(Focus(oracle.Window), Focus(other.Window), what + ": focus");
+        Assert.Equal(string.Join(",", oracle.Cx.Update(app => oracle.Gallery.Read(app).Log)),
+            string.Join(",", other.Cx.Update(app => other.Gallery.Read(app).Log)), what + ": handled");
+    }
+
+    static void Run(List<Op> ops, HashSet<Type>? hits = null)
+    {
+        using var oracle = new Side(reuse: false, memoAll: false);
+        using var reused = new Side(reuse: true, memoAll: false);
+        using var memo = new Side(reuse: true, memoAll: true);
+        Side[] sides = [oracle, reused, memo];
+        // Two ticks first, so the gallery's tree is kept and its components recorded before the operations start.
+        List<Op> all = [new Tick(), new Tick(), .. ops];
+        for (int i = 0; i < all.Count; i++)
+        {
+            var tree = oracle.Window.AccessibilityTree;
+            foreach (var s in sides) { all[i].Apply(s, tree); s.Settle(); }
+            Check($"step {i} ({all[i]})", oracle, reused);
+            Check($"step {i} ({all[i]}), memo", oracle, memo);
+            foreach (var s in sides) { new Tick().Apply(s, tree); s.Settle(); }
+            Check($"step {i} ({all[i]}) + tick", oracle, reused);
+            Check($"step {i} ({all[i]}) + tick, memo", oracle, memo);
+        }
+        Assert.True(memo.Window.ComponentMemoHits > 0, "the memo side kept component renders");
+        if (hits is not null) foreach (var t in memo.Window.MemoHitTypes!) hits.Add(t.IsGenericType ? t.GetGenericTypeDefinition() : t);
+    }
+
+    static List<string> Rows(Scene scene)
+    {
+        var rows = new List<(uint Order, string Row)>();
+        foreach (var q in scene.Quads.AsSpan())
+            rows.Add((q.Order, $"quad {q.Bounds} {q.ContentMask} {q.Background.Color0} {q.BorderColor} {q.CornerRadii} {q.BorderWidths} {q.BorderStyle}"));
+        foreach (var m in scene.MonochromeSprites.AsSpan()) rows.Add((m.Order, $"glyph {m.Bounds} {m.ContentMask} {m.Color}"));
+        foreach (var u in scene.Underlines.AsSpan()) rows.Add((u.Order, $"underline {u.Bounds} {u.Color}"));
+        foreach (var sh in scene.Shadows.AsSpan()) rows.Add((sh.Order, $"shadow {sh.Bounds} {sh.Color}"));
+        return rows.OrderBy(r => r.Order).Select(r => r.Row).ToList();
+    }
+
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Lists the Kit component types the test must cover.")]
+    static HashSet<Type> KitComponentTypes() => typeof(Kit).Assembly.GetTypes()
+        .Where(t => typeof(IRenderOnce).IsAssignableFrom(t) && !t.IsAbstract && !t.IsInterface)
+        .Select(t => t.IsGenericType ? t.GetGenericTypeDefinition() : t).ToHashSet();
+
+    public static void Register(TestRegistry tests) => tests.Group("differential", tests =>
+    {
+        tests.Test("component memo: random clicks, keys, dialogs and ticks over every Kit component draw, name and focus what rendering every view every frame does", () =>
+        {
+            var hits = new HashSet<Type>();
+            Prop.ForAll(g => g.List(4, 14, NextOp), ops => Run(ops, hits), cases: 24);
+            // Every Kit component type kept its render at least once, so the comparison covered each one's effects.
+            var kit = KitComponentTypes();
+            var missing = kit.Where(t => !hits.Contains(t)).Select(t => t.Name).OrderBy(n => n).ToList();
+            Assert.True(missing.Count == 0, $"Kit components never kept: {string.Join(", ", missing)}");
+        });
+
+        // A modal dialog opened by its model, then kept while a sibling notifies: its scrim and panel stay up, Tab stays in it.
+        tests.Test("component memo: an open Kit dialog in a kept gallery keeps its overlay and traps Tab", () =>
+            Run([new SetModel(0, true), new Tick(), new Keys("tab"), new Tick(), new Keys("tab"), new Keys("shift-tab"), new SetModel(0, false), new Tick()]));
+
+        // A render that changes app state some other way than through a render effect is not kept: run again every frame, it
+        // makes the change every frame, as on the side that renders every view.
+        foreach (var kind in Enum.GetValues<Change>())
+            tests.Test($"component memo: a render that makes a change ({kind}) is never kept", () => Changing(kind));
+
+
+        tests.Test("component memo: a Kit data grid in a kept view keeps its render by default and draws what rendering it does", GridByDefault);
+
+        // The buttons in a trapped scope register with it while they render: kept, they register again, so Tab cycles them.
+        // The focused button in a restoring scope is kept for two frames before the scope goes away: focus still goes back to
+        // what had it before the scope mounted.
+        tests.Test("component memo: a Kit focus scope whose focused button was kept gives focus back when it unmounts", () =>
+            Run([new ClickLabel("Before"), new SetModel(2, true), new Tick(), new ClickLabel("In C"), new Tick(), new Tick(), new SetModel(2, false), new Tick(), new Keys("tab")]));
+
+        tests.Test("component memo: Tab cycles a trapped Kit focus scope whose buttons were kept", () =>
+            Run([new ClickLabel("In A"), new Tick(), new Tick(), new Keys("tab"), new Tick(), new Keys("tab"), new Keys("shift-tab")]));
+
+        tests.Test("component memo: a kept render shows a changed entity it read, and its view does not replay old paint", EntityRead);
+        tests.Test("component memo: a kept render shows a scroll offset it read once the offset moved", ScrollRead);
+        tests.Test("component memo: lines a kept render shaped stay cached", KeptLines);
+        tests.Test("component memo: a component laid out by another component's render runs its effects every frame", Nested);
+
+        // Two kept components claiming one id must still throw, as two rendered ones do.
+        tests.Test("component memo: a duplicate Kit id next to a kept component still throws", DuplicateId);
+    });
+
+    // The button is in the kept tree. The list row is built in prepaint, which runs again whenever the view moves (the ticker
+    // in front of it widens every tick), and shows a second button with the same id once Second is set. Setting it notifies
+    // nothing, so the view's render is kept and the kept button claims its id from its recorded render, then the row claims it.
+    sealed class Dup : IRender<Dup>
+    {
+        public bool Second;
+        public IIntoElement Render(Window window, Context<Dup> cx) => Ui.Div().W(200).Child(Kit.Button("One").Id("same"))
+            .Child(Ui.UniformList<IIntoElement>("rows", 2, (range, _, _) => Enumerable.Range(range.Start, range.Count)
+                .Select(i => i == 1 && Second ? (IIntoElement)Ui.Div().H(30).Child(Kit.Button("Two").Id("same")) : Ui.Div().H(30).Child("row " + i)))
+                .H(Length.Px(80)));
+    }
+
+    sealed class Widening : IRender<Widening>
+    {
+        public int Count;
+        public IIntoElement Render(Window window, Context<Widening> cx) => Ui.Div().W(20 + Count).H(20);
+    }
+
+    sealed class DupRoot(Entity<Widening> ticker, Entity<Dup> dup) : IRender<DupRoot>
+    {
+        public IIntoElement Render(Window window, Context<DupRoot> cx) => Ui.Div().Flex().FlexRow().Child(ticker).Child(dup);
+    }
+
+    static void DuplicateId()
+    {
+        using var cx = TestAppContext.New(new Size(300, 200));
+        Entity<Dup>? dup = null;
+        Entity<Widening>? ticker = null;
+        Window? win = null;
+        cx.OpenWindow((window, app) =>
+        {
+            win = window;
+            window.SetMemoComponents(static c => c.GetType().Assembly == typeof(Kit).Assembly);
+            dup = app.New(() => new Dup());
+            ticker = app.New(() => new Widening());
+            return app.New(() => new DupRoot(ticker, dup));
+        });
+        cx.RunUntilParked();
+        void Tick() { cx.Update(app => ticker!.Update(app, (t, c) => { t.Count++; c.Notify(); })); cx.RunUntilParked(); }
+        Tick();
+        Tick();
+        int hits = win!.ComponentMemoHits;
+        Tick();
+        Assert.True(win.ComponentMemoHits > hits, "the button's render is kept on tick frames");
+        var error = Assert.Throws<InvalidOperationException>(() =>
+        {
+            cx.Update(app => dup!.Read(app).Second = true);
+            Tick();
+        });
+        Assert.True(error.Message.Contains("'same'"), error.Message);
+        // Control: without the kept button the row's button alone claims the id.
+        cx.Update(app => dup!.Read(app).Second = false);
+    }
+
+    // A component (kept like a Kit one through the test hook) whose render makes one kind of change each time it runs.
+    // (A render that refreshes the window, requests an animation frame or sets a global makes the next frame render its view
+    // again, so its component is a new instance and nothing is kept either way.)
+    enum Change { Defer, Notify, NewEntity, FocusHandle, Observe, Spawn, BindKeys }
+
+    sealed class Counter { public int Count; }
+
+    sealed class Changer(Change kind, Entity<Counter> counter, Entity<Counter> other) : IRenderOnce
+    {
+        public IIntoElement Render(Window window, App cx)
+        {
+            void Bump(App app) => counter.Update(app, (c, _) => c.Count++);
+            switch (kind)
+            {
+                case Change.Defer: cx.Defer(Bump); break;
+                case Change.Notify: Bump(cx); other.Notify(cx); break;
+                case Change.NewEntity: Bump(cx); cx.New(() => new Counter()); break;
+                case Change.FocusHandle: Bump(cx); cx.FocusHandle(); break;
+                case Change.Observe: Bump(cx); cx.Observe(other, (_, _) => { }).Dispose(); break;
+                case Change.Spawn: Bump(cx); cx.Spawn(_ => Task.CompletedTask); break;
+                case Change.BindKeys: Bump(cx); cx.BindKeys([]); break;
+            }
+            return Ui.Div().W(40).H(10);
+        }
+    }
+
+    sealed class ChangerPane(Change kind, Entity<Counter> counter, Entity<Counter> other) : IRender<ChangerPane>
+    {
+        public IIntoElement Render(Window window, Context<ChangerPane> cx) => Ui.Div().Child(new Changer(kind, counter, other));
+    }
+
+    sealed class ChangerRoot(Entity<ChangerPane> pane, Entity<Ticker> ticker) : IRender<ChangerRoot>
+    {
+        public IIntoElement Render(Window window, Context<ChangerRoot> cx) => Ui.Div().Flex().FlexRow().Child(pane).Child(ticker);
+    }
+
+    static void Changing(Change kind)
+    {
+        // The counter counts the renders that ran: on the memo side, a kept render would not count.
+        (TestAppContext Cx, Window Window, Entity<Counter> Counter, Entity<Ticker> Ticker) Open(bool memo)
+        {
+            var cx = TestAppContext.New(new Size(200, 100));
+            Entity<Counter>? counter = null; Entity<Ticker>? ticker = null;
+            var handle = cx.OpenWindow((window, app) =>
+            {
+                window.ViewReuse = true;
+                window.SetComponentMemo(memo);
+                window.SetMemoComponents(static c => c is Changer);
+                counter = app.New(() => new Counter());
+                var other = app.New(() => new Counter());
+                ticker = app.New(() => new Ticker());
+                return app.New(() => new ChangerRoot(app.New(() => new ChangerPane(kind, counter, other)), ticker));
+            });
+            cx.RunUntilParked();
+            return (cx, handle.Window, counter!, ticker!);
+        }
+        var plain = Open(memo: false);
+        var memo = Open(memo: true);
+        try
+        {
+            for (int i = 0; i < 5; i++)
+            {
+                foreach (var s in new[] { plain, memo })
+                {
+                    s.Cx.Update(app => s.Ticker.Update(app, (t, c) => { t.Count++; c.Notify(); }));
+                    s.Cx.RunUntilParked();
+                }
+                int want = plain.Cx.Update(app => plain.Counter.Read(app).Count);
+                int got = memo.Cx.Update(app => memo.Counter.Read(app).Count);
+                Assert.Equal(want, got, $"tick {i}: renders that made the change");
+            }
+            Assert.Equal(0, memo.Window.ComponentMemoHits, "no render was kept");
+            Assert.True(memo.Window.ComponentMemoRecords > 0, "the component was recorded");
+        }
+        finally { plain.Cx.Dispose(); memo.Cx.Dispose(); }
+    }
+
+    sealed class GridPane : IRender<GridPane>
+    {
+        public readonly DataGridState<int> Grid = new();
+        public readonly IGridRows<int> Rows = GridRows.From(Enumerable.Range(0, 60).ToList());
+        public IIntoElement Render(Window window, Context<GridPane> cx) => Ui.Div().W(320).Child(Kit.DataGrid("grid", Grid, Rows).Height(Length.Px(200))
+            .Column("Id", k => k.ToString()).Column("Name", k => "Row " + k));
+    }
+
+    sealed class GridRoot(Entity<GridPane> pane, Entity<Ticker> ticker) : IRender<GridRoot>
+    {
+        public IIntoElement Render(Window window, Context<GridRoot> cx) => Kit.Root(Ui.Div().Flex().FlexRow().Child(pane).Child(ticker));
+    }
+
+    // Without the test hook: Kit names DataGrid (KitState), so a window keeps its render by default. Clicks, keys and scrolls in the
+    // grid draw and focus what reuse-off does.
+    static void GridByDefault()
+    {
+        (TestAppContext Cx, Window Window, Entity<Ticker> Ticker) Open(bool reuse)
+        {
+            var cx = TestAppContext.New(new Size(500, 300));
+            Entity<Ticker>? ticker = null;
+            var handle = cx.OpenWindow((window, app) =>
+            {
+                window.ViewReuse = reuse;
+                ticker = app.New(() => new Ticker());
+                return app.New(() => new GridRoot(app.New(() => new GridPane()), ticker));
+            });
+            cx.RunUntilParked();
+            return (cx, handle.Window, ticker!);
+        }
+        var plain = Open(reuse: false);
+        var kept = Open(reuse: true);
+        try
+        {
+            Action<TestAppContext, Window>[] ops =
+            [
+                (c, w) => { },
+                (c, w) => c.SimulateClick(new Point(60, 90), default, MouseButton.Left, w),
+                (c, w) => c.SimulateKeystrokes("down down right", w),
+                (c, w) => c.SimulateScroll(new Point(100, 120), new Point(0, -90), default, w),
+                (c, w) => c.SimulateKeystrokes("shift-down", w),
+            ];
+            for (int i = 0; i < ops.Length; i++)
+            {
+                foreach (var (c, w, t, oracle) in new[] { (plain.Cx, plain.Window, plain.Ticker, true), (kept.Cx, kept.Window, kept.Ticker, false) })
+                {
+                    ops[i](c, w);
+                    if (oracle) c.Update(_ => w.Refresh());
+                    c.RunUntilParked();
+                    for (int k = 0; k < 2; k++)
+                    {
+                        c.Update(app => t.Update(app, (x, cc) => { x.Count++; cc.Notify(); }));
+                        if (oracle) c.Update(_ => w.Refresh());
+                        c.RunUntilParked();
+                    }
+                }
+                Assert.Equal(string.Join("\n", Rows(plain.Cx.Scene(plain.Window)!)), string.Join("\n", Rows(kept.Cx.Scene(kept.Window)!)), $"op {i}: scene");
+                Assert.Equal(Focus(plain.Window), Focus(kept.Window), $"op {i}: focus");
+            }
+            Assert.True(kept.Window.ComponentMemoHits > 0, "the grid's render was kept on tick frames");
+        }
+        finally { plain.Cx.Dispose(); kept.Cx.Dispose(); }
+    }
+
+    // Shared harness for the small cases below: a pane view holding one test component next to a ticker, run with memo off
+    // (oracle: reuse off, refreshed after every step) and with the test component kept through the hook.
+    sealed class Model { public int Value; }
+
+    sealed class Probe(Func<Window, App, IIntoElement> render) : IRenderOnce
+    {
+        public IIntoElement Render(Window window, App cx) => render(window, cx);
+    }
+
+    sealed class ProbePane(Func<Window, App, IIntoElement> body) : IRender<ProbePane>
+    {
+        public IIntoElement Render(Window window, Context<ProbePane> cx) => Ui.Div().W(300).Child(new Probe(body));
+    }
+
+    sealed class ProbeRoot(Entity<ProbePane> pane, Entity<Widening> ticker) : IRender<ProbeRoot>
+    {
+        public IIntoElement Render(Window window, Context<ProbeRoot> cx) => Ui.Div().Flex().FlexRow().Child(pane).Child(ticker);
+    }
+
+    sealed class ProbeSide : IDisposable
+    {
+        public readonly TestAppContext Cx;
+        public readonly Window Window;
+        public readonly Entity<Widening> Ticker;
+        readonly bool _oracle;
+
+        public ProbeSide(bool memo, Func<Window, App, IIntoElement> body)
+        {
+            _oracle = !memo;
+            Cx = TestAppContext.New(new Size(500, 300));
+            Entity<Widening>? ticker = null;
+            var handle = Cx.OpenWindow((window, app) =>
+            {
+                window.ViewReuse = memo;
+                window.SetMemoComponents(static c => c is Probe);
+                ticker = app.New(() => new Widening());
+                return app.New(() => new ProbeRoot(app.New(() => new ProbePane(body)), ticker));
+            });
+            Window = handle.Window;
+            Ticker = ticker!;
+            Cx.RunUntilParked();
+        }
+
+        public void Step(Action<App>? change = null)
+        {
+            Cx.Update(app =>
+            {
+                change?.Invoke(app);
+                Ticker.Update(app, (t, c) => { t.Count++; c.Notify(); });
+            });
+            if (_oracle) Cx.Update(_ => Window.Refresh());
+            Cx.RunUntilParked();
+        }
+
+        public string Scene() => string.Join("\n", Rows(Cx.Scene(Window)!));
+        public void Dispose() => Cx.Dispose();
+    }
+
+    static void EntityRead()
+    {
+        // The probe reads the model while it renders; its pane's Render does not, so the pane's tree is kept. Its box keeps its
+        // size, so only what the probe read tells the pane's replay that its paint changed.
+        Entity<Model>? a = null, b = null;
+        using var plain = new ProbeSide(false, (w, app) => Ui.Div().W(120).H(20).Bg(Color(a?.Read(app).Value ?? 0)));
+        using var memo = new ProbeSide(true, (w, app) => Ui.Div().W(120).H(20).Bg(Color(b?.Read(app).Value ?? 0)));
+        a = plain.Cx.Update(app => app.New(() => new Model()));
+        b = memo.Cx.Update(app => app.New(() => new Model()));
+        for (int i = 0; i < 8; i++)
+        {
+            Action<App>? Change(Entity<Model> m) => i % 3 == 2 ? app => m.Update(app, (x, c) => { x.Value++; c.Notify(); }) : null;
+            plain.Step(Change(a));
+            memo.Step(Change(b));
+            Assert.Equal(plain.Scene(), memo.Scene(), $"step {i}: scene");
+        }
+        Assert.True(memo.Window.ComponentMemoHits > 0, "the probe was kept between changes");
+    }
+
+    static Rgba Color(int i) => (i % 3) switch { 0 => Rgba.FromRgb(0x1f77b4), 1 => Rgba.FromRgb(0xff7f0e), _ => Rgba.FromRgb(0x2ca02c) };
+
+    static void ScrollRead()
+    {
+        var hp = new ScrollHandle();
+        var hm = new ScrollHandle();
+        // The scroll area is in the probe's tree; the probe's color shows the offset it read while rendering.
+        IIntoElement Body(ScrollHandle h) => Ui.Div().Child(Ui.Div().W(60).H(16).Bg(Color((int)(-h.Offset.Y / 10))))
+            .Child(Ui.Div().Id("scroll").W(200).H(60).OverflowYScroll().TrackScroll(h).Child(Ui.Div().W(200).H(400)));
+        using var plain = new ProbeSide(false, (_, _) => Body(hp));
+        using var memo = new ProbeSide(true, (_, _) => Body(hm));
+        for (int i = 0; i < 6; i++)
+        {
+            foreach (var s in new[] { plain, memo })
+            {
+                if (i % 2 == 1) { s.Cx.SimulateScroll(new Point(50, 50), new Point(0, -10), default, s.Window); s.Cx.RunUntilParked(); }
+                s.Step();
+            }
+            Assert.Equal(plain.Scene(), memo.Scene(), $"step {i}: scene");
+        }
+        Assert.True(hm.Offset.Y < 0, "the probe's area scrolled");
+        Assert.True(memo.Window.ComponentMemoHits > 0, "the probe was kept between scrolls");
+    }
+
+    static void KeptLines()
+    {
+        Entity<Model>? m = null;
+        var runs = new[] { new TextRun(15, new Font(Font.SystemUi), Rgba.Black) };
+        using var memo = new ProbeSide(true, (w, app) =>
+        {
+            int v = m?.Read(app).Value ?? 0;
+            app.TextSystem.ShapeLine("kept line 12345", 14, runs);
+            return Ui.Div().W(40 + v % 2).H(10);
+        });
+        m = memo.Cx.Update(app => app.New(() => new Model()));
+        for (int i = 0; i < 4; i++) memo.Step();
+        long misses = memo.Cx.Update(app => app.TextSystem.CacheMisses);
+        int hits = memo.Window.ComponentMemoHits;
+        // The probe renders again (the model changed) and shapes the same line: it was kept in the cache while its render was.
+        memo.Step(app => m.Update(app, (x, c) => { x.Value++; c.Notify(); }));
+        Assert.True(hits > 0, "the probe was kept before the change");
+        Assert.Equal(misses, memo.Cx.Update(app => app.TextSystem.CacheMisses), "shaping the kept line again hit the cache");
+    }
+
+    static void Nested()
+    {
+        // The outer probe lays out the same inner component every time it renders; the inner one records its own render (and the
+        // render effect that counts) from its second layout on, so the outer render's log never sees that effect.
+        int plainCount = 0, memoCount = 0;
+        AnyElement Inner(Action bump) =>
+            ((IIntoElement)new Probe((w2, _) => { w2.RenderEffect(bump, static (b, _, _) => b()); return Ui.Div().W(10).H(10); })).IntoElement();
+        var plainInner = Inner(() => plainCount++);
+        var memoInner = Inner(() => memoCount++);
+        IIntoElement Outer(Window w, App app, AnyElement inner)
+        {
+            inner.LayoutAsRoot(AvailableSize.MaxContent, w, app);
+            return Ui.Div().W(40).H(10);
+        }
+        using var plain = new ProbeSide(false, (w, app) => Outer(w, app, plainInner));
+        using var memo = new ProbeSide(true, (w, app) => Outer(w, app, memoInner));
+        for (int i = 0; i < 5; i++)
+        {
+            plain.Step();
+            memo.Step();
+            Assert.Equal(plainCount, memoCount, $"step {i}: effects run");
+        }
+    }
+}

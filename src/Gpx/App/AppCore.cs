@@ -274,6 +274,7 @@ internal sealed class AppCore
 
     Entity<T> BuildEntity<T>(EntitySlot? owner, Window? window, Func<Context<T>, T> build) where T : class
     {
+        RenderTaint.Note();
         var slot = new EntitySlot(this) { Id = new EntityId(_nextEntityId++), Seq = _seq++, Type = typeof(T) };
         var entity = new Entity<T>(slot);
         slot.Handle = entity;
@@ -429,6 +430,7 @@ internal sealed class AppCore
 
     void Enqueue(EffectKind kind, EntityId entity, object? payload, object? subject)
     {
+        RenderTaint.Note();
         if (_effectDepth > MaxEffectDepth) ThrowEffectLoop(kind, entity, subject);
         _effects.Enqueue(new Effect(kind, entity, payload, _effectDepth));
     }
@@ -465,6 +467,7 @@ internal sealed class AppCore
     public void Notify(EntityId id)
     {
         CheckThread("Notify");
+        RenderTaint.Note();
         // GPUI parity (App::notify + WindowInvalidator::invalidate_view): during render, prepaint or paint a notify of an entity
         // the drawing window displays only invalidates it for the next frame. It schedules no frame and runs no observers.
         if (WindowRegistry.Drawing is { } drawing && drawing.InvalidateDuringDraw(id, Windows)) return;

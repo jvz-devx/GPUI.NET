@@ -182,11 +182,17 @@ public static class Overlays
     /// <exception cref="InvalidOperationException">The window does not render a Kit.Root (the message names the fix).</exception>
     public static OverlayRequest Request(Window window, OverlayRequest request)
     {
+        // A render effect: a kept render requests its overlay again, at the same place in the stack.
+        window.RenderEffect(request, static (r, w, _) => Add(w, r));
+        return request;
+    }
+
+    static void Add(Window window, OverlayRequest request)
+    {
         var ws = KitWindowState.TryGet(window) ?? throw new InvalidOperationException(
             $"Kit overlay '{request.Key}' (Dialog, menus, Select, Popover, Tooltip, Toast, CommandPalette) needs a Kit.Root in this window. " +
             "Fix: return Kit.Root(yourContent) from your root view's Render, e.g. 'public IIntoElement Render(Window w, Context<MyView> cx) => Kit.Root(Ui.Div()...);'.");
         ws.Add(request);
-        return request;
     }
 }
 
@@ -198,7 +204,7 @@ public sealed class KitRoot(IIntoElement content) : IRenderOnce
     public IIntoElement Render(Window window, App cx)
     {
         var ws = KitWindowState.GetOrCreate(window);
-        ws.BeginFrame(window);
+        window.RenderEffect(ws, static (ws, w, _) => ws.BeginFrame(w));
         var t = cx.KitTheme();
         return Ui.Div().Relative().Size(Length.Full)
             .Bg(t.Colors.Background).TextColor(t.Colors.Foreground)

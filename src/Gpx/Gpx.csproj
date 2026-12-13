@@ -14,6 +14,7 @@
     <InternalsVisibleTo Include="Gpx.DevTools.Managed.Tests" Condition="'$(GpxPack)' != 'true'" />
     <InternalsVisibleTo Include="Gpx.DevTools.Tests" Condition="'$(GpxPack)' != 'true'" />
     <InternalsVisibleTo Include="Gpx.Input.Tests" Condition="'$(GpxPack)' != 'true'" />
+    <InternalsVisibleTo Include="Gpx.Kit" />
     <InternalsVisibleTo Include="Gpx.Linux.Tests" Condition="'$(GpxPack)' != 'true'" />
     <InternalsVisibleTo Include="Gpx.Platform.Headless" />
     <InternalsVisibleTo Include="Gpx.Platform.Linux" />

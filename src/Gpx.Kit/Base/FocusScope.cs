@@ -51,7 +51,7 @@ public sealed class KitFocusScopeState
 /// <b>AutoFocus</b>: when the scope first renders, focus moves to <see cref="InitialFocus"/>, else the first tab stop, else the
 /// container. <b>Restore</b>: when the scope stops being rendered, focus returns to what was focused before it mounted
 /// (needs <c>Kit.Root</c>, which notices unmounts). Only Kit controls (and handles passed to
-/// <see cref="KitState.RegisterFocusable"/>) take part in the Tab cycle.
+/// <see cref="KitState.RegisterFocusable(FocusHandle)"/>) take part in the Tab cycle.
 /// <code>new FocusScope("settings", Ui.Div().Child(...)).Trap().AutoFocus().Restore()</code>
 /// </summary>
 public sealed class FocusScope(ElementId id, Div content) : IRenderOnce
@@ -81,30 +81,12 @@ public sealed class FocusScope(ElementId id, Div content) : IRenderOnce
     {
         var st = KitState.Get(window, id, () => new KitFocusScopeState());
         st.Handle ??= cx.FocusHandle();
-        st.RestoreOnUnmount = _restore;
-        var ws = KitWindowState.TryGet(window);
-        if (ws is not null) { st.Generation = ws.Generation; ws.TrackScope(st); }
-        bool justMounted = !st.Mounted;
-        if (justMounted)
-        {
-            st.Mounted = true;
-            st.RestoreTarget = window.FocusedHandle;
-            if (_auto)
-            {
-                var initial = _initial;
-                cx.Defer(app =>
-                {
-                    if (window.IsClosed) return;
-                    var target = initial ?? st.TabStops(window).FirstOrDefault() ?? st.Handle;
-                    window.Focus(target);
-                });
-            }
-        }
-        _onState?.Invoke(st, window, cx);
+        // A render effect: a kept render clears the scope's members and marks it rendered this frame again (and mounts it, should
+        // it have unmounted).
+        window.RenderEffect((this, st), static (s, w, app) => s.Item1.Mount(s.Item2, w, app));
         content.TrackFocus(st.Handle);
         var child = content.IntoElement();
         if (_trap) child = new TrapElement(this, st, child).IntoElement();
-        st.BeginRender();
         return new ScopeElement(() => KitState.PushScope(st), KitState.PopScope, child);
     }
 
@@ -142,6 +124,30 @@ public sealed class FocusScope(ElementId id, Div content) : IRenderOnce
             CycleFocus(state, window, backwards: action is WindowActions.FocusPrev);
             app.StopPropagation();
         }
+    }
+
+    void Mount(KitFocusScopeState st, Window window, App cx)
+    {
+        st.BeginRender();
+        st.RestoreOnUnmount = _restore;
+        var ws = KitWindowState.TryGet(window);
+        if (ws is not null) { st.Generation = ws.Generation; ws.TrackScope(st); }
+        if (!st.Mounted)
+        {
+            st.Mounted = true;
+            st.RestoreTarget = window.FocusedHandle;
+            if (_auto)
+            {
+                var initial = _initial;
+                cx.Defer(app =>
+                {
+                    if (window.IsClosed) return;
+                    var target = initial ?? st.TabStops(window).FirstOrDefault() ?? st.Handle;
+                    window.Focus(target);
+                });
+            }
+        }
+        _onState?.Invoke(st, window, cx);
     }
 
     // Moves focus to the next (or previous) tab stop of the scope, wrapping around; focuses the container when it has none.

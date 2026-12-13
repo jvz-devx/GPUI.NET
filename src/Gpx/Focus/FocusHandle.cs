@@ -25,7 +25,7 @@ public sealed class FocusHandle : IEquatable<FocusHandle>
     public bool IsTabStop { get; private set; }
 
     internal readonly object? AppIdentity;
-    internal FocusHandle(object? appIdentity = null) { AppIdentity = appIdentity; Id = new FocusId(Interlocked.Increment(ref s_next)); }
+    internal FocusHandle(object? appIdentity = null) { RenderTaint.Note(); AppIdentity = appIdentity; Id = new FocusId(Interlocked.Increment(ref s_next)); }
 
     /// <summary>Sets the tab index (GPUI: tab_index). Returns this handle.</summary>
     /// <remarks>Read when an element attaches the handle during a frame, so a change shows in the next frame's tab order.</remarks>
