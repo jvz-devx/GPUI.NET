@@ -1,7 +1,7 @@
 // COMPOUND_TEXT decoder (X11 Compound Text Encoding, ISO 2022 based). XIM servers send preedit and commit strings in
 // COMPOUND_TEXT unless the encoding negotiation picked something else (upstream uses the xim-ctext crate for the same job). Handles the
 // designations real servers emit: ASCII/ISO 8859-x halves, JIS X 0201, the 94x94 sets GB 2312, JIS X 0208 and KS C 5601 (decoded through
-// their EUC forms with the in-box code-pages provider), UTF-8 segments (ESC % G … ESC % @) and extended segments (iso10646-1, utf-8,
+// their EUC forms with glibc), UTF-8 segments (ESC % G … ESC % @) and extended segments (iso10646-1, utf-8,
 // big5-0, gbk-0, …). Unknown sets decode to U+FFFD instead of guessing.
 using System.Text;
 
@@ -10,37 +10,30 @@ namespace Gpx.Platform.Linux.Input.Ime;
 internal static class CompoundText
 {
     enum Set { Ascii, Latin, Kana, Euc, None }
-    readonly record struct Charset(Set Kind, Encoding? Encoding);
-
-    static int s_registered;
-    static Encoding? Get(int codePage, int fallback = 0)
-    {
-        if (Interlocked.Exchange(ref s_registered, 1) == 0) Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-        try { return Encoding.GetEncoding(codePage, EncoderFallback.ReplacementFallback, DecoderFallback.ReplacementFallback); }
-        catch (Exception e) when (e is ArgumentException or NotSupportedException) { return fallback != 0 ? Get(fallback) : null; }
-    }
+    readonly record struct Charset(Set Kind, int Page = 0);
 
     static Charset Latin(char final) => final switch
     {
-        'A' => new(Set.Latin, Encoding.Latin1), 'B' => new(Set.Latin, Get(28592)), 'C' => new(Set.Latin, Get(28593)), 'D' => new(Set.Latin, Get(28594)),
-        'L' => new(Set.Latin, Get(28595)), 'G' => new(Set.Latin, Get(28596)), 'F' => new(Set.Latin, Get(28597)), 'H' => new(Set.Latin, Get(28598)),
-        'M' => new(Set.Latin, Get(28599)), 'b' => new(Set.Latin, Get(28605)), 'T' => new(Set.Latin, Get(874)), _ => new(Set.None, null),
+        'A' => new(Set.Latin), 'B' => new(Set.Latin, 28592), 'C' => new(Set.Latin, 28593), 'D' => new(Set.Latin, 28594),
+        'L' => new(Set.Latin, 28595), 'G' => new(Set.Latin, 28596), 'F' => new(Set.Latin, 28597), 'H' => new(Set.Latin, 28598),
+        'M' => new(Set.Latin, 28599), 'b' => new(Set.Latin, 28605), 'T' => new(Set.Latin, 874), _ => new(Set.None),
     };
 
     static Charset Multi(char final) => final switch
     {
-        'A' => new(Set.Euc, Get(936)),          // GB 2312 (EUC-CN ⊂ GBK)
-        'B' => new(Set.Euc, Get(51932, 20932)), // JIS X 0208 (EUC-JP)
-        'C' => new(Set.Euc, Get(51949, 949)),   // KS C 5601 (EUC-KR)
-        _ => new(Set.None, null),
+        'A' => new(Set.Euc, 936),   // GB 2312 (EUC-CN ⊂ GBK)
+        'B' => new(Set.Euc, 51932), // JIS X 0208 (EUC-JP)
+        'C' => new(Set.Euc, 51949), // KS C 5601 (EUC-KR)
+        _ => new(Set.None),
     };
 
     /// <summary>Decodes COMPOUND_TEXT bytes to a string.</summary>
     public static string Decode(ReadOnlySpan<byte> b)
     {
         var sb = new StringBuilder(b.Length);
-        var gl = new Charset(Set.Ascii, null);
-        var gr = new Charset(Set.Latin, Encoding.Latin1);
+        var gl = new Charset(Set.Ascii);
+        var gr = new Charset(Set.Latin);
+        using var decoder = new CompoundTextDecoder();
         int i = 0;
         Span<byte> two = stackalloc byte[2];
         while (i < b.Length)
@@ -55,8 +48,8 @@ internal static class CompoundText
                 if (i >= b.Length) break;
                 var inter = b[interStart..i];
                 char final = (char)b[i++];
-                if (inter.Length == 1 && inter[0] == (byte)'(') gl = final is 'B' or 'J' ? new(Set.Ascii, null) : final == 'I' ? new(Set.Kana, null) : new(Set.None, null);
-                else if (inter.Length == 1 && inter[0] == (byte)')') gr = final == 'I' ? new(Set.Kana, null) : new(Set.None, null);
+                if (inter.Length == 1 && inter[0] == (byte)'(') gl = final is 'B' or 'J' ? new(Set.Ascii) : final == 'I' ? new(Set.Kana) : new(Set.None);
+                else if (inter.Length == 1 && inter[0] == (byte)')') gr = final == 'I' ? new(Set.Kana) : new(Set.None);
                 else if (inter.Length == 1 && inter[0] == (byte)'-') gr = Latin(final);
                 else if (inter.Length == 1 && inter[0] == (byte)'$') gl = Multi(final);                       // ESC $ A (old form)
                 else if (inter.Length == 2 && inter[0] == (byte)'$' && inter[1] == (byte)'(') gl = Multi(final);
@@ -79,14 +72,17 @@ internal static class CompoundText
                     if (stx < 0) { sb.Append('\uFFFD'); i = segEnd; continue; }
                     string name = Encoding.ASCII.GetString(b.Slice(i, stx)).ToLowerInvariant();
                     var data = b[(i + stx + 1)..segEnd];
-                    Encoding? enc = name switch
+                    int page = name switch
                     {
-                        "iso10646-1" => Encoding.BigEndianUnicode, "utf-8" => Encoding.UTF8, "big5-0" => Get(950), "gbk-0" => Get(936),
-                        "gb18030-0" => Get(54936), "koi8-r" => Get(20866), "koi8-u" => Get(21866),
-                        _ when name.StartsWith("iso8859-", StringComparison.Ordinal) && int.TryParse(name.AsSpan(8), out var n) && n is > 1 and <= 16 => Get(28590 + n),
-                        _ => null,
+                        "big5-0" => 950, "gbk-0" => 936,
+                        "gb18030-0" => 54936, "koi8-r" => 20866, "koi8-u" => 21866,
+                        _ when name.StartsWith("iso8859-", StringComparison.Ordinal) && int.TryParse(name.AsSpan(8), out var n) && n is > 1 and <= 16 => 28590 + n,
+                        _ => 0,
                     };
-                    sb.Append(enc is null ? "\uFFFD" : enc.GetString(data));
+                    if (page != 0) decoder.Append(sb, page, data);
+                    else if (name == "iso10646-1") sb.Append(Encoding.BigEndianUnicode.GetString(data));
+                    else if (name == "utf-8") sb.Append(Encoding.UTF8.GetString(data));
+                    else sb.Append('\uFFFD');
                     i = segEnd;
                 }
                 // other escapes: ignored (unsupported control sequences carry no text)
@@ -102,7 +98,9 @@ internal static class CompoundText
                 case Set.Ascii: sb.Append((char)c); i++; break;
                 case Set.Latin:
                     two[0] = (byte)(c | 0x80);
-                    sb.Append(set.Encoding is { } le ? le.GetString(two[..1]) : "\uFFFD"); i++; break;
+                    if (set.Page == 0) sb.Append((char)two[0]);
+                    else decoder.Append(sb, set.Page, two[..1]);
+                    i++; break;
                 case Set.Kana:
                 {
                     int v = c & 0x7F;
@@ -111,7 +109,7 @@ internal static class CompoundText
                 case Set.Euc:
                     if (i + 1 >= b.Length) { sb.Append('\uFFFD'); i++; break; }
                     two[0] = (byte)(b[i] | 0x80); two[1] = (byte)(b[i + 1] | 0x80);
-                    sb.Append(set.Encoding is { } me ? me.GetString(two) : "\uFFFD");
+                    decoder.Append(sb, set.Page, two);
                     i += 2; break;
                 default: sb.Append('\uFFFD'); i++; break;
             }

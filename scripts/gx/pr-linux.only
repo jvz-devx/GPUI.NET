@@ -124,6 +124,7 @@ ime/controller/focus loss mid-composition resets the IM, removes the marked text
 ime/controller/mouse press mid-composition resets the IM and keeps the text unmarked
 ime/controller/caret rectangle: device px + root offset, start of the marked text, sent only when it changed
 ime/controller/keys: handled locally while the context is not ready; offered when ready; passthrough reaches the window
+ime/compound-text/legacy decoding does not install process-wide encodings
 ime/compound-text/Latin-1, UTF-8 segments, GB 2312, JIS X 0208, KS C 5601, JIS X 0201 kana and extended segments
 ime/xim/handshake on the wire: CONNECT, OPEN, ENCODING_NEGOTIATION, GET_IM_VALUES, CREATE_IC, SET_IC_FOCUS, spot location
 ime/xim/compose: FORWARD_EVENT → PREEDIT_START/DRAW (incremental) → COMMIT(sync) gives marked text, then the committed text once

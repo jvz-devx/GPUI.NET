@@ -6,8 +6,8 @@ namespace Gpx.Platform.Linux;
 
 public sealed partial class LinuxPlatform
 {
-    /// <summary>Starts the xdg-open process (tests replace it so nothing is opened on the host).</summary>
-    internal Func<ProcessStartInfo, int?> OpenLauncher { get; set; } = XdgOpen.Run;
+    // Taking the delegate in the constructor keeps Process.Start even when the app never calls OpenWithSystem.
+    internal Func<ProcessStartInfo, int?> OpenLauncher { get => field ?? XdgOpen.Run; set; }
     /// <summary>The last OpenWithSystem launch (exit code, or null when xdg-open could not run).</summary>
     internal Task<int?>? LastOpenWithSystem { get; set; }
 

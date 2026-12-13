@@ -233,7 +233,9 @@ DestroyNotify of the server window marks the engine dead. Handshake CONNECT (lit
 ENCODING_NEGOTIATION(COMPOUND_TEXT) → GET_IM_VALUES(queryInputStyle) → PreeditCallbacks|StatusNothing when offered. Per window
 CREATE_IC, SET/UNSET_IC_FOCUS, FORWARD_EVENT (static flow; sync flag where SET_EVENT_MASK asks), PREEDIT_START/DRAW (incremental
 edits)/CARET/DONE, COMMIT, SYNC, RESET_IC, DESTROY_IC, DISCONNECT. COMPOUND_TEXT decoding: ASCII/ISO 8859, JIS X 0201, GB 2312, JIS X
-0208, KS C 5601 (via EUC code pages), UTF-8 and extended segments. Not done: XIM authentication, dynamic event flow
+0208, KS C 5601 (via EUC code pages), UTF-8 and extended segments. Legacy encodings use glibc's `iconv`.
+Minimal distributions need the matching gconv modules for those encodings. Missing converters give U+FFFD.
+Not done: XIM authentication, dynamic event flow
 (REGISTER_TRIGGERKEYS recorded only), status callbacks, string conversion, preedit feedback styles (the core underlines marked text),
 IM switching while running, reconnecting after the XIM server restarts (typing continues without an input method, as upstream).
 

@@ -123,6 +123,20 @@ static class ImeTests
         });
 
         // ---- compound text ---------------------------------------------------------------------------------------------------
+        t.Test("compound-text/legacy decoding does not install process-wide encodings", () =>
+        {
+            bool HasGbk() { try { _ = Encoding.GetEncoding(936); return true; } catch (NotSupportedException) { return false; } }
+            bool before = HasGbk();
+            Assert.Equal("中文", CompoundText.Decode([0x1B, 0x24, 0x28, 0x41, 0x56, 0x50, 0x4E, 0x44]));
+            Assert.Equal(before, HasGbk(), "XIM changed the application's available encodings");
+            if (OperatingSystem.IsLinux())
+            {
+                // Fill the converter's output buffer, then hit a malformed byte before a valid suffix.
+                byte[] segment = [0x1B, 0x25, 0x2F, 0x30, 0x81, 0x89, .. "gbk-0"u8, 2, .. Enumerable.Repeat((byte)'a', 128), 0xFF, 0xD6, 0xD0];
+                Assert.Equal(new string('a', 128) + "\uFFFD中", CompoundText.Decode(segment));
+            }
+        });
+
         t.Test("compound-text/Latin-1, UTF-8 segments, GB 2312, JIS X 0208, KS C 5601, JIS X 0201 kana and extended segments", () =>
         {
             Assert.Equal("abc", CompoundText.Decode("abc"u8));
