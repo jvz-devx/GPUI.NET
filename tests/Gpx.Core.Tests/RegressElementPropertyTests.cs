@@ -237,7 +237,7 @@ static class RegressElementPropertyTests
                 var source = ImageSource.Image(new RgbaImage(2, 2, new byte[16]), "regress-thread");
                 cx.App.PreloadImage(source);
                 var app = cx.App;
-                var before = (app.CachedImageCount, app.DecodedImageCacheBudget, app.ImageState(source));
+                var before = (app.CachedImageCount, app.DecodedImageCacheBudget, app.ImageTileCacheBudget, app.ImageState(source));
                 Action call = c.Op switch
                 {
                     0 => () => app.PreloadImage(ImageSource.Image(new RgbaImage(1, 1, new byte[4]), "regress-thread-2")),
@@ -248,7 +248,9 @@ static class RegressElementPropertyTests
                     _ => () => window.PaintSvg(new Bounds(0, 0, 2, 2), "svg", [], Rgba.White, null),
                 };
                 RejectWorker(call);
-                Assert.Equal(before, (app.CachedImageCount, app.DecodedImageCacheBudget, app.ImageState(source)));
+                RejectWorker(() => app.ImageTileCacheBudget = c.Budget);
+                RejectWorker(app.ClearImageTileCache);
+                Assert.Equal(before, (app.CachedImageCount, app.DecodedImageCacheBudget, app.ImageTileCacheBudget, app.ImageState(source)));
             }, cases: 30));
 
         // e0d7cd0

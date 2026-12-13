@@ -7,6 +7,7 @@ internal sealed class AppAssets(AppCore core)
     internal IAssetSource? Source { get; private set; }
     internal IHttpClient? Http { get; private set; }
     public readonly ImageCache Images = new();
+    internal readonly ImageTileCache ImageTiles = new();
     SvgSourceCache? _svg;
 
     internal void SetSource(IAssetSource? source) { core.CheckThread(nameof(App.AssetSource)); Source = source; }

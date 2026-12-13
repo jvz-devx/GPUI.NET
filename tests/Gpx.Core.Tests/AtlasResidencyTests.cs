@@ -66,6 +66,7 @@ static class AtlasResidencyTests
 
         t.AppTest("software image tiles follow the displayed size and leave the active atlas after replacement", new Size(192, 192), cx =>
         {
+            cx.App.ImageTileCacheBudget = 0; // Exercise the drop-when-offscreen policy.
             var pixels = new byte[1024 * 1024 * 4];
             int id = 0, edge = 64;
             var handle = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Img(ImageSource.Image(new RgbaImage(1024, 1024, pixels), $"frame-{id}"))
@@ -220,6 +221,7 @@ static class AtlasResidencyTests
 
         t.AppTest("atlas residency releases unmounted scoped images without DropImage", new Size(64, 64), cx =>
         {
+            cx.App.ImageTileCacheBudget = 0;
             bool mounted = true;
             int color = 0;
             var handle = cx.OpenWindow(() => new FnView((_, _, _) => mounted
@@ -279,6 +281,134 @@ static class AtlasResidencyTests
             Collect();
             atlas.Collect();
             Assert.True(released.Contains(1));
+        });
+
+        t.AppTest("image tile cache skips uploads for fully clipped images", new Size(64, 64), cx =>
+        {
+            var image = new RgbaImage(8, 8, new byte[256]);
+            cx.OpenWindow(() => new FnView((_, _, _) => Ui.Canvas(static (_, _, _) => false, (_, _, window, _) =>
+            {
+                using var mask = window.PushContentMaskScope(new Bounds(0, 0, 16, 16));
+                window.PaintImage(new Bounds(16, 0, 8, 8), default, image, 1);
+                window.PaintImage(new Bounds(15, 0, 8, 8), default, image, 2);
+            }).SizeFull()));
+            Assert.Equal(1, cx.Scene()!.PolychromeSprites.Count);
+            Assert.Equal(1, cx.PlatformWindow().Atlas.BuildCount, "only the partially visible tile should upload");
+        });
+
+        t.AppTest("image tile cache evicts by bytes in last draw order and reports its budget", new Size(64, 64), cx =>
+        {
+            ImageSource a = Solid(1, "a"), b = Solid(2, "b");
+            var c = ImageSource.Image(new RgbaImage(32, 32, new byte[4096]), "c");
+            Assert.Equal<long?>(64L << 20, cx.App.ImageTileCacheBudget);
+            cx.App.ImageTileCacheBudget = 2 * 64 * 64 * 4;
+            ImageSource current = a;
+            var window = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Img(current).SizeFull())).Window;
+            window.Diagnostics.ProfileFrames = true;
+            FrameProfile Show(ImageSource source)
+            {
+                current = source;
+                cx.RefreshAndDrain(window);
+                return window.Diagnostics.LastProfile!;
+            }
+
+            Assert.Equal(1, Show(b).AtlasTiles);
+            Assert.Equal(0, Show(a).AtlasTiles, "draw a again to make b the oldest");
+            var profile = Show(c);
+            Assert.Equal(20480L, profile.ImageTileCacheBytes);
+            Assert.Equal<long?>(32768, profile.ImageTileCacheBudget);
+            Assert.Equal(1L, profile.ImageTileCacheEvictions);
+            Assert.True(profile.ToJson().Contains("\"image_tile_cache_bytes\":20480", StringComparison.Ordinal));
+            Assert.Equal(0, Show(a).AtlasTiles, "a survived the trim");
+            Assert.Equal(1, Show(b).AtlasTiles, "b had to upload again");
+        });
+
+        t.AppTest("image tile cache zero drops offscreen tiles but not the visible frame", new Size(64, 64), cx =>
+        {
+            var source = Solid(1);
+            bool show = true;
+            var window = cx.OpenWindow(() => new FnView((_, _, _) => show ? Ui.Img(source).SizeFull() : Ui.Empty())).Window;
+            var atlas = cx.PlatformWindow().Atlas;
+            show = false;
+            cx.RefreshAndDrain(window);
+            Assert.Equal(1, atlas.TileCount, "the default kept the hidden tile");
+            cx.App.ImageTileCacheBudget = 0;
+            Assert.Equal(0, atlas.TileCount, "lowering the budget trims immediately");
+            show = true;
+            cx.RefreshAndDrain(window);
+            cx.RefreshAndDrain(window);
+            Assert.Equal(2, atlas.BuildCount, "the visible frame still owns its tile");
+            show = false;
+            cx.RefreshAndDrain(window);
+            Assert.Equal(0, atlas.TileCount);
+            show = true;
+            cx.RefreshAndDrain(window);
+            Assert.Equal(3, atlas.BuildCount);
+        });
+
+        t.AppTest("image tile cache clears hidden tiles without dropping decoded images", new Size(64, 64), cx =>
+        {
+            cx.App.ImageTileCacheBudget = null;
+            Assert.Throws<ArgumentOutOfRangeException>(() => cx.App.ImageTileCacheBudget = -1);
+            var source = Solid(1);
+            bool show = true;
+            var window = cx.OpenWindow(() => new FnView((_, _, _) => show ? Ui.Img(source).SizeFull() : Ui.Empty())).Window;
+            var atlas = cx.PlatformWindow().Atlas;
+            window.Diagnostics.ProfileFrames = true;
+            show = false;
+            cx.RefreshAndDrain(window);
+            Assert.Equal(1, atlas.TileCount, "null keeps the tile");
+            Assert.True(window.Diagnostics.LastProfile!.ToJson().Contains("\"image_tile_cache_budget\":null", StringComparison.Ordinal));
+            cx.App.ClearImageTileCache();
+            Assert.Equal(0, atlas.TileCount);
+            Assert.Equal(ImageLoadState.Loaded, cx.App.ImageState(source));
+            cx.RefreshAndDrain(window);
+            Assert.Equal(0L, window.Diagnostics.LastProfile!.ImageTileCacheBytes);
+            Assert.Equal(1L, window.Diagnostics.LastProfile!.ImageTileCacheEvictions);
+            show = true;
+            cx.RefreshAndDrain(window);
+            Assert.Equal(2, atlas.BuildCount);
+        });
+
+        t.Test("image tile cache pins a dedicated photo page until eviction without invalidating a saved scene", () =>
+        {
+            var pages = new FramePhotoPages();
+            var scene = new Scene();
+            var frame = new AtlasFrame();
+            var cache = new ImageTileCache();
+            var owner = new WindowImages();
+            var atlas = new AtlasMaintenance.Collector(static () => { }, null, pages.Cache);
+            void Present()
+            {
+                frame.Update(scene, pages.Cache);
+                cache.Present(owner, scene, atlas);
+            }
+
+            pages.Paint(scene);
+            var saved = scene.Clone();
+            Present();
+            scene.Clear();
+            Present();
+            Assert.Equal(1, pages.Resident.Count, "the hidden photo still has a GPU page");
+            pages.Paint(scene);
+            Present();
+            Assert.Equal(1u, pages.Uploads);
+            cache.Clear();
+            Assert.Equal(1, pages.Resident.Count, "the prepared frame still needs the page");
+            scene.Clear();
+            Present();
+            Assert.Equal(0, pages.Resident.Count);
+            frame.Update(saved, pages.Cache);
+            Assert.Equal(2u, pages.Uploads);
+            Assert.Equal((byte)255, pages.Red);
+            var second = new WindowImages();
+            cache.Present(second, saved, atlas);
+            cache.Detach(second);
+            frame.Clear();
+            Assert.Equal(1, pages.Resident.Count, "the first window still uses the shared atlas");
+            cache.Detach(owner);
+            Assert.Equal(0, pages.Resident.Count, "the last window released the cached page");
+            GC.KeepAlive(saved);
         });
 
         t.Test("frame photo pages rehydrate a cached scene range after release", () =>
@@ -663,12 +793,12 @@ static class AtlasResidencyTests
         return platform.Atlas;
     }
 
-    static ImageSource Solid(int color)
+    static ImageSource Solid(int color, string key = "replaced")
     {
         var pixels = new byte[64 * 64 * 4];
         pixels[0] = (byte)color;
         pixels[3] = 255;
-        return ImageSource.Image(new RgbaImage(64, 64, pixels), "replaced");
+        return ImageSource.Image(new RgbaImage(64, 64, pixels), key);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

@@ -359,6 +359,7 @@ Gpx.App
   method public void AddGlobalActionListener(System.Type actionType, System.Action<Gpx.IAction, Gpx.DispatchPhase, Gpx.App> listener)
   method public void BindKeys(params System.Collections.Generic.IEnumerable<Gpx.KeyBinding> bindings)
   method public void ClearGlobals()
+  method public void ClearImageTileCache()
   method public void Defer(System.Action<Gpx.App> f)
   method public void Hide()
   method public void Notify(Gpx.EntityId id)
@@ -408,6 +409,7 @@ Gpx.App
   property public bool ShouldAutoHideScrollbars { get; }
   property public int EntityCount { get; }
   property public long? DecodedImageCacheBudget { get; set; }
+  property public long? ImageTileCacheBudget { get; set; }
 Gpx.AppDiagnostics
   decl public readonly struct : System.IEquatable<Gpx.AppDiagnostics>
   ctor public AppDiagnostics(int LiveEntities, int OpenWindows, int ActiveSubscriptions, int PendingEffects, int PendingBackgroundWork)
@@ -1314,6 +1316,9 @@ Gpx.FrameProfile
   property public long AllocatedBytes { get; init; }
   property public long AtlasBytes { get; init; }
   property public long Frame { get; init; }
+  property public long ImageTileCacheBytes { get; init; }
+  property public long ImageTileCacheEvictions { get; init; }
+  property public long? ImageTileCacheBudget { get; init; }
 Gpx.FrameProfilePhase
   decl public enum : int
   value Acquire = 10

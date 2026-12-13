@@ -83,9 +83,11 @@ The headless managed policy requests background collection above 8,192 tiles; `G
 
 Custom `IPlatformAtlas` implementations with a finite texture limit should override `MaxTileSize` with the largest insertable edge after their packing gap (default `int.MaxValue`, no change needed otherwise). `Window.PaintImage` fits uploads to that edge without changing layout bounds or the decoded source.
 
-Wgpu and Metal use dedicated rectangular textures when a padded tile dimension exceeds the 1024-pixel page, with one padding texel per dimension; page accounting uses both dimensions and bytes per pixel. `Window.PaintImage` sources of at least 512 × 512 pixels by area get dedicated pages owned by prepared renderer frames, released after the last such frame drops the image; a cached view or saved scene keeps an upload snapshot and re-uploads if needed. These pages are outside the GC-based budget, which still covers raw `GetOrInsertWith` and `Insert` tiles and glyphs. Nothing caps the total of simultaneously visible images or snapshots held by saved scenes.
+Wgpu and Metal use dedicated rectangular textures when a padded tile dimension exceeds the 1024-pixel page, with one padding texel per dimension. Page accounting uses both dimensions and bytes per pixel.
 
-The software atlas limits each `Window.PaintImage` upload to 8 MiB and keeps no more source pixels than the displayed bounds need. A tile that leaves the presented scene leaves the active lookup, even if a saved scene holds its pixels. Decoded data, visible-image totals and caller-retained scene copies are not capped.
+The [image tile cache](PERFORMANCE.md#image-tile-cache) holds a lease on each cached packed image, separate from the glyph warm set. Eviction releases that lease. A packed page can be reclaimed once all its leases are gone and the atlas collects it. On wgpu, Metal and D3D11, `Window.PaintImage` sources of at least 512 × 512 pixels by area get dedicated pages outside the GC-based page budget. The last prepared frame or cache entry to drop a dedicated page releases it. A saved scene can still upload its pixel snapshot again. The cache keeps that snapshot while it holds the page, so large images may also cost CPU memory beyond the decoded cache.
+
+The software atlas limits each `Window.PaintImage` upload to 8 MiB and keeps no more source pixels than the displayed bounds need. Offscreen tiles stay in the active lookup until eviction. Saved scenes keep their own leases and can draw even after eviction.
 
 ## CoreGraphics lane (CPU)
 

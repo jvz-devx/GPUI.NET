@@ -54,6 +54,23 @@ Costs and limits:
 - Unlike `WindowDiagnostics.Enabled` and an attached inspector, profiling does not change how frames are drawn: views are still
   reused and nothing extra is captured per element.
 
+## Image tile cache
+
+The built-in renderers keep recently drawn images across frames. The default 64 MiB fits 121 Inbox photos at
+480 × 288 × 4 bytes, shared across the app's windows. A tile costs four bytes per pixel at its uploaded size.
+The least recently drawn tiles go first. A tile larger than the limit can still be drawn but doesn't enter the cache.
+The limit covers reusable pixels, not total GPU memory. Frames, saved scenes and unused space in shared atlas pages
+can cost more. See [atlas budgets](RENDERING.md#atlas-budgets-and-pressure-diagnostics).
+
+Set `app.ImageTileCacheBudget` on the UI thread, in bytes. Lowering it trims the cache immediately.
+Zero restores drop-when-offscreen behavior. Null removes the limit. Call `app.ClearImageTileCache()` to release
+the cache's references without changing the limit or forcing another decode. A later draw can cache the tile again.
+The separate `app.DecodedImageCacheBudget` limits the default CPU cache to 8 MiB. A fresh decode gets a new tile ID.
+
+DevTools shows `ImageTileCacheBytes`, `ImageTileCacheBudget` and cumulative `ImageTileCacheEvictions` in the frame
+profile. The corresponding `GPX_LONG_FRAME` fields are `image_tile_cache_bytes`, `image_tile_cache_budget` and
+`image_tile_cache_evictions`. Compare those totals with `AtlasBytes`, which counts new uploads in that frame.
+
 ## Stutter guards
 
 Stutter usually comes from work a frame should not do: compiling a pipeline, laying out rows that are off screen, uploading a
@@ -76,6 +93,7 @@ off. Steps that count allocations run inside a no-GC region (`Alloc.Measure`).
 | Rows on screen only | Notes list and Inbox list: 30 wheel steps near the top and half way down | `LayoutNodes` per scroll frame stays under a fixed bound (Notes 130, Inbox 260) and `LayoutVisits` under 3 or 7 per node, wherever the list is: virtualized lists keep laying out only the visible rows |
 | No tiles for text already drawn | Notes: type a word again, scroll back over rows, resize back to a size already drawn | `AtlasTiles` and `AtlasTextures` are 0: the glyph cache keeps its tiles, nothing grows the atlas |
 | First image once | Inbox: open a message with a photo, then redraw | the photo is uploaded in one frame, and redraws with it on screen build no tile |
+| Returning images | Inbox: scroll down and back over warm rows, switch messages and reopen a photo | `AtlasTiles` and `AtlasTextures` stay at 0 in every frame |
 | One-row change keeps the layout | Inbox: star and unstar the selected message | `LayoutComputed` is false: the window's layout is reused (the list still lays out its visible rows, see below) |
 | Allocation budget | Notes typing and list scroll, Inbox list scroll | `AllocatedBytes` per frame and its mean stay within budgets set 10-20% above the measured values |
 
@@ -88,9 +106,6 @@ Not covered by the headless guards:
 - Pipeline creation. Headless has no GPU, and the gate builds without wgpu, so `Pipelines` is always 0 there. On a real window,
   `GPX_TRACE_LONG_FRAMES=0.001` logs every frame as a `GPX_LONG_FRAME` line; after the first frames every line should have
   `"pipelines":0`. The pipeline tests in Gpx.Wgpu.Tests check on a real device when pipelines are created.
-- Image tiles that leave the screen. Glyph tiles stay in the atlas's warm set and image tiles do not (`AtlasResidency`): the
-  headless atlas drops an image tile once a presented frame no longer draws it, so scrolling an avatar back into view uploads
-  it again, and reopening a message uploads its photo again. This is an open finding, not guarded.
 - Ui.List builds and lays out every visible row each frame, including paint-only scroll frames (about 300 KB per Inbox frame).
   Kit's DataGrid keeps unchanged rows instead; the "kept list rows" tests in Gpx.Core.Tests guard that.
 - Wall-clock time. Frame times depend on the machine, so they are a local tool: `GPX_TRACE_FRAMES=1` prints one `GPX_FRAME` line

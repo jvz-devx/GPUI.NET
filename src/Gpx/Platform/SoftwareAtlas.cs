@@ -23,7 +23,7 @@ internal sealed class SoftwareAtlas : IPlatformAtlas
         _lock = gate;
         _residency = new(null, Collect);
         _commit = CommitBuilt;
-        AtlasMaintenance.Register(owner ?? this, Collect, Present);
+        AtlasMaintenance.Register(owner ?? this, Collect, this);
     }
 
     internal AtlasResidency Residency => _residency;
@@ -66,7 +66,13 @@ internal sealed class SoftwareAtlas : IPlatformAtlas
         _ => TilePixels(tile.TileId),
     };
 
-    void Present(Scene scene)
+    internal void ForgetImage(uint id)
+    {
+        lock (_lock)
+            if (!_presented.ContainsKey(id)) _residency.TryRetireSoftwareTile(id);
+    }
+
+    internal void Present(Scene scene, ImageTileCache? cache)
     {
         lock (_lock)
         {
@@ -76,7 +82,11 @@ internal sealed class SoftwareAtlas : IPlatformAtlas
             foreach (ref readonly var sprite in scene.PolychromeSprites.AsSpan())
                 if (_residency.IsTracked(sprite.Tile)) _nextPresented.TryAdd(sprite.Tile.TileId, sprite.Tile.Lease!);
             foreach (var (id, lease) in _presented)
-                if (!_nextPresented.ContainsKey(id) && !_residency.TryRetireSoftwareTile(id)) _nextPresented.Add(id, lease);
+            {
+                if (_nextPresented.ContainsKey(id)) continue;
+                if (lease.ImageId != 0 && cache?.Contains(lease) == true) continue; // The cache now owns the lease.
+                if (!_residency.TryRetireSoftwareTile(id)) _nextPresented.Add(id, lease);
+            }
             (_presented, _nextPresented) = (_nextPresented, _presented);
             _nextPresented.Clear();
         }

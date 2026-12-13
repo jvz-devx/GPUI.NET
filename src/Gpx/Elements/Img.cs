@@ -107,6 +107,7 @@ public enum ImageLoadState
 /// <summary>Deduplicates pending image loads and bounds completed entries unless configured to retain all.</summary>
 internal sealed class ImageCache
 {
+    internal const ulong FrameStride = 4096;
     internal sealed class Entry
     {
         public ImageLoadState State;
@@ -310,6 +311,7 @@ public partial class App
     public bool DropImage(ImageSource source)
     {
         Core.CheckThread(nameof(DropImage));
+        if (Core.Images.Peek(source.Key) is { } entry) Core.ImageTiles.DropImage(entry.Id);
         bool removed = Core.Images.Remove(source.Key);
         foreach (var window in Core.WindowRegistry.Open) removed |= window.Images.Discard(source.Key);
         return removed;
@@ -321,6 +323,17 @@ public partial class App
     /// <exception cref="ArgumentOutOfRangeException">Set to a negative value.</exception>
     /// <exception cref="InvalidOperationException">Set off the UI thread.</exception>
     public long? DecodedImageCacheBudget { get => Core.Images.ByteBudget; set { Core.CheckThread(nameof(DecodedImageCacheBudget)); Core.Images.ByteBudget = value; } }
+
+    /// <summary>Maximum image tile bytes kept for reuse across the app's windows (64 MiB). The built-in renderers evict
+    /// least recently drawn tiles first. Set to zero to keep no offscreen tiles, or null for no limit. Live frames and
+    /// saved scenes can hold tiles outside the budget. This does not change <see cref="DecodedImageCacheBudget"/>.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">Set to a negative value.</exception>
+    /// <exception cref="InvalidOperationException">Set off the UI thread.</exception>
+    public long? ImageTileCacheBudget { get => Core.ImageTiles.ByteBudget; set { Core.CheckThread(nameof(ImageTileCacheBudget)); Core.ImageTiles.ByteBudget = value; } }
+
+    /// <summary>Releases all cached image tiles without dropping decoded images. Live frames and saved scenes remain valid.</summary>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
+    public void ClearImageTileCache() { Core.CheckThread(nameof(ClearImageTileCache)); Core.ImageTiles.Clear(); }
 }
 
 /// <summary>
@@ -441,7 +454,7 @@ public sealed class Img : Element<DivFrameState, DivFrameState>, IStyled, IState
             if (builds is null || builds.Length != frames.Count) builds = entry.TileBuilds = new ImageTileBuild?[frames.Count];
             using (w.PushContentMaskScope(inner))
                 w.PaintImage(Fit.Fit(inner, new Size(img.First.Width, img.First.Height)), radii, frames[frame].Image,
-                    entry.Id * 4096 + (ulong)frame, IsGrayscale, ref builds[frame]);
+                    entry.Id * Gpx.ImageCache.FrameStride + (ulong)frame, IsGrayscale, ref builds[frame]);
         }
         using var text = w.PushTextStyleScope(style.Text);
         foreach (var child in st.LayoutChildren) child.Paint(w, c);
@@ -838,11 +851,15 @@ public sealed partial class Window
         if (_phase != FramePhase.Paint)
             throw new InvalidOperationException($"Window.PaintImage was called during {_phase}. Fix: call it from an element's Paint (Ui.Img(..) does this for you).");
         if (image.Width <= 0 || image.Height <= 0) return;
+        // A virtual list can paint past its clip. Reject the same sprites as Scene.Insert before uploading their pixels.
+        var deviceBounds = bounds.Scale(_scale);
+        var mask = DeviceMask;
+        if (!Scene.Visible(deviceBounds, mask)) return;
         if (ImageTileBuild.Tile(PlatformWindow.SpriteAtlas, image, imageId, bounds, _scale, ref build) is not { } tile) return;
         _scene.Insert(new PolychromeSprite
         {
-            Bounds = bounds.Scale(_scale),
-            ContentMask = DeviceMask,
+            Bounds = deviceBounds,
+            ContentMask = mask,
             CornerRadii = cornerRadii.Scale(_scale),
             Opacity = ElementOpacity,
             Grayscale = grayscale ? 1u : 0u,

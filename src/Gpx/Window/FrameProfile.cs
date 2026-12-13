@@ -79,6 +79,12 @@ public sealed class FrameProfile
     public int AtlasTiles { get; init; }
     /// <summary>Pixel bytes of those tiles.</summary>
     public long AtlasBytes { get; init; }
+    /// <summary>Image tile pixel bytes kept for reuse across the app at the end of this frame.</summary>
+    public long ImageTileCacheBytes { get; init; }
+    /// <summary>The app's image tile budget in bytes, or null for unlimited.</summary>
+    public long? ImageTileCacheBudget { get; init; }
+    /// <summary>Total image tiles evicted since the app started, including explicit clears.</summary>
+    public long ImageTileCacheEvictions { get; init; }
     /// <summary>Atlas textures created or grown.</summary>
     public int AtlasTextures { get; init; }
     /// <summary>GPU pipelines created on the UI thread (or waited for).</summary>
@@ -113,6 +119,8 @@ public sealed class FrameProfile
         if (LayoutVisits > 0) sb.Append(", ").Append(LayoutVisits).Append(" visits");
         if (AtlasTiles > 0 || AtlasTextures > 0) sb.Append(", atlas ").Append(AtlasTiles).Append(" tiles ").Append(AtlasBytes).Append(" B ").Append(AtlasTextures).Append(" textures");
         if (Pipelines > 0) sb.Append(", pipelines ").Append(Pipelines);
+        sb.Append(", image tiles ").Append(ImageTileCacheBytes).Append(" B / ")
+          .Append(ImageTileCacheBudget?.ToString(inv) ?? "unlimited").Append(", evictions ").Append(ImageTileCacheEvictions);
         return sb.ToString();
     }
 
@@ -129,6 +137,9 @@ public sealed class FrameProfile
           .Append(",\"paint_only\":").Append(PaintOnly ? "true" : "false").Append(",\"layout_nodes\":").Append(LayoutNodes)
           .Append(",\"layout_visits\":").Append(LayoutVisits)
           .Append(",\"atlas_tiles\":").Append(AtlasTiles).Append(",\"atlas_bytes\":").Append(AtlasBytes)
+          .Append(",\"image_tile_cache_bytes\":").Append(ImageTileCacheBytes)
+          .Append(",\"image_tile_cache_budget\":").Append(ImageTileCacheBudget?.ToString(inv) ?? "null")
+          .Append(",\"image_tile_cache_evictions\":").Append(ImageTileCacheEvictions)
           .Append(",\"atlas_textures\":").Append(AtlasTextures).Append(",\"pipelines\":").Append(Pipelines).Append('}');
         return sb.ToString();
     }

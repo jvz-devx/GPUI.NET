@@ -203,7 +203,7 @@ public sealed class Scene
         static ReadOnlySpan<T> Slice<T>(T[] items, int source, int start, int end) => items.AsSpan(start - source, end - start);
     }
 
-    static bool Visible(in Bounds b, in Bounds mask) => !b.IsEmpty && b.Intersects(mask);
+    internal static bool Visible(in Bounds b, in Bounds mask) => !b.IsEmpty && b.Intersects(mask);
 
     /// <summary>Adds a shadow (skipped when fully clipped).</summary>
     public void Insert(Shadow p) { if (!Visible(p.Bounds.Inset(Edges.All(-p.BlurRadius * 2)), p.ContentMask)) return; p.Order = _nextOrder++; Shadows.Add(p); Track(PrimitiveKind.Shadow); }

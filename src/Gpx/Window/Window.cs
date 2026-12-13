@@ -425,6 +425,7 @@ public sealed partial class Window
         errors.Run(CloseInput);
         Accessibility.Close();
         errors.Run(ClearCompletedImages);
+        errors.Run(() => _core.ImageTiles.Detach(Images));
         TextSystem.ReleaseLineFrame(_textLines);
         _core.WindowRegistry.Remove(this);
         if (_core.Windows.Count == 0)
@@ -699,7 +700,7 @@ public sealed partial class Window
         ProfileBeforePlatformDraw();
         var renderer = FrameProfiler.Begin();
         PlatformWindow.Draw(_scene);
-        AtlasMaintenance.Collect(PlatformWindow.SpriteAtlas, _scene);
+        AtlasMaintenance.Collect(PlatformWindow.SpriteAtlas, _scene, _core.ImageTiles, Images);
         FrameProfiler.End(FrameProfilePhase.Renderer, renderer);
         ProfileEndFrame(paintOnly, _layoutComputed);
         InspectorEndFrame(paintOnly);

@@ -202,6 +202,7 @@ internal sealed class AppCore
     internal void SetAssetSource(IAssetSource? source) => AssetStore.SetSource(source);
     internal void SetHttpClient(IHttpClient? client) => AssetStore.SetHttpClient(client);
     public ImageCache Images => AssetStore.Images;
+    internal ImageTileCache ImageTiles => AssetStore.ImageTiles;
     internal SvgSourceCache Svg => AssetStore.Svg;
     internal void ClearSvg() => AssetStore.ClearSvg();
     public byte[]? LoadAsset(string path) => AssetStore.Load(path);

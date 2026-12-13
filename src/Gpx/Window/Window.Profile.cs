@@ -74,6 +74,9 @@ public sealed partial class Window
             LayoutVisits = (int)(counts[(int)FrameCounter.LayoutVisits] - c0[(int)FrameCounter.LayoutVisits]),
             AtlasTiles = (int)(counts[(int)FrameCounter.AtlasTiles] - c0[(int)FrameCounter.AtlasTiles]),
             AtlasBytes = counts[(int)FrameCounter.AtlasBytes] - c0[(int)FrameCounter.AtlasBytes],
+            ImageTileCacheBytes = _core.ImageTiles.Bytes,
+            ImageTileCacheBudget = _core.ImageTiles.ByteBudget,
+            ImageTileCacheEvictions = _core.ImageTiles.Evictions,
             AtlasTextures = (int)(counts[(int)FrameCounter.AtlasTextures] - c0[(int)FrameCounter.AtlasTextures]),
             Pipelines = (int)(counts[(int)FrameCounter.Pipelines] - c0[(int)FrameCounter.Pipelines]),
         };

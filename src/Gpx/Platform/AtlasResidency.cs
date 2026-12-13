@@ -6,20 +6,25 @@ namespace Gpx;
 
 internal static class AtlasMaintenance
 {
-    sealed record Collector(Action Collect, Action<Scene>? Present, FrameAtlasImages? Images);
+    internal sealed record Collector(Action Collect, Rendering.SoftwareAtlas? Software, FrameAtlasImages? Images);
     static readonly ConditionalWeakTable<IPlatformAtlas, Collector> s_collectors = new();
 
-    internal static void Register(IPlatformAtlas atlas, Action collect, Action<Scene>? present = null, FrameAtlasImages? images = null) =>
-        s_collectors.Add(atlas, new(collect, present, images));
+    internal static void Register(IPlatformAtlas atlas, Action collect, Rendering.SoftwareAtlas? software = null, FrameAtlasImages? images = null) =>
+        s_collectors.Add(atlas, new(collect, software, images));
 
     internal static FrameAtlasImages? FrameImages(IPlatformAtlas atlas) =>
         s_collectors.TryGetValue(atlas, out var collector) ? collector.Images : null;
 
-    internal static void Collect(IPlatformAtlas? atlas, Scene? scene = null)
+    internal static void Collect(IPlatformAtlas? atlas, Scene? scene = null, ImageTileCache? cache = null, WindowImages? owner = null)
     {
-        if (atlas is null || !s_collectors.TryGetValue(atlas, out var collector)) return;
-        if (scene is not null && collector.Present is { } present) present(scene);
+        if (atlas is null || !s_collectors.TryGetValue(atlas, out var collector))
+        {
+            if (owner is not null) cache?.Detach(owner);
+            return;
+        }
+        if (scene is not null && collector.Software is { } software) software.Present(scene, cache);
         else collector.Collect();
+        if (scene is not null && owner is not null) cache?.Present(owner, scene, collector);
     }
 }
 
@@ -27,6 +32,7 @@ internal class AtlasTileLease(AtlasTile tile)
 {
     protected AtlasTile BareTile { get; } = tile;
     internal AtlasTile Tile => BareTile with { Lease = this };
+    internal ulong ImageId { get; set; }
 }
 
 internal sealed class FrameAtlasImageLease(IntSize size, byte[] pixels) : AtlasTileLease(
@@ -37,7 +43,7 @@ internal sealed class FrameAtlasImageLease(IntSize size, byte[] pixels) : AtlasT
     internal byte[] Pixels { get; } = pixels;
 }
 
-/// <summary>Scene copies keep pixel snapshots; only prepared renderer frames pin their GPU pages.</summary>
+/// <summary>Scene copies keep pixel snapshots; prepared renderer frames and the image tile cache pin GPU pages.</summary>
 internal sealed class FrameAtlasImages(Func<IntSize, byte[], AtlasTile> upload, Action<AtlasTile> release)
 {
     readonly Dictionary<ulong, WeakReference<FrameAtlasImageLease>> _sources = new();
@@ -54,7 +60,7 @@ internal sealed class FrameAtlasImages(Func<IntSize, byte[], AtlasTile> upload, 
             if (_sources.TryGetValue(id, out var existing) && existing.TryGetTarget(out var source))
                 return source.Tile;
             var (size, pixels) = Window.BuildImageTile(image, maxTileSize);
-            source = new(size, pixels);
+            source = new(size, pixels) { ImageId = id };
             if (existing is null)
             {
                 if (_sources.Count >= _nextSourceSweep)
@@ -78,6 +84,18 @@ internal sealed class FrameAtlasImages(Func<IntSize, byte[], AtlasTile> upload, 
             entry.References++;
             _resident[source] = entry;
             return entry.Tile;
+        }
+    }
+
+    // Pin only pages the renderer actually prepared. A skipped draw must never cause an upload.
+    internal bool TryRetain(FrameAtlasImageLease source)
+    {
+        lock (_resident)
+        {
+            if (!_resident.TryGetValue(source, out var entry)) return false;
+            entry.References++;
+            _resident[source] = entry;
+            return true;
         }
     }
 
@@ -107,7 +125,11 @@ internal sealed class SoftwareAtlasTileLease(AtlasTile tile, AtlasRetirements re
 
     internal (IntSize Size, byte[] Pixels, AtlasTextureKind Kind) Pixels =>
         (new(BareTile.Bounds.Width, BareTile.Bounds.Height), pixels, BareTile.TextureId.Kind);
-    internal void Detach() => GC.SuppressFinalize(_retirement);
+    internal void Detach()
+    {
+        ImageId = 0; // A saved scene can still draw the pixels, but the tile is no longer in the atlas lookup.
+        GC.SuppressFinalize(_retirement);
+    }
 }
 
 internal sealed class AtlasRetirements(AtlasResidency? owner)
@@ -326,6 +348,7 @@ internal sealed class AtlasResidency
         var entry = new Entry { Bytes = bytes };
         if (tile is { } placed)
         {
+            if (IsImage(key)) placed.Lease!.ImageId = key.ImageId;
             entry.Weak = _live[placed.TileId].Lease;
             entry.TileId = placed.TileId;
             _trackedKeys.Add(placed.TileId, key);

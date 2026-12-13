@@ -90,6 +90,36 @@ static class InboxStutter
                 $"scroll frames allocated {frames.Average(p => p.AllocatedBytes):N0} B on average (budget {MeanScrollFrameBytes:N0})");
         });
 
+        t.Test("scrolling back over warm rows builds no atlas tiles", () =>
+        {
+            using var f = new Flow();
+            f.Scroll(Down, Steps);
+            f.Scroll(Up, Steps);
+            var frames = f.Scroll(Down, Steps);
+            frames.AddRange(f.Scroll(Up, Steps));
+            Assert.True(frames.Count >= 2 * Steps);
+            foreach (var p in frames)
+                Assert.True(p.AtlasTiles == 0 && p.AtlasTextures == 0, $"scrolling over warm rows built tiles: {p}");
+        });
+
+        t.Test("reopening a photo builds no atlas tiles", () =>
+        {
+            using var f = new Flow();
+            var photo = f.H.First(x => x.Photo is not null);
+            var other = f.H.First(x => x.Photo is null);
+            f.H.Open(photo);
+            f.Log.Take("open");
+            f.H.Open(other);
+            f.Log.Take("away");
+            Assert.Equal(other.Id, f.H.Selected.Id);
+            var frames = f.Log.Step("reopen", () => f.H.Open(photo));
+            Assert.Equal(photo.Id, f.H.Selected.Id);
+            Assert.True(frames.Count > 0);
+            Console.WriteLine($"    reopen: {frames.Sum(p => p.AtlasTiles)} tiles, {frames.Sum(p => p.AtlasBytes)} bytes");
+            foreach (var p in frames)
+                Assert.True(p.AtlasTiles == 0 && p.AtlasTextures == 0, $"reopening a photo built tiles: {p}");
+        });
+
         t.Test("starring a message keeps the window's layout", () =>
         {
             using var f = new Flow();

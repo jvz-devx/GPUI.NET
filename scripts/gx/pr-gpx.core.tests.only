@@ -384,6 +384,11 @@ image element allocations/a cached image or svg repaints for what an interactive
 image element allocations/an image's natural size stays out of the styles it shares with other elements
 image element allocations/one image under several styles keeps each element's own size, also after the styles swap or the image is replaced
 image element allocations/the tile builder of a cached image is reused until the image or the tile size changes
+image tile cache clears hidden tiles without dropping decoded images
+image tile cache evicts by bytes in last draw order and reports its budget
+image tile cache pins a dedicated photo page until eviction without invalidating a saved scene
+image tile cache skips uploads for fully clipped images
+image tile cache zero drops offscreen tiles but not the visible frame
 image tiles/an image whose pixel array is too short fails like the per-pixel loop
 image tiles/building a tile allocates its pixels and no source-sized scratch
 image tiles/downsampled tiles match the per-pixel reference for odd shapes, ratios and alpha
