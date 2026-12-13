@@ -25,3 +25,6 @@
 - `r16-prewarm` `*-after` arms add `GPX_TRACE_FRAMES=1`, and their runs keep every GPX_FRAME marker.
 - `diag.txt`: single diagnostic runs (startup phases per backend and compiler, per-thread CPU, VMMap, sampled stacks). The
   `dwm_cpu_pct` field there is invalid (no access to dwm.exe from the task).
+- `r16-d3d11default`: the R16-D3D11DEFAULT change on main (CompareGpx 241389338250705a, same wgpu_native.dll). `auto` is the
+  default (Direct3D 11 on the Intel adapter, `GPX_DIAG` renderer d3d11), `wgpu` the same binary with `GPX_RENDERER=wgpu`
+  (DX12). Startup-warm, idle-anim and scroll, one discarded warm-up startup per arm, then 5 interleaved repetitions, all rc=0.

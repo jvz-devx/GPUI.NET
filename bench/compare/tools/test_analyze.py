@@ -40,6 +40,17 @@ class BenchChecks(unittest.TestCase):
         self.assertIn("error", metrics(dict(trial, kind="startup-warm")))
         self.assertNotIn("error", metrics(dict(trial, kind="idle-static")))
 
+    def test_hardware_d3d11_is_accepted_and_software_or_mismatched_renderers_are_not(self):
+        trial = sample()
+        trial["markers"]["CMP_FIRST_FRAME"] = [dict(framework="gpx", renderer="win32-d3d11", t_ns=1)]
+        trial["markers"]["GPX_DIAG"] = [dict(renderer="d3d11", software=False, backend="dx11")]
+        self.assertNotIn("error", metrics(trial))
+        self.assertEqual("d3d11", metrics(trial)["renderer"])
+        trial["markers"]["GPX_DIAG"] = [dict(renderer="d3d11", software=True, backend="dx11")]
+        self.assertIn("error", metrics(trial))
+        trial["markers"]["GPX_DIAG"] = [dict(renderer="wgpu", software=False, backend="dx12")]
+        self.assertIn("error", metrics(trial))
+
     def test_incomplete_markers_and_invalid_clocks_are_rejected(self):
         trial = sample()
         self.assertIn("error", metrics(dict(trial, presents=[[5, "a"], [4, "b"]])))

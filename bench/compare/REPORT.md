@@ -26,7 +26,7 @@ frame rate, while Avalonia keeps its latency with a frame loop that spins and ho
 | | Linux (UHD 630) | Windows VM (2026-12-13, 7c9d128b) |
 |---|---|---|
 | Size, publish folder | Gpx 17.0 MB, Avalonia 40.8 MB | Gpx 14.6 MB, Avalonia 42.6 MB (December 11) |
-| Startup, warm, to first frame | Gpx 181 ms, Avalonia 338 ms (X11) | Gpx 522.6 ms, Avalonia 467.3 ms |
+| Startup, warm, to first frame | Gpx 181 ms, Avalonia 338 ms (X11) | Gpx 522.6 ms, Avalonia 467.3 ms (Gpx 217.2 ms with the later Direct3D 11 default) |
 | Memory, idle | Gpx 88.8 MB, Avalonia 148.5 MB (X11) | Gpx 120.9 MB, Avalonia 141.4 MB |
 | CPU, idle with the animation | Gpx 43.3%, Avalonia 8.4% (X11) | Gpx 10.6%, Avalonia 18.3% |
 | Scroll | even on X11 (59.7 fps each); Wayland below | CPU Gpx 25.1%, Avalonia 44.7%; no frame rates (no present hook) |
@@ -262,6 +262,22 @@ request). On Linux the change left startup, idle-anim and scroll unchanged (`res
 Memory (VMMap at the end of idle-anim, `diag.txt`): Gpx on DX12 holds 123 MB, of which 60 MB private data, 42 MB images
 (mostly the Intel driver) and 20 MB heap; the D3D11 renderer holds 101 MB.
 
+### Direct3D 11 as the default
+
+Since R16-D3D11DEFAULT, Auto uses the built-in Direct3D 11 renderer on a hardware device and wgpu only when there is none
+(docs/WINDOWS-BACKEND.md). Same build, 5 interleaved runs, `results/windows-vm/2026-12-13/r16-d3d11default`:
+
+| | Auto (Direct3D 11) | `GPX_RENDERER=wgpu` (DX12) |
+|---|---|---|
+| Startup warm, ms | 217.2 [195.5-291.0] | 480.2 [473.3-735.5] |
+| CPU idle, animation on | 8.6% [8.1-9.2] | 11.1% [10.0-12.2] |
+| Working set idle with the animation, MB | 103.0 [101.1-109.2] | 125.8 [125.5-125.9] |
+| CPU during scroll | 22.8% [21.7-23.2] | 25.2% [24.2-28.2] |
+| Working set after 60 s of scroll, MB | 107.5 [107.4-113.7] | 131.1 [130.5-131.2] |
+| Allocated during scroll, MB | 313.4 | 313.6 |
+
+The tables above were measured before this change, with wgpu on DX12.
+
 ### December 11 (history)
 
 From `results/windows-vm/2026-12-11/main`, built at 1490670d. The VM's display setup was different then: a 640x480 session
@@ -398,7 +414,8 @@ Gpx behind:
 - Wayland latency at default clocks: one refresh more than Avalonia while frames do not fit (above).
 - Wayland resize: fewer displayed frames at one in flight, more latency at two.
 - Windows startup (VM, 2026-12-13): 522.6 ms to Avalonia's 467.3 ms on DX12, mostly FXC pipeline compiles on the first
-  frame; 475.5 ms with background pipeline creation (cc3d1042). The D3D11 renderer reaches the first frame in 192.6 ms.
+  frame; 475.5 ms with background pipeline creation (cc3d1042). Direct3D 11, the default since R16-D3D11DEFAULT, reaches
+  it in 217.2 ms.
 
 ## Not measured
 

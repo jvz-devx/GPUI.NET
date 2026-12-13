@@ -44,11 +44,13 @@ def metrics(rec):
         return dict(out, error="no first-frame marker")
     if ff.get("framework") == "gpx":
         diag = markers.get("GPX_DIAG", [{}])[-1]
-        # A device may open successfully before surface creation falls back to software.
-        if (diag.get("renderer") != "wgpu" or diag.get("software") is not False
-                or not ff.get("renderer", "").endswith("-wgpu")):
-            return dict(out, error="hardware wgpu was not confirmed for the window")
-        out.update(backend=diag.get("backend"), adapter=diag.get("adapter"), wgpu_version=diag.get("wgpu_version"))
+        # A device may open successfully before surface creation falls back to software. Hardware wgpu, or the built-in
+        # Direct3D 11 renderer (the Windows default), must have drawn the window.
+        renderer = diag.get("renderer")
+        if (renderer not in ("wgpu", "d3d11") or diag.get("software") is not False
+                or not ff.get("renderer", "").endswith("-" + renderer)):
+            return dict(out, error="a hardware GPU renderer was not confirmed for the window")
+        out.update(renderer=renderer, backend=diag.get("backend"), adapter=diag.get("adapter"), wgpu_version=diag.get("wgpu_version"))
     pres = [p[0] for p in rec["presents"]]
     hooked = rec.get("present_source", "hook" if pres else "in-app") == "hook"
     if rec["kind"].startswith("startup"):
