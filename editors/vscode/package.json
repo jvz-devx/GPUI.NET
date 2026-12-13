@@ -1,0 +1,40 @@
+{
+  "name": "gpx-preview",
+  "displayName": "Gpx Preview",
+  "description": "Open a live Gpx window from a C# [Preview] method.",
+  "publisher": "jvz-devx",
+  "version": "0.1.0",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/jvz-devx/GPUI.NET.git", "directory": "editors/vscode" },
+  "engines": { "vscode": "^1.90.0" },
+  "categories": ["Other"],
+  "main": "./extension.js",
+  "activationEvents": ["onLanguage:csharp"],
+  "capabilities": { "untrustedWorkspaces": { "supported": false } },
+  "contributes": {
+    "commands": [{ "command": "gpx.preview", "title": "Gpx: Preview" }],
+    "configuration": {
+      "title": "Gpx Preview",
+      "properties": {
+        "gpxPreview.checkout": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "description": "Absolute path to a GPUI.NET checkout. Defaults to the checkout containing the source file."
+        },
+        "gpxPreview.project": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "description": "Optional .csproj path relative to the workspace folder or absolute. Useful for linked sources."
+        }
+      }
+    }
+  },
+  "files": ["extension.js", "preview.js", "README.md"],
+  "scripts": {
+    "test": "node --test",
+    "package": "npm exec --yes --package=@vscode/vsce@4.1.1 -- vsce package --no-dependencies --skip-license --out gpx-preview.vsix",
+    "check": "npm test && npm run package"
+  }
+}

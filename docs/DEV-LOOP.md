@@ -321,6 +321,9 @@ Close the preview window or press Ctrl+C in the terminal to stop watching.
 
 ## Hot reload (`./gx dev`)
 
+To reload a single view from VS Code, [install the local extension](../editors/vscode/README.md)
+and click **Preview** above its `[Preview]` method.
+
 `./gx dev Counter` runs `dotnet watch` on the JIT (Debug) build. On save, with this .NET 11 SDK:
 
 - **Applied in place**, window state kept: changes inside method bodies (`Render`, event and action handlers, helpers).
