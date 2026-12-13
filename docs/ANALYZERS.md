@@ -881,7 +881,9 @@ app.Spawn(async a =>
 ```
 
 The code fix wraps a window statement in `if (!window.IsClosed) ...` and a handle statement in `if (handle.IsOpen) ...`. Entities get
-no fix: capture `entity.Downgrade()` instead and use `TryUpdate`. Methods that don't throw on a closed window (`Refresh`) and
+no fix: capture `entity.Downgrade()` instead and use `TryUpdate`. Fields and properties read through the `TryUpdate` callback's
+own parameter (`weak.TryUpdate(a, (view, c) => view.Store.Read(c))`), or any other lambda parameter declared in the body, are
+not captures and are not reported. Methods that don't throw on a closed window (`Refresh`) and
 `Entity<T>.Notify` are not reported. Named async methods called from `Spawn` are not analysed.
 
 A captured handle to the entity that owns a `cx.Spawn` (the entity of the receiving `Context<T>`) is not reported outside `catch`

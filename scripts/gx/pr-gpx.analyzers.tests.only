@@ -190,6 +190,7 @@ GPX4002/runtime/a finally block of an entity-scoped Spawn body runs after the re
 GPX4003/a captured window, handle and FocusHandle.Focus(window) get a guard fix
 GPX4003/FixAll guards every window statement at once
 GPX4003/captured entities (parameters, locals, fields) and Upgrade()! are reported without a fix
+GPX4003/fields read through a callback parameter after the await stay clean; the same fields of a captured value are reported
 GPX4003/a check before the await does not guard a use after it
 GPX4003/adversarial rewrites keep every report
 GPX4004/Delay(int) gets TimeSpan.FromMilliseconds, Delay(TimeSpan) and Run(f) keep their argument

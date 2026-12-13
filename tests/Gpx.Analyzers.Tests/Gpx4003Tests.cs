@@ -86,6 +86,25 @@ public static class Gpx4003Tests
                 e.Update(a, (s, c) => s.Count++);
                 """))));
 
+        // R15-NOTES dogfood: GPX4003's own advice (capture a WeakEntity and use TryUpdate) still reported the view's entity fields.
+        t.Test("fields read through a callback parameter after the await stay clean; the same fields of a captured value are reported", () => Verify.Diagnostics(Source.Probe(Model, """
+            public sealed class Owner
+            {
+                public Entity<Model> Store = null!;
+                Entity<Model> Child { get; set; } = null!;
+                public static void Check(Context<Owner> cx, Owner captured) => cx.Spawn(async (weak, a) =>
+                {
+                    await Task.Yield();
+                    weak.TryUpdate(a, (owner, c) =>
+                    {
+                        owner.Store.Update(c, (s, sc) => s.Count++);
+                        int n = owner.Child.Read(c).Count;
+                    });
+                    captured.Store.{|GPX4003:Update|}(a, (s, sc) => s.Count++);
+                });
+            }
+            """)));
+
         t.Test("a check before the await does not guard a use after it", () => Verify.Diagnostics(Source.Probe(Model,
             Spawn.App("Check(App app, AnyWindowHandle handle)", """
                 if (!handle.IsOpen) return;

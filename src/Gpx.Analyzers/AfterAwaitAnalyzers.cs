@@ -67,7 +67,7 @@ public sealed class StrongAfterAwaitAnalyzer() : GpxAnalyzer([GpxRules.StrongAft
                 continue;
             }
             var (target, kind, guard) = Target(call, symbols);
-            if (target is null || SpawnFlow.SymbolOf(target) is not { } symbol) continue;
+            if (target is null || SpawnFlow.SymbolOf(target) is not { } symbol || ReadThroughCallbackParameter(target, flow)) continue;
             // A body local counts when it holds a weak.Upgrade() result taken before an await (the entity can go meanwhile),
             // unless it was upgraded from the entity-scoped Spawn's own handle, whose scope ends the body on release.
             // So does a body local that is never written again and holds a captured value (`var e = counter;`).
@@ -81,6 +81,20 @@ public sealed class StrongAfterAwaitAnalyzer() : GpxAnalyzer([GpxRules.StrongAft
             string text = target.Syntax.ToString();
             Report(operation, call, target, text, kind!, $"'{text}.{guard}'", guard);
         }
+    }
+
+    /// <summary>True when <paramref name="target"/> is a field or property read through a parameter of a lambda declared in the body,
+    /// such as <c>view</c> in <c>weak.TryUpdate(app, (view, cx) =&gt; view.Store.Read(cx))</c>: the callback receives that value when it
+    /// runs, so the read is as current as synchronous code, not a value captured before the await.</summary>
+    static bool ReadThroughCallbackParameter(IOperation target, SpawnFlow flow)
+    {
+        var current = Statements.Unwrap(target);
+        if (current is not (IFieldReferenceOperation or IPropertyReferenceOperation)) return false;
+        while (current is IMemberReferenceOperation { Instance: { } instance } && current is IFieldReferenceOperation or IPropertyReferenceOperation)
+            current = Statements.Unwrap(instance);
+        return current is IParameterReferenceOperation { Parameter: { ContainingSymbol: IMethodSymbol { MethodKind: MethodKind.AnonymousFunction } lambda } } &&
+            !SymbolEqualityComparer.Default.Equals(lambda, flow.Body.Symbol) &&
+            lambda.DeclaringSyntaxReferences.Any(r => flow.Body.Syntax.Span.Contains(r.Span));
     }
 
     /// <summary>True when <paramref name="target"/> is a body local declared from a captured local, parameter, field or property and
