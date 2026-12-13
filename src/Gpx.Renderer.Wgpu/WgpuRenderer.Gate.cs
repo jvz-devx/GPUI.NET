@@ -120,6 +120,7 @@ internal sealed unsafe partial class WgpuRenderer
         {
             ChooseFrom(caps);
             CapsReselections++;
+            if (s_prewarm) _ctx.StartPrewarm(_viewFormat, SurfaceRetainable);
             if (ConfigProblem(caps) is { } problem) { BlockSurface("surface cannot be configured: " + problem); return false; }
         }
         uint max = _ctx.Limits.MaxTextureDimension2D;

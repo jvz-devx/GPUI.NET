@@ -2,7 +2,7 @@ using static Gpx.TestShared.H;
 
 namespace Gpx.Wgpu.Tests;
 
-/// <summary>R14-WIN, on a real device: lazy pipelines with prewarm after the first present, and the D3D12 descriptor heap cap.</summary>
+/// <summary>R14-WIN, on a real device: lazy pipelines with a prewarm that starts when the surface is configured, and the D3D12 descriptor heap cap.</summary>
 static class PipelineTests
 {
     public static void Register(TestRegistry t) => t.Group("pipelines", t =>
@@ -16,35 +16,37 @@ static class PipelineTests
             context.ValidateSetup(static () => { });
         });
 
-        t.Test("the first frame creates only the kinds it draws; prewarm starts after its present and creates the rest", () =>
+        // R16-PREWARM: pipelines were created on first use, on the render thread, after the first present (FXC: 20-125 ms per
+        // kind on the R16 Windows VM), so the first frame that showed a new kind (an image, a path, an underline) hitched.
+        t.Test("prewarm starts when the surface is configured and creates every pipeline; no frame creates one afterwards", () =>
         {
             ResetWgpu();
             Assert.Equal(0, WgpuContext.References, "a fresh context (no other renderer holds one)");
             var s = new FakeSurface();
-            using var r = WgpuRenderer.CreateWithBackend(s, new IntSize(64, 48), 1);
-            nint[]? atRequest = null;
-            long presentedAtRequest = -1;
             int requests = 0;
-            r.Context.PrewarmRequested = format =>
-            {
-                requests++;
-                atRequest = (nint[])r.Context.PipelinesFor(format).Handles.Clone();
-                presentedAtRequest = r.PresentedFrames;
-            };
+            using var r = WgpuRenderer.CreateWithBackend(s, new IntSize(64, 48), 1);
+            Assert.True(r.PartialRedraw, "partial redraw is on by default (GPX_WGPU_PARTIAL unset)");
+            Assert.Equal(0L, r.PresentedFrames);
+            r.Context.PrewarmRequested = _ => requests++;
+            r.Context.WaitPrewarm();
+            // Every kind, the path coverage pipeline, and partial redraw's replace-quad and blit pipelines.
+            int expected = WgpuContext.KindCount + 3;
+            Assert.Equal(expected, r.Context.PipelinesCreated, "pipelines created before the first frame");
+            var set = r.Context.PipelinesFor(Enum.Parse<WGPUTextureFormat>(r.TargetFormat));
+            for (int k = 0; k < WgpuContext.KindCount; k++) Assert.True(set.Handles[k] != 0, $"prewarm did not create {(PrimitiveKind)k}");
             var scene = NewScene(64, 48, Rgba.White);
             scene.Insert(Quad(new Bounds(8, 8, 20, 12), Red));
             r.Draw(scene);
-            var first = Assert.NotNull(atRequest, "no prewarm after the first present");
-            Assert.Equal(1L, presentedAtRequest, "prewarm was requested before the first frame was presented");
-            for (int k = 0; k < WgpuContext.KindCount; k++)
-                Assert.Equal(k == (int)PrimitiveKind.Quad, first[k] != 0, $"kind {(PrimitiveKind)k} at the first present");
+            var next = NewScene(64, 48, Rgba.White);
+            next.Insert(Quad(new Bounds(8, 8, 20, 12), Red));
+            next.Insert(new Shadow { Bounds = new Bounds(30, 20, 20, 12), ContentMask = Everything, Color = new Rgba(0, 0, 0, 0.4f), BlurRadius = 4, CornerRadii = Corners.All(3) });
+            next.Insert(new Underline { Bounds = new Bounds(8, 36, 40, 2), ContentMask = Everything, Color = Blue, Thickness = 1 });
+            r.Draw(next);
             r.Draw(scene);
-            Assert.Equal(1, requests, "prewarm is requested once per renderer");
-            r.Context.WaitPrewarm();
-            var set = r.Context.PipelinesFor(Enum.Parse<WGPUTextureFormat>(r.TargetFormat));
-            for (int k = 0; k < WgpuContext.KindCount; k++) Assert.True(set.Handles[k] != 0, $"prewarm did not create {(PrimitiveKind)k}");
-            Assert.Equal(first[(int)PrimitiveKind.Quad], set.Handles[(int)PrimitiveKind.Quad], "prewarm replaced the first frame's pipeline");
-            Assert.True(r.Context.CoveragePipeline() != 0);
+            Assert.True(r.PresentedFrames >= 3, $"presented {r.PresentedFrames}");
+            Assert.True(r.PartialFrames + r.RetainedFullFrames > 0, "no frame went through the retained target (replace-quad, blit)");
+            Assert.Equal(expected, r.Context.PipelinesCreated, "a frame created a pipeline on the render thread");
+            Assert.Equal(0, requests, "prewarm was requested again for the same format");
             s.AssertClean("prewarm");
             Assert.Equal(0, WgpuContext.DrainErrors().Length);
         });

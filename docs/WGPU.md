@@ -174,12 +174,14 @@ and asserts no call would have aborted; `window/gateâ€¦` and `window/occlusionâ€
   on D3D12. After Vulkan configured a surface once, blocks are handled as on any backend. A configure that passes this validation
   and then fails inside the Vulkan driver still aborts the process (section 5a), as it would on D3D12.
 - Power preference: HighPerformance. `GPX_WGPU_FALLBACK=1` forces the fallback adapter (WARP / lavapipe / llvmpipe).
-- Pipelines: each primitive kind's render pipeline is created when a frame first draws that kind. After a window's first present
-  one below-normal background thread creates the rest (`GPX_WGPU_PREWARM=0` turns it off); a frame that needs a pipeline the
-  thread is creating waits for that one and never creates a second. Partial redraw's unblended quad and blit pipelines are
-  created on use as well and prewarmed with the rest (the quad first, for a small second frame), under their own gate. Device loss
-  stops the thread and teardown joins it; the join waits for at most the one pipeline being compiled, since wgpu cannot cancel a
-  compile.
+- Pipelines: as soon as a window's surface format is chosen, one below-normal background thread creates every render pipeline of
+  that format (`GPX_WGPU_PREWARM=0` turns it off), so the compiles overlap the window's first layout, and once the thread is done
+  no frame that first draws an image, a path or an underline compiles one. The order is quad, partial redraw's unblended quad, monochrome
+  sprites, shadows, the retained-frame blit, then the other kinds and the path coverage pipeline. A frame that needs a pipeline
+  the thread is creating waits for that one and never creates a second; a kind the thread has not reached yet is created by the
+  frame itself, under that kind's gate, while the thread works on another (offscreen renderers only create on use). Device
+  loss stops the thread and teardown joins it; the join waits for at most the one pipeline being compiled, since wgpu cannot
+  cancel a compile.
 - Device limits: `max_non_sampler_bindings` is requested at 65,536 instead of wgpu's 1,000,000. D3D12 sizes its shader-visible
   descriptor heap from it; the other backends ignore it. `GPX_WGPU_NON_SAMPLER_BINDINGS=<n>|default` overrides it.
 - `RendererInfo`: renderer "wgpu", backend (Metal/Vulkan/Dx12/Gl), adapter name, device type, and IsSoftware (adapter type CPU, or

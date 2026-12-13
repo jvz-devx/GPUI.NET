@@ -131,6 +131,8 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
                     throw new VulkanSurfaceException(e);
                 }
                 Resize(size, _scale);
+                // Pipelines compile while the window's first layout runs; the first frame waits only for the kinds it draws.
+                if (s_prewarm) _ctx.StartPrewarm(_viewFormat, SurfaceRetainable);
             }
             InitTiming();
         }
@@ -484,7 +486,6 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
         }
         _frames++;
         PresentedFrames++;
-        if (PresentedFrames == 1 && s_prewarm) _ctx.StartPrewarm(_viewFormat, SurfaceRetainable);
         EndTiming(slot, LastCpuMs, submitted, presentTs, presented: true, _lastAcquireMs, presentMs);
         _lastAcquireMs = -1;
         TraceStartup(submitted);

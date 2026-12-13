@@ -719,6 +719,10 @@ internal sealed unsafe class WgpuContext
     internal delegate nint CreatePipeline(nint device, WGPURenderPipelineDescriptor* descriptor);
     static readonly CreatePipeline s_createPipeline = static (device, descriptor) => wgpuDeviceCreateRenderPipeline(device, descriptor);
 
+    int _pipelinesCreated;
+    /// <summary>Render pipelines this context created (every kind, coverage, replace-quad and blit), on any thread.</summary>
+    internal int PipelinesCreated => Volatile.Read(ref _pipelinesCreated);
+
     /// <summary>Test hook: runs when a caller finds a pipeline slot being created by another thread, just before it waits for it.</summary>
     internal Action<int>? PipelineWait { get; set; }
 
@@ -792,13 +796,16 @@ internal sealed unsafe class WgpuContext
             };
             nint handle = create(Device, &descriptor);
             if (handle == 0) throw new InvalidOperationException($"wgpu render pipeline '{s_kindNames[kind]}' creation failed");
+            Interlocked.Increment(ref _pipelinesCreated);
             return handle;
         }
     }
 
-    // Background prewarm: after a window's first present, the kinds that frame did not need are created on one below-normal
-    // thread, so a later frame that first shows a shadow or a path does not stall on FXC. It never runs before the first present,
-    // stops on device loss, and Teardown stops and joins it before any wgpu object is released. The join waits for at most the
+    // Background prewarm: as soon as a window's surface format is chosen, every pipeline of that format is created on one
+    // below-normal thread, while the window's first layout runs. The first frame waits only for the kinds it draws (and creates
+    // any kind the thread has not reached yet itself, under that kind's gate). Once the thread is done (about half a second on
+    // a slow DX12 machine), a frame that first shows a shadow, an image or a path does not stall on FXC or the driver's compiler.
+    // Prewarm stops on device loss, and Teardown stops and joins it before any wgpu object is released. The join waits for at most the
     // one pipeline being compiled (prewarm checks the stop flag between kinds), and only when the last window closes. wgpu has no
     // way to cancel a compile, and handing the release to the prewarm thread instead would let the process exit with that thread
     // killed inside the shader compiler or driver, so the bounded wait stays.
@@ -814,8 +821,8 @@ internal sealed unsafe class WgpuContext
         (int)PrimitiveKind.PolychromeSprite, (int)PrimitiveKind.InsetShadow, (int)PrimitiveKind.Path, (int)PrimitiveKind.Surface,
     ];
 
-    /// <summary>Starts creating the remaining pipelines for a format in the background: once per format, never while closing or
-    /// after device loss. <paramref name="partialRedraw"/> adds partial redraw's replace-quad and blit pipelines.</summary>
+    /// <summary>Starts creating every pipeline for a format in the background: once per format, never while closing or after
+    /// device loss. <paramref name="partialRedraw"/> adds partial redraw's replace-quad and blit pipelines.</summary>
     internal void StartPrewarm(WGPUTextureFormat format, bool partialRedraw) => StartPrewarm(format, s_createPipeline, partialRedraw);
 
     /// <summary>Test hook: runs on the caller's thread each time a renderer asks for a prewarm.</summary>
@@ -850,15 +857,16 @@ internal sealed unsafe class WgpuContext
                     (format, partial) = _prewarmQueue.Dequeue();
                 }
                 var set = PipelinesFor(format);
-                // Partial redraw's fill comes first: a surface's second frame is often a small change (a caret, a hover).
-                if (!PrewarmStopped && partial) ReplaceQuadPipeline(format);
-                foreach (int kind in s_prewarmOrder)
+                // The kinds most first frames draw come first. Partial redraw's fill (the quad's shaders again, so cheap after
+                // the quad) and blit follow early: a surface's second frame goes through the retained target and is often a
+                // small change (a caret, a hover).
+                for (int i = 0; i < s_prewarmOrder.Length && !PrewarmStopped; i++)
                 {
-                    if (PrewarmStopped) break;
-                    Pipeline(set, kind, create);
+                    Pipeline(set, s_prewarmOrder[i], create);
+                    if (partial && i == 0 && !PrewarmStopped) ReplaceQuadPipeline(format);
+                    if (partial && i == 2 && !PrewarmStopped) BlitPipeline(format);
                 }
                 if (!PrewarmStopped) CoveragePipeline(create);
-                if (!PrewarmStopped && partial) BlitPipeline(format);
             }
         }
         catch (Exception e)
@@ -921,6 +929,7 @@ internal sealed unsafe class WgpuContext
                     Fragment = &frag,
                 };
                 pipeline = wgpuDeviceCreateRenderPipeline(Device, &d);
+                if (pipeline != 0) Interlocked.Increment(ref _pipelinesCreated);
             }
             if (pipeline == 0) throw new InvalidOperationException("wgpu render pipeline 'quad (replace)' creation failed");
             _replacePipelines.Add(format, pipeline);
@@ -999,6 +1008,7 @@ internal sealed unsafe class WgpuContext
                     Fragment = &frag,
                 };
                 pipeline = wgpuDeviceCreateRenderPipeline(Device, &d);
+                if (pipeline != 0) Interlocked.Increment(ref _pipelinesCreated);
             }
             if (pipeline == 0) throw new InvalidOperationException("wgpu render pipeline 'blit' creation failed");
             _blitPipelines.Add(format, pipeline);
@@ -1041,6 +1051,7 @@ internal sealed unsafe class WgpuContext
                 };
                 nint created = create(Device, &d);
                 if (created == 0) throw new InvalidOperationException("wgpu path coverage pipeline creation failed");
+                Interlocked.Increment(ref _pipelinesCreated);
                 Volatile.Write(ref _coveragePipeline, created);
             }
             return _coveragePipeline;
