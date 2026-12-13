@@ -24,7 +24,7 @@ when the binding reads it.
 |---|---|---|
 | Grid | `Kit.DataGrid` (virtualized uniform rows) | `DataGrid` (Avalonia.Controls.DataGrid), `ItemsSource` set to a new `List<OrderRow>` per filter |
 | Filter box | `Kit.TextField` over `TextInput` | `TextBox` |
-| Animation | 160 px track with a 64 px bar, `WithAnimation(...Repeat())`, 1.5 s period | `ProgressBar IsIndeterminate="True"` (Fluent theme) |
+| Animation | `Kit.ProgressBar(id, null)` (indeterminate, 160 px, 1.5 s sweep, paint-only frames); before 2026-12-13 a 160 px track with a 64 px bar, `WithAnimation(...Repeat())`, kept as `CMP_GPX_BAR=anim` | `ProgressBar IsIndeterminate="True"` (Fluent theme) |
 | Toggle | `Kit.Switch` | `CheckBox` |
 | Theme | Kit light theme | `FluentTheme`, light, DataGrid Fluent styles |
 | Bindings | n/a (C# element tree) | XAML with compiled bindings (`AvaloniaUseCompiledBindingsByDefault`) |

@@ -5,6 +5,52 @@
 // it as one that cannot be kept. A refresh, an animation request or a global change renders the view again next frame anyway.
 namespace Gpx;
 
+/// <summary>
+/// What one recorded build (a component render, or a run of list rows) read, shaped and did besides building elements. A later
+/// frame may keep what the build returned while <see cref="CanKeep"/> holds, and then calls <see cref="Keep"/>.
+/// </summary>
+internal sealed class RenderRecord
+{
+    WindowViewCache.AccessCapture _access = new();
+    TextSystem.LineCapture? _lines;
+    readonly List<Window.RenderEffectEntry> _effects = new();
+    bool _clean;
+
+    internal readonly record struct Scope(WindowViewCache.AccessScope Outer, TextSystem.LineCapture? Lines,
+        List<Window.RenderEffectEntry>? OuterEffects, ulong Taint);
+
+    /// <summary>The build made no change besides its render effects, and nothing it read changed since.</summary>
+    public bool CanKeep(Window w) => _clean && _access.IsValid(w.ViewCache) && _access.PaintInputsAreCurrent();
+
+    /// <summary>Keeps the build for this frame: what it read and shaped stays tracked, and its render effects run again.</summary>
+    public void Keep(Window w, App cx)
+    {
+        w.ViewCache.RetainAccess(_access);
+        cx.Core.TextSystem.RetainLines(_lines);
+        w.ReplayRenderEffects(_effects, cx);
+    }
+
+    /// <summary>Starts recording a build; pass the result to <see cref="End"/> in a finally.</summary>
+    public Scope Begin(Window w, App cx)
+    {
+        _clean = false;
+        _effects.Clear();
+        var access = _access = new();
+        var outer = w.ViewCache.BeginAccess(access);
+        var lines = cx.Core.TextSystem.BeginLineCapture();
+        return new(outer, lines, w.BeginRenderEffects(_effects), RenderTaint.Seq);
+    }
+
+    /// <summary>Ends the recording. A build that made any other change than its render effects is never kept.</summary>
+    public void End(in Scope scope, Window w, App cx)
+    {
+        w.EndRenderEffects(scope.OuterEffects);
+        _lines = cx.Core.TextSystem.EndLineCapture(scope.Lines);
+        w.ViewCache.SetAccessScope(scope.Outer);
+        _clean = RenderTaint.Seq == scope.Taint;
+    }
+}
+
 /// <summary>Counts changes a render can make that a kept render would not make again. A render that moved it cannot be kept.</summary>
 internal static class RenderTaint
 {
@@ -60,6 +106,12 @@ public sealed partial class Window
 
     internal bool MemoizesComponent(IRenderOnce component) =>
         ComponentMemo && (s_memoRender?.Invoke(component) == true || MemoComponents?.Invoke(component) == true);
+
+    // Set while a component that may keep its render renders: lists it builds may keep their rows too (UniformList).
+    [ThreadStatic] static int t_keepableRenders;
+    internal static bool InKeepableRender => t_keepableRenders > 0;
+    internal static void EnterKeepableRender() => t_keepableRenders++;
+    internal static void ExitKeepableRender() => t_keepableRenders--;
 
     /// <summary>
     /// Runs effect now. While a component render is recorded, also records it: when a later frame keeps that render, the

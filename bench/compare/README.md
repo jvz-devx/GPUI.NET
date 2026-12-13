@@ -90,6 +90,7 @@ Optional switches for digging into a result (they change timing, so don't mix th
 | Variable | App | Effect |
 |---|---|---|
 | `CMP_GPX_CACHED=1` | Gpx | renders the grid pane as `AnyView.Cached`, the documented way to skip rebuilding unchanged views |
+| `CMP_GPX_BAR=anim` | Gpx | animates a plain bar with `WithAnimation` (the root view renders every frame), as before 2026-12-13, instead of `Kit.ProgressBar` |
 | `CMP_GPX_PHASES=1` | Gpx | attaches an `IWindowInspector` and prints `CMP_PHASES` with summed layout, paint and platform-draw ms. The inspector turns view caching off |
 | `CMP_ALLOCTRACE=1` | both | prints `CMP_ALLOC`, the top 30 allocated types from the runtime's allocation-tick events (sampled about every 100 KB) |
 | `GPX_TRACE_FRAMES=1` | Gpx | prints one `GPX_FRAME` line per frame with CPU, acquire and present times; add `GPX_WGPU_TIMESTAMPS=1` for GPU time |

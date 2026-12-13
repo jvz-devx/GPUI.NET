@@ -240,9 +240,7 @@ internal sealed class ComponentElement(IRenderOnce component) : Element<AnyEleme
     sealed class Memo
     {
         public AnyElement? Kept;
-        public WindowViewCache.AccessCapture Access = new();
-        public TextSystem.LineCapture? Lines;
-        public readonly List<Window.RenderEffectEntry> Effects = new();
+        public readonly RenderRecord Record = new();
     }
 
     Memo? _memo;
@@ -263,34 +261,29 @@ internal sealed class ComponentElement(IRenderOnce component) : Element<AnyEleme
         {
             // Most instances are laid out once (their view renders every frame): the first layout records nothing.
             _memo = new();
-            return component.Render(w, cx).IntoElement();
+            return RenderKeepable(w, cx);
         }
-        if (m.Kept is { } kept && m.Access.IsValid(w.ViewCache) && m.Access.PaintInputsAreCurrent())
+        if (m.Kept is { } kept && m.Record.CanKeep(w))
         {
-            w.ViewCache.RetainAccess(m.Access);
-            cx.Core.TextSystem.RetainLines(m.Lines);
-            w.ReplayRenderEffects(m.Effects, cx);
+            m.Record.Keep(w, cx);
             w.CountComponentMemo(component, hit: true);
             return kept;
         }
-        m.Kept = null;
-        m.Effects.Clear();
-        var access = m.Access = new();
-        var outer = w.ViewCache.BeginAccess(access);
-        var lines = cx.Core.TextSystem.BeginLineCapture();
-        var outerEffects = w.BeginRenderEffects(m.Effects);
-        ulong taint = RenderTaint.Seq;
+        // A render that made another change is kept here but never reused: its record cannot keep (RenderRecord.CanKeep).
+        var scope = m.Record.Begin(w, cx);
         AnyElement child;
-        try { child = component.Render(w, cx).IntoElement(); }
-        finally
-        {
-            w.EndRenderEffects(outerEffects);
-            m.Lines = cx.Core.TextSystem.EndLineCapture(lines);
-            w.ViewCache.SetAccessScope(outer);
-        }
-        if (RenderTaint.Seq == taint) m.Kept = child;
+        try { child = RenderKeepable(w, cx); }
+        finally { m.Record.End(scope, w, cx); }
+        m.Kept = child;
         w.CountComponentMemo(component, hit: false);
         return child;
+    }
+
+    AnyElement RenderKeepable(Window w, App cx)
+    {
+        Window.EnterKeepableRender();
+        try { return component.Render(w, cx).IntoElement(); }
+        finally { Window.ExitKeepableRender(); }
     }
     /// <inheritdoc/>
     public override bool Prepaint(GlobalElementId? id, Bounds bounds, ref AnyElement child, Window window, App cx) { child.Prepaint(window, cx); return true; }

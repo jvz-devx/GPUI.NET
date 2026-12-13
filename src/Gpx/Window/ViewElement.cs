@@ -47,7 +47,8 @@ internal sealed class ViewElement<T>(Entity<T> entity) : Element<AnyElement, boo
     ReuseState? _state;
     WindowViewCache.AccessCapture? _layoutAccess;  // what this frame's layout of the subtree read
     int _nodeStart = -1, _nodeEnd = -1;   // the subtree's layout nodes in this frame's layout
-    bool _rendered;                       // this frame ran Render (so the tree is new: no record, no replay)
+    ulong _renderedFrame;                 // the view frame that last ran Render: in that frame the tree is new (no record,
+                                          // no replay); later paint-only frames keep the tree and may record and replay
     Mode _mode;
 
     /// <inheritdoc/>
@@ -92,7 +93,7 @@ internal sealed class ViewElement<T>(Entity<T> entity) : Element<AnyElement, boo
             cx.Core.TextSystem.RetainLines(st.RenderLines);
             w.ViewCache.CountViewReuse(replay: false);
             child = kept;
-            _rendered = false;
+            _renderedFrame = 0;
         }
         else
         {
@@ -108,7 +109,7 @@ internal sealed class ViewElement<T>(Entity<T> entity) : Element<AnyElement, boo
             }
             st.Element = child;
             st.RenderTextStyle = ts;
-            _rendered = true;
+            _renderedFrame = w.ViewCache.ViewFrame;
         }
         // Lay the tree out in place, noting what the layout read and which layout nodes are the subtree's.
         // Layout runs on every full frame, so it keeps its element states and paths itself; only a cached view or a recording
@@ -135,7 +136,7 @@ internal sealed class ViewElement<T>(Entity<T> entity) : Element<AnyElement, boo
         try
         {
             _mode = Mode.Plain;
-            if (_state is not { } st || _rendered || !ReferenceEquals(st.Element, child) || !window.Replay.CanReplayCachedViews || _nodeStart < 0)
+            if (_state is not { } st || _renderedFrame == window.ViewCache.ViewFrame || !ReferenceEquals(st.Element, child) || !window.Replay.CanReplayCachedViews || _nodeStart < 0)
             {
                 child.Prepaint(window, cx);
                 return true;
@@ -162,8 +163,8 @@ internal sealed class ViewElement<T>(Entity<T> entity) : Element<AnyElement, boo
                 st.Prepaint = null;
                 if (st.Paint is not { OwnsBuffer: true, Children: null }) st.Paint = null;   // a lone buffer stays as storage
             }
-            // A scroll moves what the records hold, so recording on a scroll frame is wasted.
-            if (window.Replay.IsScrollPaint || window.ViewCache.ViewFrame < st.NextRecord)
+            // A scroll moves what the records hold, and a RefreshPaint frame never replays, so recording on either is wasted.
+            if (window.Replay.IsScrollPaint || window.Replay.IsPaintRefreshFrame || window.ViewCache.ViewFrame < st.NextRecord)
             {
                 child.Prepaint(window, cx);
                 return true;

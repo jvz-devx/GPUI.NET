@@ -1,6 +1,7 @@
 // ProgressBar: determinate (a value in [min, max]) or indeterminate (null value: a segment sweeps along the track).
-// The indeterminate sweep is drawn by a canvas from App.Now and advanced with Window.RefreshPaint, so each animation frame is
-// a paint-only frame: no view renders and no layout runs. It honors App.ReduceMotion and stops when the bar is not painted.
+// The indeterminate sweep is drawn by a canvas from App.Now and advanced with Window.RequestAnimationPaint, so each animation
+// frame is a paint-only frame: no view renders, no layout runs, and views around the bar that did not change replay their last
+// paint. It honors App.ReduceMotion and stops when the bar is not painted.
 using System.Globalization;
 using Gpx.ComponentKit.Base;
 
@@ -23,7 +24,7 @@ public sealed class ProgressBar : IRenderOnce
 
     /// <summary>How long one sweep of the indeterminate segment takes.</summary>
     internal static readonly TimeSpan SweepDuration = TimeSpan.FromSeconds(1.5);
-    /// <summary>Delay between indeterminate animation frames (60 per second).</summary>
+    /// <summary>The display refresh the indeterminate sweep advances on in tests (the headless display's 60 per second).</summary>
     internal static readonly TimeSpan FrameInterval = TimeSpan.FromTicks(TimeSpan.TicksPerSecond / 60);
 
     /// <summary>Creates the component; same as the <c>Kit</c> factory (public so copied source from <c>./gx add</c> can build it).</summary>
@@ -79,8 +80,6 @@ public sealed class ProgressBar : IRenderOnce
         return (start, start + width);
     }
 
-    sealed class SweepState { public bool Armed; }
-
     /// <inheritdoc/>
     public IIntoElement Render(Window window, App cx)
     {
@@ -103,7 +102,6 @@ public sealed class ProgressBar : IRenderOnce
         if (cx.ReduceMotion)
             return track.Child(Ui.Div().Absolute().Inset(0).RoundedFull().Bg(KitColor.Fade(c.Primary, 0.4f)));
 
-        var st = KitState.Get(window, _id, static () => new SweepState());
         var color = c.Primary;
         var sweep = Ui.Canvas<bool>((_, _, _) => true, (b, _, w, app) =>
         {
@@ -112,15 +110,8 @@ public sealed class ProgressBar : IRenderOnce
             if (rtl) (s, e) = (1 - e, 1 - s);
             var seg = new Bounds(new Point(b.Left + s * b.Width, b.Top), new Size((e - s) * b.Width, b.Height));
             w.PaintQuad(new PaintQuad(seg, Corners.All(b.Height / 2), color, default, default));
-            // Next frame: paint only. One pending timer per bar; it is not re-armed once the bar stops being painted.
-            if (st.Armed || app.ReduceMotion) return;
-            st.Armed = true;
-            app.Spawn(async a =>
-            {
-                await a.BackgroundExecutor.Timer(FrameInterval);
-                st.Armed = false;
-                if (!w.IsClosed) w.RefreshPaint();
-            });
+            // Next refresh: paint only. Not requested again once the bar stops being painted.
+            if (!app.ReduceMotion) w.RequestAnimationPaint();
         });
         sweep.Absolute().Inset(0);
         return track.Child(sweep);

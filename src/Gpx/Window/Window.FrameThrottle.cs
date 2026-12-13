@@ -39,7 +39,7 @@ internal sealed class WindowFrameScheduler(Window window, AppCore core, WindowOp
     readonly InputRateTracker _inputRate = new();
     FramePacer _framePacer;
     bool _dirty = true;
-    bool _paintDirty, _animationFramePending, _forceFramePending;
+    bool _paintDirty, _animationFramePending, _animationPaintPending, _forceFramePending;
     bool _frameRetryQueued, _inputFramePending, _throttleRetryArmed;
 
     internal long InvalidationCount { get; private set; }
@@ -47,7 +47,7 @@ internal sealed class WindowFrameScheduler(Window window, AppCore core, WindowOp
     internal bool IsHighRateInput => _inputRate.IsHighRate(core.Platform.Dispatcher.Now);
     internal bool HasCallbacks => _nextFrameCallbacks.Count != 0;
     bool HasFullFrameDemand => _dirty || HasCallbacks;
-    internal bool HasDemand => HasFullFrameDemand || _paintDirty || _animationFramePending || _forceFramePending;
+    internal bool HasDemand => HasFullFrameDemand || _paintDirty || _animationFramePending || _animationPaintPending || _forceFramePending;
 
     internal void NoteInvalidation() => InvalidationCount++;
     internal void AddCallback(Action<Window, App> callback) => _nextFrameCallbacks.Enqueue(callback);
@@ -74,7 +74,15 @@ internal sealed class WindowFrameScheduler(Window window, AppCore core, WindowOp
         window.PlatformWindow.RequestAnimationFrame();
     }
 
-    internal void BeginFullFrame() => _dirty = _paintDirty = _animationFramePending = false;
+    // A paint-only animation frame waits for the display's refresh, as a full animation frame does.
+    internal void RequestAnimationPaint()
+    {
+        if (_animationPaintPending) return;
+        _animationPaintPending = true;
+        window.PlatformWindow.RequestAnimationFrame();
+    }
+
+    internal void BeginFullFrame() => _dirty = _paintDirty = _animationFramePending = _animationPaintPending = false;
     internal void BeginPaintOnly() => _paintDirty = false;
 
     internal bool DeferDirectDraw(bool paintOnly)
@@ -139,6 +147,7 @@ internal sealed class WindowFrameScheduler(Window window, AppCore core, WindowOp
         }
         _inputFramePending = false;
         if (_animationFramePending) { _animationFramePending = false; _dirty = true; }
+        if (_animationPaintPending) { _animationPaintPending = false; _paintDirty = true; }
         // ForceRender is a redraw the OS needs now (live resize, a window being uncovered): never limited (GPUI: require_presentation).
         if (DeferFrameForThrottle(mandatory: force)) return;
         _forceFramePending = false;

@@ -93,6 +93,25 @@ public sealed class UniformList : Element<UniformListState, UniformListState>, I
     ListSizingBehavior _sizing = ListSizingBehavior.Infer;
     ListHorizontalSizingBehavior _horizontal = ListHorizontalSizingBehavior.FitList;
     int _measureIndex;
+    // Lists built while a component that may keep its render renders (Window.SetMemoRender: Kit's DataGrid) keep their rows:
+    // a row still visible on the next frame is kept while nothing its build read changed, as a kept render is (RenderRecord),
+    // so a scroll frame builds only the rows that came into view. The measured row is kept the same way. Rows are laid out,
+    // prepainted and painted again every frame.
+    readonly bool _keepRows = Window.InKeepableRender;
+    RowCache? _rows;
+
+    readonly record struct Measured(float? Width, float Rem, Size Size, RenderRecord Record);
+
+    sealed class RowCache
+    {
+        public bool Exact;    // every build returned one row per index, so Rows[k] is row First + k
+        public int First;
+        public List<(AnyElement Element, RenderRecord Record)> Rows = new(), Next = new();
+        // The measured row per width asked: layout and prepaint may ask with different widths in the same frame.
+        public readonly List<Measured> Measures = new(2);
+    }
+
+    bool KeepsRows(Window w) => _keepRows && !w.Replay.IsPaintRefreshFrame;
 
     /// <summary>Creates a list of count rows of equal height; render is called with the visible range only.</summary>
     public UniformList(ElementId id, int count, Func<ItemRange, Window, App, IEnumerable<IIntoElement>> render)
@@ -142,6 +161,28 @@ public sealed class UniformList : Element<UniformListState, UniformListState>, I
     Size MeasureItem(float? width, Window window, App cx)
     {
         if (_count == 0) return Size.Zero;
+        if (!KeepsRows(window)) return MeasureFresh(width, window, cx);
+        var c = _rows ??= new();
+        int slot = -1;
+        for (int k = 0; k < c.Measures.Count; k++) if (c.Measures[k].Width == width) { slot = k; break; }
+        if (slot >= 0 && c.Measures[slot] is var kept && kept.Rem == window.RemSize && kept.Record.CanKeep(window))
+        {
+            kept.Record.Keep(window, cx);
+            return kept.Size;
+        }
+        var record = new RenderRecord();
+        var scope = record.Begin(window, cx);
+        Size size;
+        try { size = MeasureFresh(width, window, cx); }
+        finally { record.End(scope, window, cx); }
+        var entry = new Measured(width, window.RemSize, size, record);
+        if (slot >= 0) c.Measures[slot] = entry;
+        else { if (c.Measures.Count == 2) c.Measures.RemoveAt(0); c.Measures.Add(entry); }
+        return size;
+    }
+
+    Size MeasureFresh(float? width, Window window, App cx)
+    {
         int ix = Math.Min(_measureIndex, _count - 1);
         var items = _render(new ItemRange(ix, ix + 1), window, cx).ToList();
         if (items.Count == 0) return Size.Zero;
@@ -223,18 +264,56 @@ public sealed class UniformList : Element<UniformListState, UniformListState>, I
                 w.WithContentMask(Div.ClipMask(style, bounds, w.RemSize) ?? bounds, () =>
                 {
                     int i = first;
-                    foreach (var item in _render(range, w, c))
+                    void Place(AnyElement el)
                     {
-                        var el = item.IntoElement();
                         var origin = new Point(inner.Left + scrollOffset.X, inner.Top + offY + i * itemH);
                         el.LayoutAsRoot(new AvailableSize(AvailableSpace.Definite(rowW), AvailableSpace.Definite(itemH)), w, c);
                         el.PrepaintAt(origin, w, c);
                         st.Items.Add(el);
                         i++;
                     }
+                    if (KeepsRows(w)) foreach (var el in BuildKeptRows(first, last, w, c)) Place(el.Element);
+                    else
+                    {
+                        // A RefreshPaint frame builds afresh (the app changed state nothing tracks): what was kept is stale.
+                        _rows = null;
+                        foreach (var item in _render(range, w, c)) Place(item.IntoElement());
+                    }
                 }));
         });
         return st;
+    }
+
+    // Rows first..last: a row built on the last frame is kept while its record holds; every other row is built on its
+    // own, so each kept row replays only its own render effects.
+    List<(AnyElement Element, RenderRecord Record)> BuildKeptRows(int first, int last, Window w, App cx)
+    {
+        var c = _rows ??= new();
+        bool warm = c.Exact;
+        var next = c.Next;
+        next.Clear();
+        bool exact = true;
+        for (int i = first; i < last; i++)
+        {
+            int k = i - c.First;
+            if (warm && (uint)k < (uint)c.Rows.Count && c.Rows[k].Record.CanKeep(w))
+            {
+                var row = c.Rows[k];
+                row.Record.Keep(w, cx);
+                next.Add(row);
+                continue;
+            }
+            var record = new RenderRecord();
+            var scope = record.Begin(w, cx);
+            int added = next.Count;
+            try { foreach (var item in _render(new ItemRange(i, i + 1), w, cx)) next.Add((item.IntoElement(), record)); }
+            finally { record.End(scope, w, cx); }
+            exact &= next.Count - added == 1;
+        }
+        (c.Rows, c.Next) = (next, c.Rows);
+        c.First = first;
+        c.Exact = exact;
+        return next;
     }
 
     /// <inheritdoc/>

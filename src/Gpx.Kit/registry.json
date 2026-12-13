@@ -264,7 +264,7 @@
     "Components/Common.cs": "0fab269da3a435e8cef9deae19136b8406df29271b82d3979c7f5ef5b5c5def8",
     "Components/RadioGroup.cs": "9e013c5cc2db381a630f6e5626ca8c9ef726c0d44cae5adc7666f9dad2dd79d8",
     "Components/Slider.cs": "1fd34ca9f54f32351b3337ef28eea21f9c754b8fe58a83551236f7ce6b414ef7",
-    "Components/ProgressBar.cs": "5a28f4beee7b3656fff94631af8410b741091b686629ba210b507602bf50dfee",
+    "Components/ProgressBar.cs": "4c7771fdc387cf328c79ffd8505f49dcdac14907e6920febfca97243bda94c92",
     "Components/ListBox.cs": "286fa6d29dbd15471d528dad49e346c1912e2fff3c7715925d81fcbd61d40ddc",
     "Components/Expander.cs": "2df75c70a408794161dbfbd0c1a4c295f25bdf2e61aa409dbf55f3b27b4b9906",
     "Components/Splitter.cs": "3dfa62bd486a05be10d9b94c003f55a1d06bcb536a292d0fd147e772cacb4a40",

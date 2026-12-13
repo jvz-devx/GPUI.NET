@@ -33,11 +33,11 @@ static class DataGridTests
         }, new Size(1024, 600));
         var window = cx.Window!;
 
-        // Linux x64, .NET 11: ~278 KB on refresh and ~281 KB on scroll. Reintroducing the extra mouse
-        // button closure on each cell raises scrolling to ~287 KB.
-        const int budget = 286_000;
+        // Linux x64, .NET 11: ~267 KB on refresh. Reintroducing the extra mouse button closure on each cell raised a full
+        // build to ~287 KB. A one-row scroll builds one row and lays out, prepaints and paints the rest: ~76 KB.
         void Check(bool scroll)
         {
+            int budget = scroll ? 90_000 : 286_000;
             int row = 0;
             void Run()
             {
@@ -53,7 +53,10 @@ static class DataGridTests
             long bytes = Alloc.Measure(Run, setup: () => { start = window.FrameCount; cells = 0; });
             Assert.Equal((long)steps, window.FrameCount - start);
             Assert.Equal(new ItemRange(row, row + visible), state.ScrollHandle.VisibleRange);
-            Assert.True(cells >= steps * visible * columns, $"built only {cells} cells");
+            // A refresh renders the grid again and builds every visible cell; a one-row scroll keeps the rows still in view
+            // and builds the row that came into view.
+            if (scroll) Assert.Equal(steps * columns, cells, "cells built while scrolling one row a frame");
+            else Assert.True(cells >= steps * visible * columns, $"built only {cells} cells");
             long perFrame = bytes / steps;
             string mode = scroll ? "scroll" : "refresh";
             Console.WriteLine($"whole grid ({mode}): {perFrame} B/frame (budget {budget})");

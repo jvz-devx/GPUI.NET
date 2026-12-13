@@ -131,9 +131,13 @@ public sealed partial class Window
         set
         {
             _core.CheckThread("Window.Inspector");
+            bool wasActive = InspectorActive;
             _inspector = value;
             _nodes = null; _nodeParents = null; _rootSpaces = null;
             _reasons = InspectorActive ? (_reasons ?? new()) : null;
+            // Views are not reused while an inspector watches, so they keep no reuse state; the next frame renders and lays
+            // them out again, or paint-only frames (an animation drawn in paint) would never record or replay them.
+            if (wasActive && !InspectorActive && !IsClosed) MarkDirty();
         }
     }
 

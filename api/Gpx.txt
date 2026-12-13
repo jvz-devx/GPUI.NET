@@ -5411,6 +5411,7 @@ Gpx.Window
   method public void RefreshPaint()
   method public void ReleasePointer()
   method public void RequestAnimationFrame()
+  method public void RequestAnimationPaint()
   method public void RequestAttention()
   method public void RequestAutoscroll(Gpx.Bounds bounds)
   method public void RequestDecorations(Gpx.WindowDecorations decorations)

@@ -334,6 +334,31 @@ public sealed partial class Window
         RequestPaint();
     }
 
+    /// <summary>
+    /// Schedules a paint-only frame for an animation drawn in paint, at the display's next refresh (.NET extension; GPUI
+    /// re-renders the view). Call it while painting, e.g. from a canvas that draws from <see cref="App.Now"/>: on that frame no
+    /// view renders and no layout runs; the views painting now prepaint and paint again, and views that painted nothing
+    /// that changed may replay their last paint. Call it again on every frame the animation should continue.
+    /// </summary>
+    /// <remarks>Unlike <see cref="RefreshPaint"/>, it does not make every view paint again. Does nothing on a closed window.</remarks>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or outside the paint phase of a frame.</exception>
+    public void RequestAnimationPaint()
+    {
+        _core.CheckThread("Window.RequestAnimationPaint");
+        if (IsClosed) return;
+        if (_phase != FramePhase.Paint)
+            throw new InvalidOperationException("Window.RequestAnimationPaint was called outside painting. Fix: call it from paint " +
+                "(a canvas or an element's Paint), or call RefreshPaint to paint every view again.");
+        // The paint that asked reads the animation's time: its views' paint records go stale for the next frame.
+        WindowViewCache.TrackPaintInput(_animationPaint);
+        _animationPaint.Invalidate();
+        _frames.NoteInvalidation();
+        if (_reasons is not null) Invalidated(InvalidationKind.AnimationFrame, null, "animation paint");
+        _frames.RequestAnimationPaint();
+    }
+
+    readonly PaintInput _animationPaint = new();
+
     void RequestPaint()
     {
         _frames.NoteInvalidation();

@@ -7,13 +7,15 @@ using Gpx.Styling;
 namespace CompareGpx;
 
 /// <summary>The comparison app on Gpx (bench/compare/SPEC.md): Kit.TextField filter, Kit.DataGrid with 7 text columns, an
-/// indeterminate progress bar animated with WithAnimation, and a Kit.Switch that stops it. The grid is its own view
+/// indeterminate Kit.ProgressBar (CMP_GPX_BAR=anim: a bar animated with WithAnimation instead, as before 2026-12-13), and a
+/// Kit.Switch that stops it. The grid is its own view
 /// (<see cref="GridPane"/>). By default it renders as a plain child view, so every animation frame renders it again, as
 /// examples/Workbench's grid does. CMP_GPX_CACHED=1 renders it through ToAnyView().Cached(...), which AnyView.Cached's docs
 /// recommend for "expensive views that change rarely, such as panes next to a frequently updating one".</summary>
 public sealed class CompareView : IRender<CompareView>
 {
     public static readonly bool CachedGrid = Environment.GetEnvironmentVariable("CMP_GPX_CACHED") == "1";
+    public static readonly bool AnimatedBar = Environment.GetEnvironmentVariable("CMP_GPX_BAR") == "anim";
     readonly Entity<TextInput> _filterInput;
     readonly Entity<GridPane> _pane;
     string _filter = "";
@@ -47,10 +49,19 @@ public sealed class CompareView : IRender<CompareView>
         var rows = pane.Rows;
         int selected = pane.Grid.Selection.SelectedCount(rows);
 
-        var track = Ui.Div().Relative().W(Length.Px(160)).H(Length.Px(4)).Rounded(Length.Px(2)).Bg(c.Muted).OverflowHidden();
-        if (_animate)
-            track.Child(Ui.Div().Absolute().Top(0).H(Length.Full).W(Length.Px(64)).Rounded(Length.Px(2)).Bg(c.Primary)
-                .WithAnimation("busy", new Animation(TimeSpan.FromSeconds(1.5)).Repeat(), (d, p) => d.Left(-64 + p * 224)));
+        // Kit's indeterminate bar animates with paint-only frames, as Avalonia's indeterminate ProgressBar animates a render
+        // transform; the WithAnimation bar renders the view again every frame.
+        IIntoElement track;
+        if (!AnimatedBar)
+            track = Kit.ProgressBar("busy", _animate ? null : 0).Width(Length.Px(160)).AriaLabel("Busy");
+        else
+        {
+            var bar = Ui.Div().Relative().W(Length.Px(160)).H(Length.Px(4)).Rounded(Length.Px(2)).Bg(c.Muted).OverflowHidden();
+            if (_animate)
+                bar.Child(Ui.Div().Absolute().Top(0).H(Length.Full).W(Length.Px(64)).Rounded(Length.Px(2)).Bg(c.Primary)
+                    .WithAnimation("busy", new Animation(TimeSpan.FromSeconds(1.5)).Repeat(), (d, p) => d.Left(-64 + p * 224)));
+            track = bar;
+        }
 
         var header = Ui.Div().Flex().FlexRow().ItemsCenter().Gap(16).H(Length.Px(52)).Px(20).FlexShrink0()
             .BorderB(1).BorderColor(c.Border).Bg(c.Background)

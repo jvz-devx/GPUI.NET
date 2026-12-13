@@ -191,6 +191,12 @@ static class DifferentialComponentMemoTests
         public override void Apply(Side s, AccessibilityTree _) => s.Cx.SimulateMouseMove(new Point(X, Y), null, default, s.Window);
     }
 
+    // A wheel turn: lists under the point scroll with a paint-only frame, keeping their rows.
+    sealed record Wheel(float X, float Y, float Dy) : Op
+    {
+        public override void Apply(Side s, AccessibilityTree _) => s.Cx.SimulateScroll(new Point(X, Y), new Point(0, Dy), default, s.Window);
+    }
+
     static Op NextOp(Gen g) => g.Int(0, 11) switch
     {
         0 or 1 => new Tick(),
@@ -199,6 +205,7 @@ static class DifferentialComponentMemoTests
         6 => new Keys(g.Pick("tab tab", "tab enter", "tab space", "down down enter", "tab tab tab")),
         7 => new SetModel(g.Int(0, 1), g.Bool()),
         8 => new Move(g.Float(0, 1100), g.Float(0, 800)),
+        9 => new Wheel(g.Float(0, 1100), g.Float(0, 800), g.Pick(-60f, -25f, -10f, 15f, 40f)),
         _ => new Tick(),
     };
 
@@ -260,7 +267,7 @@ static class DifferentialComponentMemoTests
 
     public static void Register(TestRegistry tests) => tests.Group("differential", tests =>
     {
-        tests.Test("component memo: random clicks, keys, dialogs and ticks over every Kit component draw, name and focus what rendering every view every frame does", () =>
+        tests.Test("component memo: random clicks, keys, wheel turns, dialogs and ticks over every Kit component draw, name and focus what rendering every view every frame does", () =>
         {
             var hits = new HashSet<Type>();
             Prop.ForAll(g => g.List(4, 14, NextOp), ops => Run(ops, hits), cases: 24);
@@ -298,6 +305,16 @@ static class DifferentialComponentMemoTests
 
         // Two kept components claiming one id must still throw, as two rendered ones do.
         tests.Test("component memo: a duplicate Kit id next to a kept component still throws", DuplicateId);
+
+        tests.Test("kept list rows: rows that read an entity are kept on ticks, a scroll builds the new row only, a change builds them again", RowRead);
+        tests.Test("kept list rows: a row build that makes a change is never kept", RowChange);
+        tests.Test("kept list rows: kept rows run their render effects again, once per visible row and frame", RowEffects);
+        tests.Test("kept list rows: a callback that skips indexes draws what rendering does while scrolling", RowGaps);
+        tests.Test("kept list rows: the measured row follows an entity it read", MeasureRead);
+        tests.Test("kept list rows: the measured row follows the list's width", MeasureWidth);
+        tests.Test("kept list rows: the measured row follows the rem size", MeasureRem);
+        tests.Test("kept list rows: RefreshPaint builds the rows again", RowRefreshPaint);
+        tests.Test("kept list rows: without view reuse, or in a list a view renders itself, every frame builds every row", RowsNotKept);
     });
 
     // The button is in the kept tree. The list row is built in prepaint, which runs again whenever the view moves (the ticker
@@ -504,14 +521,21 @@ static class DifferentialComponentMemoTests
         public IIntoElement Render(Window window, App cx) => render(window, cx);
     }
 
-    sealed class ProbePane(Func<Window, App, IIntoElement> body) : IRender<ProbePane>
+    // flex: the pane takes what the ticker leaves of 360 px, so every step narrows it by a pixel.
+    sealed class ProbePane(Func<Window, App, IIntoElement> body, bool flex) : IRender<ProbePane>
     {
-        public IIntoElement Render(Window window, Context<ProbePane> cx) => Ui.Div().W(300).Child(new Probe(body));
+        public IIntoElement Render(Window window, Context<ProbePane> cx) =>
+            (flex ? Ui.Div().Flex1().MinW(Length.Px(0)) : Ui.Div().W(300)).Child(new Probe(body));
     }
 
-    sealed class ProbeRoot(Entity<ProbePane> pane, Entity<Widening> ticker) : IRender<ProbeRoot>
+    sealed class ProbeRoot(Entity<ProbePane> pane, Entity<Widening> ticker, bool flex) : IRender<ProbeRoot>
     {
-        public IIntoElement Render(Window window, Context<ProbeRoot> cx) => Ui.Div().Flex().FlexRow().Child(pane).Child(ticker);
+        public IIntoElement Render(Window window, Context<ProbeRoot> cx)
+        {
+            var root = Ui.Div().Flex().FlexRow();
+            if (flex) root.W(360);
+            return root.Child(pane).Child(ticker);
+        }
     }
 
     sealed class ProbeSide : IDisposable
@@ -521,7 +545,7 @@ static class DifferentialComponentMemoTests
         public readonly Entity<Widening> Ticker;
         readonly bool _oracle;
 
-        public ProbeSide(bool memo, Func<Window, App, IIntoElement> body)
+        public ProbeSide(bool memo, Func<Window, App, IIntoElement> body, bool flex = false)
         {
             _oracle = !memo;
             Cx = TestAppContext.New(new Size(500, 300));
@@ -529,9 +553,10 @@ static class DifferentialComponentMemoTests
             var handle = Cx.OpenWindow((window, app) =>
             {
                 window.ViewReuse = memo;
-                window.SetMemoComponents(static c => c is Probe);
+                // The oracle renders every view every frame and keeps nothing, not even within a frame.
+                if (memo) window.SetMemoComponents(static c => c is Probe);
                 ticker = app.New(() => new Widening());
-                return app.New(() => new ProbeRoot(app.New(() => new ProbePane(body)), ticker));
+                return app.New(() => new ProbeRoot(app.New(() => new ProbePane(body, flex)), ticker, flex));
             });
             Window = handle.Window;
             Ticker = ticker!;
@@ -549,8 +574,227 @@ static class DifferentialComponentMemoTests
             Cx.RunUntilParked();
         }
 
+        public void Scroll(float dy) { Cx.SimulateScroll(new Point(50, 30), new Point(0, dy), default, Window); Cx.RunUntilParked(); }
         public string Scene() => string.Join("\n", Rows(Cx.Scene(Window)!));
         public void Dispose() => Cx.Dispose();
+    }
+
+    // ---------------------------------------------------------------- kept list rows
+
+    // A 60 px list of rows 10 px high built by row (a UniformList inside the probe, so it keeps its rows).
+    static IIntoElement List(Func<int, Window, App, IIntoElement?> row, int count = 40) =>
+        Ui.UniformList<IIntoElement>("rows", count, (range, w, app) =>
+        {
+            var items = new List<IIntoElement>();
+            foreach (int i in range) if (row(i, w, app) is { } r) items.Add(r);
+            return items;
+        }).H(Length.Px(60));
+
+    // Each side keeps its own model, created by the probe's first render.
+    sealed class SideModel { public Entity<Model>? Model; public int Built; public int Untracked; public List<int> Log = new(); }
+
+    static IIntoElement ColorRow(int i, int value) => Ui.Div().H(10).W(100).Bg(Color(i + value));
+
+    // Rows read a model while they are built; the probe's render does not. Ticks keep every row, a one-row scroll builds only
+    // the row that came into view, a model change builds every visible row again; every frame draws what rendering does.
+    static void RowRead()
+    {
+        var a = new SideModel(); var b = new SideModel();
+        IIntoElement Body(SideModel m, App app)
+        {
+            m.Model ??= app.New(() => new Model());
+            var model = m.Model;
+            return List((i, _, app2) => { m.Built++; m.Log.Add(i); return ColorRow(i, model.Read(app2).Value); });
+        }
+        using var plain = new ProbeSide(false, (_, app) => Body(a, app));
+        using var memo = new ProbeSide(true, (_, app) => Body(b, app));
+        for (int i = 0; i < 12; i++)
+        {
+            int built = b.Built;
+            if (i % 3 == 1) { plain.Scroll(-10); memo.Scroll(-10); }
+            Action<App>? Change(SideModel m) => i % 3 == 2 ? app => m.Model!.Update(app, (x, c) => { x.Value++; c.Notify(); }) : null;
+            plain.Step(Change(a));
+            memo.Step(Change(b));
+            Assert.Equal(plain.Scene(), memo.Scene(), $"step {i}: scene");
+            if (i < 3) continue;
+            if (i % 3 == 0) Assert.Equal(built, b.Built, $"step {i}: a tick builds no row ({string.Join(",", b.Log.Skip(built))}) after {string.Join(",", b.Log.Take(built).TakeLast(12))}");
+            if (i % 3 == 1) Assert.True(b.Built - built <= 2, $"step {i}: a one-row scroll builds the new row only: {b.Built - built}");
+            if (i % 3 == 2) Assert.True(b.Built - built >= 6, $"step {i}: a model change builds the visible rows again: {b.Built - built}");
+        }
+    }
+
+    // A row build that changes app state some other way than through a render effect is never kept: a one-row scroll builds
+    // every visible row again.
+    static void RowChange()
+    {
+        var b = new SideModel();
+        using var memo = new ProbeSide(true, (_, _) => List((i, _, app) => { b.Built++; app.New(() => new Model()); return ColorRow(i, 0); }));
+        for (int i = 0; i < 6; i++)
+        {
+            memo.Step();
+            int built = b.Built;
+            memo.Scroll(-10);
+            if (i >= 2) Assert.True(b.Built - built >= 6, $"step {i}: every visible row was built: {b.Built - built}");
+        }
+    }
+
+    // Rows record a render effect: kept rows run it again, so it runs once per visible row and frame, as rendering does.
+    static void RowEffects()
+    {
+        int plainRuns = 0, memoRuns = 0;
+        IIntoElement Body(Action bump) => List((i, w, _) => { w.RenderEffect(bump, static (f, _, _) => f()); return ColorRow(i, 0); });
+        using var plain = new ProbeSide(false, (_, _) => Body(() => plainRuns++));
+        using var memo = new ProbeSide(true, (_, _) => Body(() => memoRuns++));
+        for (int i = 0; i < 8; i++)
+        {
+            int p0 = plainRuns, m0 = memoRuns;
+            if (i % 2 == 1) { plain.Scroll(-10); memo.Scroll(-10); p0 = plainRuns; m0 = memoRuns; }
+            plain.Step();
+            memo.Step();
+            Assert.Equal(plainRuns - p0, memoRuns - m0, $"step {i}: effects run");
+            Assert.Equal(plain.Scene(), memo.Scene(), $"step {i}: scene");
+        }
+    }
+
+    // The callback returns no row for odd indexes: rows are not matched to indexes on the next frame.
+    static void RowGaps()
+    {
+        IIntoElement Body() => List((i, _, _) => i % 2 == 0 ? ColorRow(i, 0) : null);
+        using var plain = new ProbeSide(false, (_, _) => Body());
+        using var memo = new ProbeSide(true, (_, _) => Body());
+        for (int i = 0; i < 8; i++)
+        {
+            plain.Scroll(-10); memo.Scroll(-10);
+            plain.Step(); memo.Step();
+            Assert.Equal(plain.Scene(), memo.Scene(), $"step {i}: scene");
+        }
+    }
+
+    // The measured row's height follows a model it read.
+    static void MeasureRead()
+    {
+        var a = new SideModel(); var b = new SideModel();
+        IIntoElement Body(SideModel m, App app)
+        {
+            m.Model ??= app.New(() => new Model());
+            var model = m.Model;
+            return List((i, _, app2) => Ui.Div().H(8 + model.Read(app2).Value % 3 * 4).W(100).Bg(Color(i)));
+        }
+        using var plain = new ProbeSide(false, (_, app) => Body(a, app));
+        using var memo = new ProbeSide(true, (_, app) => Body(b, app));
+        for (int i = 0; i < 8; i++)
+        {
+            Action<App>? Change(SideModel m) => i % 2 == 1 ? app => m.Model!.Update(app, (x, c) => { x.Value++; c.Notify(); }) : null;
+            plain.Step(Change(a));
+            memo.Step(Change(b));
+            Assert.Equal(plain.Scene(), memo.Scene(), $"step {i}: scene");
+        }
+    }
+
+    // Rows of wrapping text in a pane that narrows by a pixel a step: the measured height follows the width.
+    static void MeasureWidth()
+    {
+        const string words = "ab cd ef gh ij kl mn op qr st uv wx yz ab cd ef gh ij kl mn op qr st uv wx yz ab cd ef gh ij kl mn op qr st uv wx yz ab cd";
+        IIntoElement Body() => List((i, _, _) => Ui.Div().W(Length.Full).Bg(Color(i)).Child(words));
+        using var plain = new ProbeSide(false, (_, _) => Body(), flex: true);
+        using var memo = new ProbeSide(true, (_, _) => Body(), flex: true);
+        var heights = new HashSet<string>();
+        for (int i = 0; i < 80; i++)
+        {
+            plain.Step();
+            memo.Step();
+            var scene = memo.Scene();
+            Assert.Equal(plain.Scene(), scene, $"step {i}: scene");
+            heights.Add(scene.Split('\n')[0].Split(' ')[2]);
+        }
+        Assert.True(heights.Count > 1, "the first row's height changed while the pane narrowed: " + string.Join(", ", heights));
+
+        // A list in a column (Kit's DataGrid list flexes in one) is measured at no width in layout, which sizes its height, and
+        // at its width in prepaint, which sizes its rows, in the same frame; ticks keep both.
+        var built = new SideModel();
+        IIntoElement Column(SideModel m) => Ui.Div().Flex().FlexCol().H(200).Child(Ui.UniformList<IIntoElement>("rows", 2, (range, _, _) =>
+            {
+                var items = new List<IIntoElement>();
+                foreach (int i in range) { m.Built++; items.Add(Ui.Div().W(Length.Full).Bg(Color(i)).Child(words)); }
+                return items;
+            }));
+        using var plainColumn = new ProbeSide(false, (_, _) => Column(new SideModel()));
+        using var memoColumn = new ProbeSide(true, (_, _) => Column(built));
+        for (int i = 0; i < 4; i++)
+        {
+            int b0 = built.Built;
+            plainColumn.Step();
+            memoColumn.Step();
+            Assert.Equal(plainColumn.Scene(), memoColumn.Scene(), $"column step {i}: scene");
+            if (i > 0) Assert.Equal(b0, built.Built, $"column step {i}: a tick builds no row");
+        }
+    }
+
+    // Rows sized in rems: a rem change keeps the probe and its list, and the measured height follows it.
+    static void MeasureRem()
+    {
+        IIntoElement Body() => List((i, _, _) => Ui.Div().H(Length.Rems(0.75f)).W(100).Bg(Color(i)));
+        using var plain = new ProbeSide(false, (_, _) => Body());
+        using var memo = new ProbeSide(true, (_, _) => Body());
+        foreach (var rem in new[] { 16f, 20f, 20f, 12f, 12f, 16f })
+        {
+            plain.Step(_ => plain.Window.RemSize = rem);
+            memo.Step(_ => memo.Window.RemSize = rem);
+            Assert.Equal(plain.Scene(), memo.Scene(), $"rem {rem}: scene");
+        }
+    }
+
+    // A row reads a field no entity tracks; the app changes it and calls RefreshPaint, the documented way to show it.
+    static void RowRefreshPaint()
+    {
+        var a = new SideModel(); var b = new SideModel();
+        IIntoElement Body(SideModel m) => List((i, _, _) => ColorRow(i, m.Untracked));
+        using var plain = new ProbeSide(false, (_, _) => Body(a));
+        using var memo = new ProbeSide(true, (_, _) => Body(b));
+        for (int i = 0; i < 6; i++)
+        {
+            foreach (var (s, m) in new[] { (plain, a), (memo, b) })
+            {
+                s.Step();
+                if (i % 2 == 1) { s.Cx.Update(_ => { m.Untracked++; s.Window.RefreshPaint(); }); s.Cx.RunUntilParked(); }
+            }
+            Assert.Equal(plain.Scene(), memo.Scene(), $"step {i}: scene");
+        }
+    }
+
+    // Without view reuse, and in a list that no keepable component built, every frame builds every visible row.
+    static void RowsNotKept()
+    {
+        var off = new SideModel();
+        using var noReuse = new ProbeSide(false, (_, _) => List((i, _, _) => { off.Built++; return ColorRow(i, 0); }));
+        int outside = 0;
+        using var cx = TestAppContext.New(new Size(500, 300));
+        Entity<Widening>? ticker = null;
+        var win = cx.OpenWindow((window, app) =>
+        {
+            window.ViewReuse = true;
+            ticker = app.New(() => new Widening());
+            return app.New(() => new ListView(ticker, List((i, _, _) => { outside++; return ColorRow(i, 0); })));
+        }).Window;
+        cx.RunUntilParked();
+        for (int i = 0; i < 4; i++)
+        {
+            int b0 = off.Built, b1 = outside;
+            noReuse.Step();
+            cx.SimulateScroll(new Point(50, 30), new Point(0, -10), default, win);
+            cx.RunUntilParked();
+            cx.Update(app => ticker!.Update(app, (t, c) => { t.Count++; c.Notify(); }));
+            cx.RunUntilParked();
+            if (i == 0) continue;
+            Assert.True(off.Built - b0 >= 6, $"step {i}: view reuse off builds every row: {off.Built - b0}");
+            Assert.True(outside - b1 >= 12, $"step {i}: a list a view renders builds every row on the scroll and the tick: {outside - b1}");
+        }
+    }
+
+    // A view that renders a list itself (made once, so the same list on every render).
+    sealed class ListView(Entity<Widening> ticker, IIntoElement list) : IRender<ListView>
+    {
+        public IIntoElement Render(Window window, Context<ListView> cx) => Ui.Div().Flex().FlexRow().Child(Ui.Div().W(300).Child(list)).Child(ticker);
     }
 
     static void EntityRead()
