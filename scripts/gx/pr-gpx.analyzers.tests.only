@@ -91,6 +91,7 @@ corpus/examples/Counter/Counter.csproj has no error and no GPX diagnostic
 corpus/examples/CounterTests/CounterTests.csproj has no error and no GPX diagnostic
 corpus/examples/Gpx.Testing.Sample/Gpx.Testing.Sample.csproj has no error and no GPX diagnostic
 corpus/examples/InboxLinux/InboxLinux.csproj has no error and no GPX diagnostic
+corpus/examples/InboxMac/InboxMac.csproj has no error and no GPX diagnostic
 corpus/examples/InboxUiTests/InboxUiTests.csproj has no error and no GPX diagnostic
 corpus/examples/InboxWin/InboxWin.csproj has no error and no GPX diagnostic
 corpus/examples/KitGallery/KitGallery.csproj has no error and no GPX diagnostic
@@ -98,6 +99,7 @@ corpus/examples/KitGalleryLinux/KitGalleryLinux.csproj has no error and no GPX d
 corpus/examples/KitGalleryWin/Headless/KitGalleryHeadless.csproj has no error and no GPX diagnostic
 corpus/examples/KitGalleryWin/KitGalleryWin.csproj has no error and no GPX diagnostic
 corpus/examples/NotesLinux/NotesLinux.csproj has no error and no GPX diagnostic
+corpus/examples/NotesMac/NotesMac.csproj has no error and no GPX diagnostic
 corpus/examples/NotesUiTests/NotesUiTests.csproj has no error and no GPX diagnostic
 corpus/examples/NotesWin/NotesWin.csproj has no error and no GPX diagnostic
 corpus/examples/StyleGallery/StyleGallery.csproj has no error and no GPX diagnostic

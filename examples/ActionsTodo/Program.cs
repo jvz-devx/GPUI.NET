@@ -5,8 +5,9 @@ namespace ActionsTodoExample;
 
 public static class Program
 {
+    [STAThread]
     public static int Main(string[] args) =>
-        MacExample.Run("ActionsTodo", args, (cx, selfTest) =>
+        DesktopExample.Run("ActionsTodo", args, (cx, selfTest) =>
         {
             cx.BindKeys(
                 new KeyBinding("secondary-enter", new AddTodo(), "TodoList"),

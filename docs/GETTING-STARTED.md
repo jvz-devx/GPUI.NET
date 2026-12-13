@@ -1,5 +1,35 @@
 # Getting started with GPUI.NET
 
+## Run examples from a clone
+
+Run these commands from the checkout root with .NET SDK 11.0.100 on PATH. The same names work on
+[Linux x64](#workbench-on-linux-x64), [Windows x64](#workbench-on-windows-x64) and
+[Apple silicon](#workbench-on-macos). A desktop example needs a session. On macOS, install Xcode and its
+Metal Toolchain to build the native shim. To try the tests without a window, run the last command.
+
+```sh
+dotnet run --file scripts/gx.cs -- run                    # list examples
+dotnet run --file scripts/gx.cs -- run Workbench          # editable grid and live surface
+dotnet run --file scripts/gx.cs -- run KitGallery         # controls and themes
+dotnet run --file scripts/gx.cs -- run Notes              # notes editor and settings
+dotnet run --file scripts/gx.cs -- run Inbox              # messages, images and menus
+dotnet run --file scripts/gx.cs -- run Counter            # clicks and keyboard shortcuts
+dotnet run --file scripts/gx.cs -- run ActionsTodo        # shared state across windows
+dotnet run --file scripts/gx.cs -- run Canvas             # drawing and hit testing
+dotnet run --file scripts/gx.cs -- run StyleGallery       # layout and typography
+dotnet run --file scripts/gx.cs -- run Gpx.Testing.Sample # headless sign-up tests
+```
+
+Short forms: `./gx run Notes` on Linux or on macOS after `./gx bootstrap --no-run --no-wgpu`,
+and `.\gx.cmd run Notes` in Windows PowerShell. Omit the name to list examples. Names ignore case.
+Pass example arguments after `--`, for example `./gx run Workbench -- --evidence out/wb` on Linux.
+
+The runner builds for the current host and uses the pinned wgpu library if staged. Without it, you can still
+open a window using the platform renderer. To request wgpu, set `GPX_RENDERER=wgpu` before running the command.
+If the library is missing, the runner calls [native/wgpu/fetch.sh](../native/wgpu/fetch.sh) to build it.
+That first build needs network access, 30 GiB free by default, rustup, Cargo, clang and libclang. Windows
+also needs Git Bash and MSVC. Linux wgpu needs a Vulkan driver. Unset the variable to skip the native wgpu build.
+
 ## Create an app from the template
 
 The `gpx-app` template makes a solution with one desktop app for Windows, macOS and Linux and an xUnit project that
@@ -325,8 +355,8 @@ frame readback on both renderers. Steps a renderer cannot support are recorded a
 
 ## How the Counter view works
 
-[`examples/Counter/Counter.cs`](../examples/Counter/Counter.cs) is the whole UI. The `examples/Counter` app uses AppKit
-and runs only on macOS (`osx-arm64`), but the view builds headless on Linux in [`CounterTests`](../examples/CounterTests).
+[`examples/Counter/Counter.cs`](../examples/Counter/Counter.cs) is the whole UI. The app uses the desktop backend for
+the current OS. [`CounterTests`](../examples/CounterTests) exercises the same view headless.
 The parts you will use in every app:
 
 ```csharp
@@ -442,7 +472,7 @@ sealed class Hello : IRender<Hello>
 
 Run it, or iterate with hot reload:
 ```sh
-./gx run Hello
+./gx dotnet run --project examples/Hello
 ./gx dev Hello
 ```
 
@@ -475,4 +505,4 @@ The executable is a single arm64 Mach-O with no .NET runtime or JIT inside; [DEV
   [InboxLinux](../examples/InboxLinux) (a mail-style app to profile: images, SVG icons, a long list of mixed rows, dialogs and
   menus; [InboxUiTests](../examples/InboxUiTests) drives it headless).
 - [ActionsTodo](../examples/ActionsTodo) (shared state across windows) and [Canvas](../examples/Canvas) (paths, a
-  hand-written custom element) are macOS-only, but their source reads fine on Linux.
+  hand-written custom element) also run on all three desktops.

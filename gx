@@ -3,14 +3,19 @@
 # Heavy subcommands run under the shared lock (scripts/locked.sh; re-entrant via GPX_IN_LOCK).
 # Run ./gx help for the list. Details: docs/DEV-LOOP.md.
 set -euo pipefail
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+if [[ "$OSTYPE" == linux* && "${1:-}" = run ]]; then
+  cd "$ROOT"
+  command -v dotnet >/dev/null || { echo "Install the .NET SDK pinned in global.json or enter nix develop." >&2; exit 1; }
+  exec dotnet run --file scripts/gx.cs -- "$@"
+fi
 if [[ "$OSTYPE" != darwin* ]]; then
-  printf '%s\n' './gx is the macOS wrapper. On Linux, put the .NET SDK pinned in global.json on PATH and run from the checkout root:' \
+  printf '%s\n' 'On Linux use ./gx run for examples. For other commands, put the SDK pinned in global.json on PATH and run:' \
     '  dotnet run --file scripts/gx.cs -- <cmd> [args...]' \
     'For example: dotnet run --file scripts/gx.cs -- doctor' \
     'To run a project directly, use dotnet run --project <project> without ./gx. See docs/DEV-LOOP.md.' >&2
   exit 1
 fi
-ROOT="$(cd "$(dirname "$0")" && pwd)"
 source "$ROOT/scripts/env.sh"
 L="$ROOT/scripts/locked.sh"
 D="$DOTNET_ROOT/dotnet"
@@ -34,7 +39,7 @@ usage: ./gx <command> [args]
   build [msbuild args]        dotnet build Gpx.slnx (Debug, -m:$GPX_MAXCPU)
   test [--group GROUP | --suite NAME] [runner args]
                               run catalog suites; pass --results FILE to the runner or --results-dir DIR for all logs and JSON
-  run [Example] [-- args]     dotnet run examples/<Example> (JIT, Debug; default Workbench)
+  run [Example] [-- args]     list examples or run one on this desktop (JIT, Debug)
   dev [--no-hot-reload] [Ex]  dotnet watch hot-reload loop for examples/<Ex> (holds the lock until you quit it);
                               --no-hot-reload: rebuild + restart on every change (use for native/ work)
   publish [Example] [--fast] [--wgpu on|off]
@@ -63,9 +68,9 @@ EOF
 case "$cmd" in
   build)   "$L" "$D" build "$ROOT/Gpx.slnx" -m:"$GPX_MAXCPU" -nodeReuse:false "$@" ;;
   test)    "$L" "$S/test.sh" "$@" ;;
-  run)     ex="${1:-Workbench}"; shift || true
-           [ "${1:-}" = "--" ] && shift
-           "$L" "$D" run --project "$ROOT/examples/$ex" -m:"$GPX_MAXCPU" -nodeReuse:false -- "$@" ;;
+  run)     cd "$ROOT"
+           [ -x "$D" ] || { echo "Run ./gx bootstrap --no-run --no-wgpu to install the pinned SDK." >&2; exit 1; }
+           "$L" "$D" run --file scripts/gx.cs -- run "$@" ;;
   dev)     "$L" "$S/dev.sh" "$@" ;;
   publish) "$L" "$S/publish.sh" "$@" ;;
   package) "$L" "$S/package.sh" "$@" ;;

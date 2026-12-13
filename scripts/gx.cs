@@ -43,14 +43,20 @@ internal static class DevLoop
                     if (!Policy.ValidateRunnerArguments(runner, [entry]).List) CheckTestSpace(null, runner);
                     var build = await Execute(TestBuild(entry.Project, entry.BuildProperties(runner)), capture: true, captureErrors: true);
                     Console.Error.Write(build.Output);
-                    return build.Code != 0 ? build.Code : (await Execute(TestRun(entry.Project, runner), timeout: TestTimeout())).Code;
+                    return build.Code != 0 ? build.Code : (await Execute(RunBuilt(entry.Project, runner), timeout: TestTimeout())).Code;
             }
             if (!OperatingSystem.IsMacOS() && !OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
                 throw new PlatformNotSupportedException($"Unsupported development host: {Rid}");
             var o = Policy.Parse(args, Root, Host);
+            if (o.Command == "run" && o.ExampleProject is null)
+            {
+                Console.WriteLine("gx run <example> [-- args...]");
+                foreach (var example in Example.Catalog) Console.WriteLine($"  {example.Name,-20} {example.Description}");
+                return 0;
+            }
             if (o.Command is "help" or "--help" or "-h")
             {
-                Console.WriteLine("gx bootstrap [--no-wgpu] | doctor | build [--no-incremental] | pr-check | api-check [--update] [--baselines DIR] [--report DIR]\ngx test [--group portable|desktop|soak | --suite NAME] [--only FILE | --filter TEXT] [--list] [--results DIR]\ngx test --list-suites [--group GROUP] [--host linux|windows|macos]");
+                Console.WriteLine("gx run [example [-- args...]]\ngx bootstrap [--no-wgpu] | doctor | build [--no-incremental] | pr-check | api-check [--update] [--baselines DIR] [--report DIR]\ngx test [--group portable|desktop|soak | --suite NAME] [--only FILE | --filter TEXT] [--list] [--results DIR]\ngx test --list-suites [--group GROUP] [--host linux|windows|macos]");
                 return 0;
             }
             if (o.ListSuites)
@@ -93,14 +99,27 @@ internal static class DevLoop
             using var windowsLock = OperatingSystem.IsWindows() ? LockWindowsCheckout() : null;
             switch (o.Command)
             {
+                case "run":
+                    if (!o.Headless)
+                    {
+                        if (Rid is not ("linux-x64" or "win-x64" or "osx-arm64"))
+                            throw new PlatformNotSupportedException($"Desktop examples need linux-x64, win-x64 or osx-arm64. Found {Rid}.");
+                        if (OperatingSystem.IsLinux() && new[] { "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "DISPLAY" }
+                                .All(key => string.IsNullOrEmpty(Environment.GetEnvironmentVariable(key))))
+                            throw new InvalidOperationException("Run in a Wayland or X11 session, or use 'gx run Gpx.Testing.Sample' headless.");
+                        if (!File.Exists(nativeLib) && string.Equals(Environment.GetEnvironmentVariable("GPX_RENDERER"), "wgpu", StringComparison.OrdinalIgnoreCase))
+                        {
+                            Console.WriteLine($"Building pinned wgpu-native for {Rid}. Requires Rust, Cargo and libclang. Unset GPX_RENDERER to run without it.");
+                            if (await BuildWgpu() != 0) return 1;
+                        }
+                    }
+                    // dotnet run passes MSBuild switches such as -m:4 to the app. Keep build and app arguments separate.
+                    var built = await Execute(["build", o.ExampleProject!, "-r", Rid, CheckBuildWorkers, .. SharedBuildFlags]);
+                    return built.Code != 0 ? built.Code : (await Execute(RunBuilt(o.ExampleProject!, o.RunnerArgs))).Code;
                 case "pr-check": return await CheckPullRequest();
                 case "api-check": return await CheckPublicApi(o.Baselines, o.ApiReport ?? Path.Combine(Artifacts, "apicheck"), o.UpdateApi);
                 case "bootstrap":
-                    if (!o.SkipWgpu)
-                    {
-                        string bash = OperatingSystem.IsWindows() ? GitBash() : "bash";
-                        if ((await Execute(["native/wgpu/fetch.sh", Rid], bash)).Code != 0) return 1;
-                    }
+                    if (!o.SkipWgpu && await BuildWgpu() != 0) return 1;
                     string project = $"examples/{gallery}/{gallery}.csproj";
                     if ((await Execute(["restore", project, "-r", Rid, .. BuildFlags])).Code != 0) return 1;
                     return (await Execute(["build", project, "-r", Rid, "--no-restore", .. BuildFlags])).Code;
@@ -289,7 +308,7 @@ internal static class DevLoop
                     string? allowlist = required && !OperatingSystem.IsLinux() ? entry.PrContract : o?.Only;
                     if (allowlist != null) run.AddRange(["--only", allowlist]);
                 }
-                var outcome = await Execute(TestRun(project, run), capture: true, timeout: timeout, captureErrors: wrapper || required);
+                var outcome = await Execute(RunBuilt(project, run), capture: true, timeout: timeout, captureErrors: wrapper || required);
                 rc = outcome.Code;
                 string log = Path.Combine(dir, name + (list ? ".list.txt" : ".log"));
                 await File.WriteAllTextAsync(log, outcome.Output);
@@ -338,6 +357,11 @@ internal static class DevLoop
     /// <summary>Every test project under tests/ and examples/*Tests*/ must be in Suite.Catalog (TestKit and WorkbenchUiTests aside).</summary>
     static int CheckCatalog()
     {
+        // examples-check.sh builds every project under examples/, including all three hosts.
+        foreach (var example in Example.Catalog)
+            foreach (string host in new[] { "linux", "windows", "macos" })
+                if (!File.Exists(example.Project(host)))
+                    throw new FileNotFoundException($"gx run {example.Name} on {host}: missing {example.Project(host)}");
         string[] excluded = ["tests/Gpx.TestKit/Gpx.TestKit.csproj", "examples/WorkbenchUiTests/WorkbenchUiTests.csproj"];
         var registered = Suite.Catalog.Select(entry => entry.Project).ToHashSet(StringComparer.Ordinal);
         var discovered = Directory.EnumerateDirectories("tests").Concat(Directory.EnumerateDirectories("examples", "*Tests*"))
@@ -382,7 +406,7 @@ internal static class DevLoop
     static string CheckBuildWorkers => $"-m:{Setting("GPX_MAXCPU", 4, 1)}";
     static string[] TestBuild(string project, string[] properties, string? rid = null) =>
         ["build", project, "-r", rid ?? Rid, "-warnaserror", CheckBuildWorkers, .. properties, .. SharedBuildFlags];
-    static string[] TestRun(string project, IEnumerable<string> runner) => ["run", "--project", project, "-r", Rid, "--no-build", "--", .. runner];
+    static string[] RunBuilt(string project, IEnumerable<string> args) => ["run", "--project", project, "-r", Rid, "--no-build", "--", .. args];
     static TimeSpan TestTimeout() => TimeSpan.FromSeconds(Setting("GPX_TEST_TIMEOUT", 600, 0));
 
     sealed record ProcessResult(int Code, string Stdout, string Stderr)
@@ -421,6 +445,9 @@ internal static class DevLoop
         catch (IOException ex) { throw new IOException("Cannot lock this checkout for gx. Check for another gx build or test and retry.", ex); }
     }
 
+    static async Task<int> BuildWgpu() =>
+        (await Execute(["native/wgpu/fetch.sh", Rid], OperatingSystem.IsWindows() ? GitBash() : "bash")).Code;
+
     // Avoid System32/bash.exe (WSL): wgpu needs the Windows Rust toolchain.
     static string GitBash()
     {
@@ -430,6 +457,6 @@ internal static class DevLoop
             string bash = Path.GetFullPath(Path.Combine(dir, "..", "bin", "bash.exe"));
             if (File.Exists(bash)) return bash;
         }
-        throw new FileNotFoundException("Install Git for Windows with git.exe on PATH, or use --no-wgpu.");
+        throw new FileNotFoundException("Install Git for Windows with git.exe on PATH, unset GPX_RENDERER for run or use bootstrap --no-wgpu.");
     }
 }

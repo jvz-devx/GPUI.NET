@@ -57,8 +57,10 @@
   <Project Path="examples/KitGalleryWin/KitGalleryWin.csproj" />
   <Project Path="examples/KitGalleryLinux/KitGalleryLinux.csproj" />
   <Project Path="examples/NotesLinux/NotesLinux.csproj" />
+    <Project Path="examples/NotesMac/NotesMac.csproj" />
   <Project Path="examples/NotesWin/NotesWin.csproj" />
   <Project Path="examples/InboxLinux/InboxLinux.csproj" />
+    <Project Path="examples/InboxMac/InboxMac.csproj" />
   <Project Path="examples/InboxWin/InboxWin.csproj" />
   <Project Path="examples/KitGalleryWin/Headless/KitGalleryHeadless.csproj" />
 </Solution>

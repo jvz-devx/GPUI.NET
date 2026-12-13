@@ -53,12 +53,21 @@ The **Prism** animation at the top uses an [original WGSL shader](docs/media/pri
 
 ## Try it from source
 
-Install [.NET SDK 11.0.100](global.json). To try the UI tests without a display or GPU:
+Install [.NET SDK 11.0.100](global.json). Run any example from the checkout root on Linux x64, Windows x64 or Apple silicon. macOS also needs Xcode with the Metal Toolchain. See [running examples](docs/GETTING-STARTED.md#run-examples-from-a-clone) for shorter commands and optional wgpu setup.
 
 ```sh
 git clone https://github.com/jvz-devx/GPUI.NET.git
 cd GPUI.NET
-dotnet run --project examples/CounterTests -c Release
+dotnet run --file scripts/gx.cs -- run                    # list examples
+dotnet run --file scripts/gx.cs -- run Workbench          # editable grid and live surface
+dotnet run --file scripts/gx.cs -- run KitGallery         # controls and themes
+dotnet run --file scripts/gx.cs -- run Notes              # notes editor and settings
+dotnet run --file scripts/gx.cs -- run Inbox              # messages, images and menus
+dotnet run --file scripts/gx.cs -- run Counter            # clicks and keyboard shortcuts
+dotnet run --file scripts/gx.cs -- run ActionsTodo        # shared state across windows
+dotnet run --file scripts/gx.cs -- run Canvas             # drawing and hit testing
+dotnet run --file scripts/gx.cs -- run StyleGallery       # layout and typography
+dotnet run --file scripts/gx.cs -- run Gpx.Testing.Sample # headless sign-up tests
 ```
 
 For a desktop window, follow the Workbench instructions for your platform. To start a new project, [install the app template from a local package feed](docs/GETTING-STARTED.md#create-an-app-from-the-template).

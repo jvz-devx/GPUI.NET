@@ -8,10 +8,8 @@ the checks every change must pass). Backend coverage and limitations: [platform 
 
 ## To do X, write Y
 
-`Counter`, `ActionsTodo`, `Canvas`, `KitGallery`, `StyleGallery` and `Workbench` in the Example column target
-`osx-arm64` and run only on macOS; their source still reads fine on Linux. Entries ending in `Tests.cs` are in `tests/`.
-Runnable on Linux: [WorkbenchLinux](../examples/WorkbenchLinux), [KitGalleryLinux](../examples/KitGalleryLinux) and the
-headless [Gpx.Testing.Sample](../examples/Gpx.Testing.Sample) and [CounterTests](../examples/CounterTests).
+Use [the example runner](GETTING-STARTED.md#run-examples-from-a-clone) on Linux, Windows or macOS.
+It chooses the right host for each example. Entries ending in `Tests.cs` are in `tests/`.
 
 | To do this | Write this | Example |
 |---|---|---|

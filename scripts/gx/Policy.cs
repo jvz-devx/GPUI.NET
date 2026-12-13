@@ -8,9 +8,37 @@ internal sealed class Options
 {
     public string Command = "help", Caller = "", Baselines = "api";
     public string? Suite, Group, Host, Only, Filter, Results, RunnerResults, ApiReport;
+    public string? ExampleProject;
+    public bool Headless;
     public bool Wrapper, UpdateApi, List, ListSuites, SkipWgpu, Rebuild;
     public List<string> RunnerArgs = [];
     public Suite[] Suites = [];
+}
+
+internal sealed record Example(string Name, string Description, bool PlatformHosts = false, string MacSuffix = "")
+{
+    public static readonly Example[] Catalog =
+    [
+        new("ActionsTodo", "Edit a shared to-do list in two windows."),
+        new("Canvas", "Draw paths, images and an interactive chart."),
+        new("Counter", "Click buttons or use the arrow keys to change a count."),
+        new("Gpx.Testing.Sample", "Test a sign-up form headless, without a window."),
+        new("Inbox", "Browse messages, photos and menus in a virtual list.", true, "Mac"),
+        new("KitGallery", "Explore Kit controls and switch themes.", true),
+        new("Notes", "Search 10,000 notes and edit them in a text area.", true, "Mac"),
+        new("StyleGallery", "Try layout, typography and theme controls."),
+        new("Workbench", "Edit a 100,000-row grid and explore a live surface.", true)
+    ];
+
+    public string Project(string host)
+    {
+        string suffix = !PlatformHosts ? "" : host switch
+        {
+            "linux" => "Linux", "windows" => "Win", "macos" => MacSuffix,
+            _ => throw new ArgumentException($"Unsupported example host '{host}'.")
+        };
+        return $"examples/{Name}{suffix}/{Name}{suffix}.csproj";
+    }
 }
 
 internal static class Policy
@@ -27,6 +55,19 @@ internal static class Policy
             (o.Command, o.Wrapper, o.Caller, first) = ("test", true, Path.GetFullPath(args[1]), 2);
         }
         if (o.Command is "help" or "--help" or "-h") return o;
+        if (o.Command == "run")
+        {
+            if (args.Length == 1) return o;
+            var example = Example.Catalog.SingleOrDefault(e => e.Name.Equals(args[1], StringComparison.OrdinalIgnoreCase))
+                ?? throw new ArgumentException($"Unknown example '{args[1]}'. Use 'gx run' to list examples.");
+            o.ExampleProject = example.Project(currentHost);
+            if (args.Length > 2 && args[2] != "--")
+                throw new ArgumentException("Usage: gx run <example> [-- args...]");
+            o.RunnerArgs.AddRange(args.Skip(3));
+            o.Headless = example.Name == "Gpx.Testing.Sample" ||
+                (example.Name == "KitGallery" && currentHost != "macos" && o.RunnerArgs is ["--list"]);
+            return o;
+        }
         if (o.Command is not ("doctor" or "bootstrap" or "build" or "pr-check" or "api-check" or "test"))
             throw new ArgumentException($"Unknown command '{o.Command}'.");
         var seen = new HashSet<string>();

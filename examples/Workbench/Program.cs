@@ -5,8 +5,9 @@ namespace WorkbenchExample;
 
 public static class Program
 {
+    [STAThread]
     public static int Main(string[] args) =>
-        MacExample.Run("Workbench", args, (cx, selfTest) =>
+        DesktopExample.Run("Workbench", args, (cx, selfTest) =>
         {
             Window? native = null;
             var (handle, state) = WorkbenchApp.OpenWorkbench(cx, "Gpx Workbench", () => native?.RendererInfo);

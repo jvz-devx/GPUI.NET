@@ -4,9 +4,9 @@
        wgpu: GPX_RENDERER=wgpu|metal picks the renderer at run time. Without .tools/wgpu-native the wgpu targets build
        Metal-only and print how to enable wgpu; -p:GpxWgpu=true|false overrides. -->
   <ItemGroup Condition="'$(GpxMacApp)' != 'false'">
-    <ProjectReference Include="$(GpxRoot)src/Gpx.Platform.Mac/Gpx.Platform.Mac.csproj" />
+    <!-- DesktopApp supplies all three platforms and wgpu. The native imports below select assets for the target RID. -->
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Desktop/Gpx.Desktop.csproj" />
     <ProjectReference Include="$(GpxRoot)src/Gpx.Components/Gpx.Components.csproj" />
-    <ProjectReference Include="$(GpxRoot)src/Gpx.Renderer.Wgpu/Gpx.Renderer.Wgpu.csproj" />
     <Compile Include="$(MSBuildThisFileDirectory)Shared/**/*.cs" Link="Shared/%(RecursiveDir)%(Filename)%(Extension)" Condition="'$(GpxExampleShared)' != 'false'" />
   </ItemGroup>
   <!-- Link the existing RGBA encoder for evidence without a headless platform dependency. -->

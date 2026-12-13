@@ -1,20 +1,13 @@
 using Gpx;
-using Gpx.Platform.Mac;
-using Gpx.Renderer.Wgpu;
+using Gpx.Examples;
 
 namespace CounterExample;
 
 public static class Program
 {
-    public static int Main(string[] args)
-    {
-        // Register the wgpu renderer. With it registered, windows use wgpu; GPX_RENDERER=metal picks the built-in
-        // Metal renderer instead. Without this line every window uses Metal.
-        Renderers.Register(new WgpuRendererFactory());
-        var platform = new MacPlatform();
-        var selfTest = Gpx.Examples.SelfTestRunner.Requested(args) ? new Gpx.Examples.SelfTestRunner("Counter", platform, args) : null;
-
-        Application.New(platform).Run(cx =>
+    [STAThread]
+    public static int Main(string[] args) =>
+        DesktopExample.Run("Counter", args, (cx, selfTest) =>
         {
             // GPUI: cx.bind_keys([KeyBinding::new("up", Increment, Some("Counter")), ...])
             cx.BindKeys(
@@ -27,8 +20,6 @@ public static class Program
                 (window, cx) => cx.New<Counter>(cx => new Counter(window, cx)));
 
             if (selfTest is not null) CounterSelfTest.Run(selfTest, cx, handle, handle.Window);
-            else if (!Gpx.Examples.SelfTestRunner.NoActivate) cx.Activate(true);
+            else if (!SelfTestRunner.NoActivate) cx.Activate(true);
         });
-        return selfTest?.ExitCode ?? 0;
-    }
 }

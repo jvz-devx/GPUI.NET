@@ -894,6 +894,7 @@ invariant/grid: under max-content sizing every 1fr column gets the largest max-c
 invariant/grid: columns never shrink when the definite width grows
 regress/standalone shaping: without frames, a key shaped 512 or more distinct keys ago is evicted and the newest stays cached
 regress/glyph rasters: windows drawing at any ratio keep every live glyph cached once drawn, after any other window stops or closes
+regress/gx: run lists each example once and selects its host project
 regress/gx: an option value that is missing, blank or another option is a usage error
 regress/gx: the wrapper rejects repeated or foreign runner options and accepts the allowed ones
 regress/gx: a runner that skipped everything or rejected its arguments stays skipped or invalid in the summary

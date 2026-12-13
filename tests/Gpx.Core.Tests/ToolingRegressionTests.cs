@@ -130,6 +130,35 @@ static class ToolingRegressionTests
 
     public static void Register(TestRegistry tests) => tests.Group("regress", t =>
     {
+        t.Test("gx: run lists each example once and selects its host project", () =>
+        {
+            string[] names = ["ActionsTodo", "Canvas", "Counter", "Gpx.Testing.Sample", "Inbox", "KitGallery", "Notes", "StyleGallery", "Workbench"];
+            foreach (string host in new[] { "linux", "windows", "macos" })
+            {
+                Assert.True(Policy.Parse(["run"], ".", host).ExampleProject == null);
+                Assert.SequenceEqual(names, Example.Catalog.Select(e => e.Name));
+                foreach (var example in Example.Catalog)
+                {
+                    Assert.True(!string.IsNullOrWhiteSpace(example.Description));
+                    string suffix = (example.Name, host) switch
+                    {
+                        ("Inbox" or "KitGallery" or "Notes" or "Workbench", "linux") => "Linux",
+                        ("Inbox" or "KitGallery" or "Notes" or "Workbench", "windows") => "Win",
+                        ("Inbox" or "Notes", "macos") => "Mac",
+                        _ => ""
+                    };
+                    string project = example.Name + suffix;
+                    var run = Policy.Parse(["run", example.Name.ToLowerInvariant(), "--", "--evidence", "my dir"], ".", host);
+                    Assert.Equal($"examples/{project}/{project}.csproj", run.ExampleProject);
+                    Assert.Equal(example.Name == "Gpx.Testing.Sample", run.Headless);
+                    Assert.SequenceEqual(new[] { "--evidence", "my dir" }, run.RunnerArgs);
+                }
+                Assert.Throws<ArgumentException>(() => Policy.Parse(["run", "../Counter"], ".", host));
+                Assert.Throws<ArgumentException>(() => Policy.Parse(["run", "Counter", "Notes"], ".", host));
+                Assert.Equal(host != "macos", Policy.Parse(["run", "KitGallery", "--", "--list"], ".", host).Headless);
+            }
+        });
+
         // 61bf388
         t.Test("gx: an option value that is missing, blank or another option is a usage error", () =>
         {

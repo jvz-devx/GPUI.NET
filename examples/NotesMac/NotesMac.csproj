@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <GpxExampleShared>false</GpxExampleShared>
+    <RootNamespace>NotesExample</RootNamespace>
+    <AssemblyName>Notes</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Kit/Gpx.Kit.csproj" />
+    <Compile Include="../Notes/*.cs" LinkBase="Notes" />
+  </ItemGroup>
+</Project>

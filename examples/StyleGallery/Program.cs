@@ -5,8 +5,9 @@ namespace StyleGalleryExample;
 
 public static class Program
 {
+    [STAThread]
     public static int Main(string[] args) =>
-        MacExample.Run("StyleGallery", args, (cx, selfTest) =>
+        DesktopExample.Run("StyleGallery", args, (cx, selfTest) =>
         {
             cx.BindKeys(
                 new KeyBinding("secondary-t", new ToggleThemeAction(), "Gallery"),

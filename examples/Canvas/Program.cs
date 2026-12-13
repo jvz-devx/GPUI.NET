@@ -5,8 +5,9 @@ namespace CanvasExample;
 
 public static class Program
 {
+    [STAThread]
     public static int Main(string[] args) =>
-        MacExample.Run("Canvas", args, (cx, selfTest) =>
+        DesktopExample.Run("Canvas", args, (cx, selfTest) =>
         {
             var handle = cx.OpenWindow(
                 new WindowOptions { Title = "Gpx Canvas", Bounds = new Bounds(160, 90, 940, 800) },

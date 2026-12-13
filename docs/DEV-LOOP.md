@@ -70,7 +70,8 @@ Put a new suite under `tests/<name>/<name>.csproj` and add it to `Suite.Catalog`
 `Gpx.slnx`, and to `scripts/gx/linux.slnf` if they belong in the Linux filter; leave soak suites out of both.
 `dotnet run --file scripts/gx.cs -- catalog-check` (part of `pr-check`) catches uncataloged projects under `tests/` and
 `examples/*Tests*/`. For Linux CI, put a required suite in `portable` or give it an exact-ID contract if it has expected
-skips. `scripts/gx/examples-check.sh` builds everything under `examples/`.
+skips. Register runnable examples in `Example.Catalog` in `scripts/gx/Policy.cs`. The catalog check verifies all
+three host paths and `scripts/gx/examples-check.sh` builds everything under `examples/`.
 
 ### Running suites, filters and exit codes
 
@@ -104,7 +105,8 @@ App isolation check on macOS: run `./gx publish Workbench`, then
 ## Linux commands
 
 Run these from the checkout root with the SDK pinned in `global.json` on `PATH`. No `.tools` bootstrap, display or wgpu
-download is needed. The `./gx` wrapper is macOS-only; on Linux call `dotnet` directly.
+download is needed. On Linux, `./gx run` lists [examples](GETTING-STARTED.md#run-examples-from-a-clone).
+For other commands call `dotnet` directly.
 
 | Command | What it does |
 |---|---|
@@ -213,7 +215,7 @@ the original, set `GPX_LOCK_FILE=<original checkout>/.locks/heavy.lock` in the c
 | Command | What it does | Output |
 |---|---|---|
 | `./gx build` | build the full solution (Debug, JIT) | `artifacts/bin/<Project>/` |
-| `./gx run [Example]` | build + run `examples/<Example>` under the JIT (default Workbench) | a window |
+| `./gx run [Example]` | list examples or build and run one under the JIT | a window for desktop examples |
 | `./gx dev [Example]` | `dotnet watch` hot-reload loop (below) | a window that updates on save |
 | `./gx dev --no-hot-reload [Example]` | rebuild + restart on every change, including `native/` | a restarted window |
 | `./gx test` | portable and desktop suites; `--group portable` or `--group soak` | `results/tests/<stamp>/`; see [exit codes](#tests-and-pr-check) |

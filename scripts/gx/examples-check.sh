@@ -21,6 +21,10 @@ for project in "${projects[@]}"; do
   "$dotnet" build "$project" "${props[@]}" -warnaserror "-m:${GPX_MAXCPU:-4}" 2>&1 | tee "$evidence/${log%.csproj}.build.log"
 done
 
+# KitGallery's strict parser rejects stray build flags. Listing its test exercises gx run without opening a window.
+"$dotnet" run --file scripts/gx.cs -- run KitGallery -- --list 2>&1 | tee "$evidence/gx-run.log"
+grep -Fxq 'KitGalleryLinux/self-test' "$evidence/gx-run.log"
+
 "$dotnet" run --project examples/Gpx.Testing.Sample --no-build "${props[@]}" 2>&1 | tee "$evidence/Gpx.Testing.Sample.log"
 "$dotnet" run --project examples/WorkbenchUiTests --no-build "${props[@]}" -- --results "$evidence/WorkbenchUiTests.json" 2>&1 | tee "$evidence/WorkbenchUiTests.log"
 "$dotnet" run --project examples/NotesUiTests --no-build "${props[@]}" -- --results "$evidence/NotesUiTests.json" 2>&1 | tee "$evidence/NotesUiTests.log"
