@@ -17,9 +17,22 @@ public sealed class PrimitiveList<T> where T : struct
         if (Count == _items.Length) Array.Resize(ref _items, _items.Length * 2);
         _items[Count++] = item;
     }
+    // Keep the previous paint-order tail until this frame has reused its unchanged
+    // slices. Trim releases any unclaimed sprite leases before the next swap.
+    int _retained;
+    internal void Rewind() { _retained = Count; Count = 0; }
+    internal void Keep(int count) => Count += count;
+    internal void Trim()
+    {
+        if (System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<T>() && _retained > Count)
+            _items.AsSpan(Count, _retained - Count).Clear();
+        _retained = 0;
+    }
+
     /// <summary>Removes all items (keeps capacity).</summary>
     internal void Clear()
     {
+        Trim();
         if (System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<T>()) AsWritableSpan().Clear();
         Count = 0;
     }
@@ -31,13 +44,14 @@ public sealed class PrimitiveList<T> where T : struct
     public ref readonly T this[int index] => ref _items[index];
     /// <summary>Item at the index, by writable reference (the scene and backends only).</summary>
     internal ref T ItemRef(int index) => ref _items[index];
-    /// <summary>The backing array; items past Count are default.</summary>
+    /// <summary>The backing array. Only the first Count items belong to this frame.</summary>
     internal T[] Items => _items;
-    /// <summary>Makes scratch (the same Count items, reordered) the backing array and hands the old array back as scratch, emptied.</summary>
-    internal void SwapItems(ref T[] scratch)
+    /// <summary>Exchanges paint and draw storage. Retain the old order only for animation replay.</summary>
+    internal void SwapItems(ref T[] scratch, bool retain = false)
     {
+        if (Count == 0) return;
         (_items, scratch) = (scratch, _items);
-        if (System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<T>()) scratch.AsSpan(0, Count).Clear();
+        if (!retain && System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<T>()) scratch.AsSpan(0, Count).Clear();
     }
 }
 
@@ -51,7 +65,7 @@ public sealed class PrimitiveList<T> where T : struct
 /// pair of primitives that can touch a pixel keeps its paint order, so the rendered pixels are unchanged.
 /// </remarks>
 [Experimental("GPXRENDER")]
-public sealed class Scene
+public sealed partial class Scene
 {
     uint _nextOrder;
     // Painter's-order batch coalescing (Finish): _finished until the next change; _runBound is an upper bound on the batch count in
@@ -69,6 +83,8 @@ public sealed class Scene
     internal int CoalesceMinBatches { get; set; } = DefaultCoalesceMinBatches;
     /// <summary>The coalescer of the last Finish that searched (diagnostics and tests).</summary>
     internal BatchCoalescer? Coalescer => _coalescer;
+    internal int Coalesced { get; private set; }
+    internal int Patched { get; private set; }
     /// <summary>Shadows, sorted by Order (see remarks).</summary>
     public PrimitiveList<Shadow> Shadows { get; } = new();
     /// <summary>Quads, sorted by Order (see remarks).</summary>
@@ -129,6 +145,8 @@ public sealed class Scene
     /// <summary>Removes all primitives for the next frame.</summary>
     public void Clear()
     {
+        ForgetAnimation();
+        Coalesced = Patched = 0;
         _nextOrder = 0;
         _finished = false; _runBound = 0; _lastKind = NoKind; _lastTexture = default;
         Shadows.Clear(); Quads.Clear(); Underlines.Clear(); MonochromeSprites.Clear(); PolychromeSprites.Clear(); Surfaces.Clear(); Paths.Clear(); PathVertices.Clear(); InsetShadows.Clear();
@@ -314,9 +332,12 @@ public sealed class Scene
     {
         if (_finished) return;
         _finished = true;
+        if (FinishAnimation()) return;
         if (_runBound < CoalesceMinBatches) return;
         var profile = FrameProfiler.Begin();
+        Coalesced = PrimitiveCount;
         (_coalescer ??= new()).Coalesce(this, _runBound);
+        if (_animation && _coalescer.LastBatches < _coalescer.LastRuns) SaveAnimation();
         FrameProfiler.End(FrameProfilePhase.Scene, profile);
     }
 
@@ -330,6 +351,7 @@ public sealed class Scene
         where TMono : struct where TMonoKey : ISpriteKey<TMono> where TPoly : struct where TPolyKey : ISpriteKey<TPoly>
     {
         Finish();
+        if (HasBatchIndex) return _coalescer!.CopyBatches(ref batches);
         var all = batches;   // a local, not the ref: the loop keeps it in a register
         int count = 0;
         var sh = Shadows.AsSpan(); var qu = Quads.AsSpan(); var un = Underlines.AsSpan();
@@ -423,7 +445,7 @@ internal sealed class SceneRange
 /// after such a one skip the search for up to 60 frames. All scratch arrays live as long as the scene, so a steady frame allocates
 /// nothing.</para>
 /// </summary>
-internal sealed class BatchCoalescer
+internal sealed partial class BatchCoalescer
 {
     const int Kinds = 8;
     const int CellShift = 5;                 // 32 px grid cells
@@ -455,7 +477,7 @@ internal sealed class BatchCoalescer
     Shadow[] _shadows = []; Quad[] _quads = []; Underline[] _underlines = []; MonochromeSprite[] _monos = [];
     PolychromeSprite[] _polys = []; SurfaceSprite[] _surfaces = []; PathPrimitive[] _paths = []; InsetShadow[] _insets = [];
 
-    struct Entry { public PixelRect Rect; public int Layer, Group, Next, MaxBelow, TopGroup; }
+    struct Entry { public PixelRect Rect; public int Layer, Group, Next, MaxBelow, TopGroup, Flat; }
 
     // After a scene the search could not improve, scenes like it (primitive count and insertion-order batch bound within 1/8) skip
     // the search for up to RetrySkipped frames, so a scene that coalescing cannot help pays for it about once a second.
@@ -511,6 +533,17 @@ internal sealed class BatchCoalescer
         LastBatches = batches;
         _declinedCount = -1;
 
+        _retain = scene.Animation;
+        if (_retain)
+        {
+            _moving = -1;
+            _upperWork = 0;
+            for (int c = 0; c < _cols * _rows; c++)
+            {
+                int cost = 2;
+                for (int e = _head[c]; e >= 0; e = _entries[e].Next) _upperWork += cost++;
+            }
+        }
         Span<int> fill = stackalloc int[Kinds];
         for (int pos = 0; pos < n; pos++)
         {
@@ -613,6 +646,7 @@ internal sealed class BatchCoalescer
             shift++;
         }
         int cols = (int)colsL, cells = (int)(colsL * rowsL), lastCol = cols - 1, lastRow = (int)rowsL - 1;
+        (_cols, _rows, _shift) = (cols, lastRow + 1, shift);
         Grow(ref _head, cells);
         var head = _head.AsSpan(0, cells);
         head.Fill(-1);
@@ -666,6 +700,7 @@ internal sealed class BatchCoalescer
                 {
                     int c = cy * cols + cx, top = head[c];
                     ref Entry en = ref entries[count];
+                    en.Flat = f;
                     en.Rect = r; en.Layer = best; en.Group = g; en.Next = top;
                     if (top < 0 || best > entries[top].MaxBelow) { en.MaxBelow = best; en.TopGroup = g; }
                     else
@@ -777,7 +812,7 @@ internal sealed class BatchCoalescer
         if (n == 0) return;
         int b = _start[(int)kind];
         var items = list.Items;
-        bool moved = false;
+        bool moved = _retain;
         for (int i = 0; i < n && !moved; i++) moved = _dest[b + i] != i;
         if (!moved)
         {
@@ -791,7 +826,7 @@ internal sealed class BatchCoalescer
             d = items[i];
             TAccess.SetOrder(ref d, _order[b + i]);
         }
-        list.SwapItems(ref scratch);
+        list.SwapItems(ref scratch, _retain);
     }
 
     static bool Near(int value, int reference) => Math.Abs((long)value - reference) <= reference / 8;

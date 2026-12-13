@@ -377,6 +377,7 @@ public sealed class GlobalElementId : IEquatable<GlobalElementId>
     /// <inheritdoc/>
     public bool Equals(GlobalElementId? other)
     {
+        if (ReferenceEquals(this, other)) return true;
         if (other is null || other._hash != _hash || other._path.Length != _path.Length) return false;
         for (int i = 0; i < _path.Length; i++) if (!_path[i].Equals(other._path[i])) return false;
         return true;

@@ -71,6 +71,7 @@ public sealed partial class Window
         }
         _deferred.Clear();
         _lastRoot = null;
+        ForgetKeptStates();
         if (!IsClosed)
             foreach (var (key, state) in _nextState.ToArray())
                 if (state is not IViewCacheState && _renderedState.TryAdd(key, state)) _nextState.Remove(key);

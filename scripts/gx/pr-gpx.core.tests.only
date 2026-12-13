@@ -657,6 +657,9 @@ root replacement/releases intermediate views and stops their observers
 scale/100k-row grid: layout nodes and element states stay bounded while scrolling; visible rows keep their state
 scene batch coalescing/500 bordered cards with labels: 1,001 batches become 3 with identical pixels
 scene batch coalescing/Insert, Replay and Clone after Finish keep painter's order
+scene batch coalescing/animation patches match full coalescing on random scenes and recorded card and scroll frames
+scene batch coalescing/animation glyph upload survives a quad edit but not a glyph edit or a clear
+scene batch coalescing/animation damage batches cover every intersecting card and the moved quad in draw order
 scene batch coalescing/a clip that starts left of the viewport keeps the edge column SoftwareRaster fills, pixels identical
 scene batch coalescing/a scene coalescing cannot help skips the search on similar frames and retries after 60
 scene batch coalescing/fractional 1.5x layout: siblings that share an edge pixel stay ordered, pixels identical
@@ -1006,6 +1009,7 @@ differential/kept list rows: without view reuse, or in a list a view renders its
 differential/animation paint: a canvas animating with RequestAnimationPaint paints every refresh while its sibling view replays, as rendering every view does
 differential/animation paint: after an inspector that watched the first frame detaches, the sibling view replays
 differential/animation paint: RequestAnimationPaint outside painting throws and names the fix
+differential/animation paint: a moving quad does constant scene and text work beside a growing view
 differential/atlas residency: random remember, lookup, collect, budget and shed sequences keep the warm set a scan of the entries keeps
 regress/threads: Send from seeded background work runs on the main thread and never deadlocks
 regress/replay-groups: cached views bound to a group inside or outside them paint what a full redraw paints

@@ -85,7 +85,23 @@ python3 bench/compare/tools/analyze.py ab-idle      # writes ab-idle/summary.md:
 - `slot_fps` counts the 60 Hz refresh slots per second that received at least one new frame; `fps` counts presents. They differ
   when an app presents twice inside one refresh.
 
-Optional switches for digging into a result (they change timing, so don't mix them into an A/B you report):
+## Local idle-animation CPU budget
+
+On the UHD 630 workstation, run the Native AOT build on both protocols with the present hook. This is a local check, not a CI gate.
+
+```sh
+python3 bench/compare/tools/run_bench.py --out idle-check --hook presenthook.so --only idle-anim --reps 5 \
+  --app gpx-x11=x11:out/gpx/CompareGpx --app gpx-wayland=wayland:out/gpx/CompareGpx
+python3 bench/compare/tools/check_idle_cpu.py idle-check --max-ms 1.5
+```
+
+The check uses the analyzer's process CPU fraction times elapsed workload milliseconds divided by hook presents inside
+that interval. It fails if either median exceeds the limit, fewer than five trials exist per app, or a trial is invalid.
+For an existing run, pass `--app NAME` for each Gpx series to check. It accepts both JSON and gzipped JSON in `runs/`.
+
+## Diagnostic switches
+
+These settings can change timing. Keep diagnostic runs separate from the reported measurements.
 
 | Variable | App | Effect |
 |---|---|---|

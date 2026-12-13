@@ -144,6 +144,22 @@ internal sealed class DispatchTree
 
     // Cached-view replay (GPUI: DispatchTree::reuse_subtree).
 
+    // The source already names its parent. Appending a recording need not push and
+    // pop the active stack twice per node, nor temporarily change the active node.
+    internal void AppendCaptured(DispatchNode source, int parent)
+    {
+        var node = RentNode();
+        node.Parent = parent;
+        node.Context = source.Context;
+        node.ElementId = source.ElementId;
+        node.KeyListeners = source.KeyListeners;
+        node.ActionListeners = source.ActionListeners;
+        node.ModifiersListeners = source.ModifiersListeners;
+        node.Focus = source.Focus;
+        int id = AddNode(node);
+        if (node.Focus is { } focus) _focusable[focus.Id] = id;
+    }
+
     /// <summary>Start of a node range (the root node always exists before it).</summary>
     public int MarkRange() { EnsureRoot(); return _nodes.Count; }
 

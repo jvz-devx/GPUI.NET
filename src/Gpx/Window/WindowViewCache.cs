@@ -415,7 +415,8 @@ internal sealed class WindowViewCache(Window window, AppCore core)
 
     internal sealed class AccessCapture(int expectedIds = 0)
     {
-        public readonly List<(GlobalElementId, Type)> States = new(expectedIds);
+        public List<(GlobalElementId, Type)> States = new(expectedIds);
+        bool _retainedStates;
         public Dictionary<EntityId, (ulong Notify, ulong Animation)>? Reads;
         public List<AccessCapture>? Children;
         List<Window.ElementPath>? _paths = expectedIds > 0 ? new(expectedIds) : null;
@@ -436,7 +437,8 @@ internal sealed class WindowViewCache(Window window, AppCore core)
         /// <summary>Empties the capture so the state that owns it alone can fill it again.</summary>
         public void Reset()
         {
-            States.Clear();
+            if (_retainedStates) { States = new(States.Capacity); _retainedStates = false; }
+            else States.Clear();
             Reads?.Clear();
             Children?.Clear();
             _paths?.Clear();
@@ -493,7 +495,7 @@ internal sealed class WindowViewCache(Window window, AppCore core)
                     cache._nextRenderedEntities.Add(id);
                     if (!cache._core.IsAlive(id)) cache.OnEntityRetired(id);
                 }
-            cache._window.RetainElementStates(States);
+            if (States.Count != 0) _retainedStates |= cache._window.RetainElementStates(States);
             if (Children is { } children)
                 foreach (var child in children) child.Retain(cache);
         }

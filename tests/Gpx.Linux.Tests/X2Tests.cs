@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Gpx.Platform.Linux.Interop;
 using Gpx.TestShared;
 
 namespace Gpx.Linux.Tests;
@@ -6,8 +7,8 @@ namespace Gpx.Linux.Tests;
 /// <summary>
 /// The executor on the real Linux dispatcher, no seeded scheduler (the Linux counterpart of Gpx.Render.Tests
 /// "dispatcher/" on macOS). Upstream gpui_linux dispatcher.rs @7c643f45: main-thread work goes through a queue that wakes the event loop
-/// (calloop ping; here an eventfd polled next to the X connection), background work runs on worker threads, timers fire from a timer
-/// thread onto the main loop. "dispatcher/" tests drive LinuxDispatcher directly (Linux, no X server needed); "executor/" tests run a Gpx
+/// (calloop ping; here an eventfd polled next to the X connection), background work runs on worker threads, timers wake poll
+/// via timerfd. "dispatcher/" tests drive LinuxDispatcher directly (Linux, no X server needed); "executor/" tests run a Gpx
 /// App on a live LinuxPlatform (X server needed). Measured values are printed so repeated runs leave evidence.
 /// </summary>
 static class X2Tests
@@ -38,14 +39,17 @@ static class X2Cases
     static LinuxPlatform? s_p;
     static LinuxPlatform P => s_p ??= new LinuxPlatform();
 
-    /// <summary>The run loop's shape: wait on the eventfd, then Drain, until done or the deadline.</summary>
-    static bool Loop(LinuxDispatcher d, Func<bool> done, int ms)
+    /// <summary>The run loop's shape: wait on the eventfd and timerfd, then Drain, until done or the deadline.</summary>
+    static unsafe bool Loop(LinuxDispatcher d, Func<bool> done, int ms)
     {
+        var fds = stackalloc LibC.PollFd[2];
+        fds[0] = new() { fd = d.WakeFd, events = LibC.POLLIN };
+        fds[1] = new() { fd = d.TimerFd, events = LibC.POLLIN };
         var sw = Stopwatch.StartNew();
         while (!done())
         {
             if (sw.ElapsedMilliseconds > ms) return false;
-            if (Env.Readable(d.WakeFd, 5)) d.Drain();
+            if (LibC.poll(fds, 2, 5) > 0) d.Drain();
         }
         return true;
     }

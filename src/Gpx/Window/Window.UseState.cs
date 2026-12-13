@@ -109,14 +109,72 @@ public sealed partial class Window
     }
 
     /// <summary>Keeps element states that a skipped Render would have touched (cached views).</summary>
-    internal void RetainElementStates(List<(GlobalElementId, Type)> keys)
+    internal bool RetainElementStates(List<(GlobalElementId, Type)> keys)
     {
+        if (_scene.Animation)
+        {
+            _keepingStates.Add(keys);
+            return true;
+        }
         foreach (var key in keys)
         {
             if (_nextState.ContainsKey(key)) continue;
             if (_renderedState.Remove(key, out var v)) _nextState[key] = v;
             ViewCache.RecordState(key);
             if (_phase == FramePhase.Layout) _layoutPhaseStateKeys.Add(key);
+        }
+        return false;
+    }
+
+    // At the end of a repaint every state belongs to layout, a replayed capture or
+    // a direct call to WithElementState. The latter already moved to _nextState.
+    // When all three sets survive, keep the others in place. Otherwise transfer
+    // exactly the requested keys and let CommitElementStates dispose the remainder.
+    List<List<(GlobalElementId, Type)>> _keepingStates = [], _keptStates = [];
+    readonly List<(GlobalElementId, Type)> _directStates = [];
+    bool _hasKeptStates;
+
+    void ForgetKeptStates()
+    {
+        _hasKeptStates = false;
+        _directStates.Clear();
+        _keptStates.Clear();
+        _keepingStates.Clear();
+    }
+
+    void KeepRepaintStates()
+    {
+        bool same = _scene.Animation && _hasKeptStates && _keepingStates.Count == _keptStates.Count;
+        for (int i = 0; same && i < _keptStates.Count; i++)
+            same = ReferenceEquals(_keptStates[i], _keepingStates[i]);
+        if (same)
+            foreach (var key in _directStates)
+                if (!_nextState.ContainsKey(key)) { same = false; break; }
+
+        _hasKeptStates = _scene.Animation;
+        if (_hasKeptStates)
+        {
+            _directStates.Clear();
+            foreach (var key in _nextState.Keys) _directStates.Add(key);
+        }
+        (_keptStates, _keepingStates) = (_keepingStates, _keptStates);
+        _keepingStates.Clear();
+        if (same)
+        {
+            foreach (var pair in _nextState) _renderedState.Add(pair.Key, pair.Value);
+            _nextState.Clear();
+            (_renderedState, _nextState) = (_nextState, _renderedState);
+            return;
+        }
+        foreach (var keys in _keptStates)
+            foreach (var key in keys) Move(key);
+        foreach (var key in _layoutPhaseStateKeys) Move(key);
+
+        void Move((GlobalElementId, Type) key)
+        {
+            if (!_renderedState.Remove(key, out var kept)) return;
+            StateTransfers++;
+            _nextState[key] = kept;
         }
     }
 }

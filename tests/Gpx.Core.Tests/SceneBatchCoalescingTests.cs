@@ -9,6 +9,75 @@ static class SceneBatchCoalescingTests
 
     public static void Register(TestRegistry t) => t.Group("scene batch coalescing", t =>
     {
+        t.Test("animation patches match full coalescing on random scenes and recorded card and scroll frames", () =>
+        {
+            var (monos, polys) = Tiles(new HeadlessAtlas());
+            int patched = 0;
+            for (int seed = 0; seed < 100; seed++)
+                patched += Animate(RandomScene(new Random(seed), monos, polys, 160, seed % 2 == 0));
+            Assert.True(patched > 40, $"only {patched} random frames patched");
+            using var cards = H.Window(out _, (v, w, c) => Cards(160, 60, 22), 1280, 800);
+            using var scroll = H.Window(out _, (v, w, c) => Clipped(-37, 13), 640, 400, scale: 2);
+            Assert.True(Animate(cards.Scene()!) > 0);
+            Assert.True(Animate(scroll.Scene()!) > 0);
+        });
+
+        t.Test("animation damage batches cover every intersecting card and the moved quad in draw order", () =>
+        {
+            using var cards = H.Window(out _, (v, w, c) => Cards(160, 60, 22), 1280, 800);
+            var source = cards.Scene()!;
+            var data = source.Capture(default);
+            var scene = new Scene { ViewportSize = source.ViewportSize };
+            PrimitiveBatch[] clipped = [];
+            foreach (int x in new[] { 10, 190, 250 })
+            {
+                scene.BeginAnimation();
+                scene.Replay(data, default, default, source.Mark());
+                scene.Insert(new Quad { Bounds = new Bounds(x, 700, 20, 10), ContentMask = new Bounds(0, 0, 1280, 800), Background = Ink });
+                var full = DrawOrder(scene);
+                foreach (var area in new[] { new IntBounds(0, 0, 80, 20), new IntBounds(x, 700, 10, 10) })
+                {
+                    int count = scene.DamageBatches(area, ref clipped);
+                    Assert.True(count >= 0, "no spatial batch index");
+                    var orders = new List<int>();
+                    foreach (var batch in clipped.AsSpan(0, count))
+                        for (int i = batch.Start; i < batch.Start + batch.Count; i++)
+                            orders.Add((int)(batch.Kind == PrimitiveKind.Quad ? scene.Quads[i].Order : scene.MonochromeSprites[i].Order));
+                    Assert.True(orders.Count < full.Count / 2);
+                    Assert.SequenceEqual(orders.Distinct().Order(), orders);
+                    for (int i = 0; i < full.Count; i++)
+                    {
+                        var p = Pixels(full[i]);
+                        if (p.X0 < area.X + area.Width && p.Y0 < area.Y + area.Height && p.X1 > area.X && p.Y1 > area.Y)
+                            Assert.True(orders.Contains(i), $"missing {i} in {area}");
+                    }
+                }
+            }
+        });
+
+        t.Test("animation glyph upload survives a quad edit but not a glyph edit or a clear", () =>
+        {
+            using var cards = H.Window(out _, (v, w, c) => Cards(40, 60, 22), 1280, 800);
+            var source = cards.Scene()!;
+            var data = source.Capture(default);
+            var scene = new Scene { ViewportSize = source.ViewportSize };
+            long Frame(Rgba tint)
+            {
+                scene.BeginAnimation();
+                scene.Replay(data, default, default, source.Mark());
+                scene.Quads.ItemRef(0).Background = tint;
+                scene.Finish();
+                return scene.GlyphVersion;
+            }
+            long first = Frame(Rgba.White);
+            Assert.True(first != 0, "missing glyph version");
+            Assert.Equal(first, Frame(Rgba.Black));
+            data.MonochromeSprites[0].Color = Rgba.White;
+            Assert.True(first != Frame(Rgba.Black));
+            scene.Clear();
+            Assert.Equal(0L, scene.GlyphVersion);
+        });
+
         t.Test("500 bordered cards with labels: 1,001 batches become 3 with identical pixels", () =>
         {
             using var cx = H.Window(out _, (v, w, c) => Cards(500, 60, 22), 1280, 800);
@@ -335,6 +404,37 @@ static class SceneBatchCoalescingTests
             Ui.Div().Top(Length.Px(offset)).Children(Enumerable.Range(0, 60).Select(i =>
                 (IIntoElement)Ui.Div().H(Length.Px(18)).Bg(Palette[i & 3]).Border1().BorderColor(Ink).Child($"Row {i} with some text"))));
         return Ui.Div().SizeFull().P(Length.Px(padding)).Child(list).Child(Cards(40, 50, 20));
+    }
+
+    static int Animate(Scene source)
+    {
+        var scene = new Scene { ViewportSize = source.ViewportSize };
+        var data = source.Capture(default);
+        int patched = 0;
+        // Change style, move across cell boundaries and overlaps, then change two footprints at once.
+        int frame = 0;
+        foreach (int dx in new[] { 0, 0, 1, 33, -10, 0, 85 })
+        {
+            scene.BeginAnimation();
+            scene.Replay(data, default, default, source.Mark());
+            if (scene.Quads.Count == 0) break;
+            ref var q = ref scene.Quads.ItemRef(0);
+            q.Background = Palette[frame++ & 3];
+            q.Bounds = q.Bounds.Offset(new Point(dx, 0));
+            if (dx == 85 && scene.Quads.Count > 1) scene.Quads.ItemRef(1).Bounds = q.Bounds;
+            var full = scene.Clone();
+            Assert.SequenceEqual(full.Batches(), scene.Batches());
+            Assert.SequenceEqual(DrawOrder(full), DrawOrder(scene));
+            Assert.SequenceEqual(full.Quads.AsSpan().ToArray(), scene.Quads.AsSpan().ToArray());
+            Assert.SequenceEqual(full.MonochromeSprites.AsSpan().ToArray(), scene.MonochromeSprites.AsSpan().ToArray());
+            if (scene.Patched > 0)
+            {
+                Assert.Equal(0, scene.Coalesced);
+                Assert.Equal(full.Coalescer!.LastMaxLayer, scene.Coalescer!.LastMaxLayer);
+                patched++;
+            }
+        }
+        return patched;
     }
 
     // The same scene twice: insertion order (coalescing off) and coalesced.

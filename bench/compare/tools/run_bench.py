@@ -212,6 +212,9 @@ def main():
     ap.add_argument("--reps", type=int, default=5)
     ap.add_argument("--only", default=",".join(MEASUREMENTS))
     a = ap.parse_args()
+    # The child runs in the output directory. Its hook and our reader must
+    # resolve CMP_PRESENT_LOG to the same file even when --out is relative.
+    a.out = os.path.abspath(a.out)
     apps = []
     for spec in a.app:
         name, rest = spec.split("=", 1)

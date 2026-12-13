@@ -260,6 +260,9 @@ public sealed class TextSystem
         internal readonly ShapeCache<(ShapedLine Line, LineKey Key)> Shaped = new(shapeCacheCapacity);
         internal readonly ShapeCache<(IReadOnlyList<WrappedLine> Lines, (LineKey Key, LineLayout Layout)[] Dependencies)> Wrapped = new(shapeCacheCapacity);
         internal readonly HashSet<LineCapture> Replayed = [];
+        internal bool Animation;
+        internal readonly HashSet<LineCapture> Keep = [];
+        internal readonly Dictionary<LineCapture, LineKey[]> Kept = [];
         internal LineCapture? Capture;
         internal bool Released;
         /// <summary>The glyph raster epoch in which this frame last finished (-1: never).</summary>
@@ -321,6 +324,7 @@ public sealed class TextSystem
         var frame = ActiveLines;
         if (capture is null || frame.Released) return;
         frame.Capture?.Attach(capture);
+        if (frame.Animation && (!frame.Keep.Add(capture) || frame.Kept.ContainsKey(capture))) return;
         RetainCapture(capture, frame);
     }
 
@@ -438,8 +442,47 @@ public sealed class TextSystem
         if (!ReferenceEquals(frame, _standaloneLines)) FinishLineFrame(_standaloneLines, paintOnly: false);
     }
 
+    internal int LinesProcessed { get; private set; }
+
+    // An immutable replay capture owns its lines in the previous-frame cache until the
+    // first frame that doesn't use it. Transfer ownership only at commit: an aborted
+    // paint must leave the last frame intact. Overlapping captures own independent shares.
+    void FinishCaptures(LineFrame frame)
+    {
+        foreach (var capture in frame.Keep)
+        {
+            if (frame.Kept.ContainsKey(capture)) continue;
+            var keys = new HashSet<LineKey>();
+            Gather(capture, keys, []);
+            LinesProcessed += keys.Count;
+            // A capture brought back after eviction may be missing lines. Retry those
+            // normally next time, rather than pinning an incomplete set.
+            if (!keys.IsSubsetOf(frame.Current)) continue;
+            foreach (var key in keys) AddOwner(_previous, key, _current[key].Layout);
+            frame.Kept.Add(capture, keys.ToArray());
+        }
+        foreach (var (capture, keys) in frame.Kept)
+        {
+            if (frame.Keep.Contains(capture)) continue;
+            LinesProcessed += keys.Length;
+            foreach (var key in keys) DropOwner(_previous, key);
+            frame.Kept.Remove(capture);
+        }
+        frame.Keep.Clear();
+
+        static void Gather(LineCapture capture, HashSet<LineKey> keys, HashSet<LineCapture> visited)
+        {
+            if (!visited.Add(capture)) return;
+            if (capture.Keys is { } local) keys.UnionWith(local);
+            if (capture.Children is { } children)
+                foreach (var child in children) Gather(child, keys, visited);
+        }
+    }
+
     void FinishLineFrame(LineFrame frame, bool paintOnly)
     {
+        if (!ReferenceEquals(frame, _standaloneLines)) LinesProcessed = frame.Previous.Count + frame.Current.Count;
+        if (frame.Keep.Count != 0 || frame.Kept.Count != 0) FinishCaptures(frame);
         foreach (var key in frame.Previous) DropOwner(_previous, key);
         foreach (var key in frame.Current)
         {
@@ -455,6 +498,8 @@ public sealed class TextSystem
 
     internal void DiscardCurrentLines(LineFrame frame)
     {
+        frame.Keep.Clear();
+        frame.Animation = false;
         foreach (var key in frame.Current) DropOwner(_current, key);
         frame.Current.Clear();
         frame.Replayed.Clear();
@@ -485,6 +530,7 @@ public sealed class TextSystem
     void ClearLines(LineFrame frame)
     {
         DiscardCurrentLines(frame);
+        FinishCaptures(frame);
         foreach (var key in frame.Previous) DropOwner(_previous, key);
         frame.Previous.Clear();
         frame.Shaped.Clear();

@@ -53,6 +53,7 @@ public sealed partial class Window
     Dictionary<(GlobalElementId, Type), object?> _renderedState = new(), _nextState = new();
     readonly HashSet<(GlobalElementId, Type)> _borrowedState = new();
     readonly HashSet<(GlobalElementId, Type)> _layoutPhaseStateKeys = new();
+    internal int StateTransfers { get; private set; }
     Func<Window, App, bool>? _shouldClose;
     Size _viewport;
     float _scale;
@@ -360,6 +361,7 @@ public sealed partial class Window
     }
 
     readonly PaintInput _animationPaint = new();
+    internal ulong AnimationPaintVersion => _animationPaint.Version;
 
     void RequestPaint()
     {
@@ -435,6 +437,7 @@ public sealed partial class Window
             errors.Run(_core.ClearSvg);
         }
         _scene.Clear(); _lastRoot = null;
+        ForgetKeptStates();
         ViewCache.Close();
         _elementPaths.Clear(); _unusedElementPaths.Clear();
         if (!ViewCache.TrackingFrame)
@@ -546,7 +549,10 @@ public sealed partial class Window
             if (IsClosed || (!paintOnly && _root is null)) return;
             Replay.BeginFrame();
             ViewCache.BeginFrame(paintOnly);
-            _scene.Clear();
+            if (paintOnly && !Replay.IsScrollPaint && !Replay.IsPaintRefreshFrame) _scene.BeginAnimation();
+            else _scene.Clear();
+            _textLines.Animation = _scene.Animation;
+            if (!_scene.Animation) ForgetKeptStates();
             var outer = WindowViewCache.SwapDrawing(ViewCache);
             try
             {
@@ -600,16 +606,14 @@ public sealed partial class Window
 
     void Repaint(AnyElement root, App app)
     {
+        StateTransfers = 0;
         _layout.Truncate(_layoutNodeMark);
         ResetFrameStacks();
         _deferred.Clear();
         PrepaintAndPaint(root, Point.Zero, app);
         if (IsClosed) return;
         Diagnostics.PaintOnlyFrames++;
-        // Keep only state that layout touched. Rows that scrolled out of view
-        // were created in prepaint/paint and must be released even on a repaint.
-        foreach (var key in _layoutPhaseStateKeys)
-            if (!_nextState.ContainsKey(key) && _renderedState.Remove(key, out var kept)) _nextState[key] = kept;
+        KeepRepaintStates();
     }
 
     void CompleteDrawingFrame(Window? previous, bool committed, Exception? primary, bool paintOnly, ref CallbackErrors focusErrors)

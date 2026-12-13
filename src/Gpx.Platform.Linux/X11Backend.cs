@@ -166,11 +166,12 @@ internal sealed unsafe class X11Backend : ILinuxBackend
         foreach (var w in Windows.Values)
             if (w.FrameRequested) { int t = Math.Max(0, (int)Math.Ceiling(_nextFrameAtMs - now)); timeout = timeout < 0 ? t : Math.Min(timeout, t); }
         if (X.XPending(Display) > 0 || dispatcher.Pending > 0) timeout = 0;
-        var fds = stackalloc LibC.PollFd[2];
+        var fds = stackalloc LibC.PollFd[3];
         fds[0] = new LibC.PollFd { fd = X.XConnectionNumber(Display), events = LibC.POLLIN };
         fds[1] = new LibC.PollFd { fd = dispatcher.WakeFd, events = LibC.POLLIN };
+        fds[2] = new LibC.PollFd { fd = dispatcher.TimerFd, events = LibC.POLLIN };
         X.XFlush(Display);
-        LibC.poll(fds, 2, timeout);
+        LibC.poll(fds, 3, timeout);
     }
 
     void ProcessXEvents()

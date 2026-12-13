@@ -201,6 +201,7 @@ x2/dispatcher/DispatchAfter/delivers an outstanding deadline across signed times
 x2/dispatcher/DispatchAfter/shared real alarm does not retain a completed caller's execution context
 x2/dispatcher/DispatchAfter/can create the first real alarm when context flow is already suppressed
 x2/dispatcher/DispatchAfter/dispose drops future and already posted timer callbacks
+x2/dispatcher/DispatchAfter/one pollable deadline wakes the UI without posting worker work
 x2/dispatcher/DispatchAfter/rejects over-range delays and delivers the maximum without shortening it
 x2/dispatcher/close/drops direct and delayed submissions after close
 x2/dispatcher/close/waits for an in-flight eventfd write before close

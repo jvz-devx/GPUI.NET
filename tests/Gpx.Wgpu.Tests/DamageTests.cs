@@ -17,6 +17,41 @@ static class DamageTests
 
     public static void Register(TestRegistry t) => t.Group("partial redraw", t =>
     {
+        t.Test("animation patches and retained glyphs match full pixels across grid cells and glyph edits", () =>
+        {
+            using var partial = WgpuRenderer.CreateOffscreen(new IntSize(Width, Height), 1);
+            using var full = WgpuRenderer.CreateOffscreen(new IntSize(Width, Height), 1);
+            partial.PartialRedraw = true;
+            full.PartialRedraw = false;
+            var scene = NewScene(Width, Height, Rgba.White);
+            var tile = Tile(partial.Atlas, false, 1)!.Value;
+            var reference = Tile(full.Atlas, false, 1)!.Value;
+            for (int frame = 0; frame < 16; frame++)
+            {
+                scene.BeginAnimation();
+                var fresh = NewScene(Width, Height, Rgba.White);
+                Paint(scene, tile, frame);
+                Paint(fresh, reference, frame);
+                var actual = partial.Render(scene);
+                if (FirstDifference(full.Render(fresh), actual) is { } at)
+                    Assert.Fail($"frame {frame}: pixel ({at.X},{at.Y}) differs from a full redraw");
+                if (frame > 0) Assert.True(scene.Patched > 0, "frame went through full coalescing");
+            }
+            Assert.Equal(15L, partial.PartialFrames);
+
+            static void Paint(Scene s, AtlasTile tile, int frame)
+            {
+                for (int i = 0; i < 10; i++)
+                {
+                    var box = new Bounds(i % 5 * 12, i / 5 * 12, 10, 10);
+                    s.Insert(Quad(box, Rgba.White));
+                    var color = i == 2 && frame >= 8 ? new Rgba(1, 0, 0, 1) : Rgba.Black;
+                    s.Insert(new MonochromeSprite { Bounds = box, ContentMask = Everything, Color = color, Tile = tile });
+                }
+                s.Insert(Quad(new Bounds(3 + 3 * frame, 36, 8, 6), Rgba.Black));
+            }
+        });
+
         t.Test("differential: partial redraws over random scene edits equal full redraws pixel for pixel", () =>
         {
             using var partial = WgpuRenderer.CreateOffscreen(new IntSize(Width, Height), 1);

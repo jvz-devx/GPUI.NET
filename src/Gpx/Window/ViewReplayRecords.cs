@@ -58,6 +58,8 @@ internal sealed class PaintRecord(PaintBuffer buffer, PaintPosition start, bool 
     public IPlatformAtlas? Atlas;
     public bool OwnsBuffer;
     public ulong LastPaintedFrame;
+    public ulong SceneFrame;
+    public SceneMark SceneStart;
     public PaintInput? HoverInput;
     public PlatformInputHandler? InputHandler;
     public int A11yFocus = -1, A11yActiveDescendant = -1;
@@ -85,6 +87,7 @@ internal sealed class PaintRecord(PaintBuffer buffer, PaintPosition start, bool 
         Atlas = null;
         OwnsBuffer = false;
         LastPaintedFrame = 0;
+        SceneFrame = 0;
         HoverInput = null;
         InputHandler = null;
         A11yFocus = A11yActiveDescendant = -1;

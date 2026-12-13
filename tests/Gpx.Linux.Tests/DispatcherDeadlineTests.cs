@@ -14,6 +14,7 @@ static class DispatcherDeadlineTests
 
     static void Cases(TestRegistry tests)
     {
+        tests.LinuxTest("one pollable deadline wakes the UI without posting worker work", Env.IsLinux ? DispatcherDeadlineCases.Poll : null);
         tests.LinuxTest("an early alarm does not deliver a callback", Env.IsLinux ? DispatcherDeadlineCases.Early : null);
         tests.LinuxTest("delivers an outstanding deadline across signed timestamp wrap", Env.IsLinux ? DispatcherDeadlineCases.Wrap : null);
         tests.LinuxTest("shared real alarm does not retain a completed caller's execution context", Env.IsLinux ? DispatcherDeadlineCases.Context : null);
@@ -26,6 +27,23 @@ static class DispatcherDeadlineTests
 [SupportedOSPlatform("linux")]
 static class DispatcherDeadlineCases
 {
+    internal static void Poll()
+    {
+        using var dispatcher = new LinuxDispatcher();
+        int calls = 0;
+        dispatcher.DispatchAfter(TimeSpan.FromDays(1), () => calls += 100);
+        dispatcher.DispatchAfter(TimeSpan.FromMilliseconds(20), () => calls++);
+        Assert.True(dispatcher.TimerFd >= 0, "missing timerfd");
+        Assert.True(Env.Readable(dispatcher.TimerFd, 5000), "the earlier deadline must wake poll");
+        Assert.False(Env.Readable(dispatcher.WakeFd, 0), "no thread-pool post to eventfd");
+        Assert.Equal(0, calls);
+        dispatcher.Drain();
+        Assert.Equal(1, calls);
+        Assert.False(Env.Readable(dispatcher.TimerFd, 0));
+        dispatcher.Dispose();
+        Assert.Equal(-1, dispatcher.TimerFd);
+    }
+
     // Late: a zero-delay timer registered after the final advance, when every earlier deadline is overdue. The pinned case is
     // the x2 test 90823d8 replaced: 90, 30, 60 and 30 ms at once, then zero delay after 100 ms runs first, tie, middle, last, now.
     internal static void Order()

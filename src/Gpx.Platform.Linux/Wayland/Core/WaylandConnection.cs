@@ -111,8 +111,8 @@ internal sealed unsafe class WaylandConnection : IDisposable
     }
 
     /// <summary>One iteration of the race-free <c>libwayland-client</c> poll pattern: dispatch_pending -&gt; prepare_read -&gt;
-    /// flush -&gt; poll(displayFd, wakeFd, repeatTimerFd) -&gt; read_events or cancel_read -&gt; dispatch_pending.</summary>
-    public WaylandPollEvents PollOnce(int timeoutMs, int wakeFd = -1, int repeatTimerFd = -1)
+    /// flush -&gt; poll(displayFd, wakeFd, repeatTimerFd, timerFd) -&gt; read_events or cancel_read -&gt; dispatch_pending.</summary>
+    public WaylandPollEvents PollOnce(int timeoutMs, int wakeFd = -1, int repeatTimerFd = -1, int timerFd = -1)
     {
         if (_disposed || _display == 0) return WaylandPollEvents.Disconnected;
 
@@ -143,12 +143,13 @@ internal sealed unsafe class WaylandConnection : IDisposable
             }
         }
 
-        // 3. Poll the display fd, the optional dispatcher wakeFd and the optional key-repeat timerfd.
-        LibC.PollFd* fds = stackalloc LibC.PollFd[3];
+        // 3. Poll the display, dispatcher and key repeat. Drain consumes any dispatcher deadline after poll.
+        LibC.PollFd* fds = stackalloc LibC.PollFd[4];
         fds[0] = new LibC.PollFd { fd = DisplayFd, events = (short)(WaylandLibC.POLLIN | (wantPollOut ? WaylandLibC.POLLOUT : 0)) };
         int nfds = 1, wakeIdx = -1, repeatIdx = -1;
         if (wakeFd >= 0) fds[wakeIdx = nfds++] = new LibC.PollFd { fd = wakeFd, events = WaylandLibC.POLLIN };
         if (repeatTimerFd >= 0) fds[repeatIdx = nfds++] = new LibC.PollFd { fd = repeatTimerFd, events = WaylandLibC.POLLIN };
+        if (timerFd >= 0) fds[nfds++] = new LibC.PollFd { fd = timerFd, events = WaylandLibC.POLLIN };
         int polled = LibC.poll(fds, (nuint)nfds, timeoutMs);
         if (polled <= 0)
         {

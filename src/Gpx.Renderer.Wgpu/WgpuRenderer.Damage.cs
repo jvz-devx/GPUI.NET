@@ -52,6 +52,8 @@ internal sealed unsafe partial class WgpuRenderer
     IntSize _retainedSize;
     WGPUTextureFormat _retainedFormat;
     nint _fillBuffer, _fillGroup;
+    IntSize _fillSize;
+    Rgba _fillColor;
 
     static byte[][] NewPrevious() { var a = new byte[WgpuContext.KindCount][]; for (int i = 0; i < a.Length; i++) a[i] = []; return a; }
     static int[] NewPreviousBytes() { var a = new int[WgpuContext.KindCount]; Array.Fill(a, -1); return a; }
@@ -342,7 +344,7 @@ internal sealed unsafe partial class WgpuRenderer
     }
 
     /// <summary>Clears the scissor to the clear color: one quad drawn without blending, so it replaces alpha too.</summary>
-    void EncodeFill(nint pass, WGPUTextureFormat format, IntBounds scissor)
+    void EncodeFill(nint pass, WGPUTextureFormat format)
     {
         if (_fillBuffer == 0)
         {
@@ -355,9 +357,16 @@ internal sealed unsafe partial class WgpuRenderer
             var gd = new WGPUBindGroupDescriptor { Label = WGPUStringView.Null, Layout = _ctx.KindLayout(PrimitiveKind.Quad), EntryCount = 2, Entries = entries };
             _fillGroup = wgpuDeviceCreateBindGroup(_ctx.Device, &gd);
         }
-        var whole = new Bounds(scissor.X, scissor.Y, scissor.Width, scissor.Height);
-        var fill = new Quad { Bounds = whole, ContentMask = whole, Background = Background.Solid(FillColor) };
-        wgpuQueueWriteBuffer(_ctx.Queue, _fillBuffer, 0, &fill, (nuint)sizeof(Quad));
+        // The hardware scissor selects the pixels. A viewport-sized fill can stay
+        // on the GPU while the damage rectangle moves.
+        if (_size != _fillSize || FillColor != _fillColor)
+        {
+            var whole = new Bounds(0, 0, _size.Width, _size.Height);
+            var fill = new Quad { Bounds = whole, ContentMask = whole, Background = Background.Solid(FillColor) };
+            wgpuQueueWriteBuffer(_ctx.Queue, _fillBuffer, 0, &fill, (nuint)sizeof(Quad));
+            _fillSize = _size;
+            _fillColor = FillColor;
+        }
         wgpuRenderPassEncoderSetPipeline(pass, _ctx.ReplaceQuadPipeline(format));
         wgpuRenderPassEncoderSetBindGroup(pass, 0, _fillGroup, 0, null);
         wgpuRenderPassEncoderDraw(pass, 4, 1, 0, 0);
@@ -368,6 +377,7 @@ internal sealed unsafe partial class WgpuRenderer
 
     void ReleaseDamageResources()
     {
+        _fillSize = default;
         ReleaseRetained();
         if (_fillGroup != 0) { wgpuBindGroupRelease(_fillGroup); _fillGroup = 0; }
         if (_fillBuffer != 0) { wgpuBufferDestroy(_fillBuffer); wgpuBufferRelease(_fillBuffer); _fillBuffer = 0; }

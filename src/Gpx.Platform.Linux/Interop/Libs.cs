@@ -27,6 +27,9 @@ internal static unsafe partial class LibC
     [StructLayout(LayoutKind.Sequential)] public struct PollFd { public int fd; public short events; public short revents; }
     [LibraryImport(Lib, SetLastError = true)] public static partial int poll(PollFd* fds, nuint nfds, int timeout);
     [LibraryImport(Lib, SetLastError = true)] public static partial int eventfd(uint initval, int flags);
+    [StructLayout(LayoutKind.Sequential)] internal struct TimerSpec { public long IntervalSeconds, IntervalNs, DelaySeconds, DelayNs; }
+    [LibraryImport(Lib, SetLastError = true)] internal static partial int timerfd_create(int clock, int flags);
+    [LibraryImport(Lib, SetLastError = true)] internal static partial int timerfd_settime(int fd, int flags, TimerSpec* value, TimerSpec* old);
     [LibraryImport(Lib, SetLastError = true)] public static partial nint read(int fd, void* buf, nuint count);
     [LibraryImport(Lib, SetLastError = true)] public static partial nint write(int fd, void* buf, nuint count);
     [LibraryImport(Lib)] public static partial int close(int fd);

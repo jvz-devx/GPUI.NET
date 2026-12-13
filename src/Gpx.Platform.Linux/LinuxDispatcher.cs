@@ -1,6 +1,6 @@
 // Main-thread dispatcher (GPUI: PlatformDispatcher; mirrors gpui_linux/src/linux/dispatcher.rs in spirit: work queued from any
 // thread wakes the single UI thread, which runs it between X event batches). The wakeup is an eventfd that the platform's poll()
-// loop watches next to the X connection fd. Timers use System.Threading.Timer and then queue onto the main thread.
+// loop watches next to the display connection and a one-shot CLOCK_MONOTONIC timerfd.
 using System.Runtime.Versioning;
 using Gpx.Platform.Linux.Interop;
 
@@ -20,17 +20,40 @@ internal sealed unsafe class LinuxDispatcher : IPlatformDispatcher, IDisposable
 
     internal LinuxDispatcher(TimeProvider? clock = null, IDispatcherWakeFd? wake = null)
     {
-        _timers = new DispatcherTimers(clock ?? TimeProvider.System, DispatchOnMainThread);
+        _timers = new DispatcherTimers(clock ?? TimeProvider.System, DispatchOnMainThread, armPoll: clock is null ? Arm : null);
         _turns = new DispatchTurns(_timers.Gate, static e => LinuxPlatform.ReportException("dispatch", e));
         _wake = wake ?? EventFd.Instance;
         MainThreadId = Environment.CurrentManagedThreadId;
         WakeFd = _wake.Open();
         if (WakeFd < 0) throw new InvalidOperationException("eventfd failed (errno " + System.Runtime.InteropServices.Marshal.GetLastPInvokeError() + ")");
+        if (clock is null)
+        {
+            TimerFd = LibC.timerfd_create(1, LibC.EFD_CLOEXEC | LibC.EFD_NONBLOCK);
+            if (TimerFd < 0)
+            {
+                int error = System.Runtime.InteropServices.Marshal.GetLastPInvokeError();
+                _wake.Close(WakeFd);
+                throw new InvalidOperationException($"timerfd_create failed (errno {error})");
+            }
+        }
     }
 
     /// <summary>Managed thread id of the UI thread (the one that created the platform).</summary>
     public int MainThreadId { get; }
     internal int WakeFd { get; private set; }
+    internal int TimerFd { get; private set; } = -1;
+    bool _armed;
+
+    // Called with the deadline queue locked, including for submissions from other threads.
+    // Replacing an alarm also clears the old expiration, even while the UI is in poll.
+    void Arm(TimeSpan delay)
+    {
+        long ticks = delay == Timeout.InfiniteTimeSpan ? 0 : delay.Ticks;
+        LibC.TimerSpec spec = new() { DelaySeconds = ticks / TimeSpan.TicksPerSecond, DelayNs = ticks % TimeSpan.TicksPerSecond * 100 };
+        if (LibC.timerfd_settime(TimerFd, 0, &spec, null) != 0)
+            throw new InvalidOperationException($"timerfd_settime failed (errno {System.Runtime.InteropServices.Marshal.GetLastPInvokeError()})");
+        _armed = ticks > 0;
+    }
     /// <summary>Whether the caller runs on the UI thread.</summary>
     public bool IsMainThread => Environment.CurrentManagedThreadId == MainThreadId;
 
@@ -55,6 +78,12 @@ internal sealed unsafe class LinuxDispatcher : IPlatformDispatcher, IDisposable
         lock (_timers.Gate)
         {
             if (_timers.IsClosed) { _turns.Drop(); return; }
+            ulong expirations;
+            if (_armed && LibC.read(TimerFd, &expirations, sizeof(ulong)) == sizeof(ulong))
+            {
+                _armed = false;
+                _timers.PollAlarm();
+            }
             if (_signaled)
             {
                 _wake.Clear(WakeFd);
@@ -94,6 +123,8 @@ internal sealed unsafe class LinuxDispatcher : IPlatformDispatcher, IDisposable
                 int fd = WakeFd;
                 WakeFd = -1;
                 _wake.Close(fd);
+                if (TimerFd >= 0) LibC.close(TimerFd);
+                TimerFd = -1;
             }
         }
         finally { if (closed) DispatcherLifecycle.Stop(this); }

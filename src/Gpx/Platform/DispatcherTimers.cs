@@ -13,7 +13,7 @@ internal static class DispatcherDelay
 
 // released: called after each Schedule, Post and alarm has left the gate, so the owner can report what a post under the gate failed
 // to deliver (WindowsDispatcher's wake failure) outside it. It also runs on a nested call, where the caller still holds the gate.
-internal sealed class DispatcherTimers(TimeProvider clock, Action<Action> post, Action? released = null)
+internal sealed class DispatcherTimers(TimeProvider clock, Action<Action> post, Action? released = null, Action<TimeSpan>? armPoll = null)
 {
     readonly PriorityQueue<Action, (Int128 Deadline, long Sequence)> _pending = new();
     readonly Dictionary<long, Action> _ready = new();
@@ -81,11 +81,22 @@ internal sealed class DispatcherTimers(TimeProvider clock, Action<Action> post, 
     {
         if (!_pending.TryPeek(out _, out var priority))
         {
-            if (_armedDeadline is not null) _alarm!.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+            if (_armedDeadline is not null)
+            {
+                if (armPoll is not null) armPoll(Timeout.InfiniteTimeSpan);
+                else _alarm!.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+            }
             _armedDeadline = null;
             return;
         }
         if (_armedDeadline == priority.Deadline) return;
+        if (armPoll is not null)
+        {
+            long ticks = (long)((priority.Deadline - now + _frequency - 1) / _frequency);
+            armPoll(TimeSpan.FromTicks(ticks));
+            _armedDeadline = priority.Deadline;
+            return;
+        }
         _alarm ??= CreateAlarm();
         var unitsPerMillisecond = (Int128)_frequency * TimeSpan.TicksPerMillisecond;
         var milliseconds = (priority.Deadline - now + unitsPerMillisecond - 1) / unitsPerMillisecond;
@@ -100,6 +111,8 @@ internal sealed class DispatcherTimers(TimeProvider clock, Action<Action> post, 
         using (ExecutionContext.SuppressFlow())
             return clock.CreateTimer(OnAlarm, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
     }
+
+    internal void PollAlarm() => OnAlarm(null);
 
     void OnAlarm(object? state)
     {

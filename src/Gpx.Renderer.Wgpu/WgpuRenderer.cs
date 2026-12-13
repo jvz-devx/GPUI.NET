@@ -28,6 +28,8 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
     IntSize _size;
     float _scale;
     nint _uniform;
+    IntSize _uploadedSize;
+    long _glyphVersion;
     readonly KindBuffer[] _kinds = new KindBuffer[WgpuContext.KindCount];
     readonly WgpuSurfaceStore _surfaces;
     SurfaceSprite[] _surfaceScratch = new SurfaceSprite[8];
@@ -705,14 +707,27 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
     {
         scene.Finish();   // settle the draw order before any kind list is uploaded (batch coalescing reorders the lists)
         BeginDamage(scene);
-        float* globals = stackalloc float[4] { _size.Width, _size.Height, 0, 0 };
-        wgpuQueueWriteBuffer(_ctx.Queue, _uniform, 0, globals, 16);
+        if (_size != _uploadedSize)
+        {
+            float* globals = stackalloc float[4] { _size.Width, _size.Height, 0, 0 };
+            wgpuQueueWriteBuffer(_ctx.Queue, _uniform, 0, globals, 16);
+            _uploadedSize = _size;
+        }
         UploadKind(PrimitiveKind.Shadow, scene.Shadows.AsWritableSpan());
         UploadKind(PrimitiveKind.Quad, CullOccluded(scene.Quads.AsWritableSpan()));
         UploadKind(PrimitiveKind.Underline, scene.Underlines.AsWritableSpan());
-        _atlasFrame.Update(scene, _atlas.FrameImages);
-        UploadKind(PrimitiveKind.MonochromeSprite, _atlasFrame.Monos);
-        UploadKind(PrimitiveKind.PolychromeSprite, _atlasFrame.Polys);
+        if (_glyphVersion != 0 && _glyphVersion == scene.GlyphVersion)
+        {
+            if (!_atlasFrame.Monos.IsEmpty) NoteKept(_atlasFrame.Monos[^1].Order);
+        }
+        else
+        {
+            _glyphVersion = 0;
+            _atlasFrame.Update(scene, _atlas.FrameImages);
+            UploadKind(PrimitiveKind.MonochromeSprite, _atlasFrame.Monos);
+            UploadKind(PrimitiveKind.PolychromeSprite, _atlasFrame.Polys);
+            _glyphVersion = scene.GlyphVersion;
+        }
         UploadKind(PrimitiveKind.InsetShadow, scene.InsetShadows.AsWritableSpan());
         PreparePaths(scene);
         CheckBackgroundKinds(scene);
@@ -772,7 +787,16 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
         finally { FrameProfiler.End(FrameProfilePhase.Pipeline, profile); FrameProfiler.Count(FrameCounter.Pipelines); }
     }
 
-    void CollectBatches(Scene scene) => _batchCount = _atlasFrame.CollectBatches(scene, ref _batches);
+    PrimitiveBatch[] _clipped = [];
+    int _clippedCount;
+    IntBounds? _clip;
+
+    void CollectBatches(Scene scene)
+    {
+        _batchCount = _atlasFrame.CollectBatches(scene, ref _batches);
+        _clip = PartialRedraw && _retainedCurrent && scene.Animation ? DamageScissor() : null;
+        _clippedCount = _clip is { } area ? scene.DamageBatches(area, ref _clipped) : -1;
+    }
 
     /// <summary>Encodes the frame into view: in full (cleared), or with a scissor (WgpuRenderer.Damage.cs) over the loaded previous
     /// frame, where the scissor is cleared and every batch drawn again inside it.</summary>
@@ -790,13 +814,17 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
             ClearValue = new WGPUColor { R = fillColor.R * a, G = fillColor.G * a, B = fillColor.B * a, A = a },   // premultiplied
         };
         var rp = new WGPURenderPassDescriptor { Label = WGPUStringView.Null, ColorAttachmentCount = 1, ColorAttachments = &color };
+        // A retry or capture can require the full upload even if Draw expected a partial redraw.
+        bool clipped = _clippedCount >= 0 && scissor is not null && scissor == _clip;
+        int batchCount = clipped ? _clippedCount : _batchCount;
+        var batches = clipped ? _clipped : _batches;
         // Only the kinds this frame draws get a pipeline now, before any pass is open.
         var set = _ctx.PipelinesFor(format);
         var pipelines = stackalloc nint[WgpuContext.KindCount];
         for (int i = 0; i < WgpuContext.KindCount; i++) pipelines[i] = 0;
-        for (int i = 0; i < _batchCount; i++)
+        for (int i = 0; i < batchCount; i++)
         {
-            var b = _batches[i];
+            var b = batches[i];
             int k = (int)b.Kind;
             if (b.Count > 0 && WgpuContext.Draws(k) && pipelines[k] == 0) pipelines[k] = ProfiledPipeline(set, k);
         }
@@ -817,19 +845,18 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
         var pass = wgpuCommandEncoderBeginRenderPass(encoder, &rp);
         SetClientViewport(pass);
         int boundKind = -1; nint boundAtlas = 0;
-        int batchCount = _batchCount;
         if (scissor is { } sc)
         {
             if (sc.Width <= 0 || sc.Height <= 0) batchCount = 0;   // nothing changed: the loaded frame is the frame
             else
             {
                 wgpuRenderPassEncoderSetScissorRect(pass, (uint)sc.X, (uint)sc.Y, (uint)sc.Width, (uint)sc.Height);
-                EncodeFill(pass, format, sc);
+                EncodeFill(pass, format);
             }
         }
         for (int i = 0; i < batchCount; i++)
         {
-            var b = _batches[i];
+            var b = batches[i];
             if (b.Count <= 0) continue;
             int k = (int)b.Kind;
             if (!WgpuContext.Draws(k) || pipelines[k] == 0)

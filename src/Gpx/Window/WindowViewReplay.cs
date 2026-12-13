@@ -14,6 +14,7 @@ internal sealed class WindowViewReplay(Window window)
     internal void SetEnabled(bool enabled) => Enabled = enabled;
     /// <summary>Cache hits that were replayed (no layout, prepaint or paint of the subtree).</summary>
     internal int CachedViewReplays { get; private set; }
+    internal int SceneReplays { get; private set; }
 
     internal bool CanReplayCachedViews => Enabled && !window.CollectInputNodes;
     /// <summary>This frame absorbed an explicit RefreshPaint: replay only views whose paint reads tracked state alone.</summary>
@@ -24,6 +25,7 @@ internal sealed class WindowViewReplay(Window window)
 
     internal void BeginFrame()
     {
+        SceneReplays = 0;
         _paintRefreshFrame = _paintRequested;
         _scrollPaint = _scrollPaintRequested;
         _paintRequested = _scrollPaintRequested = false;
@@ -212,7 +214,15 @@ internal sealed class WindowViewReplay(Window window)
         var parent = _activePaintRecord;
         bool detach = parent is null && (start != buffer.Start || end != buffer.End);
         var target = parent is not null || detach ? PaintPositionNow() : default;
-        window.Scene.Replay(buffer.Scene, buffer.Start.Scene, start.Scene, end.Scene);
+        var scene = window.Scene;
+        var position = scene.Mark();
+        if (record.SceneFrame + 1 != window.ViewCache.ViewFrame || !scene.Keep(record.SceneStart, start.Scene, end.Scene))
+        {
+            SceneReplays++;
+            scene.Replay(buffer.Scene, buffer.Start.Scene, start.Scene, end.Scene);
+        }
+        record.SceneStart = position;
+        record.SceneFrame = scene.Animation ? window.ViewCache.ViewFrame : 0;
         for (int index = start.MouseListeners; index < end.MouseListeners; index++)
             Input.MouseListeners.Add(buffer.MouseListeners[index - buffer.Start.MouseListeners]);
         for (int index = start.Cursors; index < end.Cursors; index++)
@@ -250,22 +260,12 @@ internal sealed class WindowViewReplay(Window window)
         for (int index = start; index < end; index++)
         {
             var source = buffer.DispatchNodes[index];
-            dispatch.PushActive(source.Parent < start ? attach : source.Parent + offset);
-            dispatch.PushNode();
-            var node = dispatch.Active;
-            node.Context = source.Context;
-            node.ElementId = source.ElementId;
-            node.KeyListeners = source.KeyListeners;
-            node.ActionListeners = source.ActionListeners;
-            node.ModifiersListeners = source.ModifiersListeners;
+            dispatch.AppendCaptured(source, source.Parent < start ? attach : source.Parent + offset);
             if (source.Focus is { } focus)
             {
-                dispatch.SetFocus(focus);
                 if (buffer.FocusOwners?.TryGetValue(focus.Id, out var owner) == true) Input.FocusOwners[focus.Id] = owner;
                 if (buffer.SecureFocus?.Contains(focus.Id) == true) Input.SecureFocus.Add(focus.Id);
             }
-            dispatch.PopNode();
-            dispatch.PopActive();
         }
     }
 

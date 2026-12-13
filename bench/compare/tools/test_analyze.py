@@ -2,6 +2,7 @@
 import unittest
 
 from analyze import metrics, summarize
+from check_idle_cpu import cpu_ms
 
 
 def sample():
@@ -15,6 +16,16 @@ def sample():
 
 
 class BenchChecks(unittest.TestCase):
+    def test_cpu_uses_only_hook_presents_inside_the_workload_and_external_cpu(self):
+        trial = dict(sample(), kind="idle-anim", proc=[[1, 1000, 0, 1], [50_000_000, 1000, .008, 1]])
+        trial["markers"]["CMP_WORKLOAD_START"][0].update(animate=True, t_ns=0)
+        trial["markers"]["CMP_DONE"][0]["cpu_pct"] = 0
+        trial["presents"].extend([[60_000_000, "frame"], [70_000_000, "frame"]])
+        self.assertAlmostEqual(cpu_ms(trial), 1.6)
+        for bad in (dict(trial, present_source="in-app"), dict(trial, proc=[]), dict(trial, rc=1)):
+            with self.assertRaises(ValueError):
+                cpu_ms(bad)
+
     def test_bad_trials_are_reported_but_do_not_affect_medians(self):
         trial = sample()
         runs = [metrics(trial)]

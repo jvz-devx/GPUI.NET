@@ -50,6 +50,7 @@ internal sealed class ViewElement<T>(Entity<T> entity) : Element<AnyElement, boo
     ulong _renderedFrame;                 // the view frame that last ran Render: in that frame the tree is new (no record,
                                           // no replay); later paint-only frames keep the tree and may record and replay
     Mode _mode;
+    bool _animating;
 
 #if DEBUG
     // Sample by rendering normally instead of keeping the tree. Never build two live trees:
@@ -212,7 +213,8 @@ internal sealed class ViewElement<T>(Entity<T> entity) : Element<AnyElement, boo
                 if (st.Paint is not { OwnsBuffer: true, Children: null }) st.Paint = null;   // a lone buffer stays as storage
             }
             // A scroll moves what the records hold, and a RefreshPaint frame never replays, so recording on either is wasted.
-            if (window.Replay.IsScrollPaint || window.Replay.IsPaintRefreshFrame || window.ViewCache.ViewFrame < st.NextRecord)
+            if ((_animating && window.ViewCache.IsPaintOnlyViewFrame) || window.Replay.IsScrollPaint ||
+                window.Replay.IsPaintRefreshFrame || window.ViewCache.ViewFrame < st.NextRecord)
             {
                 child.Prepaint(window, cx);
                 return true;
@@ -269,6 +271,7 @@ internal sealed class ViewElement<T>(Entity<T> entity) : Element<AnyElement, boo
     /// <inheritdoc/>
     public override void Paint(GlobalElementId? id, Bounds bounds, ref AnyElement child, ref bool p, Window window, App cx)
     {
+        ulong before = window.AnimationPaintVersion;
         window.PushView(entity.Id);
         try
         {
@@ -312,6 +315,11 @@ internal sealed class ViewElement<T>(Entity<T> entity) : Element<AnyElement, boo
                     return;
             }
         }
-        finally { window.PopView(); }
+        finally
+        {
+            // Recording this subtree would copy all of its children into an already stale parent.
+            _animating = before != window.AnimationPaintVersion;
+            window.PopView();
+        }
     }
 }

@@ -30,10 +30,25 @@ static class AnimationPaintTests
     }
 
     // Text and boxes that read a model while rendering; nothing here changes while the canvas animates.
-    sealed class StaticPane(Entity<Model> model) : IRender<StaticPane>
+    sealed class StaticPane(Entity<Model> model, int rows) : IRender<StaticPane>
     {
-        public IIntoElement Render(Window window, Context<StaticPane> cx) =>
-            Ui.Div().FlexCol().Gap(2).Child($"value {model.Read(cx).Value}").Child(Ui.Div().W(60).H(10).Bg(Rgba.FromRgb(0x2ca02c)));
+        public IIntoElement Render(Window window, Context<StaticPane> cx)
+        {
+            var pane = Ui.Div().FlexCol().Gap(2).Child($"value {model.Read(cx).Value}").Child(Ui.Div().W(60).H(10).Bg(Rgba.FromRgb(0x2ca02c)));
+            if (rows > 0) pane.Child(Ui.Canvas<bool>((_, _, _) => true, (b, _, w, _) =>
+            {
+                for (int i = 0; i < rows; i++)
+                {
+                    string line = $"row {i}";
+                    w.WithElementState<object, bool>(new GlobalElementId(new ElementId("row", i)), (state, _) => (true, state ?? new object()));
+                    w.TextSystem.LayoutLine(line, 14, [new FontRun(line.Length, w.TextSystem.ResolveFont(new Font(Font.SystemUi)))]);
+                    var p = new Point(b.Left + i % 30 * 5, b.Top + i / 30 * 4);
+                    w.PaintQuad(new(new Bounds(p, new Size(4, 3)), default, Rgba.White, default, default));
+                    w.PaintUnderline(p, 3, new UnderlineStyle(1), Rgba.Black);
+                }
+            }).W(160).H(40));
+            return pane;
+        }
     }
 
     sealed class Root(Entity<AnimPane> anim, Entity<StaticPane> still) : IRender<Root>
@@ -49,7 +64,7 @@ static class AnimationPaintTests
         public Entity<Model> Model = null!;
 
         // inspectFirst: an inspector watches the first frame and detaches itself, as the bench app's driver does.
-        public Side(bool reuse, bool inspectFirst = false)
+        public Side(bool reuse, bool inspectFirst = false, int rows = 0)
         {
             Cx = TestAppContext.New(new Size(400, 100));
             Entity<AnimPane>? anim = null;
@@ -60,7 +75,7 @@ static class AnimationPaintTests
                 if (inspectFirst) window.Inspector = new FirstFrame();
                 anim = app.New(() => new AnimPane());
                 model = app.New(() => new Model());
-                return app.New(() => new Root(anim, app.New(() => new StaticPane(model))));
+                return app.New(() => new Root(anim, app.New(() => new StaticPane(model, rows))));
             }).Window;
             Anim = anim!;
             Model = model!;
@@ -140,6 +155,26 @@ static class AnimationPaintTests
                 if (step < 3) continue;
                 Equal(renders, d.RenderPasses, $"step {step}: no view renders while the canvas animates");
                 True(reused.Window.ViewCache.ViewReuseReplays > replays, $"step {step}: the sibling view replayed");
+            }
+        });
+
+        tests.Test("animation paint: a moving quad does constant scene and text work beside a growing view", () =>
+        {
+            foreach (int rows in new[] { 30, 240 })
+            {
+                using var side = new Side(true, rows: rows);
+                var w = side.Window;
+                for (int i = 0; i < 10; i++)
+                {
+                    side.Step();
+                    w.Scene.Finish(); // headless presents a paint-order copy, not the renderer's sorted scene
+                    if (i < 5) continue;
+                    var scene = w.Scene;
+                    True(scene.PrimitiveCount >= rows * 2);
+                    Equal(0, w.StateTransfers, $"{rows} rows: unchanged state moved");
+                    True(scene.Coalesced == 0 && scene.Patched == 1 && w.Replay.SceneReplays == 0 && w.TextSystem.LinesProcessed == 0,
+                        $"{rows} rows: coalesced {scene.Coalesced}, patched {scene.Patched}, replayed {w.Replay.SceneReplays}, lines {w.TextSystem.LinesProcessed}");
+                }
             }
         });
 

@@ -30,7 +30,7 @@ internal sealed partial class WaylandBackend : ILinuxBackend
         var dispatcher = _platform.EventDispatcher;
         dispatcher.Drain();
         if (_platform.IsQuitting) return;
-        var events = Connection.PollOnce(maxWaitMs, dispatcher.WakeFd, Seat.RepeatTimerFd);
+        var events = Connection.PollOnce(maxWaitMs, dispatcher.WakeFd, Seat.RepeatTimerFd, dispatcher.TimerFd);
         if ((events & (WaylandPollEvents.Disconnected | WaylandPollEvents.Error)) != 0)
             throw new InvalidOperationException($"Wayland display disconnected: errno {Connection.GetError()}, protocol {Connection.GetProtocolError()}.");
         if ((events & WaylandPollEvents.RepeatTimer) != 0) Seat.OnRepeatTimerReady();
