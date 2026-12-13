@@ -17,9 +17,58 @@ static class WindowsRendererSelectionTests
                 RendererSelection.Choice(name, RendererPreference.Direct3D11),
                 () => throw new Exception("unexpected preflight"), Create, NoDirect3D11).Create(NoFallback, out _)));
 
-        tests.Test("windows renderer: Auto, wgpu and CPU overrides win over Direct3D11", () =>
+        tests.Test("windows renderer: Auto picks hardware Direct3D11 first, then wgpu, then software-gdi, after one preflight", () =>
         {
-            foreach (string name in new[] { "auto", "wgpu", "cpu" })
+            int preflights = 0, direct3D11 = 0;
+            SurfacePreflight Passed() { preflights++; return SurfacePreflight.Passed(); }
+            RendererSelection.Startup Auto(StubFactory factory, Func<IRenderer> createDirect3D11) => new(
+                RendererSelection.Choice(null, RendererPreference.Auto), Passed, Create, createDirect3D11, key => key == "wgpu" ? factory : null);
+
+            var wgpu = new StubFactory(surface);
+            var first = Auto(wgpu, () => { direct3D11++; return new StubRenderer("d3d11"); });
+            using (var renderer = first.Create(NoFallback, out var reason))
+            {
+                Assert.Equal("d3d11", renderer.Info.Renderer);
+                Assert.Null(reason);
+            }
+            Assert.Equal(1, preflights);
+            Assert.Equal(1, direct3D11);
+            Assert.Equal(0, wgpu.Created, "wgpu is not started when Direct3D 11 is");
+            Assert.Null(first.Direct3D11Skipped);
+
+            const string noHardware = "D3D11 requires a hardware adapter, got Microsoft Basic Render Driver.";
+            var second = Auto(wgpu, () => throw new PlatformNotSupportedException(noHardware));
+            using (var renderer = second.Create(NoFallback, out var reason))
+            {
+                Assert.Equal("wgpu", renderer.Info.Renderer);
+                Assert.Null(reason);
+            }
+            Assert.Equal(2, preflights);
+            Assert.Equal(1, wgpu.Created);
+            Assert.Equal("d3d11 startup failed: " + noHardware, second.Direct3D11Skipped);
+
+            var failing = new StubFactory(surface, "adapter lost");
+            using (var renderer = Auto(failing, () => throw new PlatformNotSupportedException(noHardware))
+                .Create(_ => new StubRenderer("software-gdi", true), out var reason))
+            {
+                Assert.Equal("software-gdi", renderer.Info.Renderer);
+                Assert.Equal($"d3d11 startup failed: {noHardware}; wgpu CreateForSurface failed: adapter lost", reason);
+            }
+
+            var blocked = new RendererSelection.Startup(RendererSelection.Choice(null, RendererPreference.Auto),
+                () => SurfacePreflight.Fail("no interactive desktop", SurfacePreflight.DxgiNotCurrentlyAvailable), Create,
+                NoDirect3D11, key => key == "wgpu" ? wgpu : null);
+            using (var renderer = blocked.Create(_ => new StubRenderer("software-gdi", true), out var reason))
+            {
+                Assert.Equal("software-gdi", renderer.Info.Renderer);
+                Assert.True(reason?.Contains("swap-chain preflight failed: no interactive desktop") == true, reason);
+            }
+            Assert.Equal(1, wgpu.Created, "a failed preflight starts neither GPU renderer");
+        });
+
+        tests.Test("windows renderer: wgpu and CPU overrides win over Direct3D11", () =>
+        {
+            foreach (string name in new[] { "wgpu", "cpu" })
             {
                 var factory = new StubFactory(surface);
                 var startup = new RendererSelection.Startup(RendererSelection.Choice(name, RendererPreference.Direct3D11),

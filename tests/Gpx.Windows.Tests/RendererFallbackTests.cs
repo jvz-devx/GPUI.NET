@@ -63,6 +63,7 @@ static class RendererFallbackTests
 
             t.Test("renderer/preflight passes: wgpu is created; a throwing factory becomes the reason", () =>
             {
+                // Auto reaches wgpu here because the stub Direct3D 11 startup throws.
                 var ok = TryCreateWgpu(new DesktopRendererRequest("auto"), new CountingFactory(), () => SurfacePreflight.Passed(), _ => new StubRenderer(), out var none);
                 Assert.True(ok is StubRenderer); Assert.Null(none);
                 foreach (var choice in new[] { "auto", "wgpu" })
@@ -71,7 +72,8 @@ static class RendererFallbackTests
                     var r = TryCreateWgpu(new DesktopRendererRequest(choice), f, () => SurfacePreflight.Passed(), x => x.CreateForSurface(default, new IntSize(8, 8), 1), out var reason);
                     Assert.Null(r);
                     Assert.Equal(1, f.Created);
-                    Assert.Equal("wgpu CreateForSurface failed: adapter lost", reason);
+                    Assert.Equal((choice == "auto" ? "d3d11 startup failed: unexpected D3D11 startup; " : "")
+                        + "wgpu CreateForSurface failed: adapter lost", reason);
                 }
             });
 
@@ -81,7 +83,7 @@ static class RendererFallbackTests
                 SurfacePreflight Pf() { preflights++; return SurfacePreflight.Passed(); }
                 var cases = new (string Choice, IRendererFactoryBackend? Factory, string? Expect)[]
                 {
-                    ("auto", null, "no \"wgpu\" IRendererFactory registered"),
+                    ("wgpu", null, "no \"wgpu\" IRendererFactory registered"),
                     ("wgpu", new CountingFactory(supports: false), "does not support Win32Hwnd"),
                     ("software", new CountingFactory(), null),
                     ("cpu", new CountingFactory(), null),

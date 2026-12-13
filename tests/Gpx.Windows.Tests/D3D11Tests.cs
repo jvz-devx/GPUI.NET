@@ -27,6 +27,7 @@ static class D3D11Tests
         Offscreen("DirectWrite glyph and premultiplied BGRA image atlas", Atlas);
         Offscreen("surface generations, resize and destroy", Surfaces);
         t.WindowsOnly("desktop/GPX_RENDERER=d3d11 presents, blocks and recovers after resize", "Windows HWND only", Desktop);
+        t.WindowsOnly("desktop/Auto opens a window on Direct3D 11 when a hardware device exists, and not on software-only machines", "Windows HWND only", AutoDesktop);
     });
 
     // D3D_DRIVER_TYPE_HARDWARE can succeed on Basic Render. Use the independent DXGI inventory
@@ -58,6 +59,7 @@ static class D3D11Tests
         if (!warp) Assert.False(info.Adapter.Contains("Basic Render Driver"), info.Adapter);
         Assert.True(info.Driver.Contains("FL11_0"), info.Driver);
         if (info.Adapter.Contains("VMware", StringComparison.OrdinalIgnoreCase)) Assert.Equal("VirtualGpu", info.DeviceType);
+        if (!warp) Assert.True(info.DeviceType is "IntegratedGpu" or "DiscreteGpu" or "VirtualGpu", info.DeviceType);
     }
 
     static RgbaImage Draw(IRenderer r, Scene scene)
@@ -201,6 +203,33 @@ static class D3D11Tests
         r.Dispose(); // with live content; the using scope disposes again
         host.DestroySurface(id); // SurfaceSource detaches after a switch to the software renderer
         Assert.Throws<ObjectDisposedException>(() => host.UploadSurface(id, 4, new(1, 1), [0, 0, 0, 0]));
+    }
+
+    static void AutoDesktop()
+    {
+        if (WindowsEnvironment.SessionId == 0 || !WindowsEnvironment.WindowStationVisible)
+            throw new TestSkippedException("No interactive desktop for an HWND swap chain");
+        bool warp = UseWarp();
+        var preflight = SwapChainPreflight.Run();
+        if (!preflight.Ok) throw new TestSkippedException("HWND preflight: " + preflight.Problem);
+
+        using var restore = Shared.WithoutRendererOverride();
+        var w = (WindowsWindow)Shared.Platform.OpenWindow(new WindowOptions { Title = "gpx-auto", Show = false,
+            Focus = false, Bounds = new(50, 50, 120, 80) });
+        try
+        {
+            Console.WriteLine("   " + w.RendererInfo + " | fallback: " + (w.FallbackReason ?? "-"));
+            if (warp) Assert.False(w.Renderer is D3D11Renderer, "Auto must not open software-only D3D11: " + w.RendererInfo);
+            else
+            {
+                Assert.True(w.Renderer is D3D11Renderer, $"got {w.RendererInfo}, fallback: {w.FallbackReason}");
+                Assert.Null(w.FallbackReason);
+                CheckInfo(w.RendererInfo, warp: false);
+            }
+            w.DrawSolid(Green);
+            Pixel(Assert.NotNull(w.CaptureFrame()), 5, 5, Green);
+        }
+        finally { w.Dispose(); Shared.Pump(); }
     }
 
     static void Desktop()

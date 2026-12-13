@@ -39,7 +39,8 @@ portable/switch-back/the gate's DXGI probe runs at most once per second while th
 portable/switch-back/GPX_WINDOWS_SWITCH_BACK_AFTER_MS: default 2000 ms, custom value, off/0 keeps the window on software-gdi
 windows dispatcher: Windows stop releases pending and future Send
 windows renderer: Windows honors a registered explicit renderer and rejects an unknown name
-windows renderer: Auto, wgpu and CPU overrides win over Direct3D11
+windows renderer: Auto picks hardware Direct3D11 first, then wgpu, then software-gdi, after one preflight
+windows renderer: wgpu and CPU overrides win over Direct3D11
 windows renderer: Direct3D11 reports session 0 and startup failures on software-gdi
 windows dispatcher: shutdown during injected Windows wake signals outside the queue lock
 portable/open-with-system/request: ShellExecuteW(no owner, "open", the path unchanged, no parameters, no directory, SW_SHOWDEFAULT) on a named background thread; an empty path starts nothing

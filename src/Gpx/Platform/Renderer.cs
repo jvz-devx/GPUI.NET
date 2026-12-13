@@ -6,11 +6,11 @@ namespace Gpx;
 /// A nonblank GPX_RENDERER overrides this preference, including GPX_RENDERER=auto.</summary>
 public enum RendererPreference
 {
-    /** <summary>Platform default.</summary> */ Auto,
+    /** <summary>Platform default: Direct3D 11 on Windows when a hardware device exists, otherwise wgpu where it starts.</summary> */ Auto,
     /** <summary>wgpu renderer (Gpx.Renderer.Wgpu).</summary> */ Wgpu,
     /** <summary>Native Metal renderer (macOS).</summary> */ Metal,
     /** <summary>CPU CoreGraphics fallback (macOS).</summary> */ CoreGraphics,
-    /// <summary>Built-in Direct3D 11 renderer on Windows, with a software fallback if unavailable.
+    /// <summary>Built-in Direct3D 11 renderer on Windows only (no wgpu), with a software fallback if unavailable.
     /// Other desktop backends throw <see cref="PlatformNotSupportedException"/>.</summary>
     Direct3D11,
     /** <summary>Use the platform's CPU renderer without attempting to start wgpu.</summary> */ Software

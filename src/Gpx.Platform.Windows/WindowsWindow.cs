@@ -1,4 +1,4 @@
-// Win32 window (upstream gpui_windows window.rs and events.rs). Renders through wgpu (DX12), opt-in Direct3D 11 or software-gdi.
+// Win32 window (upstream gpui_windows window.rs and events.rs). Renders through Direct3D 11 by default, wgpu (DX12) or software-gdi.
 // UI thread only; sizes are logical pixels unless a member says device pixels.
 using System.Runtime.Versioning;
 using Gpx.Platform.Windows.Input;

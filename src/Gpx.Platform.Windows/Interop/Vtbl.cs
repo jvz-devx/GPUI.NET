@@ -60,7 +60,7 @@ internal static class Vt
     public static class ID3D11Device { public const int CreateBuffer = 3; public const int CreateTexture2D = 5;
         public const int CreateShaderResourceView = 7; public const int CreateRenderTargetView = 9;
         public const int CreateVertexShader = 12; public const int CreatePixelShader = 15; public const int CreateBlendState = 20;
-        public const int CreateRasterizerState = 22; public const int CreateSamplerState = 23;
+        public const int CreateRasterizerState = 22; public const int CreateSamplerState = 23; public const int CheckFeatureSupport = 33;
         public const int GetDeviceRemovedReason = 39; }
     public static class ID3D11DeviceContext { public const int VSSetConstantBuffers = 7; public const int PSSetShaderResources = 8;
         public const int PSSetShader = 9; public const int PSSetSamplers = 10; public const int VSSetShader = 11;

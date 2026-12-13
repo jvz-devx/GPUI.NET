@@ -134,7 +134,9 @@ While blocked, `Draw` still uploads the scene (so `Capture` re-renders offscreen
 configures nor acquires; macOS's deferred-present timer keeps retrying. The first acquire after the gate opens reconfigures from
 scratch. A block lasting `FallbackAfter` (default 3 s, `GPX_WGPU_FALLBACK_AFTER_MS`, `off` disables) raises `FallbackRequested` once:
 Windows swaps to software-gdi, X11 and Wayland to their software renderers, macOS to built-in Metal. The swap is deferred until outside
-`Draw`, with a full redraw because the atlas changed. Windows can switch back to wgpu ([Windows backend, section 6a](WINDOWS-BACKEND.md)).
+`Draw`, with a full redraw because the atlas changed. Windows can switch back to its GPU renderer ([Windows backend, section 6a](WINDOWS-BACKEND.md)).
+On Windows, Auto uses the built-in Direct3D 11 renderer when a hardware device exists, so wgpu draws a window there only when it is
+requested (`RendererPreference.Wgpu`, `GPX_RENDERER=wgpu`) or Direct3D 11 cannot start ([Direct3D 11](WINDOWS-BACKEND.md#direct3d-11)).
 `WgpuContext.PollWait` skips the native poll after reported device loss. Diagnostics: `PresentBlockedReason`, `BlockedFrames`,
 `Recoveries`, `ConfigureCount`, `FallbackRequests`, `SurfaceLostRecoveries`, `SurfaceOutdatedRecoveries`, `PresentErrors`; stderr
 `[gpx] wgpu: presenting blocked (…)` / `presenting resumed after N ms …` / `presenting blocked too long (…); fallback requested`

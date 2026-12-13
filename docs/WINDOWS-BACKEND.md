@@ -6,7 +6,8 @@ code here is original, and files cite the upstream file whose *behavior* they mi
 has been tested on a Windows desktop and what remains open.
 
 ## 1. Direction
-- Auto uses wgpu through the HWND surface. [Direct3D 11](#direct3d-11) is a separate, opt-in hardware renderer.
+- Auto uses the built-in [Direct3D 11](#direct3d-11) renderer on a hardware device, and wgpu (DX12) through the HWND surface when
+  there is none. Either can be requested explicitly.
 - Custom-rendered UI, not a wrapper around OS widgets, with real OS behavior: per-monitor DPI, Win32 keyboard/IME, clipboard, menus,
   cursors and UI Automation (section 7). Linux uses the same wgpu binding through `PlatformSurface` and the same module structure
   (Platform / Window / Dispatcher / TextSystem / input mapping).
@@ -34,10 +35,13 @@ Gpx.Renderer.Wgpu      wgpu-native: DX12 swap chain on the HWND, atlas textures,
 ```
 
 Renderer selection per window (`WindowsWindow.CreateRenderer` → `Rendering/RendererSelection.cs`): `GPX_RENDERER` env, else
-`WindowOptions.Renderer`; `auto`/`wgpu` → `Renderers.Find("wgpu")` with `Supports(Win32Hwnd)` → **swap-chain preflight** (section 6a)
-→ `CreateForSurface`. If no factory is registered, the preflight fails or the factory throws, the window uses `software-gdi`
+`WindowOptions.Renderer`. `auto` runs the **swap-chain preflight** (section 6a) once, then creates the Direct3D 11 renderer; if
+that fails (no hardware FL11_0 device, for example only the Microsoft Basic Render Driver), it uses `Renderers.Find("wgpu")` with
+`Supports(Win32Hwnd)` → `CreateForSurface`, as `wgpu` does (`wgpu` runs the same preflight). `d3d11` uses only Direct3D 11. If
+the preflight fails, no factory is registered or every GPU renderer fails to start, the window uses `software-gdi`
 (`RendererInfo.IsSoftware` true) and records why in `IPlatformWindow.FallbackReason` (public:
-`WindowsWindowSimulation.GetRendererFallbackReason(window)`). `GPX_RENDERER=software` selects it without a fallback.
+`WindowsWindowSimulation.GetRendererFallbackReason(window)`); for `auto` the reason names the Direct3D 11 failure and the wgpu
+one. `GPX_RENDERER=software` selects it without a fallback.
 
 Where work runs: layout, Scene building and input dispatch on the CPU (UI thread, same on all platforms); text shaping, bidi and glyph
 rasterization on the CPU (DirectWrite; A8 / BGRA emoji uploaded once into the atlas). Scene drawing runs on the **GPU** with a hardware
@@ -47,11 +51,23 @@ composites both.
 
 ### Direct3D 11
 
-Set `WindowOptions.Renderer = RendererPreference.Direct3D11` or run with `GPX_RENDERER=d3d11`. This is not a
-`GPX_WGPU_BACKEND` setting. It requires a hardware D3D11 device at feature level 11_0 and does not require
-wgpu-native. Auto selection is unchanged. Check `Window.RendererInfo` for `d3d11`, `Dx11` and `IsSoftware=false`.
-If the desktop preflight or device setup fails, the window uses GDI and reports the reason. A switch after
-device loss retries the requested renderer, not a different GPU API.
+Auto uses it when a hardware D3D11 device at feature level 11_0 exists. `WindowOptions.Renderer =
+RendererPreference.Direct3D11` or `GPX_RENDERER=d3d11` requests it alone; `RendererPreference.Wgpu` or `GPX_RENDERER=wgpu`
+keeps wgpu. This is not a `GPX_WGPU_BACKEND` setting, and it does not load wgpu-native. Check `Window.RendererInfo` for
+`d3d11`, `Dx11` and `IsSoftware=false`. If the desktop preflight or device setup fails, `d3d11` uses GDI and reports the
+reason, and `auto` tries wgpu first. A switch after device loss retries the same choice (for `auto`: Direct3D 11, then wgpu).
+
+Its shaders are compiled ahead of time, so the first frame does not compile pipelines. On the R16 Windows VM (Intel UHD
+virtual function, same build, 5 runs) it reached the first frame in 217 ms against 480 ms for wgpu on DX12, with 8.6% against
+11.1% CPU at idle with the animation and 103 MB against 126 MB working set (`bench/compare/REPORT.md`, Windows).
+Differences from wgpu on Windows:
+
+- No native GPU surface targets (`SurfaceSource.TryCreateNativeTarget` returns null, so GPU producers fall back to CPU uploads).
+  A window that hosts a wgpu producer must request `RendererPreference.Wgpu`.
+- Every frame is drawn in full; there is no partial redraw.
+- It presents through an HWND flip-model swap chain, not a DirectComposition visual, so during a live resize the last frame
+  is stretched until the next one rather than clipped.
+- Each window has its own D3D11 device; wgpu windows share one context.
 
 The renderer batches the same scene as wgpu, including glyph and image atlases, RGBA surface uploads and
 four-sample path coverage. Capture reads back the last offscreen render target, not the desktop. Native

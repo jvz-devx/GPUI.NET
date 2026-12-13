@@ -62,9 +62,13 @@ static class WorkbenchAutomation
         {
             for (int i = 0; i < 20 && NativeFacts.DrawCount(w) == 0; i++) await Settle(1);
             var ri = w.RendererInfo;
-            bool d3d11 = string.Equals(Renderers.EnvironmentOverride?.Trim(), "d3d11", StringComparison.OrdinalIgnoreCase);
-            d.Add("renderer", d3d11 ? "backend-d3d11" : "backend-dx12-or-vulkan",
-                d3d11 ? ri is { Renderer: "d3d11", Backend: "Dx11", IsSoftware: false } : ri.Backend is "Dx12" or "Vulkan",
+            // Auto picks the built-in Direct3D 11 renderer on hardware and wgpu (DX12/Vulkan) when that cannot start;
+            // GPX_RENDERER=d3d11 or wgpu pins one of them.
+            string choice = Renderers.EnvironmentOverride?.Trim().ToLowerInvariant() ?? "auto";
+            bool onD3D11 = ri is { Renderer: "d3d11", Backend: "Dx11", IsSoftware: false };
+            bool onWgpu = ri.Backend is "Dx12" or "Vulkan";
+            d.Add("renderer", choice switch { "d3d11" => "backend-d3d11", "wgpu" => "backend-dx12-or-vulkan", _ => "backend-d3d11-or-dx12-or-vulkan" },
+                choice switch { "d3d11" => onD3D11, "wgpu" => onWgpu, _ => onD3D11 || onWgpu },
                 WorkbenchDiagnostics.Describe(ri));
             d.Add("renderer", "no-fallback", WindowsWindowSimulation.GetRendererFallbackReason(w) is null, WindowsWindowSimulation.GetRendererFallbackReason(w) ?? ri.Renderer + " renderer in use");
             d.Add("renderer", "hardware-adapter", !WorkbenchDiagnostics.SoftwareOrWarp(ri), WorkbenchDiagnostics.Describe(ri) + " (informational: a WARP/CPU adapter is labelled, not failed)", informational: true);

@@ -33,8 +33,12 @@ internal static class RendererSelection
             return fallback;
         }
 
+        /// <summary>Why Auto did not use Direct3D 11 the last time it created a renderer (null when it did, or for other choices).</summary>
+        public string? Direct3D11Skipped { get; private set; }
+
         public IRenderer? TryCreateGpu(out string? reason)
         {
+            if (request.IsAutomatic) return TryCreateAutomatic(out reason);
             try
             {
                 var selection = request.Select(SurfaceKind.Win32Hwnd, "renderer 'metal' is not available on Windows",
@@ -48,6 +52,23 @@ internal static class RendererSelection
                 reason = $"d3d11 startup failed: {error.Message}";
                 return null;
             }
+        }
+
+        // Auto: the built-in Direct3D 11 renderer on a hardware FL11_0 device first (precompiled shaders, so no compile on the
+        // first frame), then the registered wgpu factory (DX12, or WARP where it picks it), then the caller's software-gdi. Both
+        // GPU renderers need a DXGI swap chain on the HWND, so one preflight covers both.
+        IRenderer? TryCreateAutomatic(out string? reason)
+        {
+            Direct3D11Skipped = null;
+            reason = PreflightProblem(preflight(), wgpu: true);
+            if (reason is not null) return null;
+            try { return createDirect3D11(); }
+            catch (Exception error) { Direct3D11Skipped = $"d3d11 startup failed: {error.Message}"; }
+            var selection = request.Select(SurfaceKind.Win32Hwnd, "renderer 'metal' is not available on Windows",
+                find: find ?? Renderers.FindBackend);
+            var renderer = selection.TryCreate(create, out reason, out _);
+            if (renderer is null) reason = Direct3D11Skipped + "; " + reason;
+            return renderer;
         }
     }
 

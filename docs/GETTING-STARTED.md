@@ -86,7 +86,7 @@ dotnet run --file packaging/first-hour.cs -- --pack --aot --work /tmp/first-hour
 what a hand-written launcher does:
 
 ```csharp
-Renderers.Register(new WgpuRendererFactory());          // wgpu first; the CPU renderer is the fallback
+Renderers.Register(new WgpuRendererFactory());          // GPU first (on Windows, Direct3D 11 before wgpu); CPU is the fallback
 IPlatform platform = OperatingSystem.IsWindows() ? new WindowsPlatform()
     : OperatingSystem.IsMacOS() ? new MacPlatform()     // arm64 only
     : new LinuxPlatform();                              // Wayland, else X11

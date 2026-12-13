@@ -56,10 +56,21 @@ internal sealed unsafe partial class D3D11Device : IDisposable
                 throw new PlatformNotSupportedException($"D3D11 requires a hardware adapter, got {name}.");
 
             if (_hwnd != 0) CreateSwapChain(adapter, size);
-            return new("d3d11", "Dx11", name, software ? "Cpu" : desc.VendorId == 0x15ad ? "VirtualGpu" : "Unknown", software,
+            return new("d3d11", "Dx11", name, DeviceType(software, desc.VendorId), software,
                 $"Direct3D 11 FL11_0 ({desc.VendorId:X4}:{desc.DeviceId:X4})");
         }
         finally { Release(ref adapter1); Release(ref adapter); Release(ref dxgi); }
+    }
+
+    // The same names as wgpu's adapter types. A unified-memory adapter is integrated (D3D11_FEATURE_D3D11_OPTIONS2).
+    string DeviceType(bool software, uint vendor)
+    {
+        if (software) return "Cpu";
+        if (vendor == 0x15ad) return "VirtualGpu";
+        D3D11_FEATURE_DATA_D3D11_OPTIONS2 options = default;
+        int hr = ((delegate* unmanaged[Stdcall]<nint, int, void*, uint, int>)Slot(_device, Vt.ID3D11Device.CheckFeatureSupport))
+            (_device, 14 /* D3D11_FEATURE_D3D11_OPTIONS2 */, &options, (uint)sizeof(D3D11_FEATURE_DATA_D3D11_OPTIONS2));
+        return hr < 0 ? "Unknown" : options.UnifiedMemoryArchitecture != 0 ? "IntegratedGpu" : "DiscreteGpu";
     }
 
     void CreateSwapChain(nint adapter, IntSize size)
@@ -173,6 +184,13 @@ internal sealed unsafe partial class D3D11Device : IDisposable
         public uint VendorId, DeviceId, SubSysId, Revision;
         public nuint DedicatedVideoMemory, DedicatedSystemMemory, SharedSystemMemory;
         public uint LuidLow, LuidHigh, Flags;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct D3D11_FEATURE_DATA_D3D11_OPTIONS2
+    {
+        public int PSSpecifiedStencilRefSupported, TypedUAVLoadAdditionalFormats, ROVsSupported, ConservativeRasterizationTier;
+        public int TiledResourcesTier, MapOnDefaultTextures, StandardSwizzle, UnifiedMemoryArchitecture;
     }
 
     [StructLayout(LayoutKind.Sequential)]
