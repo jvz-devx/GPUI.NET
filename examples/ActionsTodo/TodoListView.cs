@@ -56,6 +56,7 @@ public sealed class TodoListView : IRender<TodoListView>
         _store.Update(cx, (s, c) => s.Add(text, c));
         _input.Update(cx, (t, c) => t.SetText("", c));
         Selected = _store.Read(cx).Items.Count - 1;
+        cx.Notify();
     }
 
     TodoItem? SelectedItem(App cx)

@@ -322,7 +322,8 @@ see the [Counter self-test](../examples/Counter/CounterSelfTest.cs) and its
 13. **Notify the view whose `Render` reads what you changed.** A field of a plain object, a static, or state changed in an
    `OnNextFrame` callback stays on screen until something notifies that view or refreshes the window: call `cx.Notify()`,
    observe the entity that holds it (`cx.Observe`), or call `window.Refresh()`. State read only while a canvas paints
-   needs `window.RefreshPaint()`.
+   needs `window.RefreshPaint()`. [GPX2001](ANALYZERS.md#gpx2001) warns when a handler or context method has a path
+   that changes rendered view or model state without notifying. The code fix adds the call when it can run on every path.
 
 ## Renderers
 

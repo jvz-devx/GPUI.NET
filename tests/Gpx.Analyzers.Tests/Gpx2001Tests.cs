@@ -102,7 +102,7 @@ public static class Gpx2001Tests
                 {
                     Count = Count + 0;
                     return Ui.Div().Id("view").Child(Count.ToString())
-                        .OnClick(cx.Listener<ClickEvent>((self, e, w, c) => { self.Count++; if (self.Count > 3) c.Notify(); }))
+                        .OnClick(cx.Listener<ClickEvent>((self, e, w, c) => { {|GPX2001:self.Count++|}; if (self.Count > 3) c.Notify(); }))
                         .OnMouseDown(MouseButton.Left, cx.Listener<MouseDownEvent>((self, e, w, c) => { self.Count++; w.Refresh(); }))
                         .OnMouseUp(MouseButton.Left, cx.Listener<MouseUpEvent>((self, e, w, c) => { self.Count++; Changed(c); }))
                         .OnMouseMove(cx.Listener<MouseMoveEvent>((self, e, w, c) => { self.Hidden++; self.OnlyInListener = self.OnlyInListener + 1; }));
@@ -113,7 +113,7 @@ public static class Gpx2001Tests
                 public void B(Context<View> cx) { Count++; ((App)cx).Notify(cx.EntityId); }
                 public void C(Context<View> cx, Window w) { Count++; w.RequestAnimationFrame(); }
                 public void D(Context<View> cx) { Count++; cx.RefreshWindows(); }
-                public void E(Context<View> cx) { Count++; Other!.Update(cx, (o, c) => { }); }
+                public void E(Context<View> cx) { {|GPX2001:Count++|}; Other!.Update(cx, (o, c) => { }); }
                 public void F(App app) { Count++; }
                 public void G(Context<View> cx) { void Later() => Count++; Later(); }
                 public void H(Context<View> cx) { Count++; cx.Notify(); }
@@ -250,6 +250,80 @@ public static class Gpx2001Tests
             var after = Verify.DocumentDiagnostics(changed);
             Assert.Equal(0, after.Length, string.Join("\n", after.Select(Compiler.Describe)) + "\n" + text);
         });
+
+        t.Test("paths: early exits, split notifications, finally and helper chains", () => Verify.Diagnostics(Source.Gpx + """
+            sealed class View : IRender<View>, IEventEmitter<int>
+            {
+                int Count;
+                public IIntoElement Render(Window window, Context<View> cx) => Ui.Div().Child(Label());
+                string Label() => Format();
+                string Format() => Count.ToString();
+                void Changed(Context<View> c) => Send(c);
+                static void Send(Context<View> c) => c.Notify();
+                void Maybe(bool ok, Context<View> c) { if (ok) Changed(c); }
+                public void Bad(bool ok, Context<View> c) { {|GPX2001:Count++|}; if (!ok) return; Changed(c); }
+                public void AlsoBad(bool ok, Context<View> c) { {|GPX2001:Count++|}; Maybe(ok, c); }
+                public void Event(Context<View> c) { {|GPX2001:Count++|}; c.Emit(Count); }
+                public void Good(bool ok, Window w, Context<View> c)
+                {
+                    if (!ok) return;
+                    Count++;
+                    if (Count > 0) { c.Emit(Count); Changed(c); } else w.Refresh();
+                }
+                public void Always(Context<View> c) { try { Count++; } finally { c.Notify(); } }
+                public void Local(Context<View> c) { void Refresh() => c.Notify(); Count++; Refresh(); }
+                public void Peer(Context<View> c, Context<View> peer) { {|GPX2001:Count++|}; peer.Notify(); }
+                public void Split(bool ok, Context<View> c)
+                {
+                    if (ok) { Count++; c.Notify(); }
+                    else {|GPX2001:Count--|};
+                }
+            }
+            """));
+
+        t.Test("paths: Listener and Spawn TryUpdate callbacks use their own context", () => Verify.Diagnostics("""
+            using Gpx;
+            using System.Threading.Tasks;
+            sealed class View : IRender<View>
+            {
+                int Count;
+                public IIntoElement Render(Window w, Context<View> cx) =>
+                    Ui.Div().Id("n").Child(Count.ToString()).OnClick(cx.Listener<ClickEvent>((v, e, win, c) =>
+                    {
+                        {|GPX2001:v.Count++|};
+                        if (v.Count > 3) c.Notify();
+                    }));
+                public void Later(Context<View> cx) => cx.Spawn(async (weak, app) =>
+                {
+                    await Task.Yield();
+                    weak.TryUpdate(app, (v, inner) => { {|GPX2001:v.Count++|}; if (v.Count > 3) inner.Notify(); });
+                    weak.TryUpdate(app, (v, inner) => { if (v.Count > 3) { v.Count++; inner.Notify(); } });
+                });
+            }
+            """));
+
+        t.Test("paths: tracked model reads cover methods and Update, with fixes", () => Verify.CodeFixEdits(Source.Gpx + """
+            sealed class Store
+            {
+                public int Value { get; set; }
+                public int Other, Hidden;
+                public Store(Context<Store> c) { Value = 0; }
+                public void Bump(Context<Store> state) => {|GPX2001:Value++|};
+                public void Ignore(Context<Store> c) => Hidden++;
+            }
+            sealed class View : IRender<View>
+            {
+                readonly Entity<Store> store = null!;
+                public IIntoElement Render(Window w, Context<View> cx) => Ui.Div().Child(Label(cx));
+                string Label(App app)
+                {
+                    store.Update(app, (s, _) => s.Other++);
+                    var model = store.Read(app);
+                    return model.Value.ToString() + store.Read(app, (s, a) => s.Other);
+                }
+                public void Change(App app) => store.Update(app, (s, inner) => { {|GPX2001:s.Other = 2|}; });
+            }
+            """, ("=> Value++;", "{ Value++; state.Notify(); }"), ("s.Other = 2;", "s.Other = 2; inner.Notify();")));
 
         // Break-it: five misuse variants. Marked ones are caught; the others are documented gaps (docs/ANALYZERS.md#gpx2001).
         t.Test("break-it: Spawn then TryUpdate and Subscribe handlers are caught; aliases, other types and object methods are gaps", () => Verify.Diagnostics("""

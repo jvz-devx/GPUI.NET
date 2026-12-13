@@ -151,10 +151,10 @@ public sealed class WorkbenchView : IRender<WorkbenchView>
             .OnAction<WidenSidebar>((_, _, app) => Update(state, app, (st, c2) => st.SetSidebarWidth(st.SidebarWidth + 20, c2)))
             .OnAction<NarrowSidebar>((_, _, app) => Update(state, app, (st, c2) => st.SetSidebarWidth(st.SidebarWidth - 20, c2)))
             .OnAction<FocusFilter>((_, w, app) => w.Focus(_filter.Read(app).FocusHandle))
-            .OnAnyMouseMove((e, _, app) =>
+            .OnAnyMouseMove((e, w, app) =>
             {
                 if (_drag is not { } d) return;
-                if (e.PressedButton != MouseButton.Left) { _drag = null; return; }
+                if (e.PressedButton != MouseButton.Left) { _drag = null; w.Refresh(); return; }
                 Update(state, app, (st, c2) => st.SetSidebarWidth(d.StartWidth + e.Position.X - d.StartX, c2));
             })
             .OnAnyMouseUp((_, w, _) => { if (_drag is not null) { _drag = null; w.Refresh(); } })

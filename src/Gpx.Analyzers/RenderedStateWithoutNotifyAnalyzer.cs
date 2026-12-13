@@ -2,24 +2,10 @@ using System.Collections.Concurrent;
 
 namespace Gpx.Analyzers;
 
-/// <summary>GPX2001: a listener, update or <c>Context&lt;T&gt;</c> method of a view <c>T : IRender&lt;T&gt;</c> that changes state
-/// <c>T.Render</c> reads and does not notify. Checked per view type, over the type's own code:
-/// <list type="number">
-/// <item>R(T): the fields and auto-properties of T that Render reads through <c>this</c>, directly or in a method or property
-/// getter of T that Render calls (one level). Reads inside Render's deferred callbacks (listeners, observers, Spawn) do not
-/// count: they don't decide what is drawn.</item>
-/// <item>Writes to a member of R(T) through <c>this</c> or the callback's state parameter: assignment, compound assignment,
-/// <c>++</c>/<c>--</c>, <c>??=</c>, an element store (<c>list[i] = x</c>), or a mutating call on a BCL collection
-/// (<c>Add</c>, <c>Remove</c>, <c>Clear</c>, ...). Writes count in a lambda the timing table classifies as InlineLeased or
-/// DeferredLeased that takes T and <c>Context&lt;T&gt;</c> (a listener, <c>Update</c>, <c>Observe</c>, ...), and directly in an
-/// instance method of T that takes <c>Context&lt;T&gt;</c>. Writes through <c>this</c> also count in a Deferred lambda inside an
-/// instance member of T that has no <c>Context&lt;T&gt;</c> (a raw element listener, <c>app.Defer</c>), without a code fix. Render, the helpers of step 1, constructors, local functions and
-/// self-observers (<c>ObserveSelf</c>, <c>Observe(cx.Entity, ...)</c>, which run because T just notified) are skipped.</item>
-/// <item>The body is silent when it notifies T (<c>Context&lt;T&gt;.Notify</c>, <c>Entity&lt;T&gt;.Notify</c>,
-/// <c>App.Notify(id)</c>), refreshes (<c>Window.Refresh</c>, <c>RefreshPaint</c>, <c>RequestAnimationFrame</c>,
-/// <c>App.RefreshWindows</c>/<c>Refresh</c>), or passes an App, Context or Window to any call, whose callee may notify.</item>
-/// </list>
-/// One diagnostic per body, at its first write.</summary>
+using Bodies = ConcurrentDictionary<ISymbol, ImmutableArray<IOperation>>;
+
+/// <summary>GPX2001: the first write in each handler or Context method with a path that
+/// changes state read by Render but neither notifies that entity nor refreshes the window.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class RenderedStateWithoutNotifyAnalyzer() : GpxAnalyzer([GpxRules.RenderedStateWithoutNotify],
     OnCompilation(GpxSymbols.TryCreate, Register))
@@ -43,84 +29,132 @@ public sealed class RenderedStateWithoutNotifyAnalyzer() : GpxAnalyzer([GpxRules
         "Reverse", "Enqueue", "Dequeue", "TryDequeue", "Push", "Pop", "TryPop", "TryAdd", "AddFirst", "AddLast", "RemoveFirst",
         "RemoveLast", "Move", "UnionWith", "IntersectWith", "ExceptWith", "SymmetricExceptWith");
 
+    // Each view can be checked at symbol end. Model reads and writes can live in different
+    // types or files, so join those by member symbol at compilation end.
     static void Register(CompilationStartAnalysisContext start, GpxSymbols gpx)
     {
         if (gpx.IRender is null) return;
-        var table = CallbackTimingTable.Default;
+        var reads = new ConcurrentDictionary<ISymbol, byte>(SymbolEqualityComparer.Default);
+        var candidates = new ConcurrentBag<Write>();
         start.RegisterSymbolStartAction(symbol =>
         {
             var type = (INamedTypeSymbol)symbol.Symbol;
-            if (!gpx.RendersItself(type)) return;
-            var blocks = new ConcurrentBag<(ISymbol Owner, ImmutableArray<IOperation> Blocks)>();
+            bool view = gpx.RendersItself(type);
+            if (!view && !type.GetMembers().OfType<IMethodSymbol>().Any(m => OwnContext(m.Parameters, type, gpx) is not null)) return;
+            var bodies = new Bodies(SymbolEqualityComparer.Default);
             symbol.RegisterOperationBlockAction(block =>
             {
-                if (SymbolEqualityComparer.Default.Equals(block.OwningSymbol.ContainingType, type)) blocks.Add((block.OwningSymbol, block.OperationBlocks));
+                if (SymbolEqualityComparer.Default.Equals(block.OwningSymbol.ContainingType, type))
+                    bodies.TryAdd(block.OwningSymbol, block.OperationBlocks);
             });
-            symbol.RegisterSymbolEndAction(end => Analyze(end, type, blocks.ToArray(), gpx, table));
+            symbol.RegisterSymbolEndAction(end =>
+            {
+                var helpers = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+                var rendered = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+                var local = new List<Write>();
+                if (view) CollectReads(type, bodies, helpers, rendered, reads, gpx);
+                foreach (var pair in bodies)
+                {
+                    if (pair.Key is IMethodSymbol { MethodKind: MethodKind.Constructor or MethodKind.StaticConstructor }) continue;
+                    bool helper = helpers.Contains(pair.Key);
+                    foreach (var operation in Operations(pair.Value))
+                    {
+                        // Inline Update callbacks run during Render too. Only deferred handlers
+                        // registered here should notify, never code building the current frame.
+                        if (helper && !Deferred(operation, CallbackTimingTable.Default)) continue;
+                        if (Written(operation) is not IMemberReferenceOperation { Member.ContainingType: { } state } target) continue;
+                        bool own = GpxSymbols.Is(state, type);
+                        // Only cross the type boundary for writes through a leased model parameter.
+                        if (!own && (target.Instance is not IParameterReferenceOperation || gpx.RendersItself(state))) continue;
+                        if (StateMember(target, state) is not { } member || own && view && !rendered.Contains(member)) continue;
+                        if (Owner(operation, pair.Key, NotifyFlow.Unwrap(target.Instance), state, gpx, CallbackTimingTable.Default) is not { } site) continue;
+                        var write = new Write(operation, member, site.Body, site.Context, site.Function, pair.Key, state, bodies);
+                        if (own && view) local.Add(write);
+                        else candidates.Add(write);
+                    }
+                }
+                Report(local, gpx, end.ReportDiagnostic);
+            });
         }, SymbolKind.NamedType);
+
+        start.RegisterCompilationEndAction(end =>
+            Report(candidates.Where(w => reads.ContainsKey(w.Member)), gpx, end.ReportDiagnostic));
     }
 
-    /// <summary>True when <paramref name="type"/> implements <c>IRender&lt;type&gt;</c>.</summary>
-    static void Analyze(SymbolAnalysisContext end, INamedTypeSymbol type, (ISymbol Owner, ImmutableArray<IOperation> Blocks)[] blocks, GpxSymbols gpx, CallbackTimingTable table)
+    static void CollectReads(INamedTypeSymbol type, Bodies bodies, HashSet<ISymbol> helpers, HashSet<ISymbol> rendered,
+        ConcurrentDictionary<ISymbol, byte> reads, GpxSymbols gpx)
     {
-        var bodies = new Dictionary<ISymbol, ImmutableArray<IOperation>>(SymbolEqualityComparer.Default);
-        foreach (var (owner, operations) in blocks)
-            if (!bodies.ContainsKey(owner)) bodies.Add(owner, operations);
-
-        // Step 1: Render, the members of T it calls, and what they read.
-        var renders = bodies.Keys.OfType<IMethodSymbol>().Where(m => gpx.RenderInterfaceMethod(m) is { } r &&
-            SymbolEqualityComparer.Default.Equals(r.ContainingType.TypeArguments[0], type)).ToList();
-        if (renders.Count == 0) return;
-        var helpers = new HashSet<ISymbol>(renders, SymbolEqualityComparer.Default);
-        foreach (var render in renders)
-            foreach (var operation in Operations(bodies[render]))
-            {
-                if (Deferred(operation, table)) continue;
-                if (operation is IInvocationOperation { Instance: null or IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance } } call && Mine(call.TargetMethod, type))
-                    helpers.Add(call.TargetMethod.OriginalDefinition);
-                else if (operation is IPropertyReferenceOperation { Instance: IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance }, Property.GetMethod: { } getter } && Mine(getter, type))
-                    helpers.Add(getter.OriginalDefinition);
-            }
-        var rendered = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
-        foreach (var helper in helpers)
-            if (bodies.TryGetValue(helper, out var operations))
-                foreach (var operation in Operations(operations))
-                    if (operation is IMemberReferenceOperation { Instance: IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance } } && !Deferred(operation, table) &&
-                        StateMember(operation, type) is { } member && IsRead(operation))
-                        rendered.Add(member);
-        if (rendered.Count == 0) return;
-
-        // Step 2: writes in leased callbacks and Context<T> methods, grouped by the body they are in.
-        var writes = new Dictionary<IOperation, (IOperation Write, ISymbol Member, IParameterSymbol? Context, ISymbol Function)>();
-        foreach (var pair in bodies)
+        var pending = new Stack<IMethodSymbol>(bodies.Keys.OfType<IMethodSymbol>().Where(m => gpx.RenderInterfaceMethod(m) is not null));
+        while (pending.Count != 0)
         {
-            if (pair.Key is IMethodSymbol { MethodKind: MethodKind.Constructor or MethodKind.StaticConstructor }) continue;
-            bool helper = helpers.Contains(pair.Key);
-            foreach (var operation in Operations(pair.Value))
+            var method = pending.Pop();
+            if (!helpers.Add(method) || !bodies.TryGetValue(method, out var blocks)) continue;
+            foreach (var operation in Operations(blocks))
             {
-                if (helper && NotifyFlow.EnclosingFunction(operation) is null) continue;
-                if (Written(operation) is not { } target || StateMember(target, type) is not { } member || !rendered.Contains(member)) continue;
-                var instance = NotifyFlow.Unwrap(target is IMemberReferenceOperation reference ? reference.Instance : null);
-                if (Owner(operation, pair.Key, instance, type, gpx, table) is not { } owner) continue;
-                if (!writes.TryGetValue(owner.Body, out var first) || operation.Syntax.SpanStart < first.Write.Syntax.SpanStart)
-                    writes[owner.Body] = (operation, member, owner.Context, owner.Function);
+                if (Deferred(operation, CallbackTimingTable.Default)) continue;
+                if (operation is IInvocationOperation call && (IsThis(call.Instance) || call.Instance is null) &&
+                    GpxSymbols.Is(call.TargetMethod.ContainingType, type)) pending.Push(call.TargetMethod.OriginalDefinition);
+                if (operation is not IMemberReferenceOperation reference || !IsRead(reference)) continue;
+                if (IsThis(reference.Instance))
+                {
+                    if (reference is IPropertyReferenceOperation { Property.GetMethod: { } getter } && Mine(getter, type))
+                        pending.Push(getter.OriginalDefinition);
+                    if (StateMember(reference, type) is { } member) rendered.Add(member);
+                }
+                else if (reference.Member.ContainingType is { } model && !gpx.RendersItself(model) &&
+                    ModelRead(reference.Instance, gpx) && StateMember(reference, model) is { } state)
+                    reads.TryAdd(state, 0);
             }
         }
+    }
 
-        // Step 3: report bodies that neither notify, refresh nor hand on an App, Context or Window.
-        foreach (var pair in writes)
+    static bool ModelRead(IOperation? instance, GpxSymbols gpx)
+    {
+        var receiver = NotifyFlow.Unwrap(instance);
+        if (receiver is ILocalReferenceOperation local) receiver = Statements.AliasOf(local);
+        if (receiver is IInvocationOperation call) return GpxSymbols.Is(call.TargetMethod, gpx.Entity, "Read");
+        return receiver is IParameterReferenceOperation { Parameter.Ordinal: 0 } parameter &&
+            NotifyFlow.EnclosingFunction(parameter) is IAnonymousFunctionOperation lambda &&
+            SymbolEqualityComparer.Default.Equals(parameter.Parameter.ContainingSymbol, lambda.Symbol) &&
+            ExecutionContexts.OfFunction(lambda, CallbackTimingTable.Default).Method is { } method &&
+            (GpxSymbols.Is(method, gpx.Entity, "Read") || GpxSymbols.Is(method, gpx.WeakEntity, "Read"));
+    }
+
+    sealed class Write(IOperation operation, ISymbol member, IOperation body, IParameterSymbol? context,
+        ISymbol function, ISymbol owner, INamedTypeSymbol type, Bodies bodies)
+    {
+        public readonly IOperation Operation = operation;
+        public readonly ISymbol Member = member;
+        public readonly IOperation Body = body;
+        public readonly IParameterSymbol? Context = context;
+        public readonly ISymbol Function = function;
+        public readonly ISymbol Owner = owner;
+        public readonly INamedTypeSymbol Type = type;
+        public readonly Bodies Bodies = bodies;
+    }
+
+    static void Report(IEnumerable<Write> writes, GpxSymbols gpx, Action<Diagnostic> report)
+    {
+        foreach (var group in writes.GroupBy(w => w.Body))
         {
-            var (write, member, context, function) = pair.Value;
-            if (Silenced(pair.Key, type, gpx, null) || CallersNotify(function, type, bodies, gpx)) continue;
-            var properties = context is not null && Fixable(pair.Key, function) ? ImmutableDictionary<string, string?>.Empty.Add(ContextProperty, context.Name)
-                .Add(RenameProperty, context.IsDiscard ? "true" : "false") : ImmutableDictionary<string, string?>.Empty;
-            string where = function is IMethodSymbol { MethodKind: MethodKind.AnonymousFunction } ? "This callback" : $"'{function.Name}'";
-            string fix = context is null
-                ? (WindowParameter(function, gpx) is { } window ? $"call {window}.Refresh() after the change, or register the listener with cx.Listener and call Notify() on its context"
-                    : "register the callback with cx.Listener (or update the entity) and call Notify() on its context after the change")
-                : $"call {(context.IsDiscard ? "cx" : context.Name)}.Notify() after the change";
-            end.ReportDiagnostic(Diagnostic.Create(GpxRules.RenderedStateWithoutNotify, write.Syntax.GetLocation(),
-                new[] { FunctionSyntax(pair.Key).GetLocation() }, properties, where, member.Name, type.Name, fix));
+            foreach (var site in group.OrderBy(w => w.Operation.Syntax.SpanStart))
+            {
+                var function = site.Function;
+                var context = site.Context;
+                var type = site.Type;
+                if (Covered(site.Body, site.Operation, type, context, gpx, site.Bodies) ||
+                    CallersNotify(function, type, site.Bodies, gpx)) continue;
+                var properties = context is not null && Fixable(site.Body, function) ? ImmutableDictionary<string, string?>.Empty.Add(ContextProperty, context.Name)
+                    .Add(RenameProperty, context.IsDiscard ? "true" : "false") : ImmutableDictionary<string, string?>.Empty;
+                string where = function is IMethodSymbol { MethodKind: MethodKind.AnonymousFunction } ? $"The callback in '{site.Owner.Name}'" : $"'{function.Name}'";
+                string fix = context is null
+                    ? (WindowParameter(function, gpx) is { } window ? $"call {window}.Refresh() after the change, or register the listener with cx.Listener and call Notify() on its context"
+                        : "register the callback with cx.Listener (or update the entity) and call Notify() on its context after the change")
+                    : $"call {(context.IsDiscard ? "cx" : context.Name)}.Notify() after the change";
+                report(Diagnostic.Create(GpxRules.RenderedStateWithoutNotify, site.Operation.Syntax.GetLocation(),
+                    new[] { FunctionSyntax(site.Body).GetLocation() }, properties, where, site.Member.Name, type.Name, fix));
+                break;
+            }
         }
     }
 
@@ -237,28 +271,58 @@ public sealed class RenderedStateWithoutNotifyAnalyzer() : GpxAnalyzer([GpxRules
             SymbolEqualityComparer.Default.Equals(NotifyFlow.Key(owner.Instance), NotifyFlow.Key(call.Instance));
     }
 
-    /// <summary>True when the body notifies T, refreshes a window, or passes an App, Context or Window on.</summary>
-    static bool Silenced(IOperation body, INamedTypeSymbol type, GpxSymbols gpx, IOperation? except)
+    static bool Covered(IOperation body, IOperation? write, INamedTypeSymbol type, IParameterSymbol? context,
+        GpxSymbols gpx, Bodies bodies, int depth = 0, Dictionary<ISymbol, bool>? summaries = null)
     {
-        foreach (var operation in body.DescendantsAndSelf())
+        var barriers = new List<IOperation>();
+        foreach (var call in Statements.Direct(body).OfType<IInvocationOperation>())
         {
-            if (Nested(operation, body)) continue;
-            if (operation is IInvocationOperation call)
+            if (ReferenceEquals(call, write)) continue;
+            var method = call.TargetMethod;
+            if (gpx.IsNotify(call, out var notified, out var entity))
             {
-                if (gpx.IsNotify(call, out var context, out var entity))
+                if (context is not null)
                 {
-                    var notified = (context ?? entity)?.Type as INamedTypeSymbol;
-                    if (notified is null || notified.TypeArguments.Length == 1 && SymbolEqualityComparer.Default.Equals(notified.TypeArguments[0], type)) return true;
-                    continue;
+                    if (SymbolEqualityComparer.Default.Equals(Statements.EntitySymbol(notified ?? entity, gpx), context))
+                        barriers.Add(call);
                 }
-                var method = call.TargetMethod;
-                if (method.Name is "Refresh" or "RefreshPaint" or "RequestAnimationFrame" && GpxSymbols.Is(method, gpx.Window, method.Name)) return true;
-                if (method.Name is "Refresh" or "RefreshWindows" && GpxSymbols.Is(method, gpx.App, method.Name)) return true;
-                if (!ReferenceEquals(call, except) && call.Arguments.Any(a => HandsOn(a.Value, gpx))) return true;
+                else if ((notified ?? entity)?.Type is INamedTypeSymbol { TypeArguments.Length: 1 } handle &&
+                    SymbolEqualityComparer.Default.Equals(handle.TypeArguments[0], type)) barriers.Add(call);
+                continue;
             }
-            else if (operation is IObjectCreationOperation creation && creation.Arguments.Any(a => HandsOn(a.Value, gpx))) return true;
+            if (method.Name is "Refresh" or "RequestAnimationFrame" && gpx.IsWindow(method.ContainingType) ||
+                method.Name is "Refresh" or "RefreshWindows" && GpxSymbols.Is(method.ContainingType, gpx.App) ||
+                method.Name is "SetKitTheme" or "SetKitThemeOverride" && gpx.IsGpx(method) && method.ContainingType.Name == "KitThemeExtensions")
+            {
+                barriers.Add(call);
+                continue;
+            }
+            if (depth >= 8 || method.IsAsync) continue;
+            var parameter = OwnContext(method.OriginalDefinition.Parameters, type, gpx);
+            if (parameter is not null && context is not null &&
+                !SymbolEqualityComparer.Default.Equals(Statements.EntitySymbol(NotifyFlow.Argument(call, parameter.Ordinal), gpx), context)) continue;
+            if (method.MethodKind != MethodKind.LocalFunction && !bodies.ContainsKey(method.OriginalDefinition)) continue;
+            // A recursive cycle proves nothing. Cache completed summaries too: a fan-out of repeated
+            // helper calls should not multiply the size of the walk at each level.
+            summaries ??= new(SymbolEqualityComparer.Default);
+            if (summaries.TryGetValue(method.OriginalDefinition, out bool known))
+            {
+                if (known) barriers.Add(call);
+                continue;
+            }
+            summaries[method.OriginalDefinition] = false;
+            bool covered;
+            if (method.MethodKind == MethodKind.LocalFunction)
+            {
+                var local = Statements.Root(call).Descendants().OfType<ILocalFunctionOperation>()
+                    .FirstOrDefault(f => SymbolEqualityComparer.Default.Equals(f.Symbol, method.OriginalDefinition));
+                covered = local?.Body is { } inner && Covered(inner, null, type, parameter ?? context, gpx, bodies, depth + 1, summaries);
+            }
+            else covered = bodies[method.OriginalDefinition].Any(block => Covered(block, null, type, parameter, gpx, bodies, depth + 1, summaries));
+            summaries[method.OriginalDefinition] = covered;
+            if (covered) barriers.Add(call);
         }
-        return false;
+        return UseAfter.Covered(body, write, barriers);
     }
 
     static bool IsThis(IOperation? instance) => instance is IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance };
@@ -266,7 +330,7 @@ public sealed class RenderedStateWithoutNotifyAnalyzer() : GpxAnalyzer([GpxRules
     /// <summary>True for a private method of T that T calls, where every call sits in a body that notifies T or refreshes (the call
     /// itself handing on the context does not count): <c>void Start(Context&lt;T&gt; cx) { _x = ...; }</c> called as
     /// <c>Start(cx); cx.Notify();</c>. One level: the callers' own callers are not followed.</summary>
-    static bool CallersNotify(ISymbol function, INamedTypeSymbol type, Dictionary<ISymbol, ImmutableArray<IOperation>> bodies, GpxSymbols gpx)
+    static bool CallersNotify(ISymbol function, INamedTypeSymbol type, Bodies bodies, GpxSymbols gpx)
     {
         if (function is not IMethodSymbol { DeclaredAccessibility: Accessibility.Private, MethodKind: MethodKind.Ordinary } method) return false;
         int calls = 0;
@@ -275,7 +339,9 @@ public sealed class RenderedStateWithoutNotifyAnalyzer() : GpxAnalyzer([GpxRules
             {
                 if (operation is not IInvocationOperation call || !SymbolEqualityComparer.Default.Equals(call.TargetMethod.OriginalDefinition, method.OriginalDefinition)) continue;
                 calls++;
-                if (CallerBody(call) is not { } body || !Silenced(body, type, gpx, call)) return false;
+                var parameter = OwnContext(method.Parameters, type, gpx)!;
+                var argument = Statements.EntitySymbol(NotifyFlow.Argument(call, parameter.Ordinal), gpx) as IParameterSymbol;
+                if (CallerBody(call) is not { } body || !Covered(body, call, type, argument, gpx, bodies)) return false;
             }
         return calls > 0;
     }
@@ -289,20 +355,6 @@ public sealed class RenderedStateWithoutNotifyAnalyzer() : GpxAnalyzer([GpxRules
             case null: return Statements.MemberBody(operation);
             default: return null;
         }
-    }
-
-    static bool HandsOn(IOperation value, GpxSymbols gpx)
-    {
-        var type = NotifyFlow.Unwrap(value)?.Type;
-        return gpx.IsApp(type) || GpxSymbols.Is(type, gpx.Window);
-    }
-
-    /// <summary>True when a lambda lies between <paramref name="operation"/> and <paramref name="body"/>.</summary>
-    static bool Nested(IOperation operation, IOperation body)
-    {
-        for (var parent = operation.Parent; parent is not null && !ReferenceEquals(parent, body); parent = parent.Parent)
-            if (parent is IAnonymousFunctionOperation) return true;
-        return false;
     }
 
     /// <summary>True when a statement appended to the body runs on every path: the function returns void and has no explicit

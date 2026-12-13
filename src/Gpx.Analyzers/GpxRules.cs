@@ -202,7 +202,7 @@ internal static class GpxRules
 
     public static readonly DiagnosticDescriptor RenderedStateWithoutNotify = Rule("GPX2001", "Gpx.Notify", DiagnosticSeverity.Warning,
         "Rendered state changed without a notify",
-        "{0} changes '{1}', which {2}.Render reads, and nothing in it notifies {2}. The window keeps showing the old value until something else redraws it. Fix: {3}.",
+        "{0} can change '{2}.{1}', which Render reads, without notifying {2}. The view can keep showing the old value. Fix: {3}.",
         "A window redraws a view only after the view's entity notifies, or after an explicit refresh. A listener, update or Context<T> method that changes a field Render reads must call cx.Notify(), or the change does not show.");
 
     public static readonly DiagnosticDescriptor UseStateSharedLine = Rule("GPX7004", "Gpx.Cache", DiagnosticSeverity.Warning,

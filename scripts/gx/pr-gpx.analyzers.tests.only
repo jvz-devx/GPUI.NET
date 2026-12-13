@@ -456,6 +456,9 @@ GPX7003/observed globals, uncached views, listener reads and an observer in a ba
 GPX7003/observing a different global does not count
 GPX7003/an observer in another type that reaches the view's entity silences it; one that only notifies its own view does not
 GPX7003/adversarial: the report survives spellings and placements, and an observer in the view or reaching its entity silences it
+GPX2001/paths: early exits, split notifications, finally and helper chains
+GPX2001/paths: Listener and Spawn TryUpdate callbacks use their own context
+GPX2001/paths: tracked model reads cover methods and Update, with fixes
 GPX2001/evidence: a click listener that changes rendered state without a notify does not render again; with one it does
 GPX2001/writes in listeners, Update callbacks, observers and Context<T> methods are reported
 GPX2001/notifies, refreshes, handing on the context, Render, constructors, initializers, self-observers and private methods whose callers notify are not reported

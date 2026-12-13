@@ -103,9 +103,8 @@ public sealed class NotesView : IRender<NotesView>
 
     void Resolve(Answer answer, Window window, Context<NotesView> cx)
     {
-        var action = PendingAction;
+        if (PendingAction is not { } action) return;
         PendingAction = null;
-        if (action is null) return;
         if (answer == Answer.Cancel)
         {
             if (CurrentId is { } id) _list.Select(id);

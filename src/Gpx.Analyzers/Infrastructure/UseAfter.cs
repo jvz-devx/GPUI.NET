@@ -128,6 +128,37 @@ internal static class UseAfter
         return reached ? Paths.Every : Paths.None;
     }
 
+    /// <summary>Does every normal path through the write (or the whole function for a helper) hit one of the
+    /// barriers? Notifications are batched, so either order in the same synchronous callback counts.</summary>
+    internal static bool Covered(IOperation body, IOperation? write, List<IOperation> barriers)
+    {
+        if (barriers.Count == 0) return false;
+        if (barriers.Any(b => NotifyFlow.IsUnconditional(b, body))) return true;
+        if (Graph(write ?? body) is not { } graph) return false;
+        int? target = write is null ? null : Locate(graph, write.Syntax.Span)?.Block;
+        if (write is not null && target is null) return false;
+        var stops = new HashSet<int>();
+        foreach (var barrier in barriers)
+            if (Locate(graph, barrier.Syntax.Span) is { } at) stops.Add(at.Block);
+
+        var visited = new HashSet<(Position, bool)>();
+        var pending = new Stack<(Position, bool)>();
+        pending.Push((new Position(0, ImmutableStack<int>.Empty), write is null));
+        bool covered = false;
+        while (pending.Count != 0)
+        {
+            var (position, changed) = pending.Pop();
+            var block = graph.Blocks[position.Block];
+            if (!block.IsReachable || !visited.Add((position, changed))) continue;
+            if (stops.Contains(position.Block)) { covered = true; continue; }
+            changed |= position.Block == target;
+            if (changed && block.Kind == BasicBlockKind.Exit) return false;
+            foreach (var next in Successors(graph, block, position.After))
+                if (next is { } successor) pending.Push((successor, changed));
+        }
+        return covered;
+    }
+
     /// <summary>The positions after <paramref name="block"/> on normal control flow (exceptions are not followed). A null entry is a
     /// path that ends without a known continuation. Reach passes a null stack: it follows every continuation of
     /// a finally region and stops at this graph's root, even for lambdas nested in an outer try.</summary>

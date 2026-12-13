@@ -41,7 +41,7 @@ See [the API change workflow](VERSIONING.md#workflow-for-a-public-api-change-now
 | [GPX0101](#gpx0101) | Error | Invalid constant keystroke text |
 | [GPX0102](#gpx0102) | Error | Invalid constant key context or context predicate |
 | [GPX0103](#gpx0103) | Error | Constant argument that the API always rejects |
-| [GPX2001](#gpx2001) | Warning | Rendered state changed without a notify |
+| [GPX2001](#gpx2001) | Warning | A path changes rendered view or model state without a notify |
 | [GPX2002](#gpx2002) | Warning | Render notifies the view it is rendering |
 | [GPX2003](#gpx2003) | Error | Observer re-triggers the source it observes |
 | [GPX5001](#gpx5001) | Warning | App-wide registration from an entity outlives the entity |
@@ -296,23 +296,27 @@ run time are not checked.
 **Severity:** Warning. **Category:** `Gpx.Notify`. **Code fix:** yes, when the body returns void and has no explicit `return`,
 `throw`, `break` or `goto`.
 
-A window draws a view again only when the view's entity notifies, when something refreshes the window (`Refresh`,
-`RefreshPaint`, `RequestAnimationFrame`, `App.RefreshWindows`), or after a few input changes the window tracks itself, such as
-hover and drag. A click listener that changes a field `Render` reads and returns leaves the old frame on screen. The test
+Gpx can reuse a view until the view or an entity it read notifies, a global changes, or the window refreshes.
+A click listener that changes a field `Render` reads and returns can leave the old frame on screen. The test
 `GPX2001/evidence` clicks a headless window: without a notify the view does not render again, with one it does.
 
-The rule works per view type `T : IRender<T>`, over the code of `T` itself:
+The rule starts at each view type `T : IRender<T>`:
 
 1. It collects the fields and auto-properties of `T` that `Render` reads through `this`, directly or in a method or property
-   getter of `T` that `Render` calls (one level). Reads inside `Render`'s listeners, observers and `Spawn` bodies don't count.
+   getter of `T` that `Render` calls, following helper chains. It also tracks model members read through
+   `store.Read(cx).Value`, a local holding that result, or `store.Read(cx, (s, _) => s.Value)`. Reads inside
+   `Render`'s listeners, observers and `Spawn` bodies don't count.
 2. It finds writes to those members through `this` or the callback's state parameter: assignment, compound assignment, `++`,
    `--`, `??=`, an element store (`list[i] = x`), or a mutating call on a BCL collection (`Add`, `Remove`, `Clear`, ...). Writes
    count in a `Context<T>.Listener`, `Entity<T>.Update`, `Observe` or `Subscribe` callback, or any other callback the timing table
    lists as leased, that takes `T` and `Context<T>`. They also count directly in an instance method of `T` that takes
    `Context<T>`, and through `this` in a raw element listener or other deferred callback inside `T`, such as
-   `.OnClick((e, w, app) => Count++)`.
-3. It reports the first such write in a body that does none of the following: notify `T` (`cx.Notify()`, `entity.Notify(cx)`,
-   `cx.Notify(cx.EntityId)`), refresh a window, or pass an `App`, `Context` or `Window` to any call. That callee may notify.
+   `.OnClick((e, w, app) => Count++)`. For models, the rule matches reads to writes in the same compilation,
+   in methods taking the model's context and callbacks in views or types with their own context methods.
+3. It reports the first write in each body with a normal path through that write that misses the notification.
+   A return before the write is fine. A return between the write and `cx.Notify()` isn't. A helper that notifies
+   the same context, `cx.Entity.Notify(cx)`, `cx.Notify(cx.EntityId)`, `window.Refresh()`, `RequestAnimationFrame()`
+   and `App.RefreshWindows()` count. Passing the context to an unrelated call, `Emit` alone and `RefreshPaint` don't.
 
 ```csharp
 public IIntoElement Render(Window window, Context<Counter> cx) =>
@@ -345,8 +349,10 @@ Known gaps:
 - writes to `T` from code in another type, such as `view.Update(app, (v, c) => v.Count++)` in `Main`;
 - changes through another object, such as `Model.SetText(...)` where `Model` is a field Render reads. Only stores into `T`'s own
   members and calls on BCL collections count;
-- writes through a local alias of the state, and state that `Render` reads through another object;
-- passing the context to any call silences the body, even when the callee doesn't notify.
+- writes through a local alias of the state, and reads and writes in separate compilations.
+
+The rule checks normal control flow, including `finally`, not exception paths. It can miss a notification inside a
+helper in another type or more than eight calls deep, or when two branches depend on the same condition.
 
 <a id="gpx2002"></a>
 ## GPX2002: Render notifies the view it is rendering
