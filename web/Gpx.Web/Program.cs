@@ -5,8 +5,12 @@ using Gpx;
 
 static class Program
 {
-    static void Main(string[] args) =>
-        Gpx.Platform.Web.WebPlatform.Start(args.FirstOrDefault() == "Text" ? Editor.Open : Open);
+    static void Main(string[] args) => Gpx.Platform.Web.WebPlatform.Start(args.FirstOrDefault() switch
+    {
+        "Text" => Editor.Open,
+        "Counter" => Open,
+        _ => app => KitGalleryExample.GalleryView.Open(app),
+    });
 
     internal static void Open(App cx)
     {

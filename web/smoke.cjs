@@ -8,14 +8,16 @@ async function smoke(browser) {
     const page = await browser.newPage({ viewport: { width: 400, height: 300 }, deviceScaleFactor: 1.5 });
     const errors = [];
     page.on("pageerror", e => { console.error(e); errors.push(e); });
-    page.on("console", msg => { if (msg.type() === "error") console.error(msg.text()); });
+    page.on("console", msg => {
+        if (msg.type() === "error") { console.error(msg.text()); errors.push(msg.text()); }
+    });
     await page.route("**/*", route => {
         const url = new URL(route.request().url());
         const file = path.resolve(site, "." + url.pathname);
         if (url.origin !== "http://localhost" || !file.startsWith(site + path.sep)) return route.abort();
         return route.fulfill({ path: file });
     });
-    await page.goto("http://localhost/index.html");
+    await page.goto("http://localhost/index.html?example=Counter");
     await page.waitForFunction(() => document.querySelector("canvas").width === 600, null, { timeout: 8000 });
     const canvas = page.locator("canvas");
     const count = () => canvas.evaluate(c => {
@@ -76,6 +78,29 @@ async function smoke(browser) {
         before, { timeout: 4000 });
     assert.deepEqual(errors, []);
     console.log("PASS Kit editor: typing, Backspace, composition, copy/cut/paste, wheel and caret anchor");
+
+    await page.setViewportSize({ width: 1120, height: 820 });
+    page.setDefaultTimeout(8000);
+    await page.goto("http://localhost/index.html");
+    const control = (role, name) => page.getByRole(role, { name, exact: true });
+    async function click(role, name) {
+        const box = await control(role, name).boundingBox();
+        assert.ok(box, name);
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+        await settle();
+    }
+    await click("button", "Open dialog");
+    await control("button", "Save changes").waitFor();
+    await page.keyboard.press("Escape");
+    await control("button", "Save changes").waitFor({ state: "detached" });
+    await click("button", "Sort by score");
+    await control("button", "Original order").waitFor();
+    await control("grid", "People").getByRole("cell", { name: "999" }).first().waitFor();
+    await click("switch", "Dark");
+    assert.equal(await control("switch", "Dark").getAttribute("aria-checked"), "true");
+    await page.waitForFunction(() => document.querySelector("canvas").getContext("2d").getImageData(12, 12, 1, 1).data[0] < 80);
+    assert.deepEqual(errors, []);
+    console.log("PASS KitGallery: dialog, Escape, sorting 10,000 rows, dark theme");
 }
 
 (async () => {

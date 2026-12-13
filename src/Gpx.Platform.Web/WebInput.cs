@@ -2,6 +2,17 @@ namespace Gpx.Platform.Web;
 
 internal static class WebInput
 {
+    internal static string Role(AccessibilityRole role) => role switch
+    {
+        AccessibilityRole.TextInput => "textbox",
+        AccessibilityRole.RadioButton => "radio",
+        AccessibilityRole.Image => "img",
+        AccessibilityRole.ProgressIndicator => "progressbar",
+        AccessibilityRole.ScrollArea or AccessibilityRole.Canvas => "group",
+        AccessibilityRole.StaticText or AccessibilityRole.Label => "",
+        _ => role.ToString().ToLowerInvariant(),
+    };
+
     // DOM reports motion of the viewport, Gpx reports motion of its contents.
     internal static ScrollDelta Wheel(Point delta, int mode, Size viewport) => mode switch
     {

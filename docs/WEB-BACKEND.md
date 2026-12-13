@@ -1,8 +1,10 @@
 # Gpx in a browser
 
-Run `dotnet run --project web/Gpx.Web` and open `/index.html` at the local URL. Click + or
-−, then try Up and Down. The view and its key context come from the desktop
-Counter example. No server runs Gpx. The server only supplies static files.
+Run `dotnet run --project web/Gpx.Web` and open `/index.html` at the local
+URL for KitGallery. Try a desktop-sized window, open a dialog, press Escape,
+sort the People grid and switch to dark mode. For the smaller Counter
+example open `/index.html?example=Counter`. Click + or −, then try Up and
+Down. Both views come from the desktop examples. The server only supplies files.
 
 Run `scripts/check-web.sh` to build the Release site in
 `artifacts/web/wwwroot`. No wasm-tools workload is needed. With Node,
@@ -56,11 +58,17 @@ to synchronous Gpx actions. Programmatic reads outside an event require
 the asynchronous API and browser permission. Wheel units can be pixels,
 lines or pages. Ctrl-wheel stays with the browser for zoom.
 
-## Next steps
+## Limits
 
-Exercise the shared KitGallery. For accessibility, mirror the Gpx accessibility tree by node ID
-into a parallel DOM with roles, names, states and bounds. Route DOM activation
-and focus back to the same Gpx actions, and expose only one editable control.
+The DOM mirrors Gpx node IDs, roles, labels, bounds and common states.
+The canvas receives pointer input. DOM activation routes back to Gpx. The
+focused editor uses the textarea instead of a duplicate textbox. This is
+partial accessibility support. Screen reader navigation, live announcements
+and virtualized grid metadata need more work.
+
+The KitGallery theme transition uses CPU surface uploads. Workbench starts a
+background surface producer at launch and expects native GPU targets, so it
+doesn't run on this single-threaded host.
 
 Behavior reference: [Zed gpui_web at the Gpx reference revision](https://github.com/zed-industries/zed/tree/7c643f4538453dab53a963456a0eed06f12fc8c2/crates/gpui_web/src).
 Its one-window model fits the gallery. Gpx uses its own CPU fallback instead

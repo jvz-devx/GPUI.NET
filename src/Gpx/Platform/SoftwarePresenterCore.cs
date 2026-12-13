@@ -27,11 +27,11 @@ internal sealed class SoftwarePresenterCore
 
     /// <summary>Rasterizes <paramref name="scene"/> at its viewport size into the back frame (the only frame when single-buffered),
     /// reusing its pixels while the size stays the same, and returns it.</summary>
-    internal SoftwareFrame Render(Scene scene)
+    internal SoftwareFrame Render(Scene scene, Func<SurfaceId, (IntSize Size, byte[] Pixels)?>? surfacePixels = null)
     {
         _back = _shown == 0 && _frames.Length == 2 ? 1 : 0;
         var frame = _frames[_back];
-        SoftwareRaster.Render(scene, Atlas, frame);
+        SoftwareRaster.Render(scene, Atlas, frame, surfacePixels);
         return frame;
     }
 

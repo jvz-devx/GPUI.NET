@@ -9,5 +9,6 @@
     <ProjectReference Include="../../src/Gpx.Kit/Gpx.Kit.csproj" />
     <Content Include="../../src/Gpx.Platform.Web/browser.js" Link="wwwroot/browser.js" />
     <Compile Include="../../examples/Counter/Counter.cs;../../examples/Shared/Probe.cs;../../examples/Shared/KeyHints.cs" />
+    <Compile Include="../../examples/KitGallery/GalleryView.cs" />
   </ItemGroup>
 </Project>

@@ -13,6 +13,44 @@ export async function start(runtime, canvas) {
     editor.setAttribute("aria-label", "Gpx text input");
     editor.style.cssText = "position:fixed;opacity:0;pointer-events:none;width:1px;height:1px;font-size:16px;padding:0;border:0";
     canvas.after(editor);
+    editor.hidden = true;
+    const tree = document.createElement("div");
+    tree.style.cssText = "position:fixed;inset:0;pointer-events:none;opacity:0;overflow:hidden";
+    canvas.after(tree);
+    let elements = new Map();
+    function mirrorTree(json) {
+        const nodes = JSON.parse(json);
+        const next = new Map();
+        const order = new Map();
+        for (const node of nodes) {
+            const el = elements.get(node.id) ?? document.createElement("div");
+            next.set(node.id, el);
+            const parent = node.parent < 0 ? tree : next.get(nodes[node.parent].id);
+            const after = order.get(parent);
+            const before = after ? after.nextSibling : parent.firstChild;
+            if (el !== before) parent.insertBefore(el, before);
+            order.set(parent, el);
+            el.style.cssText = `position:fixed;left:${node.x}px;top:${node.y}px;width:${node.w}px;height:${node.h}px`;
+            for (const attr of el.getAttributeNames())
+                if (attr.startsWith("aria-") || attr === "role") el.removeAttribute(attr);
+            if (node.role) {
+                el.setAttribute("role", node.role);
+                if (node.label) el.setAttribute("aria-label", node.label);
+                for (const [key, value] of Object.entries(node.aria)) el.setAttribute("aria-" + key, value);
+                if (node.role === "textbox" && node.focused) {
+                    editor.setAttribute("aria-label", node.label || node.aria.placeholder || "Gpx text input");
+                    el.setAttribute("aria-hidden", "true");
+                }
+            } else if (el.textContent !== node.label) el.textContent = node.label;
+            el.onclick = e => {
+                e.stopPropagation();
+                win.AccessibleAction(node.id, false);
+            };
+            el.onfocus = () => win.AccessibleAction(node.id, true);
+        }
+        for (const [id, el] of elements) if (!next.has(id)) el.remove();
+        elements = next;
+    }
     let field = 0, composing = 0;
     const ownsFocus = () => document.activeElement === canvas || document.activeElement === editor;
     const active = () => document.hasFocus() && ownsFocus();
@@ -23,7 +61,7 @@ export async function start(runtime, canvas) {
     };
 
     runtime.setModuleImports("gpx", {
-        viewport,
+        viewport, mirrorTree,
         post: action => setTimeout(action, 0),
         cursor: style => canvas.style.cursor = style,
         focus,
@@ -33,16 +71,21 @@ export async function start(runtime, canvas) {
             editor.style.top = rect.top + y + "px";
             editor.style.webkitTextSecurity = secure ? "disc" : "none";
             if (field === id) return;
+            const restoreFocus = ownsFocus();
             field = id;
+            editor.hidden = !id;
             editor.value = "";
-            if (ownsFocus()) queueMicrotask(focus);
+            if (restoreFocus) queueMicrotask(focus);
         },
         readText: async () => navigator.clipboard.readText(),
         writeText: async text => {
             try { await navigator.clipboard.writeText(text); }
             catch (error) { console.warn("Clipboard write refused", error); }
         },
-        title: text => document.title = text,
+        title: text => {
+            document.title = text;
+            canvas.setAttribute("aria-label", text);
+        },
         schedule: () => requestAnimationFrame(() => win.Frame()),
         present(address, width, height) {
             if (canvas.width !== width) canvas.width = width;
@@ -159,6 +202,7 @@ export async function start(runtime, canvas) {
         controller.abort();
         observer.disconnect();
         editor.remove();
+        tree.remove();
         app.Stop();
     }, options);
 }

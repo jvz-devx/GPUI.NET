@@ -56,11 +56,12 @@ internal static class SoftwareRaster
     }
 
     /// <summary>Rasterizes into a presenter's frame, reusing its pixels while the size stays the same.</summary>
-    internal static void Render(Scene scene, SoftwareAtlas atlas, SoftwareFrame frame)
+    internal static void Render(Scene scene, SoftwareAtlas atlas, SoftwareFrame frame,
+        Func<SurfaceId, (IntSize Size, byte[] Pixels)?>? surfacePixels = null)
     {
         int w = Math.Max(1, scene.ViewportSize.Width), h = Math.Max(1, scene.ViewportSize.Height);
         var bytes = frame.BufferFor(w, h);
-        Rasterize<object?>(scene, atlas, null, null, w, h, bytes);
+        Rasterize(scene, atlas, surfacePixels, surfacePixels == null ? null : static (lookup, id) => lookup!(id), w, h, bytes);
         frame.Commit(w, h, bytes);
     }
 

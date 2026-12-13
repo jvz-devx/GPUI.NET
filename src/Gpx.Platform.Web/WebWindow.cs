@@ -3,7 +3,7 @@ using Gpx.Rendering;
 
 namespace Gpx.Platform.Web;
 
-internal sealed partial class WebWindow : IPlatformWindow
+internal sealed partial class WebWindow : IPlatformWindow, IWindowAccessibility, ISurfaceHost
 {
     readonly SoftwarePresenterCore _presenter = new("software-canvas", "SoftwareRaster + putImageData");
     bool _closed, _requested;
@@ -47,9 +47,22 @@ internal sealed partial class WebWindow : IPlatformWindow
         if (!w._closed) w.OnRequestFrame?.Invoke(default);
     });
 
+    readonly Dictionary<SurfaceId, (IntSize Size, byte[] Pixels)> _surfaces = [];
+    public ISurfaceHost SurfaceHost => this;
+
+    public void UploadSurface(SurfaceId id, ulong generation, IntSize size, ReadOnlySpan<byte> rgba)
+    {
+        if (!_surfaces.TryGetValue(id, out var current) || current.Size != size)
+            _surfaces[id] = current = (size, new byte[rgba.Length]);
+        rgba.CopyTo(current.Pixels);
+    }
+
+    public void DestroySurface(SurfaceId id) => _surfaces.Remove(id);
+    (IntSize, byte[])? Lookup(SurfaceId id) => _surfaces.TryGetValue(id, out var frame) ? frame : null;
+
     public unsafe void Draw(Scene scene)
     {
-        var frame = _presenter.Render(scene);
+        var frame = _presenter.Render(scene, _surfaces.Count == 0 ? null : Lookup);
         // Consume synchronously. A later allocation or memory growth can invalidate a JS view over WASM memory.
         fixed (byte* pixels = frame.Pixels) Present((int)pixels, frame.Width, frame.Height);
         _presenter.Show();
@@ -159,6 +172,8 @@ internal sealed partial class WebWindow : IPlatformWindow
     public void Dispose()
     {
         _closed = true;
+        _surfaces.Clear();
+        Accessibility = null;
         _presenter.Release();
     }
 

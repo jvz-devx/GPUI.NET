@@ -7,6 +7,14 @@ static class WebInputTests
 {
     public static void Register(TestRegistry tests)
     {
+        tests.Test("web/accessibility uses ARIA roles for Kit controls and native text for captions", () =>
+        {
+            Assert.Equal("textbox", WebInput.Role(AccessibilityRole.TextInput));
+            Assert.Equal("radio", WebInput.Role(AccessibilityRole.RadioButton));
+            Assert.Equal("progressbar", WebInput.Role(AccessibilityRole.ProgressIndicator));
+            Assert.Equal("switch", WebInput.Role(AccessibilityRole.Switch));
+            Assert.Equal("", WebInput.Role(AccessibilityRole.StaticText));
+        });
         tests.Test("web/input converts DOM pixel, line and page scrolling to Gpx deltas", () =>
         {
             var size = new Size(640, 480);

@@ -21,6 +21,28 @@ static class SoftwarePresenterTests
 
     public static void Register(TestRegistry t) => t.Group("software presenter", t =>
     {
+        t.Test("web/surface sprites use the latest CPU upload and disappear when released", () =>
+        {
+            var core = new SoftwarePresenterCore("software-test", "test presenter");
+            var scene = new Scene { ClearColor = Rgba.White, ViewportSize = new(2, 1) };
+            scene.Insert(new SurfaceSprite { Bounds = new(0, 0, 1, 1), ContentMask = new(0, 0, 2, 1),
+                SurfaceId = new(7), Opacity = 1 });
+            byte[] pixels = [255, 0, 0, 255];
+            (IntSize, byte[])? Lookup(SurfaceId id) => id.Value == 7 ? (new IntSize(1, 1), pixels) : null;
+            core.Render(scene, Lookup);
+            core.Show();
+            var first = Assert.NotNull(core.Capture());
+            Assert.SequenceEqual(new byte[] { 255, 0, 0, 255, 255, 255, 255, 255 }, first.Pixels);
+            pixels[0] = 0;
+            core.Render(scene, Lookup);
+            core.Show();
+            Assert.Equal(Rgba.Black, Assert.NotNull(core.Capture()).GetPixel(0, 0));
+            core.Render(scene);
+            core.Show();
+            Assert.Equal(Rgba.White, Assert.NotNull(core.Capture()).GetPixel(0, 0));
+            Assert.Equal((byte)255, first.Pixels[0]);
+        });
+
         t.Test("premultiply equals (c * a + 127) / 255 for all 65,536 channel and alpha pairs, and opaque packing keeps every channel", () =>
         {
             // Pixel k holds c = k % 256 in red, 255 - c in green and a spread of c in blue, with alpha k / 256.
