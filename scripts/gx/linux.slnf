@@ -5,6 +5,8 @@
       "tools/Gpx.Architecture.Analyzers/Gpx.Architecture.Analyzers.csproj",
       "examples/CounterTests/CounterTests.csproj",
       "examples/KitGalleryLinux/KitGalleryLinux.csproj",
+      "examples/NotesLinux/NotesLinux.csproj",
+      "examples/NotesUiTests/NotesUiTests.csproj",
       "examples/WorkbenchLinux/WorkbenchLinux.csproj",
       "src/Gpx.Analyzers/Gpx.Analyzers.csproj",
       "src/Gpx.Desktop/Gpx.Desktop.csproj",

@@ -465,7 +465,8 @@ The executable is a single arm64 Mach-O with no .NET runtime or JIT inside; [DEV
   elements and tests.
 - [STYLING.md](STYLING.md): the styling methods.
 - On Linux, run [Gpx.Testing.Sample](../examples/Gpx.Testing.Sample) or [CounterTests](../examples/CounterTests)
-  headless, or the desktop examples [WorkbenchLinux](../examples/WorkbenchLinux) (data grid) and
-  [KitGalleryLinux](../examples/KitGalleryLinux) (component gallery).
+  headless, or the desktop examples [WorkbenchLinux](../examples/WorkbenchLinux) (data grid),
+  [KitGalleryLinux](../examples/KitGalleryLinux) (component gallery) and [NotesLinux](../examples/NotesLinux) (a notes
+  app: 10,000 notes, an editor, a settings window, file dialogs; [NotesUiTests](../examples/NotesUiTests) drives it headless).
 - [ActionsTodo](../examples/ActionsTodo) (shared state across windows) and [Canvas](../examples/Canvas) (paths, a
   hand-written custom element) are macOS-only, but their source reads fine on Linux.

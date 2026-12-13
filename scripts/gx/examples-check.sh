@@ -21,6 +21,7 @@ done
 
 "$dotnet" run --project examples/Gpx.Testing.Sample --no-build "${props[@]}" 2>&1 | tee "$evidence/Gpx.Testing.Sample.log"
 "$dotnet" run --project examples/WorkbenchUiTests --no-build "${props[@]}" -- --results "$evidence/WorkbenchUiTests.json" 2>&1 | tee "$evidence/WorkbenchUiTests.log"
+"$dotnet" run --project examples/NotesUiTests --no-build "${props[@]}" -- --results "$evidence/NotesUiTests.json" 2>&1 | tee "$evidence/NotesUiTests.log"
 "$dotnet" run --project examples/KitGalleryWin/Headless --no-build "${props[@]}" -- --self-test 2>&1 | tee "$evidence/KitGalleryHeadless.log"
 
 # ./gx add copies of every Kit component against Gpx, Gpx.Components and Gpx.Kit packed from this checkout, analyzers included (the

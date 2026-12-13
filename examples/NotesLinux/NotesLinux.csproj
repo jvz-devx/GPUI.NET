@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Notes on Linux: the portable sources in examples/Notes on Gpx.Platform.Linux (Wayland or X11) and Gpx.Renderer.Wgpu
+       (Vulkan), with the CPU fallback. examples/NotesUiTests drives the same sources headless. -->
+  <PropertyGroup>
+    <GpxMacApp>false</GpxMacApp>
+    <GpxExampleShared>false</GpxExampleShared>
+    <RuntimeIdentifier>linux-x64</RuntimeIdentifier>
+    <RootNamespace>NotesExample</RootNamespace>
+    <AssemblyName>Notes</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <AssemblyMetadata Include="GpxLauncher" Value="examples/NotesLinux" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Platform.Linux/Gpx.Platform.Linux.csproj" />
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Renderer.Wgpu/Gpx.Renderer.Wgpu.csproj" />
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Kit/Gpx.Kit.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Notes/*.cs" LinkBase="Notes" />
+  </ItemGroup>
+  <!-- libwgpu_native.so (pinned source, SHA-256 checked) next to the executable. -->
+  <Import Project="$(GpxRoot)src/Gpx.Renderer.Wgpu/build/Gpx.Renderer.Wgpu.targets" />
+</Project>

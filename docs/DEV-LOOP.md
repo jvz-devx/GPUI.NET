@@ -30,7 +30,7 @@ and NuGet packages, but no GPU, display server, session bus or Mac shim. The dri
 (`GPX_MIN_FREE_GIB`, see [Linux commands](#linux-commands)).
 
 Groups:
-- `portable`: Core, Input, Kit, Testing, Testing.Validation, CounterTests and the managed Style and DevTools suites.
+- `portable`: Core, Input, Kit, Testing, Testing.Validation, CounterTests, NotesUiTests and the managed Style and DevTools suites.
 - `desktop`: the full Style and DevTools suites, renderer suites and the host's desktop backend. It needs a configured
   desktop with the platform libraries and pinned wgpu-native; on macOS also Xcode with the Metal Toolchain.
 - `soak`: the reliability suite on the host RID. Set `QA_SCALE=5` for 20,000 grid actions, 2,000 headless window cycles

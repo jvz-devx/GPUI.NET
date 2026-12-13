@@ -1,0 +1,23 @@
+# Required portable PASS ids. One exact id per line.
+confirm/Discard switches and drops the edits; Save keeps them
+confirm/New and Open ask before dropping edits
+confirm/a saved note closes without asking
+confirm/closing the window with unsaved edits asks; Escape keeps it open
+confirm/switching notes with unsaved edits asks first; Cancel keeps the edits
+editor/multi-line typing marks the note edited and Ctrl+S saves it
+editor/the Save button saves and is disabled while nothing changed
+editor/the caret stays in view while typing past the bottom of a long note
+editor/undo and redo walk the edit history
+files/Ctrl+O opens a file through the system dialog as a new note
+files/Save as writes the note to the path the dialog returns
+files/a cancelled open dialog changes nothing
+keyboard/Ctrl+F, type, Enter: the arrows then walk the results
+keyboard/Tab goes toolbar, search, list, editor in order
+keyboard/arrow keys in the list ask before leaving an edited note; Escape cancels
+keyboard/the settings window works from the keyboard: Tab order, Space toggles the theme, arrows set the size
+list/10,000 notes, only the visible rows are in the tree
+list/End jumps to the last of 10,000 notes and shows it
+list/clicking a search result opens it in the editor
+list/search filters the list and Escape clears it
+settings/Escape closes the settings window and Ctrl+, opens one again
+settings/the settings window changes the main window's theme and font size
