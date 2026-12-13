@@ -1,0 +1,4 @@
+interface:
+  display_name: "Gpx apps"
+  short_description: "Build and test C# desktop apps with Gpx"
+  default_prompt: "Use $gpx-app to add a keyboard-accessible control and test it headless."

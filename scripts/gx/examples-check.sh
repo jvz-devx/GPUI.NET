@@ -11,6 +11,8 @@ export GPX_SELFTEST_OUT="$evidence/kit-gallery-headless"
 dotnet=${DOTNET:-dotnet}
 props=(-r linux-x64 -p:GpxMacNative=false -p:GpxWgpu=false "-p:ArtifactsPath=${GPX_ARTIFACTS_PATH:-$PWD/artifacts}")
 
+bash scripts/gx/skill-check.sh 2>&1 | tee "$evidence/skill-check.log"
+
 shopt -s globstar nullglob
 projects=(examples/**/*.csproj)
 for project in "${projects[@]}"; do

@@ -42,6 +42,10 @@ What you get:
 | `Hello/MainView.cs` | The view: a counter and a dark-mode switch built from [Kit components](KIT.md). |
 | `Hello.Tests/MainViewTests.cs` | xUnit v3 tests that find controls by role and name, click them and check the result ([Testing](TESTING.md)). |
 | `global.json` | Selects the Microsoft.Testing.Platform runner for `dotnet test`. It does not pin an SDK. |
+| `.agents/skills/gpx-app/` | [Gpx app skill](../src/Gpx.Templates/content/gpx-app/.agents/skills/gpx-app/SKILL.md) for Codex and other coding agents. `CLAUDE.md` points Claude Code to the same files. |
+
+For an existing app, copy the `gpx-app` skill directory to `.agents/skills/` or `.claude/skills/` in the
+solution root. Ask the agent to use `gpx-app` to add a control and test it by role and accessible name.
 
 Every Gpx package brings the Gpx [analyzers](ANALYZERS.md), so `dotnet build -warnaserror` reports Gpx mistakes as
 errors.
