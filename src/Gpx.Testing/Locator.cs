@@ -432,7 +432,8 @@ internal static class Queries
          (f, node) => node.Role == role && (name is not { } nm || nm.IsMatch(UiFrame.AccessibleName(node))), false);
 
     public static (string, Func<UiFrame, AccessibilityNode, bool>, bool) Label(TextMatch label) =>
-        ($"GetByLabel({label})", (f, node) => label.IsMatch(node.Label), false);
+        // A StaticText node's name is its own text, not a label: a field's visible label must not match next to the field.
+        ($"GetByLabel({label})", (f, node) => node.Role != AccessibilityRole.StaticText && label.IsMatch(node.Label), false);
 
     public static (string, Func<UiFrame, AccessibilityNode, bool>, bool) Text(TextMatch text) =>
         ($"GetByText({text})", (f, node) => text.IsMatch(node.Label) || text.IsMatch(node.Value), true);

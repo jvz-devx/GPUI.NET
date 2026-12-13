@@ -51,7 +51,7 @@ static class AccessibilityTests
             {
                 name ??= TextInput.New(c, "Ada", "Your name");
                 return Div().Id("form").Role(AccessibilityRole.Group).AriaLabel("Profile").Flex().FlexCol().Gap(4)
-                    .Child(Div().Id("plain").Child("not a node: no role"))
+                    .Child(Div().Id("plain").Child("plain text"))   // the div is no node (no role); its text is a StaticText node
                     .Child(Div().W(200).H(30).Child(name))
                     .Child(Kit.Checkbox("agree", agreed).Label("I agree").OnChange((v, _, _) => agreed = v))
                     .Child(Kit.Button("Save").Id("save").OnClick((_, _, _) => saves++))
@@ -62,12 +62,13 @@ static class AccessibilityTests
             int changes = 0;
             w.AccessibilityTreeChanged += (_, _) => changes++;
             var tree = cx.CollectTree();
-            Assert.SequenceEqual(new[] { AccessibilityRole.Group, AccessibilityRole.TextInput, AccessibilityRole.CheckBox, AccessibilityRole.Button, AccessibilityRole.Button },
-                tree.Nodes.Select(n => n.Role));
+            Assert.SequenceEqual(new[] { AccessibilityRole.Group, AccessibilityRole.StaticText, AccessibilityRole.TextInput, AccessibilityRole.CheckBox,
+                AccessibilityRole.Button, AccessibilityRole.Button }, tree.Nodes.Select(n => n.Role));
             var form = tree.Nodes[0];
             Assert.Equal("Profile", form.Label);
             Assert.True(tree.Nodes.Skip(1).All(n => n.Parent == form.Index), "children point at the group");
-            var input = tree.Nodes[1];
+            Assert.Equal("plain text", tree.Nodes[1].Label);
+            var input = tree.Nodes[2];
             Assert.Equal("Ada", input.Value); Assert.Equal("Your name", input.Placeholder);
             Assert.True(input.Actions.HasFlag(AccessibilityActions.Focus));
             var box = tree.Find("view-1/form/agree")!;
@@ -216,7 +217,8 @@ static class AccessibilityTests
             cx.CollectTree();
             cx.Update(_ => w.Refresh());
             cx.RunUntilParked();
-            Assert.Equal(1, w.AccessibilityTree.Nodes.Count, "only the button with an id is a node");
+            Assert.Equal(1, w.AccessibilityTree.Nodes.Count(n => n.Role != AccessibilityRole.StaticText), "only the button with an id is a node");
+            Assert.Equal("no id", w.AccessibilityTree.Nodes.Single(n => n.Role == AccessibilityRole.StaticText).Label, "the dropped node's text stays readable");
             Assert.Equal(1, w.AccessibilityWarnings.Count, "one warning, not one per frame");
             Assert.True(w.AccessibilityWarnings[0].Contains("List node \"Messages\" dropped", StringComparison.Ordinal)
                 && w.AccessibilityWarnings[0].Contains(".Id(", StringComparison.Ordinal), w.AccessibilityWarnings[0]);

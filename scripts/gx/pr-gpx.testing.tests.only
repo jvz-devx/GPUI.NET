@@ -62,6 +62,8 @@ headless text layout/LayoutLine places one glyph per grapheme cluster, in the ru
 inspector model/Pick and DevToolsMask agree with a mask-first scan on random trees, as arrays and as lists
 inspector model/Pick returns the last node under the point that is outside the panel
 inspector model/Resolve finds a node by its id, or by index and type when it has none
+locator/GetByLabel finds the field, not its visible label text next to it
+locator/GetByText finds plain text in a div, inside a group too; a button's caption still resolves to the button
 locator/scoping, nth/first/last (negative from the end), filter by text, has, hasNot, visible
 locator/strict: duplicate names fail at once with every candidate (role, name, test id, bounds, visibility, enabled, path) and a suggestion
 mac dispatcher: Mac shutdown cancels the dispatcher token and discards posts

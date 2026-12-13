@@ -293,6 +293,8 @@ public sealed class StyledText : Element<TextLayout, TextLayout>, ILeafMeasure
     /// <inheritdoc/>
     public override void Paint(GlobalElementId? id, Bounds bounds, ref TextLayout layout, ref TextLayout prepaint, Window window, App cx)
     {
+        // Screen readers and GetByText see the whole text, also when it shows truncated.
+        if (window.AccessibilityActive) window.Accessibility.AddTextNode(_text, bounds);
         var align = layout.Align;
         float y = bounds.Top;
         // Lines outside the content mask insert nothing the scene keeps: skip them (long text in a scrolled or clipped box).

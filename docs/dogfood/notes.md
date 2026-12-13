@@ -25,6 +25,7 @@ that fails without the fix, or deferred with a reason. The app contains no worka
 | F6 | `ListBoxState.Select` does not scroll, and nothing scrolled to an item by key. The app scanned its items for the index after creating or opening a note. | "Add ListBoxState.ScrollToRevealItem to show an item by key" (fe497a75). It is resolved at the next render, so it can name an item that render adds. | Gpx.Kit.Tests `listbox/ScrollToRevealItem…` |
 | F3 | `TextInput.New(cx, text)` makes a single-line field and turns line breaks into spaces. Setting `MultiLine = true` afterwards cannot bring them back. Gpx's own test harness had to work around this. | "Add TextInput.NewMultiLine so an editor's initial text keeps its line breaks" (2406f63a) | Gpx.Input.Tests `textinput-options/multiline/NewMultiLine…` |
 | F7 | Kit had no multi-line text area. The editor box (border, padding, radius, scroll) was styled by hand and had no focus ring. | "Add Kit.TextArea, a scrolling multi-line text box": the TextField settings and theme, a focus ring, `.Height`/`.Fill`, `.TextSize`, `.TrackScroll`. The Notes editor and the Kit Gallery notes field use it. | Gpx.Kit.Tests `textarea/*`, `a11y/textarea: …` |
+| F5 | Plain text in a div (`Div().Child("Saved")`) was not in the accessibility tree. `GetByText` could not find it, and the app repeated each status text as `.Role(StaticText).AriaLabel(text)`. | "Put plain text in the accessibility tree as StaticText nodes": each text element is a StaticText node named by its whole text, unless the nearest node names itself from its content (button, item, cell, StaticText…). Node ids are stable per element path, so unchanged frames reuse their nodes. The app's status lines are plain divs again. | Gpx.Core.Tests `text-a11y/*`; Gpx.Testing.Tests `locator/GetByText finds plain text…` |
 
 T1 evidence: each test was run with its fix reverted in the worktree and failed:
 
@@ -33,13 +34,14 @@ T1 evidence: each test was run with its fix reverted in the worktree and failed:
 - F2: "expected one TextInput 'Search', found 0".
 - F6: "item 700 is shown: 0..10".
 - F3: "NewMultiLine makes a multi-line field".
+- F5, without the text node: "expected <Saved|A long line that is cut off|3 of 10 notes|Count: 1>" and
+  "Expect(GetByText("Saved to notes.txt")).ToBeVisible() failed after 60 retry frames".
 - F7, with the ring and the label removed: "focus ring around the box" and "expected one TextInput 'Notes', found 0".
 
 ## Deferred
 
 | # | Friction | Why deferred |
 | --- | --- | --- |
-| F5 | Plain text in a div (`Div().Child("Saved")`) is not in the accessibility tree. `GetByText` cannot find it, and the app repeats each status text as `.Role(StaticText).AriaLabel(text)`. | Interactivity records accessibility per element, without access to its children's text. Exposing text runs is a core accessibility change that is bigger than this lane. |
 | F4 | `using static Gpx.AccessibilityRole;` collides with Kit and Components types (`Button`, `Switch`, `Slider`, `TextInput`, `List`). The tests use the alias `using R = Gpx.AccessibilityRole;`. | Fixing it means renaming public enum members or types. The alias is a one-line, documented C# pattern. |
 | F8 | `UiSession.OpenHeadless` hides the `TestAppContext`, which tests need for the file dialog stub (`Platform.PathPromptResponder`) and the window close button (`SimulateUserClose`). | `UiSession.Headless(TestAppContext, window)` already covers it. The harness opens its own context. |
 | F9 | `PathPromptOptions` has no file-type filters (`*.txt`). | Needs work in all three platform backends and the headless stub. The app accepts any file. |

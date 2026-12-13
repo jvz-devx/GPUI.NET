@@ -98,6 +98,29 @@ internal sealed class WindowAccessibility(Window _window, AppCore _core) : IPlat
         return index;
     }
 
+    // Plain text (StyledText) becomes a StaticText node named by its text, unless the nearest node already speaks for its
+    // content: a control, an item, a cell or a text node (a button's caption is its name, not a child). One scratch property
+    // set serves every text node; AccessibilityValues copies what it reads.
+    readonly AriaProperties _textAria = new() { Role = AccessibilityRole.StaticText };
+
+    internal void AddTextNode(string text, Bounds bounds)
+    {
+        if (!_accessibilityActive || string.IsNullOrWhiteSpace(text)) return;
+        if (_a11yStack.Count > 0 && !HoldsText(_a11yNext[_a11yStack[^1]].Role)) return;
+        var id = _window.NextTextAccessibilityId();
+        int previous = PreviousAccessibilityIndex(id);
+        _textAria.Label = text;
+        AddAccessibilityNode(id, AccessibilityKey(id, previous), AccessibilityRole.StaticText, _textAria, bounds, false,
+            AccessibilityActions.None, null, null);
+        _textAria.Label = null;
+    }
+
+    /// <summary>Roles whose plain-text descendants are separate StaticText nodes: containers without a name from content.</summary>
+    internal static bool HoldsText(AccessibilityRole role) => role is AccessibilityRole.Group or AccessibilityRole.List
+        or AccessibilityRole.Grid or AccessibilityRole.Row or AccessibilityRole.Table or AccessibilityRole.Menu or AccessibilityRole.MenuBar
+        or AccessibilityRole.Dialog or AccessibilityRole.AlertDialog or AccessibilityRole.TabList or AccessibilityRole.TabPanel
+        or AccessibilityRole.ScrollArea or AccessibilityRole.Toolbar or AccessibilityRole.Canvas;
+
     internal void PushAccessibilityParent(int index) => _a11yStack.Add(index);
     internal void PopAccessibilityParent() { if (_a11yStack.Count > 0) _a11yStack.RemoveAt(_a11yStack.Count - 1); }
     internal void OnAccessibilityAction(string id, AccessibilityAction action, Action<Window, App> handler)

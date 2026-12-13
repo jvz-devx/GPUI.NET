@@ -18,7 +18,7 @@ public sealed class MainView : IRender<MainView>
         // Kit.Root paints the theme background and hosts dialogs, menus, popovers and toasts.
         return Kit.Root(Ui.Div().SizeFull().Flex().FlexCol().Gap(16).P(24).Bg(colors.Background).TextColor(colors.Foreground)
             .Child(Ui.Div().TextXl().Child("Hello from Gpx"))
-            // Id + Role + AriaLabel put the text in the accessibility tree, where screen readers and the tests find it.
+            // Plain text is in the accessibility tree as StaticText; Id + Role + AriaLabel make this line one stable, named node.
             .Child(Ui.Div().Id("clicks").Role(AccessibilityRole.StaticText).AriaLabel(clicks).Child(clicks))
             .Child(Ui.Div().Flex().FlexRow().Gap(8)
                 .Child(Kit.Button("Click me").OnClick(cx.Listener<ClickEvent>((self, _, _, c) => { self.Count++; c.Notify(); })))

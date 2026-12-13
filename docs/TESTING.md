@@ -81,7 +81,7 @@ A locator is a query that re-runs every frame. Nothing resolves until an action 
 | Query | Matches |
 |---|---|
 | `GetByRole(role, name?)` | role, and the accessible name (label; for text inputs the placeholder when there is no label) |
-| `GetByLabel(text)` | the accessible label (aria-label / TextInput.AccessibleLabel) |
+| `GetByLabel(text)` | the accessible label (aria-label / TextInput.AccessibleLabel); not StaticText nodes, whose name is their text |
 | `GetByText(text, exact: false)` | name or value containing the text, case-insensitive; innermost match only |
 | `GetByTestId(id)` | `.AccessibilityId(id)` |
 | `GetByPlaceholder(text)` | the placeholder of a text input |
@@ -92,7 +92,9 @@ substring. Chain to scope: `ui.GetByRole(Dialog, "Command palette").GetByRole(Li
 `Nth(i)` (negative counts from the end), `First()`, `Last()`. Narrow with
 `Filter(hasText:, has:, hasNot:, visible:, predicate:)`; `has`/`hasNot` run inside each candidate.
 
-Only elements with both `.Id(...)` and `.Role(...)` are in the tree. Gpx.Testing turns accessibility collection on.
+Only elements with both `.Id(...)` and `.Role(...)` are in the tree, plus plain text as StaticText nodes (not inside a
+button, item or other node named from its content), so `GetByText("Saved")` finds a status line. Gpx.Testing turns
+accessibility collection on.
 
 Actions and single-element assertions need exactly one match. Several matches fail at once and list every candidate
 (role, name, test id, bounds, visible, enabled, element id, tree path) with a narrower locator to try. No match makes the
@@ -398,7 +400,8 @@ Text redacted only because `IncludeText` was off replays as `x` placeholders of 
 
 ## Limitations
 
-- `GetByText` reads accessible names and values, not painted text without an accessibility node.
+- `GetByText` reads accessible names and values. Plain text has a node; text drawn another way (a canvas, a text
+  input's placeholder) does not.
 - Occlusion follows the dispatcher's hit test: the target is reachable when its hitbox or a descendant's is hovered. For
   a target without its own hitbox, an anonymous hitbox inside its bounds counts as part of it. An anonymous element in
   front of the target is reported by its bounds only.

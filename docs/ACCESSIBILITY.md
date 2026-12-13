@@ -65,6 +65,10 @@ Ui.Div().Id("rows").TrackFocus(focus)
 ```
 **Every element with a role needs an `.Id(..)`**: without one the role is dropped silently. `Ui.List(..)` takes a role the same way.
 Only the rows a list renders exist in the tree, like everything else in the frame.
+Plain text needs nothing: each text element is a `StaticText` node named by its whole text (also when it shows truncated),
+with an id under its nearest element id. Inside a node that names itself from its content (Button, CheckBox, Switch,
+RadioButton, TextInput, Label, StaticText, Heading, Link, Image, ListItem, Cell, ColumnHeader, MenuItem, Tab, Slider,
+ProgressIndicator, ComboBox, SpinButton, Separator, Tooltip) the text is that node's caption and gets no node of its own.
 [examples/Gpx.Testing.Sample/SignUp.cs](../examples/Gpx.Testing.Sample/SignUp.cs) shows roles and labels on plain elements.
 
 ## Testing it in-process (no permission prompt)

@@ -1015,3 +1015,6 @@ regress/action-registry: a taken name refuses every registration not known to bu
 regress/spawn: a task its body cancels reports the body's cancellation token
 regress/prompt focus: in and out listeners alternate and match the rendered focus path across a prompt's answer, release and cancel
 regress/lifetime: tab-model observers registered from an entity run per flush while it lives and never after its release
+text-a11y/plain text is a StaticText node named by its whole text, under the nearest container; captions, items and labelled text are not repeated
+text-a11y/text nodes keep their ids and objects over unchanged frames; changed text keeps its id; collection off exports nothing
+text-a11y/text in a replayed cached view stays in the tree

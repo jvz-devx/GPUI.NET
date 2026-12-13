@@ -772,9 +772,29 @@ public sealed partial class Window
 
     internal void PopElementId() => _elementPath = _elementPath!.Parent;
 
-    internal GlobalElementId CurrentGlobalElementId()
+    internal GlobalElementId CurrentGlobalElementId() => _elementPath is { } path ? GlobalIdOf(path) : new GlobalElementId();
+
+    // Text elements have no id. Their accessibility nodes get "#text" segments numbered per element path in paint order,
+    // so an unchanged frame finds last frame's node, key and path again. Paths are retained like pushed ids, but are not
+    // recorded for view caching (no element state is keyed by them).
+    readonly Dictionary<ElementPath, int> _textOrdinals = [];
+    int _rootTextOrdinal;
+    internal const string TextIdName = "#text";
+
+    internal GlobalElementId NextTextAccessibilityId()
     {
-        if (_elementPath is not { } path) return new GlobalElementId();
+        int ordinal = _elementPath is { } parent ? System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(_textOrdinals, parent, out _)++
+            : _rootTextOrdinal++;
+        var key = (_elementPath, new ElementId(TextIdName, ordinal));
+        if (!_elementPaths.TryGetValue(key, out var path)) _elementPaths[key] = path = new(_elementPath, key.Item2);
+        RetainElementPath(path);
+        return GlobalIdOf(path);
+    }
+
+    internal void ResetTextAccessibilityIds() { _textOrdinals.Clear(); _rootTextOrdinal = 0; }
+
+    static GlobalElementId GlobalIdOf(ElementPath path)
+    {
         if (path.GlobalId is { } existing) return existing;
         var ids = new ElementId[path.Depth];
         for (var segment = path; segment is not null; segment = segment.Parent) ids[segment.Depth - 1] = segment.Id;

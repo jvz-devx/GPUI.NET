@@ -29,6 +29,7 @@ public sealed partial class Window
     {
         RecordResizeIfChanged();
         Accessibility.BeginFrame();
+        ResetTextAccessibilityIds();
         TakeAutoscroll();
         _nextInput.Clear();
         _inFrame = true;

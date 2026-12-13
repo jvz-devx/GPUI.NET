@@ -1,6 +1,7 @@
 // Accessibility semantics on elements. The builder shape follows upstream GPUI
 // (gpui/src/elements/div.rs StatefulInteractiveElement::role/aria_*, on_a11y_action; gpui/src/_accessibility.rs): only elements
-// with an id AND a role are reported; ids are stable across frames, so assistive technology sees the same node. Upstream uses
+// with an id AND a role are reported, plus plain text as StaticText nodes (WindowAccessibility.AddTextNode); ids are stable
+// across frames, so assistive technology sees the same node. Upstream uses
 // AccessKit; Gpx exports its own tree (AccessibilityTree) that the platform layer mirrors, and routes
 // actions back through Window.PerformAccessibilityAction.
 namespace Gpx;

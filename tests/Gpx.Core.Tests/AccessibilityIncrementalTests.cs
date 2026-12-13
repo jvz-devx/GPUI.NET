@@ -665,7 +665,8 @@ static class AccessibilityIncrementalTests
         public required IIntoElement Pane;
         public int Ticks;
         public IIntoElement Render(Window window, Context<ReplayShell> cx) =>
-            Ui.Div().SizeFull().Flex().Children(Ui.Div().W(50).Child("tick " + Ticks), Ui.Div().W(200).H(180).Child(Pane));
+            // The tick changes the shell's height, not its text: plain text is a node of its own, and this tree must stay the same.
+            Ui.Div().SizeFull().Flex().Children(Ui.Div().W(50).H(10 + Ticks % 2), Ui.Div().W(200).H(180).Child(Pane));
     }
 
     // Weak references to the published nodes and the built-in handlers, made in a frame of their own so no local keeps them.

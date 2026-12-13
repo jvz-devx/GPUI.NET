@@ -173,7 +173,8 @@ public sealed partial class UiSession : IDisposable
     /// <returns>A new locator over the whole window.</returns>
     /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
     public Locator GetByRole(AccessibilityRole role, TextMatch? name = null) => Locator.Query(null, this, Queries.Role(role, name), role: role);
-    /// <summary>Elements whose label (accessible name, e.g. a TextField's label) matches.</summary>
+    /// <summary>Elements whose label (accessible name, e.g. a TextField's label) matches. Text nodes (StaticText) are not
+    /// labelled elements; find them with <see cref="GetByText(string, bool)"/>.</summary>
     /// <param name="label">Matched against the node's label only (not the placeholder).</param>
     /// <returns>A new locator over the whole window.</returns>
     /// <exception cref="ObjectDisposedException">The session was disposed.</exception>

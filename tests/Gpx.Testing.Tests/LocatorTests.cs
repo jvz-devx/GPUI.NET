@@ -34,6 +34,33 @@ static class LocatorTests
             Assert.True(items.Filter(hasText: "One").Description.Contains("Filter(hasText: \"One\")", StringComparison.Ordinal), items.Filter(hasText: "One").Description);
         });
 
+        // R15-NOTES dogfood: status text had to be repeated as .Role(StaticText).AriaLabel(text) before GetByText found it.
+        t.Test("GetByText finds plain text in a div, inside a group too; a button's caption still resolves to the button", () =>
+        {
+            using var r = Rig.Open((h, w, c) => V.Root(h)
+                .Child(Ui.Div().Absolute().Left(Length.Px(0)).Top(Length.Px(0)).Child("Saved to notes.txt"))
+                .Child(Ui.Div().Id("panel").Role(AccessibilityRole.Group).AriaLabel("Status").Absolute().Left(Length.Px(0)).Top(Length.Px(40))
+                    .Child(Ui.Div().Child("3 of 10 notes")))
+                .Child(V.Button(h, "save", "Save", 10, 80).Child("Save")));
+            var ui = r.Ui;
+            ui.Expect(ui.GetByText("Saved to notes.txt", exact: true)).ToBeVisible();
+            ui.Expect(ui.GetByText("notes.txt")).ToHaveCount(1);
+            ui.Expect(ui.GetByRole(AccessibilityRole.StaticText, "3 of 10 notes")).ToBeVisible();
+            ui.Expect(ui.GetByRole(AccessibilityRole.Group, "Status").GetByText("3 of 10")).ToHaveCount(1);
+            Assert.Equal(AccessibilityRole.Button, ui.GetByText("Save", exact: true).Element().Role, "the caption is not a second node");
+        });
+
+        t.Test("GetByLabel finds the field, not its visible label text next to it", () =>
+        {
+            using var r = Rig.Open((h, w, c) => V.Root(h)
+                .Child(Ui.Div().Absolute().Left(Length.Px(0)).Top(Length.Px(0)).Child("Dataset name"))
+                .Child(Ui.Div().Id("name").Role(AccessibilityRole.TextInput).AriaLabel("Dataset name").AriaValue("Q3")
+                    .Absolute().Left(Length.Px(0)).Top(Length.Px(30)).W(Length.Px(100)).H(Length.Px(20))));
+            var ui = r.Ui;
+            Assert.Equal(AccessibilityRole.TextInput, ui.GetByLabel("Dataset name").Element().Role);
+            ui.Expect(ui.GetByRole(AccessibilityRole.StaticText, "Dataset name")).ToHaveCount(1);
+        });
+
         t.Test("strict: duplicate names fail at once with every candidate (role, name, test id, bounds, visibility, enabled, path) and a suggestion", () =>
         {
             using var r = Rig.Open((h, w, c) => V.Root(h)

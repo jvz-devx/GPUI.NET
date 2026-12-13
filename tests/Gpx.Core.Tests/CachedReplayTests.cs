@@ -286,7 +286,9 @@ static class CachedReplayTests
             Tick(cx, h.RootView);
             Assert.Equal(replays + 1, w.CachedViewReplays, "replayed with a11y on");
             var replayed = w.AccessibilityTree;
-            Assert.True(replayed.SameAs(painted), "same accessibility tree after replay");
+            // Node 0 is the shell's "tick n" text, which changes; the replayed subtree after it is the same.
+            Assert.Equal("tick 1", replayed.Nodes[0].Label);
+            Assert.True(replayed.Focused == painted.Focused && replayed.Nodes.Skip(1).SequenceEqual(painted.Nodes.Skip(1)), "same accessibility tree after replay");
             var ok = replayed.Nodes.First(n => n.Label == "OK");
             Assert.Equal("Items", replayed.Nodes[ok.Parent].Label, "parent link kept");
             Assert.True(w.PerformAccessibilityAction(ok.Id, AccessibilityAction.Click, cx.App), "replayed action handler");

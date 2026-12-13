@@ -227,19 +227,19 @@ public sealed class NotesView : IRender<NotesView>
                 .OnAction(cx.Listener<FocusList>((v, _, w, c) => v.FocusList(w, c)))
                 .OnAction(cx.Listener<ClearSearch>((v, _, _, c) => v.ClearQuery(c)))
                 .Child(Kit.TextField(_search).AriaLabel("Search notes")))
-            .Child(Text("count", $"{_visible.Count:N0} of {store.Count:N0} notes").TextSize(Length.Px(12)))
+            .Child(Ui.Div().Child($"{_visible.Count:N0} of {store.Count:N0} notes").TextSize(Length.Px(12)))
             .Child(Kit.ListBox("notes", _list, _visible, id => store.Get(id).Title).AriaLabel("Notes").Fill()
                 .OnSelectionChange(cx.Listener<IReadOnlyCollection<int>>((v, sel, w, c) => v.SelectionChanged(sel, w, c)))
                 .OnActivate(cx.Listener<int>((v, _, w, c) => w.Focus(v._editor.Read(c).FocusHandle))));
 
         var editor = Ui.Div().Flex().FlexCol().Flex1().MinH(Length.Px(0)).P(8).Gap(8)
-            .Child(Text("title", dirty ? title + " •" : title).FontWeight(FontWeight.Semibold))
+            .Child(Ui.Div().Child(dirty ? title + " •" : title).FontWeight(FontWeight.Semibold))
             .Child(Kit.TextArea(_editor).AriaLabel("Note").Fill().TextSize(Length.Px(settings.FontSize)).TrackScroll(_editorScroll));
 
         var status = Ui.Div().Flex().FlexRow().Gap(16).Px(8).Py(4).TextSize(Length.Px(12))
-            .Child(Text("status", dirty ? "Edited" : Status))
+            .Child(Ui.Div().Child(dirty ? "Edited" : Status))
             .Child(Ui.Div().Flex1())
-            .Child(Text("appearance", $"{settings.FontSize:0} px · {(settings.Dark ? "Dark" : "Light")}"));
+            .Child(Ui.Div().Child($"{settings.FontSize:0} px · {(settings.Dark ? "Dark" : "Light")}"));
 
         var confirm = Kit.Dialog("unsaved", PendingAction is not null).Alert()
             .Title("Unsaved changes")
@@ -264,9 +264,6 @@ public sealed class NotesView : IRender<NotesView>
             .Child(status)
             .Child(confirm));
     }
-
-    // A line of text that screen readers (and the UI tests) can find by its text.
-    static Div Text(string id, string text) => Ui.Div().Id(id).Role(AccessibilityRole.StaticText).AriaLabel(text).Child(text);
 
     void FocusList(Window window, Context<NotesView> cx)
     {

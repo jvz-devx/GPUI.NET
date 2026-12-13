@@ -262,7 +262,7 @@ foreach (var node in tree.Nodes)
         window.PerformAccessibilityAction(node.Id, AccessibilityAction.Increment, cx);
 ```
 
-Only elements with an id and a role become nodes; children attach to the nearest node above. `OnClick` adds the Click
+Only elements with an id and a role become nodes; children attach to the nearest node above. Plain text (a string child, `StyledText`) is a StaticText node named by its whole text, unless the nearest node above names itself from its content: a button, checkbox, item, cell, heading, link, label or StaticText already speaks for its caption. `OnClick` adds the Click
 action, `TrackFocus` adds Focus. The focused node follows keyboard focus; `.AriaActiveDescendant(true)` marks the
 current item of a focused list or grid. When focus stays elsewhere (a combobox or palette query field while Up/Down move
 the highlight in a sibling list), put `.AriaActiveDescendantFor(queryFocusHandle, isHighlighted)` on the option: while

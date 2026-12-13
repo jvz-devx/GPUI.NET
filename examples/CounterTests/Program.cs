@@ -65,7 +65,8 @@ static void Counter(TestRegistry t) => t.Group("counter", t =>
     t.Test("the label re-renders after a state change", () =>
     {
         using var ui = UiSession.OpenHeadless<Counter>((window, cx) => new Counter(window, cx), out var view);
-        var count = ui.GetByRole(AccessibilityRole.StaticText);
+        // The count is the first text node; the key hint under the buttons is plain text, so it is one too.
+        var count = ui.GetByRole(AccessibilityRole.StaticText).First();
         Assert.Equal("0", view.Read(ui.App).DisplayedCount);
         ui.Expect(count).ToHaveText("0");
         ui.GetByRole(AccessibilityRole.Button, "+").Click();
