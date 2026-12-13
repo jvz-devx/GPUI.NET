@@ -444,8 +444,14 @@ static class Verifier
             run.Check($"no '{f}' in obj/ (project.assets.json, nuget.g.*), bin/, publish/ (app + uitests)", hits.Count == 0, hits.Count == 0 ? "0 files" : string.Join(" ", hits));
         }
         var appAssets = Assets.Load(Path.Combine(appDir, "obj", "project.assets.json"));
-        var want = new HashSet<string>(PathComparer) { NormDir(feedDir), NuGetOrg };
-        bool srcOk = appAssets is not null && appAssets.Sources.Count == 2 && appAssets.Sources.All(s => want.Contains(NormDir(s)));
+        var required = new HashSet<string>(PathComparer) { NormDir(feedDir), NuGetOrg };
+        var allowedSources = new HashSet<string>(required, PathComparer);
+        // The .NET SDK adds its own <sdk>/library-packs directory via RestoreAdditionalProjectSources on Windows installers.
+        string sdkLibraryPacks = Path.Combine(DN, "library-packs");
+        if (Directory.Exists(sdkLibraryPacks)) allowedSources.Add(NormDir(sdkLibraryPacks));
+        bool srcOk = appAssets is not null
+            && required.All(r => appAssets.Sources.Any(s => PathComparer.Equals(NormDir(s), r)))
+            && appAssets.Sources.All(s => allowedSources.Contains(NormDir(s)));
         run.Check("restore sources = the copied local feed + nuget.org only", srcOk, appAssets is null ? "no project.assets.json" : "sources: " + string.Join(" ", appAssets.Sources));
         var resolved = appAssets?.Libraries.Where(l => l.Id.StartsWith("Gpx", StringComparison.Ordinal)).Select(l => $"\"{l.Id}/{l.Version}\"").Order(StringComparer.Ordinal).ToList() ?? [];
         WriteLines(Path.Combine(L, "resolved-gpx.txt"), resolved);
