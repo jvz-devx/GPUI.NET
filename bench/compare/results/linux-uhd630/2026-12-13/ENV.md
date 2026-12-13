@@ -21,3 +21,7 @@ from source by native/wgpu/fetch.sh at revision b83eb645. Every Gpx run reports 
   analyze.py again.
 - Other agents' builds ran on remote builders during these runs; local runs held the machine's benchmark lock, so no other
   benchmark or local build overlapped them.
+- `r16-prewarm-wayland/`, `r16-prewarm-x11/` (lane R16): `main` is main 7c9d128b (CompareGpx 4e9c1ddf1b34ee3e, the same bytes
+  as the 88d6102b build above), `prewarm` is the R16-PREWARM change on it (f0a028fedd52361e); same libwgpu_native.so.
+  tools/run_bench.py with the present hook, 5 interleaved repetitions of startup (cold and warm), idle-anim and scroll,
+  Wayland first, then X11; all 40 runs per folder rc=0. No Avalonia runs (Gpx before/after only).

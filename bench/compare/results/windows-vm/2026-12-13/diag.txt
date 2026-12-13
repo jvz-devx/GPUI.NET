@@ -1,0 +1,207 @@
+# Single diagnostic runs, windows-vm 2026-12-13 (not performance claims)
+
+## Startup phases, warm, ms: median [min-max] of reps 1-3 (rep 0 dropped), scratch instrumentation (R16W_TRACE) on main 7c9d128b
+configs: dx = default DX12 (FXC); dxfxc = FXC forced; dxdxc = DXC 1.10.2611 dynamic; dxearly = quad/shadow/mono created on 3 threads
+at surface format; dxearlyseq = same on 1 thread; vk = forced Vulkan; d3d11 = GPX_RENDERER=d3d11; av = Avalonia.
+main->first_frame is CMP_MAIN to CMP_FIRST_FRAME (process start to Main excluded). [t1] = UI thread, [gpx-wg] = prewarm thread.
+== av
+   main->first_frame                     447.4 [437.9-532.9] n=3
+== d3d11
+   frame1 total_ms                        52.7 [43.0-54.2] n=3
+   main->first_frame                     176.4 [165.1-176.4] n=3
+== dx
+   instance                                5.0 [4.8-5.0] n=3
+   adapter                                69.4 [66.5-69.8] n=3
+   device                                 52.2 [51.9-52.2] n=3
+   shader_module                           4.0 [3.9-4.4] n=3
+   shared_objects                         10.6 [9.9-14.5] n=3
+   context                               154.2 [148.2-154.4] n=3
+   surface_format                          0.0 [0.0-0.0] n=3
+   frame1_encode_begin                    20.1 [19.1-24.3] n=3
+   pipe quad [t1]                        117.9 [112.8-124.0] n=3
+   pipe shadow [t1]                       59.7 [58.3-60.8] n=3
+   pipe mono [t1]                         21.2 [20.5-22.2] n=3
+   frame1_presented                      228.5 [216.9-230.8] n=3
+   frame1 total_ms                       277.6 [271.9-281.5] n=3
+   main->first_frame                     503.4 [488.6-510.1] n=3
+   pipe quad/nb [gpx-wg]                   2.8 [2.6-2.8] n=3
+   pipe blit/nb [t1]                       7.8 [7.5-8.0] n=3
+   pipe underline [gpx-wg]                48.3 [33.3-55.4] n=3
+   pipe poly [gpx-wg]                     38.5 [35.2-46.9] n=3
+   pipe inset_shadow [gpx-wg]             86.1 [82.3-96.9] n=3
+   pipe path [gpx-wg]                    104.2 [96.7-108.8] n=3
+   pipe surface [gpx-wg]                  29.3 [29.3-29.5] n=3
+   pipe path_cov [gpx-wg]                 21.2 [20.8-21.9] n=3
+== dxdxc
+   instance                                3.7 [3.6-3.7] n=3
+   adapter                                68.2 [66.0-71.3] n=3
+   device                                 44.5 [43.3-45.3] n=3
+   shader_module                           4.1 [3.8-4.1] n=3
+   shared_objects                         10.3 [9.6-10.6] n=3
+   context                               139.2 [138.3-143.3] n=3
+   surface_format                          0.0 [0.0-0.0] n=3
+   frame1_encode_begin                    18.8 [17.6-20.7] n=3
+   pipe quad [t1]                         67.5 [66.6-74.3] n=3
+   pipe shadow [t1]                       38.9 [38.8-43.2] n=3
+   pipe mono [t1]                         32.7 [31.0-33.0] n=3
+   frame1_presented                      164.8 [162.6-168.8] n=3
+   frame1 total_ms                       214.3 [210.3-232.3] n=3
+   main->first_frame                     431.3 [423.2-434.4] n=3
+   pipe quad/nb [gpx-wg]                   2.8 [2.1-7.8] n=3
+   pipe blit/nb [t1]                      15.7 [14.4-17.3] n=3
+   pipe underline [gpx-wg]                34.7 [34.4-41.0] n=3
+   pipe poly [gpx-wg]                     57.2 [47.2-57.9] n=3
+   pipe inset_shadow [gpx-wg]             56.3 [55.0-57.4] n=3
+   pipe path [gpx-wg]                     66.6 [60.5-66.8] n=3
+   pipe surface [gpx-wg]                  36.7 [34.9-36.8] n=3
+   pipe path_cov [gpx-wg]                 27.9 [24.8-28.1] n=3
+== dxearly
+   instance                                4.8 [4.7-4.8] n=3
+   adapter                                67.3 [64.7-68.7] n=3
+   device                                 50.4 [48.1-51.7] n=3
+   shader_module                           4.1 [3.9-4.1] n=3
+   shared_objects                         10.7 [10.1-10.9] n=3
+   context                               147.8 [141.5-148.2] n=3
+   surface_format                          0.0 [0.0-0.0] n=3
+   pipe mono [r16w-e]                     26.0 [20.1-33.1] n=3
+   early                                  88.7 [20.1-197.7] n=9
+   pipe shadow [r16w-e]                   88.6 [77.8-137.8] n=3
+   pipe quad [r16w-e]                    196.8 [173.0-197.6] n=3
+   frame1_encode_begin                    18.3 [18.3-18.8] n=3
+   frame1_presented                       23.5 [22.5-25.8] n=3
+   frame1 total_ms                       104.9 [101.1-106.4] n=3
+   main->first_frame                     401.6 [397.6-402.8] n=3
+   pipe quad/nb [gpx-wg]                   2.8 [2.8-2.9] n=3
+   pipe blit/nb [t1]                       8.3 [7.5-8.5] n=3
+   pipe underline [gpx-wg]                48.2 [36.1-51.0] n=3
+   pipe poly [gpx-wg]                     47.2 [44.9-50.8] n=3
+   pipe inset_shadow [gpx-wg]             86.7 [86.0-94.8] n=3
+   pipe path [gpx-wg]                    106.3 [101.9-110.7] n=3
+   pipe surface [gpx-wg]                  31.3 [28.6-32.9] n=3
+   pipe path_cov [gpx-wg]                 25.9 [22.4-27.5] n=3
+== dxearlyseq
+   instance                                4.9 [4.9-5.0] n=3
+   adapter                                66.5 [66.5-72.0] n=3
+   device                                 56.4 [47.5-57.3] n=3
+   shader_module                           4.0 [3.7-5.9] n=3
+   shared_objects                         10.2 [10.0-13.1] n=3
+   context                               151.1 [142.7-162.1] n=3
+   surface_format                          0.0 [0.0-0.0] n=3
+   frame1_encode_begin                    21.5 [20.3-27.5] n=3
+   pipe quad [r16w-e]                    188.5 [183.9-195.2] n=3
+   early                                  36.1 [26.9-195.4] n=9
+   pipe mono [r16w-e]                     27.3 [26.9-31.1] n=3
+   pipe shadow [t1]                       63.1 [60.2-72.2] n=3
+   frame1_presented                      122.2 [121.0-127.5] n=3
+   frame1 total_ms                       208.1 [204.1-222.5] n=3
+   main->first_frame                     436.5 [420.9-456.0] n=3
+   pipe quad/nb [gpx-wg]                   2.5 [2.2-2.5] n=3
+   pipe blit/nb [t1]                       7.4 [7.2-7.6] n=3
+   pipe underline [gpx-wg]                42.0 [36.8-43.8] n=3
+   pipe poly [gpx-wg]                     35.9 [35.1-42.7] n=3
+   pipe inset_shadow [gpx-wg]             84.5 [80.1-88.0] n=3
+   pipe path [gpx-wg]                    105.4 [104.3-164.4] n=3
+   pipe surface [gpx-wg]                  31.3 [30.4-32.8] n=3
+   pipe path_cov [gpx-wg]                 24.6 [21.5-28.7] n=3
+== dxfxc
+   instance                                3.3 [3.1-3.4] n=3
+   adapter                                68.0 [66.0-70.8] n=3
+   device                                 51.9 [50.8-54.6] n=3
+   shader_module                           4.0 [3.9-4.1] n=3
+   shared_objects                         10.2 [10.0-11.0] n=3
+   context                               146.9 [145.6-154.3] n=3
+   surface_format                          0.0 [0.0-0.0] n=3
+   frame1_encode_begin                    19.0 [18.6-20.9] n=3
+   pipe quad [t1]                        118.3 [116.2-132.6] n=3
+   pipe shadow [t1]                       62.6 [59.2-65.6] n=3
+   pipe mono [t1]                         20.5 [19.4-21.1] n=3
+   frame1_presented                      226.8 [217.3-244.7] n=3
+   frame1 total_ms                       285.1 [280.1-307.8] n=3
+   main->first_frame                     503.3 [490.8-533.6] n=3
+   pipe quad/nb [gpx-wg]                   3.0 [2.6-6.3] n=3
+   pipe blit/nb [t1]                       7.7 [6.7-8.0] n=3
+   pipe underline [gpx-wg]                46.1 [44.7-47.9] n=3
+   pipe poly [gpx-wg]                     34.5 [32.5-44.7] n=3
+   pipe inset_shadow [gpx-wg]             84.8 [74.7-88.1] n=3
+   pipe path [gpx-wg]                    108.0 [101.5-117.1] n=3
+   pipe surface [gpx-wg]                  29.6 [29.4-40.6] n=3
+   pipe path_cov [gpx-wg]                 25.7 [20.1-26.4] n=3
+== vk
+   instance                               54.6 [54.1-79.7] n=3
+   adapter                                 1.7 [1.6-1.9] n=3
+   device                                 19.1 [18.9-22.6] n=3
+   shader_module                           4.3 [4.2-5.8] n=3
+   shared_objects                          4.9 [4.8-6.5] n=3
+   context                                81.8 [80.0-109.4] n=3
+   surface_format                          0.0 [0.0-0.0] n=3
+   frame1_encode_begin                    58.1 [49.0-74.7] n=3
+   pipe quad [t1]                          1.9 [1.6-2.8] n=3
+   pipe shadow [t1]                        1.1 [0.9-1.4] n=3
+   pipe mono [t1]                          2.0 [0.9-2.1] n=3
+   frame1_presented                       68.8 [58.6-88.3] n=3
+   frame1 total_ms                       100.3 [98.5-133.7] n=3
+   main->first_frame                     258.1 [255.6-332.2] n=3
+   pipe quad/nb [gpx-wg]                   1.9 [1.8-2.4] n=3
+   pipe underline [gpx-wg]                 1.4 [1.3-3.9] n=3
+   pipe poly [gpx-wg]                      1.9 [1.1-6.2] n=3
+   pipe blit/nb [t1]                       0.4 [0.4-0.6] n=3
+   pipe inset_shadow [gpx-wg]              2.2 [1.7-8.4] n=3
+   pipe path [gpx-wg]                      2.3 [2.2-6.8] n=3
+   pipe surface [gpx-wg]                   1.4 [1.2-1.5] n=3
+   pipe path_cov [gpx-wg]                  1.8 [1.3-1.8] n=3
+
+## Idle-anim per thread (10 s, rep 1), cpu_pct 100 = one core
+== dx-1 wall=10.04s cpu_pct(100=one core)=10.6 dwm_cpu_pct=0 ws_mb=122.8 private_mb=108.3 threads=14
+   thread 2460 9.81% (kernel 2.02) name=''
+   thread 1108 0.78% (kernel 0.62) name='gpx-vsync'
+   thread 2972 0% (kernel 0) name=''
+   gpx_frames=603 per_s=60.07 cpu_ms_p50=15.687 acquire_ms_p50=14.629 present_ms_p50=0.333 acquire_ms_max=15.8134 redraw=partial:603
+== vk-1 wall=10.04s cpu_pct(100=one core)=14.6 dwm_cpu_pct=0 ws_mb=150.1 private_mb=102 threads=15
+   thread 9820 11.67% (kernel 2.02) name=''
+   thread 9924 2.65% (kernel 2.18) name=''
+   thread 5244 0.31% (kernel 0.31) name='gpx-vsync'
+   gpx_frames=602 per_s=59.97 cpu_ms_p50=1.982 acquire_ms_p50=1.15 present_ms_p50=0.01 acquire_ms_max=15.474 redraw=partial:602
+== d3d11-1 wall=10.04s cpu_pct(100=one core)=10.3 dwm_cpu_pct=0 ws_mb=101.4 private_mb=90.5 threads=11
+   thread 8844 9.65% (kernel 1.87) name=''
+   thread 6712 0.62% (kernel 0.31) name='gpx-vsync'
+   thread 5208 0% (kernel 0) name=''
+   gpx_frames=602 per_s=59.98 cpu_ms_p50=0.412 acquire_ms_p50=na present_ms_p50=14.952 acquire_ms_max= redraw=:602
+== av-1 wall=10.08s cpu_pct(100=one core)=16.6 dwm_cpu_pct=0 ws_mb=159.5 private_mb=130.4 threads=14
+   thread 1444 13.95% (kernel 3.88) name='DwmRenderTimerLoop'
+   thread 6944 2.64% (kernel 1.4) name=''
+   thread 9480 0% (kernel 0) name=''
+
+## Working set by VMMap type at the end of idle-anim, MB, median of reps 1-3
+cfg      TotalWS   PrivWS    ShrWS    Image PrivData     Heap Shareable
+dx         123.0     82.8     40.3     42.2     59.8     19.6      0.8
+dxdxc      130.7     83.8     46.9     48.7     59.8     20.7      0.8
+vk         150.1     76.9     73.2     40.9     44.5     28.8     35.1
+d3d11      101.5     71.8     29.8     30.7     60.6      8.8      0.8
+av         159.8    109.6     50.2     50.2     91.8     14.8      0.8
+
+## Sampled UI/render thread stacks (one run each, ~28-38 s; 'running' includes time blocked in ALPC/RPC calls)
+# dx-idle tid=8212 samples=1500 wall_s=27.9 thread_cpu_pct=12.4 process_cpu_pct=12.5
+  samples=1500 running=133 waiting=1367  top waits: win32u.dll!NtUserGetMessage 1360, win32u.dll!NtGdiDdDDIWaitForSynchronizationObjectFromGpu 3, ntdll.dll!NtWaitForSingleObject 2
+  self by module (share of running): CompareGpx.exe 38%, igd12um64xel.dll 17%, ntdll.dll 16%, win32u.dll 13%, wgpu_native.DLL 6%, D3D12Core.dll 5%, igdgmm64.dll 3%, dxgi.dll 2%, RPCRT4.dll 1%, KERNELBASE.dll 1%
+     13.5% CompareGpx.exe!Gpx_Platform_Windows_Gpx_Platform_Windows_Rendering_WindowsPresentGate___c__DisplayClass10_0___ForWindow_b__0
+     13.5% CompareGpx.exe!Gpx_Platform_Windows_Gpx_Platform_Windows_Rendering_WindowsPresentGate__Check
+# vk-idle tid=9784 samples=1500 wall_s=28.07 thread_cpu_pct=11.2 process_cpu_pct=15.9
+  samples=1500 running=115 waiting=1385  top waits: win32u.dll!NtUserGetMessage 1334, ntdll.dll!NtWaitForSingleObject 46, win32u.dll!NtGdiDdDDIWaitForSynchronizationObjectFromCpu 4
+  self by module (share of running): CompareGpx.exe 26%, ntdll.dll 24%, win32u.dll 18%, igvk64.dll 16%, wgpu_native.DLL 12%, igdgmm64.dll 1%, KERNELBASE.dll 1%, WINSTA.dll 1%, VCRUNTIME140.dll 1%
+     27.0% CompareGpx.exe!Gpx_Platform_Windows_Gpx_Platform_Windows_Rendering_WindowsPresentGate___c__DisplayClass10_0___ForWindow_b__0
+     27.0% CompareGpx.exe!Gpx_Platform_Windows_Gpx_Platform_Windows_Rendering_WindowsPresentGate__Check
+     19.1% CompareGpx.exe!Gpx_Platform_Windows_Gpx_Platform_Windows_Rendering_WindowsPresentGate_SessionStateCache__WTSQuerySessionInformationW
+     19.1% CompareGpx.exe!Gpx_Platform_Windows_Gpx_Platform_Windows_Rendering_WindowsPresentGate_SessionStateCache__Query
+     19.1% CompareGpx.exe!Gpx_Platform_Windows_Gpx_Platform_Windows_Rendering_WindowsPresentGate_SessionStateCache__Get
+# dx-scroll tid=4272 samples=1166 wall_s=38.08 thread_cpu_pct=-6.3 process_cpu_pct=22.3
+  samples=1166 running=260 waiting=906  top waits: ntdll.dll!NtWaitForSingleObject 902, ntdll.dll!ZwDelayExecution 3, win32u.dll!NtGdiDdDDIGetDeviceState 1
+  self by module (share of running): CompareGpx.exe 90%, ntdll.dll 6%, igd12um64xel.dll 2%, win32u.dll 1%, wgpu_native.DLL 1%, dwrite.dll 0%, D3D12Core.dll 0%
+     46.2% CompareGpx.exe!Gpx_Gpx_UniformList__Prepaint
+# av-idle tid=8348 samples=1500 wall_s=28.25 thread_cpu_pct=13.2 process_cpu_pct=14.8
+  samples=1500 running=125 waiting=1375  top waits: win32u.dll!NtUserGetMessage 1373, win32u.dll!NtGdiDdDDIGetDeviceState 1, ntdll.dll!NtWaitForSingleObject 1
+  self by module (share of running): win32u.dll 34%, ntdll.dll 17%, igd10um64xe.DLL 16%, d3d11.DLL 10%, libSkiaSharp.DLL 7%, av_libGLESv2.dll 6%, CompareAvalonia.exe 5%, igdgmm64.dll 2%, ucrtbase.dll 2%, USER32.dll 1%
+     55.2% CompareAvalonia.exe!Avalonia_Base_Avalonia_Rendering_Composition_Server_ServerCompositor__RenderCore
+# av-scroll tid=2744 samples=1462 wall_s=32.88 thread_cpu_pct=-9 process_cpu_pct=37.5
+  samples=1462 running=331 waiting=1131  top waits: win32u.dll!NtUserGetMessage 1123, ntdll.dll!NtWaitForSingleObject 8
+  self by module (share of running): CompareAvalonia.exe 44%, libSkiaSharp.DLL 27%, win32u.dll 10%, igd10um64xe.DLL 7%, av_libGLESv2.dll 5%, ntdll.dll 4%, d3d11.DLL 2%, combase.dll 0%
+     85.5% CompareAvalonia.exe!Avalonia_Base_Avalonia_Rendering_Composition_Server_ServerCompositor__RenderCore
