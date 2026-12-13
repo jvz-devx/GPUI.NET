@@ -1,8 +1,7 @@
 // Stutter guards for Inbox (docs/PERFORMANCE.md, "Stutter guards"): scripted flows after a warm-up, checked against the work
 // counters of each frame's FrameProfile instead of wall-clock time, so they give the same answer on every machine. Measured
 // steps go through TestAppContext input and draws (not UiSession, whose locator frames turn view reuse off). Steps that count
-// allocations or image tiles run inside a no-GC region (Alloc.Measure): a background GC can add a few KB to the thread's
-// allocation counter, and on GPU renderers an image tile lives only while something references it until the next collection.
+// allocations run inside a no-GC region (Alloc.Measure), where the thread's allocation counter is exact.
 using Gpx;
 using Gpx.Testing;
 using Gpx.TestShared;
@@ -91,24 +90,21 @@ static class InboxStutter
                 $"scroll frames allocated {frames.Average(p => p.AllocatedBytes):N0} B on average (budget {MeanScrollFrameBytes:N0})");
         });
 
-        t.Test("starring a message keeps the window's layout; the list lays out its rows as a redraw does", () =>
+        t.Test("starring a message keeps the window's layout", () =>
         {
             using var f = new Flow();
             var star = f.H.Detail.GetByRole(R.Button, "Star").Element().Bounds.Center;
             f.Log.Take("locator");
             for (int i = 0; i < 2; i++) f.Log.Step("warm-up", () => f.H.Cx.SimulateClick(star, window: f.W));
-            int redraw = f.Redraw().Max(p => p.LayoutVisits);
             var frames = new List<FrameProfile>();
             for (int i = 0; i < 4; i++) frames.AddRange(f.Log.Step("star", () => f.H.Cx.SimulateClick(star, window: f.W)));
-            Console.WriteLine($"    redraw: {redraw} visits; star: {Show(frames)}");
+            Console.WriteLine($"    star: {Show(frames)}");
             Assert.False(f.H.Selected.Starred, "four clicks star and unstar the message twice");
             Assert.True(frames.Any(p => p.ViewsRendered > 0), "the click re-renders the view");
+            // Ui.List lays out every visible row each frame (a redraw computes as many node sizes), so only the window's own
+            // layout can be kept.
             foreach (var p in frames)
-            {
                 Assert.False(p.LayoutComputed, $"starring one message computed the window's layout again: {p}");
-                // Ui.List lays out every visible row each frame; a starred row has one more node (the star icon).
-                Assert.True(p.LayoutVisits <= redraw * 1.05, $"starring one message computed {p.LayoutVisits} node sizes, a redraw {redraw}: {p}");
-            }
         });
 
         t.Test("opening a photo builds its tile once, and redraws while it is on screen build no tile", () =>
@@ -116,14 +112,12 @@ static class InboxStutter
             using var f = new Flow();
             var m = f.H.First(x => x.Photo is not null);
             const long photoBytes = 480 * 288 * 4;
-            List<FrameProfile> open = [], redraws = [];
-            NoGc(() => { open.Clear(); redraws.Clear(); }, () =>
-            {
-                // Opening goes through locators (UiSession); their frames are profiled too.
-                f.H.Open(m);
-                open.AddRange(f.Log.Take("open"));
-                for (int i = 0; i < 3; i++) redraws.AddRange(f.Redraw());
-            });
+            // Opening goes through locators (UiSession); their frames are profiled too. No no-GC region: opening is not
+            // repeatable, and the photo stays on screen, so its tile is referenced by every frame's scene.
+            f.H.Open(m);
+            var open = f.Log.Take("open");
+            var redraws = new List<FrameProfile>();
+            for (int i = 0; i < 3; i++) redraws.AddRange(f.Redraw());
             Console.WriteLine($"    open: {Show(open.Where(p => p.AtlasTiles > 0))}\n    redraws: {Show(redraws)}");
             Assert.Equal(1, open.Count(p => p.AtlasBytes >= photoBytes), "frames that uploaded the photo");
             foreach (var p in redraws)

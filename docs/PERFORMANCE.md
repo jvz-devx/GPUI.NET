@@ -69,27 +69,28 @@ dotnet run --file scripts/gx.cs -- test --suite InboxUiTests --filter stutter/
 Each test prints the measured values next to its bounds. The flows drive input through `TestAppContext` (wheel, keys, resize)
 and collect every frame's profile with `tests/Shared/FrameLog.cs`, which fails if a frame was missed. They do not use
 `UiSession` locators for measured steps: a locator draws its frame with `WindowDiagnostics.Enabled` on, which turns view reuse
-off. Steps that count allocations or image tiles run inside a no-GC region (`Alloc.Measure`).
+off. Steps that count allocations run inside a no-GC region (`Alloc.Measure`).
 
 | Guard | Flow | What it protects |
 |---|---|---|
 | Rows on screen only | Notes list and Inbox list: 30 wheel steps near the top and half way down | `LayoutNodes` per scroll frame stays under a fixed bound (Notes 130, Inbox 260) and `LayoutVisits` under 3 or 7 per node, wherever the list is: virtualized lists keep laying out only the visible rows |
 | No tiles for text already drawn | Notes: type a word again, scroll back over rows, resize back to a size already drawn | `AtlasTiles` and `AtlasTextures` are 0: the glyph cache keeps its tiles, nothing grows the atlas |
 | First image once | Inbox: open a message with a photo, then redraw | the photo is uploaded in one frame, and redraws with it on screen build no tile |
-| One-row change keeps the layout | Inbox: star and unstar the selected message | `LayoutComputed` is false: the window's layout is reused, and the list lays out about as much as a redraw does (5% more for the star icon) |
+| One-row change keeps the layout | Inbox: star and unstar the selected message | `LayoutComputed` is false: the window's layout is reused (the list still lays out its visible rows, see below) |
 | Allocation budget | Notes typing and list scroll, Inbox list scroll | `AllocatedBytes` per frame and its mean stay within budgets set 10-20% above the measured values |
 
-Each guard failed with the protected behavior removed (T1): rows laid out 4,000 px past the viewport, the atlas cache never
-hit, layout reuse turned off, 64 KB more allocated per frame.
+Each bound failed with the protected behavior removed (T1): rows laid out 4,000 px past the viewport, the layout engine's
+measure cache never hit, the atlas cache never hit, layout reuse turned off, and 12-64 KB more allocated per frame (the smaller
+amounts fail only the mean budgets).
 
 Not covered by the headless guards:
 
 - Pipeline creation. Headless has no GPU, and the gate builds without wgpu, so `Pipelines` is always 0 there. On a real window,
   `GPX_TRACE_LONG_FRAMES=0.001` logs every frame as a `GPX_LONG_FRAME` line; after the first frames every line should have
   `"pipelines":0`. The pipeline tests in Gpx.Wgpu.Tests check on a real device when pipelines are created.
-- Image tiles that leave the screen. Glyph tiles stay in the atlas's warm set; image tiles stay only while a frame references
-  them (until the next GC on GPU renderers, at once in the headless atlas), so scrolling an image back into view can upload it
-  again. The guards do not count that as stutter.
+- Image tiles that leave the screen. Glyph tiles stay in the atlas's warm set and image tiles do not (`AtlasResidency`): the
+  headless atlas drops an image tile once a presented frame no longer draws it, so scrolling an avatar back into view uploads
+  it again, and reopening a message uploads its photo again. This is an open finding, not guarded.
 - Ui.List builds and lays out every visible row each frame, including paint-only scroll frames (about 300 KB per Inbox frame).
   Kit's DataGrid keeps unchanged rows instead; the "kept list rows" tests in Gpx.Core.Tests guard that.
 - Wall-clock time. Frame times depend on the machine, so they are a local tool: `GPX_TRACE_FRAMES=1` prints one `GPX_FRAME` line

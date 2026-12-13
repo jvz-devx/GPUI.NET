@@ -12,7 +12,7 @@ list/the filter narrows the list by sender, subject or text
 stutter/a steady scroll frame allocates within its budget
 stutter/opening a photo builds its tile once, and redraws while it is on screen build no tile
 stutter/scrolling lays out only the rows on screen, wherever the list is scrolled to
-stutter/starring a message keeps the window's layout; the list lays out its rows as a redraw does
+stutter/starring a message keeps the window's layout
 toolbar/the filters popover shows only unread messages
 toolbar/the sort menu orders the list oldest first
 toolbar/the theme switch turns the app dark
