@@ -473,6 +473,7 @@ Gpx.ComponentKit.ListBoxState<TKey>
   ctor public ListBoxState()
   method public bool IsSelected(TKey key)
   method public void ClearSelection()
+  method public void ScrollToRevealItem(TKey key)
   method public void Select(TKey key)
   method public void SetSelected(System.Collections.Generic.IEnumerable<TKey> keys)
   property public Gpx.FocusHandle? FocusHandle { get; }

@@ -32,6 +32,8 @@ public sealed class ListBoxState<TKey> where TKey : notnull
     bool _check = true;
     TKey? _focused, _anchor;
     bool _hasFocused, _hasAnchor;
+    TKey? _reveal;
+    bool _hasReveal;
 
     /// <summary>The selected items (in no particular order).</summary>
     public IReadOnlyCollection<TKey> Selected => _selected;
@@ -57,6 +59,12 @@ public sealed class ListBoxState<TKey> where TKey : notnull
     public void SetSelected(IEnumerable<TKey> keys) { _selected.Clear(); _selected.UnionWith(keys); _check = true; }
     /// <summary>Clears the selection; the cursor stays where it is.</summary>
     public void ClearSelection() => _selected.Clear();
+    /// <summary>Scrolls the least distance that shows the item with this key, for example after <see cref="Select"/> picked an
+    /// item that may be off screen (GPUI: <c>scroll_to_reveal_item</c>).</summary>
+    /// <remarks>The key is looked up when the list box next renders, so it may name an item that the items passed to that render
+    /// add. A key that is not in that list is ignored.</remarks>
+    /// <param name="key">The item to show.</param>
+    public void ScrollToRevealItem(TKey key) { _reveal = key; _hasReveal = true; }
 
     void SetFocused(TKey key) { _focused = key; _hasFocused = true; }
     void SetAnchor(TKey key) { _anchor = key; _hasAnchor = true; }
@@ -80,6 +88,11 @@ public sealed class ListBoxState<TKey> where TKey : notnull
                 if (!_index.TryAdd(items[i], i)) throw new ArgumentException($"ListBox items need unique keys: '{items[i]}' appears twice (at {_index[items[i]]} and {i}).", nameof(items));
             _indexedCount = items.Count;
             _check = true;
+        }
+        if (_hasReveal)
+        {
+            if (_index.TryGetValue(_reveal!, out int reveal)) Scroll.ScrollToItem(reveal, ScrollStrategy.Nearest);
+            _reveal = default; _hasReveal = false;
         }
         if (mode == ListBoxSelectionMode.Single && _selected.Count > 1) _check = true;
         if (!_check) return;

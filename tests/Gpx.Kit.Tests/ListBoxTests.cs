@@ -114,6 +114,28 @@ static class ListBoxTests
                 Assert.True(items.Reads < 100, $"two key presses read {items.Reads} items");
             });
 
+            // R15-NOTES dogfood: the Notes app selected a new note programmatically and had to find its index to scroll to it.
+            t.Test("ScrollToRevealItem shows an item by key at the next render, also one that render adds; an unknown key is ignored", () =>
+            {
+                var items = Enumerable.Range(0, 1000).ToList();
+                var st = new ListBoxState<int>();
+                using var cx = H.Open((w, app) => Div().P(10).Child(Kit.ListBox("big", st, items, i => "Item " + i).Height(Length.Px(320))));
+                cx.Update(_ => st.Select(700));
+                H.Refresh(cx);
+                Assert.False(st.ScrollHandle.VisibleRange.Contains(700), $"Select alone does not scroll: {st.ScrollHandle.VisibleRange}");
+                cx.Update(_ => st.ScrollToRevealItem(700));
+                H.Refresh(cx);
+                Assert.True(st.ScrollHandle.VisibleRange.Contains(700), $"item 700 is shown: {st.ScrollHandle.VisibleRange}");
+                Assert.False(st.ScrollHandle.VisibleRange.Contains(680), $"the least distance: 700 is the last visible row, not centered: {st.ScrollHandle.VisibleRange}");
+                cx.Update(_ => { items = [.. items, 5000]; st.ScrollToRevealItem(5000); });
+                H.Refresh(cx);
+                Assert.True(st.ScrollHandle.VisibleRange.Contains(1000), $"the item added for this render is shown: {st.ScrollHandle.VisibleRange}");
+                var before = st.ScrollHandle.VisibleRange;
+                cx.Update(_ => st.ScrollToRevealItem(-1));
+                H.Refresh(cx);
+                Assert.Equal(before, st.ScrollHandle.VisibleRange, "an unknown key does not scroll");
+            });
+
             t.Test("a11y: List with ListItem nodes (label, selected, position); the cursor item is the focused node; Click selects", () =>
             {
                 var st = new ListBoxState<string>();

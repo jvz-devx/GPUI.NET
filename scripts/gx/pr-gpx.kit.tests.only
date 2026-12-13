@@ -129,6 +129,7 @@ listbox/virtualized: 100,000 items render only the visible rows, and a frame doe
 listbox/a11y: List with ListItem nodes (label, selected, position); the cursor item is the focused node; Click selects
 listbox/a11y: a multiple-selection list is multiselectable and an accessibility Click adds its item to the selection; a single-selection list is not
 listbox/removed items leave the selection; a single selection keeps one item; duplicate keys throw; disabled is no tab stop
+listbox/ScrollToRevealItem shows an item by key at the next render, also one that render adds; an unknown key is ignored
 listbox/regress/listbox: selection, cursor and anchor stay inside the items, a single selection holds at most one, over random item and selection changes
 expander/header toggles with click, Enter and Space; content is built only while open; one tab stop
 expander/controlled: the header only reports; DefaultOpen starts open; disabled is no tab stop and ignores input

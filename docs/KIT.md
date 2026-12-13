@@ -449,7 +449,8 @@ Kit.ListBox("files", _files, _names, n => n).AriaLabel("Files")
 - Items that leave the list leave the selection, the cursor and the anchor at the next render. Switching to
   `ListBoxSelectionMode.Single` keeps one selected item (the cursor item if it is selected).
 - `state.Selected`, `IsSelected`, `FocusedItem`, `Select`, `SetSelected` and `ClearSelection` read and set the selection
-  from code; these do not run `OnSelectionChange`.
+  from code; these do not run `OnSelectionChange` and do not scroll. `state.ScrollToRevealItem(key)` scrolls the least
+  distance that shows an item at the next render, so it can name an item that render adds (a note just created).
 - `.ItemContent(key => ...)` draws custom rows; `label` stays the accessible name and the typeahead text.
 - Multiple selection follows the desktop model (the WAI-ARIA listbox "alternative" keyboard model): a plain arrow or
   click selects one item. Core has no multiselectable flag yet, so assistive technology is not told that several items
