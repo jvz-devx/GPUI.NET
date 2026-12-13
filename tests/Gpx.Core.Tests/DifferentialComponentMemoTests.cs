@@ -39,12 +39,13 @@ static class DifferentialComponentMemoTests
         public readonly IGridRows<int> Rows = GridRows.From(Enumerable.Range(0, 40).ToList());
         public readonly ListBoxState<string> List = new();
         public readonly TreeState<string> Tree = new();
-        public Entity<TextInput>? Field;
+        public Entity<TextInput>? Field, Area;
         public readonly List<string> Log = new();
 
         public IIntoElement Render(Window window, Context<Gallery> cx)
         {
             Field ??= TextInput.New(cx);
+            Area ??= TextInput.NewMultiLine(cx, "first\nsecond");
             var self = cx.Entity;
             void Set(Action<Gallery> f, App app) => self.Update(app, (g, c) => { f(g); c.Notify(); });
             MenuItem[] Items(string name) =>
@@ -70,6 +71,7 @@ static class DifferentialComponentMemoTests
                 .Child(Kit.Calendar("cal", Date).Today(Today).OnChange((v, _, app) => Set(g => g.Date = v, app)))
                 .Child(Kit.DatePicker("due", Date).Today(Today).OnChange((v, _, app) => Set(g => g.Date = v, app)))
                 .Child(Ui.Div().W(160).Child(Kit.TextField(Field).Label("Name")))
+                .Child(Ui.Div().W(160).Child(Kit.TextArea(Area).Label("Notes").Height(Length.Px(60))))
                 .Child(Kit.Tabs("tabs", Tab).Tab("a", "Alpha").Tab("b", "Beta").Tab("c", "Gamma")
                     .OnChange((v, _, app) => Set(g => g.Tab = v, app)))
                 .Child(Kit.DropdownMenu("file", "File").Items(Items("file")))
