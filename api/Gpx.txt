@@ -2814,6 +2814,15 @@ Gpx.PressureStage
   value Force = 2
   value Normal = 1
   value Zero = 0
+Gpx.PreviewAttribute
+  decl public sealed class : System.Attribute
+  ctor public PreviewAttribute(string? name = null, string file = "", int line = 0)
+  property public Gpx.Styling.ThemeAppearance Theme { get; set; }
+  property public int Height { get; set; }
+  property public int Line { get; }
+  property public int Width { get; set; }
+  property public string File { get; }
+  property public string? Name { get; }
 Gpx.PrimitiveBatch
   decl [Experimental] public readonly struct : System.IEquatable<Gpx.PrimitiveBatch>
   ctor public PrimitiveBatch(Gpx.PrimitiveKind Kind, int Start, int Count, Gpx.AtlasTextureId TextureId)

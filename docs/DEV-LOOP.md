@@ -110,6 +110,7 @@ For other commands call `dotnet` directly.
 
 | Command | What it does |
 |---|---|
+| `./gx preview examples/KitGallery/GalleryView.cs` | [Preview a sample](#live-previews) on Linux with the pinned SDK and a desktop session |
 | `dotnet run --file scripts/gx.cs -- doctor` | Report the SDK and environment |
 | `dotnet build scripts/gx/linux.slnf` | Build the Linux solution filter (Debug, JIT) |
 | `dotnet run --file scripts/gx.cs -- pr-check` | API baselines, required suites and their exact case IDs |
@@ -267,6 +268,56 @@ published app into `out/selftest/<Example>-<renderer>/`; `--background` keeps th
 
 Workbench keys: `cmd-k` command palette, `cmd-1` orders grid, `cmd-2` live surface panel, `cmd-b` toggle the sidebar,
 `cmd-[` / `cmd-]` narrow or widen it, `cmd-f` focus the filter field.
+
+## Live previews
+
+Put a sample next to the view it exercises. Each method gets its own entry in the picker.
+
+```csharp
+using Gpx;
+using Gpx.ComponentKit;
+using Gpx.Styling;
+
+static class Samples
+{
+    [Preview("Save", Width = 240, Height = 96)]
+    static IIntoElement Save() => Ui.Div().P(16).Child(Kit.Button("Save").Primary());
+
+    [Preview("Saving", Width = 240, Height = 96, Theme = ThemeAppearance.Dark)]
+    static IIntoElement Saving() => Ui.Div().P(16).Child(Kit.Button("Saving...").Disabled());
+}
+```
+
+From a checkout with the pinned SDK and [desktop prerequisites](PLATFORMS.md), run:
+
+```sh
+./gx preview examples/KitGallery/GalleryView.cs
+./gx preview examples/Notes/SettingsView.cs
+./gx preview SettingsView --project examples/NotesLinux
+```
+
+On Windows use `gx.cmd preview examples\Notes\SettingsView.cs`. On macOS use the bootstrapped SDK or put
+the pinned SDK on PATH. KitGallery uses the example launcher for this OS.
+The preview host opens a native window without running the project's
+entry point or its test runner. For your own project, run the checkout's `gx preview` from its directory or pass
+`--project path/to/App.csproj`. Use a project that references the same version of Gpx as the checkout.
+Select by source path, type, or `Namespace.Type.Method`. An editor can pass a source path and `--line N`
+to select the nearest preceding attribute. Only run samples from projects you trust.
+
+Click the current appearance to switch between light and dark. Click the dimensions to cycle through the declared
+size, 320 × 480 and 768 × 512 logical pixels. The [inspector](#element-inspector-dev-builds-only) is installed.
+The default size is 480 × 320, with a light theme. The preview is a clipped panel, not a simulated OS window.
+
+Methods must be static and return an `IIntoElement`. They may take `(Window window, App app)` for sample state.
+For example, [Notes settings](../examples/Notes/SettingsView.cs) uses `window.UseState` to keep its entities
+alive across redraws. Avoid opening files or making network requests in a factory: it runs on every render.
+The compiler emits the attribute only with `DEBUG` defined. The preview host runs under the JIT and does not
+become a dependency of the app.
+
+Save to [hot reload](#hot-reload-gx-dev). Method edits keep the selected sample and its state. Compiler errors
+appear above the last good sample. Fix the error and save again. A throwing factory or child view's `Render`
+shows its error inside the panel, so you can select another sample. Edits that require a restart reset state.
+Close the preview window or press Ctrl+C in the terminal to stop watching.
 
 ## Hot reload (`./gx dev`)
 

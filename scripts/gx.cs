@@ -1,6 +1,7 @@
 #!/usr/bin/env dotnet
 #:property PublishAot=false
 #:include gx/Policy.cs
+#:include gx/Preview.cs
 // Cross-platform developer commands. Run from the checkout root, or use gx.cmd on Windows.
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -11,7 +12,7 @@ using Gx;
 
 return await DevLoop.Run(args);
 
-internal static class DevLoop
+internal static partial class DevLoop
 {
     const string ManagedSolution = "scripts/gx/managed.slnx";
     static string WgpuTag => File.ReadAllText("native/wgpu/revision").Trim();
@@ -32,6 +33,10 @@ internal static class DevLoop
             if (!File.Exists("Gpx.slnx")) throw new ArgumentException("Run the command from the GPUI.NET checkout root.");
             switch (args)
             {
+                case ["preview", .. var preview]: return await Preview(preview);
+                case [] or ["help" or "--help" or "-h"]:
+                    Console.WriteLine(PreviewUsage);
+                    break;
                 case ["api-projects"]:
                     foreach (string project in PublicApiProjects()) Console.WriteLine(project);
                     return 0;

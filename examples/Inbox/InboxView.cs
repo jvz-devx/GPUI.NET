@@ -302,6 +302,22 @@ public sealed class InboxView : IRender<InboxView>
     static IIntoElement Icon(string name, Rgba color, float size) =>
         Ui.Svg().Path($"icons/{name}.svg").Size(Length.Px(size)).TextColor(color).FlexShrink0();
 
+    [Preview("Inbox labels", Width = 320, Height = 96)]
+    static IIntoElement Labels(Window window, App app)
+    {
+        var c = app.KitTheme().Colors;
+        return Ui.Div().Flex().FlexRow().Gap(6).P(16).ItemsCenter()
+            .Child(Badge("Work", c.Secondary, c.SecondaryForeground))
+            .Child(Badge("Follow up", c.Primary, c.PrimaryForeground));
+    }
+
+    [Preview("Unread", Width = 200, Height = 80, Theme = ThemeAppearance.Dark)]
+    static IIntoElement Unread(Window window, App app)
+    {
+        var c = app.KitTheme().Colors;
+        return Ui.Div().Flex().FlexRow().P(16).Child(Badge("Unread", c.Primary, c.PrimaryForeground));
+    }
+
     static Div Badge(string text, Rgba bg, Rgba fg) =>
         Ui.Div().Px(6).Py(1).Rounded(Length.Px(9)).Bg(bg).TextColor(fg).TextXs().FontWeight(FontWeight.Medium).WhitespaceNowrap().Child(text);
 

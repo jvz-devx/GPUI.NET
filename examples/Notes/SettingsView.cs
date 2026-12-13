@@ -6,6 +6,13 @@ namespace NotesExample;
 
 public sealed class SettingsView : IRender<SettingsView>
 {
+    [Preview("Notes settings", Width = 420, Height = 300)]
+    static IIntoElement Settings(Window window, App app)
+    {
+        var settings = window.UseState(app, () => new NotesSettings());
+        return window.UseState<SettingsView>(app, (w, c) => new SettingsView(settings, w, c));
+    }
+
     readonly Entity<NotesSettings> _settings;
     readonly FocusHandle _focus;
 

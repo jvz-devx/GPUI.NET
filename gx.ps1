@@ -1,6 +1,7 @@
 # The file-based dev loop needs the pinned SDK before it can start.
 $ErrorActionPreference = 'Stop'
 $gxArgs = @($args)
+if ($gxArgs.Count -and $gxArgs[0] -eq 'preview') { $env:GPX_PREVIEW_CWD = $PWD.Path }
 Push-Location -LiteralPath $PSScriptRoot
 try {
     $pin = (Get-Content -LiteralPath global.json -Raw | ConvertFrom-Json).sdk.version

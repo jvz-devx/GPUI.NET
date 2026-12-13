@@ -1,4 +1,8 @@
 # Required portable PASS ids. One exact id per line.
+preview/discovery orders factories and selects by type or file and line
+preview/live sample keeps state across theme and size changes
+preview/failed factory leaves the picker usable
+preview/compiler diagnostic clears without losing the sample
 hot-reload/hints: gained field, changed initializer, setup code; method-body edits and closures stay silent (Debug JIT); absent from Release / Native AOT
 inspector/deactivate detaches: no frames recorded afterwards
 inspector/frame reason: a refresh with an explicit reason shows up

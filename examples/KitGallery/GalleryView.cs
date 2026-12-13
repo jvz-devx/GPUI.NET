@@ -13,6 +13,16 @@ public sealed record OpenPalette : IAction;
 /// <summary>One card per component group; all values are owned here and passed into Kit components.</summary>
 public sealed class GalleryView : IRender<GalleryView>
 {
+    [Preview("Buttons", Width = 420, Height = 200)]
+    static IIntoElement Buttons(Window window, App app) =>
+        Card(app.KitTheme(), "Publish changes", "Only the selected changes will be published.",
+            Row(Kit.Button("Cancel").Outline(), Kit.Button("Publish").Primary()));
+
+    [Preview("Busy", Width = 360, Height = 200, Theme = ThemeAppearance.Dark)]
+    static IIntoElement BusyButtons(Window window, App app) =>
+        Card(app.KitTheme(), "Publishing changes", "Keep this window open.",
+            Row(Kit.Button("Publishing...").Disabled()));
+
     internal static WindowHandle<GalleryView> Open(App cx, Size? size = null, bool focus = true)
     {
         cx.BindKeys(new KeyBinding("secondary-k", new OpenPalette(), "KitGallery"));

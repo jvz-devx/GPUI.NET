@@ -13,6 +13,9 @@ core does not depend on it.
 
 ## Use it
 
+To try a component with sample data, add a static `[Preview]` method returning `IIntoElement` and run
+[`gx preview`](DEV-LOOP.md#live-previews). The host supplies the Kit root, theme switch and inspector.
+
 Reference `src/Gpx.Kit/Gpx.Kit.csproj` (it brings Gpx and Gpx.Components) and a platform project, as in
 [Getting started](GETTING-STARTED.md#your-first-counter). A complete view:
 

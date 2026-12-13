@@ -7,6 +7,9 @@
     <DefineConstants>$(DefineConstants);GPX_MANAGED_TESTS</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../tools/Gpx.Preview/PreviewView.cs" />
+    <ProjectReference Include="../../src/Gpx.Kit/Gpx.Kit.csproj" />
+    <ProjectReference Include="../../src/Gpx.Testing/Gpx.Testing.csproj" />
     <Compile Include="../Gpx.DevTools.Tests/*.cs" Exclude="../Gpx.DevTools.Tests/MacRecordingTests.cs" />
     <Compile Include="../Shared/DialogScene.cs" Link="Shared/DialogScene.cs" />
     <ProjectReference Include="../../src/Gpx/Gpx.csproj" />

@@ -15,6 +15,7 @@ It chooses the right host for each example. Entries ending in `Tests.cs` are in 
 |---|---|---|
 | start an app and open a window | Choose `new LinuxPlatform()`, `new MacPlatform()` or `new WindowsPlatform()`, then `Application.New(platform).Run(cx => cx.OpenWindow(new WindowOptions { ... }, (window, cx) => cx.New<MyView>(c => new MyView(window, c))))` | [WorkbenchLinux](../examples/WorkbenchLinux) on Linux; `Counter/Program.cs` on macOS |
 | make a view | `class MyView : IRender<MyView> { public IIntoElement Render(Window window, Context<MyView> cx) => Ui.Div()...; }` | Counter/Counter.cs |
+| preview a view | `[Preview] static IIntoElement Sample() => Kit.Button("Save");` then [`gx preview`](DEV-LOOP.md#live-previews) | [KitGallery](../examples/KitGallery/GalleryView.cs) |
 | compose views | Keep the `Entity<ChildView>` from `cx.New<ChildView>(...)` and render it with `.Child(childEntity)`. `ChildView` must implement `IRender<ChildView>`; a model entity alone cannot be drawn. | [TextInput example](../examples/Gpx.Testing.Sample/SignUp.cs) |
 | re-render after a state change | change the field, then `cx.Notify()` | Counter.Add |
 | share a model between views/windows | `var store = cx.New<TodoStore>(c => new TodoStore());` once, pass the `Entity<TodoStore>` to each view | ActionsTodo/Program.cs |

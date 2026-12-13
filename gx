@@ -2,6 +2,14 @@
 # gx — one entry point for the Gpx dev loop, tests, Native AOT publish, .app/DMG packaging and smoke launch.
 # Heavy subcommands run under the shared lock (scripts/locked.sh; re-entrant via GPX_IN_LOCK).
 # Run ./gx help for the list. Details: docs/DEV-LOOP.md.
+if [ "${1:-}" = preview ]; then
+  set -euo pipefail
+  root="$(cd "$(dirname "$0")" && pwd)"
+  if [[ "$OSTYPE" == darwin* && -x "$root/.tools/dotnet-sdk-11.0.100/dotnet" ]]; then source "$root/scripts/env.sh"; fi
+  export GPX_PREVIEW_CWD="$PWD"
+  cd "$root"
+  exec "${DOTNET_ROOT:+$DOTNET_ROOT/}dotnet" run --file scripts/gx.cs -- "$@"
+fi
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 if [[ "$OSTYPE" == linux* && "${1:-}" = run ]]; then
@@ -31,6 +39,7 @@ usage: ./gx <command> [args]
                               + wgpu-native (native/wgpu/fetch.sh, SHA-256), restore, build, open the first window;
                               transcript in results/dx/ (refuses < 30 GiB free)
   doctor [--no-probe]         SDK, Xcode/clang/Metal toolchain, GPU/Metal, native shim, disk, lock, renderer in use
+  preview [file-or-type] [--project PATH]   open live [Preview] samples in a desktop window
   add <component...> [--to DIR] [--namespace NS] [--force] [--dry-run] | add --list
                               copy Gpx.Kit component source into your app (local files only; provenance header with
                               version + sha256; refuses to overwrite without --force; default --to ./Ui)
