@@ -331,7 +331,7 @@ static class ComponentTests
                 H.Refresh(cx);
                 Assert.True(Ringed(), "focus ring around the box");
 
-                cx.SimulateKeystrokes("secondary-end enter");
+                cx.SimulateKeystrokes(OperatingSystem.IsMacOS() ? "cmd-down enter" : "ctrl-end enter");   // to the end of the text
                 cx.SimulateInput("three");
                 Assert.Equal("one\ntwo\nthree", cx.Read(input!).Text);
                 for (int i = 0; i < 8; i++) { cx.SimulateKeystrokes("enter"); cx.SimulateInput("more " + i); }

@@ -12,6 +12,12 @@ return TestRunner.Run("NotesUiTests", args, NotesTests.List, NotesTests.Editor, 
 
 static class NotesTests
 {
+    // TextInput's multi-line keys follow each platform: cmd-up/down go to the document start and end on macOS (Cocoa's
+    // moveToBeginningOfDocument), ctrl-home/end elsewhere; redo is cmd-shift-z on macOS and also ctrl-y elsewhere.
+    static readonly bool Mac = OperatingSystem.IsMacOS();
+    static readonly string DocumentStart = Mac ? "cmd-up" : "ctrl-home", DocumentEnd = Mac ? "cmd-down" : "ctrl-end";
+    static readonly string Redo = Mac ? "cmd-shift-z" : "ctrl-y";
+
     static void Case(TestRegistry t, string name, Action<NotesHarness> body) => t.Test(name, () =>
     {
         using var h = new NotesHarness(name);
@@ -82,7 +88,7 @@ static class NotesTests
         Case(t, "undo and redo walk the edit history", h =>
         {
             string original = h.EditorText;
-            h.Editor.Press("secondary-end");
+            h.Editor.Press(DocumentEnd);
             h.Ui.Keyboard.Type("first");
             h.Ui.Keyboard.Press("enter");
             h.Ui.Keyboard.Type("second");
@@ -93,9 +99,9 @@ static class NotesTests
             Assert.False(h.Dirty, "undoing every edit leaves the note unedited");
             h.Ui.Keyboard.Press("secondary-shift-z");
             Assert.True(h.Dirty, "redo brings the edit back");
-            h.Ui.Keyboard.Press("ctrl-y");
-            h.Ui.Keyboard.Press("ctrl-y");
-            h.Ui.Keyboard.Press("ctrl-y");
+            h.Ui.Keyboard.Press(Redo);
+            h.Ui.Keyboard.Press(Redo);
+            h.Ui.Keyboard.Press(Redo);
             h.Ui.Expect(h.Editor).ToHaveValue(original + "first\nsecond");
         });
 
@@ -109,8 +115,8 @@ static class NotesTests
             // The caret is revealed inside the text area's bounds; its 8 px padding and 1 px border may stay out of view.
             const float Inset = 9;
             Assert.Near(-scroll.MaxOffset.Height, scroll.Offset.Y, Inset, $"typing at the end scrolled to the bottom (offset {scroll.Offset})");
-            h.Ui.Keyboard.Press("secondary-home");
-            Assert.Near(0, scroll.Offset.Y, Inset, $"Ctrl+Home scrolled back to the top (offset {scroll.Offset})");
+            h.Ui.Keyboard.Press(DocumentStart);
+            Assert.Near(0, scroll.Offset.Y, Inset, $"{DocumentStart} scrolled back to the top (offset {scroll.Offset})");
         });
 
         Case(t, "the Save button saves and is disabled while nothing changed", h =>
@@ -174,7 +180,7 @@ static class NotesTests
             Assert.Equal(10_001, h.S.Count);
 
             // Saving a note that came from a file writes the file.
-            h.Editor.Press("secondary-end");
+            h.Editor.Press(DocumentEnd);
             h.Ui.Keyboard.Type("three");
             h.Ui.Keyboard.Press("secondary-s");
             Assert.Equal("From disk\nline two\nthree", File.ReadAllText(path));
