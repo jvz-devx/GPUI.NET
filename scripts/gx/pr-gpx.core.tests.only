@@ -1046,3 +1046,5 @@ regress/lifetime: tab-model observers registered from an entity run per flush wh
 text-a11y/plain text is a StaticText node named by its whole text, under the nearest container; captions, items and labelled text are not repeated
 text-a11y/text nodes keep their ids and objects over unchanged frames; changed text keeps its id; collection off exports nothing
 text-a11y/text in a replayed cached view stays in the tree
+web/input translates browser keys, modifiers and repeat into Gpx bindings
+web/input distinguishes button indices from the pressed-button mask

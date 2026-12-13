@@ -1,0 +1,55 @@
+# Gpx in a browser
+
+Run `dotnet run --project web/Gpx.Web` and open `/index.html` at the local URL. Click + or
+−, then try Up and Down. The view and its key context come from the desktop
+Counter example. No server runs Gpx. The server only supplies static files.
+
+Run `scripts/check-web.sh` to build the Release site in
+`artifacts/web/wwwroot`. No wasm-tools workload is needed. With Node,
+Playwright and Chromium already installed, add `--browser`. Set `CHROMIUM`
+to use a local browser executable. The smoke test reads only the static
+output, clicks the canvas, compares the count glyph before and after each
+key, and resizes at 1.5 device pixels per CSS pixel. To check by hand, try
+the same actions and move the window between screens with different scales.
+
+## Decisions
+
+* Keep the browser host outside the desktop solution. Use the pinned .NET 11
+  WebAssembly SDK, browser-wasm, one UI thread and the interpreter. This
+  avoids worker isolation headers and an AOT toolchain for the first visit.
+  Budget 8 MiB transferred for the gallery on a cold load with Brotli. Measure
+  the page, JS and runtime together. Reconsider AOT if profiling shows managed
+  execution dominates interaction latency and the download still fits.
+* One page owns one canvas. The browser owns the event loop. Start the Gpx
+  app without blocking, schedule a frame only on demand and shut down on
+  page exit. ResizeObserver and devicePixelRatio changes update logical size
+  and scale together. Pointer coordinates stay in CSS pixels. Capture drags,
+  map cursors to CSS and return unhandled keys to the browser.
+* Start with the same SoftwarePresenterCore as Windows GDI. Send one straight
+  RGBA frame to putImageData. This works without an adapter but pays for every
+  pixel at high DPI. Next, request a WebGPU adapter before choosing a canvas
+  context. Reuse Gpx.Renderer.Wgpu/Shaders/gpx.wgsl, its storage layouts,
+  batch order, atlas uploads and premultiplied blending through JS. Compare
+  against software captures. On device loss replace the canvas before opening
+  a 2D context. Native wgpu handles cannot cross this boundary.
+* Use Canvas 2D measureText and fillText for grapheme clusters. Keep UTF-16
+  offsets for hit testing and cache coverage in Gpx's atlas at device scale.
+  This gets system fonts without shipping another runtime or font files.
+  It cannot match DirectWrite, CoreText or Linux HarfBuzz for joining across
+  clusters, ligatures or bidi. If those become requirements, compare a
+  bundled shaper, rasterizer and fonts against the byte budget. Record source,
+  versions and redistribution terms before importing any.
+
+## Next steps
+
+Route wheel deltas through Gpx scrolling. Give the focused editor a hidden
+textarea at the caret for input and composition. Treat preedit and commit as
+different operations. Use browser clipboard events for plain text and avoid
+mirroring secure values. Then exercise the shared KitGallery and build the
+static site. For accessibility, mirror the Gpx accessibility tree by node ID
+into a parallel DOM with roles, names, states and bounds. Route DOM activation
+and focus back to the same Gpx actions, and expose only one editable control.
+
+Behavior reference: [Zed gpui_web at the Gpx reference revision](https://github.com/zed-industries/zed/tree/7c643f4538453dab53a963456a0eed06f12fc8c2/crates/gpui_web/src).
+Its one-window model fits the gallery. Gpx uses its own CPU fallback instead
+of a second GPU API. No upstream source or font assets are included.

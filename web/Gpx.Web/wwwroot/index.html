@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gpx Counter</title>
+  <style>
+    body { margin: 0; background: #1e1e2e; color: white; font: 16px system-ui; }
+    canvas { display: block; width: 100vw; height: 100dvh; touch-action: none; }
+    #status { position: absolute; top: 1rem; left: 1rem; }
+  </style>
+</head>
+<body>
+  <canvas tabindex="0" aria-label="Gpx Counter"></canvas>
+  <div id="status" role="status">Loading Gpx…</div>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
