@@ -324,6 +324,8 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
     {
         var outer = w.ViewCache.BeginAccess(st.RenderAccess);
         var renderLines = cx.Core.TextSystem.BeginLineCapture();
+        var render = FrameProfiler.Begin();
+        FrameProfiler.Count(FrameCounter.Views);
         try
         {
             return entity.Update(cx, (v, c) => v is IRender<T> r
@@ -332,6 +334,7 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
         }
         finally
         {
+            FrameProfiler.End(FrameProfilePhase.Render, render);
             st.RenderLines = cx.Core.TextSystem.EndLineCapture(renderLines);
             w.ViewCache.SetAccessScope(outer);
         }

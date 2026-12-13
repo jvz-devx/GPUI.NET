@@ -42,9 +42,9 @@ static class ReplayInspectorTests
         var picked = Assert.NotNull(ins.SelectAt(new Point(20, 45)), "picked a node at the opener");
         cx.Draw();
         var sel = Assert.NotNull(ins.Selected, "selection survives the next frame");
-        // Timings vary; FocusId/handle numbers are process-wide counters (a second context in the same process gets new ones), so
+        // Timings vary (the "... ms" rows); FocusId/handle numbers are process-wide counters (a second context in the same process gets new ones), so
         // they are normalized; focus is compared through the element-id focus path and the per-node focus state instead.
-        var rows = ins.Rows(cx.App).Where(r => r.Key != "time ms")
+        var rows = ins.Rows(cx.App).Where(r => !r.Key.EndsWith(" ms", StringComparison.Ordinal))
             .Select(r => r.Section + "." + r.Key + " = " + System.Text.RegularExpressions.Regex.Replace(r.Value, @"(FocusId\(|focus #)\d+", "$1N")).ToArray();
         return (focus, sel, w.BoundsOfElement("view-1/app/opener"), rows, scene.Log, frames);
     }

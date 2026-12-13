@@ -101,9 +101,12 @@ internal sealed class ViewElement<T>(Entity<T> entity) : Element<AnyElement, boo
             st.DropRecording();
             var outer = w.ViewCache.BeginAccess(st.RenderAccess);
             var lines = cx.Core.TextSystem.BeginLineCapture();
+            var render = FrameProfiler.Begin();
+            FrameProfiler.Count(FrameCounter.Views);
             try { child = Render(w, cx); }
             finally
             {
+                FrameProfiler.End(FrameProfilePhase.Render, render);
                 st.RenderLines = cx.Core.TextSystem.EndLineCapture(lines);
                 w.ViewCache.SetAccessScope(outer);
             }

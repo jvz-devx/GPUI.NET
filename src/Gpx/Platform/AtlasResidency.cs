@@ -227,12 +227,18 @@ internal sealed class AtlasResidency
             if (result.Completed) return result.Tile;
         }
 
+        var profile = FrameProfiler.Begin();
         try
         {
             (IntSize Size, byte[] Pixels)? built;
             s_buildDepth++;
             try { built = build(); }
             finally { s_buildDepth--; }
+            if (built is { } tile)
+            {
+                FrameProfiler.Count(FrameCounter.AtlasTiles);
+                FrameProfiler.Count(FrameCounter.AtlasBytes, tile.Pixels.LongLength);
+            }
             return commitOutsideGate is null
                 ? CompleteBuild(gate, ticket, key, built, commit, ensureAvailable)
                 : commitOutsideGate(ticket, key, built);
@@ -249,6 +255,7 @@ internal sealed class AtlasResidency
             }
             throw;
         }
+        finally { FrameProfiler.End(FrameProfilePhase.Atlas, profile); }
     }
 
     internal AtlasTile? CompleteBuild(object gate, ulong ticket, AtlasKey key, (IntSize Size, byte[] Pixels)? built,

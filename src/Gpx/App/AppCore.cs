@@ -514,8 +514,9 @@ internal sealed class AppCore
     {
         if (_flushing) return;
         _flushing = true;
+        var app = UpdateDepth == 0 ? FrameProfiler.Begin() : default;
         try { RunQueuedEffects(); }
-        finally { _flushing = false; Subscriptions.EndFlush(); }
+        finally { _flushing = false; Subscriptions.EndFlush(); FrameProfiler.End(FrameProfilePhase.App, app); }
         var errors = _effectErrors;
         _effectErrors = default;
         errors.Throw();
@@ -546,11 +547,17 @@ internal sealed class AppCore
 
     internal R Batch<T, R>(T state, Func<T, R> f)
     {
+        // App time of a frame profile (FrameProfile.cs): the outermost update, minus the frame phases nested in it.
+        var app = UpdateDepth == 0 ? FrameProfiler.Begin() : default;
         UpdateDepth++;
         Exception? primary = null;
         try { return f(state); }
         catch (Exception error) { primary = error; throw; }
-        finally { FinishUpdate(primary); }
+        finally
+        {
+            try { FinishUpdate(primary); }
+            finally { FrameProfiler.End(FrameProfilePhase.App, app); }
+        }
     }
 
     internal void FinishUpdate(Exception? primary)

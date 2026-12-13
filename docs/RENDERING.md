@@ -179,5 +179,6 @@ y-down device space) where it covers, except outside a curve (Loop-Blinn: `sÂ² â
 ## Diagnostics
 
 `GPX_DEBUG=1` prints the platform diagnostics (device, GPU family, shader library, ABI, macOS, displays). `GPX_TRACE_STARTUP=1` /
-`GPX_TRACE_FRAMES=1` print first-present and per-frame timing lines. `Gpx.Platform.Mac.Testing.MacTestDiagnostics.Counters()` gives
+`GPX_TRACE_FRAMES=1` print first-present and per-frame timing lines; `GPX_TRACE_LONG_FRAMES=1` splits each slow frame's time by phase
+([Long frames](PERFORMANCE.md#long-frames)). `Gpx.Platform.Mac.Testing.MacTestDiagnostics.Counters()` gives
 live native objects and per-handler input counts. `GPX_RENDERER=cg` is the quickest way to tell a GPU problem from a scene problem.

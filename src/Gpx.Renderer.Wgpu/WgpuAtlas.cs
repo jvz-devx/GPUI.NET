@@ -175,6 +175,7 @@ internal sealed unsafe class WgpuAtlas : NativeAtlas, IDisposable
         };
         var tex = _createTexture is { } create ? create(_ctx.Device, &d) : wgpuDeviceCreateTexture(_ctx.Device, &d);
         if (tex == 0) throw new InvalidOperationException($"atlas texture {size.Width}x{size.Height} allocation failed");
+        FrameProfiler.Count(FrameCounter.AtlasTextures);
         var view = _textureOperations is { } operations ? operations.CreateView(tex) : wgpuTextureCreateView(tex, null);
         if (packer is not null)
         {

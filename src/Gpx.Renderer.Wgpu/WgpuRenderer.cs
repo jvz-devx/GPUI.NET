@@ -365,7 +365,9 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
         }
         long acquireStart = Stopwatch.GetTimestamp();
         bool acquired = AcquireSurfaceTexture(out var tex);
-        _lastAcquireMs = Stopwatch.GetElapsedTime(acquireStart).TotalMilliseconds;
+        long acquireEnd = Stopwatch.GetTimestamp();
+        _lastAcquireMs = Stopwatch.GetElapsedTime(acquireStart, acquireEnd).TotalMilliseconds;
+        FrameProfiler.Add(FrameProfilePhase.Acquire, acquireEnd - acquireStart);
         if (!acquired)
         {
             // Queue writes hold staging memory until the next submit. Flush this frame's buffers and any
@@ -464,10 +466,13 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
             if (!LastDrawPresented) PresentErrors++;
             presentTs = Stopwatch.GetTimestamp();
             presentMs = Stopwatch.GetElapsedTime(submitted, presentTs).TotalMilliseconds;
+            FrameProfiler.Add(FrameProfilePhase.Present, presentTs - submitted);
             if (resized && SyncResizePresent)
             {
                 _ctx.PollWait();
-                LastSyncPresentWaitMs = Stopwatch.GetElapsedTime(presentTs).TotalMilliseconds;
+                long waited = Stopwatch.GetTimestamp();
+                LastSyncPresentWaitMs = Stopwatch.GetElapsedTime(presentTs, waited).TotalMilliseconds;
+                FrameProfiler.Add(FrameProfilePhase.Present, waited - presentTs);
                 SyncResizePresents++;
             }
             _lastPresentedSize = _size;
@@ -734,6 +739,16 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
         UploadKindDiff(kind, items, rewrite);
     }
 
+    // Frame profile hook (FrameProfile.cs): a pipeline the frame had to create, or wait for while prewarm creates it, counts as
+    // Pipeline time. Checked at the call site, so WgpuContext.Pipeline stays as it is.
+    nint ProfiledPipeline(WgpuContext.PipelineSet set, int kind)
+    {
+        if (!FrameProfiler.On || Volatile.Read(ref set.Handles[kind]) != 0) return _ctx.Pipeline(set, kind);
+        var profile = FrameProfiler.Begin();
+        try { return _ctx.Pipeline(set, kind); }
+        finally { FrameProfiler.End(FrameProfilePhase.Pipeline, profile); FrameProfiler.Count(FrameCounter.Pipelines); }
+    }
+
     void CollectBatches(Scene scene) => _batchCount = _atlasFrame.CollectBatches(scene, ref _batches);
 
     /// <summary>Encodes the frame into view: in full (cleared), or with a scissor (WgpuRenderer.Damage.cs) over the loaded previous
@@ -760,7 +775,7 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
         {
             var b = _batches[i];
             int k = (int)b.Kind;
-            if (b.Count > 0 && WgpuContext.Draws(k) && pipelines[k] == 0) pipelines[k] = _ctx.Pipeline(set, k);
+            if (b.Count > 0 && WgpuContext.Draws(k) && pipelines[k] == 0) pipelines[k] = ProfiledPipeline(set, k);
         }
         WGPUPassTimestampWrites tw = default, pathTw;
         if (timingSlot >= 0)

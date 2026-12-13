@@ -43,7 +43,14 @@ internal abstract class NativeAtlas : IPlatformAtlas
     AtlasTile AcquireFrameImage(IntSize size, byte[] pixels)
     {
         Validate(size, pixels, 4);
-        return UploadFrameImage(size, pixels);
+        var profile = FrameProfiler.Begin();
+        try { return UploadFrameImage(size, pixels); }
+        finally
+        {
+            FrameProfiler.End(FrameProfilePhase.Atlas, profile);
+            FrameProfiler.Count(FrameCounter.AtlasTiles);
+            FrameProfiler.Count(FrameCounter.AtlasBytes, (long)size.Width * size.Height * 4);
+        }
     }
 
     long Validate(IntSize size, byte[] pixels, int bpp)

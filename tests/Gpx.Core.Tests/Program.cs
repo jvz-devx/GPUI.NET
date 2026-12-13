@@ -154,4 +154,5 @@ return TestRunner.Run("Gpx.Core.Tests", args,
     DifferentialViewReuseTests.Register,
     DifferentialComponentMemoTests.Register,
     TextAccessibilityTests.Register,
-    AnimationPaintTests.Register);
+    AnimationPaintTests.Register,
+    FrameProfileTests.Register);

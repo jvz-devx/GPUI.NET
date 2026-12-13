@@ -402,6 +402,16 @@ input frame ordering/action bubbles before a synchronous frame can replace the i
 input frame ordering/immediate action with direct paint bubbles before a synchronous frame can replace the input tree
 input frame ordering/key bubbles before a synchronous frame can replace the input tree
 input frame ordering/mouse bubbles before a synchronous frame can replace the input tree
+frame-profile/a slow click handler is charged to App in the next frame
+frame-profile/a slow Render is charged to Render, not Layout
+frame-profile/a slow measure is charged to Layout
+frame-profile/slow prepaint and paint are charged to their phases
+frame-profile/a slow atlas tile build is charged to Atlas and counted, a cached tile is not
+frame-profile/time a renderer adds from its own timestamps leaves the enclosing phase
+frame-profile/frames within the budget are profiled but not kept as long frames
+frame-profile/off by default; turning it off stops recording and the profiler
+frame-profile/closing a profiled window turns the profiler off
+frame-profile/the long-frame log line is one JSON object naming the slowest phase
 inspector/Diagnostics.Enabled: nodes, hit test, last invalidation, overlay paints on top
 inspector/app diagnostics count entities, windows, subscriptions back to baseline
 inspector/frame reports name the entity that notified and paint-only reasons

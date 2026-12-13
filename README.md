@@ -90,7 +90,7 @@ ui.Expect(ui.GetByRole(AccessibilityRole.Button, "Clicks: 1")).ToBeVisible();
 | Testing and debugging | [UI tests](docs/TESTING.md) · [Analyzers](docs/ANALYZERS.md) · [Inspector, replay and hot reload](docs/DEV-LOOP.md) |
 | Platform support | [Tested systems and limits](docs/PLATFORMS.md) · [Windows](docs/WINDOWS-BACKEND.md) · [Linux](docs/LINUX-BACKEND.md) · [Wayland](docs/WAYLAND-BACKEND.md) · [macOS](docs/WINDOW-CHROME.md) |
 | Contributing | [Before a pull request](docs/DEV-LOOP.md#before-a-pull-request-linux-macos-windows) · [Benchmarks](bench/Gpx.HeadlessBench/README.md) · [Packaging](docs/PACKAGING.md) · [Versioning](docs/VERSIONING.md) |
-| Rendering | [wgpu](docs/WGPU.md) · [Metal](docs/RENDERING.md) |
+| Rendering | [wgpu](docs/WGPU.md) · [Metal](docs/RENDERING.md) · [Frame performance](docs/PERFORMANCE.md) |
 
 ## License and provenance
 

@@ -224,6 +224,31 @@ static class InspectorTests
             Assert.False(new Bounds(o3, new Size(420, h3 ?? tall.Height)).Intersects(bottomNode), $"above: {o3} h {h3}");
         });
 
+        t.Test("long frames: the frame section shows the last frame's profile and the last long frame, and names its slowest phase", () =>
+        {
+            var f = new Fixture();
+            var ins = Inspector.Install(f.Window);
+            ins.Activate();
+            Assert.True(f.Window.Diagnostics.ProfileFrames, "activating the inspector profiles frames");
+            f.Window.Diagnostics.LongFrameBudget = TimeSpan.FromMilliseconds(10);
+            long ticks = 1_000_000;
+            FrameProfiler.TestClock = () => ticks;
+            try
+            {
+                f.Frame();
+                f.Window.OnNextFrame((_, _) => ticks += 30 * System.Diagnostics.Stopwatch.Frequency / 1000);
+                f.Frame();
+            }
+            finally { FrameProfiler.TestClock = null; }
+            ins.SelectById("card");
+            var rows = ins.Rows(f.Cx.App);
+            string Row(string s, string k) => rows.FirstOrDefault(r => r.Section == s && r.Key == k)?.Value ?? throw new AssertionException($"no row {s}.{k}:\n{InspectorModel.Format(rows)}");
+            Assert.True(Row("frame", "profile ms").Contains("ms /", StringComparison.Ordinal), Row("frame", "profile ms"));
+            Assert.True(Row("frame", "long frame ms").Contains("slowest app", StringComparison.Ordinal), Row("frame", "long frame ms"));
+            ins.Deactivate();
+            Assert.False(f.Window.Diagnostics.ProfileFrames, "deactivating restores the window's setting");
+        });
+
         t.Test("deactivate detaches: no frames recorded afterwards", () =>
         {
             var f = new Fixture();

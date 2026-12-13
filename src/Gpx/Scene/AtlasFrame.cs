@@ -90,8 +90,12 @@ internal sealed class AtlasFrame
     /// <summary>The scene's batches (<see cref="Scene.CollectBatches"/>) with sprites read from this frame, so a frame photo batch names
     /// the page <see cref="Update"/> acquired for it, not the shared placeholder. Call after Update. The wgpu and Metal renderers
     /// draw these batches.</summary>
-    internal int CollectBatches(Scene scene, ref PrimitiveBatch[] batches) =>
-        scene.CollectBatches<MonochromeSpriteData, MonoKey, PolychromeSpriteData, PolyKey>(Monos, Polys, ref batches);
+    internal int CollectBatches(Scene scene, ref PrimitiveBatch[] batches)
+    {
+        var profile = FrameProfiler.Begin();
+        try { return scene.CollectBatches<MonochromeSpriteData, MonoKey, PolychromeSpriteData, PolyKey>(Monos, Polys, ref batches); }
+        finally { FrameProfiler.End(FrameProfilePhase.Scene, profile); }
+    }
 
     readonly struct MonoKey : ISpriteKey<MonochromeSpriteData>
     {

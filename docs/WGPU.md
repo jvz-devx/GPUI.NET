@@ -189,7 +189,8 @@ and asserts no call would have aborted; `window/gate…` and `window/occlusion�
   `GPX_DIAG=1`: one JSON line `GPX_DIAG {"renderer":"wgpu","backend":"metal",…,"startup_ms":…,"gpu_timestamps":true,"timestamp_period_ns":1,
   "presented_ns":"unavailable: …"}` (with `GPX_WGPU_TIMESTAMPS=1`; by default `"gpu_timestamps":false,"gpu_timestamps_reason":"…"`)
   plus one line per capture (source, presented and skipped frames). `GPX_TRACE_STARTUP=1` / `GPX_TRACE_FRAMES=1`: `GPX_FIRST_PRESENT` /
-  `GPX_FRAME` lines (section 6.1). `GPX_WGPU_LOG=warn|info|debug|trace`, `GPX_WGPU_VALIDATION=1`.
+  `GPX_FRAME` lines (section 6.1). `GPX_TRACE_LONG_FRAMES=1`: a `GPX_LONG_FRAME` line per frame over budget, with its time split by
+  phase ([Long frames](PERFORMANCE.md#long-frames)). `GPX_WGPU_LOG=warn|info|debug|trace`, `GPX_WGPU_VALIDATION=1`.
 
 ### 6.1 Frame timing
 - **GPU time** is opt-in: `GPX_WGPU_TIMESTAMPS=1` (default off). Any other value or none requests no `TIMESTAMP_QUERY` feature, so no

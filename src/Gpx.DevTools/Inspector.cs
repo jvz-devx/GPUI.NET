@@ -19,6 +19,7 @@ public sealed class Inspector : IWindowInspector
     readonly Window _window;
     readonly Func<PlatformInput, Window, App, bool>? _previousInterceptor;
     Point? _hoverPoint;
+    bool _profiledBefore;
     string? _swallowKeyUp;      // key of a consumed key-down: its key-up is consumed too
     MouseButton? _swallowMouseUp; // button of a consumed mouse-down: its mouse-up is consumed too (pick mode ends on the down)
 
@@ -62,6 +63,9 @@ public sealed class Inspector : IWindowInspector
             // Style provenance records the preset (Source) of each style value only while enabled; the refresh below re-renders, so
             // presets that run during render are attributed from now on. Dev builds only (DevTools is not in Release).
             if (StyleProvenance.IsSupported) StyleProvenance.Enabled = true;
+            // The frame section shows where frames spent their time (FrameProfile) and the last long frame.
+            _profiledBefore = _window.Diagnostics.ProfileFrames;
+            _window.Diagnostics.ProfileFrames = true;
             _window.Inspector = this;
             _window.Diagnostics.PaintOverlay += Paint;
         }
@@ -75,6 +79,7 @@ public sealed class Inspector : IWindowInspector
         if (!Active) return;
         Active = false; PickMode = false; Hovered = null; Selected = null; LastFrame = null; LastInput = null;
         if (ReferenceEquals(_window.Inspector, this)) _window.Inspector = null;
+        if (!_window.IsClosed) _window.Diagnostics.ProfileFrames = _profiledBefore;
         _window.Diagnostics.PaintOverlay -= Paint;
         Refresh("inspector off");
     }
@@ -108,7 +113,7 @@ public sealed class Inspector : IWindowInspector
     /// <summary>Rows for the selection (empty when nothing is selected).</summary>
     public IReadOnlyList<InspectorRow> Rows(App cx)
         => Selected is null || LastFrame is null ? Array.Empty<InspectorRow>()
-           : InspectorModel.Describe(LastFrame.Nodes, Selected, LastFrame, LastInput, _window.FocusPath, cx.Theme());
+           : InspectorModel.Describe(LastFrame.Nodes, Selected, LastFrame, LastInput, _window.FocusPath, cx.Theme(), _window.Diagnostics);
 
     void IWindowInspector.OnFrame(Window window, FrameReport report) => OnFrame(window, report);
 
@@ -194,7 +199,7 @@ public sealed class Inspector : IWindowInspector
         var focus = Selected ?? (PickMode ? Hovered : null);
         if (ShowPanel && focus is not null && LastFrame is not null)
         {
-            var rows = InspectorModel.Describe(LastFrame.Nodes, focus, LastFrame, LastInput, w.FocusPath, cx.Theme());
+            var rows = InspectorModel.Describe(LastFrame.Nodes, focus, LastFrame, LastInput, w.FocusPath, cx.Theme(), w.Diagnostics);
             PaintPanel(w, cx, rows);
         }
         else if (ShowPanel && PickMode)

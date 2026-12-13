@@ -315,7 +315,9 @@ public sealed class Scene
         if (_finished) return;
         _finished = true;
         if (_runBound < CoalesceMinBatches) return;
+        var profile = FrameProfiler.Begin();
         (_coalescer ??= new()).Coalesce(this, _runBound);
+        FrameProfiler.End(FrameProfilePhase.Scene, profile);
     }
 
     /// <summary>

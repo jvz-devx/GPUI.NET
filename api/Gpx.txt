@@ -1294,6 +1294,39 @@ Gpx.FontWeight
   method public static bool op_Inequality(Gpx.FontWeight left, Gpx.FontWeight right)
   method public void Deconstruct(out float Value)
   property public float Value { get; init; }
+Gpx.FrameProfile
+  decl public sealed class
+  method public double Phase(Gpx.FrameProfilePhase phase)
+  method public override string ToString()
+  property public Gpx.FrameProfilePhase Slowest { get; }
+  property public bool IsLong { get; }
+  property public bool LayoutComputed { get; init; }
+  property public bool PaintOnly { get; init; }
+  property public double BudgetMs { get; init; }
+  property public double GcPauseMs { get; init; }
+  property public double TotalMs { get; init; }
+  property public int AtlasTextures { get; init; }
+  property public int AtlasTiles { get; init; }
+  property public int LayoutNodes { get; init; }
+  property public int Pipelines { get; init; }
+  property public int ViewsRendered { get; init; }
+  property public long AllocatedBytes { get; init; }
+  property public long AtlasBytes { get; init; }
+  property public long Frame { get; init; }
+Gpx.FrameProfilePhase
+  decl public enum : int
+  value Acquire = 10
+  value App = 0
+  value Atlas = 9
+  value Commit = 5
+  value Layout = 2
+  value Paint = 4
+  value Pipeline = 8
+  value Prepaint = 3
+  value Present = 11
+  value Render = 1
+  value Renderer = 7
+  value Scene = 6
 Gpx.FrameReport
   decl public sealed class
   ctor [Obsolete] public FrameReport()
@@ -5566,9 +5599,13 @@ Gpx.WindowDiagnostics
   event public System.Action<Gpx.Window, Gpx.App>? PaintOverlay
   method public Gpx.InspectorNode? HitTest(Gpx.Point p)
   method public override string ToString()
+  property public Gpx.FrameProfile? LastProfile { get; }
   property public Gpx.FrameReport? LastFrame { get; }
+  property public System.Collections.Generic.IReadOnlyList<Gpx.FrameProfile> LongFrames { get; }
   property public System.Collections.Generic.IReadOnlyList<Gpx.InspectorNode> Nodes { get; }
+  property public System.TimeSpan? LongFrameBudget { get; set; }
   property public bool Enabled { get; set; }
+  property public bool ProfileFrames { get; set; }
   property public int ElementStates { get; }
   property public int LayoutNodes { get; }
   property public long Frames { get; }

@@ -131,8 +131,10 @@ internal static class InspectorModel
     /// <param name="input">Window.InputSnapshot() after that frame, for state and focus.</param>
     /// <param name="focusPath">Window.FocusPath.</param>
     /// <param name="theme">Active theme, for token provenance (null: tokens are not looked up).</param>
+    /// <param name="diagnostics">The window's diagnostics, for the frame profile rows (WindowDiagnostics.ProfileFrames).</param>
     public static IReadOnlyList<InspectorRow> Describe(IReadOnlyList<InspectorNode> nodes, InspectorNode node, FrameReport? frame,
-        InputSnapshot? input, IReadOnlyList<(GlobalElementId? Id, string? KeyContext)>? focusPath, Theme? theme)
+        InputSnapshot? input, IReadOnlyList<(GlobalElementId? Id, string? KeyContext)>? focusPath, Theme? theme,
+        WindowDiagnostics? diagnostics = null)
     {
         var rows = new List<InspectorRow>();
         void Add(string s, string k, string v) => rows.Add(new InspectorRow(s, k, v));
@@ -154,6 +156,9 @@ internal static class InspectorModel
             Add("frame", "scene", $"quads {frame.Quads} sprites {frame.Sprites} shadows {frame.Shadows} underlines {frame.Underlines} primitives {frame.Primitives}");
             Add("frame", "nodes", $"elements {frame.Nodes.Count} layout nodes {frame.LayoutNodes} text cache {frame.TextCacheHits} hit / {frame.TextCacheMisses} miss");
         }
+        if (diagnostics?.LastProfile is { } profile) Add("frame", "profile ms", profile.ToString());
+        if (diagnostics?.LongFrames is { Count: > 0 } longFrames)
+            Add("frame", "long frame ms", $"{longFrames.Count} over budget; last {longFrames[^1]}");
         // layout
         Add("layout", "bounds", B(node.Bounds));
         Add("layout", "clip", B(node.ContentMask));

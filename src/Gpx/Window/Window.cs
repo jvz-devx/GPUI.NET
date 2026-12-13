@@ -59,6 +59,7 @@ public sealed partial class Window
     bool _openAccepted;
     AnyElement? _lastRoot;
     int _layoutNodeMark;
+    bool _layoutComputed;
     Size _layoutViewport;
     float _layoutScale, _layoutRem;
     TextStyle? _baseTextStyle;
@@ -75,6 +76,7 @@ public sealed partial class Window
         Handle = new AnyWindowHandle(this);
         StackSeq = core.WindowRegistry.NextStackSequence();
         Diagnostics.Owner = this;
+        if (TraceLongFrames) { Diagnostics.LongFrameBudget = EnvironmentLongFrameBudget; Diagnostics.ProfileFrames = true; }
         _viewport = platformWindow.ContentSize;
         _scale = platformWindow.ScaleFactor;
         _appearance = platformWindow.Appearance;
@@ -415,6 +417,7 @@ public sealed partial class Window
         _core.CheckThread("Window.Close");
         if (IsClosed) return;
         IsClosed = true;
+        Diagnostics.ProfileFrames = false;
         var errors = new CallbackErrors();
         _frames.Close();
         _testRoot = null;
@@ -507,18 +510,22 @@ public sealed partial class Window
     {
         var app = _core.Root;
         bool paintOnly = retained is not null;
+        _layoutComputed = false;
         if (!paintOnly)
         {
             long? callbackStart = null;
             if (_frames.HasCallbacks)
             {
                 if (InspectorActive) callbackStart = System.Diagnostics.Stopwatch.GetTimestamp();
+                var callbacks = FrameProfiler.Begin();
                 _frames.RunCallbacks();
+                FrameProfiler.End(FrameProfilePhase.App, callbacks);
                 if (IsClosed) return;
             }
             InspectorBeginFrame();
             if (callbackStart is { } start) _t0 = start;
         }
+        ProfileBeginFrame();
 
         var prevDrawing = _core.WindowRegistry.SwapDrawing(this);
         bool committed = false;
@@ -562,6 +569,7 @@ public sealed partial class Window
         ResetFrameStacks();
         _baseTextStyle = null;
         _phase = FramePhase.Layout;
+        var layout = FrameProfiler.Begin();
         var testRoot = _testRoot;
         _testRoot = null;
         var root = testRoot is { } tr ? tr.Build(this, app).IntoElement() : view.IntoElement();
@@ -572,6 +580,8 @@ public sealed partial class Window
         root.LayoutAsRoot(testRoot?.Space ?? AvailableSize.Definite(_viewport), this, app);
         ViewCache.CaptureRootLayout();
         if (_layout.LastComputeReused) Diagnostics.LayoutReuses++; else Diagnostics.LayoutPasses++;
+        _layoutComputed = !_layout.LastComputeReused;
+        FrameProfiler.End(FrameProfilePhase.Layout, layout);
         InspectorLayoutDone();
         _layoutNodeMark = _layout.NodeCount;
         _layoutViewport = _viewport; _layoutScale = _scale; _layoutRem = RemSize;
@@ -645,13 +655,16 @@ public sealed partial class Window
     {
         if (IsClosed) return;
         _phase = FramePhase.Prepaint;
+        var prepaint = FrameProfiler.Begin();
         root.PrepaintAt(origin, this, app);
         if (IsClosed) return;
         PrepaintDeferredDraws(app);
         if (IsClosed) return;
         PrepaintPrompt(app);
         if (IsClosed) return;
+        FrameProfiler.End(FrameProfilePhase.Prepaint, prepaint);
         _phase = FramePhase.Paint;
+        var paint = FrameProfiler.Begin();
         root.Paint(this, app);
         if (IsClosed) return;
         PaintDeferredDraws(app);
@@ -659,6 +672,7 @@ public sealed partial class Window
         PaintPrompt(app);
         if (IsClosed) return;
         InspectorPaintOverlay(app);
+        FrameProfiler.End(FrameProfilePhase.Paint, paint);
         Diagnostics.PaintPasses++;
         Diagnostics.LayoutNodes = _layout.NodeCount;
     }
@@ -682,8 +696,12 @@ public sealed partial class Window
         FrameCount++;
         Diagnostics.Frames++;
         InspectorBeforePlatformDraw();
+        ProfileBeforePlatformDraw();
+        var renderer = FrameProfiler.Begin();
         PlatformWindow.Draw(_scene);
         AtlasMaintenance.Collect(PlatformWindow.SpriteAtlas, _scene);
+        FrameProfiler.End(FrameProfilePhase.Renderer, renderer);
+        ProfileEndFrame(paintOnly, _layoutComputed);
         InspectorEndFrame(paintOnly);
     }
 

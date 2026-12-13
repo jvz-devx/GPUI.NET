@@ -45,7 +45,7 @@ internal sealed class SoftwareAtlas : IPlatformAtlas
         _residency.EnsureManagedRoom(_emergencyTileLimit);
         int kind = (int)key.Kind;
         if (_shelfX[kind] + bitmap.Size.Width > PageSize) { _shelfX[kind] = 0; _shelfY[kind] += _shelfH[kind]; _shelfH[kind] = 0; }
-        if (_shelfY[kind] + bitmap.Size.Height > PageSize) { _page[kind]++; _shelfX[kind] = 0; _shelfY[kind] = 0; _shelfH[kind] = 0; }
+        if (_shelfY[kind] + bitmap.Size.Height > PageSize) { _page[kind]++; FrameProfiler.Count(FrameCounter.AtlasTextures); _shelfX[kind] = 0; _shelfY[kind] = 0; _shelfH[kind] = 0; }
         var tile = new AtlasTile(new AtlasTextureId(_page[kind], key.Kind), _nextTile++, 0, new IntBounds(_shelfX[kind], _shelfY[kind], bitmap.Size.Width, bitmap.Size.Height));
         _shelfX[kind] += bitmap.Size.Width; _shelfH[kind] = Math.Max(_shelfH[kind], bitmap.Size.Height);
         tile = _residency.Track(tile, bitmap.Pixels);
