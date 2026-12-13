@@ -230,3 +230,5 @@ softwrap/regress/softwrap: each caret position hit-tests back to its index, Down
 softwrap/regress/softwrap: after edits, IME composition and width changes the rows equal a fresh wrap of the text
 softwrap/End on a row broken inside a word goes past its last character and shows there; Home, Up, Down, Shift+End and the IME caret agree
 softwrap/regress/softwrap: End lands on its row, at or before the row's end, Home then goes to the row's start, and the caret paints on that row
+autoscroll/a multi-line TextInput in a scrolling div keeps the caret visible as it moves down, types and moves back up
+autoscroll/without a caret move the scroll position stays where the app or the wheel put it

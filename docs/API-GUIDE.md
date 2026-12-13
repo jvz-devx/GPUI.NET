@@ -62,6 +62,7 @@ headless [Gpx.Testing.Sample](../examples/Gpx.Testing.Sample) and [CounterTests]
 | make an element visible to VoiceOver | `.Id("item-3").Role(AccessibilityRole.ListItem).AriaLabel("Item 3").AriaSelected(sel)` (see ACCESSIBILITY.md) | Gpx.Testing.Sample/SignUp.cs |
 | scroll a list to an item | `var scroll = new UniformListScrollHandle();` + `.TrackScroll(scroll)` + `scroll.ScrollToItem(ix, ScrollStrategy.Nearest)` | ScrollThreadAffinityTests.cs |
 | a scrollable div | `.Id("panel").OverflowYScroll()` | TodoListView |
+| keep a rectangle (a caret) in view in a scrolling div | from an element's prepaint: `window.RequestAutoscroll(bounds)`; `TextInput` does this for its caret | AutoscrollTests.cs |
 | styled text runs | `new StyledText(text).WithHighlights([(start, end, new HighlightStyle(FontWeight: FontWeight.Bold))])` | ElementTests.cs |
 | cut long text with "…" | `.TruncateText()` (end), add `.TextOverflow(TextOverflow.TruncateStart)` or `TruncateMiddle` for paths | TruncateTests.cs |
 | show at most N lines | `.LineClamp(2)` | StyleGallery/Gallery.cs |

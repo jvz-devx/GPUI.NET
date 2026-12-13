@@ -243,6 +243,9 @@ public sealed partial class Interactivity
             var offset = owner.ClampScroll(owner.ScrollFor(state), bounds, style, w);
             owner._scrollOffset = offset;
             callback(style, offset, hitbox, w, app, args);
+            if (owner.ScrollFor(state) is { } scroll && (style.OverflowX == Overflow.Scroll || style.OverflowY == Overflow.Scroll) &&
+                w.TakeAutoscroll() is { } reveal)
+                Reveal(scroll, reveal, bounds, style);
             return true;
         });
     }
@@ -282,6 +285,18 @@ public sealed partial class Interactivity
         scroll.ApplyPendingRequests();
         var o = scroll.Offset;
         return new Point(style.OverflowX == Overflow.Scroll ? o.X : 0, style.OverflowY == Overflow.Scroll ? o.Y : 0);
+    }
+
+    // Scrolls the least distance that brings reveal (window coordinates, at this frame's offset) inside bounds on each scrolling
+    // axis; a rectangle larger than the container shows its start. Setting Offset schedules the paint-only frame that moves it.
+    static void Reveal(ScrollHandle scroll, Bounds reveal, Bounds bounds, Style style)
+    {
+        var o = scroll.Offset;
+        static float Shift(float start, float end, float min, float max) =>
+            start < min ? min - start : end > max ? Math.Max(max - end, min - start) : 0;
+        if (style.OverflowX == Overflow.Scroll) o = o with { X = o.X + Shift(reveal.Left, reveal.Right, bounds.Left, bounds.Right) };
+        if (style.OverflowY == Overflow.Scroll) o = o with { Y = o.Y + Shift(reveal.Top, reveal.Bottom, bounds.Top, bounds.Bottom) };
+        scroll.Offset = o;
     }
 
     // ------------------------------------------------------------------------------------------------ style

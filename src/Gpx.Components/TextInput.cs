@@ -414,6 +414,7 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
     void Changed(Window window, Context<TextInput> cx)
     {
         _goalX = null;
+        RevealCaret = true;
         ResetBlink(cx);
         var text = Model.Text;
         cx.Emit(new TextInputChanged(text));
@@ -421,7 +422,11 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
         cx.Notify();
     }
 
-    void Moved(Context<TextInput> cx) { _goalX = null; ResetBlink(cx); cx.Notify(); }
+    void Moved(Context<TextInput> cx) { _goalX = null; RevealCaret = true; ResetBlink(cx); cx.Notify(); }
+
+    // Set by edits and caret moves made in the field (not by SetText): the next prepaint asks the nearest scrolling ancestor to
+    // show the caret (Window.RequestAutoscroll), so typing past the bottom of a scrolled editor keeps the caret in view.
+    internal bool RevealCaret;
 
     void Edit(Func<TextEditModel, bool> f, Window w, Context<TextInput> cx) { if (f(Model)) Changed(w, cx); else Moved(cx); }
     void Move(Action<TextEditModel> f, Context<TextInput> cx) { f(Model); Moved(cx); }
@@ -936,8 +941,14 @@ internal sealed class TextInputElement(Entity<TextInput> input, bool multiLine) 
         var t = input.Read(cx);
         var ts = window.TextStyle();
         float fontSize = ts.FontSizePx(window.RemSize), lh = ts.LineHeightPx(window.RemSize);
-        return multiLine ? Paragraphs(t, bounds, window.TextSystem, ts.ToRun(0), fontSize, lh)
-                         : SingleLine(t, bounds, window, ts, fontSize, lh);
+        var frame = multiLine ? Paragraphs(t, bounds, window.TextSystem, ts.ToRun(0), fontSize, lh)
+                              : SingleLine(t, bounds, window, ts, fontSize, lh);
+        if (t.RevealCaret)
+        {
+            t.RevealCaret = false;
+            window.RequestAutoscroll(frame.Caret);
+        }
+        return frame;
     }
 
     static Frame SingleLine(TextInput t, Bounds bounds, Window window, TextStyle ts, float fontSize, float lh)

@@ -5412,6 +5412,7 @@ Gpx.Window
   method public void ReleasePointer()
   method public void RequestAnimationFrame()
   method public void RequestAttention()
+  method public void RequestAutoscroll(Gpx.Bounds bounds)
   method public void RequestDecorations(Gpx.WindowDecorations decorations)
   method public void Resize(Gpx.Size contentSize)
   method public void RestoreNativeWindowState(System.ReadOnlySpan<byte> state)

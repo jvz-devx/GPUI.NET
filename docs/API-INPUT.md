@@ -238,6 +238,10 @@ Precise (trackpad) deltas are pixels; line deltas use the line height. Inner con
 hit their limit, then the outer one scrolls. Started/Moved/Ended (momentum) phases all apply. Test helper:
 `cx.SimulateScroll(point, new Point(0, -120))`.
 
+A `TextInput` inside a scrolling div keeps its caret in view: after an edit or a caret move it calls
+`window.RequestAutoscroll(caretBounds)` from prepaint, and the nearest scrolling ancestor scrolls the least distance that
+shows that rectangle (GPUI: `request_autoscroll`). `SetText` does not scroll. Custom elements can make the same request.
+
 ## Character palette
 
 `window.ShowCharacterPalette()` opens the system emoji & symbols picker (macOS: NSApp orderFrontCharacterPalette).
