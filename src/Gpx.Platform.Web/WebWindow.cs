@@ -13,8 +13,10 @@ internal sealed partial class WebWindow : IPlatformWindow, IWindowAccessibility,
     public Point MousePosition { get; private set; }
     public Modifiers Modifiers { get; private set; }
     public string Title { get; private set; } = "";
-    public string RendererName => _presenter.Info.Renderer;
-    public RendererInfo RendererInfo => _presenter.Info;
+    readonly WebGpu? _gpu = WebGpu.Available() ? new WebGpu() : null;
+    bool _gpuFrame;
+    public string RendererName => RendererInfo.Renderer;
+    public RendererInfo RendererInfo => _gpuFrame ? WebGpu.Info : _presenter.Info;
     public IPlatformAtlas SpriteAtlas => _presenter.Atlas;
     public Action<RequestFrameOptions>? OnRequestFrame { get; set; }
     public Action<bool>? OnActiveStatusChange { get; set; }
@@ -62,12 +64,17 @@ internal sealed partial class WebWindow : IPlatformWindow, IWindowAccessibility,
 
     public unsafe void Draw(Scene scene)
     {
+        _gpuFrame = _gpu?.TryDraw(scene, _presenter.Atlas, _surfaces) == true;
+        if (_gpuFrame) return;
         var frame = _presenter.Render(scene, _surfaces.Count == 0 ? null : Lookup);
         // Consume synchronously. A later allocation or memory growth can invalidate a JS view over WASM memory.
         fixed (byte* pixels = frame.Pixels) Present((int)pixels, frame.Width, frame.Height);
         _presenter.Show();
     }
-    public RgbaImage? CaptureFrame() => _presenter.Capture();
+    public RgbaImage? CaptureFrame() => _gpuFrame ? _gpu!.Capture() : _presenter.Capture();
+
+    [JSExport]
+    internal static void DeviceLost() => WebPlatform.Dispatch(w => w.OnRequestFrame?.Invoke(new(false, true)));
 
     [JSExport]
     internal static void ResizeCanvas(double width, double height, double scale) => WebPlatform.Dispatch(w =>

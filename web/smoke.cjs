@@ -2,6 +2,8 @@
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
 const path = require("node:path");
+const gpu = process.env.GPX_WEBGPU;
+const renderer = gpu ? "webgpu" : "software";
 
 async function smoke(browser) {
     const site = path.resolve(process.argv[2]);
@@ -9,6 +11,7 @@ async function smoke(browser) {
     const errors = [];
     page.on("pageerror", e => { console.error(e); errors.push(e); });
     page.on("console", msg => {
+        if (msg.type() === "warning" && msg.text().startsWith("WebGPU")) console.warn(msg.text());
         if (msg.type() === "error") { console.error(msg.text()); errors.push(msg.text()); }
     });
     await page.route("**/*", route => {
@@ -17,7 +20,20 @@ async function smoke(browser) {
         if (url.origin !== "http://localhost" || !file.startsWith(site + path.sep)) return route.abort();
         return route.fulfill({ path: file });
     });
-    await page.goto("http://localhost/index.html?example=Counter");
+    if (gpu) await page.addInitScript(() => {
+        const request = GPUAdapter.prototype.requestDevice;
+        GPUAdapter.prototype.requestDevice = async function (...args) {
+            const device = await request.apply(this, args);
+            window.loseDevice = () => device.destroy();
+            return device;
+        };
+    });
+    const open = async example => {
+        await page.goto("http://localhost/index.html?renderer=" + renderer + (example ? "&example=" + example : ""));
+        await page.waitForFunction(() => document.querySelector("canvas").width !== 300, null, { timeout: 10000 });
+        assert.equal(await page.locator("canvas").getAttribute("data-renderer"), renderer);
+    };
+    await open("Counter");
     await page.waitForFunction(() => document.querySelector("canvas").width === 600, null, { timeout: 8000 });
     const canvas = page.locator("canvas");
     const count = () => canvas.evaluate(c => {
@@ -40,11 +56,18 @@ async function smoke(browser) {
     assert.deepEqual(await count(), one, "ArrowUp did not increment");
     await page.setViewportSize({ width: 500, height: 320 });
     await page.waitForFunction(() => document.querySelector("canvas").width === 750);
+    if (gpu) {
+        await page.evaluate(() => window.loseDevice());
+        await page.waitForFunction(() => document.querySelector("canvas").dataset.renderer === "software", null, { timeout: 5000 });
+        await page.keyboard.press("ArrowDown");
+        await page.getByText("0", { exact: true }).waitFor({ timeout: 5000 });
+        console.log("PASS device loss: software redraw and keyboard input preserved");
+    }
     assert.deepEqual(errors, []);
     console.log("PASS Counter: glyphs, pointer, arrows, 1.5x DPR and resize");
 
     await page.setViewportSize({ width: 480, height: 190 });
-    await page.goto("http://localhost/index.html?example=Text");
+    await open("Text");
     await page.waitForFunction(() => document.activeElement.tagName === "TEXTAREA", null, { timeout: 8000 });
     const clipboard = (type, text = "") => page.evaluate(([type, text]) => {
         const data = new DataTransfer();
@@ -81,7 +104,7 @@ async function smoke(browser) {
 
     await page.setViewportSize({ width: 1120, height: 820 });
     page.setDefaultTimeout(8000);
-    await page.goto("http://localhost/index.html");
+    await open();
     const control = (role, name) => page.getByRole(role, { name, exact: true });
     async function click(role, name) {
         const box = await control(role, name).boundingBox();
@@ -99,12 +122,15 @@ async function smoke(browser) {
     await click("switch", "Dark");
     assert.equal(await control("switch", "Dark").getAttribute("aria-checked"), "true");
     await page.waitForFunction(() => document.querySelector("canvas").getContext("2d").getImageData(12, 12, 1, 1).data[0] < 80);
+    assert.equal(await canvas.getAttribute("data-renderer"), renderer);
     assert.deepEqual(errors, []);
     console.log("PASS KitGallery: dialog, Escape, sorting 10,000 rows, dark theme");
 }
 
 (async () => {
-    const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
+    const args = gpu === "swiftshader" ? ["--enable-unsafe-webgpu", "--enable-features=Vulkan",
+        "--use-vulkan=swiftshader", "--use-angle=swiftshader"] : [];
+    const browser = await chromium.launch({ executablePath: process.env.CHROMIUM, args });
     try { await smoke(browser); }
     finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -10,9 +10,10 @@ Run `scripts/check-web.sh` to build the Release site in
 `artifacts/web/wwwroot`. No wasm-tools workload is needed. With Node,
 Playwright and Chromium already installed, add `--browser`. Set `CHROMIUM`
 to use a local browser executable. The smoke test reads only the static
-output, clicks the canvas, compares the count glyph before and after each
-key, and resizes at 1.5 device pixels per CSS pixel. To check by hand, try
-the same actions and move the window between screens with different scales.
+output. It checks all three pages at 1.5 device pixels per CSS pixel.
+It forces software by default. Set `GPX_WEBGPU=1` to require WebGPU or
+`GPX_WEBGPU=swiftshader` for Chromium's software GPU in an isolated test.
+The GPU test also destroys the device and checks that Counter keeps working.
 
 ## Decisions
 
@@ -27,13 +28,14 @@ the same actions and move the window between screens with different scales.
   page exit. ResizeObserver and devicePixelRatio changes update logical size
   and scale together. Pointer coordinates stay in CSS pixels. Capture drags,
   map cursors to CSS and return unhandled keys to the browser.
-* Start with the same SoftwarePresenterCore as Windows GDI. Send one straight
-  RGBA frame to putImageData. This works without an adapter but pays for every
-  pixel at high DPI. Next, request a WebGPU adapter before choosing a canvas
-  context. Reuse Gpx.Renderer.Wgpu/Shaders/gpx.wgsl, its storage layouts,
-  batch order, atlas uploads and premultiplied blending through JS. Compare
-  against software captures. On device loss replace the canvas before opening
-  a 2D context. Native wgpu handles cannot cross this boundary.
+* Prefer WebGPU. The host links Gpx.Renderer.Wgpu/Shaders/gpx.wgsl as a
+  text asset. JS consumes Gpx's instance buffers, batches, atlas tiles and
+  path coverage plan. Drawing to an offscreen GPU canvas and copying to the
+  visible 2D canvas costs a blit but preserves focus, synchronous capture
+  and input on device loss. Without an adapter, use the same
+  SoftwarePresenterCore as Windows GDI and putImageData. This also handles
+  frames too large for the GPU atlas. Use `?renderer=software` to compare.
+  Software shadows and rounded edges are less accurate at fractional scales.
 * Use Canvas 2D measureText and fillText for grapheme clusters. Keep UTF-16
   offsets for hit testing and cache coverage in Gpx's atlas at device scale.
   This gets system fonts without shipping another runtime or font files.

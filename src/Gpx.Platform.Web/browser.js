@@ -1,8 +1,12 @@
+import { createGpu } from "./webgpu.js";
+
 export async function start(runtime, canvas) {
     const ctx = canvas.getContext("2d");
     const glyphs = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
     const exports = await runtime.getAssemblyExports("Gpx.Platform.Web.dll");
     const { WebWindow: win, WebPlatform: app } = exports.Gpx.Platform.Web;
+    const gpu = new URLSearchParams(location.search).get("renderer") === "software"
+        ? { available: () => false } : await createGpu(runtime, ctx, () => win.DeviceLost());
     const controller = new AbortController();
     const options = { signal: controller.signal };
     const editor = document.createElement("textarea");
@@ -61,7 +65,7 @@ export async function start(runtime, canvas) {
     };
 
     runtime.setModuleImports("gpx", {
-        viewport, mirrorTree,
+        viewport, mirrorTree, gpu,
         post: action => setTimeout(action, 0),
         cursor: style => canvas.style.cursor = style,
         focus,
@@ -92,6 +96,7 @@ export async function start(runtime, canvas) {
             if (canvas.height !== height) canvas.height = height;
             const rgba = new Uint8ClampedArray(runtime.localHeapViewU8().buffer, address >>> 0, width * height * 4);
             ctx.putImageData(new ImageData(rgba, width, height), 0, 0);
+            canvas.dataset.renderer = "software";
         },
         measure(css, text) {
             glyphs.font = css;

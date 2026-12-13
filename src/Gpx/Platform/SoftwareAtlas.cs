@@ -2,7 +2,7 @@ namespace Gpx.Rendering;
 
 internal sealed class SoftwareAtlas : IPlatformAtlas
 {
-    const int PageSize = 1024;
+    internal const int PageSize = 1024;
     internal const int ImageByteBudget = 8 * 1024 * 1024;
     readonly object _lock;
     readonly AtlasResidency _residency;
