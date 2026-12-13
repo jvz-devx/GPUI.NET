@@ -90,7 +90,7 @@ dotnet publish Hello -r linux-x64      # or win-x64, osx-arm64
 
 The output in `Hello/bin/Release/net11.0/<rid>/publish/` is the executable, its debug symbols and, on Windows and Linux,
 the wgpu library. Native AOT keeps only that OS's backend: a Linux executable has no Win32 or AppKit code. On macOS the
-wgpu and AppKit natives are linked in, so there is no library to ship next to the executable. A Windows build that uses wgpu needs the Visual C++
+AppKit/Metal native shim is linked in (wgpu is omitted by default; pass `-p:GpxWgpu=true` to link it too), so there is no library to ship next to the executable. A Windows build that uses wgpu needs the Visual C++
 2015-2022 runtime on the machine it runs on.
 
 The template omits managed stack traces in Native AOT Release publishes. Add `-p:StackTraceSupport=true` to

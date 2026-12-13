@@ -70,7 +70,7 @@ dotnet run --file scripts/gx.cs -- run StyleGallery       # layout and typograph
 dotnet run --file scripts/gx.cs -- run Gpx.Testing.Sample # headless sign-up tests
 ```
 
-For a desktop window, follow the Workbench instructions for your platform. To start a new project, [install the app template from a local package feed](docs/GETTING-STARTED.md#create-an-app-from-the-template).
+For a desktop window, follow the Workbench instructions for your platform. To start a new project, [create an app from the template](docs/GETTING-STARTED.md#create-an-app-from-the-template).
 The template includes a [coding-agent skill for Gpx apps](src/Gpx.Templates/content/gpx-app/.agents/skills/gpx-app/SKILL.md) with examples for views, input and headless tests.
 
 | Run Workbench | Window system | Rendering options |

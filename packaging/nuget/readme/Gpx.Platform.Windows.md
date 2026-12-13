@@ -1,6 +1,6 @@
 # Gpx.Platform.Windows
 
-Windows platform for Gpx: Win32 windows/input/IME, DirectWrite text, UI Automation, file dialogs, drag and drop; rendering through Gpx.Renderer.Wgpu (DX12) with a labelled GDI software fallback. Managed only (system DLLs).
+Windows platform for Gpx: Win32 windows/input/IME, DirectWrite text, UI Automation, file dialogs, drag and drop; built-in Direct3D 11 rendering on feature level 11_0 hardware by default, with Gpx.Renderer.Wgpu (DX12) and a labelled GDI software fallback. Managed only (system DLLs).
 
 The software fallback uses `Gpx`. If your project also uses `Gpx.Headless` types, reference `Gpx.Platform.Headless` directly.
 
@@ -10,4 +10,4 @@ Use the same version of all Gpx packages. Local builds are unpublished. The API 
 
 Target framework: `net11.0`. Trimming and Native AOT compatible. Full package matrix and per-RID claims: `docs/PACKAGING.md` in the source tree.
 
-Set `GPX_RENDERER=d3d11` to request the built-in Direct3D 11 renderer on feature level 11_0 hardware. Auto uses wgpu when available.
+Built-in Direct3D 11 is the default on feature level 11_0 hardware; set `GPX_RENDERER=wgpu` to request wgpu or `GPX_RENDERER=software` for GDI.

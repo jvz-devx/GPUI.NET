@@ -121,7 +121,7 @@
     <Description>Gpx wgpu renderer over wgpu-native (Metal on macOS, DX12 on Windows, Vulkan/GL on Linux). Bundles builds of wgpu-native commit $(GpxPackWgpuTag) per RID with their notices.</Description>
   </PropertyGroup>
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Gpx.Platform.Windows'">
-    <Description>Gpx Windows platform: Win32, DirectWrite, UI Automation, wgpu/DX12, opt-in Direct3D 11 and GDI fallback.</Description>
+    <Description>Gpx Windows platform: Win32, DirectWrite, UI Automation, Direct3D 11 (default), wgpu/DX12 and GDI fallback.</Description>
   </PropertyGroup>
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Gpx.Platform.Linux'">
     <Description>Gpx Linux platform: X11 and Wayland, xkbcommon, fontconfig/FreeType, wgpu/Vulkan and CPU fallback.</Description>
