@@ -60,9 +60,10 @@ reason, and `auto` tries wgpu first. A switch after device loss retries the same
 Its shaders are compiled ahead of time, so the first frame does not compile pipelines. On the R16 Windows VM (Intel UHD
 virtual function, same build, 5 runs) it reached the first frame in 217 ms against 480 ms for wgpu on DX12, with 8.6% against
 11.1% CPU at idle with the animation and 103 MB against 126 MB working set (`bench/compare/REPORT.md`, Windows).
-Differences from wgpu on Windows:
 
-- Each window has its own D3D11 device; wgpu windows share one context.
+All hardware Direct3D 11 windows in a process share one ref-counted `D3D11Context` (device, immediate context, DirectComposition
+device, compiled shader/state pipelines and glyph/image atlas). Device loss detaches the shared context and notifies every open
+window so all windows fall back to `software-gdi` and recover together onto a fresh shared device once the present gate stays open.
 
 Direct3D 11 implements `INativeSurfaceHost` via `Gpx.Platform.Windows.D3D11SurfaceTarget` (`Backend = "d3d11"`,
 `DXGI_FORMAT_R8G8B8A8_UNORM`, premultiplied alpha). GPU producers render into `RenderTargetView` on `Context` (UI thread) and

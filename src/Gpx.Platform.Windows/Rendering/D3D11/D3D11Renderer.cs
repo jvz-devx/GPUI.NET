@@ -10,9 +10,11 @@ namespace Gpx.Platform.Windows.Rendering;
 internal sealed class D3D11Renderer : IRenderer, IPresentationResult, ISurfaceHost, INativeSurfaceHost, IPresentGatedRenderer
 {
     readonly D3D11Device _gpu;
+    readonly D3D11Context _shared;
     readonly D3D11Pipeline _pipeline;
     readonly D3D11Atlas _atlas;
     readonly D3D11Surfaces _surfaces;
+    readonly Action<string> _onDeviceLost;
     readonly D3D11Instances[] _buffers = new D3D11Instances[D3D11Pipeline.Coverage];
     readonly AtlasFrame _frame = new();
     readonly PathCoveragePlan _paths = new();
@@ -43,16 +45,28 @@ internal sealed class D3D11Renderer : IRenderer, IPresentationResult, ISurfaceHo
         _window = hwnd != 0;
         _requested = devicePixels;
         _gpu = new(hwnd, devicePixels, warp);
+        _shared = _gpu.SharedContext;
+        _onDeviceLost = OnSharedDeviceLost;
         try
         {
-            _atlas = new(_gpu);
+            _atlas = _shared.Atlas;
+            _pipeline = _shared.Pipeline;
             _surfaces = new(_gpu);
-            _pipeline = new(_gpu);
+            if (_window) _shared.SubscribeLoss(_onDeviceLost);
             if (Environment.GetEnvironmentVariable("GPX_DIAG") == "1")
                 Console.Error.WriteLine("GPX_DIAG {\"renderer\":\"d3d11\",\"backend\":\"dx11\",\"software\":" + (Info.IsSoftware ? "true" : "false") + ",\"composition\":" + (_gpu.UsesComposition ? "true" : "false") + ",\"adapter\":" +
                     JsonText.Quote(Info.Adapter) + ",\"driver\":" + JsonText.Quote(Info.Driver) + "}");
         }
-        catch { _pipeline?.Dispose(); _surfaces?.Dispose(); _atlas?.Dispose(); _gpu.Dispose(); throw; }
+        catch { _shared.UnsubscribeLoss(_onDeviceLost); _surfaces?.Dispose(); _gpu.Dispose(); throw; }
+    }
+
+    void OnSharedDeviceLost(string reason)
+    {
+        if (_disposed) return;
+        _hasFrame = false;
+        _damage.Reset();
+        _gpu.InvalidateSwapChainHistory();
+        RequestFallback(reason);
     }
 
     public RendererInfo Info => _gpu.Info;
@@ -118,11 +132,16 @@ internal sealed class D3D11Renderer : IRenderer, IPresentationResult, ISurfaceHo
             return;
         }
         if (_disposed) return;
+        if (_shared.DeviceLost)
+        {
+            if (_window) RequestFallback(_shared.DeviceLostReason ?? "D3D11 device lost");
+            return;
+        }
         try
         {
             long start = _traceFrames ? Stopwatch.GetTimestamp() : 0;
             _gpu.Resize(_requested);
-            if (_surfaces.ConsumeContextStateDirty()) _pipeline.RestoreContextState();
+            _shared.EnsureContextState();
             _frame.Update(scene, _atlas.FrameImages);
             int count = _frame.CollectBatches(scene, ref _batches);
             var surfaceSpan = PrepareSurfaces(scene.Surfaces.AsSpan());
@@ -185,7 +204,10 @@ internal sealed class D3D11Renderer : IRenderer, IPresentationResult, ISurfaceHo
             _hasFrame = false;
             _damage.Reset();
             _gpu.InvalidateSwapChainHistory();
-            RequestFallback(e.Message);
+            if (D3D11Presentation.IsDeviceRemovedHResult(e.HResult) || _shared.CheckDeviceRemoved() < 0)
+                _shared.MarkDeviceLost(e.Message);
+            else
+                RequestFallback(e.Message);
         }
     }
 
@@ -317,13 +339,12 @@ internal sealed class D3D11Renderer : IRenderer, IPresentationResult, ISurfaceHo
         if (_disposed) return;
         CheckAccess();
         _disposed = true;
+        _shared.UnsubscribeLoss(_onDeviceLost);
         _frame.Clear();
-        _atlas.Dispose();
         _surfaces.Dispose();
         _vertices.Dispose();
         _coverage.Dispose();
         foreach (ref var buffer in _buffers.AsSpan()) buffer.Dispose();
-        _pipeline.Dispose();
         _gpu.Dispose();
     }
 }

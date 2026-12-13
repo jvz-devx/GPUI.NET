@@ -33,6 +33,7 @@ static class D3D11Tests
         t.WindowsOnly("desktop/DirectComposition live resize keeps 1:1 edge pixels in an oversized swap chain without black margins, and hwnd override falls back", "Windows HWND only", DirectCompositionResize);
         t.WindowsOnly("desktop/partial redraw through FLIP_SEQUENTIAL Present1 matches full redraw and redraws only damage on paint-only animation frames", "Windows HWND only", PartialDesktopAnimation);
         t.WindowsOnly("desktop/SurfaceSource.TryCreateNativeTarget renders GPU content on the default Direct3D 11 window", "Windows HWND only", NativeSurfaceDesktop);
+        t.WindowsOnly("desktop/two windows share one D3D11 device and atlas, and device loss recovers both onto a fresh shared device", "Windows HWND only", SharedDeviceAndRecovery);
         t.WindowsOnly("desktop/Auto opens a window on Direct3D 11 when a hardware device exists, and not on software-only machines", "Windows HWND only", AutoDesktop);
     });
 
@@ -782,6 +783,91 @@ static class D3D11Tests
             Pixel(img, 140, 40, Blue); // background pixel
         }
         finally { win.Close(); Shared.Pump(); }
+    }
+
+    static void SharedDeviceAndRecovery()
+    {
+        if (WindowsEnvironment.SessionId == 0 || !WindowsEnvironment.WindowStationVisible)
+            throw new TestSkippedException("No interactive desktop for an HWND swap chain");
+        bool warp = UseWarp();
+        if (warp) throw new TestSkippedException("Hardware D3D11 required for shared-device test");
+        var preflight = SwapChainPreflight.Run();
+        if (!preflight.Ok) throw new TestSkippedException("HWND preflight: " + preflight.Problem);
+
+        using var restore = Shared.WithoutRendererOverride();
+        string? prevSwitchBack = Environment.GetEnvironmentVariable(SwitchBackOptions.AfterVariable);
+        try
+        {
+            Environment.SetEnvironmentVariable("GPX_RENDERER", "d3d11");
+            Environment.SetEnvironmentVariable(SwitchBackOptions.AfterVariable, "100");
+
+            var w1 = (WindowsWindow)Shared.Platform.OpenWindow(new WindowOptions
+            {
+                Title = "gpx-d3d11-shared-1", Show = true, Focus = false, Bounds = new(20, 20, 160, 100),
+            });
+            var w2 = (WindowsWindow)Shared.Platform.OpenWindow(new WindowOptions
+            {
+                Title = "gpx-d3d11-shared-2", Show = true, Focus = false, Bounds = new(200, 20, 180, 120),
+            });
+            try
+            {
+                var r1 = Assert.NotNull(w1.Renderer as D3D11Renderer, $"w1 got {w1.RendererInfo}");
+                var r2 = Assert.NotNull(w2.Renderer as D3D11Renderer, $"w2 got {w2.RendererInfo}");
+                var oldCtx = r1.Gpu.SharedContext;
+                var oldAtlas = r1.Atlas;
+                nint oldDevice = r1.Gpu.Device;
+                Assert.True(oldDevice != 0, "expected live ID3D11Device");
+                Assert.True(ReferenceEquals(oldCtx, r2.Gpu.SharedContext), "two windows must share one D3D11Context");
+                Assert.Equal(oldDevice, r2.Gpu.Device, "two windows must share one ID3D11Device");
+                Assert.True(ReferenceEquals(oldAtlas, r2.Atlas), "two windows must share one D3D11Atlas");
+                Assert.True(D3D11Context.SharedReferenceCount >= 2, $"expected refcount >= 2, got {D3D11Context.SharedReferenceCount}");
+
+                w1.DrawSolid(Red);
+                w2.DrawSolid(Green);
+                Pixel(Assert.NotNull(w1.CaptureFrame()), 10, 10, Red);
+                Pixel(Assert.NotNull(w2.CaptureFrame()), 10, 10, Green);
+
+                // Broadcast device loss on the shared context: BOTH windows must fall back to software-gdi.
+                oldCtx.SimulateDeviceLossForTest("simulated shared D3D11 device loss");
+                Assert.True(oldCtx.DeviceLost);
+                WindowFixture.PumpUntil(() => w1.RendererName == "software-gdi" && w2.RendererName == "software-gdi", timeoutMs: 3000);
+                Assert.Equal("software-gdi", w1.RendererName, "w1 must fall back on shared device loss");
+                Assert.Equal("software-gdi", w2.RendererName, "w2 must fall back on shared device loss");
+                Assert.Equal(0, oldCtx.RefCount, "lost context must be released once all windows switched");
+                Assert.Equal((nint)0, oldCtx.Device, "lost context must have released its ID3D11Device");
+
+                // Switch-back timers fire after 100 ms open gate: BOTH windows must recover onto ONE fresh shared D3D11 device.
+                WindowFixture.PumpUntil(() => w1.Renderer is D3D11Renderer && w2.Renderer is D3D11Renderer, timeoutMs: 4000);
+                var newR1 = Assert.NotNull(w1.Renderer as D3D11Renderer, $"w1 did not recover to D3D11 (got {w1.RendererInfo}, fallback={w1.FallbackReason})");
+                var newR2 = Assert.NotNull(w2.Renderer as D3D11Renderer, $"w2 did not recover to D3D11 (got {w2.RendererInfo}, fallback={w2.FallbackReason})");
+                Assert.False(ReferenceEquals(oldCtx, newR1.Gpu.SharedContext), "recovered window must use a fresh D3D11Context");
+                Assert.False(ReferenceEquals(oldAtlas, newR1.Atlas), "recovered window must use a fresh D3D11Atlas");
+                Assert.True(newR1.Gpu.SharedContext.Generation > oldCtx.Generation, "recovered window must have a newer context generation");
+                Assert.True(newR1.Gpu.Device != 0, "recovered window must have a live ID3D11Device");
+                Assert.True(ReferenceEquals(newR1.Gpu.SharedContext, newR2.Gpu.SharedContext), "both recovered windows must share the new D3D11Context");
+                Assert.Equal(newR1.Gpu.Device, newR2.Gpu.Device, "both recovered windows must share the new ID3D11Device");
+                Assert.True(ReferenceEquals(newR1.Atlas, newR2.Atlas), "both recovered windows must share the new D3D11Atlas");
+
+                w1.DrawSolid(Blue);
+                w2.DrawSolid(Red);
+                Pixel(Assert.NotNull(w1.CaptureFrame()), 10, 10, Blue);
+                Pixel(Assert.NotNull(w2.CaptureFrame()), 10, 10, Red);
+
+                // Disposing w1 must keep w2 working on the shared device.
+                w1.Dispose();
+                Shared.Pump();
+                w2.DrawSolid(Green);
+                Pixel(Assert.NotNull(w2.CaptureFrame()), 10, 10, Green);
+            }
+            finally
+            {
+                w1.Dispose();
+                w2.Dispose();
+                Shared.Pump();
+            }
+            Assert.Equal(0, D3D11Context.SharedReferenceCount, "shared D3D11Context must be released when all windows close");
+        }
+        finally { Environment.SetEnvironmentVariable(SwitchBackOptions.AfterVariable, prevSwitchBack); }
     }
 }
 #pragma warning restore CA1416

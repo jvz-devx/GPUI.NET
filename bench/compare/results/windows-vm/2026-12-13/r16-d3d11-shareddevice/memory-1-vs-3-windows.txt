@@ -1,0 +1,26 @@
+# R16-D3D11-SHAREDDEVICE: 1 vs 3 hardware Direct3D 11 windows memory comparison
+# Host: Windows 11 VM (x64, .NET 11.0.0, Release JIT, interactive session 1, Intel UHD SR-IOV VF 8086:46D1)
+# Workload: 1 vs 3 visible 480x340 GPX_RENDERER=d3d11 windows, each drawing text + quads for 10 frames,
+#           followed by GC.Collect() + 100 ms settle before sampling Process WorkingSet64 / PrivateMemorySize64.
+# 3 interleaved reps per mode (fresh process per sample).
+
+mode=shared   rep=1 windows=1 renderers=d3d11             ws_mb=97.39  priv_mb=56.20  peak_ws_mb=99.81
+mode=shared   rep=1 windows=3 renderers=d3d11,d3d11,d3d11 ws_mb=99.41  priv_mb=58.53  peak_ws_mb=101.50
+mode=shared   rep=2 windows=1 renderers=d3d11             ws_mb=94.71  priv_mb=54.81  peak_ws_mb=97.05
+mode=shared   rep=2 windows=3 renderers=d3d11,d3d11,d3d11 ws_mb=88.14  priv_mb=57.19  peak_ws_mb=88.14
+mode=shared   rep=3 windows=1 renderers=d3d11             ws_mb=84.87  priv_mb=54.72  peak_ws_mb=84.87
+mode=shared   rep=3 windows=3 renderers=d3d11,d3d11,d3d11 ws_mb=86.75  priv_mb=56.87  peak_ws_mb=86.75
+
+mode=unshared rep=1 windows=1 renderers=d3d11             ws_mb=85.03  priv_mb=54.90  peak_ws_mb=85.03
+mode=unshared rep=1 windows=3 renderers=d3d11,d3d11,d3d11 ws_mb=133.00 priv_mb=104.95 peak_ws_mb=133.70
+mode=unshared rep=2 windows=1 renderers=d3d11             ws_mb=84.77  priv_mb=54.82  peak_ws_mb=84.77
+mode=unshared rep=2 windows=3 renderers=d3d11,d3d11,d3d11 ws_mb=132.82 priv_mb=104.91 peak_ws_mb=133.50
+mode=unshared rep=3 windows=1 renderers=d3d11             ws_mb=84.11  priv_mb=54.69  peak_ws_mb=84.11
+mode=unshared rep=3 windows=3 renderers=d3d11,d3d11,d3d11 ws_mb=132.51 priv_mb=104.89 peak_ws_mb=133.40
+
+# Medians:
+# unshared 1 win:  priv=54.82 MB [54.69-54.90], ws=84.77 MB [84.11-85.03]
+# unshared 3 wins: priv=104.91 MB [104.89-104.95], ws=132.82 MB [132.51-133.00] (+50.09 MB priv / +25.0 MB per extra window)
+# shared   1 win:  priv=54.81 MB [54.72-56.20], ws=94.71 MB [84.87-97.39]
+# shared   3 wins: priv=57.19 MB [56.87-58.53], ws=88.14 MB [86.75-99.41] (+2.38 MB priv / +1.2 MB per extra window)
+# Savings at 3 windows: -47.72 MB private (-45.5%), -44.68 MB working set (-33.6%).

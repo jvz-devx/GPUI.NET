@@ -19,11 +19,10 @@ internal sealed unsafe class D3D11Pipeline : IDisposable
     int _current = -1;
     int _vertexStart = -1, _instanceStart = -1;
 
-    internal D3D11Pipeline(D3D11Device gpu)
+    internal D3D11Pipeline(nint device, nint context, nint context1)
     {
-        _context = gpu.Context;
-        _context1 = gpu.Context1;
-        nint device = gpu.Device;
+        _context = context;
+        _context1 = context1;
         try
         {
             using var stream = typeof(D3D11Pipeline).Assembly.GetManifestResourceStream("Gpx.Platform.Windows.gpx.dxbc")

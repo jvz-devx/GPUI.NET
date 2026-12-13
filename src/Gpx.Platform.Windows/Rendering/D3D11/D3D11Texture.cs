@@ -30,7 +30,7 @@ internal sealed unsafe class D3D11Texture : IDisposable
     internal nint View => _view;
     internal IntSize Size { get; }
 
-    internal D3D11Texture(D3D11Device gpu, IntSize size, Format format, ReadOnlySpan<byte> pixels)
+    internal D3D11Texture(nint device, IntSize size, Format format, ReadOnlySpan<byte> pixels)
     {
         Size = size;
         _bytesPerPixel = format == Format.R8Unorm ? 1 : 4;
@@ -39,7 +39,7 @@ internal sealed unsafe class D3D11Texture : IDisposable
             Width = (uint)size.Width, Height = (uint)size.Height, MipLevels = 1, ArraySize = 1,
             Format = format, SampleCount = 1, BindFlags = 8, // D3D11_BIND_SHADER_RESOURCE
         };
-        nint device = gpu.Device, texture = 0, view = 0;
+        nint texture = 0, view = 0;
         try
         {
             fixed (byte* data = pixels)

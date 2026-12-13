@@ -201,5 +201,16 @@ static class WindowsRendererSelectionTests
             tracker.Finish();
             Assert.Null(tracker.Scissor());
         });
+
+        tests.Test("windows renderer: Direct3D11 recognizes DXGI device-removed HRESULTs", () =>
+        {
+            Assert.True(D3D11Presentation.IsDeviceRemovedHResult(unchecked((int)0x887A0005))); // DXGI_ERROR_DEVICE_REMOVED
+            Assert.True(D3D11Presentation.IsDeviceRemovedHResult(unchecked((int)0x887A0006))); // DXGI_ERROR_DEVICE_HUNG
+            Assert.True(D3D11Presentation.IsDeviceRemovedHResult(unchecked((int)0x887A0007))); // DXGI_ERROR_DEVICE_RESET
+            Assert.True(D3D11Presentation.IsDeviceRemovedHResult(unchecked((int)0x887A0020))); // DXGI_ERROR_DRIVER_INTERNAL_ERROR
+            Assert.False(D3D11Presentation.IsDeviceRemovedHResult(0)); // S_OK
+            Assert.False(D3D11Presentation.IsDeviceRemovedHResult(unchecked((int)0x80004005))); // E_FAIL
+            Assert.False(D3D11Presentation.IsDeviceRemovedHResult(SurfacePreflight.DxgiNotCurrentlyAvailable));
+        });
     }
 }

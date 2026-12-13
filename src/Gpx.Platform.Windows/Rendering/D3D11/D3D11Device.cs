@@ -30,10 +30,16 @@ internal static class D3D11Presentation
 
     static int RoundUp(int value, int step) =>
         (int)Math.Min(MaxTargetSide, ((long)value + step - 1) / step * step);
+
+    internal static bool IsDeviceRemovedHResult(int hr) => hr is
+        unchecked((int)0x887A0005) // DXGI_ERROR_DEVICE_REMOVED
+        or unchecked((int)0x887A0006) // DXGI_ERROR_DEVICE_HUNG
+        or unchecked((int)0x887A0007) // DXGI_ERROR_DEVICE_RESET
+        or unchecked((int)0x887A0020); // DXGI_ERROR_DRIVER_INTERNAL_ERROR
 }
 
-// One immediate context per renderer. The flip chain is only a destination: Present never
-// invalidates the render target, so Capture and repaints see the same frame.
+// Per-window swap chain, DirectComposition target/visual, and retained render target backed by a shared D3D11Context.
+// The flip chain is only a destination: Present never invalidates the render target, so Capture and repaints see the same frame.
 // On desktop windows, prefer a DirectComposition visual so live resizes clip instead of stretching;
 // fall back to an HWND flip chain when DirectComposition is unavailable or disabled.
 [SupportedOSPlatform("windows")]
@@ -42,23 +48,24 @@ internal sealed unsafe partial class D3D11Device : IDisposable
     static readonly Lazy<nint> s_dcompCreateDevice = new(LoadDCompCreateDevice);
 
     readonly nint _hwnd;
-    nint _device, _context, _context1, _swapChain, _swapChain1;
-    nint _dcompDevice, _dcompTarget, _dcompVisual;
-    bool _clearViewSupported;
+    D3D11Context? _shared;
+    nint _swapChain, _swapChain1;
+    nint _dcompTarget, _dcompVisual;
     int _fullCopiesRemaining = 2;
     bool _needsFullPresent = true;
     IntBounds? _prevPresentedDirty;
-    D3D11Target _target;
+    D3D11Target? _target;
     IntSize _size;
 
-    public nint Device => _device;
-    public nint Context => _context;
-    public nint Context1 => _context1;
-    public bool SupportsPartialClear => _context1 != 0 && _clearViewSupported;
+    public D3D11Context SharedContext => _shared ?? throw new ObjectDisposedException(nameof(D3D11Device));
+    public nint Device => _shared?.Device ?? 0;
+    public nint Context => _shared?.Context ?? 0;
+    public nint Context1 => _shared?.Context1 ?? 0;
+    public bool SupportsPartialClear => _shared?.SupportsPartialClear ?? false;
     public RendererInfo Info { get; }
     public IntSize Size => _size;
-    public IntSize BufferSize => _target.Size;
-    public nint TargetView => _target.View;
+    public IntSize BufferSize => _target?.Size ?? default;
+    public nint TargetView => _target?.View ?? 0;
     public bool UsesComposition => _dcompTarget != 0;
     internal int SwapChainResizes { get; private set; }
     internal long PartialPresents { get; private set; }
@@ -69,67 +76,15 @@ internal sealed unsafe partial class D3D11Device : IDisposable
     public D3D11Device(nint hwnd, IntSize size, bool warp)
     {
         _hwnd = hwnd;
+        _shared = D3D11Context.Acquire(warp);
         try
         {
-            int level = 0xb000; // D3D_FEATURE_LEVEL_11_0 only, for shader model 5.
-            fixed (nint* device = &_device, context = &_context)
-                Check(D3D11CreateDevice(0, warp ? 5 /* WARP */ : 1 /* HARDWARE */, 0, 0, &level, 1, 7 /* D3D11_SDK_VERSION */,
-                    device, null, context), warp ? "D3D11CreateDevice (WARP FL11_0)" : "D3D11CreateDevice (hardware FL11_0)");
-            QueryContext1();
             _size = D3D11Presentation.TargetSize(size);
-            Info = InitializeDxgi(_size, warp);
-            _target = new D3D11Target(_device, _size);
+            Info = _shared.Info;
+            if (_hwnd != 0) CreateSwapChain(_shared.Adapter, _size);
+            _target = new D3D11Target(_shared.Device, _size);
         }
         catch { Dispose(); throw; }
-    }
-
-    void QueryContext1()
-    {
-        nint ctx1 = 0;
-        if (Com.QueryInterface((void*)_context, Iid.IID_ID3D11DeviceContext1, (void**)&ctx1) < 0) return;
-        _context1 = ctx1;
-        D3D11_FEATURE_DATA_D3D11_OPTIONS options = default;
-        int hr = ((delegate* unmanaged[Stdcall]<nint, int, void*, uint, int>)Slot(_device, Vt.ID3D11Device.CheckFeatureSupport))
-            (_device, 5 /* D3D11_FEATURE_D3D11_OPTIONS */, &options, (uint)sizeof(D3D11_FEATURE_DATA_D3D11_OPTIONS));
-        _clearViewSupported = hr >= 0 && options.ClearView != 0;
-    }
-
-    // Use the device's actual adapter and its factory, including on hybrid GPU systems.
-    RendererInfo InitializeDxgi(IntSize size, bool warp)
-    {
-        nint dxgi = 0, adapter = 0, adapter1 = 0;
-        try
-        {
-            Check(Com.QueryInterface((void*)_device, Iid.IID_IDXGIDevice, (void**)&dxgi), "QueryInterface(IDXGIDevice)");
-            Check(((delegate* unmanaged[Stdcall]<nint, nint*, int>)Slot(dxgi, Vt.IDXGIDevice.GetAdapter))(dxgi, &adapter),
-                "IDXGIDevice.GetAdapter");
-            Check(Com.QueryInterface((void*)adapter, Iid.IID_IDXGIAdapter1, (void**)&adapter1), "QueryInterface(IDXGIAdapter1)");
-            DXGI_ADAPTER_DESC1 desc = default;
-            Check(((delegate* unmanaged[Stdcall]<nint, DXGI_ADAPTER_DESC1*, int>)Slot(adapter1, Vt.IDXGIAdapter1.GetDesc1))
-                (adapter1, &desc), "IDXGIAdapter1.GetDesc1");
-            var description = new ReadOnlySpan<char>(desc.Description, 128);
-            int end = description.IndexOf('\0');
-            string name = (end < 0 ? description : description[..end]).ToString();
-            bool software = (desc.Flags & 2 /* DXGI_ADAPTER_FLAG_SOFTWARE */) != 0 || (desc.VendorId == 0x1414 && desc.DeviceId == 0x008c);
-            if (software && !warp)
-                throw new PlatformNotSupportedException($"D3D11 requires a hardware adapter, got {name}.");
-
-            if (_hwnd != 0) CreateSwapChain(dxgi, adapter, size);
-            return new("d3d11", "Dx11", name, DeviceType(software, desc.VendorId), software,
-                $"Direct3D 11 FL11_0 ({desc.VendorId:X4}:{desc.DeviceId:X4})");
-        }
-        finally { Release(ref adapter1); Release(ref adapter); Release(ref dxgi); }
-    }
-
-    // The same names as wgpu's adapter types. A unified-memory adapter is integrated (D3D11_FEATURE_D3D11_OPTIONS2).
-    string DeviceType(bool software, uint vendor)
-    {
-        if (software) return "Cpu";
-        if (vendor == 0x15ad) return "VirtualGpu";
-        D3D11_FEATURE_DATA_D3D11_OPTIONS2 options = default;
-        int hr = ((delegate* unmanaged[Stdcall]<nint, int, void*, uint, int>)Slot(_device, Vt.ID3D11Device.CheckFeatureSupport))
-            (_device, 14 /* D3D11_FEATURE_D3D11_OPTIONS2 */, &options, (uint)sizeof(D3D11_FEATURE_DATA_D3D11_OPTIONS2));
-        return hr < 0 ? "Unknown" : options.UnifiedMemoryArchitecture != 0 ? "IntegratedGpu" : "DiscreteGpu";
     }
 
     static nint LoadDCompCreateDevice()
@@ -140,7 +95,7 @@ internal sealed unsafe partial class D3D11Device : IDisposable
         return NativeLibrary.TryGetExport(lib, "DCompositionCreateDevice", out var fn) ? fn : 0;
     }
 
-    void CreateSwapChain(nint dxgiDevice, nint adapter, IntSize size)
+    void CreateSwapChain(nint adapter, IntSize size)
     {
         nint factory = 0;
         try
@@ -155,7 +110,7 @@ internal sealed unsafe partial class D3D11Device : IDisposable
                 SwapEffect = 3 /* DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL */, AlphaMode = 3 /* DXGI_ALPHA_MODE_IGNORE */,
             };
             if (D3D11Presentation.WantsComposition(Environment.GetEnvironmentVariable("GPX_D3D11_PRESENTATION"))
-                && TryCreateCompositionSwapChain(dxgiDevice, factory, &desc))
+                && TryCreateCompositionSwapChain(factory, &desc))
             {
                 QuerySwapChain1();
                 InvalidateSwapChainHistory();
@@ -164,7 +119,7 @@ internal sealed unsafe partial class D3D11Device : IDisposable
 
             fixed (nint* chain = &_swapChain)
                 Check(((delegate* unmanaged[Stdcall]<nint, nint, nint, DXGI_SWAP_CHAIN_DESC1*, nint, nint, nint*, int>)
-                    Slot(factory, Vt.IDXGIFactory2.CreateSwapChainForHwnd))(factory, _device, _hwnd, &desc, 0, 0, chain),
+                    Slot(factory, Vt.IDXGIFactory2.CreateSwapChainForHwnd))(factory, Device, _hwnd, &desc, 0, 0, chain),
                     "IDXGIFactory2.CreateSwapChainForHwnd");
             Check(((delegate* unmanaged[Stdcall]<nint, nint, uint, int>)Slot(factory, Vt.IDXGIFactory2.MakeWindowAssociation))
                 (factory, _hwnd, 2 /* DXGI_MWA_NO_ALT_ENTER */), "IDXGIFactory2.MakeWindowAssociation");
@@ -188,31 +143,27 @@ internal sealed unsafe partial class D3D11Device : IDisposable
         _prevPresentedDirty = null;
     }
 
-    bool TryCreateCompositionSwapChain(nint dxgiDevice, nint factory, DXGI_SWAP_CHAIN_DESC1* desc)
+    bool TryCreateCompositionSwapChain(nint factory, DXGI_SWAP_CHAIN_DESC1* desc)
     {
-        nint createDComp = s_dcompCreateDevice.Value;
-        if (createDComp == 0) return false;
+        nint dcompDevice = _shared!.GetOrCreateDCompDevice(s_dcompCreateDevice.Value);
+        if (dcompDevice == 0) return false;
         try
         {
-            Guid iid = Iid.IID_IDCompositionDevice;
-            fixed (nint* dcomp = &_dcompDevice)
-                if (((delegate* unmanaged[Stdcall]<nint, Guid*, nint*, int>)createDComp)(dxgiDevice, &iid, dcomp) < 0)
-                    return false;
             fixed (nint* chain = &_swapChain)
                 if (((delegate* unmanaged[Stdcall]<nint, nint, DXGI_SWAP_CHAIN_DESC1*, nint, nint*, int>)
-                    Slot(factory, Vt.IDXGIFactory2.CreateSwapChainForComposition))(factory, _device, desc, 0, chain) < 0)
+                    Slot(factory, Vt.IDXGIFactory2.CreateSwapChainForComposition))(factory, Device, desc, 0, chain) < 0)
                     { ReleaseComposition(); Release(ref _swapChain); return false; }
             fixed (nint* target = &_dcompTarget)
                 if (((delegate* unmanaged[Stdcall]<nint, nint, int, nint*, int>)
-                    Slot(_dcompDevice, Vt.IDCompositionDevice.CreateTargetForHwnd))(_dcompDevice, _hwnd, 0, target) < 0)
+                    Slot(dcompDevice, Vt.IDCompositionDevice.CreateTargetForHwnd))(dcompDevice, _hwnd, 0, target) < 0)
                     { ReleaseComposition(); Release(ref _swapChain); return false; }
             fixed (nint* visual = &_dcompVisual)
                 if (((delegate* unmanaged[Stdcall]<nint, nint*, int>)
-                    Slot(_dcompDevice, Vt.IDCompositionDevice.CreateVisual))(_dcompDevice, visual) < 0)
+                    Slot(dcompDevice, Vt.IDCompositionDevice.CreateVisual))(dcompDevice, visual) < 0)
                     { ReleaseComposition(); Release(ref _swapChain); return false; }
             if (((delegate* unmanaged[Stdcall]<nint, nint, int>)Slot(_dcompVisual, Vt.IDCompositionVisual.SetContent))(_dcompVisual, _swapChain) < 0
                 || ((delegate* unmanaged[Stdcall]<nint, nint, int>)Slot(_dcompTarget, Vt.IDCompositionTarget.SetRoot))(_dcompTarget, _dcompVisual) < 0
-                || ((delegate* unmanaged[Stdcall]<nint, int>)Slot(_dcompDevice, Vt.IDCompositionDevice.Commit))(_dcompDevice) < 0)
+                || ((delegate* unmanaged[Stdcall]<nint, int>)Slot(dcompDevice, Vt.IDCompositionDevice.Commit))(dcompDevice) < 0)
             {
                 ReleaseComposition();
                 Release(ref _swapChain);
@@ -230,7 +181,7 @@ internal sealed unsafe partial class D3D11Device : IDisposable
 
     public void Resize(IntSize size)
     {
-        ObjectDisposedException.ThrowIf(_device == 0, this);
+        ObjectDisposedException.ThrowIf(_shared is null || _target is null, this);
         size = D3D11Presentation.TargetSize(size);
         if (size == _size) return;
 
@@ -238,7 +189,7 @@ internal sealed unsafe partial class D3D11Device : IDisposable
         if (nextBuffer != _target.Size)
         {
             // Keep the old target usable if either allocation or ResizeBuffers fails.
-            var next = new D3D11Target(_device, nextBuffer);
+            var next = new D3D11Target(Device, nextBuffer);
             try
             {
                 if (_swapChain != 0)
@@ -251,8 +202,8 @@ internal sealed unsafe partial class D3D11Device : IDisposable
                 }
             }
             catch { next.Dispose(); throw; }
-            ((delegate* unmanaged[Stdcall]<nint, uint, nint*, nint, void>)Slot(_context, Vt.ID3D11DeviceContext.OMSetRenderTargets))
-                (_context, 0, null, 0);
+            ((delegate* unmanaged[Stdcall]<nint, uint, nint*, nint, void>)Slot(Context, Vt.ID3D11DeviceContext.OMSetRenderTargets))
+                (Context, 0, null, 0);
             _target.Dispose();
             _target = next;
         }
@@ -261,14 +212,13 @@ internal sealed unsafe partial class D3D11Device : IDisposable
 
     public bool Present(IntBounds? dirty = null)
     {
-        ObjectDisposedException.ThrowIf(_device == 0, this);
+        ObjectDisposedException.ThrowIf(_shared is null || _target is null, this);
         if (_swapChain == 0) return false;
         // Flip chains don't normally return DXGI_STATUS_OCCLUDED. Skip known invisible HWNDs.
         if (User32.IsIconic(_hwnd) != 0 || User32.IsWindowVisible(_hwnd) == 0)
         {
             InvalidateSwapChainHistory();
-            Check(((delegate* unmanaged[Stdcall]<nint, int>)Slot(_device, Vt.ID3D11Device.GetDeviceRemovedReason))(_device),
-                "ID3D11Device.GetDeviceRemovedReason");
+            Check(_shared.CheckDeviceRemoved(), "ID3D11Device.GetDeviceRemovedReason");
             return false;
         }
 
@@ -287,7 +237,7 @@ internal sealed unsafe partial class D3D11Device : IDisposable
                 (_swapChain, 0, &iid, &buffer), "IDXGISwapChain.GetBuffer");
             if (_fullCopiesRemaining > 0 || !dirty.HasValue)
             {
-                _target.CopyTo(_context, buffer);
+                _target.CopyTo(Context, buffer);
                 if (_fullCopiesRemaining > 0) _fullCopiesRemaining--;
             }
             else
@@ -303,18 +253,18 @@ internal sealed unsafe partial class D3D11Device : IDisposable
                     long unionArea = (long)(ur - ul) * (ub - ut);
                     long sumArea = (long)prev.Width * prev.Height + (long)cur.Width * cur.Height;
                     if (unionArea <= sumArea * 2)
-                        _target.CopyRegionTo(_context, buffer, new(ul, ut, ur - ul, ub - ut));
+                        _target.CopyRegionTo(Context, buffer, new(ul, ut, ur - ul, ub - ut));
                     else
                     {
-                        _target.CopyRegionTo(_context, buffer, prev);
-                        _target.CopyRegionTo(_context, buffer, cur);
+                        _target.CopyRegionTo(Context, buffer, prev);
+                        _target.CopyRegionTo(Context, buffer, cur);
                     }
                 }
-                else if (hasPrev) _target.CopyRegionTo(_context, buffer, _prevPresentedDirty!.Value);
-                else if (hasCur) _target.CopyRegionTo(_context, buffer, cur);
+                else if (hasPrev) _target.CopyRegionTo(Context, buffer, _prevPresentedDirty!.Value);
+                else if (hasCur) _target.CopyRegionTo(Context, buffer, cur);
             }
             if (CaptureSwapChainForTest)
-                LastSwapChainCaptureForTest = D3D11Target.ReadbackTexture(_device, _context, buffer, _target.Size);
+                LastSwapChainCaptureForTest = D3D11Target.ReadbackTexture(Device, Context, buffer, _target.Size);
         }
         finally { Release(ref buffer); }
 
@@ -356,13 +306,13 @@ internal sealed unsafe partial class D3D11Device : IDisposable
 
     public RgbaImage Capture()
     {
-        ObjectDisposedException.ThrowIf(_device == 0, this);
-        return _target.Capture(_device, _context, _size);
+        ObjectDisposedException.ThrowIf(_shared is null || _target is null, this);
+        return _target.Capture(Device, Context, _size);
     }
 
     internal IntSize SwapChainDescSizeForTest()
     {
-        ObjectDisposedException.ThrowIf(_device == 0, this);
+        ObjectDisposedException.ThrowIf(_shared is null, this);
         if (_swapChain == 0) return default;
         nint chain1 = 0;
         try
@@ -378,32 +328,36 @@ internal sealed unsafe partial class D3D11Device : IDisposable
 
     void ReleaseComposition()
     {
+        nint dcompDevice = _shared?.DCompDevice ?? 0;
         if (_dcompVisual != 0)
             _ = ((delegate* unmanaged[Stdcall]<nint, nint, int>)Slot(_dcompVisual, Vt.IDCompositionVisual.SetContent))(_dcompVisual, 0);
         if (_dcompTarget != 0)
             _ = ((delegate* unmanaged[Stdcall]<nint, nint, int>)Slot(_dcompTarget, Vt.IDCompositionTarget.SetRoot))(_dcompTarget, 0);
-        if (_dcompDevice != 0)
-            _ = ((delegate* unmanaged[Stdcall]<nint, int>)Slot(_dcompDevice, Vt.IDCompositionDevice.Commit))(_dcompDevice);
+        if (dcompDevice != 0 && (_dcompVisual != 0 || _dcompTarget != 0))
+            _ = ((delegate* unmanaged[Stdcall]<nint, int>)Slot(dcompDevice, Vt.IDCompositionDevice.Commit))(dcompDevice);
         Release(ref _dcompVisual);
         Release(ref _dcompTarget);
-        Release(ref _dcompDevice);
     }
 
     public void Dispose()
     {
         _target?.Dispose();
+        _target = null;
         ReleaseComposition();
         Release(ref _swapChain1);
         Release(ref _swapChain);
-        if (_context != 0)
+        if (_shared is { } shared)
         {
-            // Force deferred destruction before another flip chain can attach to this HWND.
-            ((delegate* unmanaged[Stdcall]<nint, void>)Slot(_context, Vt.ID3D11DeviceContext.ClearState))(_context);
-            ((delegate* unmanaged[Stdcall]<nint, void>)Slot(_context, Vt.ID3D11DeviceContext.Flush))(_context);
+            _shared = null;
+            // Unbind this window's RTV and flush deferred swapchain teardown without clobbering other windows' pipeline state.
+            if (shared.Context != 0)
+            {
+                ((delegate* unmanaged[Stdcall]<nint, uint, nint*, nint, void>)Slot(shared.Context, Vt.ID3D11DeviceContext.OMSetRenderTargets))
+                    (shared.Context, 0, null, 0);
+                ((delegate* unmanaged[Stdcall]<nint, void>)Slot(shared.Context, Vt.ID3D11DeviceContext.Flush))(shared.Context);
+            }
+            shared.Release();
         }
-        Release(ref _context1);
-        Release(ref _context);
-        Release(ref _device);
     }
 
     internal static nint Slot(nint p, int index) => (nint)Com.V((void*)p)[index];
@@ -411,24 +365,8 @@ internal sealed unsafe partial class D3D11Device : IDisposable
     internal static void Check(int hr, string operation) => Com.Hr(hr, operation);
 
     [LibraryImport("d3d11.dll")]
-    private static partial int D3D11CreateDevice(nint adapter, int driverType, nint software, uint flags, int* featureLevels,
+    internal static partial int D3D11CreateDevice(nint adapter, int driverType, nint software, uint flags, int* featureLevels,
         uint featureLevelCount, uint sdkVersion, nint* device, int* featureLevel, nint* immediateContext);
-
-    [StructLayout(LayoutKind.Sequential)]
-    struct DXGI_ADAPTER_DESC1
-    {
-        public fixed char Description[128];
-        public uint VendorId, DeviceId, SubSysId, Revision;
-        public nuint DedicatedVideoMemory, DedicatedSystemMemory, SharedSystemMemory;
-        public uint LuidLow, LuidHigh, Flags;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    struct D3D11_FEATURE_DATA_D3D11_OPTIONS2
-    {
-        public int PSSpecifiedStencilRefSupported, TypedUAVLoadAdditionalFormats, ROVsSupported, ConservativeRasterizationTier;
-        public int TiledResourcesTier, MapOnDefaultTextures, StandardSwizzle, UnifiedMemoryArchitecture;
-    }
 
     [StructLayout(LayoutKind.Sequential)]
     struct DXGI_SWAP_CHAIN_DESC1

@@ -33,7 +33,6 @@ internal sealed unsafe class D3D11Surfaces(D3D11Device gpu) : ISurfaceHost, INat
     readonly Dictionary<SurfaceId, Entry> _entries = new();
     readonly object _gate = new();
     bool _disposed;
-    bool _contextStateDirty;
 
     public void UploadSurface(SurfaceId id, ulong generation, IntSize size, ReadOnlySpan<byte> rgba)
     {
@@ -60,9 +59,8 @@ internal sealed unsafe class D3D11Surfaces(D3D11Device gpu) : ISurfaceHost, INat
     {
         lock (_gate)
         {
-            if (_disposed || size.Width <= 0 || size.Height <= 0 || gpu.Device == 0) return null;
-            if (((delegate* unmanaged[Stdcall]<nint, int>)Slot(gpu.Device, Vt.ID3D11Device.GetDeviceRemovedReason))(gpu.Device) < 0)
-                return null;
+            if (_disposed || size.Width <= 0 || size.Height <= 0 || gpu.Device == 0 || gpu.SharedContext.DeviceLost) return null;
+            if (gpu.SharedContext.CheckDeviceRemoved() < 0) return null;
 
             size = D3D11Presentation.TargetSize(size);
             if (_entries.Remove(id, out var old)) ReleaseEntry(old);
@@ -95,7 +93,7 @@ internal sealed unsafe class D3D11Surfaces(D3D11Device gpu) : ISurfaceHost, INat
             var entry = new Entry { Id = id, NativeTexture = tex, NativeRtv = rtv, NativeSrv = srv };
             entry.Target = new D3D11SurfaceTarget(this, entry, id, size, gpu.Device, gpu.Context, tex, rtv);
             _entries.Add(id, entry);
-            _contextStateDirty = true;
+            gpu.SharedContext.MarkContextStateDirty();
             return entry.Target;
         }
     }
@@ -105,12 +103,12 @@ internal sealed unsafe class D3D11Surfaces(D3D11Device gpu) : ISurfaceHost, INat
         lock (_gate)
         {
             if (_disposed || !OwnsLocked(entry) || (entry.HasContent && generation <= entry.Generation)) return false;
-            if (gpu.Device == 0 || ((delegate* unmanaged[Stdcall]<nint, int>)Slot(gpu.Device, Vt.ID3D11Device.GetDeviceRemovedReason))(gpu.Device) < 0)
+            if (gpu.Device == 0 || gpu.SharedContext.DeviceLost || gpu.SharedContext.CheckDeviceRemoved() < 0)
                 return false;
             entry.Generation = generation;
             entry.HasContent = true;
             entry.CpuActive = false;
-            _contextStateDirty = true;
+            gpu.SharedContext.MarkContextStateDirty();
             return true;
         }
     }
@@ -118,21 +116,12 @@ internal sealed unsafe class D3D11Surfaces(D3D11Device gpu) : ISurfaceHost, INat
     internal bool Owns(Entry entry) { lock (_gate) return OwnsLocked(entry); }
 
     bool OwnsLocked(Entry entry) =>
-        !_disposed && _entries.TryGetValue(entry.Id, out var cur) && ReferenceEquals(cur, entry);
+        !_disposed && gpu.Device != 0 && !gpu.SharedContext.DeviceLost
+        && _entries.TryGetValue(entry.Id, out var cur) && ReferenceEquals(cur, entry);
 
     internal bool IsPremultiplied(SurfaceId id)
     {
         lock (_gate) return _entries.TryGetValue(id, out var e) && e.HasContent && !e.CpuActive && e.Target is not null;
-    }
-
-    internal bool ConsumeContextStateDirty()
-    {
-        lock (_gate)
-        {
-            if (!_contextStateDirty) return false;
-            _contextStateDirty = false;
-            return true;
-        }
     }
 
     internal nint View(SurfaceId id, ulong generation)
@@ -145,7 +134,7 @@ internal sealed unsafe class D3D11Surfaces(D3D11Device gpu) : ISurfaceHost, INat
             var size = entry.CpuSize;
             if (entry.CpuTexture is null || entry.CpuTexture.Size != size)
             {
-                var next = new D3D11Texture(gpu, size, D3D11Texture.Format.Rgba8Unorm, entry.CpuPixels);
+                var next = new D3D11Texture(gpu.Device, size, D3D11Texture.Format.Rgba8Unorm, entry.CpuPixels);
                 entry.CpuTexture?.Dispose();
                 entry.CpuTexture = next;
             }

@@ -8,7 +8,7 @@ internal sealed class D3D11Atlas : NativeAtlas, IDisposable
 {
     const int Side = 1024;
 
-    readonly D3D11Device _gpu;
+    readonly D3D11Context _shared;
     readonly Action _ensureAvailable;
     readonly Dictionary<AtlasTextureId, Page> _pages = new();
     uint _nextPage;
@@ -33,9 +33,9 @@ internal sealed class D3D11Atlas : NativeAtlas, IDisposable
         }
     }
 
-    internal D3D11Atlas(D3D11Device gpu) : base(AtlasPageBudget.WgpuMaxPageSize)
+    internal D3D11Atlas(D3D11Context shared) : base(AtlasPageBudget.WgpuMaxPageSize)
     {
-        _gpu = gpu;
+        _shared = shared;
         _ensureAvailable = EnsureAvailable;
     }
 
@@ -116,10 +116,10 @@ internal sealed class D3D11Atlas : NativeAtlas, IDisposable
             if (page.Texture is null)
             {
                 var format = id.Kind == AtlasTextureKind.Monochrome ? D3D11Texture.Format.R8Unorm : D3D11Texture.Format.Bgra8Unorm;
-                page.Texture = new(_gpu, page.Size, format, page.Initial);
+                page.Texture = new(_shared.Device, page.Size, format, page.Initial);
                 page.Initial = null;
             }
-            foreach (var (bounds, pixels) in page.Pending) page.Texture.Upload(_gpu.Context, bounds, pixels);
+            foreach (var (bounds, pixels) in page.Pending) page.Texture.Upload(_shared.Context, bounds, pixels);
             page.Pending.Clear();
             pipeline.BindTexture(0, page.Texture.View);
             return true;
