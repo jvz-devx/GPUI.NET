@@ -223,9 +223,16 @@ static class FirstHour
             || f.EndsWith(".so", StringComparison.Ordinal) && !OperatingSystem.IsLinux() || f.EndsWith(".dylib", StringComparison.Ordinal)).ToArray();
         steps.Add(("publish: only this OS's files", 0, foreign.Length == 0 && File.Exists(exe) ? "ok" : "FAIL",
             $"{string.Join(", ", files)}{(foreign.Length == 0 ? "" : "; foreign: " + string.Join(", ", foreign))}"));
-        // Native AOT keeps the type names of compiled methods as UTF-8 (stack trace data), so a backend's platform type name is in the
-        // executable only when that backend was compiled in. (Gpx core names all three in a UTF-16 error message; that is not counted.)
+        // Check retained UTF-8 type names, not the UTF-16 error message which names all three platforms.
         byte[] bin = File.Exists(exe) ? File.ReadAllBytes(exe) : [];
+        // Check the installed template, including its smoke path, not a smaller hand-written stand-in.
+        if (rid == "linux-x64")
+        {
+            const int limit = 6_000_000;
+            steps.Add(("AOT executable size", 0, bin.Length <= limit ? "ok" : "FAIL",
+                $"{rid}: {bin.Length} bytes, limit {limit} (excluding native libraries and symbols)"));
+            if (bin.Length > limit) return false;
+        }
         string own = OperatingSystem.IsWindows() ? "WindowsPlatform" : OperatingSystem.IsMacOS() ? "MacPlatform" : "LinuxPlatform";
         var present = new[] { "WindowsPlatform", "MacPlatform", "LinuxPlatform" }
             .Where(m => bin.AsSpan().IndexOf(Encoding.UTF8.GetBytes(m)) >= 0).ToArray();

@@ -18,6 +18,11 @@
          size for roughly 10% less CPU time per frame on the headless frame benchmarks. -->
     <OptimizationPreference>Speed</OptimizationPreference>
   </PropertyGroup>
+  <!-- Match the app template's native release settings. Keep the Speed inlining budget above. -->
+  <PropertyGroup Condition="'$(_IsPublishing)' == 'true' and '$(PublishAot)' == 'true' and '$(Configuration)' == 'Release'">
+    <StackTraceSupport Condition="'$(StackTraceSupport)' == ''">false</StackTraceSupport>
+    <IlcDehydrate Condition="'$(IlcDehydrate)' == ''">true</IlcDehydrate>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="$(GpxRoot)src/Gpx/Gpx.csproj" />
   </ItemGroup>

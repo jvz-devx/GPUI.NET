@@ -17,4 +17,7 @@ dotnet publish GpxApp -r linux-x64 # one native executable: use win-x64, osx-arm
 Native AOT publishing needs the platform's native toolchain: the MSVC build tools on Windows, Xcode on macOS, and clang
 and zlib on Linux. On Linux the window needs a Wayland or X11 session and `libxkbcommon`, `fontconfig` and `freetype`.
 
+Native Release publishes omit managed stack traces. For crash diagnostics, publish with
+`-p:StackTraceSupport=true` and keep the matching symbol file.
+
 Docs: https://github.com/jvz-devx/GPUI.NET/blob/main/docs/GETTING-STARTED.md

@@ -93,6 +93,10 @@ the wgpu library. Native AOT keeps only that OS's backend: a Linux executable ha
 wgpu and AppKit natives are linked in, so there is no library to ship next to the executable. A Windows build that uses wgpu needs the Visual C++
 2015-2022 runtime on the machine it runs on.
 
+The template omits managed stack traces in Native AOT Release publishes. Add `-p:StackTraceSupport=true` to
+keep exception stacks. For a smaller executable, try `-p:OptimizationPreference=Size` and measure your workload.
+See the [size measurements](../bench/compare/REPORT.md#size) for the startup and CPU tradeoff.
+
 ### Add components
 
 `Gpx.Kit` comes as a package. To change a component's code, copy it into your app from a checkout with `./gx add` on

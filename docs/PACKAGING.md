@@ -40,6 +40,12 @@ assets, so their `buildTransitive` targets reach the app. Those targets act only
 `linux-x64` Native AOT publish gets no Mac shim, and its output holds only that RID's wgpu library. Native AOT also trims
 the backends the app cannot reach on that OS, which `packaging/first-hour.cs --aot` checks in the binary.
 
+For `win-x64` Release Native AOT, `buildTransitive/Gpx.targets` enables `IlcDehydrate`: the runtime expands compact
+data at startup. Set `-p:IlcDehydrate=false` to opt out. The package does not change application stack traces.
+The template and examples omit managed stack traces on Native AOT Release publishes unless you set
+`-p:StackTraceSupport=true`. Linux CI checks the installed template's executable against a 6,000,000-byte limit in
+`first-hour.cs --aot`; see [measurements and reproduction](../bench/compare/REPORT.md#size).
+
 `Gpx` also carries the [analyzers](ANALYZERS.md): `analyzers/dotnet/cs/Gpx.Analyzers.dll` and
 `Gpx.Analyzers.CodeFixes.dll`. NuGet runs them in every project that references `Gpx`, directly or through another Gpx package,
 so Gpx-to-Gpx dependencies are packed without the default `Analyzers` exclude. The analyzer projects are not packages of

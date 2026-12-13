@@ -1,4 +1,9 @@
 <Project>
+  <!-- Store runtime data compactly on Windows too. ILC expands it at startup. -->
+  <PropertyGroup Condition="'$(PublishAot)' == 'true' and '$(Configuration)' == 'Release' and '$(RuntimeIdentifier)' == 'win-x64'">
+    <IlcDehydrate Condition="'$(IlcDehydrate)' == ''">true</IlcDehydrate>
+  </PropertyGroup>
+
   <!-- NuGet can resolve a direct reference outside an exact dependency range with only NU1608.
        Check the SDK's resolved assets, including transitive references, once per target framework.
        Only the libraries we ship share internal contracts, not arbitrary Gpx.* packages. -->

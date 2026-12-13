@@ -9,6 +9,8 @@
          analyzers also run on every build. -->
     <PublishAot>true</PublishAot>
     <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Omit managed stack traces in native releases. Publish with -p:StackTraceSupport=true for crash diagnostics. -->
+    <StackTraceSupport Condition="'$(_IsPublishing)' == 'true' and '$(Configuration)' == 'Release' and '$(PublishAot)' == 'true' and '$(StackTraceSupport)' == ''">false</StackTraceSupport>
   </PropertyGroup>
 
   <ItemGroup>
