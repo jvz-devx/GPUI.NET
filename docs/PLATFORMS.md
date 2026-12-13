@@ -8,7 +8,7 @@ under the [MIT License](../LICENSE).
 
 | Platform | Backend | Renderers | Runtime prerequisites | Tested on |
 |---|---|---|---|---|
-| macOS arm64 (`osx-arm64`) | AppKit, CoreText | Metal (built in), wgpu on Metal (optional), CoreGraphics software fallback | Apple silicon, macOS 14 or newer. The native shim uses Cocoa/AppKit, Foundation, CoreText, CoreGraphics, QuartzCore, Metal, ImageIO, UniformTypeIdentifiers and Carbon. | Apple silicon, macOS 26 |
+| macOS arm64 (`osx-arm64`) | AppKit, CoreText | Metal by default (built in), wgpu on Metal (optional), CoreGraphics software fallback | Apple silicon, macOS 14 or newer. The native shim uses Cocoa/AppKit, Foundation, CoreText, CoreGraphics, QuartzCore, Metal, ImageIO, UniformTypeIdentifiers and Carbon. | Apple silicon, macOS 26 |
 | Windows x64 (`win-x64`) | Win32, DirectWrite, UI Automation | Direct3D 11 by default, wgpu on Direct3D 12 or Vulkan, GDI software renderer | For wgpu, the pinned `wgpu_native.dll`, which imports `VCRUNTIME140.dll` from the x64 Visual C++ runtime. For D3D11, a hardware device at feature level 11_0 or higher. | Windows 11 x64 VM with Direct3D 12; x64 JIT on Windows 11 ARM64 with VMware SVGA 3D |
 | Linux x64 (`linux-x64`) | Native Wayland or X11 | wgpu on Vulkan, software renderer | A Wayland compositor and `libwayland-client`, or an X server and Xlib. Both need Fontconfig, FreeType and installed fonts. wgpu needs a Vulkan driver. | GNOME Mutter 50.5 (native Wayland and XWayland) on Intel UHD 630 Vulkan, headless Sway 1.12, Xvfb |
 

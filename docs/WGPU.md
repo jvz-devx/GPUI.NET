@@ -5,10 +5,10 @@ Windows and Linux). It is not a port of GPUI's renderers and claims no parity wi
 
 ## 1. What it is
 `src/Gpx.Renderer.Wgpu` renders a Gpx `Scene` with wgpu through a hand-written C binding to a pinned **wgpu-native** build. It
-runs under Native AOT: no reflection, no runtime marshalling. After `Renderers.Register(new WgpuRendererFactory())` it is the
-**default** window renderer on macOS (`MacWindow` picks a registered, supported "wgpu" factory for `RendererPreference.Auto`).
-`GPX_RENDERER=metal` (or `cg`) still selects the built-in lanes; if wgpu fails to start under Auto, MacWindow falls back to Metal with
-a stderr line. Public types: `WgpuRendererFactory` and `WgpuSurfaceTarget` (section 8). `WgpuRenderer` and its contracts (`IRenderer`,
+runs under Native AOT: no reflection, no runtime marshalling. On macOS, built-in Metal is the default for
+`RendererPreference.Auto` when available; after `Renderers.Register(new WgpuRendererFactory())`, `GPX_RENDERER=wgpu` or
+`WindowOptions.Renderer = Wgpu` (or Auto when built-in Metal is unavailable) selects wgpu. If wgpu fails to start, `MacWindow`
+falls back to built-in Metal with a stderr line. Public types: `WgpuRendererFactory` and `WgpuSurfaceTarget` (section 8). `WgpuRenderer` and its contracts (`IRenderer`,
 `ISurfaceHost`, `INativeSurfaceHost`, `IPresentGatedRenderer`) are internal; apps read the result through `Window.RendererInfo`.
 
 ## 2. Pin and provenance

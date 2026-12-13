@@ -139,6 +139,47 @@ static class MacRendererSelectionTests
                 _ => throw new Exception("queried factory"), out _, out _));
         });
 
+        tests.Test("mac renderer: Auto picks built-in Metal first, then wgpu when Metal is unavailable", () =>
+        {
+            foreach (var request in new[]
+            {
+                MacPlatform.RendererRequest(null, RendererPreference.Auto, null),
+                MacPlatform.RendererRequest("auto", RendererPreference.Wgpu, "wgpu"),
+            })
+            {
+                Assert.Equal(MacWindow.Lane.Metal, MacWindow.SelectWindowRenderer(true, request,
+                    _ => throw new Exception("Auto must pick built-in Metal before querying wgpu"), out var factory, out var reason));
+                Assert.Null(factory);
+                Assert.Null(reason);
+
+                var wgpu = new StubFactory(SurfaceKind.MetalLayer);
+                Assert.Equal(MacWindow.Lane.External, MacWindow.SelectWindowRenderer(false, request,
+                    name => name == "wgpu" ? wgpu : null, out factory, out reason));
+                Assert.Equal(wgpu, factory);
+                Assert.Null(reason);
+                Assert.Equal(1, wgpu.SupportChecks);
+
+                var missing = Assert.Throws<PlatformNotSupportedException>(() =>
+                    MacWindow.SelectWindowRenderer(false, request, _ => null, out _, out _));
+                Assert.True(missing.Message.Contains("requires Metal", StringComparison.Ordinal));
+                Assert.True(missing.Message.Contains("wgpu", StringComparison.Ordinal));
+            }
+
+            foreach (var explicitWgpu in new[]
+            {
+                MacPlatform.RendererRequest(null, RendererPreference.Wgpu, null),
+                MacPlatform.RendererRequest("wgpu", RendererPreference.Auto, null),
+                MacPlatform.RendererRequest(null, RendererPreference.Auto, "wgpu"),
+            })
+            {
+                var wgpu = new StubFactory(SurfaceKind.MetalLayer);
+                Assert.Equal(MacWindow.Lane.External, MacWindow.SelectWindowRenderer(true, explicitWgpu,
+                    name => name == "wgpu" ? wgpu : null, out var factory, out var reason));
+                Assert.Equal(wgpu, factory);
+                Assert.Null(reason);
+            }
+        });
+
         tests.Test("desktop renderer matrix: Mac Auto respects a software default", () =>
         {
             var request = DesktopRendererRequest.Parse("auto", RendererPreference.Wgpu);

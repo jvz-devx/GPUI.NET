@@ -33,7 +33,7 @@ static class Smoke
 
         Check("exit", code == 0, code is null ? $"timeout after {timeoutS} s, stopped by {ended}" : $"exit code {code} after {wallMs} ms");
         Check("first-present", first is not null, first is null ? "no GPX_FIRST_PRESENT line" : $"renderer={fpl!["renderer"]} at {(fpl["uptime_ns"]!.L() - p.SpawnNs) / 1e6:F1} ms");
-        // Renderer: the one the app reports in GPX_DIAG (wgpu by default, metal baseline); with --renderer it must match the request.
+        // Renderer: the one the app reports in GPX_DIAG (metal by default, wgpu when requested); with --renderer it must match the request.
         p.WaitTag("GPX_DIAG", TimeSpan.FromSeconds(1), out var diag);
         string diagRenderer = diag?["renderer"]?.GetValue<string>() ?? "none";
         bool software = diag?["software"]?.GetValue<bool>() ?? false;

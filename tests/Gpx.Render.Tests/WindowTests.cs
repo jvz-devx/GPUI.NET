@@ -225,16 +225,16 @@ static class WindowTests
                 }
                 finally { w.Dispose(); }
                 Assert.True(fake.Last!.Disposed, "external renderer disposed with the window");
-                // Auto picks a registered wgpu factory; GPX_RENDERER=metal forces the built-in lane.
-                Environment.SetEnvironmentVariable("GPX_RENDERER", "metal");
-                var w2 = (MacWindow)P.OpenWindow(new WindowOptions { Title = "forced", Bounds = new Bounds(260, 260, 100, 60) });
+                // Auto picks built-in Metal even when a wgpu factory is registered; GPX_RENDERER=wgpu selects the external lane.
+                Environment.SetEnvironmentVariable("GPX_RENDERER", null);
+                var w2 = (MacWindow)P.OpenWindow(new WindowOptions { Title = "auto", Bounds = new Bounds(260, 260, 100, 60) });
                 Assert.Equal("metal", w2.RendererName); Assert.Null(w2.ExternalRenderer);
                 w2.Dispose();
-                Environment.SetEnvironmentVariable("GPX_RENDERER", null);
-                var w3 = (MacWindow)P.OpenWindow(new WindowOptions { Title = "auto", Bounds = new Bounds(260, 260, 100, 60) });
+                Environment.SetEnvironmentVariable("GPX_RENDERER", "wgpu");
+                var w3 = (MacWindow)P.OpenWindow(new WindowOptions { Title = "forced-wgpu", Bounds = new Bounds(260, 260, 100, 60) });
                 Assert.Equal("fake", w3.RendererName);
                 w3.Dispose();
-                fake.FailCreate = true;   // Auto + failing factory → built-in Metal with a warning
+                fake.FailCreate = true;   // Wgpu + failing factory → built-in Metal with a warning
                 var w4 = (MacWindow)P.OpenWindow(new WindowOptions { Title = "fallback", Bounds = new Bounds(260, 260, 100, 60) });
                 Assert.Equal("metal", w4.RendererName);
                 w4.Draw(NativePixelChecks.WindowScene(w4, Rgba.White, Rgba.Black));

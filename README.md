@@ -76,7 +76,7 @@ The template includes a [coding-agent skill for Gpx apps](src/Gpx.Templates/cont
 | Run Workbench | Window system | Rendering options |
 | --- | --- | --- |
 | [Windows x64](docs/GETTING-STARTED.md#workbench-on-windows-x64) | Win32 | Direct3D 11 by default, Direct3D 12 or Vulkan via wgpu, software GDI |
-| [macOS on Apple silicon](docs/GETTING-STARTED.md#workbench-on-macos) | AppKit | Metal directly or via wgpu |
+| [macOS on Apple silicon](docs/GETTING-STARTED.md#workbench-on-macos) | AppKit | Metal by default, Metal via wgpu, CoreGraphics fallback |
 | [Linux x64](docs/GETTING-STARTED.md#workbench-on-linux-x64) | Wayland or X11 | Vulkan via wgpu, software rendering |
 
 ## Build a view

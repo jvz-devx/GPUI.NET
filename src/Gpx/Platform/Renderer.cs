@@ -6,7 +6,7 @@ namespace Gpx;
 /// A nonblank GPX_RENDERER overrides this preference, including GPX_RENDERER=auto.</summary>
 public enum RendererPreference
 {
-    /** <summary>Platform default: Direct3D 11 on Windows when a hardware device exists, otherwise wgpu where it starts.</summary> */ Auto,
+    /** <summary>Platform default: Metal on macOS, Direct3D 11 on Windows when a hardware device exists, otherwise wgpu where it starts.</summary> */ Auto,
     /** <summary>wgpu renderer (Gpx.Renderer.Wgpu).</summary> */ Wgpu,
     /** <summary>Native Metal renderer (macOS).</summary> */ Metal,
     /** <summary>CPU CoreGraphics fallback (macOS).</summary> */ CoreGraphics,

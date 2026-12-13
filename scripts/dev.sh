@@ -30,8 +30,8 @@ usage: scripts/dev.sh <command> [args]
   selftest <Example> [--renderer wgpu|metal] [--background]
                                run the published example's built-in self-test; evidence in out/selftest/<Example>-<renderer>/
 
-Renderer: with wgpu-native fetched, examples render with wgpu (on Metal) by default; GPX_RENDERER=metal selects the
-built-in Metal renderer. Without fetch-wgpu every build is Metal-only.
+Renderer: examples render with the built-in Metal renderer by default; with wgpu-native fetched, GPX_RENDERER=wgpu selects
+wgpu (on Metal). Without fetch-wgpu every build is Metal-only.
 EOF
 }
 

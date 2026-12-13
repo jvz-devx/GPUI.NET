@@ -68,6 +68,7 @@ locator/scoping, nth/first/last (negative from the end), filter by text, has, ha
 locator/strict: duplicate names fail at once with every candidate (role, name, test id, bounds, visibility, enabled, path) and a suggestion
 mac dispatcher: Mac shutdown cancels the dispatcher token and discards posts
 mac dispatcher: shutdown during injected Mac post signals outside the queue lock
+mac renderer: Auto picks built-in Metal first, then wgpu when Metal is unavailable
 mac renderer: Direct3D11 rejects selection before Mac factory lookup
 mac renderer: Mac device loss defers one Metal switch or closes once
 mac renderer: Mac honors a registered explicit renderer and rejects an unknown name

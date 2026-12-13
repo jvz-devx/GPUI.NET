@@ -1,8 +1,8 @@
 namespace Gpx.Renderer.Wgpu;
 
 /// <summary>The "wgpu" renderer factory. Register once before opening windows: <c>Renderers.Register(new WgpuRendererFactory());</c>.
-/// Platforms then pick it for WindowOptions.Renderer = Auto/Wgpu or GPX_RENDERER=wgpu. Surfaces: CAMetalLayer (macOS), HWND
-/// (Windows), Wayland/Xlib (Linux).</summary>
+/// Platforms pick it for WindowOptions.Renderer = Wgpu or GPX_RENDERER=wgpu, and under Auto on Linux or when a platform's
+/// built-in GPU renderer is unavailable. Surfaces: CAMetalLayer (macOS), HWND (Windows), Wayland/Xlib (Linux).</summary>
 public sealed class WgpuRendererFactory : IRendererFactoryBackend
 {
     /// <summary>"wgpu": the name GPX_RENDERER and RendererPreference.Wgpu select.</summary>

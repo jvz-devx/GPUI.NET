@@ -41,8 +41,9 @@ public static class DesktopApp
 
     /// <summary>Registers the wgpu renderer and creates this OS's platform: <c>WindowsPlatform</c>, <c>MacPlatform</c> or
     /// <c>LinuxPlatform</c>. Pass it to <c>Application.New</c>, and dispose it after <c>Run</c> returns when it is
-    /// <see cref="IDisposable"/> (the Linux platform is). Windows draw with wgpu where it starts (Direct3D 12, Metal, Vulkan) and with
-    /// the platform's own renderer otherwise; on Windows, Direct3D 11 comes first when a hardware device exists.
+    /// <see cref="IDisposable"/> (the Linux platform is). Windows draw with the platform's built-in GPU renderer where
+    /// available (Metal on macOS, Direct3D 11 on Windows when a hardware device exists), falling back to wgpu (Metal,
+    /// Direct3D 12, Vulkan) and then software rendering; on Linux, wgpu comes first.
     /// <c>GPX_RENDERER</c> overrides the choice.</summary>
     /// <exception cref="PlatformNotSupportedException">This OS or CPU has no Gpx desktop backend.</exception>
     public static IPlatform CreatePlatform()

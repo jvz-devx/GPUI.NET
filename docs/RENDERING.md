@@ -9,12 +9,13 @@ constants and a few boilerplate lines with upstream's shaders (see [Security and
 
 | Lane | Selected by | Status | Used for |
 |---|---|---|---|
-| **wgpu** (`src/Gpx.Renderer.Wgpu`) | `GPX_RENDERER=wgpu`, `WindowOptions.Renderer = Wgpu`, or Auto when a `"wgpu"` factory is registered | intended cross-platform renderer | the same scene on Metal/Vulkan/DX12 |
-| **metal** (built in, this doc) | `GPX_RENDERER=metal`, or when Auto or Wgpu cannot start wgpu | baseline + diagnostic lane, always kept working | reference pixels, parity tests, fallback when wgpu cannot start |
-| **coregraphics** (built in) | `GPX_RENDERER=cg`, or when the built-in Metal context is unavailable | CPU fallback | machines/VMs without Metal, CPU reference pixels |
+| **metal** (built in, this doc) | Auto when built-in Metal is available, `GPX_RENDERER=metal`, `WindowOptions.Renderer = Metal`, or fallback when explicit Wgpu cannot start | default macOS renderer | primary macOS rendering, reference pixels, parity tests |
+| **wgpu** (`src/Gpx.Renderer.Wgpu`) | `GPX_RENDERER=wgpu`, `WindowOptions.Renderer = Wgpu`, or Auto when built-in Metal is unavailable and a `"wgpu"` factory is registered | optional cross-platform renderer | the same scene on Metal/Vulkan/DX12, wgpu surface producers |
+| **coregraphics** (built in) | `GPX_RENDERER=cg`, or when CoreGraphics is configured on the platform | CPU fallback | CPU reference pixels |
 
-Precedence: `GPX_RENDERER` > `WindowOptions.Renderer` > Auto; `GPX_RENDERER=auto` selects Auto even if the window asks for Wgpu. With
-Auto or Wgpu, the window uses the built-in renderer if wgpu is missing, incompatible, rejected by platform preflight or throws during
+Precedence: `GPX_RENDERER` > `WindowOptions.Renderer` > Auto; `GPX_RENDERER=auto` selects Auto even if the window asks for Wgpu. On macOS,
+Auto picks built-in Metal when available and falls back to a registered `"wgpu"` factory only when built-in Metal is unavailable. With
+explicit Wgpu, the window falls back to built-in Metal if wgpu is missing, incompatible, rejected by platform preflight or throws during
 startup, provided the window can safely use it. Every explicit request that falls back prints the request, reason and actual renderer
 to stderr. CPU aliases select a CPU renderer directly and are not fallbacks. A per-window Metal request falls back to software on
 Windows and Linux, or to CoreGraphics if macOS cannot select built-in Metal. On macOS, explicit wgpu does not need the built-in Metal

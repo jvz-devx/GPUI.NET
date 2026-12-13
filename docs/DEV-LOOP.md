@@ -237,7 +237,7 @@ Heavy commands (build, test, publish, package, smoke, dev) run one at a time und
 `--wgpu on|off` on publish/package builds with or without the wgpu-native static library (MSBuild property `GpxWgpu`,
 renamable with `GPX_WGPU_MSBUILD_PROP`; output dirs `-wgpu` / `-nowgpu`). At run time `GPX_RENDERER=metal|wgpu` (or `cg`
 for the CoreGraphics fallback) picks the renderer; `./gx doctor` and `./gx smoke` record what ran (`GPX_DIAG` line).
-wgpu is the default when wgpu-native is present (`native/wgpu/fetch.sh`); without it the build is Metal-only.
+Built-in Metal is the default on macOS; `GPX_RENDERER=wgpu` selects wgpu when wgpu-native is present (`native/wgpu/fetch.sh`). Without it the build is Metal-only.
 
 ## macOS helper (`scripts/dev.sh`)
 
@@ -384,8 +384,8 @@ this, because a covered window (`GPX_BACKGROUND=1`, `orderBack`) gets no drawabl
 (90 s), kills the app if needed, and checks: exit code 0; a `GPX_FIRST_PRESENT` line; the `GPX_DIAG` renderer is a GPU
 adapter, matches `--renderer` when given, and is the one that presented and the one in `selftest.json`; all steps ok in
 `selftest.json`; the PNG captures decode with the right size and more than one colour; the frontmost app is unchanged;
-no process is left. Result: `results/smoke/<stamp>/smoke.json`. Without `--renderer` it runs the app's default (wgpu when
-linked) and a `GPX_RENDERER=metal` pass, and both must pass. The `./gx doctor` renderer probe and
+no process is left. Result: `results/smoke/<stamp>/smoke.json`. Without `--renderer` it runs the app's default (built-in
+Metal) and, when wgpu-native is fetched, a `GPX_RENDERER=wgpu` pass, and both must pass. The `./gx doctor` renderer probe and
 `./gx bootstrap --exit-after-first-frame` launch the same way.
 
 ## Performance runs

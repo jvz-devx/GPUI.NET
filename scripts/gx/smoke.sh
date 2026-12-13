@@ -19,12 +19,18 @@ if [ $pkg = 1 ]; then "$S/package.sh" "$ex" || die "package failed"; fi
   || die "bench driver build failed"
 R="$ROOT/artifacts/bin/Gpx.BenchRunner/release/Gpx.BenchRunner.dll"
 if [ ${#extra[@]} -gt 0 ]; then exec "$D" "$R" smoke --app "$ex" --no-package "${extra[@]}"; fi
-# No --renderer: two passes (lead 01:02). 1) the app's default lane (wgpu when linked), checked against the renderer the window
-# really uses (GPX_DIAG); 2) a Metal baseline pass (GPX_RENDERER=metal). Exit 0 only if both pass.
-note "smoke pass 1/2: default renderer"
-"$D" "$R" smoke --app "$ex" --no-package; rc1=$?
-sleep 1   # result dirs are stamped per second
-note "smoke pass 2/2: metal baseline (GPX_RENDERER=metal)"
-"$D" "$R" smoke --app "$ex" --no-package --renderer metal; rc2=$?
-note "smoke $ex: default lane $([ $rc1 = 0 ] && echo PASS || echo FAIL), metal baseline $([ $rc2 = 0 ] && echo PASS || echo FAIL)"
-[ $rc1 = 0 ] && [ $rc2 = 0 ]
+# No --renderer: two passes when wgpu-native is fetched: 1) the app's default lane (built-in Metal), checked against the renderer
+# the window really uses (GPX_DIAG); 2) an opt-in wgpu pass (GPX_RENDERER=wgpu). Exit 0 only if all run passes succeed.
+wtag="$(tr -d '[:space:]' < "$ROOT/native/wgpu/revision")"
+if [ -f "$ROOT/.tools/wgpu-native/$wtag/osx-arm64/.verified" ]; then
+  note "smoke pass 1/2: default renderer (metal)"
+  "$D" "$R" smoke --app "$ex" --no-package; rc1=$?
+  sleep 1   # result dirs are stamped per second
+  note "smoke pass 2/2: wgpu lane (GPX_RENDERER=wgpu)"
+  "$D" "$R" smoke --app "$ex" --no-package --renderer wgpu; rc2=$?
+  note "smoke $ex: default lane $([ $rc1 = 0 ] && echo PASS || echo FAIL), wgpu lane $([ $rc2 = 0 ] && echo PASS || echo FAIL)"
+  [ $rc1 = 0 ] && [ $rc2 = 0 ]
+else
+  note "smoke pass 1/1: default renderer (metal; wgpu-native not fetched)"
+  "$D" "$R" smoke --app "$ex" --no-package
+fi

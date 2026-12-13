@@ -124,7 +124,7 @@ dotnet run --file packaging/first-hour.cs -- --pack --aot --work /tmp/first-hour
 what a hand-written launcher does:
 
 ```csharp
-Renderers.Register(new WgpuRendererFactory());          // GPU first (on Windows, Direct3D 11 before wgpu); CPU is the fallback
+Renderers.Register(new WgpuRendererFactory());          // GPU first (Metal on macOS, Direct3D 11 on Windows, wgpu on Linux/fallback); CPU is the fallback
 IPlatform platform = OperatingSystem.IsWindows() ? new WindowsPlatform()
     : OperatingSystem.IsMacOS() ? new MacPlatform()     // arm64 only
     : new LinuxPlatform();                              // Wayland, else X11
@@ -330,17 +330,18 @@ builds wgpu into `.tools/`):
 ./gx bootstrap --example Workbench
 ```
 
-After closing it, run the JIT app on the built-in Metal renderer, or package the Native AOT app and run its smoke test
+After closing it, run the JIT app on the built-in Metal renderer (default) or wgpu, or package the Native AOT app and run its smoke test
 (self-test report and frames):
 
 ```sh
-GPX_RENDERER=metal ./gx run Workbench
+./gx run Workbench
+GPX_RENDERER=wgpu ./gx run Workbench
 ./gx smoke Workbench
 ```
 
 wgpu is optional on macOS. `native/wgpu/fetch.sh osx-arm64` builds the [pinned source](WGPU.md#2-pin-and-provenance)
-with rustup and Xcode or verifies a previously staged build. With it, examples render
-with wgpu on Metal and `GPX_RENDERER=metal` selects the built-in Metal renderer. Without it, every build is Metal-only and
+with rustup and Xcode or verifies a previously staged build. Built-in Metal is the default; with wgpu fetched,
+`GPX_RENDERER=wgpu` selects wgpu on Metal. Without it, every build is Metal-only and
 prints a one-line note on enabling wgpu. `-p:GpxWgpu=false` forces a Metal-only build. A Native AOT build with wgpu links
 `libwgpu_native.a`, so include the notices in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) when you distribute it.
 [macOS launcher](../examples/Workbench) · [Developer commands](DEV-LOOP.md).
@@ -454,7 +455,7 @@ using Gpx.ComponentKit;
 using Gpx.Platform.Mac;
 using Gpx.Renderer.Wgpu;
 
-Renderers.Register(new WgpuRendererFactory());   // wgpu is the default renderer; GPX_RENDERER=metal picks the built-in Metal one
+Renderers.Register(new WgpuRendererFactory());   // built-in Metal is the default; GPX_RENDERER=wgpu picks wgpu
 Application.New(new MacPlatform()).Run(cx =>
 {
     cx.OpenWindow(new WindowOptions { Title = "Hello", Bounds = new Bounds(200, 200, 420, 200) },

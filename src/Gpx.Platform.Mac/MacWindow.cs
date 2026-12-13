@@ -184,7 +184,7 @@ internal sealed unsafe partial class MacWindow : IPlatformWindow, IWindowAccessi
         var builtIn = BuiltInLane(useCoreGraphics, metalAvailable);
         var metalReason = builtIn != Lane.CoreGraphics ? null
             : metalAvailable ? "CoreGraphics is configured for this platform" : "Metal device unavailable";
-        var selection = request.Select(SurfaceKind.MetalLayer, metalReason, find: find, autoUsesBuiltIn: useCoreGraphics);
+        var selection = request.Select(SurfaceKind.MetalLayer, metalReason, find: find, autoUsesBuiltIn: useCoreGraphics || metalAvailable);
         factory = selection.Factory;
         reason = selection.Reason;
         if (request.UsesCpu) return Lane.CoreGraphics;
