@@ -23,6 +23,7 @@ static class D3D11Tests
 
         Offscreen("overlapping batches use their own first instance, clip and blend", Batches);
         Offscreen("blurred shadow and inset hole", Shadows);
+        Offscreen("hollow quads draw their border bands and leave the inside to what is under them", Hollow);
         Offscreen("translated paths preserve winding, curve coverage and clip", Paths);
         Offscreen("DirectWrite glyph and premultiplied BGRA image atlas", Atlas);
         Offscreen("surface generations, resize and destroy", Surfaces);
@@ -94,6 +95,36 @@ static class D3D11Tests
         Pixel(image, 20, 12, new(.5f, 0, .5f, 1));
         Pixel(image, 36, 9, new(.5f, .5f, 0, 1));
         Pixel(image, 48, 9, Red.WithAlpha(.5f)); // capture must unpremultiply
+    }
+
+    // R16-SCROLLGPU: vs_quad draws a quad whose fill is transparent as four border bands (22 strip vertices, gpx.wgsl quad_piece).
+    // The pixels must match the same quads with a nearly transparent fill, which are drawn as one whole rectangle.
+    static void Hollow(D3D11Renderer r, Scene s)
+    {
+        Scene Build(float fillAlpha)
+        {
+            var scene = new Scene { ViewportSize = s.ViewportSize, ClearColor = Rgba.Transparent };
+            scene.Insert(new Quad { Bounds = new(0, 0, 64, 48), ContentMask = Clip, Background = Background.LinearGradient(45, Red, Green) });
+            scene.Insert(new Quad
+            {
+                Bounds = new(6.5f, 5, 40, 30), ContentMask = Clip, Background = Blue.WithAlpha(fillAlpha), BorderColor = Blue,
+                BorderWidths = new Edges(1, 2, 3, 2.5f), CornerRadii = new Corners(4, 0, 7.5f, 2),
+            });
+            scene.Insert(new Quad
+            {
+                Bounds = new(30, 20, 30, 24), ContentMask = new(0, 0, 52, 40), Background = Blue.WithAlpha(fillAlpha),
+                BorderColor = Rgba.Black.WithAlpha(.5f), BorderWidths = Edges.All(2), CornerRadii = Corners.All(3), BorderStyle = BorderStyle.Dashed,
+            });
+            return scene;
+        }
+        var filled = Draw(r, Build(1e-7f));
+        var hollow = Draw(r, Build(0));
+        Pixel(hollow, 7, 20, Blue);                         // left border band
+        Pixel(hollow, 45, 20, Blue);                        // right border band
+        Pixel(hollow, 25, 20, filled.GetPixel(25, 20));     // inside: the gradient under the quad
+        for (int y = 0; y < 48; y++)
+            for (int x = 0; x < 64; x++)
+                Pixel(hollow, x, y, filled.GetPixel(x, y));
     }
 
     static void Shadows(D3D11Renderer r, Scene s)

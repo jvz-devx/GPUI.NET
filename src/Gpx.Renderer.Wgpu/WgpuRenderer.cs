@@ -708,7 +708,7 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
         float* globals = stackalloc float[4] { _size.Width, _size.Height, 0, 0 };
         wgpuQueueWriteBuffer(_ctx.Queue, _uniform, 0, globals, 16);
         UploadKind(PrimitiveKind.Shadow, scene.Shadows.AsWritableSpan());
-        UploadKind(PrimitiveKind.Quad, scene.Quads.AsWritableSpan());
+        UploadKind(PrimitiveKind.Quad, CullOccluded(scene.Quads.AsWritableSpan()));
         UploadKind(PrimitiveKind.Underline, scene.Underlines.AsWritableSpan());
         _atlasFrame.Update(scene, _atlas.FrameImages);
         UploadKind(PrimitiveKind.MonochromeSprite, _atlasFrame.Monos);
@@ -868,7 +868,8 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
                 if (group == 0) continue;   // tile from another atlas or a texture that no longer exists: skip, never crash
                 if (group != boundAtlas) { wgpuRenderPassEncoderSetBindGroup(pass, 1, group, 0, null); boundAtlas = group; }
             }
-            wgpuRenderPassEncoderDraw(pass, 4, (uint)b.Count, 0, (uint)b.Start);
+            // A quad is up to four rectangles in 22 strip vertices (gpx.wgsl quad_piece: clipped to its mask, a hollow quad skips its inside).
+            wgpuRenderPassEncoderDraw(pass, b.Kind == PrimitiveKind.Quad ? 22u : 4u, (uint)b.Count, 0, (uint)b.Start);
         }
         wgpuRenderPassEncoderEnd(pass);
         wgpuRenderPassEncoderRelease(pass);

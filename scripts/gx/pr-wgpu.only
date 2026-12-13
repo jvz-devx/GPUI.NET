@@ -36,3 +36,6 @@ backend-choice/render-only GPU behind the basic display adapter (the R14 VM) tri
 backend-choice/Vulkan only when every hardware adapter is render-only and only basic adapters own outputs; order never matters
 backend-choice/the rule only puts Vulkan in front of the default chain; after a Vulkan surface failure the default chain runs as is
 backend-choice/the R14 VM after a Vulkan surface failure: D3D12 is next, and backend_reason says why
+occlusion/a later opaque quad covers exactly the quads whose pixel centres it paints at full coverage
+occlusion/only solid fills with alpha 1 occlude, the occluder's mask limits it and the quad's mask counts
+occlusion/with more opaque quads than occluder slots the largest ones are kept

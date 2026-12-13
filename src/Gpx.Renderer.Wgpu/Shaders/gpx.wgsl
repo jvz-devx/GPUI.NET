@@ -130,8 +130,47 @@ fn rrect_sdf(p: vec2<f32>, origin: vec2<f32>, size: vec2<f32>, radii: vec4<f32>)
     return length(max(q, vec2<f32>(0.0))) + min(max(q.x, q.y), 0.0) - r;
 }
 
+// A quad is drawn as up to four rectangles in one 22-vertex triangle strip (WgpuRenderer.Encode; vertices 0-3 the first
+// rectangle, then 6 per further rectangle: two repeated vertices that make degenerate triangles, then its four corners). Every
+// rectangle is clipped to the content mask, whose pixels fs_quad discards anyway. A filled quad uses the first rectangle only. A
+// hollow quad (transparent solid fill, so only its border shows) skips its inside: a pixel farther than border width + corner
+// radius + 1 from every edge has inner coverage 1 there and blends nothing. The rectangles share exact edge coordinates, so the
+// rasterizer's fill rule draws each pixel once.
+fn quad_piece(q: GQuad, k: u32) -> vec4<f32> {   // (x0, y0, x1, y1) of rectangle k, or an empty one
+    let b0 = vec2<f32>(q.bx, q.by);
+    let b1 = b0 + vec2<f32>(q.bw, q.bh);
+    let r0 = max(b0, vec2<f32>(q.mx, q.my));
+    let r1 = max(r0, min(b1, vec2<f32>(q.mx + q.mw, q.my + q.mh)));
+    let hollow = q.bg_kind == 0u && q.c0a <= 0.0;
+    if (!hollow) { return select(vec4<f32>(r0, r0), vec4<f32>(r0, r1), k == 0u); }
+    let t0 = vec2<f32>(q.w_left + max(q.r_tl, q.r_bl), q.w_top + max(q.r_tl, q.r_tr)) + 1.0;
+    let t1 = vec2<f32>(q.w_right + max(q.r_tr, q.r_br), q.w_bottom + max(q.r_bl, q.r_br)) + 1.0;
+    let h0 = clamp(b0 + t0, r0, r1);
+    let h1 = clamp(b1 - t1, h0, r1);
+    if (k == 0u) { return vec4<f32>(r0.x, r0.y, r1.x, h0.y); }   // top band
+    if (k == 1u) { return vec4<f32>(r0.x, h1.y, r1.x, r1.y); }   // bottom band
+    if (k == 2u) { return vec4<f32>(r0.x, h0.y, h0.x, h1.y); }   // left band
+    return vec4<f32>(h1.x, h0.y, r1.x, h1.y);                    // right band
+}
+
 @vertex
 fn vs_quad(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) -> VOut {
+    var k = 0u; var corner = vid;
+    if (vid >= 4u) {
+        let j = vid - 4u;
+        let r = j % 6u;
+        k = j / 6u + 1u;
+        if (r == 0u) { k = k - 1u; corner = 3u; } else if (r == 1u) { corner = 0u; } else { corner = r - 2u; }
+    }
+    let piece = quad_piece(quads[iid], k);
+    let p = mix(piece.xy, piece.zw, unit_corner(corner));
+    var o: VOut; o.position = to_clip(p); o.uv = vec2<f32>(0.0); o.inst = iid; return o;
+}
+
+// The partial-redraw clear (EncodeFill, drawn without blending): the whole rectangle, never hollow, since its fill may be
+// transparent and must still replace every pixel.
+@vertex
+fn vs_fill(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) -> VOut {
     let q = quads[iid];
     let p = vec2<f32>(q.bx, q.by) + unit_corner(vid) * vec2<f32>(q.bw, q.bh);
     var o: VOut; o.position = to_clip(p); o.uv = vec2<f32>(0.0); o.inst = iid; return o;

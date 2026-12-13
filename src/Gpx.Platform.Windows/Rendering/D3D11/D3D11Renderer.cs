@@ -205,7 +205,8 @@ internal sealed class D3D11Renderer : IRenderer, IPresentationResult, ISurfaceHo
                 if (!_atlas.Bind(_pipeline, batch.TextureId)) return;
                 break;
         }
-        _pipeline.Draw(kind, instances, batch.Start, batch.Count);
+        // gpx.wgsl vs_quad draws a quad as up to four rectangles in 22 strip vertices (quad_piece).
+        _pipeline.Draw(kind, instances, batch.Start, batch.Count, vertices: batch.Kind == PrimitiveKind.Quad ? 22 : 4);
     }
 
     public void Dispose()

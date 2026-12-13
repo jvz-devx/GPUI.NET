@@ -909,7 +909,7 @@ internal sealed unsafe class WgpuContext
         lock (_partialGate)
         {
             if (_replacePipelines.TryGetValue(format, out var cached)) return cached;
-            var vs = "vs_quad"u8; var fs = "fs_quad"u8;
+            var vs = "vs_fill"u8; var fs = "fs_quad"u8;
             nint pipeline;
             fixed (byte* v = vs) fixed (byte* f = fs)
             {
