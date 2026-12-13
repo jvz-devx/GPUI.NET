@@ -33,7 +33,8 @@ frame rate, while Avalonia keeps its latency with a frame loop that spins and ho
 | Typing into the filter | Gpx 54.6 fps, Avalonia 18.5 fps (X11) | not run |
 | Resize | even on X11 after the fix; Gpx behind on Wayland | not run |
 
-Linux idle CPU and allocation per frame moved after these runs: see [Performance lane: R15](#performance-lane-r15).
+For later Linux idle CPU and allocation measurements, see [R15](#performance-lane-r15) and
+[R16 animation CPU](#r16-animation-cpu).
 
 ## Method
 
@@ -474,6 +475,38 @@ idle-anim (JIT build, wall clock, blocked time included) put element work (prepa
 The rest of the gap was not broken down: these samples cannot separate CPU in the renderer and driver from waiting in
 acquire and present.
 
+## R16 animation CPU
+
+The same Linux workstation and Kit.ProgressBar workload, 2026-12-13. Each result is the median of five
+30-second Native AOT trials. We divide process CPU time by actual presents in each workload interval,
+then take the median. See [builds and raw data](results/linux-uhd630/2026-12-13/r16-idlecpu-frame/ENV.md).
+
+| Protocol | 88d6102b, R15 ms/present | Rebased on dcdbc828, ms/present | CPU | Presents | CPU MHz |
+|---|---:|---:|---:|---:|---:|
+| X11 | 2.82 | 1.532 [1.458-1.582] | 9.1% | 1791 | 1100 |
+| Wayland | 3.01 | 1.453 [1.421-1.480] | 8.7% | 1791 | 1100 |
+
+The first series interleaved the previous and new builds. CPU clocks rose as high as 3,400 MHz during
+other local work, and the new build had fewer X11 presents. Its 1.304 ms X11 and 1.334 ms Wayland medians
+both passed the 1.5 ms check, but the table uses the quieter repeat with X11 and Wayland interleaved.
+The R15 column is historical. We did not rerun Avalonia.
+
+The local 1.5 ms budget passed on Wayland. X11 missed by 0.032 ms. The
+[work-counter test](../../tests/Gpx.Core.Tests/AnimationPaintTests.cs) does not depend on clock speed:
+with 30 or 240 unchanged rows, a warm animation frame patches one quad, coalesces nothing and copies
+no recorded scene ranges or line keys. Forcing full coalescing failed it at 68 primitives for 30 rows.
+Run [the local CPU check](README.md#local-idle-animation-cpu-budget) to catch changes in costs outside those counters.
+
+An unchanged view can now keep its scene ranges, line-cache entries and element state. Animation frames
+reuse the batch order when the changed pixel footprints preserve the overlap graph and search budget.
+Linux polls one timerfd per dispatcher. The wgpu renderer clips batches to the damaged region and can
+keep the same glyph, uniform and clear buffers.
+
+In the [AOT profiles](results/linux-uhd630/2026-12-13/r16-idlecpu-frame/PROFILES.md), coalescing fell from
+20% to 2% of X11 user samples and text finishing from 6.6% to 0.3%. Prepaint and paint still accounted
+for 22%. Intel Vulkan, libc and wgpu together accounted for 60%. The driver still initializes command
+buffers for submission and the renderer blits the retained target to the swapchain each frame.
+
 ## Wins and losses
 
 Gpx ahead:
@@ -493,7 +526,8 @@ Even:
 Gpx behind:
 - CPU at idle with the animation running on Linux: 5x Avalonia on X11 and 2.7x on Wayland in the December 11 runs. Gpx
   rebuilt and redrew the whole window every frame for a 64 px progress bar. After the R15 performance lane (paint-only
-  animation frames) it is 2.2x Avalonia's CPU on X11 and 1.5x on Wayland, 1.8x and 1.25x per present.
+  animation frames) it was 2.2x Avalonia's CPU on X11 and 1.5x on Wayland, 1.8x and 1.25x per present.
+  [R16](#r16-animation-cpu) reduced Gpx's per-present cost again. The last paired Avalonia measurement is R15.
 - Wayland latency at default clocks: one refresh more than Avalonia while frames do not fit (above).
 - Wayland resize: fewer displayed frames at one in flight, more latency at two.
 - Windows startup (VM, 2026-12-13): 522.6 ms to Avalonia's 467.3 ms on DX12, mostly FXC pipeline compiles on the first
