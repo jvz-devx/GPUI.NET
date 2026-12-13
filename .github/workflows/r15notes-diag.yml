@@ -1,0 +1,51 @@
+name: R15-NOTES diagnostics
+
+# Diagnostic branch only (never merged): runs the Notes and Kit suites on the GitHub macOS runner.
+on:
+  push:
+    branches: [r15notes-macdiag]
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+
+jobs:
+  macos:
+    name: macOS Notes and Kit suites
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      GPX_MAXCPU: '3'
+      GPX_MIN_FREE_GIB: '10'
+      GPX_AGENT: ci
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        with:
+          global-json-file: global.json
+      - name: Use the pinned SDK from .tools
+        run: |
+          pin="$(python3 -c 'import json; print(json.load(open("global.json"))["sdk"]["version"])')"
+          sdk_root="${DOTNET_ROOT:-$(dirname "$(python3 -c 'import os, shutil; print(os.path.realpath(shutil.which("dotnet")))')")}"
+          mkdir -p .tools test-evidence
+          ln -sfn "$sdk_root" ".tools/dotnet-sdk-$pin"
+      - name: Fetch wgpu-native
+        run: native/wgpu/fetch.sh osx-arm64
+      - name: NotesUiTests
+        run: dotnet run --file scripts/gx.cs -- test --suite NotesUiTests --results test-evidence/notes 2>&1 | tee test-evidence/notes.log
+      - name: Gpx.Kit.Tests
+        if: ${{ !cancelled() }}
+        run: dotnet run --file scripts/gx.cs -- test --suite Gpx.Kit.Tests --results test-evidence/kit 2>&1 | tee test-evidence/kit.log
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: r15notes-macdiag
+          path: test-evidence/
