@@ -3,6 +3,7 @@ import unittest
 
 from analyze import metrics, summarize
 from check_idle_cpu import cpu_ms
+from run_bench import markers, mac_retry_reason
 
 
 def sample():
@@ -49,12 +50,16 @@ class BenchChecks(unittest.TestCase):
 
     def test_unavailable_frame_counts_are_not_zero_fps(self):
         trial = dict(sample(), presents=[], present_source="in-app")
-        self.assertNotIn("fps", metrics(trial))
-        self.assertNotIn("alloc_bytes_per_present", metrics(trial))
+        m = metrics(trial)
+        self.assertNotIn("fps", m)
+        self.assertNotIn("presents", m)
+        self.assertNotIn("alloc_bytes_per_present", m)
         trial["present_source"] = "hook"
         self.assertIn("error", metrics(trial))
         self.assertIn("error", metrics(dict(trial, kind="startup-warm")))
-        self.assertNotIn("error", metrics(dict(trial, kind="idle-static")))
+        idle_hook = metrics(dict(trial, kind="idle-static"))
+        self.assertNotIn("error", idle_hook)
+        self.assertEqual(idle_hook["presents"], 0)
 
     def test_hardware_d3d11_is_accepted_and_software_or_mismatched_renderers_are_not(self):
         trial = sample()
@@ -66,6 +71,30 @@ class BenchChecks(unittest.TestCase):
         self.assertIn("error", metrics(trial))
         trial["markers"]["GPX_DIAG"] = [dict(renderer="wgpu", software=False, backend="dx12")]
         self.assertIn("error", metrics(trial))
+
+    def test_hardware_metal_is_accepted_and_software_metal_is_rejected(self):
+        trial = sample()
+        trial["markers"]["CMP_FIRST_FRAME"] = [dict(framework="gpx", renderer="mac-metal", t_ns=1)]
+        trial["markers"]["GPX_DIAG"] = [dict(renderer="metal", software=False, backend="metal")]
+        self.assertNotIn("error", metrics(trial, refresh_hz=120.0))
+        self.assertEqual("metal", metrics(trial, refresh_hz=120.0)["renderer"])
+        trial["markers"]["GPX_DIAG"] = [dict(renderer="metal", software=True, backend="metal")]
+        self.assertIn("error", metrics(trial, refresh_hz=120.0))
+
+    def test_markers_ignores_interleaved_json_without_creating_empty_tag(self):
+        text = (
+            'CMP_FIRST_FRAME {"t_ns":1,"framework":"gpx","renderer":"mac-metal"}\n'
+            'CMP_WORKLOAD_START {"t_ns":2,"workload":"type","seconds":20,"animate":true}\n'
+            'CMP_DONE {"t_ns":3,"cpu_pct":1.0,GPX_FRAME {"n":1,"uptime_ns":2}}\n'
+            'GPX_FRAME {"n":2,"uptime_ns":3}\n'
+        )
+        m = markers(text)
+        self.assertNotIn("CMP_DONE", m)
+        self.assertEqual(len(m["CMP_FIRST_FRAME"]), 1)
+        self.assertEqual(len(m["GPX_FRAME"]), 1)
+        rec = dict(sample(), kind="type", markers=m)
+        self.assertIn("CMP_DONE", mac_retry_reason(rec, 10, 10))
+        self.assertIn("focus", mac_retry_reason(dict(sample(), kind="type"), 9, 10))
 
     def test_incomplete_markers_and_invalid_clocks_are_rejected(self):
         trial = sample()

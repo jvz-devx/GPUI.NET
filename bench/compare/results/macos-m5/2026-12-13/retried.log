@@ -1,0 +1,1 @@
+INITIAL_FAILURE 013-gpx-metal-type: rc=0 presents=2640 reason=missing CMP_DONE (stderr interleave between Metal GPX_FRAME/GPX_PRESENTED and .NET Console.Error)

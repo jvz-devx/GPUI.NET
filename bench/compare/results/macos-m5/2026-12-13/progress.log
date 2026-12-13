@@ -1,0 +1,90 @@
+000-gpx-wgpu-startup-warm: rc=0 first_frame_ms=175.3 presents=0 cpu%=None ws=None
+001-gpx-metal-startup-warm: rc=0 first_frame_ms=183.6 presents=0 cpu%=None ws=None
+002-avalonia-startup-warm: rc=0 first_frame_ms=213.8 presents=0 cpu%=None ws=None
+003-gpx-wgpu-idle-anim: rc=0 first_frame_ms=210.6 presents=0 cpu%=9.25 ws=136151040 front=15/15
+004-gpx-metal-idle-anim: rc=0 first_frame_ms=176.4 presents=0 cpu%=5.55 ws=129236992 front=15/15
+005-avalonia-idle-anim: rc=0 first_frame_ms=247.6 presents=0 cpu%=7.42 ws=188858368 front=15/15
+006-gpx-wgpu-idle-static: rc=0 first_frame_ms=190.0 presents=0 cpu%=0.0 ws=134201344 front=15/15
+007-gpx-metal-idle-static: rc=0 first_frame_ms=189.3 presents=0 cpu%=0.01 ws=127434752 front=15/15
+008-avalonia-idle-static: rc=0 first_frame_ms=264.2 presents=0 cpu%=0.02 ws=174817280 front=15/15
+009-gpx-wgpu-scroll: rc=0 first_frame_ms=206.4 presents=7440 cpu%=20.69 ws=161366016 front=30/30
+010-gpx-metal-scroll: rc=0 first_frame_ms=195.2 presents=7436 cpu%=17.0 ws=157990912 front=30/30
+011-avalonia-scroll: rc=0 first_frame_ms=281.0 presents=7196 cpu%=22.43 ws=194822144 front=30/30
+012-gpx-wgpu-type: rc=0 first_frame_ms=190.3 presents=2641 cpu%=18.06 ws=165838848 front=10/10
+013-gpx-metal-type: rc=0 first_frame_ms=180.0 presents=2636 cpu%=15.4 ws=148897792 front=10/10
+014-avalonia-type: rc=0 first_frame_ms=254.8 presents=1752 cpu%=46.63 ws=241336320 front=10/10
+015-gpx-wgpu-resize: rc=0 first_frame_ms=208.8 presents=2631 cpu%=42.6 ws=160595968 front=10/10
+016-gpx-metal-resize: rc=0 first_frame_ms=195.1 presents=2641 cpu%=40.12 ws=153305088 front=10/10
+017-avalonia-resize: rc=0 first_frame_ms=291.3 presents=2613 cpu%=56.37 ws=191004672 front=10/10
+018-avalonia-startup-warm: rc=0 first_frame_ms=241.6 presents=0 cpu%=None ws=None
+019-gpx-metal-startup-warm: rc=0 first_frame_ms=203.5 presents=0 cpu%=None ws=None
+020-gpx-wgpu-startup-warm: rc=0 first_frame_ms=199.8 presents=0 cpu%=None ws=None
+021-avalonia-idle-anim: rc=0 first_frame_ms=197.3 presents=0 cpu%=6.82 ws=188710912 front=15/15
+022-gpx-metal-idle-anim: rc=0 first_frame_ms=192.4 presents=0 cpu%=5.24 ws=128745472 front=15/15
+023-gpx-wgpu-idle-anim: rc=0 first_frame_ms=201.8 presents=0 cpu%=8.45 ws=136380416 front=15/15
+024-avalonia-idle-static: rc=0 first_frame_ms=225.4 presents=0 cpu%=0.02 ws=174997504 front=15/15
+025-gpx-metal-idle-static: rc=0 first_frame_ms=173.3 presents=0 cpu%=0.01 ws=127664128 front=15/15
+026-gpx-wgpu-idle-static: rc=0 first_frame_ms=192.7 presents=0 cpu%=0.01 ws=134430720 front=15/15
+027-avalonia-scroll: rc=0 first_frame_ms=254.4 presents=7197 cpu%=20.41 ws=194838528 front=30/30
+028-gpx-metal-scroll: rc=0 first_frame_ms=202.7 presents=7443 cpu%=14.72 ws=156041216 front=30/30
+029-gpx-wgpu-scroll: rc=0 first_frame_ms=205.7 presents=7437 cpu%=18.05 ws=159416320 front=30/30
+030-avalonia-type: rc=0 first_frame_ms=288.7 presents=1744 cpu%=46.37 ws=240107520 front=10/10
+031-gpx-metal-type: rc=0 first_frame_ms=193.4 presents=3975 cpu%=15.28 ws=148570112 front=16/16
+032-gpx-wgpu-type: rc=0 first_frame_ms=195.1 presents=2640 cpu%=17.15 ws=165855232 front=10/10
+033-avalonia-resize: rc=0 first_frame_ms=274.4 presents=3126 cpu%=58.3 ws=195166208 front=10/10
+034-gpx-metal-resize: rc=0 first_frame_ms=181.4 presents=2643 cpu%=39.09 ws=153272320 front=10/10
+035-gpx-wgpu-resize: rc=0 first_frame_ms=191.7 presents=2604 cpu%=42.39 ws=159907840 front=10/10
+036-gpx-wgpu-startup-warm: rc=0 first_frame_ms=186.1 presents=0 cpu%=None ws=None
+037-gpx-metal-startup-warm: rc=0 first_frame_ms=181.5 presents=0 cpu%=None ws=None
+038-avalonia-startup-warm: rc=0 first_frame_ms=253.0 presents=0 cpu%=None ws=None
+039-gpx-wgpu-idle-anim: rc=0 first_frame_ms=196.3 presents=0 cpu%=8.69 ws=136773632 front=19/19
+040-gpx-metal-idle-anim: rc=0 first_frame_ms=181.3 presents=0 cpu%=5.47 ws=128991232 front=15/15
+041-avalonia-idle-anim: rc=0 first_frame_ms=270.8 presents=0 cpu%=7.34 ws=188710912 front=15/15
+042-gpx-wgpu-idle-static: rc=0 first_frame_ms=201.9 presents=0 cpu%=0.01 ws=134201344 front=15/15
+043-gpx-metal-idle-static: rc=0 first_frame_ms=186.8 presents=0 cpu%=0.01 ws=127565824 front=15/15
+044-avalonia-idle-static: rc=0 first_frame_ms=256.9 presents=0 cpu%=0.02 ws=174653440 front=15/15
+045-gpx-wgpu-scroll: rc=0 first_frame_ms=196.7 presents=7436 cpu%=20.63 ws=139345920 front=30/30
+046-gpx-metal-scroll: rc=0 first_frame_ms=189.1 presents=7439 cpu%=16.45 ws=158433280 front=30/30
+047-avalonia-scroll: rc=0 first_frame_ms=271.7 presents=7196 cpu%=21.79 ws=194134016 front=30/30
+048-gpx-wgpu-type: rc=0 first_frame_ms=211.7 presents=2639 cpu%=17.86 ws=166641664 front=10/10
+049-gpx-metal-type: rc=0 first_frame_ms=193.6 presents=2640 cpu%=14.61 ws=149798912 front=10/10
+050-avalonia-type: rc=0 first_frame_ms=230.7 presents=1749 cpu%=45.82 ws=240975872 front=10/10
+051-gpx-wgpu-resize: rc=0 first_frame_ms=213.1 presents=2634 cpu%=42.09 ws=159809536 front=10/10
+052-gpx-metal-resize: rc=0 first_frame_ms=180.2 presents=2644 cpu%=39.37 ws=154615808 front=10/10
+053-avalonia-resize: rc=0 first_frame_ms=217.1 presents=2652 cpu%=58.4 ws=194641920 front=10/10
+054-avalonia-startup-warm: rc=0 first_frame_ms=216.5 presents=0 cpu%=None ws=None
+055-gpx-metal-startup-warm: rc=0 first_frame_ms=195.8 presents=0 cpu%=None ws=None
+056-gpx-wgpu-startup-warm: rc=0 first_frame_ms=178.9 presents=0 cpu%=None ws=None
+057-avalonia-idle-anim: rc=0 first_frame_ms=224.2 presents=0 cpu%=7.15 ws=188203008 front=15/15
+058-gpx-metal-idle-anim: rc=0 first_frame_ms=200.5 presents=0 cpu%=5.75 ws=128696320 front=15/15
+059-gpx-wgpu-idle-anim: rc=0 first_frame_ms=191.5 presents=0 cpu%=9.04 ws=136298496 front=20/20
+060-avalonia-idle-static: rc=0 first_frame_ms=261.8 presents=0 cpu%=0.02 ws=174702592 front=15/15
+061-gpx-metal-idle-static: rc=0 first_frame_ms=175.4 presents=0 cpu%=0.01 ws=127451136 front=15/15
+062-gpx-wgpu-idle-static: rc=0 first_frame_ms=204.0 presents=0 cpu%=0.01 ws=134135808 front=15/15
+063-avalonia-scroll: rc=0 first_frame_ms=235.2 presents=7197 cpu%=22.28 ws=194723840 front=30/30
+064-gpx-metal-scroll: rc=0 first_frame_ms=189.8 presents=7443 cpu%=17.19 ws=158023680 front=30/30
+065-gpx-wgpu-scroll: rc=0 first_frame_ms=197.5 presents=7444 cpu%=20.0 ws=165117952 front=30/30
+066-avalonia-type: rc=0 first_frame_ms=276.0 presents=1749 cpu%=46.19 ws=241582080 front=10/10
+067-gpx-metal-type: rc=0 first_frame_ms=182.5 presents=2643 cpu%=15.61 ws=149864448 front=10/10
+068-gpx-wgpu-type: rc=0 first_frame_ms=195.5 presents=2643 cpu%=17.15 ws=165085184 front=10/10
+069-avalonia-resize: rc=0 first_frame_ms=246.5 presents=2562 cpu%=52.47 ws=190513152 front=10/10
+070-gpx-metal-resize: rc=0 first_frame_ms=174.1 presents=2640 cpu%=39.31 ws=153239552 front=10/10
+071-gpx-wgpu-resize: rc=0 first_frame_ms=190.6 presents=2630 cpu%=43.09 ws=160645120 front=10/10
+072-gpx-wgpu-startup-warm: rc=0 first_frame_ms=196.8 presents=0 cpu%=None ws=None
+073-gpx-metal-startup-warm: rc=0 first_frame_ms=193.9 presents=0 cpu%=None ws=None
+074-avalonia-startup-warm: rc=0 first_frame_ms=288.2 presents=0 cpu%=None ws=None
+075-gpx-wgpu-idle-anim: rc=0 first_frame_ms=169.8 presents=0 cpu%=9.32 ws=136183808 front=15/15
+076-gpx-metal-idle-anim: rc=0 first_frame_ms=204.3 presents=0 cpu%=5.16 ws=128679936 front=15/15
+077-avalonia-idle-anim: rc=0 first_frame_ms=283.9 presents=0 cpu%=7.23 ws=188678144 front=15/15
+078-gpx-wgpu-idle-static: rc=0 first_frame_ms=212.5 presents=0 cpu%=0.01 ws=134283264 front=15/15
+079-gpx-metal-idle-static: rc=0 first_frame_ms=176.0 presents=0 cpu%=0.0 ws=127844352 front=15/15
+080-avalonia-idle-static: rc=0 first_frame_ms=257.1 presents=0 cpu%=0.01 ws=174768128 front=15/15
+081-gpx-wgpu-scroll: rc=0 first_frame_ms=196.0 presents=7432 cpu%=20.01 ws=158580736 front=30/30
+082-gpx-metal-scroll: rc=0 first_frame_ms=185.6 presents=7445 cpu%=16.51 ws=157679616 front=30/30
+083-avalonia-scroll: rc=0 first_frame_ms=260.3 presents=7199 cpu%=21.81 ws=194854912 front=30/30
+084-gpx-wgpu-type: rc=0 first_frame_ms=224.6 presents=2637 cpu%=16.5 ws=165871616 front=10/10
+085-gpx-metal-type: rc=0 first_frame_ms=189.9 presents=2993 cpu%=13.42 ws=129253376 front=12/12
+086-avalonia-type: rc=0 first_frame_ms=270.5 presents=1757 cpu%=46.07 ws=241598464 front=10/10
+087-gpx-wgpu-resize: rc=0 first_frame_ms=190.3 presents=2620 cpu%=43.65 ws=160432128 front=10/10
+088-gpx-metal-resize: rc=0 first_frame_ms=178.0 presents=2638 cpu%=39.79 ws=153239552 front=10/10
+089-avalonia-resize: rc=0 first_frame_ms=270.4 presents=3430 cpu%=68.42 ws=191250432 front=10/10

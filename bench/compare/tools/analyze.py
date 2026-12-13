@@ -14,7 +14,7 @@ Definitions (SPEC.md):
   cpu_pct          process CPU time / wall time over the workload, from /proc (utime+stime), 100 = one core
 Each table cell is the median over repetitions with [min-max] and the repetition count.
 """
-import glob, json, os, statistics, sys
+import argparse, glob, json, os, statistics, sys
 
 REFRESH_MS = 1000 / 60
 
@@ -34,20 +34,21 @@ def window(rec):
     return start, done
 
 
-def metrics(rec):
+def metrics(rec, refresh_hz=60.0):
+    refresh_ms = 1000.0 / refresh_hz
     out = dict(app=rec["app"], kind=rec["kind"], idx=rec["idx"], rc=rec["rc"])
     if rec["rc"] != 0:
         return dict(out, error=f"process exit: {rec['rc']}")
     markers = rec["markers"]
-    ff = markers.get("CMP_FIRST_FRAME", [{}])[0]
+    ff = (markers.get("CMP_FIRST_FRAME") or [{}])[0]
     if "t_ns" not in ff:
         return dict(out, error="no first-frame marker")
     if ff.get("framework") == "gpx":
-        diag = markers.get("GPX_DIAG", [{}])[-1]
-        # A device may open successfully before surface creation falls back to software. Hardware wgpu, or the built-in
-        # Direct3D 11 renderer (the Windows default), must have drawn the window.
+        diag = (markers.get("GPX_DIAG") or [{}])[-1]
+        # A device may open successfully before surface creation falls back to software. Hardware wgpu, built-in
+        # Direct3D 11 (Windows), or built-in Metal (macOS) must have drawn the window.
         renderer = diag.get("renderer")
-        if (renderer not in ("wgpu", "d3d11") or diag.get("software") is not False
+        if (renderer not in ("wgpu", "d3d11", "metal") or diag.get("software") is not False
                 or not ff.get("renderer", "").endswith("-" + renderer)):
             return dict(out, error="a hardware GPU renderer was not confirmed for the window")
         out.update(renderer=renderer, backend=diag.get("backend"), adapter=diag.get("adapter"), wgpu_version=diag.get("wgpu_version"))
@@ -71,23 +72,24 @@ def metrics(rec):
     if any(b < a for a, b in zip(inside, inside[1:])) or len(inside) >= 2 and inside[-1] == inside[0]:
         return dict(out, error="invalid presentation clock")
     iv = sorted((b - a) / 1e6 for a, b in zip(inside, inside[1:]))
-    out["presents"] = len(inside)
+    if hooked or pres:
+        out["presents"] = len(inside)
     if len(inside) >= 2:
         out["fps"] = (len(inside) - 1) / ((inside[-1] - inside[0]) / 1e9)
-        slot_ns = 1e9 / 60
+        slot_ns = 1e9 / refresh_hz
         slots = {int((t - inside[0]) / slot_ns) for t in inside}
-        out["slot_fps"] = 60 * len(slots) / (max(slots) + 1)
+        out["slot_fps"] = refresh_hz * len(slots) / (max(slots) + 1)
     if iv:
         out.update(p50=pct(iv, .5), p95=pct(iv, .95), p99=pct(iv, .99), max=iv[-1],
-                   over_budget=sum(1 for x in iv if x > 1.5 * REFRESH_MS),
-                   missed=sum(max(0, round(x / REFRESH_MS) - 1) for x in iv))
+                   over_budget=sum(1 for x in iv if x > 1.5 * refresh_ms),
+                   missed=sum(max(0, round(x / refresh_ms) - 1) for x in iv))
     procs = [s for s in rec["proc"] if s[1] is not None]
     a = next((s for s in procs if s[0] >= start), None)
     b = next((s for s in reversed(procs) if s[0] <= done), None)
     if a and b and b[0] > a[0]:
         out["cpu_pct"] = 100 * (b[2] - a[2]) / ((b[0] - a[0]) / 1e9)
         out["rss_mb"] = b[1] / 2**20
-    d = rec["markers"].get("CMP_DONE", [{}])[-1]
+    d = (rec["markers"].get("CMP_DONE") or [{}])[-1]
     out["cpu_pct_inapp"] = d.get("cpu_pct")
     if "allocated" in d:
         out["alloc_mb"] = d["allocated"] / 2**20
@@ -128,17 +130,18 @@ def summarize(runs):
     return summary
 
 
-def main(d):
+def main(d, refresh_hz=60.0):
     runs = []
     for f in sorted(glob.glob(os.path.join(d, "runs", "*.json"))):
         with open(f) as stream:
-            runs.append(metrics(json.load(stream)))
+            runs.append(metrics(json.load(stream), refresh_hz=refresh_hz))
     if not runs:
         sys.exit("No runs/*.json files. Extract archived runs into a new directory first.")
     summary = summarize(runs)
     with open(os.path.join(d, "summary.json"), "w") as stream:
         json.dump(dict(runs=runs, summary=summary), stream, indent=1)
-    lines = [f"# Summary of {os.path.basename(os.path.abspath(d))}", "", "Median [min-max] n=repetitions. Definitions: bench/compare/tools/analyze.py.", ""]
+    grid_note = "" if refresh_hz == 60.0 else f" Refresh grid: {refresh_hz:g} Hz ({1000.0 / refresh_hz:.3f} ms)."
+    lines = [f"# Summary of {os.path.basename(os.path.abspath(d))}", "", f"Median [min-max] n=repetitions. Definitions: bench/compare/tools/analyze.py.{grid_note}", ""]
     cols = {
         "startup": ["first_frame_ms", "startup_ms", "marker_ms", "rss_mb"],
         "idle": ["cpu_pct", "rss_mb", "presents", "alloc_bytes_per_present", "cpu_mhz"],
@@ -157,4 +160,8 @@ def main(d):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1]))
+    ap = argparse.ArgumentParser()
+    ap.add_argument("dir")
+    ap.add_argument("--refresh-hz", type=float, default=60.0)
+    a = ap.parse_args()
+    sys.exit(main(a.dir, refresh_hz=a.refresh_hz))

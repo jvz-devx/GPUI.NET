@@ -17,7 +17,7 @@ def cpu_ms(rec, allow_in_app=False):
     source_ok = source == "hook" or (allow_in_app and source == "in-app" and row.get("presents", 0) >= 2)
     if (rec["kind"] != "idle-anim" or not source_ok or
             rec["markers"]["CMP_WORKLOAD_START"][0].get("animate") is not True or
-            row.get("renderer") not in ("wgpu", "d3d11") or not math.isfinite(row.get("cpu_pct", 0)) or row.get("cpu_pct", 0) <= 0):
+            row.get("renderer") not in ("wgpu", "d3d11", "metal") or not math.isfinite(row.get("cpu_pct", 0)) or row.get("cpu_pct", 0) <= 0):
         raise ValueError("need a hardware Gpx idle animation, present hook and /proc CPU samples")
     start, done = window(rec)
     return row["cpu_pct"] / 100 * (done - start) / 1e6 / row["presents"]

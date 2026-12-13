@@ -1,0 +1,24 @@
+# macos-m5, 2026-12-13
+
+- Machine: Apple MacBook Pro (`Mac17,8`), Apple M5 Pro (18 CPU cores: 6 Super, 12 Performance; 20-core integrated GPU, Metal 4, Apple GPU family 10), 48 GB unified memory.
+- OS and toolchain: macOS 26.5.2 (build `25F84`, Darwin 25.5.0 arm64), Xcode 26.6 (`17F113`), Apple clang 21.0.0 (`clang-2100.1.1.101`), Metal toolchain (`MetalToolchain-v17.6.109.0.4hEuwa`), .NET SDK `11.0.100`, Python `3.15.2`.
+- Display: Built-in Liquid Retina XDR Display (ProMotion), logical `2056x1329`, backing pixels `4112x2658`, scale `2.0x` (`1280x820` logical benchmark window renders at `2560x1640` backing pixels), refresh rate `120.0 Hz` (`8.333 ms` frame interval).
+- Power: AC power attached, `powermode 2` (High Power Mode), Low Power Mode disabled (`NSProcessInfo.isLowPowerModeEnabled = False`).
+- Repository commit: `30881097d08623ce5951654b5939bf374140d33f` (`30881097`).
+- Builds (`osx-arm64`, Native AOT, Release, self-contained, `OptimizationPreference=Speed`, `InvariantGlobalization=true`, symbols in `.dSYM` excluded):
+  - `CompareGpx`: `11,435,704` bytes, SHA-256 prefix `15b735bee7fe3f13`. Single executable; statically links `libgpx_native.a` (`908135b2269c5773`, ABI 2, embedded offline metallib) and `libwgpu_native.a` (`7c03b373b107518f`, wgpu-native `b83eb645`, version `29.184.62.182`). No shared library ships in the publish folder.
+  - `CompareAvalonia`: `20,535,392` bytes, SHA-256 prefix `055c7b28ec33bad6` (Avalonia `12.2.1`, `Avalonia.Controls.DataGrid 12.1.2`, `AvaloniaNativeRenderingMode.Metal`, Software fallback removed), plus `libAvaloniaNative.dylib` (`2,093,728` bytes, `51afef2e145d5df3`), `libHarfBuzzSharp.dylib` (`2,922,800` bytes, `b2d7d39a46954b3d`), and `libSkiaSharp.dylib` (`15,201,456` bytes, `e09f07ae1df62ded`). Total shipped folder: `40,753,376` bytes.
+- Arms (90 recorded runs: 5 interleaved repetitions across 3 apps and 6 workloads, order reversed on odd repetitions, preceded by 1 discarded warm-up startup per arm):
+  - `gpx-wgpu`: `CompareGpx` with no renderer override. Because `CompareGpx` calls `Renderers.Register(new WgpuRendererFactory())`, `Auto` selects wgpu over Metal. Verified across all 30/30 runs via `GPX_DIAG` (`renderer="wgpu"`, `backend="metal"`, `software=false`, `adapter="Apple M5 Pro"`) and `CMP_FIRST_FRAME` (`renderer="mac-wgpu"`).
+  - `gpx-metal`: `CompareGpx` with `GPX_RENDERER=metal`, selecting Gpx's built-in native Metal renderer. Verified across all 30/30 runs via `GPX_DIAG` (`renderer="metal"`, `backend="metal"`, `software=false`, `adapter="Apple M5 Pro"`) and `CMP_FIRST_FRAME` (`renderer="mac-metal"`).
+  - `avalonia`: `CompareAvalonia`. Verified across all 30/30 runs via `CMP_FIRST_FRAME` (`renderer="native-metal"`).
+- Runner and data quality:
+  - Logged-in console session. Every window activated on launch and stayed frontmost for 100% of sampled intervals across all 75 non-startup runs (`lsappinfo` frontmost PID check in `progress.log`). No run throttled to 30 Hz.
+  - Followed `bench/compare/tools/run_bench.py` (`mac` mode, no external present hook, `ps -o rss=,time=` every 500 ms, `CMP_SETTLE=2`, `idle-anim` 30 s, `idle-static` 30 s, `scroll` 60 s, `type` 20 s, `resize` 20 s; `GPX_TRACE_FRAMES=1` and `CMP_TRACE_FRAMES=1` only on `scroll`, `type`, and `resize`).
+  - Retries (`retried.log`): 1 slot out of 90 was discarded and re-run (`013-gpx-metal-type`). The discarded attempt exited `rc=0` with `2,640` presents (120 Hz), but Metal's async `GPX_FRAME` completion handler `fprintf(stderr, ...)` interleaved mid-line with .NET's `Console.Error.WriteLine("CMP_DONE ...")`, breaking JSON parsing. Zero runs were retried for focus loss or frame-rate throttling.
+  - Timer slack observed on macOS: two `gpx-wgpu-idle-anim` runs (`039`, `059`) ran for `37.5 s` and `40.9 s` instead of `30.0 s` (`cpu_pct` divides by actual elapsed time and stayed in line at `8.69%` and `9.04%`), and two `gpx-metal-type` runs (`031`, `085`) had longer pre-workload settle delays (`13.1 s` and `5.0 s`) while their `[CMP_WORKLOAD_START, CMP_DONE]` workload windows remained `20.0 s`.
+  - Idle tracing check: a separate 10 s `idle-anim` check confirmed both `gpx-wgpu` and `gpx-metal` present at `120.0 fps` (1,200 presents in 10 s) when frontmost, and that enabling `GPX_TRACE_FRAMES=1` on `idle-anim` adds `+1.05 pp` CPU and `+3.3 MB` of formatting allocations on `gpx-wgpu` (`+0.48 pp` CPU on `gpx-metal`). The main runs therefore keep `idle-anim` untraced, matching `run_bench.py`.
+- Reproducing `summary.md` and `summary.json.gz`:
+  - Apply `runner-fix.patch` (adds `"metal"` hardware acceptance, `--refresh-hz`, omitting `presents` on untraced in-app runs instead of printing `0`, plus the `run_bench.py` macOS fixes).
+  - Decompress `runs/*.json.gz` into a working copy and run `python3 bench/compare/tools/analyze.py --refresh-hz 120 <dir>`.
+- Native AOT `osx-arm64` sizes (`CompareGpx`, `CompareAvalonia`, `HelloGpx` template, `KitGallery`): see `sizes.md`.

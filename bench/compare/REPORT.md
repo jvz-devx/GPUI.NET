@@ -19,19 +19,20 @@ below is the median over 5 interleaved runs with the [min-max] range where it is
 
 Gpx wins on size, Linux startup and memory, CPU while scrolling and typing, and typing frame rate. On Windows (rerun on
 2026-12-13) it uses less CPU and memory than Avalonia and is about 55 ms slower to the first frame. It loses on idle CPU with
-the animation running on Linux, and on Wayland resize. On Wayland scroll it matches Avalonia's frame rate,
+the animation running on Linux, and on Wayland resize. On macOS (2026-12-13) built-in Metal beats Avalonia on every
+workload measured; the wgpu renderer uses more idle CPU with the animation running than Avalonia. On Wayland scroll it matches Avalonia's frame rate,
 and beats its latency only when the CPU runs at high clocks. At the default clocks Gpx pays about one refresh of latency for the
 frame rate, while Avalonia keeps its latency with a frame loop that spins and holds the CPU at 3.8 GHz.
 
-| | Linux (UHD 630) | Windows VM (2026-12-13, 7c9d128b; updated below for D3D11 + R16-IDLECPU) |
-|---|---|---|
-| Size, publish folder | Gpx 17.0 MB, Avalonia 40.8 MB | Gpx 14.6 MB, Avalonia 42.6 MB (December 11) |
-| Startup, warm, to first frame | Gpx 181 ms, Avalonia 338 ms (X11) | Gpx 522.6 ms, Avalonia 467.3 ms (Gpx 217–231 ms with Direct3D 11 default) |
-| Memory, idle | Gpx 88.8 MB, Avalonia 148.5 MB (X11) | Gpx 120.9 MB, Avalonia 141.4 MB (Gpx 80.5 MB idle-anim with D3D11 partial redraw) |
-| CPU, idle with the animation | Gpx 43.3%, Avalonia 8.4% (X11) | Gpx 10.6%, Avalonia 18.3% (Gpx 5.0% / 0.835 ms/present after R16-IDLECPU + R16-D3D11-CPU) |
-| Scroll | even on X11 (59.7 fps each); Wayland below | CPU Gpx 25.1%, Avalonia 44.7% (Gpx 18.5%, 60.0 fps, 0 missed with D3D11) |
-| Typing into the filter | Gpx 54.6 fps, Avalonia 18.5 fps (X11) | not run |
-| Resize | even on X11 after the fix; Gpx behind on Wayland | not run |
+| | Linux (UHD 630) | Windows VM (2026-12-13, 7c9d128b; updated below for D3D11 + R16-IDLECPU) | macOS (M5 Pro, 120 Hz, 2026-12-13, 30881097) |
+|---|---|---|---|
+| Size, publish folder | Gpx 17.0 MB, Avalonia 40.8 MB | Gpx 14.6 MB, Avalonia 42.6 MB (December 11) | Gpx 11.4 MB (6.0 MB Metal only), Avalonia 40.8 MB |
+| Startup, warm, to first frame | Gpx 181 ms, Avalonia 338 ms (X11) | Gpx 522.6 ms, Avalonia 467.3 ms (Gpx 217–231 ms with Direct3D 11 default) | Gpx 186 ms (Metal 194 ms), Avalonia 242 ms |
+| Memory, idle | Gpx 88.8 MB, Avalonia 148.5 MB (X11) | Gpx 120.9 MB, Avalonia 141.4 MB (Gpx 80.5 MB idle-anim with D3D11 partial redraw) | Gpx Metal 121.6 MB, Avalonia 166.4 MB |
+| CPU, idle with the animation | Gpx 43.3%, Avalonia 8.4% (X11) | Gpx 10.6%, Avalonia 18.3% (Gpx 5.0% / 0.835 ms/present after R16-IDLECPU + R16-D3D11-CPU) | Gpx Metal 5.5% (wgpu 9.1%), Avalonia 7.3% |
+| Scroll | even on X11 (59.7 fps each); Wayland below | CPU Gpx 25.1%, Avalonia 44.7% (Gpx 18.5%, 60.0 fps, 0 missed with D3D11) | 120 fps each; CPU Gpx Metal 16.5%, Avalonia 21.8% |
+| Typing into the filter | Gpx 54.6 fps, Avalonia 18.5 fps (X11) | not run | Gpx Metal 119.9 fps / 15.3% CPU, Avalonia 87.6 fps / 46.4% CPU |
+| Resize | even on X11 after the fix; Gpx behind on Wayland | not run | Gpx Metal 120 fps / 39.3% CPU, Avalonia 116.5 slot fps / 58.1% CPU |
 
 For later Linux idle CPU and allocation measurements, see [R15](#performance-lane-r15) and
 [R16 animation CPU](#r16-animation-cpu).
@@ -58,6 +59,7 @@ For later Linux idle CPU and allocation measurements, see [R15](#performance-lan
 |---|---|---|---|
 | linux-uhd630 | Intel Core i5-8400, UHD 630, 16 GB, one 1920x1080 output at 60 Hz | NixOS, kernel 6.18, GNOME Shell / Mutter 50 Wayland session, XWayland 24.1, Mesa 26.2.5 | `results/linux-uhd630/2026-12-11/` |
 | windows-vm | VM on an Intel N100 host: 2 vCPUs, 4 GB, Intel UHD virtual function (driver 32.0.101.7088); 640x480 session at 15.6 Hz on 2026-12-11, 1920x1080 at 60 Hz on the Intel output on 2026-12-13 | Windows 11 Enterprise Evaluation, build 26200 | `results/windows-vm/2026-12-11/`, `results/windows-vm/2026-12-13/` |
+| macos-m5 | Apple MacBook Pro (Mac17,8), Apple M5 Pro (18 CPU cores, 20-core GPU), 48 GB, built-in display at 120 Hz ProMotion, 2x backing scale, on AC power | macOS 26.5.2, Xcode 26.6 | `results/macos-m5/2026-12-13/` |
 
 ## Size
 
@@ -68,6 +70,7 @@ Publish folder without `.dbg`/`.pdb` files, in MB (10^6 bytes).
 | linux-x64 | 7.7 | 17.0 (exe, libwgpu_native.so) | 26.9 | 40.8 (exe, libSkiaSharp, libHarfBuzzSharp) |
 | linux-x64, Avalonia's Wayland build | | | 27.8 | 41.8 |
 | win-x64 | 5.5 | 14.6 (exe, wgpu_native.dll) | 23.8 | 42.6 (exe, libSkiaSharp, libHarfBuzzSharp, av_libglesv2) |
+| osx-arm64 (2026-12-13) | 11.4 (6.0 with `-p:GpxWgpu=false`) | 11.4 (single binary, wgpu linked statically) | 20.5 | 40.8 (exe, libAvaloniaNative, libHarfBuzzSharp, libSkiaSharp) |
 
 Linux sizes are from the final builds. Windows sizes are from the build at 1490670d that produced the Windows results.
 
@@ -84,13 +87,19 @@ executable in MB. The figures below are theirs, not reruns. They don't specify d
 | linux-x64 | KitGalleryLinux | 9,399,800 | 7,982,520 | 18,726,336 | 17,309,056 | 10.02 MB |
 | win-x64 | HelloGpx | 4,732,416 | 3,895,296 | 13,455,360 | 12,618,240 | 3.65 MB |
 | win-x64 | KitGalleryWin | 7,619,584 | 6,323,712 | 16,342,528 | 15,046,656 | 8.83 MB |
-| osx-arm64 | HelloGpx | n/a | n/a | n/a | n/a | 3.44 MB |
-| osx-arm64 | KitGallery | n/a | n/a | n/a | n/a | 8.02 MB |
+| osx-arm64 | HelloGpx | n/a | 10,110,456 | n/a | 10,110,456 | 3.44 MB |
+| osx-arm64 | HelloGpx, `-p:GpxWgpu=false` | n/a | 4,611,672 | n/a | 4,611,672 | 3.44 MB |
+| osx-arm64 | KitGallery | n/a | 11,718,088 | n/a | 11,718,088 | 8.02 MB |
+| osx-arm64 | KitGallery, `-p:GpxWgpu=false` | n/a | 6,219,304 | n/a | 6,219,304 | 8.02 MB |
 
 HelloGpx is the installed `gpx-app` template, including the click counter, two Kit buttons, theme switch and smoke test.
 KitGallery includes its test driver and capture code. MewUI has different controls and workloads. Its Linux backend is
 X11 with MewVG, Windows is Direct2D here, and macOS is MewVG on Metal. Gpx on Linux includes both Wayland and X11,
-wgpu and a software fallback. No Mac was available. A Mac build links native code statically, so it would count inside the executable.
+wgpu and a software fallback. The macOS rows were measured on 2026-12-13 at 30881097 (no Mac baseline before R16-SIZE exists).
+On osx-arm64 Native AOT, Gpx's native shim and wgpu-native link statically, so the executable is the whole folder
+(`otool -L` shows only system libraries). wgpu accounts for 5,498,784 bytes; `-p:GpxWgpu=false` drops it and runs on
+Gpx's built-in Metal renderer. Both builds of HelloGpx drew 3/3 frames and KitGallery passed 21/21 self-test steps.
+`-p:OptimizationPreference=Size` gives 10,027,592 bytes (4,528,776 without wgpu).
 
 Linux ships `libwgpu_native.so` (9,326,536 bytes). The template drew 3/3 frames on X11 with hardware Vulkan.
 The gallery passed 22/22 self-test steps there. Private clipboard and native accessibility export weren't checked.
@@ -296,6 +305,68 @@ The shipped build against Avalonia with the hook-based frame metrics, all Waylan
 On Wayland the hook sees `wl_surface.attach` calls, not what the compositor showed, so use the displayed-fps tables above for
 frame rate. Gpx's idle CPU with the animation rose from 32.9% (`main`, one frame in flight) to 39.3% because the animation now
 draws about 60 frames per second instead of 43 (1,784 vs 1,290 presents in 30 s).
+
+## macOS
+
+From [`results/macos-m5/2026-12-13/`](results/macos-m5/2026-12-13/), commit `30881097`, 5 interleaved runs per app (conditions in `ENV.md` there). Every window ran frontmost in the logged-in console session on the built-in Liquid Retina XDR display (`120 Hz` ProMotion, `2x` backing scale, so the `1280x820` logical window draws `2560x1640` pixels).
+
+Because `CompareGpx` calls `Renderers.Register(new WgpuRendererFactory())`, running `CompareGpx` with no environment override selects wgpu over Metal (`GPX_DIAG` `renderer="wgpu"`, `backend="metal"`, `software=false` on all 30/30 runs). Setting `GPX_RENDERER=metal` selects Gpx's built-in native Metal renderer (`GPX_DIAG` `renderer="metal"`, `backend="metal"`, `software=false` on all 30/30 runs; built-in Metal is the default when `WgpuRendererFactory` is not registered). Avalonia ran on its native Metal backend (`native-metal`, Software fallback removed) on all 30/30 runs.
+
+### macOS: startup, memory, idle CPU
+
+| | Gpx Metal (`GPX_RENDERER=metal`) | Gpx wgpu (default) | Avalonia (Metal) |
+|---|---|---|---|
+| Startup warm, ms | 193.9 [181.5-203.5] | 186.1 [175.3-199.8] | 241.6 [213.8-288.2] |
+| RSS idle, animation off, MB | 121.6 [121.5-121.9] | 128.0 [127.9-128.2] | 166.4 [166.3-166.6] |
+| RSS idle, animation on, MB | 122.8 [122.7-123.2] | 130.0 [129.8-130.2] | 180.0 [179.5-180.1] |
+| RSS after 60 s of scroll, MB | 150.5 [148.8-151.1] | 152.1 [133.0-157.4] | 185.8 [185.1-185.8] |
+| CPU idle, animation on | 5.5% [5.2-5.7] | 9.1% [8.5-9.3] | 7.3% [6.9-7.5] |
+| CPU idle, animation off | 0.0% [0.0-0.0] | 0.0% [0.0-0.0] | 0.0% [0.0-0.0] |
+| Allocated during 30 s idle-anim, MB | 0.3 [0.3-0.3] | 0.4 [0.3-0.5] | 19.6 [19.6-19.8] |
+
+RSS is external `ps` resident set size in MiB (matching in-app `Environment.WorkingSet` within `0.3` MiB on all workloads). On `startup-warm`, `ps` only captures one sample right after spawn (`4-6` MiB before library load completes), so startup RSS is omitted; in-app first-frame working set medians were `118.5` MiB (Gpx Metal), `125.2` MiB (Gpx wgpu), and `144.2` MiB (Avalonia).
+
+### macOS: scroll, type, resize (120 Hz ProMotion)
+
+macOS has no external present hook. Frame metrics come from in-app timestamps: `GPX_FRAME` `present_call_ns` (Gpx wgpu), `GPX_FRAME` `uptime_ns` commit time (Gpx Metal), and `CompositionBatch.Rendered` (Avalonia). Budget and missed-refresh counts use the display's `120 Hz` refresh grid (`8.333 ms`, over budget `> 12.5 ms`).
+
+| Workload | | Gpx Metal (`GPX_RENDERER=metal`) | Gpx wgpu (default) | Avalonia (Metal) |
+|---|---|---|---|---|
+| Scroll, 60 s | fps / missed (of ~7,200) | 120.0 [119.9-120.0] / 2 [0-6] | 119.9 [119.8-120.0] / 5 [3-12] | 120.0 [119.9-120.0] / 8 [6-13] |
+| | p50 / p95 / p99 interval, ms | 8.3 / 8.7 / 8.9 | 8.3 / 8.7 / 8.9 | 8.3 / 8.9 / 9.2 |
+| | CPU | 16.5% [14.7-17.2] | 20.0% [18.0-20.7] | 21.8% [20.4-22.4] |
+| | RSS, MB | 150.5 [148.8-151.1] | 152.1 [133.0-157.4] | 185.8 [185.1-185.8] |
+| | allocated, MB (KB / present) | 467.6 (66.5 KB) | 486.8 (69.3 KB) | 609.6 (86.7 KB) |
+| Type, 20 s | fps / missed (of ~2,400) | 119.9 [119.9-120.0] / 4 [1-5] | 120.0 [119.8-120.0] / 7 [5-9] | 87.6 [87.4-88.0] / 727 [719-736] |
+| | p50 / p95 / p99 interval, ms | 8.3 / 8.9 / 10.4 | 8.3 / 8.8 / 10.3 | 8.3 / 46.0 / 70.4 |
+| | CPU | 15.3% [13.4-15.5] | 17.1% [16.3-18.1] | 46.4% [45.9-46.9] |
+| | RSS, MB | 142.0 [123.3-142.9] | 158.1 [157.3-158.7] | 230.1 [229.0-230.4] |
+| | allocated, MB (KB / present) | 268.9 (114.7 KB) | 275.2 (117.5 KB) | 2,699.5 (1,580.5 KB) |
+| Resize, 20 s | fps / slot_fps / missed | 120.0 / 119.6 / 1 [0-3] | 119.3 / 119.3 / 15 [6-40] | 132.6 / 116.5 / 6 [1-126] |
+| | p50 / p95 / p99 interval, ms | 8.3 / 9.0 / 9.8 | 8.3 / 10.5 / 11.3 | 8.1 / 9.5 / 10.9 |
+| | CPU | 39.3% [38.9-40.0] | 42.6% [42.0-43.6] | 58.1% [52.3-68.2] |
+| | RSS, MB | 146.2 [146.1-147.5] | 152.9 [152.4-153.1] | 182.4 [181.7-186.1] |
+| | allocated, MB (KB / present) | 865.6 (369.6 KB) | 865.9 (372.3 KB) | 690.3 (260.5 KB) |
+
+What the macOS tables show:
+
+- **Built-in Metal beats Avalonia across every measured workload except resize allocation.** On `idle-anim` at 120 Hz, Gpx Metal uses 5.5% CPU (25% less than Avalonia's 7.3%), 122.8 MB RSS (32% less), and 0.3 MB allocated over 30 s (vs 19.6 MB). On `scroll`, both hold 120.0 fps while Gpx Metal uses 24% less CPU, 19% less RSS, and 23% less allocation. On `type`, Gpx Metal holds 119.9 fps (4 missed refreshes, 15.3% CPU, 268.9 MB allocated) while Avalonia drops to 87.6 fps (727 missed refreshes, p99 70.4 ms, 46.4% CPU, 2,699.5 MB allocated). On `resize`, Gpx Metal holds 120.0 fps with 1 missed refresh at 39.3% CPU vs Avalonia's 58.1% CPU (Avalonia allocates 20% less during resize: 690.3 vs 865.6 MB, and commits multiple composition batches per refresh at 132.6 presents/s).
+- **Gpx wgpu beats Avalonia on startup, memory, scroll, type, and resize CPU, and trails Avalonia on idle-anim CPU (9.1% vs 7.3%).** Compared with Gpx Metal, wgpu is slightly faster on warm startup (186.1 vs 193.9 ms), but uses more CPU on idle-anim (9.1% vs 5.5%), scroll (20.0% vs 16.5%), type (17.1% vs 15.3%), and resize (42.6% vs 39.3%), and misses more frames on resize (15 vs 1).
+
+### macOS: caveats
+
+- macOS has no external present hook, so frame counts come from in-app timestamps (see above), and the idle workloads
+  run untraced: frame tracing alone adds about 1 percentage point of CPU.
+- Absolute numbers aren't comparable with Linux and Windows: this Mac runs at 120 Hz and draws 2x the pixels.
+- `slot_fps` can read 93-112 on a few 120 Hz runs while `fps` is 120.0 and `p99` stays under 10.4 ms: sub-millisecond
+  jitter moves frames across 8.333 ms bin edges. Read it with `fps`, `p95`/`p99` and `missed`.
+- One run (`013-gpx-metal-type`) was redone because the Metal renderer's stderr frame line interleaved with `CMP_DONE`
+  and cut it; the discarded run had finished normally at 120 Hz. No run lost focus or dropped to the 30 Hz background
+  rate (`retried.log`). `run_bench.py` now skips a corrupted marker line instead of crashing, checks the frontmost app
+  on macOS and retries an unfocused or cut run; `analyze.py` accepts hardware Metal and takes `--refresh-hz`
+  (the macOS summary uses `--refresh-hz 120`).
+- Not measured on macOS: cold startup (no unprivileged page-cache eviction), photon latency, real-device input latency
+  and power.
 
 ## Windows
 
@@ -572,16 +643,16 @@ Gpx behind:
 
 ## Not measured
 
-- **macOS.** No Mac was available for a full run, and partial data is not reported. To reproduce on Apple silicon from the
-  repository root, with the .NET 11 SDK installed:
+- **macOS cold startup, latency and power, and other Macs.** The macOS numbers above come from one M5 Pro at 120 Hz.
+  To rerun from the repository root with the .NET 11 SDK and Xcode's Metal toolchain:
 
   ```sh
   native/wgpu/fetch.sh osx-arm64
   dotnet publish bench/compare/gpx/CompareGpx.csproj -c Release -r osx-arm64 -o out/gpx
   dotnet publish bench/compare/avalonia/CompareAvalonia.csproj -c Release -r osx-arm64 -o out/avalonia
-  python3 bench/compare/tools/run_bench.py --out mac-run --reps 5 \
-    --app gpx=mac:out/gpx/CompareGpx --app avalonia=mac:out/avalonia/CompareAvalonia
-  python3 bench/compare/tools/analyze.py mac-run
+  python3 bench/compare/tools/run_bench.py --out mac-run --reps 5 --app gpx-wgpu=mac:out/gpx/CompareGpx \
+    --app gpx-metal=mac:out/gpx/CompareGpx:GPX_RENDERER=metal --app avalonia=mac:out/avalonia/CompareAvalonia
+  python3 bench/compare/tools/analyze.py mac-run --refresh-hz 120
   ```
 
   Run it from the logged-in console session with the windows in front. Windows opened over SSH while someone else uses the Mac
