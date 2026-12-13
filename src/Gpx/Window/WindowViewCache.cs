@@ -21,6 +21,63 @@ internal sealed class WindowViewCache(Window window, AppCore core)
     AccessScope _accessScope;
     [ThreadStatic] static AccessCapture? t_paintInputCapture;
 
+    // A window owns the set of cells that can wake it. A cell never holds its readers alive.
+    // As with entity reads, keep layout reads on a paint-only frame and publish only successful draws.
+    [ThreadStatic] static WindowViewCache? t_drawing;
+    internal static WindowViewCache? Drawing => t_drawing;
+    internal static WindowViewCache? SwapDrawing(WindowViewCache? cache)
+    {
+        var outer = t_drawing;
+        t_drawing = cache;
+        return outer;
+    }
+    internal WeakReference<AppCore> StateOwner => _core.StateOwner;
+    StateReads? _states, _nextStates, _layoutStates, _nextLayoutStates;
+
+    sealed class StateReads
+    {
+        internal readonly HashSet<StateInput> Inputs = new();
+        internal HashSet<(StateInput Input, EntityId Reader)>? Readers;
+
+        internal void UnionWith(StateReads other)
+        {
+            Inputs.UnionWith(other.Inputs);
+            if (other.Readers is { Count: > 0 }) (Readers ??= new()).UnionWith(other.Readers);
+        }
+
+        internal void Clear()
+        {
+            Inputs.Clear();
+            Readers?.Clear();
+        }
+    }
+
+    internal void ReadState(StateInput state)
+    {
+        _trackedReads++;
+        var reads = _nextStates ??= new();
+        reads.Inputs.Add(state);
+        if (_window.InspectorActive && _window.CurrentView is { } view)
+            (reads.Readers ??= new()).Add((state, view));
+        _accessScope.Capture?.ReadState(state);
+    }
+
+    internal void StateChanged(StateInput state, string? name)
+    {
+        // A focus callback can run after paint but before this frame's reads have been published.
+        var reads = _trackingFrame && _nextStates?.Inputs.Contains(state) == true ? _nextStates : _states;
+        if (reads?.Inputs.Contains(state) != true) return;
+        EntityId? first = null;
+        if (_window.InspectorActive && reads.Readers is { } readers)
+            foreach (var (input, view) in readers)
+            {
+                if (input != state) continue;
+                if (first is null) first = view;
+                else _window.Invalidated(InvalidationKind.StateChanged, view, name);
+            }
+        _window.MarkDirty(InvalidationKind.StateChanged, first, name);
+    }
+
     static readonly bool s_viewReuseDefault = Environment.GetEnvironmentVariable("GPX_VIEW_REUSE") != "0";
     internal bool ViewReuse { get; private set; } = s_viewReuseDefault;
     internal void SetViewReuse(bool enabled)
@@ -55,7 +112,7 @@ internal sealed class WindowViewCache(Window window, AppCore core)
 
     internal void Invalidate(InvalidationKind kind)
     {
-        if (kind is not (InvalidationKind.EntityNotified or InvalidationKind.AnimationFrame or InvalidationKind.NextFrame)) _refreshAll = true;
+        if (kind is not (InvalidationKind.EntityNotified or InvalidationKind.StateChanged or InvalidationKind.AnimationFrame or InvalidationKind.NextFrame)) _refreshAll = true;
     }
 
     /// <summary>Statistics for cached views (<see cref="AnyView.Cached(StyleRefinement)"/>).</summary>
@@ -80,6 +137,7 @@ internal sealed class WindowViewCache(Window window, AppCore core)
         if (paintOnly)
         {
             _nextRenderedEntities.UnionWith(_rootLayoutEntities);
+            if (_layoutStates is not null) (_nextStates ??= new()).UnionWith(_layoutStates);
             foreach (var path in _rootLayoutPaths) _window.RetainElementPath(path);
         }
         else
@@ -98,14 +156,20 @@ internal sealed class WindowViewCache(Window window, AppCore core)
 
     internal ulong TrackedReads => _trackedReads;
     internal void MeasuredRoot(ulong before) => _nextMeasuredEntity = before != _trackedReads;
-    internal void CaptureRootLayout() => _nextRootLayoutEntities.UnionWith(_nextRenderedEntities);
+    internal void CaptureRootLayout()
+    {
+        _nextRootLayoutEntities.UnionWith(_nextRenderedEntities);
+        if (_nextStates is not null) (_nextLayoutStates ??= new()).UnionWith(_nextStates);
+    }
 
     internal void CommitDependencies()
     {
         _nextRenderedEntities.RemoveWhere(id => !_core.IsAlive(id));
         (_renderedEntities, _nextRenderedEntities) = (_nextRenderedEntities, _renderedEntities);
+        (_states, _nextStates) = (_nextStates, _states);
         if (!IsPaintOnlyViewFrame)
         {
+            (_layoutStates, _nextLayoutStates) = (_nextLayoutStates, _layoutStates);
             _nextRootLayoutEntities.RemoveWhere(id => !_core.IsAlive(id));
             (_rootLayoutEntities, _nextRootLayoutEntities) = (_nextRootLayoutEntities, _rootLayoutEntities);
             (_rootLayoutPaths, _nextRootLayoutPaths) = (_nextRootLayoutPaths, _rootLayoutPaths);
@@ -119,6 +183,8 @@ internal sealed class WindowViewCache(Window window, AppCore core)
     {
         _rowScratch?.ShrinkPool(RowLayoutNodes);
         _trackingFrame = false;
+        _nextStates?.Clear();
+        _nextLayoutStates?.Clear();
         _divStyleStamp = 0;
         _lastDivBaseStyle = null;
         if (_window.IsClosed) _divBaseStyles.Clear();
@@ -135,6 +201,7 @@ internal sealed class WindowViewCache(Window window, AppCore core)
     internal void Close()
     {
         _rowScratch = null;
+        _states = _nextStates = _layoutStates = _nextLayoutStates = null;
         _renderedEntities.Clear();
         _rootLayoutEntities.Clear();
         _animatedViews.Clear();
@@ -353,6 +420,7 @@ internal sealed class WindowViewCache(Window window, AppCore core)
         public List<AccessCapture>? Children;
         List<Window.ElementPath>? _paths = expectedIds > 0 ? new(expectedIds) : null;
         Dictionary<PaintInput, ulong>? _paintInputs;
+        Dictionary<StateInput, ulong>? _stateReads;
         public LayoutEngine.RetainedLayout? Layout;
         /// <summary>A parent capture holds this one in its Children, so it is never emptied for reuse.</summary>
         public bool Attached;
@@ -373,12 +441,14 @@ internal sealed class WindowViewCache(Window window, AppCore core)
             Children?.Clear();
             _paths?.Clear();
             _paintInputs?.Clear();
+            _stateReads?.Clear();
             Layout = null;
             _checkedFrame = _checkedRevision = 0;
             _valid = false;
         }
 
         public void TrackPaintInput(PaintInput input) => (_paintInputs ??= new()).TryAdd(input, input.Version);
+        public void ReadState(StateInput state) => (_stateReads ??= new()).TryAdd(state, state.Version);
 
         public bool PaintInputsAreCurrent()
         {
@@ -398,6 +468,9 @@ internal sealed class WindowViewCache(Window window, AppCore core)
             _checkedFrame = cache._viewFrame;
             _checkedRevision = revision;
             _valid = false;
+            if (_stateReads is { } inputs)
+                foreach (var (state, version) in inputs)
+                    if (state.Version != version) return false;
             if (Reads is { } reads)
                 foreach (var (id, stamp) in reads)
                     if (!cache._core.IsCurrentDependency(id, stamp.Notify) || cache.AnimationStamp(id) != stamp.Animation)
@@ -411,6 +484,7 @@ internal sealed class WindowViewCache(Window window, AppCore core)
         public void Retain(WindowViewCache cache)
         {
             if (Layout is { } layout) cache.Layout.Retain(layout);
+            if (_stateReads is { } inputs) (cache._nextStates ??= new()).Inputs.UnionWith(inputs.Keys);
             if (_paths is { } paths)
                 foreach (var path in paths) cache._window.RetainElementPath(path);
             if (Reads is { } reads)

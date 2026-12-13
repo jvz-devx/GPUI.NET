@@ -296,7 +296,8 @@ run time are not checked.
 **Severity:** Warning. **Category:** `Gpx.Notify`. **Code fix:** yes, when the body returns void and has no explicit `return`,
 `throw`, `break` or `goto`.
 
-Gpx can reuse a view until the view or an entity it read notifies, a global changes, or the window refreshes.
+Assignments to [`State<T>.Value`](API-GUIDE.md#simple-state) redraw readers and don't need a notify.
+They don't cover writes to plain fields in the same handler. GPX2001 can't detect in-place edits behind `.Value`.
 A click listener that changes a field `Render` reads and returns can leave the old frame on screen. The test
 `GPX2001/evidence` clicks a headless window: without a notify the view does not render again, with one it does.
 

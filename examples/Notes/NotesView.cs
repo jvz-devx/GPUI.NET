@@ -22,15 +22,18 @@ public sealed class NotesView : IRender<NotesView>
     readonly ScrollHandle _editorScroll = new();
     readonly FocusHandle _focus;
     readonly Func<string> _folder;
-    IReadOnlyList<int> _visible;
+    readonly State<IReadOnlyList<int>> _visible;
+    readonly State<int?> _current = new(null, nameof(CurrentId));
+    readonly State<Pending?> _pending = new(null, nameof(PendingAction));
+    readonly State<string> _status = new("", nameof(Status));
     string _query = "";
-    string _saved = "";
+    readonly State<string> _saved = new("", "Saved body");
 
-    public int? CurrentId { get; private set; }
-    public Pending? PendingAction { get; private set; }
-    public string Status { get; private set; } = "";
-    public IReadOnlyList<int> Visible => _visible;
-    public bool IsDirty(App cx) => CurrentId is not null && _editor.Read(cx).Text != _saved;
+    public int? CurrentId => _current.Value;
+    public Pending? PendingAction => _pending.Value;
+    public string Status => _status.Value;
+    public IReadOnlyList<int> Visible => _visible.Value;
+    public bool IsDirty(App cx) => CurrentId is not null && _editor.Read(cx).Text != _saved.Value;
     public Entity<TextInput> Editor => _editor;
     public Entity<TextInput> Search => _search;
     public ScrollHandle EditorScroll => _editorScroll;
@@ -44,41 +47,34 @@ public sealed class NotesView : IRender<NotesView>
         _focus = cx.FocusHandle();
         _search = TextInput.New(cx, placeholder: "Search notes");
         _editor = TextInput.NewMultiLine(cx);
-        _visible = store.Read(cx).All;
+        _visible = new(store.Read(cx).All, nameof(Visible));
 
         cx.Subscribe<TextInput, TextInputChanged>(_search, (self, _, e, c) => { self._query = e.Text; self.Refilter(c); });
-        cx.Subscribe<TextInput, TextInputChanged>(_editor, (self, _, _, c) => c.Notify());
+        // The store changes its notes in place. Rebuild search results only on a store or query change.
         cx.Observe(store, (self, _, c) => self.Refilter(c));
-        cx.Observe(settings, (self, _, c) => c.Notify());
         var self = cx.Entity;
         window.OnShouldClose((w, app) => self.Update(app, (v, c) => v.AllowClose(w, c)));
 
-        if (_visible.Count > 0) Load(_visible[0], cx);
+        if (Visible.Count > 0) Load(Visible[0], cx);
         window.Focus(_editor.Read(cx).FocusHandle);
     }
 
-    void Refilter(Context<NotesView> cx)
-    {
-        _visible = _store.Read(cx).Search(_query);
-        cx.Notify();
-    }
+    void Refilter(Context<NotesView> cx) => _visible.Value = _store.Read(cx).Search(_query);
 
     void Load(int id, Context<NotesView> cx)
     {
         var body = _store.Read(cx).Get(id).Body;
-        CurrentId = id;
-        _saved = body;
+        _current.Value = id;
+        _saved.Value = body;
         _list.Select(id);
         _editor.Update(cx, (t, c) => t.SetText(body, c));
-        cx.Notify();
     }
 
     // Asks before throwing edits away: runs now when the note is saved, otherwise once the dialog is answered.
     void Guard(Pending action, Window window, Context<NotesView> cx)
     {
         if (!IsDirty(cx)) { Run(action, window, cx); return; }
-        PendingAction = action;
-        cx.Notify();
+        _pending.Value = action;
     }
 
     void Run(Pending action, Window window, Context<NotesView> cx)
@@ -104,23 +100,20 @@ public sealed class NotesView : IRender<NotesView>
     void Resolve(Answer answer, Window window, Context<NotesView> cx)
     {
         if (PendingAction is not { } action) return;
-        PendingAction = null;
+        _pending.Value = null;
         if (answer == Answer.Cancel)
         {
             if (CurrentId is { } id) _list.Select(id);
-            cx.Notify();
             return;
         }
         if (answer == Answer.Save) SaveCurrent(cx);
         Run(action, window, cx);
-        cx.Notify();
     }
 
     bool AllowClose(Window window, Context<NotesView> cx)
     {
         if (!IsDirty(cx)) return true;
-        PendingAction = new CloseMain();
-        cx.Notify();
+        _pending.Value = new CloseMain();
         return false;
     }
 
@@ -131,9 +124,8 @@ public sealed class NotesView : IRender<NotesView>
         var path = _store.Read(cx).Get(id).Path;
         if (path is not null) File.WriteAllText(path, text);
         _store.Update(cx, (s, c) => s.Save(id, text, null, c));
-        _saved = text;
-        Status = path is null ? "Saved" : $"Saved to {Path.GetFileName(path)}";
-        cx.Notify();
+        _saved.Value = text;
+        _status.Value = path is null ? "Saved" : $"Saved to {Path.GetFileName(path)}";
     }
 
     void PromptSaveAs(Context<NotesView> cx)
@@ -149,9 +141,8 @@ public sealed class NotesView : IRender<NotesView>
                 var text = v._editor.Read(c).Text;
                 File.WriteAllText(path, text);
                 v._store.Update(c, (s, sc) => s.Save(id, text, path, sc));
-                if (v.CurrentId == id) v._saved = text;
-                v.Status = $"Saved to {Path.GetFileName(path)}";
-                c.Notify();
+                if (v.CurrentId == id) v._saved.Value = text;
+                v._status.Value = $"Saved to {Path.GetFileName(path)}";
             });
         });
     }
@@ -171,7 +162,7 @@ public sealed class NotesView : IRender<NotesView>
                 v.Refilter(c);
                 v.Load(id, c);
                 v._list.ScrollToRevealItem(id);
-                v.Status = $"Opened {Path.GetFileName(path)}";
+                v._status.Value = $"Opened {Path.GetFileName(path)}";
             });
         });
     }
@@ -185,7 +176,8 @@ public sealed class NotesView : IRender<NotesView>
 
     int IndexOfVisible(int id)
     {
-        for (int i = 0; i < _visible.Count; i++) if (_visible[i] == id) return i;
+        var visible = Visible;
+        for (int i = 0; i < visible.Count; i++) if (visible[i] == id) return i;
         return -1;
     }
 
@@ -226,8 +218,8 @@ public sealed class NotesView : IRender<NotesView>
                 .OnAction(cx.Listener<FocusList>((v, _, w, c) => v.FocusList(w, c)))
                 .OnAction(cx.Listener<ClearSearch>((v, _, _, c) => v.ClearQuery(c)))
                 .Child(Kit.TextField(_search).AriaLabel("Search notes")))
-            .Child(Ui.Div().Child($"{_visible.Count:N0} of {store.Count:N0} notes").TextSize(Length.Px(12)))
-            .Child(Kit.ListBox("notes", _list, _visible, id => store.Get(id).Title).AriaLabel("Notes").Fill()
+            .Child(Ui.Div().Child($"{Visible.Count:N0} of {store.Count:N0} notes").TextSize(Length.Px(12)))
+            .Child(Kit.ListBox("notes", _list, Visible, id => store.Get(id).Title).AriaLabel("Notes").Fill()
                 .OnSelectionChange(cx.Listener<IReadOnlyCollection<int>>((v, sel, w, c) => v.SelectionChanged(sel, w, c)))
                 .OnActivate(cx.Listener<int>((v, _, w, c) => w.Focus(v._editor.Read(c).FocusHandle))));
 
@@ -266,7 +258,7 @@ public sealed class NotesView : IRender<NotesView>
 
     void FocusList(Window window, Context<NotesView> cx)
     {
-        if (_visible.Count == 0) return;
+        if (Visible.Count == 0) return;
         if (CurrentId is { } id && IndexOfVisible(id) >= 0) { _list.Select(id); _list.ScrollToRevealItem(id); }
         _list.FocusHandle?.Focus(window);
         cx.Notify();

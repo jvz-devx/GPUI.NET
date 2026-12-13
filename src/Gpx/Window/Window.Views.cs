@@ -10,7 +10,7 @@ public sealed partial class Window
 
     /// <summary>
     /// Plain view reuse (default on; GPX_VIEW_REUSE=0 turns it off for new windows). On: a view used as an element renders
-    /// again only when it, or an entity it read while rendering, was notified or animated, its inherited text style changed, a
+    /// again when a State value it read changed, it or an entity it read was notified or animated, its inherited text style changed, a
     /// global changed, or the window was refreshed (<see cref="Refresh()"/>); otherwise its last element tree is laid out again in place. When that
     /// layout puts every box of the view where it was, and nothing its layout, prepaint or paint read changed, the hitboxes,
     /// listeners, dispatch nodes, tab stops and scene primitives it registered when last painted are replayed instead of

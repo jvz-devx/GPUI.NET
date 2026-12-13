@@ -10,6 +10,8 @@ On a sampled frame, Gpx renders a plain child view it could have reused and comp
 recorded scene for that view. It shows the fresh result. A mismatch prints the view type, entity and first different
 primitive to stderr. Open DevTools and select an element to see the last warning under **frame** > **stale view**,
 or read `window.Diagnostics.LastStaleViewWarning`. Check for a missing `cx.Notify()` or `cx.Observe(...)` first.
+For [`State<T>`](API-GUIDE.md#simple-state), check for in-place edits behind `.Value`. Assigning a different
+value invalidates the recording. With the inspector open, look for `StateChanged` and the optional cell name.
 Time, randomness and other untracked inputs can also change the output.
 
 The check needs another full frame, for example when a sibling notifies. It doesn't request a frame itself.

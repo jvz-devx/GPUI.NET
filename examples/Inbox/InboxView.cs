@@ -23,20 +23,25 @@ public sealed class InboxView : IRender<InboxView>
     readonly ScrollHandle _detailScroll = new();
     readonly FocusHandle _focus;
     readonly WeakEntity<InboxView> _self;
-    IReadOnlyList<Row> _rows = [];
+    readonly State<IReadOnlyList<Row>> _rows = new([], nameof(Rows));
     string _query = "";
-    SortOrder _order = SortOrder.Newest;
-    bool _unreadOnly, _starredOnly, _dark;
+    readonly State<SortOrder> _order = new(SortOrder.Newest, nameof(Order));
+    readonly State<bool> _unreadOnly = new(false, "Unread only"), _starredOnly = new(false, "Starred only");
+    readonly State<bool> _dark = new(false, nameof(Dark));
+    readonly State<int?> _selected = new(null, nameof(SelectedId));
+    readonly State<bool> _composing = new(false, nameof(Composing));
+    readonly State<bool> _confirming = new(false, nameof(ConfirmingDelete));
+    readonly State<string> _status = new("", nameof(Status));
 
-    public int? SelectedId { get; private set; }
-    public bool Composing { get; private set; }
-    public bool ConfirmingDelete { get; private set; }
-    public string Status { get; private set; } = "";
-    public IReadOnlyList<Row> Rows => _rows;
+    public int? SelectedId => _selected.Value;
+    public bool Composing => _composing.Value;
+    public bool ConfirmingDelete => _confirming.Value;
+    public string Status => _status.Value;
+    public IReadOnlyList<Row> Rows => _rows.Value;
     public Mailbox Mail => _mail;
     public ListState List => _list;
-    public SortOrder Order => _order;
-    public bool Dark => _dark;
+    public SortOrder Order => _order.Value;
+    public bool Dark => _dark.Value;
 
     public InboxView(Mailbox mail, Window window, Context<InboxView> cx)
     {
@@ -47,34 +52,36 @@ public sealed class InboxView : IRender<InboxView>
         _to = TextInput.New(cx, placeholder: "name@example.com");
         _subject = TextInput.New(cx);
         _body = TextInput.NewMultiLine(cx);
-        cx.Subscribe<TextInput, TextInputChanged>(_filter, (self, _, e, c) => { self._query = e.Text; self.Refilter(c); });
-        Refilter(cx);
+        cx.Subscribe<TextInput, TextInputChanged>(_filter, (self, _, e, _) => { self._query = e.Text; self.Refilter(); });
+        Refilter();
         if (FirstMessage() is { } first) Select(first, cx);
         window.Focus(_focus);
     }
 
     int? FirstMessage()
     {
-        foreach (var r in _rows) if (r.Message is { } m) return m.Id;
+        foreach (var r in Rows) if (r.Message is { } m) return m.Id;
         return null;
     }
 
-    void Refilter(Context<InboxView> cx)
+    void Refilter()
     {
-        _rows = _mail.Rows(_query, _unreadOnly, _starredOnly, _order);
-        _list.Reset(_rows.Count);
-        cx.Notify();
+        _rows.Value = _mail.Rows(_query, _unreadOnly.Value, _starredOnly.Value, Order);
+        _list.Reset(Rows.Count);
     }
 
     int IndexOf(int id)
     {
-        for (int i = 0; i < _rows.Count; i++) if (_rows[i].Message?.Id == id) return i;
+        var rows = Rows;
+        for (int i = 0; i < rows.Count; i++) if (rows[i].Message?.Id == id) return i;
         return -1;
     }
 
     void Select(int id, Context<InboxView> cx)
     {
-        SelectedId = id;
+        // Reselecting the same message can still clear its unread flag and reset the scroll handle.
+        bool same = SelectedId == id;
+        _selected.Value = id;
         var m = _mail.Get(id);
         if (m.Unread)
         {
@@ -83,29 +90,30 @@ public sealed class InboxView : IRender<InboxView>
             if (IndexOf(id) is >= 0 and var i) _list.RemeasureItems(new ItemRange(i, i + 1));
         }
         _detailScroll.Offset = Point.Zero;
-        cx.Notify();
+        if (same) cx.Notify();
     }
 
     void Move(int delta, Context<InboxView> cx)
     {
         int index = SelectedId is { } id ? IndexOf(id) : -1;
-        for (int i = index + delta; i >= 0 && i < _rows.Count; i += delta)
+        var rows = Rows;
+        for (int i = index + delta; i >= 0 && i < rows.Count; i += delta)
         {
-            if (_rows[i].Message is not { } m) continue;
+            if (rows[i].Message is not { } m) continue;
             Select(m.Id, cx);
             _list.ScrollToRevealItem(i);
             return;
         }
     }
 
-    void SetOrder(SortOrder order, Context<InboxView> cx) { _order = order; Refilter(cx); }
+    void SetOrder(SortOrder order) { _order.Value = order; Refilter(); }
 
     void ToggleStar(Context<InboxView> cx)
     {
         if (SelectedId is not { } id) return;
         var m = _mail.Get(id);
         m.Starred = !m.Starred;
-        if (_starredOnly) Refilter(cx); else cx.Notify();
+        if (_starredOnly.Value) Refilter(); else cx.Notify();
     }
 
     void MarkUnread(Context<InboxView> cx)
@@ -118,42 +126,39 @@ public sealed class InboxView : IRender<InboxView>
 
     void Delete(Context<InboxView> cx)
     {
-        ConfirmingDelete = false;
-        if (SelectedId is not { } id) { cx.Notify(); return; }
+        _confirming.Value = false;
+        if (SelectedId is not { } id) return;
         int index = IndexOf(id);
         var subject = _mail.Get(id).Subject;
         _mail.Delete(id);
-        SelectedId = null;
-        Refilter(cx);
-        for (int i = Math.Max(0, index); i < _rows.Count; i++) if (_rows[i].Message is { } next) { Select(next.Id, cx); break; }
-        Status = $"Deleted “{subject}”";
-        cx.Notify();
+        _selected.Value = null;
+        Refilter();
+        var rows = Rows;
+        for (int i = Math.Max(0, index); i < rows.Count; i++) if (rows[i].Message is { } next) { Select(next.Id, cx); break; }
+        _status.Value = $"Deleted “{subject}”";
     }
 
     void OpenCompose(Window window, Context<InboxView> cx, Message? replyTo = null)
     {
-        Composing = true;
+        _composing.Value = true;
         _to.Update(cx, (t, c) => t.SetText(replyTo?.From.Email ?? "", c));
         _subject.Update(cx, (t, c) => t.SetText(replyTo is null ? "" : "Re: " + replyTo.Subject, c));
         _body.Update(cx, (t, c) => t.SetText("", c));
-        cx.Notify();
     }
 
     void Send(Window window, Context<InboxView> cx)
     {
         var to = _to.Read(cx).Text;
         if (to.Length == 0) return;
-        Composing = false;
-        Status = $"Sent to {to}";
+        _composing.Value = false;
+        _status.Value = $"Sent to {to}";
         cx.ShowToast("Message sent", to);
-        cx.Notify();
     }
 
     void SetDark(bool dark, Context<InboxView> cx)
     {
-        _dark = dark;
+        _dark.Value = dark;
         cx.SetKitAppearance(dark ? ThemeAppearance.Dark : ThemeAppearance.Light);
-        cx.Notify();
     }
 
     public IIntoElement Render(Window window, Context<InboxView> cx)
@@ -167,22 +172,22 @@ public sealed class InboxView : IRender<InboxView>
             .Child(Ui.Div().FontWeight(t.Typography.Semibold).Child("Inbox"))
             .Child(Badge($"{_mail.UnreadCount:N0} unread", c.Primary, c.PrimaryForeground))
             .Child(Ui.Div().W(Length.Px(260)).Child(Kit.TextField(_filter).AriaLabel("Filter messages")))
-            .Child(Kit.DropdownMenu("sort", "Sort: " + _order).Variant(ButtonVariant.Outline).Items(
-                Kit.MenuItem("Newest first").Checked(_order == SortOrder.Newest).OnSelect(Do((v, c2) => v.SetOrder(SortOrder.Newest, c2))),
-                Kit.MenuItem("Oldest first").Checked(_order == SortOrder.Oldest).OnSelect(Do((v, c2) => v.SetOrder(SortOrder.Oldest, c2))),
-                Kit.MenuItem("By sender").Checked(_order == SortOrder.Sender).OnSelect(Do((v, c2) => v.SetOrder(SortOrder.Sender, c2)))))
+            .Child(Kit.DropdownMenu("sort", "Sort: " + Order).Variant(ButtonVariant.Outline).Items(
+                Kit.MenuItem("Newest first").Checked(Order == SortOrder.Newest).OnSelect(Do((v, _) => v.SetOrder(SortOrder.Newest))),
+                Kit.MenuItem("Oldest first").Checked(Order == SortOrder.Oldest).OnSelect(Do((v, _) => v.SetOrder(SortOrder.Oldest))),
+                Kit.MenuItem("By sender").Checked(Order == SortOrder.Sender).OnSelect(Do((v, _) => v.SetOrder(SortOrder.Sender)))))
             .Child(Kit.Popover("filters", "Filters").Variant(ButtonVariant.Outline).Content(() => Ui.Div().Flex().FlexCol().Gap(10).W(Length.Px(220))
                 .Child(Ui.Div().FontWeight(t.Typography.Medium).Child("Show"))
-                .Child(Kit.Switch("unread-only", _unreadOnly).Label("Unread only")
-                    .OnChange(cx.Listener<bool>((v, on, _, c2) => { v._unreadOnly = on; v.Refilter(c2); })))
-                .Child(Kit.Switch("starred-only", _starredOnly).Label("Starred only")
-                    .OnChange(cx.Listener<bool>((v, on, _, c2) => { v._starredOnly = on; v.Refilter(c2); })))))
+                .Child(Kit.Switch("unread-only", _unreadOnly.Value).Label("Unread only")
+                    .OnChange(cx.Listener<bool>((v, on, _, _) => { v._unreadOnly.Value = on; v.Refilter(); })))
+                .Child(Kit.Switch("starred-only", _starredOnly.Value).Label("Starred only")
+                    .OnChange(cx.Listener<bool>((v, on, _, _) => { v._starredOnly.Value = on; v.Refilter(); })))))
             .Child(Ui.Div().Flex1())
-            .Child(Kit.Switch("dark", _dark).Label("Dark").OnChange(cx.Listener<bool>((v, on, _, c2) => v.SetDark(on, c2))))
+            .Child(Kit.Switch("dark", Dark).Label("Dark").OnChange(cx.Listener<bool>((v, on, _, c2) => v.SetDark(on, c2))))
             .Child(Kit.Button("Compose").Id("compose").Primary().Leading(Icon("mail", c.PrimaryForeground, 16))
                 .OnClick(cx.Listener<ClickEvent>((v, _, w, c2) => v.OpenCompose(w, c2))));
 
-        var list = Kit.ContextMenu("list-menu", Ui.List(_list, (i, w, app) => RowElement(_rows[i], t))
+        var list = Kit.ContextMenu("list-menu", Ui.List(_list, (i, w, app) => RowElement(Rows[i], t))
                 .Id("messages").Role(AccessibilityRole.List).AriaLabel("Messages").Flex1())
             .AriaLabel("Message actions").Fill()
             .Items(
@@ -190,12 +195,12 @@ public sealed class InboxView : IRender<InboxView>
                 Kit.MenuItem(selected?.Starred == true ? "Remove star" : "Star").Disabled(selected is null).OnSelect(Do((v, c2) => v.ToggleStar(c2))),
                 Kit.MenuSeparator(),
                 Kit.MenuItem("Delete…").Destructive().Disabled(selected is null)
-                    .OnSelect(Do((v, c2) => { v.ConfirmingDelete = true; c2.Notify(); })));
+                    .OnSelect(Do((v, _) => v._confirming.Value = true)));
 
         var sidebar = Ui.Div().Flex().FlexCol().W(Length.Px(380)).MinH(Length.Px(0)).BorderR(1).BorderColor(c.Border)
             .Child(list)
             .Child(Ui.Div().Px(12).Py(4).TextXs().TextColor(c.MutedForeground).BorderT(1).BorderColor(c.Border)
-                .Child($"{_rows.Count(r => r.Message is not null):N0} of {_mail.Count:N0} messages"));
+                .Child($"{Rows.Count(r => r.Message is not null):N0} of {_mail.Count:N0} messages"));
 
         var detail = selected is null
             ? Ui.Div().Flex1().Flex().ItemsCenter().JustifyCenter().TextColor(c.MutedForeground).Child("No message selected")
@@ -207,17 +212,17 @@ public sealed class InboxView : IRender<InboxView>
                 .Child(Kit.TextField(_subject).Label("Subject"))
                 .Child(Kit.TextArea(_body).Label("Message").Height(Length.Px(140))))
             .Footer(
-                Kit.Button("Cancel").Id("compose-cancel").Outline().OnClick(cx.Listener<ClickEvent>((v, _, _, c2) => { v.Composing = false; c2.Notify(); })),
+                Kit.Button("Cancel").Id("compose-cancel").Outline().OnClick(cx.Listener<ClickEvent>((v, _, _, _) => v._composing.Value = false)),
                 Kit.Button("Send").Id("compose-send").Primary().Disabled(_to.Read(cx).Text.Length == 0)
                     .OnClick(cx.Listener<ClickEvent>((v, _, w, c2) => v.Send(w, c2))))
-            .OnOpenChange(cx.Listener<bool>((v, open, _, c2) => { if (!open) { v.Composing = false; c2.Notify(); } }));
+            .OnOpenChange(cx.Listener<bool>((v, open, _, _) => { if (!open) v._composing.Value = false; }));
 
         var confirm = Kit.Dialog("confirm-delete", ConfirmingDelete).Alert().Title("Delete message")
             .Description(selected is null ? "" : $"Delete “{selected.Subject}” from {selected.From.Name}?")
             .Footer(
-                Kit.Button("Cancel").Id("delete-cancel").Outline().OnClick(cx.Listener<ClickEvent>((v, _, _, c2) => { v.ConfirmingDelete = false; c2.Notify(); })),
+                Kit.Button("Cancel").Id("delete-cancel").Outline().OnClick(cx.Listener<ClickEvent>((v, _, _, _) => v._confirming.Value = false)),
                 Kit.Button("Delete").Id("delete-confirm").Destructive().OnClick(cx.Listener<ClickEvent>((v, _, _, c2) => v.Delete(c2))))
-            .OnOpenChange(cx.Listener<bool>((v, open, _, c2) => { if (!open) { v.ConfirmingDelete = false; c2.Notify(); } }));
+            .OnOpenChange(cx.Listener<bool>((v, open, _, _) => { if (!open) v._confirming.Value = false; }));
 
         return Kit.Root(Ui.Div().Id("inbox").KeyContext(Context).TrackFocus(_focus).SizeFull().Flex().FlexCol().Bg(c.Background).TextColor(c.Foreground)
             .OnAction(cx.Listener<SelectNext>((v, _, _, c2) => v.Move(1, c2)))
@@ -271,7 +276,7 @@ public sealed class InboxView : IRender<InboxView>
             .Child(IconButton("reply", "Reply", c, cx.Listener<ClickEvent>((v, _, w, c2) => v.OpenCompose(w, c2, v._mail.Get(v.SelectedId!.Value)))))
             .Child(IconButton("star", m.Starred ? "Remove star" : "Star", c, cx.Listener<ClickEvent>((v, _, _, c2) => v.ToggleStar(c2))))
             .Child(IconButton("archive", "Mark as unread", c, cx.Listener<ClickEvent>((v, _, _, c2) => v.MarkUnread(c2))))
-            .Child(IconButton("trash", "Delete", c, cx.Listener<ClickEvent>((v, _, _, c2) => { v.ConfirmingDelete = true; c2.Notify(); })));
+            .Child(IconButton("trash", "Delete", c, cx.Listener<ClickEvent>((v, _, _, _) => v._confirming.Value = true)));
         var body = Ui.Div().Id("detail").Flex1().MinH(Length.Px(0)).OverflowYScroll().TrackScroll(_detailScroll).P(20).Flex().FlexCol().Gap(14)
             .Role(AccessibilityRole.Group).AriaLabel("Message")
             .Child(Ui.Div().Flex().FlexRow().ItemsCenter().Gap(12)

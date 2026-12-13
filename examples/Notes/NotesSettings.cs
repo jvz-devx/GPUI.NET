@@ -1,4 +1,4 @@
-// Settings shared by the main window and the settings window: both hold the same entity and observe it.
+// Each window tracks the settings it reads from the shared entity.
 using Gpx;
 using Gpx.ComponentKit;
 using Gpx.Styling;
@@ -10,8 +10,10 @@ public sealed class NotesSettings
 {
     public const float MinFontSize = 10, MaxFontSize = 28;
 
-    public bool Dark { get; private set; }
-    public float FontSize { get; private set; } = 14;
+    readonly State<bool> _dark = new(false, nameof(Dark));
+    readonly State<float> _fontSize = new(14, nameof(FontSize));
+    public bool Dark => _dark.Value;
+    public float FontSize => _fontSize.Value;
 
     /// <summary>The open settings window, if any (there is at most one).</summary>
     public WindowHandle<SettingsView>? Window { get; internal set; }
@@ -19,16 +21,9 @@ public sealed class NotesSettings
     public void SetDark(bool dark, Context<NotesSettings> cx)
     {
         if (Dark == dark) return;
-        Dark = dark;
+        _dark.Value = dark;
         cx.SetKitAppearance(dark ? ThemeAppearance.Dark : ThemeAppearance.Light);
-        cx.Notify();
     }
 
-    public void SetFontSize(float size, Context<NotesSettings> cx)
-    {
-        size = Math.Clamp(MathF.Round(size), MinFontSize, MaxFontSize);
-        if (FontSize == size) return;
-        FontSize = size;
-        cx.Notify();
-    }
+    public void SetFontSize(float size) => _fontSize.Value = Math.Clamp(MathF.Round(size), MinFontSize, MaxFontSize);
 }

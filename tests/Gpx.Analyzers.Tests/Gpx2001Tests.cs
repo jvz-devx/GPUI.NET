@@ -46,6 +46,20 @@ public static class Gpx2001Tests
             Assert.True(view.Renders > before, $"renders after a click with notify: {view.Renders}, before {before}");
         });
 
+        t.Test("State.Value writes need no notify and do not cover plain writes", () => Verify.Diagnostics("""
+            using Gpx;
+            sealed class View : IRender<View>
+            {
+                readonly State<int> count = new(0);
+                int plain;
+                public IIntoElement Render(Window window, Context<View> cx) =>
+                    Ui.Div().Id("view").Child($"{count.Value} {plain}")
+                        .OnClick(cx.Listener<ClickEvent>((self, _, _, _) => self.count.Value++));
+                public void Set(Context<View> cx) => count.Value = 3;
+                public void Both(Context<View> cx) { {|GPX2001:plain++|}; count.Value++; }
+            }
+            """));
+
         t.Test("writes in listeners, Update callbacks, observers and Context<T> methods are reported", () => Verify.Diagnostics("""
             using System.Collections.Generic;
             using Gpx;

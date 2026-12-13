@@ -8,8 +8,8 @@ description: Build, debug and test C# desktop applications with Gpx (GPUI.NET). 
 Start with the app's project files, window launcher, nearest view and its tests. Match the installed package version.
 In a generated solution, start at `GpxApp/Program.cs`, `GpxApp/MainView.cs` and `GpxApp.Tests/MainViewTests.cs`.
 
-Keep state in a view or shared entity. Build the element tree in `Render`. Change state in a synchronous handler and
-notify the entity whose state changed. If the screen updates only when resized, check that path first.
+Keep simple values in `State<T>` fields on a view or shared entity. Read `.Value` in `Render` and assign it
+in a synchronous handler. Use `cx.Notify()` for plain fields, in-place changes or entity observers.
 
 Read just the reference you need:
 

@@ -1,11 +1,23 @@
 # State and redraws
 
+For a counter, selection or setting, keep a field like `readonly State<int> count = new(0, "Count");`.
+Read `count.Value` in `Render` and write `count.Value++` in a handler. See [Tally](views.md).
+Only readers depend on that cell, including reads through getters. Equal assignments do nothing.
+Create and access cells on the UI thread, in one app. Writes during drawing throw. After background
+work, assign inside `weak.TryUpdate`. The inspector shows `StateChanged` with the optional name.
+
+Assign a new collection to update its readers. For a `State<string[]>`, `items.Value = [.. items.Value, next];`
+copies the array on each append. For frequent edits, use a plain list and notify after changing it.
+Changing an object inside `.Value` won't trigger a redraw. Assigning `.Value` never calls entity observers.
+
+## Entities and explicit notifications
+
 Create an entity once with `app.New(() => new Score())`. Keep its `Entity<Score>` handle and pass that handle to
 each interested view. Create a shared model outside the first window's builder if it must outlive that window.
 For a child view, retain the handle and pass it to `.Child(...)`. A plain model isn't drawable.
 
 Use `Read` for current values and `Update` for a synchronous mutation. The callback's context belongs to the entity
-being updated. Notify that entity after a change. During render Gpx tracks entity
+being updated. Notify that entity after changing plain fields or when observers need to run. During render Gpx tracks entity
 reads. Use `Observe` for a change that needs work outside render and `Subscribe` for a specific event and payload.
 
 ```csharp

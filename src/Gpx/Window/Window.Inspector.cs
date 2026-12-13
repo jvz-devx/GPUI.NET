@@ -32,12 +32,14 @@ public enum InvalidationKind
     Forced,
     /// <summary>The window's light/dark appearance changed.</summary>
     Appearance,
+    /// <summary>A value read while drawing changed. Detail is the optional state name.</summary>
+    StateChanged,
 }
 
 /// <summary>One reason a frame was requested.</summary>
 /// <param name="Kind">The kind of invalidation.</param>
-/// <param name="Entity">The entity that notified, for EntityNotified.</param>
-/// <param name="Detail">Extra text: the entity type, the input event type, the resize size.</param>
+/// <param name="Entity">The notifying entity for EntityNotified, or the reading view for StateChanged when known.</param>
+/// <param name="Detail">Extra text such as the entity type, state name, input event type or resize size.</param>
 public readonly record struct InvalidationReason(InvalidationKind Kind, EntityId? Entity = null, string? Detail = null)
 {
     /// <inheritdoc/>
@@ -144,8 +146,8 @@ public sealed partial class Window
     /// <summary>Schedules a redraw with an explicit reason (shows up in the inspector).</summary>
     /// <param name="reason">Recorded in the next <see cref="FrameReport.Reasons"/> while an inspector or diagnostics is on.</param>
     /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
-    /// <remarks>Any kind except EntityNotified, AnimationFrame and NextFrame re-renders every view, like <see cref="Refresh()"/>;
-    /// those three only request a frame. Does nothing on a closed window.</remarks>
+    /// <remarks>EntityNotified, StateChanged, AnimationFrame and NextFrame only request a frame.
+    /// Other kinds re-render every view like <see cref="Refresh()"/>. Does nothing on a closed window.</remarks>
     public void Refresh(InvalidationReason reason) { _core.CheckThread("Window.Refresh"); MarkDirty(reason); }
 
     internal void Invalidated(InvalidationKind kind, EntityId? entity = null, string? detail = null)

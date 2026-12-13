@@ -12,7 +12,7 @@ public sealed record Increment : IAction;
 public sealed class Tally : IRender<Tally>
 {
     readonly FocusHandle focus;
-    int count;
+    readonly State<int> count = new(0, "Count");
 
     public static void Bind(App app) => app.BindKeys(new KeyBinding("up", new Increment(), "Tally"));
 
@@ -22,11 +22,7 @@ public sealed class Tally : IRender<Tally>
         window.Focus(focus);
     }
 
-    void Add(Context<Tally> cx)
-    {
-        count++;
-        cx.Notify();
-    }
+    void Add() => count.Value++;
 
     public IIntoElement Render(Window window, Context<Tally> cx)
     {
@@ -34,9 +30,9 @@ public sealed class Tally : IRender<Tally>
         return Kit.Root(Ui.Div().SizeFull().Flex().FlexCol().P4().Gap2()
             .Bg(colors.Background).TextColor(colors.Foreground)
             .Id("tally").TrackFocus(focus).KeyContext("Tally")
-            .OnAction(cx.Listener<Increment>((self, _, _, c) => self.Add(c)))
-            .Child(Kit.Button($"Count: {count}").Id("increment")
-                .OnClick(cx.Listener<ClickEvent>((self, _, _, c) => self.Add(c)))));
+            .OnAction(cx.Listener<Increment>((self, _, _, _) => self.Add()))
+            .Child(Kit.Button($"Count: {count.Value}").Id("increment")
+                .OnClick(cx.Listener<ClickEvent>((self, _, _, _) => self.Add()))));
     }
 }
 ```
@@ -49,7 +45,7 @@ Use `.FocusVisible(...)` for the keyboard ring. Restore focus before removing a 
 ## Kit and layout
 
 - Wrap the window's content in `Kit.Root` so dialogs, menus and toasts have a host. Store open and checked flags
-  in the view. Pass them into `Kit.Dialog` or `Kit.Switch`, update them in the change callback and notify.
+  as `State<bool>` in the view. Pass `.Value` into `Kit.Dialog` or `Kit.Switch` and assign it in the change callback.
   For a text field, create one `TextInput.New(cx)` entity from `Gpx.Components` and pass it to `Kit.TextField`.
 - Give repeated controls and changing labels stable, distinct IDs. Kit buttons default to a label-derived ID.
   Prefer the built-in controls for keyboard and accessibility behavior.

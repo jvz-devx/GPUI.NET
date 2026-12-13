@@ -1,4 +1,4 @@
-// The settings window. It edits the same NotesSettings entity the main window observes, so changes show there at once.
+// The settings window edits the same NotesSettings entity the main window reads.
 using Gpx;
 using Gpx.ComponentKit;
 
@@ -20,7 +20,6 @@ public sealed class SettingsView : IRender<SettingsView>
     {
         _settings = settings;
         _focus = cx.FocusHandle();
-        cx.Observe(settings, (_, _, c) => c.Notify());
         window.Focus(_focus);
     }
 
@@ -37,7 +36,7 @@ public sealed class SettingsView : IRender<SettingsView>
             .Child(Ui.Div().Child($"Editor font size: {s.FontSize:0} px"))
             .Child(Kit.Slider("font-size", s.FontSize).Range(NotesSettings.MinFontSize, NotesSettings.MaxFontSize).Step(1)
                 .AriaLabel("Editor font size").ValueText(v => $"{v:0} px")
-                .OnChange((v, _, app) => settings.Update(app, (m, c) => m.SetFontSize((float)v, c))))
+                .OnChange((v, _, app) => settings.Update(app, (m, _) => m.SetFontSize((float)v))))
             .Child(Ui.Div().Flex().FlexRow().JustifyEnd()
                 .Child(Kit.Button("Close").Id("close-settings").OnClick((_, w, _) => w.Close()))));
     }

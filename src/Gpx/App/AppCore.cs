@@ -117,6 +117,8 @@ internal sealed class AppCore
     public readonly AppSubscriptions Subscriptions;
     public readonly AppGlobals Globals;
     internal readonly AppWindows WindowRegistry = new();
+    WeakReference<AppCore>? _stateOwner;
+    internal WeakReference<AppCore> StateOwner => _stateOwner ??= new(this);
     internal IReadOnlyList<Window> Windows => WindowRegistry.Snapshot;
 
     // ---- app units. Each owns one area and talks only to this hub, never to a sibling unit (GPA008, docs/ANALYZERS.md).

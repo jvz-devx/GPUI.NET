@@ -2025,6 +2025,7 @@ Gpx.InvalidationKind
   value Refresh = 2
   value RefreshPaint = 3
   value Resize = 5
+  value StateChanged = 12
 Gpx.InvalidationReason
   decl public readonly struct : System.IEquatable<Gpx.InvalidationReason>
   ctor public InvalidationReason(Gpx.InvalidationKind Kind, Gpx.EntityId? Entity = null, string? Detail = null)
@@ -3261,6 +3262,10 @@ Gpx.SpringState
   method public void Deconstruct(out float Position, out float Velocity)
   property public float Position { get; init; }
   property public float Velocity { get; init; }
+Gpx.State<T>
+  decl public sealed class
+  ctor public State(T initial, string? name = null)
+  property public T Value { get; set; }
 Gpx.StrikethroughStyle
   decl public readonly struct : System.IEquatable<Gpx.StrikethroughStyle>
   ctor public StrikethroughStyle(float Thickness = 1, Gpx.Rgba? Color = null)

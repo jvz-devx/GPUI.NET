@@ -547,8 +547,13 @@ public sealed partial class Window
             Replay.BeginFrame();
             ViewCache.BeginFrame(paintOnly);
             _scene.Clear();
-            if (retained is null) DrawRoot(_root!, app);
-            else Repaint(retained, app);
+            var outer = WindowViewCache.SwapDrawing(ViewCache);
+            try
+            {
+                if (retained is null) DrawRoot(_root!, app);
+                else Repaint(retained, app);
+            }
+            finally { WindowViewCache.SwapDrawing(outer); }
             if (IsClosed) return;
 
             CommitElementStates();

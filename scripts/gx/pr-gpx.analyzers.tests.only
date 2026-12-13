@@ -463,6 +463,7 @@ GPX2001/paths: early exits, split notifications, finally and helper chains
 GPX2001/paths: Listener and Spawn TryUpdate callbacks use their own context
 GPX2001/paths: tracked model reads cover methods and Update, with fixes
 GPX2001/evidence: a click listener that changes rendered state without a notify does not render again; with one it does
+GPX2001/State.Value writes need no notify and do not cover plain writes
 GPX2001/writes in listeners, Update callbacks, observers and Context<T> methods are reported
 GPX2001/notifies, refreshes, handing on the context, Render, constructors, initializers, self-observers and private methods whose callers notify are not reported
 GPX2001/a notify of another entity does not count, and one diagnostic is reported per body

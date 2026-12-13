@@ -156,4 +156,5 @@ return TestRunner.Run("Gpx.Core.Tests", args,
     TextAccessibilityTests.Register,
     AnimationPaintTests.Register,
     FrameProfileTests.Register,
-    WebInputTests.Register);
+    WebInputTests.Register,
+    ReactiveStateTests.Register);

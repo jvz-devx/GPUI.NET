@@ -17,7 +17,8 @@ It chooses the right host for each example. Entries ending in `Tests.cs` are in 
 | make a view | `class MyView : IRender<MyView> { public IIntoElement Render(Window window, Context<MyView> cx) => Ui.Div()...; }` | Counter/Counter.cs |
 | preview a view | `[Preview] static IIntoElement Sample() => Kit.Button("Save");` then [`gx preview`](DEV-LOOP.md#live-previews) | [KitGallery](../examples/KitGallery/GalleryView.cs) |
 | compose views | Keep the `Entity<ChildView>` from `cx.New<ChildView>(...)` and render it with `.Child(childEntity)`. `ChildView` must implement `IRender<ChildView>`; a model entity alone cannot be drawn. | [TextInput example](../examples/Gpx.Testing.Sample/SignUp.cs) |
-| re-render after a state change | change the field, then `cx.Notify()` | Counter.Add |
+| redraw readers of a value | keep a [`State<T>`](#simple-state), read `.Value` in `Render`, assign it in a handler | [NotesSettings](../examples/Notes/NotesSettings.cs) |
+| redraw after changing a plain field, or run observers | change the field, then `cx.Notify()` | Counter.Add |
 | share a model between views/windows | `var store = cx.New<TodoStore>(c => new TodoStore());` once, pass the `Entity<TodoStore>` to each view | ActionsTodo/Program.cs |
 | read a model | `store.Read(cx)` | everywhere |
 | change a model | `store.Update(cx, (s, c) => s.Add(text, c))` | TodoListView.AddFromInput |
@@ -81,6 +82,46 @@ It chooses the right host for each example. Entries ending in `Tests.cs` are in 
 | the Linux middle-click selection | `cx.WritePrimaryText(selected)` when the selection changes, `cx.ReadPrimaryText()` on middle click (null on macOS and Windows) | ExecutorThreadTests.cs |
 | test without a window server | `TestAppContext.New(size)`, `OpenWindow`, `Draw`, `SimulateClick/SimulateKeystrokes/DispatchAction` | examples/CounterTests |
 
+## Simple state
+
+Use `State<T>` for a value that should redraw its readers. Keep the cell on a view or a shared model.
+For example, the button below reads the count through a normal C# property:
+
+```csharp
+using Gpx;
+
+public sealed class Tally : IRender<Tally>
+{
+    readonly State<int> count = new(0, "Count");
+    string Label => $"Count: {count.Value}";
+
+    public IIntoElement Render(Window window, Context<Tally> cx) =>
+        Ui.Div().Id("add").Role(AccessibilityRole.Button).AriaLabel("Add one")
+            .Child(Label)
+            .OnClick(cx.Listener<ClickEvent>((self, _, _, _) => self.count.Value++));
+}
+```
+
+Gpx tracks reads during drawing. A different value schedules a frame for each window that read it.
+Views that didn't read it can reuse their trees. If a render stops reading the count, that view stops
+depending on it. Equal assignments do nothing (`EqualityComparer<T>.Default`). Several writes in one
+update share a frame. The optional name appears in the inspector as `StateChanged`, without the value.
+
+Create, read and write the cell on the UI thread. The first draw binds it to one app. Assigning during
+drawing throws, even for an equal value. From `Spawn`, await the background work and assign inside
+`weak.TryUpdate` on the UI thread. See [Save As in Notes](../examples/Notes/NotesView.cs).
+
+Use `cx.Notify()` for plain fields, changes inside mutable objects, or to run `Observe` callbacks.
+Assigning `.Value` doesn't notify the owning entity or emit an event. Keep `Entity<T>` for lifetime
+and shared updates, and use `Emit` and `Subscribe` for events with a payload. [Notes](../examples/Notes)
+uses cells for shared settings and observes the store to rerun a search after an edit.
+
+For collections, assign a new snapshot, for example `items.Value = [.. items.Value, next];` for a
+`State<string[]>`. This allocates an array and copies every existing entry, O(n) per append. Edits to
+items in place don't change the array reference. For large or frequently edited lists, mutate a model
+in `Update` and notify it. [Inbox](../examples/Inbox/InboxView.cs) replaces filtered rows and notifies
+after an in-place star change.
+
 ## Entities and views
 
 GPUI's `impl Render for Counter { fn render(...) -> impl IntoElement }` plus `cx.new(|_| Counter { count: 0 })` becomes
@@ -116,7 +157,7 @@ public sealed class Counter : IRender<Counter>
 - `cx.Listener<TEvent>(...)` gives the handler `self` (the view) and a `Context<T>`, like GPUI's `cx.listener`.
 - Parameterless constructor: `cx.New(() => new Counter())`. If the lambda takes the context, give the type argument:
   `cx.New<Counter>(context => ...)`.
-- A view used as a child element renders again only when it, or an entity it read while rendering, notified or
+- A child view renders again when a `State<T>` it read changes, when it or an entity it read notified or
   animated, when its inherited text style or a global changed, or when the window refreshed (`window.Refresh()`; focus,
   resize, activation and appearance changes refresh it too). Otherwise its last element tree is laid out again, and when
   every box lands where it was, the hitboxes, listeners and scene primitives it registered last time are replayed. The
@@ -333,9 +374,9 @@ see the [Counter self-test](../examples/Counter/CounterSelfTest.cs) and its
    GPU frames on the main thread.
 12. **`Window.OnNextFrame` runs before the next frame's tree is current.** Focus checks inside it see the old tree; check
    the current tree before changing the UI.
-13. **Notify the view whose `Render` reads what you changed.** A field of a plain object, a static, or state changed in an
-   `OnNextFrame` callback stays on screen until something notifies that view or refreshes the window: call `cx.Notify()`,
-   observe the entity that holds it (`cx.Observe`), or call `window.Refresh()`. State read only while a canvas paints
+13. **Notify after changing plain fields.** [`State<T>.Value`](#simple-state) tracks assignments. After a change to
+   untracked data, even in an `OnNextFrame` callback, a view can keep showing the old value. Call `cx.Notify()`,
+   observe the entity that holds it (`cx.Observe`), or call `window.Refresh()`. Untracked data read only while a canvas paints
    needs `window.RefreshPaint()`. [GPX2001](ANALYZERS.md#gpx2001) warns when a handler or context method has a path
    that changes rendered view or model state without notifying. The code fix adds the call when it can run on every path.
    To catch missed changes at runtime, run a Debug build with [`GPX_CHECK_VIEW_REUSE=1`](PERFORMANCE.md#stale-views).

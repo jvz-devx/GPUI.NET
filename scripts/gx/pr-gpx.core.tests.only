@@ -109,6 +109,17 @@ cached/cached view skips Render when its parent re-renders; notify, resize and r
 closing in the first next-frame callback stops the frame
 color math/FromRgb and FromRgba divide every byte by 255, and the Colors helpers agree
 color math/Transparent is default(Rgba), Black and White are opaque black and white
+reactive/render records do not retain released cells and cells do not retain apps
+reactive/a failed draw keeps the committed reads and restores the write guard
+reactive/changing a plain child read leaves siblings current under reuse checks
+reactive/a kept list row tracks its own cell until it scrolls out
+reactive/a second app cannot capture the first app's cell
+reactive/a handler batches writes and drops conditional reads
+reactive/shared state wakes both readers but not observers or an unrelated window
+reactive/a spawn result names the changed property in the inspector
+reactive/a cached child keeps its read across reuse and paint only frames
+reactive/a memoized component keeps then invalidates its own read
+reactive/worker and render writes fail before mutation
 regress/geometry: Contains is left and top inclusive, right and bottom exclusive; IsEmpty means no positive area
 regress/geometry: Intersect is the shared area or an empty size, and Intersects means it has positive area
 regress/geometry: Inset moves the origin and never leaves a negative size; Scale multiplies every edge and corner
