@@ -19,15 +19,21 @@ export async function start(runtime, canvas) {
     canvas.after(editor);
     editor.hidden = true;
     const tree = document.createElement("div");
+    tree.id = "gpx-tree";
+    canvas.setAttribute("role", "application");
+    canvas.setAttribute("aria-owns", tree.id);
     tree.style.cssText = "position:fixed;inset:0;pointer-events:none;opacity:0;overflow:hidden";
     canvas.after(tree);
-    let elements = new Map();
+    let elements = new Map(), nextId = 0;
     function mirrorTree(json) {
         const nodes = JSON.parse(json);
         const next = new Map();
         const order = new Map();
+        let focused;
         for (const node of nodes) {
             const el = elements.get(node.id) ?? document.createElement("div");
+            if (!el.id) el.id = "gpx-node-" + ++nextId;
+            if (node.focused && node.role !== "textbox") focused = el.id;
             next.set(node.id, el);
             const parent = node.parent < 0 ? tree : next.get(nodes[node.parent].id);
             const after = order.get(parent);
@@ -53,6 +59,8 @@ export async function start(runtime, canvas) {
             el.onfocus = () => win.AccessibleAction(node.id, true);
         }
         for (const [id, el] of elements) if (!next.has(id)) el.remove();
+        if (focused) canvas.setAttribute("aria-activedescendant", focused);
+        else canvas.removeAttribute("aria-activedescendant");
         elements = next;
     }
     let field = 0, composing = 0;

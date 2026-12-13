@@ -116,6 +116,31 @@ async function smoke(browser) {
     await control("button", "Save changes").waitFor();
     await page.keyboard.press("Escape");
     await control("button", "Save changes").waitFor({ state: "detached" });
+    await page.waitForFunction(() => {
+        const id = document.querySelector("canvas").getAttribute("aria-activedescendant");
+        return document.getElementById(id)?.getAttribute("aria-label") === "Open dialog";
+    });
+    await page.keyboard.press("Space");
+    await control("button", "Save changes").waitFor();
+    await page.keyboard.press("Escape");
+    await control("button", "Save changes").waitFor({ state: "detached" });
+
+    await page.keyboard.press("Control+k");
+    await page.waitForFunction(() => document.activeElement.tagName === "TEXTAREA");
+    await page.keyboard.type("toast");
+    await settle();
+    await page.keyboard.press("Enter");
+    await page.getByText("Toast from palette.", { exact: true }).waitFor();
+
+    // The grid writes directly to the asynchronous API. Do not touch the user's clipboard.
+    await page.evaluate(() => Object.defineProperty(navigator, "clipboard",
+        { value: { writeText: async text => { window.gridText = text; } } }));
+    await click("cell", "Ada 1");
+    for (const key of ["ArrowDown", "Shift+ArrowDown", "Shift+ArrowDown", "Control+c"]) {
+        await page.keyboard.press(key);
+        await settle();
+    }
+    assert.deepEqual((await page.evaluate(() => window.gridText)).split(/\r?\n/), ["Grace 2", "Alan 3", "Edsger 4"]);
     await click("button", "Sort by score");
     await control("button", "Original order").waitFor();
     await control("grid", "People").getByRole("cell", { name: "999" }).first().waitFor();
@@ -124,7 +149,7 @@ async function smoke(browser) {
     await page.waitForFunction(() => document.querySelector("canvas").getContext("2d").getImageData(12, 12, 1, 1).data[0] < 80);
     assert.equal(await canvas.getAttribute("data-renderer"), renderer);
     assert.deepEqual(errors, []);
-    console.log("PASS KitGallery: dialog, Escape, sorting 10,000 rows, dark theme");
+    console.log("PASS KitGallery: dialog focus, palette, grid selection, copy, sorting 10,000 rows, dark theme");
 }
 
 (async () => {
