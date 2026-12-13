@@ -70,6 +70,89 @@ Publish folder without `.dbg`/`.pdb` files, in MB (10^6 bytes).
 
 Linux sizes are from the final builds. Windows sizes are from the build at 1490670d that produced the Windows results.
 
+### Template and KitGallery, 2026-12-13
+
+These are separate builds, not the DataGrid benchmark above. Gpx numbers are bytes on disk, before and after the
+R16-SIZE changes on `653c2cbd`. The folder includes the executable and the one native library, without the separate
+`.dbg` or `.pdb` file. [MewUI's deployment table](https://mewui.aprillz.net/#deployment-size) reports the main
+executable in MB. The figures below are theirs, not reruns. They don't specify decimal or binary MB.
+
+| Target | Gpx app | Exe before | Exe after | Folder before | Folder after | MewUI exe |
+|---|---|---:|---:|---:|---:|---:|
+| linux-x64 | HelloGpx | 7,004,928 | 5,682,720 | 16,331,464 | 15,009,256 | 4.82 MB |
+| linux-x64 | KitGalleryLinux | 9,399,800 | 7,982,520 | 18,726,336 | 17,309,056 | 10.02 MB |
+| win-x64 | HelloGpx | 4,732,416 | 3,895,296 | 13,455,360 | 12,618,240 | 3.65 MB |
+| win-x64 | KitGalleryWin | 7,619,584 | 6,323,712 | 16,342,528 | 15,046,656 | 8.83 MB |
+| osx-arm64 | HelloGpx | n/a | n/a | n/a | n/a | 3.44 MB |
+| osx-arm64 | KitGallery | n/a | n/a | n/a | n/a | 8.02 MB |
+
+HelloGpx is the installed `gpx-app` template, including the click counter, two Kit buttons, theme switch and smoke test.
+KitGallery includes its test driver and capture code. MewUI has different controls and workloads. Its Linux backend is
+X11 with MewVG, Windows is Direct2D here, and macOS is MewVG on Metal. Gpx on Linux includes both Wayland and X11,
+wgpu and a software fallback. No Mac was available. A Mac build links native code statically, so it would count inside the executable.
+
+Linux ships `libwgpu_native.so` (9,326,536 bytes). The template drew 3/3 frames on X11 with hardware Vulkan.
+The gallery passed 22/22 self-test steps there. Private clipboard and native accessibility export weren't checked.
+
+Windows ships `wgpu_native.dll` (8,722,944 bytes). Both Windows measurements use the same renderer configuration,
+before the separate D3D11 default change. They measure publish output on the Windows VM, not window startup.
+When using built-in D3D11 without wgpu fallback, publish with `-p:GpxWgpu=false`. Verified after the size changes:
+the folders then contain only the executable and symbols, so the shipping totals are 3,895,296 and 6,323,712 bytes.
+The switch removes the DLL, not managed renderer code.
+
+#### What changed
+
+The Linux ILC dependency graph traced the legacy code-page provider to X11 input and `Process.Start` to an eagerly
+initialized `xdg-open` delegate. XIM now uses glibc's converters. Apps that never open a file externally no longer
+keep that launcher. ILC's map shows embedded resources falling from 636,045 to 23,281 bytes and
+`System.Diagnostics.Process` method code from 34,150 to zero. Kit itself contributed only 31,937 bytes of method code
+to the original template. Changing `UseSystemResourceKeys` saved zero bytes. Invariant globalization was already on.
+
+The template and examples omit managed stack traces on Native AOT Release publishes. This removes the method map
+(129,225 to 4 bytes on Linux), trims metadata and lets ILC fold identical methods. Pass `-p:StackTraceSupport=true`
+for crash reports with managed frames. The Gpx package leaves that choice to the app. It enables compact runtime
+data on win-x64 Release AOT (`-p:IlcDehydrate=false` to opt out).
+
+On Linux, keeping managed stack traces takes HelloGpx back to 6,088,400 bytes. Choosing
+`-p:OptimizationPreference=Size` with traces off brings it to 5,581,168 bytes on Linux and 3,828,224 on Windows.
+The latter rounds to 3.65 MiB, not 3.65 decimal MB. Neither build establishes a win over MewUI Hello World.
+Both default galleries are below MewUI's figures. These comparisons exclude native dependencies on both sides.
+
+#### Reproduce
+
+Use SDK 11.0.100 on each target OS, with the [pinned wgpu build](../../docs/WGPU.md#2-pin-and-provenance) staged.
+Use fresh output directories for each revision. The walkthrough's work directory must be outside the checkout.
+
+```sh
+dotnet run --file packaging/first-hour.cs -- --pack --aot --window off --work ../size-walk
+dotnet publish examples/KitGalleryLinux -c Release -r linux-x64 -o out/size-linux
+dotnet publish examples/KitGalleryWin -c Release -r win-x64 -o out/size-win
+```
+
+Run only the matching gallery command. Read file lengths in `../size-walk/publish` and the gallery output, not allocated blocks.
+For other template settings, republish `../size-walk/HelloGpx/HelloGpx` with `-t:Rebuild`, the target RID and a fresh output directory.
+Linux CI runs the same walkthrough with a window and fails above 6,000,000 executable bytes. Using the original
+feed with `--feed` instead of `--pack` failed at 7,004,928. Restoring traces alone on the new feed failed at 6,088,400.
+To inspect the template, set the MSBuild environment
+properties `IlcGenerateMapFile`, `IlcGenerateMstatFile` and `IlcGenerateDgmlFile` to `true` before the walkthrough.
+Look in `../size-walk/HelloGpx/HelloGpx/obj/Release/net11.0/<rid>/native` for the map, MSTAT and scan graph.
+
+#### Size versus speed
+
+On Linux X11, publishing CompareGpx at `653c2cbd` with `-p:OptimizationPreference=Size` instead of `Speed` reduced
+the executable from 8,048,288 to 7,530,432 bytes. Five interleaved runs on the UHD 630, medians [min, max]:
+
+| Metric | Speed | Size |
+|---|---:|---:|
+| Cold startup, ms | 201.3 [189.2, 235.4] | 188.1 [172.8, 196.3] |
+| Warm startup, ms | 142.6 [122.0, 169.9] | 164.2 [124.4, 187.7] |
+| Animated idle CPU, % of one core | 14.5 [11.3, 14.8] | 14.8 [13.0, 15.6] |
+
+The ranges overlap. The warm-start median was worse, so Size stays opt-in. The template uses the SDK's blended
+default and the examples retain Speed. [Summary and raw runs](results/linux-uhd630/2026-12-13/r16-size/summary.md).
+Use the [A/B recipe](README.md#quick-ab-of-one-scenario) with separate build trees, `--only startup,idle-anim`
+and an absolute `--out` path so the present hook can write its logs.
+
 ## Linux: startup, memory, idle CPU
 
 From `results/linux-uhd630/2026-12-11/main` (Gpx at 36bbceca; the later changes touch only resize and Wayland frame pacing).
