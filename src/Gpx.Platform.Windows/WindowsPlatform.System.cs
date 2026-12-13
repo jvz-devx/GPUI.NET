@@ -1,6 +1,7 @@
 // System integration (upstream gpui_windows platform.rs, display.rs, keyboard.rs, events.rs). Upstream reads appearance and
 // scrollbar auto-hide through WinRT UISettings; Gpx reads the per-user registry values behind them (read-only RegGetValueW).
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using Gpx.Platform.Windows.Interop;
 
 namespace Gpx.Platform.Windows;
@@ -12,6 +13,8 @@ public sealed unsafe partial class WindowsPlatform
     readonly List<Action> _onAppearance = [], _onKeyboardLayout = [], _onScrollbarSettings = [];
     WindowAppearance? _appearance;
     ScrollbarSettings? _scrollbarSettings;
+    RegistryValueWatcher? _scrollbarWatcher;
+    internal string ScrollbarAccessibilityKey { get; set; } = AccessibilityKey;
 
     // Id = the HMONITOR's low 32 bits; bounds are in the monitor's own logical pixels, like upstream.
     internal IReadOnlyList<PlatformDisplay> Displays
@@ -119,15 +122,36 @@ public sealed unsafe partial class WindowsPlatform
     internal void OnInputLanguageChange() => _dispatcher.DispatchOnMainThread(() => { foreach (var cb in _onKeyboardLayout.ToArray()) cb(); });
 
     // Windows 11 "Always show scrollbars" off (the default) = DynamicScrollbars 1 = auto-hide.
-    internal static ScrollbarSettings ReadScrollbarSettings() =>
-        WindowsScrollbarSettings.FromDynamicScrollbars(Advapi32.ReadDword(Advapi32.HKEY_CURRENT_USER, AccessibilityKey, "DynamicScrollbars"));
+    internal ScrollbarSettings ReadScrollbarSettings() =>
+        WindowsScrollbarSettings.FromDynamicScrollbars(Advapi32.ReadDword(Advapi32.HKEY_CURRENT_USER, ScrollbarAccessibilityKey, "DynamicScrollbars"));
 
     internal ScrollbarSettings ScrollbarSettings => _scrollbarSettings ??= ReadScrollbarSettings();
     internal bool ShouldAutoHideScrollbars => ScrollbarSettings.AutoHide;
-    internal void OnScrollbarSettingsChange(Action callback) => _onScrollbarSettings.Add(callback);
+
+    internal void OnScrollbarSettingsChange(Action callback)
+    {
+        _onScrollbarSettings.Add(callback);
+        StartScrollbarWatcher();
+    }
+
+    void StartScrollbarWatcher()
+    {
+        if (_scrollbarWatcher is not null || _shutdown || !OperatingSystem.IsWindows() || !ReferenceEquals(_native, Win32PlatformNative.Instance))
+            return;
+        _scrollbarWatcher = RegistryValueWatcher.TryStart(Advapi32.HKEY_CURRENT_USER, ScrollbarAccessibilityKey,
+            () => _dispatcher.DispatchOnMainThread(RefreshScrollbarSettings));
+    }
+
+    void StopScrollbarWatcher()
+    {
+        var watcher = _scrollbarWatcher;
+        _scrollbarWatcher = null;
+        watcher?.Dispose();
+    }
 
     internal void RefreshScrollbarSettings()
     {
+        if (_shutdown) return;
         var before = ScrollbarSettings;
         var now = ReadScrollbarSettings();
         if (now == before) return;
@@ -310,4 +334,75 @@ internal static class WindowsScrollbarSettings
 {
     public static ScrollbarSettings FromDynamicScrollbars(uint? dynamicScrollbars) =>
         new(AutoHide: dynamicScrollbars is not 0, TrackClick: ScrollbarTrackClick.Page);
+}
+
+/// <summary>Watches a registry key for value changes via RegNotifyChangeKeyValue. Windows 11 Settings ("Always show
+/// scrollbars") updates HKCU\Control Panel\Accessibility\DynamicScrollbars without broadcasting WM_SETTINGCHANGE.</summary>
+[SupportedOSPlatform("windows")]
+internal sealed unsafe class RegistryValueWatcher : IDisposable
+{
+    readonly Action _onChange;
+    readonly ManualResetEvent _stop = new(false);
+    readonly AutoResetEvent _changed = new(false);
+    readonly ManualResetEventSlim _armed = new(false);
+    readonly Thread _thread;
+    nint _key;
+    bool _disposed;
+
+    RegistryValueWatcher(nint key, Action onChange)
+    {
+        _key = key;
+        _onChange = onChange;
+        _thread = new Thread(Run) { IsBackground = true, Name = "gpx-win-regwatch" };
+        _thread.Start();
+        _armed.Wait();
+    }
+
+    public static RegistryValueWatcher? TryStart(nint root, string subKey, Action onChange)
+    {
+        nint key = 0;
+        fixed (char* k = subKey)
+            if (Advapi32.RegOpenKeyExW(root, k, 0, Advapi32.KEY_NOTIFY, &key) != 0 || key == 0)
+                return null;
+        return new RegistryValueWatcher(key, onChange);
+    }
+
+    void Run()
+    {
+        WaitHandle[] handles = [_stop, _changed];
+        bool added = false;
+        var safeHandle = _changed.SafeWaitHandle;
+        try
+        {
+            safeHandle.DangerousAddRef(ref added);
+            nint eventHandle = safeHandle.DangerousGetHandle();
+            bool armed = Advapi32.RegNotifyChangeKeyValue(_key, 0, Advapi32.REG_NOTIFY_CHANGE_LAST_SET, eventHandle, 1) == 0;
+            _armed.Set();
+            while (armed)
+            {
+                if (WaitHandle.WaitAny(handles) != 1) break;
+                // Re-arm before notifying so a back-to-back registry write is not missed.
+                armed = Advapi32.RegNotifyChangeKeyValue(_key, 0, Advapi32.REG_NOTIFY_CHANGE_LAST_SET, eventHandle, 1) == 0;
+                _onChange();
+            }
+        }
+        finally
+        {
+            _armed.Set();
+            if (added) safeHandle.DangerousRelease();
+            nint key = Interlocked.Exchange(ref _key, 0);
+            if (key != 0) Advapi32.RegCloseKey(key);
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _stop.Set();
+        _thread.Join();
+        _stop.Dispose();
+        _changed.Dispose();
+        _armed.Dispose();
+    }
 }

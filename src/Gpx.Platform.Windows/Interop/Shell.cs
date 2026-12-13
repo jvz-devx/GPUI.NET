@@ -62,8 +62,15 @@ internal static unsafe partial class Advapi32
 {
     public static readonly nint HKEY_CURRENT_USER = unchecked((nint)(int)0x80000001), HKEY_LOCAL_MACHINE = unchecked((nint)(int)0x80000002);
     public const uint RRF_RT_REG_SZ = 0x2, RRF_RT_REG_DWORD = 0x10;
+    public const uint KEY_NOTIFY = 0x0010, REG_NOTIFY_CHANGE_LAST_SET = 0x00000004;
     [LibraryImport("advapi32.dll")]
     public static partial int RegGetValueW(nint key, char* subKey, char* value, uint flags, uint* type, void* data, uint* size);
+    [LibraryImport("advapi32.dll")]
+    public static partial int RegOpenKeyExW(nint key, char* subKey, uint options, uint samDesired, nint* result);
+    [LibraryImport("advapi32.dll")]
+    public static partial int RegNotifyChangeKeyValue(nint key, int watchSubtree, uint notifyFilter, nint hEvent, int asynchronous);
+    [LibraryImport("advapi32.dll")]
+    public static partial int RegCloseKey(nint key);
 
     // Null when the key or value is missing (read-only, no key is created).
     public static uint? ReadDword(nint root, string subKey, string value)

@@ -365,6 +365,59 @@ static unsafe class SystemTests
             });
         });
 
+        W(t, "system/scrollbars: DynamicScrollbars registry writes update ScrollbarSettings live without WM_SETTINGCHANGE", () =>
+        {
+            string subKey = $@"Software\GpxTestDynamicScrollbars_{Environment.ProcessId}_{Guid.NewGuid():N}";
+            nint key = TestRegistryKey.Create(subKey);
+            try
+            {
+                var platform = new WindowsPlatform { ScrollbarAccessibilityKey = subKey };
+                try
+                {
+                    Assert.Equal(new ScrollbarSettings(AutoHide: true, TrackClick: ScrollbarTrackClick.Page), platform.ScrollbarSettings, "missing value defaults to auto-hide");
+                    int fired = 0, onUiThread = 0;
+                    platform.OnScrollbarSettingsChange(() => { fired++; if (platform.Dispatcher.IsMainThread) onUiThread++; });
+
+                    bool WaitFired(int want)
+                    {
+                        var sw = Stopwatch.StartNew();
+                        while (sw.Elapsed < TimeSpan.FromSeconds(3) && fired < want) { platform.PumpEvents(); Thread.Sleep(10); }
+                        return fired >= want;
+                    }
+
+                    // Windows 11 Settings writes DynamicScrollbars=0 ("Always show scrollbars" On) without WM_SETTINGCHANGE.
+                    TestRegistryKey.SetDword(key, "DynamicScrollbars", 0);
+                    Assert.True(WaitFired(1), "writing DynamicScrollbars=0 must notify without WM_SETTINGCHANGE");
+                    Assert.Equal(1, fired);
+                    Assert.Equal(1, onUiThread);
+                    Assert.Equal(new ScrollbarSettings(AutoHide: false, TrackClick: ScrollbarTrackClick.Page), platform.ScrollbarSettings);
+
+                    // Unrelated value in the same key must not fire callbacks.
+                    TestRegistryKey.SetDword(key, "MessageDuration", 5);
+                    for (int i = 0; i < 15; i++) { platform.PumpEvents(); Thread.Sleep(10); }
+                    Assert.Equal(1, fired, "unrelated value write fires nothing");
+
+                    // Flipping back to 1 (auto-hide) notifies live without WM_SETTINGCHANGE.
+                    TestRegistryKey.SetDword(key, "DynamicScrollbars", 1);
+                    Assert.True(WaitFired(2), "writing DynamicScrollbars=1 must notify without WM_SETTINGCHANGE");
+                    Assert.Equal(2, fired);
+                    Assert.Equal(2, onUiThread);
+                    Assert.Equal(new ScrollbarSettings(AutoHide: true, TrackClick: ScrollbarTrackClick.Page), platform.ScrollbarSettings);
+
+                    // Deleting the value keeps AutoHide=true, so no redundant callback fires.
+                    TestRegistryKey.DeleteValue(key, "DynamicScrollbars");
+                    for (int i = 0; i < 15; i++) { platform.PumpEvents(); Thread.Sleep(10); }
+                    Assert.Equal(2, fired, "deleting DynamicScrollbars keeps auto-hide without redundant callback");
+                }
+                finally { platform.Quit(); }
+            }
+            finally
+            {
+                if (key != 0) Advapi32.RegCloseKey(key);
+                TestRegistryKey.DeleteTree(subKey);
+            }
+        });
+
         W(t, "system/file dialogs: FileOpenDialog/FileSaveDialog objects accept Gpx's options (created on an STA thread, not shown)", () =>
         {
             uint open = WindowsPlatform.ProbeDialogOptions(true, FD.FOS_PICKFOLDERS | FD.FOS_ALLOWMULTISELECT | FD.FOS_FORCEFILESYSTEM);
@@ -399,5 +452,47 @@ static partial class MaxTrack
     const int SM_CXMAXTRACK = 59, SM_CYMAXTRACK = 60;
     [LibraryImport("user32.dll")] private static partial int GetSystemMetricsForDpi(int index, uint dpi);
     public static (int Width, int Height) For(uint dpi) => (GetSystemMetricsForDpi(SM_CXMAXTRACK, dpi), GetSystemMetricsForDpi(SM_CYMAXTRACK, dpi));
+}
+
+static unsafe partial class TestRegistryKey
+{
+    const uint KEY_SET_VALUE = 0x0002, KEY_CREATE_SUB_KEY = 0x0004, REG_DWORD = 4;
+
+    [LibraryImport("advapi32.dll")]
+    private static partial int RegCreateKeyExW(nint key, char* subKey, uint reserved, char* cls, uint options, uint sam, void* security, nint* result, uint* disposition);
+    [LibraryImport("advapi32.dll")]
+    private static partial int RegSetValueExW(nint key, char* valueName, uint reserved, uint type, void* data, uint size);
+    [LibraryImport("advapi32.dll")]
+    private static partial int RegDeleteValueW(nint key, char* valueName);
+    [LibraryImport("advapi32.dll")]
+    private static partial int RegDeleteTreeW(nint key, char* subKey);
+
+    public static nint Create(string subKey)
+    {
+        nint h = 0;
+        fixed (char* k = subKey)
+        {
+            int err = RegCreateKeyExW(Advapi32.HKEY_CURRENT_USER, k, 0, null, 0, KEY_SET_VALUE | KEY_CREATE_SUB_KEY, null, &h, null);
+            Assert.Equal(0, err, $"RegCreateKeyExW({subKey})");
+        }
+        return h;
+    }
+
+    public static void SetDword(nint key, string name, uint value)
+    {
+        fixed (char* n = name)
+            Assert.Equal(0, RegSetValueExW(key, n, 0, REG_DWORD, &value, sizeof(uint)), $"RegSetValueExW({name})");
+    }
+
+    public static void DeleteValue(nint key, string name)
+    {
+        fixed (char* n = name)
+            Assert.Equal(0, RegDeleteValueW(key, n), $"RegDeleteValueW({name})");
+    }
+
+    public static void DeleteTree(string subKey)
+    {
+        fixed (char* k = subKey) RegDeleteTreeW(Advapi32.HKEY_CURRENT_USER, k);
+    }
 }
 #pragma warning restore CA1416

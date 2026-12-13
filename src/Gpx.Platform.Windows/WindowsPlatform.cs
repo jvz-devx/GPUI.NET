@@ -170,6 +170,7 @@ public sealed unsafe partial class WindowsPlatform : IPlatformBackend
         }
         if (created is IDisposable text) Release(text.Dispose, "dispose text system");
         Release(UnregisterPowerNotification, "unregister power notifications");
+        Release(StopScrollbarWatcher, "stop scrollbar settings watcher");
         if (Vsync is not null) Release(Vsync.Dispose, "stop vsync");
 
         nint broadcast = _broadcastWindow, message = _dispatcher.MessageWindow;
