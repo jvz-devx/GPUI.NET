@@ -115,6 +115,20 @@ ui.Expect(ui.GetByRole(AccessibilityRole.Button, "Clicks: 1")).ToBeVisible();
 
 [Build the full counter app](docs/GETTING-STARTED.md#your-first-counter) · [Explore the desktop template](src/Gpx.Templates/content/gpx-app)
 
+## Live previews
+
+Mark a static method with `[Preview]` and run `gx preview` on its file. A native window shows the result and updates when you save. Build errors appear in the terminal, and the preview recovers once you fix them.
+
+```csharp
+[Preview] static IIntoElement SaveButton() => Kit.Button("Save");
+```
+
+```sh
+dotnet run --file scripts/gx.cs -- preview examples/KitGallery/GalleryView.cs
+```
+
+There is also a [VS Code extension](editors/vscode/README.md) that adds a **Preview** link above each `[Preview]` method. I don't use VS Code myself, but the extension works: it has been tested on macOS with hot reload and error recovery. If something doesn't work or you have feedback, please [open an issue](https://github.com/jvz-devx/GPUI.NET/issues).
+
 ## Documentation
 
 | Topic | Guides |
