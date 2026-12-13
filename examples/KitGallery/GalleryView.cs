@@ -1,5 +1,6 @@
 using Gpx;
 using Gpx.ComponentKit;
+using Gpx.ComponentKit.Base;
 using Gpx.Components;
 using Gpx.Examples;
 using Gpx.Styling;
@@ -61,10 +62,14 @@ public sealed class GalleryView : IRender<GalleryView>
     bool _sortedByScore;
     string _accent = "Neutral", _shape = "Soft";
     bool _compact, _motion = true;
+    readonly KitAnchor _themeSwitch = new();
+    ThemeReveal? _reveal;
+    internal TimeSpan PulseDuration => _reveal is null ? TimeSpan.Zero : ThemeReveal.Duration;
 
     public GalleryView(Window window, Context<GalleryView> cx)
     {
         Current = this;
+        cx.OnRelease((self, _) => self.EndReveal());
         cx.SetKitThemeOverride(GalleryTheme);
         _name = TextInput.New(cx, "", "Ada Lovelace");
         _email = TextInput.New(cx, "", "ada@example.com");
@@ -87,6 +92,112 @@ public sealed class GalleryView : IRender<GalleryView>
     public IGridRows<int> Rows => _rows;
 
     void SetStatus(string s, Window w) { Status = s; w.Refresh(); }
+
+    void SetDark(bool dark, Window window, App app)
+    {
+        if (Dark == dark) return;
+        // Capture the composite before retiring an interrupted reveal. Its last visible
+        // frame becomes the starting point if the user switches back mid-transition.
+        var previous = !app.ReduceMotion && app.KitTheme().MotionDuration > TimeSpan.Zero
+            ? window.CaptureFrame() : null;
+        EndReveal();
+        if (previous is not null && _themeSwitch.Bounds is { } toggle)
+        {
+            var origin = !window.LastInputWasKeyboard && toggle.Contains(window.MousePosition)
+                ? window.MousePosition : new Point(toggle.Left + 18, toggle.Center.Y);
+            _reveal = new ThemeReveal(app, previous, origin, window.ScaleFactor);
+        }
+        Dark = dark;
+        app.SetKitAppearance(dark ? ThemeAppearance.Dark : ThemeAppearance.Light);
+        SetStatus(dark ? "Dark theme." : "Light theme.", window);
+    }
+
+    void EndReveal()
+    {
+        _reveal?.Dispose();
+        _reveal = null;
+    }
+
+    // Equivalent to animating clip-path: circle() on the new view. The new UI is
+    // already interactive; only the pixels outside the circle show the previous frame.
+    sealed class ThemeReveal : IDisposable
+    {
+        internal static readonly TimeSpan Duration = TimeSpan.FromMilliseconds(500);
+        readonly RgbaImage _previous;
+        readonly SurfaceSource _overlay;
+        readonly Point _origin;
+        readonly float _reach;
+        readonly TimeSpan _start;
+
+        internal ThemeReveal(App app, RgbaImage previous, Point origin, float scale)
+        {
+            _previous = previous;
+            _origin = origin * scale;
+            _reach = float.Hypot(Math.Max(_origin.X, previous.Width - _origin.X),
+                                 Math.Max(_origin.Y, previous.Height - _origin.Y));
+            _overlay = SurfaceSource.Create(app);
+            _overlay.Resized += OnFirstPaint;
+            _start = app.Now;
+        }
+
+        public void Dispose() => _overlay.Dispose();
+
+        internal bool Finished(Window window, App app) =>
+            app.Now - _start >= Duration || app.ReduceMotion ||
+            MathF.Round(window.ViewportSize.Width * window.ScaleFactor) != _previous.Width ||
+            MathF.Round(window.ViewportSize.Height * window.ScaleFactor) != _previous.Height;
+
+        // CSS cubic-bezier(.4, 0, .2, 1): solve x(u) for time, then sample y(u).
+        static float Ease(float time)
+        {
+            float lo = 0, hi = 1;
+            for (int i = 0; i < 14; i++)
+            {
+                float u = (lo + hi) / 2;
+                float x = u * (1.2f + u * (-1.8f + 1.6f * u));
+                if (x < time) lo = u; else hi = u;
+            }
+            return lo * lo * (3 - 2 * lo);
+        }
+
+        void OnFirstPaint(SurfaceSource source, IntSize size) => Upload(0);
+
+        internal void Paint(Bounds bounds, bool _, Window window, App app)
+        {
+            if (_overlay.Size.Width > 0) Upload(_reach * Ease((float)((app.Now - _start) / Duration)));
+            window.PaintSurface(bounds, Corners.Zero, _overlay);
+        }
+
+        void Upload(float radius)
+        {
+            if (_overlay.TryBeginFrame() is not { } frame) return;
+            if (frame.Size.Width != _previous.Width || frame.Size.Height != _previous.Height)
+            {
+                frame.Cancel();
+                return;
+            }
+
+            // One horizontal cut per row. Reuse the surface buffers and copy only
+            // the parts of the old image that are still visible.
+            int width = frame.Size.Width;
+            var pixels = frame.Pixels;
+            for (int y = 0; y < frame.Size.Height; y++)
+            {
+                var old = _previous.Pixels.AsSpan(y * width * 4, width * 4);
+                var row = pixels.Slice(y * width * 4, width * 4);
+                float dy = y + 0.5f - _origin.Y;
+                float squared = radius * radius - dy * dy;
+                if (squared <= 0) { old.CopyTo(row); continue; }
+                float half = MathF.Sqrt(squared);
+                int left = Math.Clamp((int)MathF.Round(_origin.X - half), 0, width) * 4;
+                int right = Math.Clamp((int)MathF.Round(_origin.X + half), 0, width) * 4;
+                old[..left].CopyTo(row);
+                row[left..right].Clear();
+                old[right..].CopyTo(row[right..]);
+            }
+            frame.Submit();
+        }
+    }
 
     KitTheme GalleryTheme(KitTheme source)
     {
@@ -165,12 +276,7 @@ public sealed class GalleryView : IRender<GalleryView>
             .Child(Div().Flex().FlexRow().ItemsCenter().Gap(16)
                 .Child(Kit.Popover("customize", "Customize").Variant(ButtonVariant.Outline).Content(() => Customize(t)))
                 .Child(Kit.Button(PaletteButtonLabel(cx)).Outline().Small().Id("palette-button").OnClick((_, w, _) => { PaletteOpen = true; w.Refresh(); }))
-                .Child(Probe.Wrap("dark-switch", Kit.Switch("dark", Dark).Label("Dark").OnChange((v, w, app) =>
-                {
-                    Dark = v;
-                    app.SetKitAppearance(v ? ThemeAppearance.Dark : ThemeAppearance.Light);
-                    SetStatus(v ? "Dark theme." : "Light theme.", w);
-                }))));
+                .Child(Probe.Wrap("dark-switch", Kit.Switch("dark", Dark).Label("Dark").OnChange(SetDark).AnchoredBy(_themeSwitch))));
 
         var buttons = Card(t, "Buttons", "Choose a style and size for each action.",
             Row(Probe.Wrap("btn-primary", Kit.Button("Primary").OnClick((_, w, _) => SetStatus("Primary clicked.", w))),
@@ -286,10 +392,7 @@ public sealed class GalleryView : IRender<GalleryView>
             .Commands(
                 Kit.Command("Open dialog").Group("Actions").OnRun((w, _) => { DialogOpen = true; DialogOpens++; w.Refresh(); }),
                 Kit.Command("Show toast").Group("Actions").Keywords("notify message").OnRun((w, app) => { app.ShowToast("Hello from the palette"); SetStatus("Toast from palette.", w); }),
-                Kit.Command("Toggle dark theme").Group("Appearance").Keywords("theme light").OnRun((w, app) =>
-                {
-                    Dark = !Dark; app.SetKitAppearance(Dark ? ThemeAppearance.Dark : ThemeAppearance.Light); w.Refresh();
-                }),
+                Kit.Command("Toggle dark theme").Group("Appearance").Keywords("theme light").OnRun((w, app) => SetDark(!Dark, w, app)),
                 Kit.Command("Sort grid by score").Group("Data").OnRun((w, _) =>
                 {
                     _sortedByScore = true;
@@ -299,8 +402,18 @@ public sealed class GalleryView : IRender<GalleryView>
                 }))
             .OnOpenChange((v, w, _) => { PaletteOpen = v; w.Refresh(); });
 
-        return Probe.Wrap("root", Kit.Root(Div().Id("gallery").KeyContext("KitGallery").Size(Length.Full).Flex().FlexCol()
+        var gallery = Div().Id("gallery").KeyContext("KitGallery").Size(Length.Full).Flex().FlexCol()
             .OnAction<OpenPalette>((_, w, _) => { PaletteOpen = true; w.Refresh(); })
-            .Child(header).Child(body).Child(footer).Child(dialog).Child(palette)));
+            .Child(header).Child(body).Child(footer).Child(dialog).Child(palette);
+        if (_reveal is { } reveal)
+        {
+            if (reveal.Finished(window, cx) || t.MotionDuration <= TimeSpan.Zero) EndReveal();
+            else
+            {
+                window.RequestAnimationFrame();
+                gallery.Child(Canvas(static (_, _, _) => false, reveal.Paint).Absolute().Left(0).Top(0).SizeFull());
+            }
+        }
+        return Probe.Wrap("root", Kit.Root(gallery));
     }
 }

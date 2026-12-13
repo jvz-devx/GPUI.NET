@@ -119,7 +119,7 @@ download is needed. The `./gx` wrapper is macOS-only; on Linux call `dotnet` dir
 Free space: the test driver and `native/wgpu/fetch.sh` require 30 GiB free by default. `GPX_MIN_FREE_GIB` lowers
 the gate for small CI VMs (the headless workflow sets `10`). The minimum is 10; smaller values and non-integers are errors.
 
-For Linux desktop launch commands, see [Run on Linux x64](../README.md#run-on-linux-x64).
+For Linux desktop launch commands, see [Run on Linux x64](GETTING-STARTED.md#workbench-on-linux-x64).
 
 ## Windows commands
 

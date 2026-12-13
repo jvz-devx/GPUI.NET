@@ -197,13 +197,58 @@ dotnet run --project CounterCheck
 
 The check prints two `PASS:` lines and exits 0; a failure throws and exits nonzero. To see the window, run
 `dotnet run --project CounterApp` in a Linux desktop session (Wayland or X11, with the
-[libraries in the README](../README.md#run-on-linux-x64)). It renders on the CPU, so it needs no Vulkan driver or wgpu.
+[Linux libraries listed below](#workbench-on-linux-x64)). It renders on the CPU, so it needs no Vulkan driver or wgpu.
 
 ## Workbench on Linux x64
 
-On Linux, build [WorkbenchLinux](../examples/WorkbenchLinux) or [KitGalleryLinux](../examples/KitGalleryLinux) with the
-[Linux launch instructions](../README.md#run-on-linux-x64) (CPU rendering or Vulkan, required libraries,
-`GPX_LINUX_BACKEND`). Only launching needs a desktop session. To cross-publish from an Apple silicon Mac, stage the [Linux build](PACKAGING.md#feed-portability-pack-on-macos-verify-anywhere) first:
+Build [WorkbenchLinux](../examples/WorkbenchLinux) or [KitGalleryLinux](../examples/KitGalleryLinux) from the checkout root. Only launching needs a desktop session.
+
+Use the .NET SDK **11.0.100** pinned in `global.json`; Native AOT on Linux x64 needs `clang` and `lld`. With Nix flakes,
+`nix develop` at the checkout root supplies the SDK, `clang`, `lld` and the native libraries below, without a GPU
+renderer. `dotnet build scripts/gx/linux.slnf` builds the Linux launchers, test projects and their libraries;
+`dotnet run --file scripts/gx.cs -- test --group portable` runs the headless tests (no GPU, compositor or session bus).
+The full `Gpx.slnx` also builds AppKit apps and needs a Mac.
+
+| For | Libraries and environment |
+|---|---|
+| Native Wayland | A compositor session with `WAYLAND_DISPLAY`, `libwayland-client.so.0` and `libwayland-cursor.so.0` |
+| X11 or XWayland | An X server with `DISPLAY`, `libX11.so.6`, `libXi.so.6` and `libXrandr.so.2` |
+| Keyboard and text | `libxkbcommon.so.0`, `libfontconfig.so.1`, `libfreetype.so.6` and fonts. `libharfbuzz.so.0` enables complex shaping. The bidirectional text comparison tests use `libfribidi.so.0`. |
+| Optional graphics libraries | A Vulkan loader and driver for wgpu rendering, `librsvg-2` and `libcairo` for SVG, and `libwebp` and `libwebpdemux` for WebP. |
+
+### CPU rendering without wgpu
+
+These self-contained JIT builds need no display; run the last two commands in a Linux desktop session.
+
+```sh
+dotnet publish examples/WorkbenchLinux/WorkbenchLinux.csproj -c Release -r linux-x64 --self-contained -p:PublishAot=false -p:GpxWgpu=false -o out/WorkbenchLinux-cpu
+dotnet publish examples/KitGalleryLinux/KitGalleryLinux.csproj -c Release -r linux-x64 --self-contained -p:PublishAot=false -p:GpxWgpu=false -o out/KitGalleryLinux-cpu
+GPX_RENDERER=software ./out/WorkbenchLinux-cpu/Workbench
+GPX_RENDERER=software ./out/KitGalleryLinux-cpu/KitGalleryLinux
+```
+
+### Optional Vulkan rendering with wgpu
+
+`native/wgpu/fetch.sh` builds [pinned wgpu-native sources](WGPU.md#2-pin-and-provenance) with rustup, Cargo, clang and libclang (30 GiB free by default;
+`GPX_MIN_FREE_GIB` lowers it to as little as 10). Run the last two commands in a Wayland session with a Vulkan-capable
+GPU and driver.
+
+```sh
+native/wgpu/fetch.sh linux-x64
+dotnet publish examples/WorkbenchLinux/WorkbenchLinux.csproj -c Release -r linux-x64 --self-contained -p:PublishAot=false -p:GpxWgpu=true -o out/WorkbenchLinux
+dotnet publish examples/KitGalleryLinux/KitGalleryLinux.csproj -c Release -r linux-x64 --self-contained -p:PublishAot=false -p:GpxWgpu=true -o out/KitGalleryLinux
+GPX_RENDERER=wgpu GPX_LINUX_BACKEND=wayland ./out/WorkbenchLinux/Workbench --evidence out/wb
+GPX_RENDERER=wgpu ./out/KitGalleryLinux/KitGalleryLinux
+```
+
+For Native AOT, use `-p:PublishAot=true` and a separate output directory. Workbench's `--evidence` checks for a hardware
+Vulkan adapter, records the backend, adapter and frame checks in `out/wb/workbench-evidence.json`, and exits. The
+default `GPX_LINUX_BACKEND=auto` prefers Wayland when there is a display name or socket and a loadable client library;
+`GPX_LINUX_BACKEND=x11` forces X11.
+
+### Cross-publish from macOS
+
+To cross-publish from an Apple silicon Mac, stage the [Linux build](PACKAGING.md#feed-portability-pack-on-macos-verify-anywhere) first:
 
 ```sh
 ./gx bootstrap --no-run

@@ -1,6 +1,6 @@
 # Linux desktop backends
 
-`Gpx.Platform.Linux` implements native Wayland and X11. Set `GPX_LINUX_BACKEND=wayland` or `GPX_LINUX_BACKEND=x11`, or use the default `auto` (section 2). Both backends support wgpu on Vulkan and a CPU renderer. See the [Linux launch instructions](../README.md#run-on-linux-x64), [Wayland backend](WAYLAND-BACKEND.md) and [platform support](PLATFORMS.md#linux), which lists the tested desktops and known limitations.
+`Gpx.Platform.Linux` implements native Wayland and X11. Set `GPX_LINUX_BACKEND=wayland` or `GPX_LINUX_BACKEND=x11`, or use the default `auto` (section 2). Both backends support wgpu on Vulkan and a CPU renderer. See the [Linux launch instructions](GETTING-STARTED.md#workbench-on-linux-x64), [Wayland backend](WAYLAND-BACKEND.md) and [platform support](PLATFORMS.md#linux), which lists the tested desktops and known limitations.
 
 X11 supports XIM and IBus (section 3.11). Both backends use HarfBuzz when available and reorder bidirectional text in the managed text system, checked against FriBidi (section 3.6). The reference is Zed's public behavior at `7c643f45`.
 
