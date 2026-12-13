@@ -249,6 +249,7 @@ wayland-window/socketpair/modal dialog, fractional scale and ordered parent clos
 software-presenter/socketpair/wayland captures keep their pixels while later frames reuse the renderer's frames
 wayland-renderer/skipped draw schedules a retry without a compositor callback
 wayland-renderer/forwards opaque and transparent surface requests
+wayland-renderer/a cropping renderer shows the client part of a larger buffer through wp_viewport.set_source
 wayland-renderer-startup/first configure closes and notifies when explicit factory throws
 wayland-renderer-startup/reports a fallback reason only when the requested GPU renderer fails
 Linux examples have no friend access

@@ -11,7 +11,7 @@ namespace Gpx.Renderer.Wgpu;
 /// verbatim into per-kind storage buffers, then one render pass replays the batches in paint order with one instanced
 /// triangle-strip draw per batch (first_instance addresses the batch). Clipping is a fragment discard in every shader;
 /// blending is premultiplied over a non-sRGB (unorm) target, like the Metal lane.</summary>
-internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INativeSurfaceHost, IPresentGatedRenderer, IPresentationResult, ISurfaceTransparency
+internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INativeSurfaceHost, IPresentGatedRenderer, IPresentationResult, ISurfaceTransparency, ISurfaceCrop
 {
     readonly WgpuContext _ctx;
     readonly WgpuAtlas _atlas;
@@ -236,6 +236,27 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
     };
 
     bool _waylandAlpha, _alphaSelectionDirty;
+    // Wayland with wp_viewport: the swapchain may be larger than the window (rounded up like a DirectComposition buffer) and the
+    // compositor shows its top-left _size part. GPX_WGPU_OVERSIZE=0 turns it off.
+    Action<IntSize, IntSize>? _crop;
+    IntSize _cropClient, _cropBuffer;
+    static readonly bool s_oversize = Environment.GetEnvironmentVariable("GPX_WGPU_OVERSIZE") != "0";
+    /// <summary>The swapchain may be larger than the client area: DirectComposition, or a cropping platform surface.</summary>
+    bool Oversized => _composition || _crop is not null;
+
+    void ISurfaceCrop.EnableCrop(Action<IntSize, IntSize> crop)
+    {
+        using var operation = TryEnterOperation(windowOperation: true);
+        if (!operation.Acquired || _offscreen || !s_oversize) return;
+        _crop = crop;
+    }
+
+    void ApplyCrop()
+    {
+        if (_crop is null || (_cropClient == _size && _cropBuffer == _bufferSize)) return;
+        _cropClient = _size; _cropBuffer = _bufferSize;
+        _crop(_size, _bufferSize);
+    }
     internal bool LastDrawPresented { get; private set; }
     bool IPresentationResult.LastDrawPresented => LastDrawPresented;
     void ISurfaceTransparency.RequestTransparency(bool transparent) => RequestTransparency(transparent);
@@ -326,7 +347,7 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
             // The surface is (re)configured lazily, right before the next acquire, after the platform precondition and the
             // current surface capabilities were checked (TryConfigure); a failing wgpuSurfaceConfigure would abort the process.
             // Never undo a forced reconfigure after a blocked or lost surface.
-            if (!_composition || !FitsCompositionBuffer(size)) _needsConfigure = true;
+            if (!Oversized || !FitsCompositionBuffer(size)) _needsConfigure = true;
             _intervalNs = DisplayInterval.ForMetalLayer(_platformSurface);   // the window may have moved to another screen
         }
     }
@@ -409,7 +430,7 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
     double _lastAcquireMs = -1;
     /// <summary>DirectComposition clips the visual to the client and orders presentations. X11 has no
     /// resize handshake. Neither benefits from blocking the UI thread after presenting.</summary>
-    internal bool SyncResizePresent => !_composition && _platformSurface.Kind != SurfaceKind.XlibWindow;
+    internal bool SyncResizePresent => !Oversized && _platformSurface.Kind != SurfaceKind.XlibWindow;
     /// <summary>Frames presented synchronously because the surface size changed since the previous present (live resize):
     /// Draw waits until the GPU finished the frame before it returns to AppKit's resize handler. Stays 0 when
     /// <see cref="SyncResizePresent"/> is off.</summary>
@@ -464,6 +485,7 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
             NoteRedraw(scissor, retained);
             submitted = Stopwatch.GetTimestamp();
             LastCpuMs = Stopwatch.GetElapsedTime(t0, submitted).TotalMilliseconds;
+            ApplyCrop();
             LastDrawPresented = _backend!.Present() == WGPUStatus.Success;
             if (!LastDrawPresented) PresentErrors++;
             presentTs = Stopwatch.GetTimestamp();

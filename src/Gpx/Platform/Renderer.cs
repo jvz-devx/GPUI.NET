@@ -69,6 +69,17 @@ internal interface ISurfaceTransparency
     void RequestTransparency(bool transparent);
 }
 
+/// <summary>A surface whose platform can show a top-left part of a larger buffer (Wayland wp_viewport.set_source). The renderer
+/// may then keep a swapchain larger than the window and reconfigure it only when the window outgrows it (or shrinks well below
+/// it), instead of on every size step of a live resize.</summary>
+internal interface ISurfaceCrop
+{
+    /// <summary>Turns cropping on. <paramref name="crop"/> is called on the window's thread right before a frame is presented
+    /// whenever the client size or the buffer size changed since the last call: client and buffer are in device pixels; equal
+    /// sizes mean no crop.</summary>
+    void EnableCrop(Action<IntSize, IntSize> crop);
+}
+
 /// <summary>An opaque handle to a renderer package's factory (e.g. <c>new WgpuRendererFactory()</c>). Register it with
 /// <see cref="Renderers.Register"/>; platforms consult the registered factories when they open windows. Only the renderer packages
 /// that ship with Gpx implement it.</summary>

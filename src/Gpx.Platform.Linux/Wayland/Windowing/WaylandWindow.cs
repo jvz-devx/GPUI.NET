@@ -423,6 +423,9 @@ internal sealed unsafe partial class WaylandWindow : IPlatformWindow, IWindowAcc
                     LinuxPlatform.ReportException($"Wayland renderer fallback ({fallbackReason}); closing window", error);
                 }, Close, fallback => fallback.Resize(BufferGeometry.Pixels, ScaleFactor));
             }
+            // With fractional scaling the buffer scale is 1, so a viewport source in buffer pixels is valid: the GPU renderer may
+            // keep a larger swapchain through a live resize and show its top-left part (ISurfaceCrop).
+            if (renderer is ISurfaceCrop crop && _viewport != null && _fractional != null) crop.EnableCrop(SetViewportSource);
             IsConfigured = true;
             renderer.Resize(BufferGeometry.Pixels, ScaleFactor);
             return true;
@@ -435,6 +438,15 @@ internal sealed unsafe partial class WaylandWindow : IPlatformWindow, IWindowAcc
             return false;
         }
     }
+    void SetViewportSource(IntSize client, IntSize buffer)
+    {
+        if (_closed || _viewport == null) return;
+        if (client == buffer || client.Width <= 0 || client.Height <= 0 || client.Width > buffer.Width || client.Height > buffer.Height)
+            _viewport.MarshalVoid(WpViewportOp.SetSource, [FromFixed(-256), FromFixed(-256), FromFixed(-256), FromFixed(-256)]);
+        else
+            _viewport.MarshalVoid(WpViewportOp.SetSource, [FromFixed(0), FromFixed(0), FromFixed(client.Width * 256), FromFixed(client.Height * 256)]);
+    }
+
     IRenderer CreateSoftware(string? reason) => new WaylandSoftwareRenderer(_surface,
         _connection.Globals.Shm ?? throw new InvalidOperationException("The software renderer requires wl_shm."))
         { Opaque = IsOpaque };

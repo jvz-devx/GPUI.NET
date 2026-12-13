@@ -8,8 +8,10 @@ namespace Gpx.Linux.Tests;
 
 static class WaylandRendererContractTests
 {
-    sealed class Renderer : IRenderer, IPresentationResult, ISurfaceTransparency
+    sealed class Renderer : IRenderer, IPresentationResult, ISurfaceTransparency, ISurfaceCrop
     {
+        public Action<IntSize, IntSize>? Crop { get; private set; }
+        public void EnableCrop(Action<IntSize, IntSize> crop) => Crop = crop;
         public int Attempts { get; private set; }
         public bool AlwaysPresents { get; set; }
         public List<IntSize> Sizes { get; } = [];
@@ -34,6 +36,8 @@ static class WaylandRendererContractTests
             Env.IsLinux ? Cases.CheckLateStart : null);
         group.SocketTest("forwards opaque and transparent surface requests",
             Env.IsLinux ? Cases.CheckTransparency : null);
+        group.SocketTest("a cropping renderer shows the client part of a larger buffer through wp_viewport.set_source",
+            Env.IsLinux ? Cases.CheckCrop : null);
     });
 
     [SupportedOSPlatform("linux")]
@@ -43,6 +47,7 @@ static class WaylandRendererContractTests
         internal static void CheckFramesInFlight() => WithWindow(test => test.CheckFramesInFlight());
         internal static void CheckLateStart() => WithWindow(test => test.CheckLateStart());
         internal static void CheckTransparency() => WithWindow(test => test.CheckTransparency());
+        internal static void CheckCrop() => WithWindow(test => test.CheckCrop());
     }
 
     [SupportedOSPlatform("linux")]
@@ -239,6 +244,23 @@ static class WaylandRendererContractTests
             dispatcher.RunQueued();
             Assert.Equal(drawn + 4, window.DrawCount);
             Assert.Equal(0, dispatcher.PendingTimers);
+        }
+
+        // R16-RESIZE: with a viewport and fractional scaling the window lets the GPU renderer keep an oversized swapchain through
+        // a live resize; the compositor must then show only the client part of each buffer (set_source in 24.8 fixed point).
+        internal void CheckCrop()
+        {
+            var crop = Assert.NotNull(renderer.Crop, "the window must enable cropping when it has a viewport and fractional scaling");
+            uint viewport = server.Created("wp_viewporter", WpViewporterOp.GetViewport);
+            crop(new IntSize(8, 6), new IntSize(256, 192));
+            Roundtrip();
+            var source = server.Last(viewport, WpViewportOp.SetSource);
+            Assert.SequenceEqual(new uint[] { 0, 0, 8 * 256, 6 * 256 }, new[] { source.Word(), source.Word(1), source.Word(2), source.Word(3) });
+            crop(new IntSize(256, 192), new IntSize(256, 192));
+            Roundtrip();
+            source = server.Last(viewport, WpViewportOp.SetSource);
+            Assert.SequenceEqual(new uint[] { unchecked((uint)-256), unchecked((uint)-256), unchecked((uint)-256), unchecked((uint)-256) },
+                new[] { source.Word(), source.Word(1), source.Word(2), source.Word(3) }, "equal sizes unset the source rectangle");
         }
 
         internal void CheckTransparency()

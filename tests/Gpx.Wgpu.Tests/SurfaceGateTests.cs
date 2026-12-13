@@ -94,6 +94,43 @@ static partial class SurfaceGateTests
             Assert.Equal(0, WgpuContext.DrainErrors().Length);
         });
 
+        // R16-RESIZE: a surface the platform can crop (Wayland wp_viewport) keeps an oversized swapchain through a live resize, like
+        // DirectComposition, and reports the client and buffer sizes before each present that changed them.
+        t.Test("cropping surface: a live resize inside the rounded buffer keeps the swapchain and crops it to the client", () =>
+        {
+            var surface = new FakeSurface();
+            using var renderer = Fake(surface, 160, 100);
+            var crops = new List<(IntSize Client, IntSize Buffer)>();
+            ((ISurfaceCrop)renderer).EnableCrop((client, buffer) => crops.Add((client, buffer)));
+            renderer.ReadBackPresentedFrames = true;
+            void Check(int width, int height)
+            {
+                renderer.Resize(new IntSize(width, height), 1);
+                var scene = NewScene(width, height, Rgba.White);
+                scene.Insert(Quad(new Bounds(width - 6, height - 5, 6, 5), Red));
+                renderer.Draw(scene);
+                var frame = Assert.NotNull(renderer.LastPresentedImage);
+                Assert.Equal((width, height), (frame.Width, frame.Height));
+                Assert.Equal(Red, frame.GetPixel(width - 1, height - 1));
+                Assert.Equal(Rgba.White, frame.GetPixel(width - 7, height - 1));
+                var buffer = new IntSize((int)surface.LastConfig.Width, (int)surface.LastConfig.Height);
+                Assert.Equal((new IntSize(width, height), buffer), crops[^1], "the crop names this frame's client and buffer sizes");
+            }
+            Check(160, 100);
+            Assert.Equal((160u, 100u), (surface.LastConfig.Width, surface.LastConfig.Height), "the first frame allocates the exact size");
+            Check(161, 101);
+            int afterGrowth = surface.Configures;
+            Assert.True(surface.LastConfig.Width > 161 && surface.LastConfig.Height > 101, "a resize rounds the buffer up");
+            for (int i = 0; i < 12; i++) Check(162 + i, 102 + i);
+            Assert.Equal(afterGrowth, surface.Configures, "a resize inside the rounded buffer must not reconfigure the swapchain");
+            Assert.Equal(0L, renderer.SyncResizePresents);
+            int calls = crops.Count;
+            Check(173, 113);
+            Assert.Equal(calls, crops.Count, "an unchanged size does not crop again");
+            surface.AssertClean("cropping resize");
+            Assert.Equal(0, WgpuContext.DrainErrors().Length);
+        });
+
         Surface("failing precondition: frames skipped, surface never configured or acquired; recovery configures at the latest size and presents", "precondition", (s, r) =>
         {
             string? block = "desktop gone (test)";

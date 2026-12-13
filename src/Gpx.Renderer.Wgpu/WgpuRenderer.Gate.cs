@@ -82,7 +82,7 @@ internal sealed unsafe partial class WgpuRenderer
 
     void SetClientViewport(nint pass)
     {
-        if (_composition && _bufferSize != _size)
+        if (Oversized && _bufferSize != _size)
             Native.Wgpu.wgpuRenderPassEncoderSetViewport(pass, 0, 0, _size.Width, _size.Height, 0, 1);
     }
 
@@ -132,7 +132,7 @@ internal sealed unsafe partial class WgpuRenderer
         // Allocate exactly once at startup. On resize round up, with one extra step of
         // shrink hysteresis so crossing the same boundary back and forth stays cheap.
         var bufferSize = _size;
-        if (_composition && _configured)
+        if (Oversized && _configured)
         {
             int Round(int value, int step) => (int)Math.Min(max == 0 ? int.MaxValue : (long)max, ((long)value + step - 1) / step * step);
             bufferSize = new(Round(_size.Width, WidthStep), Round(_size.Height, HeightStep));
