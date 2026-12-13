@@ -31,6 +31,8 @@ frame rate, while Avalonia keeps its latency with a frame loop that spins and ho
 | Typing into the filter | Gpx 54.6 fps, Avalonia 18.5 fps (X11) | not run |
 | Resize | even on X11 after the fix; Gpx behind on Wayland | not run |
 
+Linux idle CPU and allocation per frame moved after these runs: see [Performance lane: R15](#performance-lane-r15).
+
 ## Method
 
 - **App and workloads:** SPEC.md. Both apps compile the same `shared/CompareCore.cs` (data, filter, workload timing, markers).
@@ -282,6 +284,42 @@ instead of 35.6 ms, and about one refresh per second shows no new frame (59.7 ->
 `GPX_WGPU_PARTIAL=0` shows 59.7 / 35.8 ms). The pacing's miss threshold (6 in 60) decides that trade
 (`perf-steps/feedback-idle/`, `perf-steps/latency-type/`).
 
+## Performance lane: R15
+
+Measured on 2026-12-13 on the same Linux machine, X11 and Wayland, Native AOT, 5 interleaved runs, medians
+(`results/linux-uhd630/2026-12-13/`, binaries in its `ENV.md`). Allocation is per present (1 KB = 1024 bytes); CPU per
+present is CPU% x 30 s / presents. "Before" is the component memo build with the memo off (`GPX_COMPONENT_MEMO=0`), the same
+code as main before the memo.
+
+| | Gpx before | Gpx + memo (02cc107f) | Gpx main 88d6102b | Avalonia |
+|---|---|---|---|---|
+| X11 idle-anim: allocated per present | 49.4 KB | 41.1 KB | 6.1 KB | 6.5 KB |
+| X11 idle-anim: CPU / CPU ms per present | 20.3% / 3.40 | 20.3% / 3.40 | 16.8% / 2.82 | 7.7% / 1.56 |
+| X11 scroll: allocated per present | 421.8 KB | 412.8 KB | 89.5 KB | 96.3 KB |
+| X11 type: allocated per present | 240.9 KB | 232.7 KB | 221.0 KB | 8,055 KB |
+| Wayland idle-anim: allocated per present | 49.5 KB | 41.1 KB | 6.2 KB | 8.6 KB |
+| Wayland idle-anim: CPU / CPU ms per present | 20.6% / 3.46 | 20.3% / 3.41 | 17.9% / 3.01 | 11.8% / 2.40 |
+| Wayland scroll: allocated per present | 421.8 KB | 412.8 KB | 89.3 KB | 4,314 KB |
+| Wayland type: allocated per present | 229.6 KB | 222.7 KB | 210.8 KB | 7,540 KB |
+
+Gpx now allocates less per present than Avalonia in all three workloads on both protocols. Three changes did it:
+
+- The component memo (02cc107f): a component inside a kept view keeps its last render while nothing that render read changed,
+  and replays the render's side effects. Kit's DataGrid opts in. It saves about 8 KB per present.
+- Paint-only animation frames: `Window.RequestAnimationPaint()`, called from paint, schedules a frame on which only the views
+  whose paint asked repaint; every other view replays its recorded paint. Kit's indeterminate ProgressBar uses it, and the
+  bench app now shows Kit.ProgressBar instead of its own WithAnimation bar (`CMP_GPX_BAR=anim` restores the old bar). With the
+  old bar the root view renders every frame: 25.7 KB per present and 3.18 ms CPU on X11 (`final1-x11/`, `gpx-anim`), so the
+  idle-anim result depends on that switch.
+- Kept list rows: a UniformList built by a kept component (DataGrid) keeps each visible row while nothing its build read
+  changed, so a one-row scroll builds one row instead of all of them.
+
+Idle CPU per present dropped 17% on X11 (3.40 to 2.82 ms) and 13% on Wayland, and Gpx still uses more than Avalonia: 1.8x per
+present on X11 and 1.25x on Wayland, at 60 presents a second against Avalonia's 49. Thread-time samples of the UI thread on
+idle-anim (JIT build, wall clock, blocked time included) put element work (prepaint, paint, replay) under 3% of the thread.
+The rest of the gap was not broken down: these samples cannot separate CPU in the renderer and driver from waiting in
+acquire and present.
+
 ## Wins and losses
 
 Gpx ahead:
@@ -290,20 +328,21 @@ Gpx ahead:
 - Linux memory: 40% less at idle, 34-43% less after scrolling;
 - typing into the filter: 3x the frame rate, a ninth of the missed refreshes (X11);
 - Wayland scroll at high clocks: about the same frame rate, 1.2 ms less latency, a sixth of the CPU;
-- CPU while scrolling: slightly lower on X11, about a third of Avalonia's on Wayland.
+- CPU while scrolling: slightly lower on X11, about a third of Avalonia's on Wayland;
+- allocation per present on Linux, after the R15 performance lane: below Avalonia in idle-anim, scroll and type on X11 and
+  Wayland.
 
 Even:
 - X11 scroll and X11 resize (after the fix).
 
 Gpx behind:
-- CPU at idle with the animation running: 5x Avalonia on X11, 2.7x on Wayland, 7x on Windows. Gpx rebuilds and redraws the
-  whole window every frame for a 64 px progress bar. Caching the grid view (`AnyView.Cached`) already cuts X11 idle CPU from
-  43% to 16.5%; a paint-only path is with the performance lane.
+- CPU at idle with the animation running: 5x Avalonia on X11, 2.7x on Wayland, 7x on Windows in the December 11 runs. Gpx
+  rebuilt and redrew the whole window every frame for a 64 px progress bar. After the R15 performance lane (paint-only
+  animation frames) it is 2.2x Avalonia's CPU on X11 and 1.5x on Wayland, 1.8x and 1.25x per present; Windows was not rerun.
 - Wayland latency at default clocks: one refresh more than Avalonia while frames do not fit (above).
 - Wayland resize: fewer displayed frames at one in flight, more latency at two.
 - Windows (VM, Intel UHD virtual function): 2.8x the startup time, 4x the working set and 7x the idle animation CPU, all traced
   to the DX12 driver path.
-- Allocation while scrolling: 6x Avalonia's on X11, 5x after the performance lane's steps.
 
 ## Not measured
 
