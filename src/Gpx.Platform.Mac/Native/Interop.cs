@@ -354,6 +354,7 @@ internal static unsafe partial class N
     [LibraryImport(Lib)] public static partial void gpx_window_post_occlusion_change(nint w);
     [LibraryImport(Lib)] public static partial int gpx_keyboard_layout(char* id, int idCap, int* idLen, char* name, int nameCap, int* nameLen);
     [LibraryImport(Lib)] public static partial int gpx_auto_hide_scrollbars();
+    [LibraryImport(Lib)] public static partial int gpx_scrollbar_jump_to_click();
     [LibraryImport(Lib)] public static partial int gpx_url_check(char* url, int len);
     [LibraryImport(Lib)] public static partial int gpx_open_url(char* url, int len);
     [LibraryImport(Lib)] public static partial int gpx_reveal_path(char* path, int len);

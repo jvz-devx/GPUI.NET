@@ -117,6 +117,19 @@ public sealed partial class Window
         _subscriptions.AppearanceChanged();
     }
 
+    internal readonly PaintInput ScrollbarSettingsInput = new();
+    internal ScrollbarSettings ScrollbarSettings => _core.Platform.ScrollbarSettings;
+
+    internal void PlatformScrollbarSettingsChanged()
+    {
+        if (IsClosed) return;
+        ScrollbarSettingsInput.Invalidate();
+        RefreshTrackedPaint();
+    }
+
+    internal void ScheduleAfter(TimeSpan delay, Action action) =>
+        _core.Platform.Dispatcher.DispatchAfter(delay, () => { if (!IsClosed) _core.Batch(action); });
+
     // ---------------- window chrome (GPUI window.rs @7c643f45). Forwarders to IPlatformWindow; see docs/WINDOW-CHROME.md.
 
     /// <summary>The window title as the platform has it (GPUI: window_title).</summary>

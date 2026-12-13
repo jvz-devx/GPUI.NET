@@ -88,12 +88,14 @@ enum { GPX_TAB_MOVE_TO_NEW_WINDOW = 0, GPX_TAB_MERGE_ALL = 1, GPX_TAB_SELECT_NEX
 #define GPX_APP_EVENT_APPEARANCE 1
 #define GPX_APP_EVENT_KEYBOARD 2
 #define GPX_APP_EVENT_DISPLAYS 3
+#define GPX_APP_EVENT_SCROLLBARS 6
 // Appearance: 0 light (aqua), 1 vibrant light, 2 dark (darkAqua), 3 vibrant dark.
 int32_t gpx_app_appearance(void);
 void gpx_app_set_appearance(int32_t appearance);   // -1 = follow the system
 int32_t gpx_window_appearance(void* window);
 int32_t gpx_keyboard_layout(uint16_t* id, int32_t id_cap, int32_t* id_len, uint16_t* name, int32_t name_cap, int32_t* name_len);
 int32_t gpx_auto_hide_scrollbars(void);
+int32_t gpx_scrollbar_jump_to_click(void);
 int32_t gpx_url_check(const uint16_t* url, int32_t len);     // 1 = parses as an absolute URL with a scheme
 int32_t gpx_open_url(const uint16_t* url, int32_t len);
 int32_t gpx_reveal_path(const uint16_t* path, int32_t len);  // 0 = path does not exist

@@ -10,11 +10,16 @@ public sealed partial class LinuxPlatform
     readonly object _busLock = new();
     DBusConnection? _bus;
     XdgFileChooser? _chooser;
-    readonly List<Action> _onAppearance = [];
+    readonly List<Action> _onAppearance = [], _onScrollbarSettings = [];
     int _appearance = -1;            // -1 unknown, 0 light, 1 dark
     volatile bool _appearanceObserved;
     Task? _appearanceInit;
     IDisposable? _appearanceWatch;
+    int _scrollbarMask = -1;         // -1 unknown; bit 0 = AutoHide, bit 1 = JumpToClick
+    volatile bool _scrollbarObserved;
+    bool? _gtkEnvOverlay;
+    Task? _scrollbarInit;
+    IDisposable? _overlayScrollingWatch, _warpSliderWatch;
 
     static bool PortalsDisabled => Environment.GetEnvironmentVariable("GPX_LINUX_PORTAL") == "0";
 
@@ -26,6 +31,8 @@ public sealed partial class LinuxPlatform
     internal string AppearanceSource { get; private set; } = "not read yet";
     /// <summary>The portal's color-scheme value (0 no preference, 1 dark, 2 light), null when it could not be read.</summary>
     internal uint? ColorScheme { get; private set; }
+    /// <summary>Where <see cref="ScrollbarSettings"/> came from, for logs.</summary>
+    internal string ScrollbarSettingsSource { get; private set; } = "not read yet";
 
     /// <summary>The session bus connection, opened on first use (reopened if it closed). Null with <see cref="SessionBusError"/> set when
     /// there is no bus (or GPX_LINUX_PORTAL=0). Thread-safe; handlers run on the UI thread.</summary>
@@ -142,11 +149,108 @@ public sealed partial class LinuxPlatform
             _dispatcher.DispatchOnMainThread(() => { foreach (var cb in _onAppearance.ToArray()) { try { cb(); } catch (Exception e) { ReportException("OnAppearanceChange", e); } } });
     }
 
+    static ScrollbarSettings UnpackScrollbars(int mask) =>
+        new(AutoHide: (mask & 1) != 0, TrackClick: (mask & 2) != 0 ? ScrollbarTrackClick.JumpToClick : ScrollbarTrackClick.Page);
+
+    static int PackScrollbars(ScrollbarSettings s) =>
+        (s.AutoHide ? 1 : 0) | (s.TrackClick == ScrollbarTrackClick.JumpToClick ? 2 : 0);
+
+    /// <summary>Scrollbar preferences from GTK_OVERLAY_SCROLLING, xdg-desktop-portal (org.gnome.desktop.interface overlay-scrolling /
+    /// gtk-primary-button-warps-slider), and GTK settings.ini. Waits at most 250 ms on the first read (same budget as Appearance).</summary>
+    internal ScrollbarSettings ScrollbarSettings
+    {
+        get
+        {
+            var init = StartScrollbarSettingsWatch();
+            if (Volatile.Read(ref _scrollbarMask) < 0) init.Wait(TimeSpan.FromMilliseconds(250));
+            _scrollbarObserved = true;
+            int mask = Volatile.Read(ref _scrollbarMask);
+            return mask < 0 ? ScrollbarSettings.Default : UnpackScrollbars(mask);
+        }
+    }
+
+    internal void OnScrollbarSettingsChange(Action callback)
+    {
+        _onScrollbarSettings.Add(callback);
+        StartScrollbarSettingsWatch();
+    }
+
+    Task StartScrollbarSettingsWatch()
+    {
+        lock (_busLock)
+            return _scrollbarInit ??= Task.Run(() =>
+            {
+                var (envOverlay, iniOverlay, iniWarp) = GtkScrollbarSettings.ReadLocal();
+                _gtkEnvOverlay = envOverlay;
+                bool autoHide = envOverlay ?? iniOverlay ?? false;
+                bool warp = iniWarp ?? false;
+                string autoSrc = envOverlay is not null ? "GTK_OVERLAY_SCROLLING" : iniOverlay is not null ? "gtk settings.ini" : "default";
+                string warpSrc = iniWarp is not null ? "gtk settings.ini" : "default";
+
+                var bus = SessionBus();
+                if (bus is not null)
+                {
+                    if (envOverlay is null)
+                    {
+                        try
+                        {
+                            autoHide = XdgSettings.ReadOverlayScrolling(bus, TimeSpan.FromSeconds(1));
+                            autoSrc = "portal overlay-scrolling";
+                        }
+                        catch (Exception e) when (e is DBusErrorException or DBusProtocolException or InvalidCastException or FormatException or OverflowException) { }
+                    }
+                    try
+                    {
+                        warp = XdgSettings.ReadPrimaryButtonWarpsSlider(bus, TimeSpan.FromSeconds(1));
+                        warpSrc = "portal gtk-primary-button-warps-slider";
+                    }
+                    catch (Exception e) when (e is DBusErrorException or DBusProtocolException or InvalidCastException or FormatException or OverflowException) { }
+                }
+
+                ScrollbarSettingsSource = $"auto-hide={autoHide} ({autoSrc}), track-click={(warp ? "jump" : "page")} ({warpSrc})";
+                ApplyScrollbarSettings(new ScrollbarSettings(autoHide, warp ? ScrollbarTrackClick.JumpToClick : ScrollbarTrackClick.Page));
+
+                if (bus is null) return;
+                try { _overlayScrollingWatch = XdgSettings.WatchOverlayScrolling(bus, OnPortalOverlayScrolling); }
+                catch (DBusErrorException) { }
+                try { _warpSliderWatch = XdgSettings.WatchPrimaryButtonWarpsSlider(bus, OnPortalWarpSlider); }
+                catch (DBusErrorException) { }
+            });
+    }
+
+    void OnPortalOverlayScrolling(bool overlay)
+    {
+        if (_gtkEnvOverlay is not null) return;
+        int cur = Volatile.Read(ref _scrollbarMask);
+        var next = (cur < 0 ? ScrollbarSettings.Default : UnpackScrollbars(cur)) with { AutoHide = overlay };
+        ScrollbarSettingsSource = $"auto-hide={next.AutoHide} (portal overlay-scrolling), track-click={(next.TrackClick == ScrollbarTrackClick.JumpToClick ? "jump" : "page")}";
+        ApplyScrollbarSettings(next);
+    }
+
+    void OnPortalWarpSlider(bool warp)
+    {
+        int cur = Volatile.Read(ref _scrollbarMask);
+        var next = (cur < 0 ? ScrollbarSettings.Default : UnpackScrollbars(cur)) with { TrackClick = warp ? ScrollbarTrackClick.JumpToClick : ScrollbarTrackClick.Page };
+        ScrollbarSettingsSource = $"auto-hide={next.AutoHide}, track-click={(warp ? "jump" : "page")} (portal gtk-primary-button-warps-slider)";
+        ApplyScrollbarSettings(next);
+    }
+
+    void ApplyScrollbarSettings(ScrollbarSettings settings)
+    {
+        int v = PackScrollbars(settings);
+        int old = Interlocked.Exchange(ref _scrollbarMask, v);
+        int seen = old < 0 ? 0 : old;
+        if (seen != v && (old >= 0 || _scrollbarObserved))
+            _dispatcher.DispatchOnMainThread(() => { foreach (var cb in _onScrollbarSettings.ToArray()) { try { cb(); } catch (Exception e) { ReportException("OnScrollbarSettingsChange", e); } } });
+    }
+
     void DisposeDesktopServices()
     {
         lock (_busLock)
         {
             _appearanceWatch?.Dispose();
+            _overlayScrollingWatch?.Dispose();
+            _warpSliderWatch?.Dispose();
             _chooser?.CloseAll();
             _bus?.Dispose();
             _bus = null; _chooser = null;
@@ -167,6 +271,7 @@ public sealed partial class LinuxPlatform
         yield return new("accessibility", AccessibilityState);
         yield return new("session_bus", SessionBusName ?? "unavailable: " + SessionBusError);
         yield return new("appearance", Appearance + " (" + AppearanceSource + ")");
+        yield return new("scrollbar_settings", $"{ScrollbarSettings.AutoHide}/{ScrollbarSettings.TrackClick} ({ScrollbarSettingsSource})");
         yield return new("cursor_theme", $"{cs.Theme} ({cs.ThemeSource}), size {cs.Size} ({cs.SizeSource})");
         yield return new("cursor_arrow", CursorSource(CursorStyle.Arrow));
         yield return new("cursor_ibeam", CursorSource(CursorStyle.IBeam));

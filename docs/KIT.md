@@ -458,8 +458,9 @@ Kit.TextArea(_notes).Label("Notes").Height(Length.Rems(8))
 `Kit.ContextMenu(id, content).Items(...)` opens a menu at the mouse on a right click anywhere over `content` (and at the
 area's center on the ShowMenu accessibility action). The area is as large as its content. `.Fill()` makes it grow in a flex
 column parent and lay its content out as a flex column, so a virtualized list inside it (`Ui.List(state, row).Flex1()`) gets
-the space. The list's [overlay scrollbar](API-GUIDE.md#lists) takes presses along its right edge, so a right click
-there doesn't open the row menu.
+the space. When the list's [overlay scrollbar](API-GUIDE.md#lists) is visible, its edge strip (10 px idle, 14 px while
+hovered) takes presses, so a right click on a visible scrollbar doesn't open the row menu; when auto-hidden and idle, the
+full row edge is clickable.
 
 ## ListBox
 

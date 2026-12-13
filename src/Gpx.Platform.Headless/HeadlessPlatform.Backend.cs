@@ -27,4 +27,5 @@ public sealed partial class HeadlessPlatform
     WindowAppearance IPlatformBackend.Appearance => Appearance;
     KeyboardLayout IPlatformBackend.KeyboardLayout => KeyboardLayout;
     bool IPlatformBackend.ShouldAutoHideScrollbars => ShouldAutoHideScrollbars;
+    ScrollbarSettings IPlatformBackend.ScrollbarSettings => ScrollbarSettings;
 }

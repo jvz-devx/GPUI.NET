@@ -61,6 +61,7 @@ public sealed class UniformListScrollHandle
     {
         Base.CheckThread("UniformListScrollHandle.ScrollToItem");
         Deferred = (ix, strategy, false);
+        Base.RevealScrollbar();
         Base.RefreshScroll();
     }
     /// <summary>Scrolls so item ix is placed per strategy even if it is already visible.</summary>
@@ -68,6 +69,7 @@ public sealed class UniformListScrollHandle
     {
         Base.CheckThread("UniformListScrollHandle.ScrollToItemStrict");
         Deferred = (ix, strategy, true);
+        Base.RevealScrollbar();
         Base.RefreshScroll();
     }
     /// <summary>Index of the first (partially) visible row.</summary>

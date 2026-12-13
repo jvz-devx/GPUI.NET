@@ -243,9 +243,21 @@ Call `state.Splice(start, removed, inserted)` when the collection changes, `Rese
 `ScrollToRevealItem(index)` to bring a row into view. The scrollbar uses measured heights and their mean for unseen
 rows. Dragging to the end aligns the last row with the bottom even if its height was unknown.
 
-Both lists show an overlay scrollbar when the content overflows. Hover to widen it, click the track to page, or drag
-the thumb. The outer 14 px take presses while the scrollbar is present. Use `.ScrollbarHidden()` to leave that strip
-to the rows.
+Both lists (and any `Div` with `.OverflowScroll()` / `.OverflowYScroll()` / `.OverflowXScroll()`) show an overlay
+scrollbar only while content overflows. Behavior follows the platform's `App.ScrollbarSettings` (updated live via
+`App.ObserveScrollbarSettings` when system settings change):
+
+- **Auto-hide vs always-visible** (macOS "Show scroll bars", Windows "Always show scrollbars" / `DynamicScrollbars`,
+  Linux `org.gnome.desktop.interface` `overlay-scrolling` / GTK `settings.ini` / `GTK_OVERLAY_SCROLLING`): in auto-hide
+  mode an idle scrollbar paints nothing and inserts no hit strip, so controls at the right or bottom edge stay clickable.
+  Scrolling reveals the bar for 1.2 s (paused while hovered or dragged). In always-visible mode the bar stays painted.
+- **Hit area**: while visible and unhovered, the thin 6 px thumb takes presses only over a tight 10 px edge strip,
+  leaving the 10–14 px band to content; hovering or dragging widens the thumb to 10 px and the strip to 14 px. When
+  content does not overflow, no strip is inserted. Use `.ScrollbarHidden()` to hide the bar completely.
+- **Track click**: clicking the track outside the thumb pages one viewport or jumps to the clicked spot according to the
+  platform setting (macOS `AppleScrollerPagingBehavior`, GTK `gtk-primary-button-warps-slider`, Windows defaults to page).
+  Holding Alt/Option inverts that mode.
+- **Keyboard**: focused scroll containers handle `PageDown`, `PageUp`, `Home`, and `End` when no focused child consumes them.
 
 `Ui.List` keeps a visible row while the list element and the data its builder read stay the same. Read each row's
 model inside the callback so notifying that model rebuilds only its row. If you change data outside an entity, call

@@ -111,6 +111,7 @@ dbus/portal/no portal on the bus: fails fast with the missing-portal message (no
 dbus/portal/portal leaving the bus or the connection closing fails an open dialog
 dbus/portal/CloseAll sends Request.Close and completes the prompt with null
 dbus/settings/ReadOne color-scheme, Read fallback, SettingChanged watch
+dbus/settings/scrollbar overlay-scrolling and warp-slider read, watch and GTK settings.ini
 cursor-theme/resolve: env beats resources beats Xft.dpi beats screen size
 cursor-theme/search path: XCURSOR_PATH with ~, else XDG data home, ~/.icons, /usr/share/icons, /usr/share/pixmaps
 cursor-theme/theme lookup: earlier directories win, Inherits is followed, cycles end

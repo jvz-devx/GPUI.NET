@@ -18,6 +18,7 @@ public sealed partial class ScrollHandle
             var v = ClampOffset(value);
             if (v == _offset) return;
             _offset = v;
+            RevealScrollbar();
             RefreshScroll();
         }
     }
@@ -88,17 +89,102 @@ public sealed partial class ScrollHandle
     /// <summary>Scrolls to the bottom.</summary>
     public void ScrollToBottom() => Offset = _offset with { Y = -MaxOffset.Height };
 
+    /// <summary>How long an auto-hiding overlay scrollbar stays visible after scrolling or pointer interaction ends.</summary>
+    internal static readonly TimeSpan ScrollbarAutoHideDelay = TimeSpan.FromMilliseconds(1200);
+
+    bool _scrollbarRevealed, _scrollbarHoverX, _scrollbarHoverY, _scrollbarHideArmed;
+    int _scrollbarHideGeneration;
+
     /// <summary>A drag of the overlay scrollbar's thumb: its axis and the pointer's distance from the thumb's start.</summary>
     internal readonly record struct ThumbDrag(bool Vertical, float Grab);
 
     /// <summary>The thumb drag in progress (Interactivity's scrollbars), or null. Kept here so it outlives the frames it causes.</summary>
     internal ThumbDrag? ScrollbarDrag { get; private set; }
+    internal bool ScrollbarHoverX => _scrollbarHoverX;
+    internal bool ScrollbarHoverY => _scrollbarHoverY;
+    internal bool IsScrollbarHovered => _scrollbarHoverX || _scrollbarHoverY;
+    internal bool IsScrollbarVisible(bool autoHide) => !autoHide || _scrollbarRevealed || IsScrollbarHovered || ScrollbarDrag is not null;
+
+    /// <summary>Marks the scrollbar as recently scrolled so auto-hide mode paints it and starts (or resets) its hide timer.</summary>
+    internal void RevealScrollbar()
+    {
+        if (Window is { } w && !w.ScrollbarSettings.AutoHide) return;
+        _scrollbarRevealed = true;
+        _scrollbarHideGeneration++;
+        _scrollbarHideArmed = false;
+        if (Window is { IsClosed: false } win && !IsScrollbarHovered && ScrollbarDrag is null)
+            ScheduleScrollbarHide(win);
+    }
+
+    internal void EnsureAutoHideTimer(Window window, bool autoHide)
+    {
+        if (!autoHide)
+        {
+            _scrollbarRevealed = false;
+            _scrollbarHideArmed = false;
+            return;
+        }
+        if (_scrollbarRevealed && !_scrollbarHideArmed && !IsScrollbarHovered && ScrollbarDrag is null)
+            ScheduleScrollbarHide(window);
+    }
+
+    void ScheduleScrollbarHide(Window window)
+    {
+        _scrollbarHideArmed = true;
+        int gen = ++_scrollbarHideGeneration;
+        window.ScheduleAfter(ScrollbarAutoHideDelay, () => HideScrollbar(window, gen));
+    }
+
+    void HideScrollbar(Window window, int generation)
+    {
+        if (_scrollbarHideGeneration != generation || !ReferenceEquals(Window, window)) return;
+        _scrollbarHideArmed = false;
+        if (IsScrollbarHovered || ScrollbarDrag is not null || !_scrollbarRevealed) return;
+        _scrollbarRevealed = false;
+        RefreshScroll();
+    }
+
+    internal void SetScrollbarHover(bool hoverX, bool hoverY)
+    {
+        if (_scrollbarHoverX == hoverX && _scrollbarHoverY == hoverY) return;
+        _scrollbarHoverX = hoverX;
+        _scrollbarHoverY = hoverY;
+        if (IsScrollbarHovered)
+        {
+            _scrollbarHideGeneration++;
+            _scrollbarHideArmed = false;
+        }
+        else if (_scrollbarRevealed && ScrollbarDrag is null && Window is { IsClosed: false } w && w.ScrollbarSettings.AutoHide)
+            ScheduleScrollbarHide(w);
+        RefreshScroll();
+    }
+
+    internal void SyncScrollbarHover(bool hoverX, bool hoverY, Window window, bool autoHide)
+    {
+        if (_scrollbarHoverX == hoverX && _scrollbarHoverY == hoverY) return;
+        _scrollbarHoverX = hoverX;
+        _scrollbarHoverY = hoverY;
+        if (IsScrollbarHovered)
+        {
+            _scrollbarHideGeneration++;
+            _scrollbarHideArmed = false;
+        }
+        else if (autoHide && _scrollbarRevealed && ScrollbarDrag is null)
+            ScheduleScrollbarHide(window);
+    }
 
     /// <summary>Starts or ends a thumb drag and repaints, so the thumb shows it.</summary>
     internal void SetScrollbarDrag(ThumbDrag? drag)
     {
         if (ScrollbarDrag == drag) return;
         ScrollbarDrag = drag;
+        if (drag is not null)
+        {
+            _scrollbarHideGeneration++;
+            _scrollbarHideArmed = false;
+        }
+        else if (_scrollbarRevealed && !IsScrollbarHovered && Window is { IsClosed: false } w && w.ScrollbarSettings.AutoHide)
+            ScheduleScrollbarHide(w);
         RefreshScroll();
     }
 }

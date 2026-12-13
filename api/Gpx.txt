@@ -300,6 +300,7 @@ Gpx.App
   method [Obsolete] public Gpx.Subscription ObserveKeyboardLayout(System.Func<Gpx.App, System.Threading.Tasks.ValueTask> f)
   method [Obsolete] public Gpx.Subscription ObserveNew<T>(System.Func<T, Gpx.Window?, Gpx.Context<T>, System.Threading.Tasks.ValueTask> f) where T : class
   method [Obsolete] public Gpx.Subscription ObserveRelease<U>(Gpx.Entity<U> entity, System.Func<U, Gpx.App, System.Threading.Tasks.ValueTask> f) where U : class
+  method [Obsolete] public Gpx.Subscription ObserveScrollbarSettings(System.Func<Gpx.App, System.Threading.Tasks.ValueTask> f)
   method [Obsolete] public Gpx.Subscription ObserveSystemWindowTabs(System.Func<Gpx.App, System.Threading.Tasks.ValueTask> f)
   method [Obsolete] public Gpx.Subscription OnPowerModeChange(System.Func<Gpx.App, System.Threading.Tasks.ValueTask> f)
   method [Obsolete] public Gpx.Subscription OnThermalStateChange(System.Func<Gpx.App, System.Threading.Tasks.ValueTask> f)
@@ -331,6 +332,7 @@ Gpx.App
   method public Gpx.Subscription ObserveKeyboardLayout(System.Action<Gpx.App> f)
   method public Gpx.Subscription ObserveNew<T>(System.Action<T, Gpx.Window?, Gpx.Context<T>> f) where T : class
   method public Gpx.Subscription ObserveRelease<U>(Gpx.Entity<U> entity, System.Action<U, Gpx.App> f) where U : class
+  method public Gpx.Subscription ObserveScrollbarSettings(System.Action<Gpx.App> f)
   method public Gpx.Subscription ObserveSystemWindowTabs(System.Action<Gpx.App> f)
   method public Gpx.Subscription OnPowerModeChange(System.Action<Gpx.App> f)
   method public Gpx.Subscription OnQuit(System.Action<Gpx.App> f)
@@ -394,6 +396,7 @@ Gpx.App
   property public Gpx.Keymap Keymap { get; }
   property public Gpx.PlatformDisplay? PrimaryDisplay { get; }
   property public Gpx.PowerMode PowerMode { get; }
+  property public Gpx.ScrollbarSettings ScrollbarSettings { get; }
   property public Gpx.SystemWindowTabController SystemWindowTabs { get; }
   property public Gpx.TextSystem TextSystem { get; }
   property public Gpx.ThermalState ThermalState { get; }
@@ -3137,6 +3140,23 @@ Gpx.ScrollWheelEvent
   property public Gpx.Point Position { get; init; }
   property public Gpx.ScrollDelta Delta { get; init; }
   property public Gpx.TouchPhase Phase { get; init; }
+Gpx.ScrollbarSettings
+  decl public readonly struct : System.IEquatable<Gpx.ScrollbarSettings>
+  ctor public ScrollbarSettings(bool AutoHide = false, Gpx.ScrollbarTrackClick TrackClick = (Gpx.ScrollbarTrackClick)0)
+  method public bool Equals(Gpx.ScrollbarSettings other)
+  method public override bool Equals(object~ obj)
+  method public override int GetHashCode()
+  method public override string~ ToString()
+  method public static bool op_Equality(Gpx.ScrollbarSettings left, Gpx.ScrollbarSettings right)
+  method public static bool op_Inequality(Gpx.ScrollbarSettings left, Gpx.ScrollbarSettings right)
+  method public void Deconstruct(out bool AutoHide, out Gpx.ScrollbarTrackClick TrackClick)
+  property public Gpx.ScrollbarTrackClick TrackClick { get; init; }
+  property public bool AutoHide { get; init; }
+  property public static Gpx.ScrollbarSettings Default { get; }
+Gpx.ScrollbarTrackClick
+  decl public enum : int
+  value JumpToClick = 1
+  value Page = 0
 Gpx.Shadow
   decl [Experimental] public struct
   field public Gpx.Bounds Bounds

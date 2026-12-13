@@ -212,6 +212,7 @@ internal sealed class AppCore
     // System events (AppSystemEvents.cs)
     internal Subscription ObserveAppearance(Action<App> f, EntitySlot? owner) => SystemEvents.ObserveAppearance(f, owner);
     internal Subscription ObserveKeyboardLayout(Action<App> f, EntitySlot? owner) => SystemEvents.ObserveKeyboardLayout(f, owner);
+    internal Subscription ObserveScrollbarSettings(Action<App> f, EntitySlot? owner) => SystemEvents.ObserveScrollbarSettings(f, owner);
     internal Subscription OnThermalStateChange(Action<App> f, EntitySlot? owner) => SystemEvents.OnThermalStateChange(f, owner);
     internal Subscription OnPowerModeChange(Action<App> f, EntitySlot? owner) => SystemEvents.OnPowerModeChange(f, owner);
     internal Subscription ObserveDisplays(Action<DisplayEvent, App> f, EntitySlot? owner) => SystemEvents.ObserveDisplays(f, owner);

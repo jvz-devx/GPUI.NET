@@ -86,7 +86,14 @@ public partial class App
     /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public Subscription ObserveKeyboardLayout(Action<App> f) => Core.ObserveKeyboardLayout(f, OwnerSlot);
     /// <summary>True when the system wants overlay (auto-hiding) scrollbars (GPUI: should_auto_hide_scrollbars).</summary>
-    public bool ShouldAutoHideScrollbars => Core.Platform.ShouldAutoHideScrollbars;
+    public bool ShouldAutoHideScrollbars => Core.Platform.ScrollbarSettings.AutoHide;
+    /// <summary>System scrollbar preferences (auto-hide and track-click behavior).</summary>
+    public ScrollbarSettings ScrollbarSettings => Core.Platform.ScrollbarSettings;
+    /// <summary>Calls f on the main thread after the platform's scrollbar settings changed. Open windows repaint their scrollbars first.</summary>
+    /// <param name="f">Called on the UI thread after each change; read <see cref="ScrollbarSettings"/> inside it.</param>
+    /// <returns>A subscription: dispose it to stop. Made through a <see cref="Context{T}"/>, it also ends when that entity is released.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
+    public Subscription ObserveScrollbarSettings(Action<App> f) => Core.ObserveScrollbarSettings(f, OwnerSlot);
 
     /// <summary>The system's thermal pressure (GPUI: thermal_state). Windows limit their frame rate at Serious and Critical
     /// (WindowOptions.ThermalFrameInterval).</summary>

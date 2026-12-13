@@ -105,3 +105,4 @@ regress/dispatcher: a wake-failure handler that dispatches runs outside the gate
 windows renderer: Direct3D11 composition buffer rounds up on resize with shrink hysteresis, hwnd stays exact
 windows renderer: Direct3D11 damage tracker diffs changed instances, order-moved suffixes, area limit and batch overlap
 windows renderer: Direct3D11 recognizes DXGI device-removed HRESULTs
+portable/scrollbars/DynamicScrollbars registry value maps 0 to always-visible and nonzero or missing to auto-hide

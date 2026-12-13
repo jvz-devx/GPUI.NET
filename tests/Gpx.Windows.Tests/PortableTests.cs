@@ -63,5 +63,11 @@ static class PortableTests
             Assert.Equal(1, Win32InputMapping.RegisterClick(c, MouseButton.Right, 101, 101, 2100, 500, 4, 4));  // other button
             Assert.Equal(1, Win32InputMapping.RegisterClick(c, MouseButton.Right, 140, 101, 2200, 500, 4, 4));  // moved
         });
+        t.Test("scrollbars/DynamicScrollbars registry value maps 0 to always-visible and nonzero or missing to auto-hide", () =>
+        {
+            Assert.Equal(new ScrollbarSettings(AutoHide: false, TrackClick: ScrollbarTrackClick.Page), WindowsScrollbarSettings.FromDynamicScrollbars(0));
+            Assert.Equal(new ScrollbarSettings(AutoHide: true, TrackClick: ScrollbarTrackClick.Page), WindowsScrollbarSettings.FromDynamicScrollbars(1));
+            Assert.Equal(new ScrollbarSettings(AutoHide: true, TrackClick: ScrollbarTrackClick.Page), WindowsScrollbarSettings.FromDynamicScrollbars(null));
+        });
     });
 }

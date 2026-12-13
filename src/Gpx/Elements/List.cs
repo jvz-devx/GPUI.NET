@@ -150,6 +150,7 @@ public sealed class ListState
         _alignEnd = false;
         _top = new ListOffset(Math.Clamp(offset.ItemIndex, 0, Math.Max(0, ItemCount - 1)), MathF.Max(0, offset.OffsetInItem));
         _followTail = false; _reveal = null;
+        Scrollbar.RevealScrollbar();
         Changed();
     }
 
@@ -159,6 +160,7 @@ public sealed class ListState
         CheckThread("ListState.ScrollToRevealItem");
         _alignEnd = false;
         _reveal = Math.Clamp(ix, 0, Math.Max(0, ItemCount - 1));
+        Scrollbar.RevealScrollbar();
         Changed();
     }
 
@@ -181,6 +183,7 @@ public sealed class ListState
         _top = new ListOffset(ix, off);
         if (dy < 0) _followTail = false;
         _reveal = null;
+        Scrollbar.RevealScrollbar();
         Changed();
     }
 
@@ -238,6 +241,13 @@ public sealed class ListState
         }
         else if (fraction <= 0) ScrollTo(default);
         else ScrollBy(fraction * (EstimatedHeight - Scrollbar.Bounds.Height) - EstimatedTop());
+    }
+
+    internal void ScrollToEnd()
+    {
+        if (ItemCount == 0) return;
+        ScrollTo(new ListOffset(ItemCount - 1, 0));
+        _alignEnd = true;
     }
 
     internal bool TakeAlignEnd() { bool end = _alignEnd; _alignEnd = false; return end; }
@@ -439,6 +449,7 @@ public sealed class ListElement : Element<ListFrameState, ListFrameState>, IStyl
                     float dy = e.Delta.Precise ? e.Delta.Delta.Y : e.Delta.Delta.Y * ww.LineHeight;
                     list.ScrollBy(-dy);
                 });
+            Interactivity.PaintScrollKeyboard(list.Scrollbar, style, w, list);
             w.WithTextStyle(style.Text, () =>
                 w.WithContentMask(Div.ClipMask(style, bounds, w.RemSize) ?? bounds, () =>
                 {

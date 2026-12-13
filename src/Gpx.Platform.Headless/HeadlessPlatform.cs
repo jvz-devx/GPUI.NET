@@ -26,7 +26,7 @@ public sealed partial class HeadlessPlatform : IPlatformBackend
             new Bounds(new Point(0, 25), new Size(1920, 1055)), scaleFactor, 60)];
     }
 
-    readonly List<Action> _appearanceCallbacks = new(), _layoutCallbacks = new();
+    readonly List<Action> _appearanceCallbacks = new(), _layoutCallbacks = new(), _scrollbarSettingsCallbacks = new();
     /// <summary>Displays reported to the app, primary first. Default: one 1920x1080 display (25 px menu bar) at the platform scale, 60 Hz.</summary>
     internal List<PlatformDisplay> SimulatedDisplays { get; }
     IReadOnlyList<PlatformDisplay> IPlatformBackend.Displays => SimulatedDisplays;
@@ -103,7 +103,19 @@ public sealed partial class HeadlessPlatform : IPlatformBackend
         KeyboardLayout = layout;
         foreach (var cb in _layoutCallbacks.ToArray()) cb();
     }
-    internal bool ShouldAutoHideScrollbars { get; set; }
+    internal ScrollbarSettings ScrollbarSettings { get; private set; } = ScrollbarSettings.Default;
+    internal bool ShouldAutoHideScrollbars
+    {
+        get => ScrollbarSettings.AutoHide;
+        set => ScrollbarSettings = ScrollbarSettings with { AutoHide = value };
+    }
+    void IPlatformBackend.OnScrollbarSettingsChange(Action callback) => _scrollbarSettingsCallbacks.Add(callback);
+    /// <summary>Simulates the OS changing scrollbar preferences (auto-hide and/or track-click behavior) on the test thread.</summary>
+    public void SimulateScrollbarSettingsChange(ScrollbarSettings settings)
+    {
+        ScrollbarSettings = settings;
+        foreach (var cb in _scrollbarSettingsCallbacks.ToArray()) cb();
+    }
     /// <summary>Decodes PNG (8-bit gray/RGB/gray-alpha/RGBA, non-interlaced) with a small built-in decoder; other formats return null.
     /// Tests can replace it with <see cref="ImageDecoder"/>.</summary>
     DecodedImage? IPlatformBackend.DecodeImage(ReadOnlySpan<byte> data) => ImageDecoder is { } d ? d(data.ToArray()) : HeadlessPng.Decode(data);

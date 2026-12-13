@@ -6,7 +6,7 @@ namespace Gpx;
 internal sealed class AppSystemEvents
 {
     readonly AppCore _core;
-    readonly List<SubEntry> _appearance = new(), _keyboardLayout = new(), _thermalState = new(), _powerMode = new(), _displays = new();
+    readonly List<SubEntry> _appearance = new(), _keyboardLayout = new(), _scrollbarSettings = new(), _thermalState = new(), _powerMode = new(), _displays = new();
     List<(uint Id, Bounds Bounds, float RefreshHz)> _displaySnapshot;
 
     internal AppSystemEvents(AppCore core, IPlatformBackend platform)
@@ -14,6 +14,7 @@ internal sealed class AppSystemEvents
         _core = core;
         platform.OnAppearanceChange(() => core.Batch(() => NotifyWindowsThenObservers(static w => w.PlatformAppearanceChanged(), _appearance)));
         platform.OnKeyboardLayoutChange(() => core.Batch(() => core.RunListObservers(_keyboardLayout)));
+        platform.OnScrollbarSettingsChange(() => core.Batch(() => NotifyWindowsThenObservers(static w => w.PlatformScrollbarSettingsChanged(), _scrollbarSettings)));
         platform.OnThermalStateChange(() => core.Batch(() => NotifyWindowsThenObservers(static w => w.RetryDeferredFrameNow(), _thermalState)));
         platform.OnPowerModeChange(() => core.Batch(() => NotifyWindowsThenObservers(static w => w.RetryDeferredFrameNow(), _powerMode)));
         _displaySnapshot = ReadDisplays(platform);
@@ -22,6 +23,7 @@ internal sealed class AppSystemEvents
 
     internal Subscription ObserveAppearance(Action<App> f, EntitySlot? owner) => _core.AddListObserver(_appearance, f, owner);
     internal Subscription ObserveKeyboardLayout(Action<App> f, EntitySlot? owner) => _core.AddListObserver(_keyboardLayout, f, owner);
+    internal Subscription ObserveScrollbarSettings(Action<App> f, EntitySlot? owner) => _core.AddListObserver(_scrollbarSettings, f, owner);
     internal Subscription OnThermalStateChange(Action<App> f, EntitySlot? owner) => _core.AddListObserver(_thermalState, f, owner);
     internal Subscription OnPowerModeChange(Action<App> f, EntitySlot? owner) => _core.AddListObserver(_powerMode, f, owner);
     internal Subscription ObserveDisplays(Action<DisplayEvent, App> f, EntitySlot? owner) =>

@@ -23,6 +23,9 @@ public sealed partial class LinuxPlatform
     IReadOnlyList<PlatformDisplay> IPlatformBackend.Displays => Displays;
     WindowAppearance IPlatformBackend.Appearance => Appearance;
     void IPlatformBackend.OnAppearanceChange(Action callback) => OnAppearanceChange(callback);
+    bool IPlatformBackend.ShouldAutoHideScrollbars => ScrollbarSettings.AutoHide;
+    ScrollbarSettings IPlatformBackend.ScrollbarSettings => ScrollbarSettings;
+    void IPlatformBackend.OnScrollbarSettingsChange(Action callback) => OnScrollbarSettingsChange(callback);
     Task<IReadOnlyList<string>?> IPlatformBackend.PromptForPaths(PathPromptOptions options) => PromptForPaths(options);
     Task<string?> IPlatformBackend.PromptForNewPath(string directory, string? suggestedName) => PromptForNewPath(directory, suggestedName);
     DecodedImage? IPlatformBackend.DecodeImage(ReadOnlySpan<byte> data) => DecodeImage(data);

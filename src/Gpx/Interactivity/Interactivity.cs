@@ -407,6 +407,7 @@ public sealed partial class Interactivity
                     owner.PaintScrollListener(hitbox, state, style, window);
                 }
                 owner.PaintKeyboardListeners(hitbox, state, window);
+                if (owner.ScrollFor(state) is { } scrollForKeys) PaintScrollKeyboard(scrollForKeys, style, window);
                 if (a11y >= 0) window.Accessibility.PushAccessibilityParent(a11y);
                 callback(style, window, cx, args);
                 if (a11y >= 0) window.Accessibility.PopAccessibilityParent();

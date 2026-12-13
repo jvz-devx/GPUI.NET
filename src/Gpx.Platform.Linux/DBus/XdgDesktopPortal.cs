@@ -184,6 +184,12 @@ internal static class XdgSettings
     public const string AppearanceNamespace = "org.freedesktop.appearance";
     /// <summary>Key of the color scheme (u: 0 no preference, 1 prefer dark, 2 prefer light).</summary>
     public const string ColorSchemeKey = "color-scheme";
+    /// <summary>GNOME desktop interface namespace exposed by xdg-desktop-portal-gtk/gnome/kde.</summary>
+    public const string GnomeInterfaceNamespace = "org.gnome.desktop.interface";
+    /// <summary>Overlay (auto-hiding) scrollbars boolean key in <see cref="GnomeInterfaceNamespace"/>.</summary>
+    public const string OverlayScrollingKey = "overlay-scrolling";
+    /// <summary>GTK primary-button-warps-slider boolean key (true = jump to clicked spot, false = page).</summary>
+    public const string PrimaryButtonWarpsSliderKey = "gtk-primary-button-warps-slider";
 
     /// <summary>Reads one setting: ReadOne (portal version 2+), falling back to the deprecated Read (which wraps the value in a second
     /// variant). Returns the innermost value.</summary>
@@ -214,4 +220,98 @@ internal static class XdgSettings
             if (m.ReadBody() is [string ns, string key, DBusVariant v] && ns == AppearanceNamespace && key == ColorSchemeKey)
                 onChange(Convert.ToUInt32(v.Innermost(), System.Globalization.CultureInfo.InvariantCulture));
         });
+
+    /// <summary>Reads <see cref="OverlayScrollingKey"/> from <see cref="GnomeInterfaceNamespace"/>.</summary>
+    public static bool ReadOverlayScrolling(DBusConnection c, TimeSpan timeout) =>
+        Convert.ToBoolean(ReadSetting(c, GnomeInterfaceNamespace, OverlayScrollingKey, timeout), System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>Watches SettingChanged for <see cref="OverlayScrollingKey"/> in <see cref="GnomeInterfaceNamespace"/>.</summary>
+    public static IDisposable WatchOverlayScrolling(DBusConnection c, Action<bool> onChange) =>
+        WatchBool(c, GnomeInterfaceNamespace, OverlayScrollingKey, onChange);
+
+    /// <summary>Reads <see cref="PrimaryButtonWarpsSliderKey"/> from <see cref="GnomeInterfaceNamespace"/>.</summary>
+    public static bool ReadPrimaryButtonWarpsSlider(DBusConnection c, TimeSpan timeout) =>
+        Convert.ToBoolean(ReadSetting(c, GnomeInterfaceNamespace, PrimaryButtonWarpsSliderKey, timeout), System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>Watches SettingChanged for <see cref="PrimaryButtonWarpsSliderKey"/> in <see cref="GnomeInterfaceNamespace"/>.</summary>
+    public static IDisposable WatchPrimaryButtonWarpsSlider(DBusConnection c, Action<bool> onChange) =>
+        WatchBool(c, GnomeInterfaceNamespace, PrimaryButtonWarpsSliderKey, onChange);
+
+    static IDisposable WatchBool(DBusConnection c, string targetNs, string targetKey, Action<bool> onChange) =>
+        c.Subscribe(new DBusMatchRule
+        {
+            Interface = Portal.Settings, Member = "SettingChanged", Path = Portal.ObjectPath,
+            Args = new Dictionary<int, string> { [0] = targetNs, [1] = targetKey },
+        }, m =>
+        {
+            if (m.ReadBody() is [string ns, string key, DBusVariant v] && ns == targetNs && key == targetKey)
+                onChange(Convert.ToBoolean(v.Innermost(), System.Globalization.CultureInfo.InvariantCulture));
+        });
+}
+
+/// <summary>Parses GTK environment overrides and settings.ini scrollbar preferences (gtk-overlay-scrolling and gtk-primary-button-warps-slider).</summary>
+internal static class GtkScrollbarSettings
+{
+    public static bool? ParseBool(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        return raw.Trim() switch
+        {
+            "1" or "true" or "TRUE" or "True" or "yes" or "YES" or "Yes" => true,
+            "0" or "false" or "FALSE" or "False" or "no" or "NO" or "No" => false,
+            _ => null,
+        };
+    }
+
+    public static (bool? OverlayScrolling, bool? WarpSlider) ParseIni(string content)
+    {
+        bool? overlay = null, warp = null;
+        bool inSettings = false;
+        foreach (var rawLine in content.Split('\n'))
+        {
+            var line = rawLine.Trim();
+            if (line.Length == 0 || line[0] is '#' or ';') continue;
+            if (line[0] == '[' && line[^1] == ']')
+            {
+                inSettings = string.Equals(line, "[Settings]", StringComparison.OrdinalIgnoreCase);
+                continue;
+            }
+            if (!inSettings) continue;
+            int eq = line.IndexOf('=');
+            if (eq <= 0) continue;
+            var key = line[..eq].Trim();
+            var value = line[(eq + 1)..].Trim();
+            if (string.Equals(key, "gtk-overlay-scrolling", StringComparison.OrdinalIgnoreCase))
+                overlay = ParseBool(value);
+            else if (string.Equals(key, "gtk-primary-button-warps-slider", StringComparison.OrdinalIgnoreCase))
+                warp = ParseBool(value);
+        }
+        return (overlay, warp);
+    }
+
+    public static (bool? EnvOverlay, bool? IniOverlay, bool? IniWarp) ReadLocal(Func<string, string?> getEnv, Func<string, string?> readFile)
+    {
+        bool? envOverlay = ParseBool(getEnv("GTK_OVERLAY_SCROLLING"));
+        bool? iniOverlay = null, iniWarp = null;
+        string? configHome = getEnv("XDG_CONFIG_HOME");
+        if (string.IsNullOrWhiteSpace(configHome))
+        {
+            var home = getEnv("HOME");
+            if (!string.IsNullOrWhiteSpace(home)) configHome = Path.Combine(home, ".config");
+        }
+        if (!string.IsNullOrWhiteSpace(configHome))
+        {
+            foreach (var rel in new[] { Path.Combine("gtk-4.0", "settings.ini"), Path.Combine("gtk-3.0", "settings.ini") })
+            {
+                if (readFile(Path.Combine(configHome, rel)) is not { } text) continue;
+                var (o, w) = ParseIni(text);
+                iniOverlay ??= o;
+                iniWarp ??= w;
+            }
+        }
+        return (envOverlay, iniOverlay, iniWarp);
+    }
+
+    public static (bool? EnvOverlay, bool? IniOverlay, bool? IniWarp) ReadLocal() =>
+        ReadLocal(Environment.GetEnvironmentVariable, static p => { try { return File.Exists(p) ? File.ReadAllText(p) : null; } catch (IOException) { return null; } catch (UnauthorizedAccessException) { return null; } });
 }

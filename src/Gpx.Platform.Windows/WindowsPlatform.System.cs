@@ -8,8 +8,10 @@ namespace Gpx.Platform.Windows;
 public sealed unsafe partial class WindowsPlatform
 {
     const string PersonalizeKey = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
-    readonly List<Action> _onAppearance = [], _onKeyboardLayout = [];
+    const string AccessibilityKey = @"Control Panel\Accessibility";
+    readonly List<Action> _onAppearance = [], _onKeyboardLayout = [], _onScrollbarSettings = [];
     WindowAppearance? _appearance;
+    ScrollbarSettings? _scrollbarSettings;
 
     // Id = the HMONITOR's low 32 bits; bounds are in the monitor's own logical pixels, like upstream.
     internal IReadOnlyList<PlatformDisplay> Displays
@@ -82,13 +84,20 @@ public sealed unsafe partial class WindowsPlatform
 
     internal void OnSettingChange(nint lParam)
     {
-        if (lParam == 0 || new string((char*)lParam) != "ImmersiveColorSet") return;
-        var before = Appearance;
-        var now = ReadAppearance();
-        if (now == before) return;
-        _appearance = now;
-        foreach (var w in Windows.Values) w.ApplyTitleBarAppearance(now);
-        foreach (var cb in _onAppearance.ToArray()) cb();
+        string? section = lParam == 0 ? null : new string((char*)lParam);
+        if (section == "ImmersiveColorSet")
+        {
+            var before = Appearance;
+            var now = ReadAppearance();
+            if (now != before)
+            {
+                _appearance = now;
+                foreach (var w in Windows.Values) w.ApplyTitleBarAppearance(now);
+                foreach (var cb in _onAppearance.ToArray()) cb();
+            }
+        }
+        if (section is null or "Accessibility" or "Policy" or AccessibilityKey or "ImmersiveColorSet")
+            RefreshScrollbarSettings();
     }
 
     // Id = the KLID (e.g. "00000409"), Name = its "Layout Text" from HKLM (e.g. "US").
@@ -110,7 +119,21 @@ public sealed unsafe partial class WindowsPlatform
     internal void OnInputLanguageChange() => _dispatcher.DispatchOnMainThread(() => { foreach (var cb in _onKeyboardLayout.ToArray()) cb(); });
 
     // Windows 11 "Always show scrollbars" off (the default) = DynamicScrollbars 1 = auto-hide.
-    internal bool ShouldAutoHideScrollbars => Advapi32.ReadDword(Advapi32.HKEY_CURRENT_USER, @"Control Panel\Accessibility", "DynamicScrollbars") is not 0;
+    internal static ScrollbarSettings ReadScrollbarSettings() =>
+        WindowsScrollbarSettings.FromDynamicScrollbars(Advapi32.ReadDword(Advapi32.HKEY_CURRENT_USER, AccessibilityKey, "DynamicScrollbars"));
+
+    internal ScrollbarSettings ScrollbarSettings => _scrollbarSettings ??= ReadScrollbarSettings();
+    internal bool ShouldAutoHideScrollbars => ScrollbarSettings.AutoHide;
+    internal void OnScrollbarSettingsChange(Action callback) => _onScrollbarSettings.Add(callback);
+
+    internal void RefreshScrollbarSettings()
+    {
+        var before = ScrollbarSettings;
+        var now = ReadScrollbarSettings();
+        if (now == before) return;
+        _scrollbarSettings = now;
+        foreach (var cb in _onScrollbarSettings.ToArray()) cb();
+    }
 
     Unk* _dropTargetHelper;
     bool _dropTargetHelperTried;
@@ -280,4 +303,11 @@ public sealed unsafe partial class WindowsPlatform
         var request = new ShellExecuteRequest(0, "open", file, args, null, User32.SW_SHOWNORMAL);
         LastShellError = ShellOpen.ErrorFor(request, ShellOpen.Execute(request));
     }
+}
+
+/// <summary>OS-independent mapping of the Windows Accessibility DynamicScrollbars registry DWORD.</summary>
+internal static class WindowsScrollbarSettings
+{
+    public static ScrollbarSettings FromDynamicScrollbars(uint? dynamicScrollbars) =>
+        new(AutoHide: dynamicScrollbars is not 0, TrackClick: ScrollbarTrackClick.Page);
 }

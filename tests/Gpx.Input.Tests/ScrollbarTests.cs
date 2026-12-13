@@ -1,3 +1,5 @@
+using Gpx.Testing;
+
 namespace Gpx.Input.Tests;
 
 // Pointer input on the overlay scrollbar of a scroll container (Interactivity's Scrollbars.cs).
@@ -101,11 +103,18 @@ static class ScrollbarTests
         {
             int presses = 0;
             using var cx = Variable(new ListState(5000), () => presses++);
+            // Idle (thin 6 px thumb, 10 px hit strip at x 90..100): x=89 reaches the row.
+            cx.SimulateClick(new Point(89, 60));
+            Assert.Equal(1, presses, "idle strip is 10 px, so x=89 clicks the row");
+            Assert.Equal(6f, Thumb(cx)!.Value.Width, "still idle");
+            // Hovering inside the 10 px idle strip widens the thumb to 10 px and the strip to 14 px (86..100).
+            cx.SimulateMouseMove(new Point(92, 60));
+            Assert.Equal(10f, Thumb(cx)!.Value.Width, "hovered");
             cx.SimulateClick(new Point(87, 60));
-            Assert.Equal(0, presses);
+            Assert.Equal(1, presses, "expanded 14 px strip shields x=87 while hovered");
             Assert.Equal(10f, Thumb(cx)!.Value.Width);
             cx.SimulateClick(new Point(85, 60));
-            Assert.Equal(1, presses);
+            Assert.Equal(2, presses, "outside the 14 px strip reaches the row");
             Assert.Equal(6f, Thumb(cx)!.Value.Width);
         });
 
@@ -264,6 +273,277 @@ static class ScrollbarTests
             Assert.Equal(0f, outer.Offset.Y, "outer untouched");
             cx.SimulateScroll(new Point(StripX, 50), new Point(0, -40));
             Assert.Near(-290f, inner.Offset.Y, 0.01f, "the wheel over the inner strip scrolls the inner container");
+        });
+
+        t.Test("edge content is clickable when auto-hide bar is idle, and in the 10-14 px band when always-visible", () =>
+        {
+            var scroll = new ScrollHandle();
+            int closeClicks = 0, bandClicks = 0;
+            using var cx = TestAppContext.New(new Size(200, 200));
+            cx.Platform.SimulateScrollbarSettingsChange(new ScrollbarSettings(AutoHide: true, TrackClick: ScrollbarTrackClick.Page));
+            cx.OpenWindow(() => new TestView((_, _) =>
+                Div().Id("scroller").W(100).H(100).OverflowYScroll().TrackScroll(scroll).Flex().FlexCol()
+                    .Child(Div().Id("r0").W(100).H(30).FlexNone().Relative()
+                        .Child(Div().Id("band-btn").Absolute().Left(86).Top(4).W(4).H(20)
+                            .Role(AccessibilityRole.Button).AriaLabel("Band")
+                            .OnClick((_, _, _) => bandClicks++))
+                        .Child(Div().Id("close-btn").Absolute().Left(88).Top(4).W(10).H(20)
+                            .Role(AccessibilityRole.Button).AriaLabel("Close")
+                            .OnClick((_, _, _) => closeClicks++)))
+                    .Children(Enumerable.Range(1, 19).Select(i => (IIntoElement)Div().Id(i).W(100).H(30).FlexNone()))));
+            using var ui = UiSession.Headless(cx);
+            Assert.Null(Thumb(cx), "auto-hide bar starts hidden");
+            ui.GetByRole(AccessibilityRole.Button, "Close").Click();
+            Assert.Equal(1, closeClicks, "edge button at x=88..98 is clickable while auto-hide bar is idle");
+
+            // Reveal by scrolling, then wait past the auto-hide timeout: edge button becomes clickable again.
+            ui.Mouse.Wheel(new Point(40, 50), 0, 20);
+            Assert.True(Thumb(cx) is not null, "scrolling reveals the bar");
+            ui.AdvanceClock(TimeSpan.FromMilliseconds(1300));
+            Assert.Null(Thumb(cx), "auto-hide hides the bar again after idle delay");
+            ui.GetByRole(AccessibilityRole.Button, "Close").Click();
+            Assert.Equal(2, closeClicks, "edge button clickable again after bar auto-hides");
+
+            // Always-visible mode: the 10..14 px band (x=86..90) outside the 10 px idle strip stays clickable.
+            cx.Platform.SimulateScrollbarSettingsChange(new ScrollbarSettings(AutoHide: false, TrackClick: ScrollbarTrackClick.Page));
+            ui.Settle();
+            Assert.True(Thumb(cx) is not null, "always-visible shows thumb");
+            ui.Mouse.Move(new Point(40, 50));
+            ui.GetByRole(AccessibilityRole.Button, "Band").Click();
+            Assert.Equal(1, bandClicks, "10..14 px edge band stays clickable while always-visible thumb is idle");
+        });
+
+        t.Test("auto-hide scrollbar strip is grabbable when visible and stays visible while hovered or dragged", () =>
+        {
+            var scroll = new ScrollHandle();
+            int rowClicks = 0;
+            using var cx = TestAppContext.New(new Size(200, 200));
+            cx.Platform.SimulateScrollbarSettingsChange(new ScrollbarSettings(AutoHide: true, TrackClick: ScrollbarTrackClick.Page));
+            cx.OpenWindow(() => new TestView((_, _) =>
+                Div().Id("scroller").W(100).H(100).OverflowYScroll().TrackScroll(scroll).Flex().FlexCol()
+                    .Children(Enumerable.Range(0, 20).Select(i => (IIntoElement)Div().Id(i).W(100).H(30).FlexNone()
+                        .OnClick((_, _, _) => rowClicks++)))));
+            using var ui = UiSession.Headless(cx);
+            Assert.Null(Thumb(cx), "starts hidden");
+
+            // Reveal via wheel scroll.
+            ui.Mouse.Wheel(new Point(40, 50), 0, 10);
+            var revealed = Thumb(cx);
+            Assert.True(revealed is not null, "thumb painted after scroll");
+
+            // Hovering the strip widens it and pauses auto-hide past the timeout.
+            ui.Mouse.Move(new Point(StripX, 50));
+            Assert.Near(10f, Thumb(cx)!.Value.Width, 0.01f, "widened on hover");
+            ui.AdvanceClock(TimeSpan.FromMilliseconds(2500));
+            Assert.True(Thumb(cx) is not null, "stays visible while hovered");
+
+            // Drag the thumb to the bottom; content behind sees no click.
+            var thumb = Thumb(cx)!.Value;
+            cx.SimulateMouseDown(new Point(StripX, thumb.Center.Y));
+            cx.SimulateMouseMove(new Point(20, 500), MouseButton.Left);
+            ui.AdvanceClock(TimeSpan.FromMilliseconds(2500));
+            Assert.True(Thumb(cx) is not null, "stays visible while dragging off-strip");
+            Assert.Equal(-500f, scroll.Offset.Y, "dragged to exact bottom");
+            cx.SimulateMouseUp(new Point(20, 500));
+            Assert.Equal(0, rowClicks, "dragging the visible strip leaked no clicks");
+
+            // Released off-strip: auto-hides after the delay.
+            ui.AdvanceClock(TimeSpan.FromMilliseconds(1300));
+            Assert.Null(Thumb(cx), "hides after drag release off-strip");
+        });
+
+        t.Test("no scrollbar thumb or hit strip when content does not overflow", () =>
+        {
+            int edgeClicks = 0, bottomClicks = 0, tinyClicks = 0;
+            using var cx = TestAppContext.New(new Size(200, 200));
+            cx.Platform.SimulateScrollbarSettingsChange(new ScrollbarSettings(AutoHide: false, TrackClick: ScrollbarTrackClick.Page));
+            cx.OpenWindow(() => new TestView((_, _) =>
+                Div().Flex().FlexCol().Gap(10)
+                    .Child(Div().Id("fits").W(100).H(100).OverflowScroll().Relative()
+                        .Child(Div().Id("edge").Absolute().Left(90).Top(10).W(10).H(20)
+                            .Role(AccessibilityRole.Button).AriaLabel("RightEdge")
+                            .OnClick((_, _, _) => edgeClicks++))
+                        .Child(Div().Id("bottom").Absolute().Left(10).Top(90).W(20).H(10)
+                            .Role(AccessibilityRole.Button).AriaLabel("BottomEdge")
+                            .OnClick((_, _, _) => bottomClicks++)))
+                    .Child(Div().Id("tiny").W(100).H(14).OverflowYScroll().Flex().FlexCol()
+                        .Child(Div().Id("t0").W(100).H(24).FlexNone().Relative()
+                            .Child(Div().Id("tiny-btn").Absolute().Left(90).Top(0).W(10).H(14)
+                                .Role(AccessibilityRole.Button).AriaLabel("TinyEdge")
+                                .OnClick((_, _, _) => tinyClicks++))))));
+            using var ui = UiSession.Headless(cx);
+            Assert.Null(Thumb(cx), "no thumb without overflow or when track has no travel");
+            ui.GetByRole(AccessibilityRole.Button, "RightEdge").Click();
+            ui.GetByRole(AccessibilityRole.Button, "BottomEdge").Click();
+            ui.GetByRole(AccessibilityRole.Button, "TinyEdge").Click();
+            Assert.Equal(1, edgeClicks, "right edge clickable when no overflow");
+            Assert.Equal(1, bottomClicks, "bottom edge clickable when no overflow");
+            Assert.Equal(1, tinyClicks, "tiny container without thumb travel inserts no strip");
+        });
+
+        t.Test("track click follows JumpToClick vs Page platform setting", () =>
+        {
+            var scroll = new ScrollHandle();
+            var list = new ListState(200);
+            using var cx = TestAppContext.New(new Size(240, 200));
+            cx.Platform.SimulateScrollbarSettingsChange(new ScrollbarSettings(AutoHide: false, TrackClick: ScrollbarTrackClick.Page));
+            cx.OpenWindow(() => new TestView((_, _) =>
+                Div().Flex().FlexRow().Gap(20)
+                    .Child(Div().Id("v").W(100).H(100).OverflowYScroll().TrackScroll(scroll).Flex().FlexCol()
+                        .Children(Enumerable.Range(0, 20).Select(i => (IIntoElement)Div().Id(i).W(100).H(30).FlexNone())))
+                    .Child(Ui.List(list, (i, _, _) => Div().Id(("l", i)).W(100).H(20)).W(100).H(100))));
+            using var ui = UiSession.Headless(cx);
+
+            // Page mode: clicking at y=80 (below the 2..18 thumb) scrolls by one viewport (-100), not to y=80.
+            ui.Mouse.Click(new Point(StripX, 80));
+            Assert.Equal(-100f, scroll.Offset.Y, "Page mode scrolls one viewport");
+
+            // JumpToClick mode: clicking at track center y=50 centers the 16 px thumb at 42..58 -> -250.
+            cx.Platform.SimulateScrollbarSettingsChange(new ScrollbarSettings(AutoHide: false, TrackClick: ScrollbarTrackClick.JumpToClick));
+            ui.Settle();
+            ui.Mouse.Click(new Point(StripX, 50));
+            Assert.Near(-250f, scroll.Offset.Y, 0.01f, "JumpToClick centers thumb at track midpoint");
+            ui.Mouse.Click(new Point(StripX, 95));
+            Assert.Equal(-500f, scroll.Offset.Y, "JumpToClick near end reaches bottom");
+            ui.Mouse.Click(new Point(StripX, 5));
+            Assert.Equal(0f, scroll.Offset.Y, "JumpToClick near start reaches top");
+
+            // Ui.List also jumps to the clicked spot (x=120..220, strip at x=215).
+            ui.Mouse.Click(new Point(215, 95));
+            Assert.Equal(200, list.VisibleRange.End, "Ui.List JumpToClick near end reaches last row");
+        });
+
+        t.Test("Alt-clicking the track inverts Page and JumpToClick modes", () =>
+        {
+            var scroll = new ScrollHandle();
+            using var cx = TestAppContext.New(new Size(200, 200));
+            cx.Platform.SimulateScrollbarSettingsChange(new ScrollbarSettings(AutoHide: false, TrackClick: ScrollbarTrackClick.Page));
+            cx.OpenWindow(() => new TestView((_, _) =>
+                Div().Id("v").W(100).H(100).OverflowYScroll().TrackScroll(scroll).Flex().FlexCol()
+                    .Children(Enumerable.Range(0, 20).Select(i => (IIntoElement)Div().Id(i).W(100).H(30).FlexNone()))));
+            using var ui = UiSession.Headless(cx);
+
+            // Page mode + Alt -> JumpToClick (y=50 -> -250).
+            ui.Mouse.Click(new Point(StripX, 50), new ClickOptions { Modifiers = new Modifiers(Alt: true) });
+            Assert.Near(-250f, scroll.Offset.Y, 0.01f, "Alt-click in Page mode jumps to spot");
+
+            // JumpToClick mode + Alt -> Page (y=90 below thumb -> one page down to -350).
+            cx.Platform.SimulateScrollbarSettingsChange(new ScrollbarSettings(AutoHide: false, TrackClick: ScrollbarTrackClick.JumpToClick));
+            ui.Settle();
+            ui.Mouse.Click(new Point(StripX, 90), new ClickOptions { Modifiers = new Modifiers(Alt: true) });
+            Assert.Near(-350f, scroll.Offset.Y, 0.01f, "Alt-click in JumpToClick mode pages one viewport");
+        });
+
+        t.Test("always-visible setting keeps scrollbars painted indefinitely", () =>
+        {
+            var scroll = new ScrollHandle();
+            using var cx = TestAppContext.New(new Size(200, 200));
+            cx.Platform.SimulateScrollbarSettingsChange(new ScrollbarSettings(AutoHide: false, TrackClick: ScrollbarTrackClick.Page));
+            cx.OpenWindow(() => new TestView((_, _) =>
+                Div().Id("v").W(100).H(100).OverflowYScroll().TrackScroll(scroll).Flex().FlexCol()
+                    .Children(Enumerable.Range(0, 20).Select(i => (IIntoElement)Div().Id(i).W(100).H(30).FlexNone()))));
+            using var ui = UiSession.Headless(cx);
+            Assert.True(Thumb(cx) is not null, "painted on initial frame without scrolling");
+            ui.Mouse.Wheel(new Point(40, 50), 0, 50);
+            ui.AdvanceClock(TimeSpan.FromSeconds(10));
+            Assert.True(Thumb(cx) is not null, "still painted long after scroll in always-visible mode");
+        });
+
+        t.Test("runtime platform scrollbar settings change updates cached views immediately", () =>
+        {
+            var scroll = new ScrollHandle();
+            int edgeClicks = 0;
+            using var cx = TestAppContext.New(new Size(200, 200));
+            cx.Platform.SimulateScrollbarSettingsChange(new ScrollbarSettings(AutoHide: true, TrackClick: ScrollbarTrackClick.Page));
+            Entity<TestView>? child = null;
+            cx.OpenWindow((_, c) =>
+            {
+                child = c.New(() => new TestView((_, _) =>
+                    Div().Id("v").W(100).H(100).OverflowYScroll().TrackScroll(scroll).Flex().FlexCol()
+                        .Child(Div().Id("r0").W(100).H(30).FlexNone().Relative()
+                            .Child(Div().Id("edge-btn").Absolute().Left(88).Top(4).W(10).H(20)
+                                .Role(AccessibilityRole.Button).AriaLabel("Edge")
+                                .OnClick((_, _, _) => edgeClicks++)))
+                        .Children(Enumerable.Range(1, 19).Select(i => (IIntoElement)Div().Id(i).W(100).H(30).FlexNone()))));
+                return c.New(() => new TestView((_, _) => Div().Child(child)));
+            });
+            using var ui = UiSession.Headless(cx);
+            Assert.Null(Thumb(cx), "hidden initially under AutoHide=true");
+
+            // Switch to always-visible + JumpToClick at runtime without notifying any view manually.
+            cx.Platform.SimulateScrollbarSettingsChange(new ScrollbarSettings(AutoHide: false, TrackClick: ScrollbarTrackClick.JumpToClick));
+            ui.Settle();
+            Assert.True(Thumb(cx) is not null, "cached view repainted thumb immediately on AutoHide=false");
+            ui.Mouse.Click(new Point(StripX, 50));
+            Assert.Near(-250f, scroll.Offset.Y, 0.01f, "new JumpToClick setting took effect at runtime");
+
+            // Switch back to AutoHide=true + Page at runtime.
+            ui.Mouse.Move(new Point(40, 50));
+            cx.Platform.SimulateScrollbarSettingsChange(new ScrollbarSettings(AutoHide: true, TrackClick: ScrollbarTrackClick.Page));
+            ui.Settle();
+            Assert.Null(Thumb(cx), "idle thumb hides immediately on AutoHide=true");
+            scroll.ScrollToTop();
+            ui.AdvanceClock(TimeSpan.FromMilliseconds(1300));
+            Assert.Null(Thumb(cx));
+            ui.GetByRole(AccessibilityRole.Button, "Edge").Click();
+            Assert.Equal(1, edgeClicks, "edge button clickable again after switching back to AutoHide=true");
+        });
+
+        t.Test("focused scroll containers handle PageDown, PageUp, Home and End without overriding child handlers", () =>
+        {
+            var scroll = new ScrollHandle();
+            var list = new ListState(100);
+            FocusHandle? divFocus = null, listFocus = null, childFocus = null;
+            int childKeys = 0;
+            using var cx = TestAppContext.New(new Size(320, 200));
+            cx.Platform.SimulateScrollbarSettingsChange(new ScrollbarSettings(AutoHide: true, TrackClick: ScrollbarTrackClick.Page));
+            cx.OpenWindow((_, c) =>
+            {
+                divFocus = c.FocusHandle().TabStop(true);
+                listFocus = c.FocusHandle().TabStop(true);
+                childFocus = c.FocusHandle().TabStop(true);
+                return c.New(() => new TestView((_, _) =>
+                    Div().Flex().FlexRow().Gap(10)
+                        .Child(Div().Id("v").W(100).H(100).OverflowYScroll().TrackScroll(scroll).TrackFocus(divFocus).Flex().FlexCol()
+                            .Child(Div().Id("child-trap").W(100).H(30).FlexNone().TrackFocus(childFocus)
+                                .OnKeyDown((e, _, app) => { if (e.Keystroke.Key == "pagedown") { childKeys++; app.StopPropagation(); } }))
+                            .Children(Enumerable.Range(1, 19).Select(i => (IIntoElement)Div().Id(i).W(100).H(30).FlexNone())))
+                        .Child(Ui.List(list, (i, _, _) => Div().Id(("l", i)).W(100).H(20)).W(100).H(100).TrackFocus(listFocus))));
+            });
+            using var ui = UiSession.Headless(cx);
+            Assert.Null(Thumb(cx), "starts hidden");
+
+            // Focused scrollable Div: PageDown reveals scrollbar and scrolls one page, End/PageUp/Home work.
+            cx.Update(_ => divFocus!.Focus(cx.Window!));
+            ui.Settle();
+            ui.Keyboard.Press("pagedown");
+            Assert.Equal(-100f, scroll.Offset.Y, "PageDown scrolls one viewport");
+            Assert.True(Thumb(cx) is not null, "keyboard scroll reveals auto-hide scrollbar");
+            ui.Keyboard.Press("end");
+            Assert.Equal(-500f, scroll.Offset.Y, "End scrolls to bottom");
+            ui.Keyboard.Press("pageup");
+            Assert.Equal(-400f, scroll.Offset.Y, "PageUp scrolls up one viewport");
+            ui.Keyboard.Press("home");
+            Assert.Equal(0f, scroll.Offset.Y, "Home scrolls to top");
+
+            // Focused child that stops propagation prevents the scroll container from scrolling.
+            cx.Update(_ => childFocus!.Focus(cx.Window!));
+            ui.Settle();
+            ui.Keyboard.Press("pagedown");
+            Assert.Equal(1, childKeys, "child handler received PageDown");
+            Assert.Equal(0f, scroll.Offset.Y, "scroll container respected StopPropagation");
+
+            // Focused Ui.List: PageDown, End, PageUp, Home.
+            cx.Update(_ => listFocus!.Focus(cx.Window!));
+            ui.Settle();
+            ui.Keyboard.Press("pagedown");
+            Assert.Equal(new ListOffset(5, 0), list.LogicalScrollTop, "Ui.List PageDown");
+            ui.Keyboard.Press("end");
+            Assert.Equal(100, list.VisibleRange.End, "Ui.List End reaches last item");
+            ui.Keyboard.Press("pageup");
+            Assert.True(list.LogicalScrollTop.ItemIndex < 95, "Ui.List PageUp scrolls up");
+            ui.Keyboard.Press("home");
+            Assert.Equal(new ListOffset(0, 0), list.LogicalScrollTop, "Ui.List Home returns to top");
         });
     });
 }

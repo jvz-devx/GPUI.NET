@@ -25,6 +25,7 @@ Gpx.Headless.HeadlessPlatform
   method public void SimulateMenuAction(Gpx.IAction action)
   method public void SimulatePowerModeChange(Gpx.PowerMode mode)
   method public void SimulateReopen()
+  method public void SimulateScrollbarSettingsChange(Gpx.ScrollbarSettings settings)
   method public void SimulateThermalStateChange(Gpx.ThermalState state)
   property public Gpx.ClipboardReadException? SimulatedClipboardReadError { get; set; }
   property public Gpx.CursorStyle CursorStyle { get; }

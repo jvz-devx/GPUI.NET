@@ -152,8 +152,16 @@ static class SystemTests
             cx.RunUntilParked();
             Assert.SequenceEqual(new[] { "com.apple.keylayout.Dvorak" }, layouts);
             Assert.False(app.ShouldAutoHideScrollbars);
-            cx.Platform.ShouldAutoHideScrollbars = true;
+            Assert.Equal(ScrollbarSettings.Default, app.ScrollbarSettings);
+            var seenScrollbars = new List<ScrollbarSettings>();
+            using var scrollSub = app.ObserveScrollbarSettings(a => seenScrollbars.Add(a.ScrollbarSettings));
+            cx.Platform.SimulateScrollbarSettingsChange(new ScrollbarSettings(AutoHide: true, TrackClick: ScrollbarTrackClick.JumpToClick));
+            cx.RunUntilParked();
             Assert.True(app.ShouldAutoHideScrollbars);
+            Assert.Equal(new ScrollbarSettings(AutoHide: true, TrackClick: ScrollbarTrackClick.JumpToClick), app.ScrollbarSettings);
+            Assert.SequenceEqual([new ScrollbarSettings(AutoHide: true, TrackClick: ScrollbarTrackClick.JumpToClick)], seenScrollbars);
+            cx.Platform.ShouldAutoHideScrollbars = false;
+            Assert.False(app.ShouldAutoHideScrollbars);
         });
 
         t.AppTest("menu validation follows the focused path / app listeners; dock menu; window background, edited flag, window move", new Size(100, 100), 1, cx =>

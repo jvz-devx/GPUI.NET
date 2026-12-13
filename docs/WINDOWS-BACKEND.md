@@ -192,8 +192,8 @@ On the Mac, `dotnet build … -c Release -r win-x64` (or linux-x64) compiles the
   `IWindowAccessibility.Accessibility` on the first frame. Guards, lifecycle and role mapping: [ACCESSIBILITY.md](ACCESSIBILITY.md).
 - System services: `Displays` (EnumDisplayMonitors, GetMonitorInfoW, GetDpiForMonitor, EnumDisplaySettingsW refresh; logical bounds per
   monitor scale); `Appearance` + `OnAppearanceChange` (AppsUseLightTheme, WM_SETTINGCHANGE "ImmersiveColorSet"; the DWM title bar
-  follows); `KeyboardLayout` (KLID + HKLM "Layout Text") + `OnKeyboardLayoutChange` (WM_INPUTLANGCHANGE); `ShouldAutoHideScrollbars`
-  (DynamicScrollbars). Upstream reads these via WinRT UISettings; Gpx reads the registry values behind them (read-only).
+  follows); `KeyboardLayout` (KLID + HKLM "Layout Text") + `OnKeyboardLayoutChange` (WM_INPUTLANGCHANGE); `ShouldAutoHideScrollbars` /
+  `ScrollbarSettings` + `OnScrollbarSettingsChange` (DynamicScrollbars, WM_SETTINGCHANGE). Upstream reads these via WinRT UISettings; Gpx reads the registry values behind them (read-only).
   `OpenUrl`/`RevealPath` (ShellExecuteW; explorer /select) are not run by tests. Tests `system/*` not yet confirmed on a Windows host.
 - Window services: `ScreenBounds`/`SetScreenPosition` (client origin), `IsMinimized`/`IsMaximized`, `DisplayId`, `ToggleFullscreen`
   (borderless popup over the monitor; style and frame restored), `StartWindowMove` (HTCAPTION loop), `SetEdited` (stored only), `OnMoved`

@@ -127,6 +127,10 @@ internal interface IPlatformBackend : IPlatform
     void OnKeyboardLayoutChange(Action callback) { }
     /// <summary>True when the system wants overlay (auto-hiding) scrollbars (GPUI: should_auto_hide_scrollbars). Default false.</summary>
     bool ShouldAutoHideScrollbars => false;
+    /// <summary>Platform scrollbar preferences (auto-hide and track-click behavior). Default follows <see cref="ShouldAutoHideScrollbars"/> and <see cref="ScrollbarTrackClick.Page"/>.</summary>
+    ScrollbarSettings ScrollbarSettings => new(ShouldAutoHideScrollbars, ScrollbarTrackClick.Page);
+    /// <summary>Called on the main thread when the platform's scrollbar settings change. Default: never.</summary>
+    void OnScrollbarSettingsChange(Action callback) { }
     /// <summary>Decodes an encoded image (PNG, JPEG, GIF/APNG frames, …) to straight-alpha RGBA frames; null if unsupported
     /// (GPUI decodes with the image crate; Mac: ImageIO). Default null.</summary>
     DecodedImage? DecodeImage(ReadOnlySpan<byte> data) => null;
@@ -529,6 +533,22 @@ public sealed record PathPromptOptions(bool Files = true, bool Directories = fal
 
 /// <summary>Keyboard layout identity (GPUI: PlatformKeyboardLayout): Id e.g. "com.apple.keylayout.US", Name e.g. "U.S.".</summary>
 public sealed record KeyboardLayout(string Id, string Name);
+
+/// <summary>What a primary click on a scrollbar track outside the thumb does.</summary>
+public enum ScrollbarTrackClick
+{
+    /** <summary>Scroll one viewport toward the pointer (macOS and Windows default).</summary> */ Page,
+    /** <summary>Center the thumb at the clicked position (macOS "Jump to the spot that's clicked", GTK primary-button warp).</summary> */ JumpToClick,
+}
+
+/// <summary>Platform scrollbar preferences: whether scrollbars auto-hide when idle and what a primary click on the track does.</summary>
+/// <param name="AutoHide">True for overlay scrollbars that hide when idle; false to keep scrollbars visible whenever content overflows.</param>
+/// <param name="TrackClick">Whether clicking the track pages one viewport or jumps to the clicked spot; holding Alt/Option inverts it.</param>
+public readonly record struct ScrollbarSettings(bool AutoHide = false, ScrollbarTrackClick TrackClick = ScrollbarTrackClick.Page)
+{
+    /// <summary>Default settings: always visible, track click pages one viewport.</summary>
+    public static ScrollbarSettings Default => new(AutoHide: false, TrackClick: ScrollbarTrackClick.Page);
+}
 
 /// <summary>One decoded frame and how long it shows (zero for still images).</summary>
 public sealed record ImageFrame(RgbaImage Image, TimeSpan Delay);

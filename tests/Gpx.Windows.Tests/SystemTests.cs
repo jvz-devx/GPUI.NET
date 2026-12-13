@@ -355,6 +355,13 @@ static unsafe class SystemTests
                 fixed (char* s = "ImmersiveColorSet") User32.SendMessageW(w.Hwnd, WM.SETTINGCHANGE, 0, (nint)s);
                 Shared.Pump();
                 Assert.Equal(0, fired);
+                int scrollFired = 0;
+                P.OnScrollbarSettingsChange(() => scrollFired++);
+                fixed (char* a = "Accessibility") User32.SendMessageW(w.Hwnd, WM.SETTINGCHANGE, 0, (nint)a);
+                Shared.Pump();
+                Assert.Equal(0, scrollFired);
+                Assert.Equal(P.ShouldAutoHideScrollbars, P.ScrollbarSettings.AutoHide);
+                Assert.Equal(ScrollbarTrackClick.Page, P.ScrollbarSettings.TrackClick);
             });
         });
 

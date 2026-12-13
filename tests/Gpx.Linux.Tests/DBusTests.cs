@@ -428,6 +428,45 @@ static partial class DBusTests
                 lock (seen) Assert.SequenceEqual(new uint[] { 1, 0 }, seen, "only color-scheme changes, in order");
             }
         });
+        t.WithBus("settings/scrollbar overlay-scrolling and warp-slider read, watch and GTK settings.ini", (bus, c) =>
+        {
+            bool overlay = true, warp = false;
+            bus.OnCall = m => (m.Interface, m.Member) switch
+            {
+                (Portal.Settings, "ReadOne") => m.ReadBody() switch
+                {
+                    ["org.gnome.desktop.interface", "overlay-scrolling"] => m.CreateReply("v", DBusVariant.Of(overlay)),
+                    ["org.gnome.desktop.interface", "gtk-primary-button-warps-slider"] => m.CreateReply("v", DBusVariant.Of(warp)),
+                    _ => m.CreateError("org.freedesktop.portal.Error.NotFound"),
+                },
+                _ => m.CreateError(DBusNames.ErrorUnknownMethod),
+            };
+            Assert.True(XdgSettings.ReadOverlayScrolling(c, TimeSpan.FromSeconds(2)));
+            Assert.False(XdgSettings.ReadPrimaryButtonWarpsSlider(c, TimeSpan.FromSeconds(2)));
+            var seenOverlay = new List<bool>();
+            var seenWarp = new List<bool>();
+            using (XdgSettings.WatchOverlayScrolling(c, v => { lock (seenOverlay) seenOverlay.Add(v); }))
+            using (XdgSettings.WatchPrimaryButtonWarpsSlider(c, v => { lock (seenWarp) seenWarp.Add(v); }))
+            {
+                bus.Emit(DBusMessage.Signal(Portal.ObjectPath, Portal.Settings, "SettingChanged", "ssv", "org.gnome.desktop.interface", "overlay-scrolling", DBusVariant.Of(false)));
+                bus.Emit(DBusMessage.Signal(Portal.ObjectPath, Portal.Settings, "SettingChanged", "ssv", "org.gnome.desktop.interface", "gtk-primary-button-warps-slider", DBusVariant.Of(true)));
+                bus.WaitForDispatch();
+                lock (seenOverlay) Assert.SequenceEqual(new[] { false }, seenOverlay);
+                lock (seenWarp) Assert.SequenceEqual(new[] { true }, seenWarp);
+            }
+
+            var files = new Dictionary<string, string>
+            {
+                ["/cfg/gtk-4.0/settings.ini"] = "[Settings]\n# comment\ngtk-primary-button-warps-slider = true\n",
+                ["/cfg/gtk-3.0/settings.ini"] = "[Settings]\ngtk-overlay-scrolling = 0\ngtk-primary-button-warps-slider = false\n",
+            };
+            var local = GtkScrollbarSettings.ReadLocal(
+                k => k switch { "XDG_CONFIG_HOME" => "/cfg", "GTK_OVERLAY_SCROLLING" => "1", _ => null },
+                p => files.TryGetValue(p, out var text) ? text : null);
+            Assert.Equal(true, local.EnvOverlay);
+            Assert.Equal(false, local.IniOverlay);
+            Assert.Equal(true, local.IniWarp);
+        });
     });
 
     static void WithBus(this TestRegistry tests, string name, Action<FakeBus, DBusConnection> check) =>

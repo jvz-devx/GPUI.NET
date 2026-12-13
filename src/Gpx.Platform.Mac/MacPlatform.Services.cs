@@ -7,7 +7,7 @@ namespace Gpx.Platform.Mac;
 public sealed unsafe partial class MacPlatform
 {
     // NSApp is process-wide, so these notifications are too: every MacPlatform instance's callbacks run.
-    static readonly List<Action> _onAppearance = new(), _onKeyboard = new(), _onDisplays = new();
+    static readonly List<Action> _onAppearance = new(), _onKeyboard = new(), _onDisplays = new(), _onScrollbars = new();
 
     internal WindowAppearance Appearance => (WindowAppearance)N.gpx_app_appearance();
     internal void OnAppearanceChange(Action callback) => _onAppearance.Add(callback);
@@ -33,10 +33,13 @@ public sealed unsafe partial class MacPlatform
         _onDisplays.Add(callback);
     }
     internal bool ShouldAutoHideScrollbars => N.gpx_auto_hide_scrollbars() != 0;
+    internal ScrollbarSettings ScrollbarSettings =>
+        new(ShouldAutoHideScrollbars, N.gpx_scrollbar_jump_to_click() != 0 ? ScrollbarTrackClick.JumpToClick : ScrollbarTrackClick.Page);
+    internal void OnScrollbarSettingsChange(Action callback) => _onScrollbars.Add(callback);
 
     internal static void HandleAppEvent(int kind)
     {
-        var list = kind switch { 1 => _onAppearance, 2 => _onKeyboard, 3 => _onDisplays, 4 => _onThermal, 5 => _onPower, _ => null };
+        var list = kind switch { 1 => _onAppearance, 2 => _onKeyboard, 3 => _onDisplays, 4 => _onThermal, 5 => _onPower, 6 => _onScrollbars, _ => null };
         if (list is null) return;
         foreach (var cb in list.ToArray()) cb();
     }

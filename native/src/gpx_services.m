@@ -7,6 +7,7 @@
 @interface GpxServicesObserver : NSObject
 @end
 static int32_t g_last_appearance = -1;
+static int32_t g_last_scrollbar_settings = -1;
 static void appearance_maybe_changed(void) {
     // effectiveAppearance is resolved lazily; read it on the main queue after the change settles, emit only real changes.
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -16,10 +17,22 @@ static void appearance_maybe_changed(void) {
         if (g_gpx_cb.app_event) g_gpx_cb.app_event(GPX_APP_EVENT_APPEARANCE);
     });
 }
+static int32_t scrollbar_settings_mask(void) {
+    return (gpx_auto_hide_scrollbars() ? 1 : 0) | (gpx_scrollbar_jump_to_click() ? 2 : 0);
+}
+static void scrollbars_maybe_changed(void) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        int32_t now = scrollbar_settings_mask();
+        if (now == g_last_scrollbar_settings) return;
+        g_last_scrollbar_settings = now;
+        if (g_gpx_cb.app_event) g_gpx_cb.app_event(GPX_APP_EVENT_SCROLLBARS);
+    });
+}
 @implementation GpxServicesObserver
 - (void)observeValueForKeyPath:(NSString*)k ofObject:(id)o change:(NSDictionary*)c context:(void*)ctx { appearance_maybe_changed(); }
 - (void)themeChanged:(NSNotification*)n { appearance_maybe_changed(); }
 - (void)keyboardChanged:(NSNotification*)n { if (g_gpx_cb.app_event) g_gpx_cb.app_event(GPX_APP_EVENT_KEYBOARD); }
+- (void)scrollbarsChanged:(NSNotification*)n { scrollbars_maybe_changed(); }
 // NSApplicationDidChangeScreenParametersNotification arrives for any screen setup change (monitor plugged, moved, new resolution or
 // refresh rate). AppKit posts it synchronously, maybe mid-update, so the managed callback is queued with dispatch_async for a later turn.
 - (void)screensChanged:(NSNotification*)n {
@@ -33,6 +46,7 @@ void gpx_services_start(void) { @autoreleasepool {
     if (g_observer) return;
     g_observer = [GpxServicesObserver new];
     g_last_appearance = gpx_appearance_code(NSApp.effectiveAppearance);
+    g_last_scrollbar_settings = scrollbar_settings_mask();
     [NSApp addObserver:g_observer forKeyPath:@"effectiveAppearance" options:0 context:NULL];
     [NSApp addObserver:g_observer forKeyPath:@"appearance" options:0 context:NULL];
     [NSDistributedNotificationCenter.defaultCenter addObserver:g_observer selector:@selector(themeChanged:)
@@ -42,6 +56,13 @@ void gpx_services_start(void) { @autoreleasepool {
         suspensionBehavior:NSNotificationSuspensionBehaviorDeliverImmediately];
     [NSNotificationCenter.defaultCenter addObserver:g_observer selector:@selector(screensChanged:)
         name:NSApplicationDidChangeScreenParametersNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:g_observer selector:@selector(scrollbarsChanged:)
+        name:NSPreferredScrollerStyleDidChangeNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:g_observer selector:@selector(scrollbarsChanged:)
+        name:NSUserDefaultsDidChangeNotification object:nil];
+    [NSDistributedNotificationCenter.defaultCenter addObserver:g_observer selector:@selector(scrollbarsChanged:)
+        name:@"AppleNoRedisplayAppearancePreferenceChanged" object:nil
+        suspensionBehavior:NSNotificationSuspensionBehaviorDeliverImmediately];
 }}
 
 // Tests: posts NSApplicationDidChangeScreenParametersNotification to this process's default center on the main thread, the same
@@ -84,6 +105,7 @@ int32_t gpx_keyboard_layout(uint16_t* id, int32_t id_cap, int32_t* id_len, uint1
 }}
 
 int32_t gpx_auto_hide_scrollbars(void) { @autoreleasepool { return NSScroller.preferredScrollerStyle == NSScrollerStyleOverlay ? 1 : 0; } }
+int32_t gpx_scrollbar_jump_to_click(void) { @autoreleasepool { return [NSUserDefaults.standardUserDefaults boolForKey:@"AppleScrollerPagingBehavior"] ? 1 : 0; } }
 
 static NSURL* parse_url(const uint16_t* u, int32_t len) {
     NSURL* url = [NSURL URLWithString:gpx_str(u, len)];

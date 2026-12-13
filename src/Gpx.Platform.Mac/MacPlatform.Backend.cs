@@ -21,6 +21,8 @@ public sealed partial class MacPlatform
     void IPlatformBackend.RevealPath(string path) => RevealPath(path);
     KeyboardLayout IPlatformBackend.KeyboardLayout => KeyboardLayout;
     bool IPlatformBackend.ShouldAutoHideScrollbars => ShouldAutoHideScrollbars;
+    ScrollbarSettings IPlatformBackend.ScrollbarSettings => ScrollbarSettings;
+    void IPlatformBackend.OnScrollbarSettingsChange(Action callback) => OnScrollbarSettingsChange(callback);
     DecodedImage? IPlatformBackend.DecodeImage(ReadOnlySpan<byte> data) => DecodeImage(data);
     RgbaImage? IPlatformBackend.RasterizeSvg(ReadOnlySpan<byte> svg, IntSize size) => RasterizeSvg(svg, size);
     RgbaImage? IPlatformBackend.RasterizeSvg(ReadOnlySpan<byte> svg, IntSize size, TransformationMatrix unitToOutput) => RasterizeSvg(svg, size, unitToOutput);
