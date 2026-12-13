@@ -14,7 +14,7 @@ namespace Gpx.ComponentKit;
 public sealed class TextField : IRenderOnce
 {
     readonly Entity<TextInput> _input;
-    string? _label, _description, _error;
+    string? _label, _ariaLabel, _description, _error;
     bool _disabled;
     bool? _secure, _readOnly;
     int? _maxLength;
@@ -32,6 +32,11 @@ public sealed class TextField : IRenderOnce
     /// <param name="label">The visible label; also the input's accessible name.</param>
     /// <returns>This text field, for chaining.</returns>
     public TextField Label(string label) { _label = label; return this; }
+    /// <summary>Accessible name without a visible label, for a field whose purpose shows otherwise (a search box with a
+    /// placeholder); overrides <see cref="Label"/> as the accessible name.</summary>
+    /// <param name="label">The name screen readers announce and <c>GetByLabel</c> finds.</param>
+    /// <returns>This text field, for chaining.</returns>
+    public TextField AriaLabel(string label) { _ariaLabel = label; return this; }
     /// <summary>Muted help text under the field.</summary>
     /// <param name="text">The help text; also the input's accessible description while no <see cref="Error"/> is set.</param>
     /// <returns>This text field, for chaining.</returns>
@@ -80,7 +85,7 @@ public sealed class TextField : IRenderOnce
         var input = _input.Read(cx);
         var handle = input.FocusHandle;
         // The input itself owns the accessible name, description and disabled state.
-        input.AccessibleLabel = _label;
+        input.AccessibleLabel = _ariaLabel ?? _label;
         input.AccessibleDescription = _error ?? _description;
         input.AccessibleDisabled = _disabled;
         if (_secure is { } secure) input.Secure = secure;

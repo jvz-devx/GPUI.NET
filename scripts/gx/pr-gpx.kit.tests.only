@@ -12,6 +12,7 @@ a11y/select: ComboBox (label, value, expanded) + List/ListItem (selected); Click
 a11y/structured ids keep independent slider, number field and splitter state
 a11y/tabs: TabList / Tab (selected, position, disabled) / TabPanel; Click selects
 a11y/textfield: label, description/error and disabled on C's TextInput node itself (value, placeholder)
+a11y/textfield: AriaLabel names a field without a visible label and overrides Label
 a11y/tree: List/ListItem with level, expanded, position; Expand/Collapse/Click actions; selection is the focused node
 base/errors/an overlay without Kit.Root and duplicate ids in one view throw with the fix
 base/focusscope/Tab includes cached child controls on first layout and replay

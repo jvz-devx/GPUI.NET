@@ -689,6 +689,7 @@ Gpx.ComponentKit.Tabs
 Gpx.ComponentKit.TextField
   decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
   ctor public TextField(Gpx.Entity<Gpx.Components.TextInput> input)
+  method public Gpx.ComponentKit.TextField AriaLabel(string label)
   method public Gpx.ComponentKit.TextField Description(string text)
   method public Gpx.ComponentKit.TextField Disabled(bool disabled = true)
   method public Gpx.ComponentKit.TextField Error(string? message)

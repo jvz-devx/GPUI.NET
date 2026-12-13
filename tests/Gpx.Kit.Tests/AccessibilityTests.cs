@@ -160,6 +160,24 @@ static class AccessibilityTests
                 Assert.Equal("Enter a valid email address.", emailInput.Description, "error replaces the description");
             });
 
+            // R15-NOTES dogfood: a search box without a visible label had no accessible name; TextField cleared the input's own label.
+            t.Test("textfield: AriaLabel names a field without a visible label and overrides Label", () =>
+            {
+                Entity<TextInput>? search = null, both = null;
+                using var cx = H.Open((w, app) =>
+                {
+                    search ??= TextInput.New(app, "", "Search notes");
+                    both ??= TextInput.New(app);
+                    return Div().Flex().FlexCol().Gap(8).P(10).W(300)
+                        .Child(Kit.TextField(search).AriaLabel("Search"))
+                        .Child(Kit.TextField(both).Label("Name").AriaLabel("Full name"));
+                });
+                var tree = H.Ax(cx);
+                var input = Node(tree, AccessibilityRole.TextInput, "Search");
+                Assert.Equal("Search notes", input.Placeholder);
+                Node(tree, AccessibilityRole.TextInput, "Full name");
+            });
+
             t.Test("tabs: TabList / Tab (selected, position, disabled) / TabPanel; Click selects", () =>
             {
                 string tab = "account";
