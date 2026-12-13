@@ -198,6 +198,27 @@ static class WorkbenchAutomation
             d.Add("surface", "app surface presents frames", src.Status != SurfaceStatus.Unsupported && src.PresentedGeneration > 0,
                 $"status={src.Status}, presented generation={src.PresentedGeneration}, last error={src.LastError ?? "-"}", informational: true);
             Capture(d, w, "workbench-surface");
+            if (w.RendererInfo.Renderer is "d3d11" or "wgpu")
+            {
+                state.Update(cx, (s, c) => s.SetGpuSurface(true, c));
+                await Settle(2);
+                for (int i = 0; i < 40 && (V().Surface.Read(cx).Gpu is null || V().Surface.Read(cx).Gpu!.Frames < 3 || src.NativePresentedGeneration == 0); i++)
+                {
+                    await Task.Delay(30);
+                    await Settle(1);
+                }
+                var panel = V().Surface.Read(cx);
+                var gpu = panel.Gpu;
+                d.Fact("surface_gpu_renderer", gpu?.Name ?? "none");
+                d.Fact("surface_gpu_frames", gpu?.Frames ?? 0);
+                d.Fact("surface_gpu_native_gen", (double)src.NativePresentedGeneration);
+                d.Fact("surface_gpu_reason", panel.GpuReason);
+                d.Add("surface", "GPU mode renders native frames", gpu is not null && gpu.Frames >= 3 && src.NativePresentedGeneration > 0,
+                    $"renderer={gpu?.Name ?? "none"}, frames={gpu?.Frames ?? 0}, native_gen={src.NativePresentedGeneration}, reason={panel.GpuReason ?? "-"}");
+                Capture(d, w, "workbench-surface-gpu");
+                state.Update(cx, (s, c) => s.SetGpuSurface(false, c));
+                await Settle(2);
+            }
             if (maximized) { w.Zoom(); await Task.Delay(300); await Settle(3); }
             if (hidSidebar) { w.DispatchAction(new ToggleSidebar(), cx); await Settle(2); }
             if (hidSidebar || maximized) d.Fact("surface_layout_restored", $"sidebar visible={S().SidebarVisible}; {Sz()}");

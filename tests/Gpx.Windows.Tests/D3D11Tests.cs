@@ -27,10 +27,12 @@ static class D3D11Tests
         Offscreen("translated paths preserve winding, curve coverage and clip", Paths);
         Offscreen("DirectWrite glyph and premultiplied BGRA image atlas", Atlas);
         Offscreen("surface generations, resize and destroy", Surfaces);
+        Offscreen("native GPU surface target renders premultiplied content, handles generations, replacement, destroy and disposal", NativeSurfaces);
         t.WindowsOnly("offscreen/partial redraw matches full redraw pixel for pixel", "Windows D3D11 only", PartialDifferential);
         t.WindowsOnly("desktop/GPX_RENDERER=d3d11 presents, blocks and recovers after resize", "Windows HWND only", Desktop);
         t.WindowsOnly("desktop/DirectComposition live resize keeps 1:1 edge pixels in an oversized swap chain without black margins, and hwnd override falls back", "Windows HWND only", DirectCompositionResize);
         t.WindowsOnly("desktop/partial redraw through FLIP_SEQUENTIAL Present1 matches full redraw and redraws only damage on paint-only animation frames", "Windows HWND only", PartialDesktopAnimation);
+        t.WindowsOnly("desktop/SurfaceSource.TryCreateNativeTarget renders GPU content on the default Direct3D 11 window", "Windows HWND only", NativeSurfaceDesktop);
         t.WindowsOnly("desktop/Auto opens a window on Direct3D 11 when a hardware device exists, and not on software-only machines", "Windows HWND only", AutoDesktop);
     });
 
@@ -665,6 +667,121 @@ static class D3D11Tests
             finally { win.Close(); Shared.Pump(); }
         }
         finally { Environment.SetEnvironmentVariable("GPX_D3D11_PARTIAL", prevPartial); }
+    }
+
+    static void NativeSurfaces(D3D11Renderer r, Scene s)
+    {
+        INativeSurfaceHost nativeHost = r;
+        ISurfaceHost cpuHost = r;
+        var id = new SurfaceId(91);
+
+        Assert.Null(nativeHost.CreateNativeTarget(id, new(0, 8)), "empty width returns null");
+        Assert.Null(nativeHost.CreateNativeTarget(id, new(8, 0)), "empty height returns null");
+
+        using var t1 = Assert.NotNull(nativeHost.CreateNativeTarget(id, new(16, 16)) as D3D11SurfaceTarget, "expected D3D11SurfaceTarget");
+        Assert.Equal("d3d11", t1.Backend);
+        Assert.Equal(28u, t1.DxgiFormat);
+        Assert.True(t1.Premultiplied);
+        Assert.True(t1.IsValid);
+        Assert.Equal(new IntSize(16, 16), t1.Size);
+        Assert.True(t1.Device != 0 && t1.Context != 0 && t1.Texture != 0 && t1.RenderTargetView != 0);
+
+        var sprite = new SurfaceSprite { SurfaceId = id, Generation = 1, Bounds = new(8, 8, 24, 24), ContentMask = Clip, Opacity = 1 };
+        s.Insert(sprite);
+        // Not presented yet: sprite is skipped.
+        Pixel(Draw(r, s), 16, 16, Rgba.Transparent);
+
+        // Premultiplied 50% red: must NOT be double-premultiplied by the shader; capture unpremultiplies back to (1, 0, 0, 0.5).
+        Assert.True(t1.DebugClear(new(0.5f, 0, 0, 0.5f)));
+        Assert.True(t1.Present(1));
+        Assert.False(t1.Present(1), "stale generation must return false");
+        Pixel(Draw(r, s), 16, 16, Red.WithAlpha(0.5f));
+
+        // Newer CPU upload (straight alpha green) wins over GPU generation 1.
+        cpuHost.UploadSurface(id, 2, new(1, 1), [0, 255, 0, 255]);
+        s.Clear();
+        sprite.Generation = 2;
+        s.Insert(sprite);
+        Pixel(Draw(r, s), 16, 16, Green);
+
+        // Newer GPU present (generation 3, opaque blue) wins back over CPU generation 2.
+        Assert.True(t1.DebugClear(Blue));
+        Assert.True(t1.Present(3));
+        s.Clear();
+        sprite.Generation = 3;
+        s.Insert(sprite);
+        Pixel(Draw(r, s), 16, 16, Blue);
+
+        // Replacement invalidates t1 and its handles throw ObjectDisposedException.
+        using var t2 = Assert.NotNull(nativeHost.CreateNativeTarget(id, new(12, 12)) as D3D11SurfaceTarget);
+        Assert.False(t1.IsValid, "replaced target must become invalid");
+        Assert.False(t1.Present(4), "replaced target cannot present");
+        Assert.Throws<ObjectDisposedException>(() => _ = t1.Texture);
+        Assert.True(t2.DebugClear(Green));
+        Assert.True(t2.Present(4));
+        s.Clear();
+        sprite.Generation = 4;
+        s.Insert(sprite);
+        Pixel(Draw(r, s), 16, 16, Green);
+
+        // DestroySurface invalidates t2 and skips drawing.
+        cpuHost.DestroySurface(id);
+        Assert.False(t2.IsValid);
+        Assert.False(t2.Present(5));
+        Pixel(Draw(r, s), 16, 16, Rgba.Transparent);
+
+        // Renderer disposal invalidates live targets and blocks new creation.
+        using var t3 = Assert.NotNull(nativeHost.CreateNativeTarget(id, new(8, 8)) as D3D11SurfaceTarget);
+        Assert.True(t3.IsValid);
+        r.Dispose();
+        Assert.False(t3.IsValid);
+        Assert.False(t3.Present(6));
+        Assert.Null(nativeHost.CreateNativeTarget(id, new(8, 8)));
+    }
+
+    sealed class NativeSurfaceView : IRender<NativeSurfaceView>
+    {
+        public readonly SurfaceSource Source;
+        public NativeSurfaceView(Context<NativeSurfaceView> cx) => Source = SurfaceSource.Create(cx);
+        public IIntoElement Render(Window window, Context<NativeSurfaceView> cx) =>
+            Ui.Div().Flex().FlexRow().SizeFull().Bg(Blue)
+                .Child(Ui.Surface(Source).W(Length.Px(80)).H(Length.Px(80)))
+                .Child(Ui.Div().W(Length.Px(40)).H(Length.Px(80)).Bg(Red));
+    }
+
+    static void NativeSurfaceDesktop()
+    {
+        if (WindowsEnvironment.SessionId == 0 || !WindowsEnvironment.WindowStationVisible)
+            throw new TestSkippedException("No interactive desktop for an HWND swap chain");
+        bool warp = UseWarp();
+        if (warp) throw new TestSkippedException("Hardware D3D11 required for desktop native surface test");
+        var preflight = SwapChainPreflight.Run();
+        if (!preflight.Ok) throw new TestSkippedException("HWND preflight: " + preflight.Problem);
+
+        using var restore = Shared.WithoutRendererOverride();
+        var app = Shared.Application.App;
+        Entity<NativeSurfaceView> view = default!;
+        app.OpenWindow(
+            new WindowOptions { Title = "gpx-d3d11-native-surface", Show = true, Focus = false, Bounds = new(40, 40, 160, 100) },
+            (w, cx) => view = cx.New<NativeSurfaceView>(c => new NativeSurfaceView(c)));
+        var win = Assert.NotNull(Shared.Platform.LastOpenedPlatformWindow as WindowsWindow, "no native window");
+        try
+        {
+            Assert.True(win.Renderer is D3D11Renderer, $"expected default D3D11Renderer, got {win.RendererInfo}");
+            win.DrawNow(); // lay out surface at 80x80
+            var src = view.Read(app).Source;
+            var target = Assert.NotNull(src.TryCreateNativeTarget(out var why) as D3D11SurfaceTarget, "TryCreateNativeTarget failed: " + why);
+            Assert.Null(why);
+            Assert.Equal("d3d11", target.Backend);
+            Assert.True(target.DebugClear(Green));
+            Assert.True(src.PresentNative(target));
+            win.DrawNow();
+            var img = Assert.NotNull(win.CaptureFrame());
+            Pixel(img, 40, 40, Green); // GPU surface pixel
+            Pixel(img, 100, 40, Red);  // adjacent UI quad pixel (immediate context state preserved)
+            Pixel(img, 140, 40, Blue); // background pixel
+        }
+        finally { win.Close(); Shared.Pump(); }
     }
 }
 #pragma warning restore CA1416

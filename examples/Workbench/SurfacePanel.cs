@@ -226,7 +226,7 @@ public sealed class SurfacePanel : IRender<SurfacePanel>
         if (GpuReason is { } why)
             controls = controls.Child(Ui.Div().TextColor(c.MutedForeground).TextSize(t.Typography.Xs).Child("GPU mode not available: " + why));
         controls = controls.Child(Ui.Div().TextColor(c.MutedForeground).TextSize(t.Typography.Xs)
-            .Child("CPU frames come from a background thread. With \"Render on the GPU\", a shader (WGSL on wgpu, MSL on Metal) draws into the renderer's texture instead. Click or drag on the surface to move the crosshair."));
+            .Child("CPU frames come from a background thread. With \"Render on the GPU\", a shader (WGSL on wgpu, HLSL on Direct3D 11, MSL on Metal) draws into the renderer's texture instead. Click or drag on the surface to move the crosshair."));
 
         var surface = Probe.Wrap("surface", Ui.Surface(src)
             .Id("surface")

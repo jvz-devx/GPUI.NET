@@ -1,6 +1,20 @@
 # Public API baseline: generated from compiled metadata by packaging/api-check.sh (GpxApiTool). Do not edit by hand.
 # assembly: Gpx.Platform.Windows
 # Review changes with docs/VERSIONING.md. Format: a type's display name, then indented 'decl' + member lines.
+Gpx.Platform.Windows.D3D11SurfaceTarget
+  decl public sealed class : Gpx.INativeSurfaceTarget, System.IDisposable
+  method public bool Present(ulong generation)
+  method public void Dispose()
+  property public Gpx.IntSize Size { get; }
+  property public Gpx.SurfaceId Id { get; }
+  property public bool IsValid { get; }
+  property public bool Premultiplied { get; }
+  property public nint Context { get; }
+  property public nint Device { get; }
+  property public nint RenderTargetView { get; }
+  property public nint Texture { get; }
+  property public string Backend { get; }
+  property public uint DxgiFormat { get; }
 Gpx.Platform.Windows.Testing.WindowsWindowSimulation
   decl public static class
   method public static System.ValueTuple<long, Gpx.IntSize> GetFrameMetrics(Gpx.Window window)

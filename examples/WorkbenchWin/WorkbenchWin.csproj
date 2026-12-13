@@ -11,7 +11,7 @@
     <RootNamespace>WorkbenchExample</RootNamespace>
     <AssemblyName>Workbench</AssemblyName>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <DefineConstants>$(DefineConstants);GPX_WORKBENCH_NOT_MACOS</DefineConstants>
+    <DefineConstants>$(DefineConstants);GPX_WORKBENCH_NOT_MACOS;GPX_WORKBENCH_WINDOWS</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <AssemblyMetadata Include="GpxBuildHost" Value="$([System.Runtime.InteropServices.RuntimeInformation]::OSDescription) $([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)" />

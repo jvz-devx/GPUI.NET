@@ -56,16 +56,24 @@ internal sealed unsafe class D3D11Pipeline : IDisposable
             fixed (nint* state = &_sampler)
                 Check(((delegate* unmanaged[Stdcall]<nint, SamplerDesc*, nint*, int>)Slot(device, Vt.ID3D11Device.CreateSamplerState))
                     (device, &sampler, state), "CreateSamplerState");
-            // This renderer exclusively owns the immediate context.
-            nint* constants = stackalloc nint[2] { _viewport, _offset };
-            ((delegate* unmanaged[Stdcall]<nint, uint, uint, nint*, void>)Slot(_context, Vt.ID3D11DeviceContext.VSSetConstantBuffers))
-                (_context, 0, 2, constants);
-            nint filter = _sampler;
-            ((delegate* unmanaged[Stdcall]<nint, uint, uint, nint*, void>)Slot(_context, Vt.ID3D11DeviceContext.PSSetSamplers))
-                (_context, 1, 1, &filter);
-            ((delegate* unmanaged[Stdcall]<nint, nint, void>)Slot(_context, Vt.ID3D11DeviceContext.RSSetState))(_context, _rasterizer);
+            RestoreContextState();
         }
         catch { Dispose(); throw; }
+    }
+
+    internal void RestoreContextState()
+    {
+        nint* constants = stackalloc nint[2] { _viewport, _offset };
+        ((delegate* unmanaged[Stdcall]<nint, uint, uint, nint*, void>)Slot(_context, Vt.ID3D11DeviceContext.VSSetConstantBuffers))
+            (_context, 0, 2, constants);
+        nint filter = _sampler;
+        ((delegate* unmanaged[Stdcall]<nint, uint, uint, nint*, void>)Slot(_context, Vt.ID3D11DeviceContext.PSSetSamplers))
+            (_context, 1, 1, &filter);
+        ((delegate* unmanaged[Stdcall]<nint, nint, void>)Slot(_context, Vt.ID3D11DeviceContext.RSSetState))(_context, _rasterizer);
+        ((delegate* unmanaged[Stdcall]<nint, nint, void>)Slot(_context, Vt.ID3D11DeviceContext.IASetInputLayout))(_context, 0);
+        _viewportSize = default;
+        _vertexStart = _instanceStart = -1;
+        _current = -1;
     }
 
     static nint CreateShader(nint device, BinaryReader reader, bool vertex)

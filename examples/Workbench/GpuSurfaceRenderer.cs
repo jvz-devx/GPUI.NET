@@ -32,12 +32,15 @@ public abstract class GpuSurfaceRenderer : IDisposable
         GpuSurfaceRenderer? r = t switch
         {
             WgpuSurfaceTarget => new WgpuShaderRenderer(source),
+#if GPX_WORKBENCH_WINDOWS
+            Gpx.Platform.Windows.D3D11SurfaceTarget when OperatingSystem.IsWindows() => new D3D11ShaderRenderer(source),
+#endif
 #if !GPX_WORKBENCH_NOT_MACOS // the shared "not macOS" guard: WorkbenchWin / WorkbenchLinux define it and do not compile MetalShaderRenderer.cs
             Gpx.Platform.Mac.MetalSurfaceTarget => new MetalShaderRenderer(source),
 #endif
             _ => null,
         };
-        if (r is null) { reason = $"the GPU target is a '{t.Backend}' texture; this sample has WGSL (wgpu) and MSL (Metal) shaders only"; return null; }
+        if (r is null) { reason = $"the GPU target is a '{t.Backend}' texture; this sample has WGSL (wgpu), HLSL (Direct3D 11) and MSL (Metal) shaders only"; return null; }
         try
         {
             if (r.Attach(t, out reason)) return r;

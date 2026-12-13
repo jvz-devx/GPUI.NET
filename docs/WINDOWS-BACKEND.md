@@ -62,9 +62,13 @@ virtual function, same build, 5 runs) it reached the first frame in 217 ms again
 11.1% CPU at idle with the animation and 103 MB against 126 MB working set (`bench/compare/REPORT.md`, Windows).
 Differences from wgpu on Windows:
 
-- No native GPU surface targets (`SurfaceSource.TryCreateNativeTarget` returns null, so GPU producers fall back to CPU uploads).
-  A window that hosts a wgpu producer must request `RendererPreference.Wgpu`.
 - Each window has its own D3D11 device; wgpu windows share one context.
+
+Direct3D 11 implements `INativeSurfaceHost` via `Gpx.Platform.Windows.D3D11SurfaceTarget` (`Backend = "d3d11"`,
+`DXGI_FORMAT_R8G8B8A8_UNORM`, premultiplied alpha). GPU producers render into `RenderTargetView` on `Context` (UI thread) and
+call `Present(generation)` (or `SurfaceSource.PresentNative`); the renderer restores its immediate-context state before sampling
+the texture in subsequent frames. Workbench's "Render on the GPU" chart renders with HLSL (`D3D11ShaderRenderer`) under the
+Direct3D 11 default without loading wgpu-native.
 
 Direct3D 11 presents through a DirectComposition visual (`CreateSwapChainForComposition`) so live resizes clip instead of
 stretching. Startup allocates the exact client size; on resize the swap chain and target grow in 256 × 192 pixel steps and shrink
@@ -76,10 +80,10 @@ previous frame, uploads only changed byte ranges, clears only the damage rectang
 `ID3D11DeviceContext1.ClearView`, skips non-overlapping batches, and copies only the previous and current dirty rectangles into
 the `FLIP_SEQUENTIAL` swap chain before presenting with `IDXGISwapChain1.Present1` dirty rects.
 
-The renderer batches the same scene as wgpu, including glyph and image atlases, RGBA surface uploads and
-four-sample path coverage. Capture reads back the last offscreen render target, not the desktop. Native
-surface producers still require wgpu on Windows. The trace measures CPU encoding separately from the copy
-and DXGI Present call. It does not measure GPU execution or physical scan-out.
+The renderer batches the same scene as wgpu, including glyph and image atlases, RGBA surface uploads, native GPU
+surface targets, and four-sample path coverage. Capture reads back the last offscreen render target, not the desktop.
+The trace measures CPU encoding separately from the copy and DXGI Present call. It does not measure GPU execution or
+physical scan-out.
 
 To run the hardware tests from the project root:
 

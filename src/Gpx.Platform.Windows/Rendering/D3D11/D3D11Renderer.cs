@@ -7,7 +7,7 @@ namespace Gpx.Platform.Windows.Rendering;
 /// <summary>Direct3D 11 hardware renderer. All drawing uses the window thread's immediate context.
 /// The atlas accepts builds from other threads but defers GPU uploads until a batch uses that page.</summary>
 [SupportedOSPlatform("windows")]
-internal sealed class D3D11Renderer : IRenderer, IPresentationResult, ISurfaceHost, IPresentGatedRenderer
+internal sealed class D3D11Renderer : IRenderer, IPresentationResult, ISurfaceHost, INativeSurfaceHost, IPresentGatedRenderer
 {
     readonly D3D11Device _gpu;
     readonly D3D11Pipeline _pipeline;
@@ -20,6 +20,7 @@ internal sealed class D3D11Renderer : IRenderer, IPresentationResult, ISurfaceHo
     readonly D3D11DamageTracker _damage = new();
     D3D11Instances _vertices;
     PrimitiveBatch[] _batches = [];
+    SurfaceSprite[] _surfaceScratch = [];
     readonly bool _window;
     readonly bool _traceFrames = Environment.GetEnvironmentVariable("GPX_TRACE_FRAMES") == "1";
     readonly bool _traceStartup = Environment.GetEnvironmentVariable("GPX_TRACE_STARTUP") == "1";
@@ -82,6 +83,13 @@ internal sealed class D3D11Renderer : IRenderer, IPresentationResult, ISurfaceHo
         _surfaces.DestroySurface(id);
     }
 
+    public INativeSurfaceTarget? CreateNativeTarget(SurfaceId id, IntSize size)
+    {
+        if (_disposed) return null;
+        CheckAccess();
+        return _surfaces.CreateNativeTarget(id, size);
+    }
+
     public void Resize(IntSize devicePixels, float scaleFactor)
     {
         CheckAccess();
@@ -114,10 +122,12 @@ internal sealed class D3D11Renderer : IRenderer, IPresentationResult, ISurfaceHo
         {
             long start = _traceFrames ? Stopwatch.GetTimestamp() : 0;
             _gpu.Resize(_requested);
+            if (_surfaces.ConsumeContextStateDirty()) _pipeline.RestoreContextState();
             _frame.Update(scene, _atlas.FrameImages);
             int count = _frame.CollectBatches(scene, ref _batches);
+            var surfaceSpan = PrepareSurfaces(scene.Surfaces.AsSpan());
             bool usePartial = PartialRedraw && _gpu.SupportsPartialClear;
-            bool special = scene.Paths.Count > 0 || scene.Surfaces.Count > 0;
+            bool special = scene.Paths.Count > 0 || surfaceSpan.Length > 0;
             long uploaded = 0, draws = 0;
             IntBounds? scissor = null;
             if (usePartial)
@@ -128,7 +138,7 @@ internal sealed class D3D11Renderer : IRenderer, IPresentationResult, ISurfaceHo
                 uploaded += UploadDiff(PrimitiveKind.Underline, scene.Underlines.AsSpan());
                 uploaded += UploadDiff<MonochromeSpriteData>(PrimitiveKind.MonochromeSprite, _frame.Monos);
                 uploaded += UploadDiff<PolychromeSpriteData>(PrimitiveKind.PolychromeSprite, _frame.Polys);
-                uploaded += UploadDiff(PrimitiveKind.Surface, scene.Surfaces.AsSpan());
+                uploaded += UploadDiff(PrimitiveKind.Surface, surfaceSpan);
                 uploaded += UploadDiff(PrimitiveKind.InsetShadow, scene.InsetShadows.AsSpan());
                 _damage.Finish();
                 scissor = _damage.Scissor();
@@ -141,7 +151,7 @@ internal sealed class D3D11Renderer : IRenderer, IPresentationResult, ISurfaceHo
                 uploaded += Upload(PrimitiveKind.Underline, scene.Underlines.AsSpan());
                 uploaded += Upload<MonochromeSpriteData>(PrimitiveKind.MonochromeSprite, _frame.Monos);
                 uploaded += Upload<PolychromeSpriteData>(PrimitiveKind.PolychromeSprite, _frame.Polys);
-                uploaded += Upload(PrimitiveKind.Surface, scene.Surfaces.AsSpan());
+                uploaded += Upload(PrimitiveKind.Surface, surfaceSpan);
                 uploaded += Upload(PrimitiveKind.InsetShadow, scene.InsetShadows.AsSpan());
             }
 
@@ -203,6 +213,20 @@ internal sealed class D3D11Renderer : IRenderer, IPresentationResult, ISurfaceHo
         if (_fallbackRequested) return;
         _fallbackRequested = true;
         FallbackRequested?.Invoke(reason);
+    }
+
+    ReadOnlySpan<SurfaceSprite> PrepareSurfaces(ReadOnlySpan<SurfaceSprite> surfaces)
+    {
+        if (surfaces.IsEmpty) return surfaces;
+        if (_surfaceScratch.Length < surfaces.Length)
+            _surfaceScratch = new SurfaceSprite[Math.Max(surfaces.Length, _surfaceScratch.Length * 2)];
+        for (int i = 0; i < surfaces.Length; i++)
+        {
+            var s = surfaces[i];
+            s.Padding0 = _surfaces.IsPremultiplied(s.SurfaceId) ? 1u : 0u; // shader premultiplied flag (GSurface in gpx.wgsl)
+            _surfaceScratch[i] = s;
+        }
+        return _surfaceScratch.AsSpan(0, surfaces.Length);
     }
 
     unsafe long Upload<T>(PrimitiveKind kind, ReadOnlySpan<T> data) where T : unmanaged

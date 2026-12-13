@@ -73,7 +73,7 @@ internal static class Vt
         public const int GetDeviceRemovedReason = 39; }
     public static class ID3D11DeviceContext { public const int VSSetConstantBuffers = 7; public const int PSSetShaderResources = 8;
         public const int PSSetShader = 9; public const int PSSetSamplers = 10; public const int VSSetShader = 11;
-        public const int Map = 14; public const int Unmap = 15; public const int DrawInstanced = 21;
+        public const int Map = 14; public const int Unmap = 15; public const int IASetInputLayout = 17; public const int DrawInstanced = 21;
         public const int IASetPrimitiveTopology = 24; public const int VSSetShaderResources = 25;
         public const int OMSetRenderTargets = 33; public const int OMSetBlendState = 35; public const int RSSetState = 43;
         public const int RSSetViewports = 44; public const int RSSetScissorRects = 45; public const int CopySubresourceRegion = 46;
