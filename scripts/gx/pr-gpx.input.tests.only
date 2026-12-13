@@ -134,6 +134,7 @@ textinput-options/maxlength/typing, paste and IME commits stop at the limit
 textinput-options/model/MaxLength clamps typing, paste and IME commits to whole graphemes; SetText is not clamped; deletion still works
 textinput-options/model/ReadOnly refuses typing, paste, cut, deletion, undo/redo and IME; movement, selection and SetText still work
 textinput-options/model/multi-line keeps line breaks (CRLF and CR become LF); line start/end and cmd-backspace stay on the line
+textinput-options/multiline/NewMultiLine keeps the initial text's line breaks and is multi-line; New still makes a single-line field
 textinput-options/multiline/enter inserts a line break and secondary-enter submits; up/down keep the x; home/end stay on the line
 textinput-options/multiline/single-line fields keep their keys: enter submits, up and down go to the ends, line breaks become spaces
 textinput-options/multiline/the field grows a line height per line; clicks, drags, selection quads and IME bounds follow the lines

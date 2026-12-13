@@ -134,7 +134,8 @@ Selection rectangles follow the rows, with no line-break mark at a soft break. I
 before the next frame. `DeleteToLineStart` (cmd-backspace) still deletes to the
 start of the LF-separated line. Each line is shaped on its own, so an edit reshapes only its line. A `Secure` field keeps the single-line layout
 and keys. Turning `MultiLine` off keeps line breaks already in the text. A single-line field keeps the plain `TextInput`
-context, its bindings and enter-to-submit.
+context, its bindings and enter-to-submit. Create an editor with `TextInput.NewMultiLine(cx, text)`: `TextInput.New` makes
+a single-line field, which turns the line breaks of its initial text into spaces before `MultiLine = true` can be set.
 
 `TextEditModel` has the same `ReadOnly` and `MaxLength` rules, plus `LineStart(offset)`, `LineEnd(offset)` and
 `MoveLineStart(extend)` / `MoveLineEnd(extend)` for custom editors. Kit's `TextField` forwards `.ReadOnly()` and

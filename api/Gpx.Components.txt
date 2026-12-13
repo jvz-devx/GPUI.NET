@@ -319,6 +319,7 @@ Gpx.Components.TextInput
   method [Obsolete] public void SetOnSubmit(System.Func<string, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> callback)
   method public Gpx.IIntoElement Render(Gpx.Window window, Gpx.Context<Gpx.Components.TextInput> cx)
   method public static Gpx.Entity<Gpx.Components.TextInput> New(Gpx.App cx, string text = "", string placeholder = "")
+  method public static Gpx.Entity<Gpx.Components.TextInput> NewMultiLine(Gpx.App cx, string text = "", string placeholder = "")
   method public void SetOnChange(System.Action<string, Gpx.Window, Gpx.App> callback)
   method public void SetOnSubmit(System.Action<string, Gpx.Window, Gpx.App> callback)
   method public void SetText(string text, Gpx.Context<Gpx.Components.TextInput> cx)

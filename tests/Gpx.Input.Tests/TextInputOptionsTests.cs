@@ -283,6 +283,21 @@ static class TextInputOptionsTests
             Assert.Near(2 * lh, cx.Read(input).LastBounds!.Value.Height, 0.01f, "two lines now");
         });
 
+        // R15-NOTES dogfood: the Notes editor lost its line breaks when created with New and switched to MultiLine afterwards.
+        t.Test("multiline/NewMultiLine keeps the initial text's line breaks and is multi-line; New still makes a single-line field", () =>
+        {
+            using var cx = Harness.Open((_, _) => Div());
+            Entity<TextInput> multi = null!, single = null!;
+            cx.Update(app => { multi = TextInput.NewMultiLine(app, "one\r\ntwo\nthree", "Notes"); single = TextInput.New(app, "one\ntwo"); });
+            var m = cx.Read(multi);
+            Assert.True(m.MultiLine, "NewMultiLine makes a multi-line field");
+            Assert.Equal("one\ntwo\nthree", m.Text, "line breaks kept, CRLF becomes LF");
+            Assert.Equal("Notes", m.Placeholder);
+            Assert.Equal(m.Text.Length, m.Model.Caret, "the caret starts at the end, as with New");
+            Assert.False(cx.Read(single).MultiLine);
+            Assert.Equal("one two", cx.Read(single).Text, "New stays single-line");
+        });
+
         t.Test("multiline/single-line fields keep their keys: enter submits, up and down go to the ends, line breaks become spaces", () =>
         {
             using var cx = Harness.OpenEditor(out var input, "alpha beta");

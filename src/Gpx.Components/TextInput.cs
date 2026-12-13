@@ -384,16 +384,29 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
     /// <remarks>The keys are not bound when <see cref="TextInputActions.UseBindings"/> ran first. Called on a
     /// <see cref="Context{T}"/>, the new entity is owned by that entity, as with <see cref="App.New{T}(Func{Context{T}, T})"/>.</remarks>
     /// <param name="cx">The app (or a context, which then owns the input).</param>
-    /// <param name="text">The initial text. A new input is single-line, so line breaks in it become spaces.</param>
+    /// <param name="text">The initial text. A new input is single-line, so line breaks in it become spaces (see <see cref="NewMultiLine"/>).</param>
     /// <param name="placeholder">Text shown while the input is empty.</param>
     /// <returns>The new input entity; it is a tab stop.</returns>
     /// <exception cref="InvalidOperationException">Called off the UI thread, or after the app started quitting.</exception>
-    public static Entity<TextInput> New(App cx, string text = "", string placeholder = "")
+    public static Entity<TextInput> New(App cx, string text = "", string placeholder = "") => Create(cx, text, placeholder, multiLine: false);
+
+    /// <summary>Creates a <see cref="MultiLine"/> text input entity whose initial text keeps its line breaks (CRLF and CR become
+    /// LF). Binds the default keys as <see cref="New"/> does.</summary>
+    /// <remarks>Use it for an editor: <see cref="New"/> makes a single-line input, which turns the line breaks of its initial text
+    /// into spaces before <c>MultiLine = true</c> can be set. Set <see cref="SoftWrap"/> afterwards as needed.</remarks>
+    /// <param name="cx">The app (or a context, which then owns the input).</param>
+    /// <param name="text">The initial text.</param>
+    /// <param name="placeholder">Text shown while the input is empty.</param>
+    /// <returns>The new input entity; it is a tab stop.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or after the app started quitting.</exception>
+    public static Entity<TextInput> NewMultiLine(App cx, string text = "", string placeholder = "") => Create(cx, text, placeholder, multiLine: true);
+
+    static Entity<TextInput> Create(App cx, string text, string placeholder, bool multiLine)
     {
         TextInputActions.EnsureBindings(cx);
         return cx.New<TextInput>(c =>
         {
-            var t = new TextInput(c.FocusHandle().TabStop(true)) { Placeholder = placeholder };
+            var t = new TextInput(c.FocusHandle().TabStop(true)) { Placeholder = placeholder, MultiLine = multiLine };
             t.Model.SetText(text);
             return t;
         });
