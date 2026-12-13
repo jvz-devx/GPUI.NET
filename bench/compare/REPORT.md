@@ -23,13 +23,13 @@ the animation running on Linux, and on Wayland resize. On Wayland scroll it matc
 and beats its latency only when the CPU runs at high clocks. At the default clocks Gpx pays about one refresh of latency for the
 frame rate, while Avalonia keeps its latency with a frame loop that spins and holds the CPU at 3.8 GHz.
 
-| | Linux (UHD 630) | Windows VM (2026-12-13, 7c9d128b) |
+| | Linux (UHD 630) | Windows VM (2026-12-13, 7c9d128b; updated below for D3D11 + R16-IDLECPU) |
 |---|---|---|
 | Size, publish folder | Gpx 17.0 MB, Avalonia 40.8 MB | Gpx 14.6 MB, Avalonia 42.6 MB (December 11) |
-| Startup, warm, to first frame | Gpx 181 ms, Avalonia 338 ms (X11) | Gpx 522.6 ms, Avalonia 467.3 ms (Gpx 217.2 ms with the later Direct3D 11 default) |
-| Memory, idle | Gpx 88.8 MB, Avalonia 148.5 MB (X11) | Gpx 120.9 MB, Avalonia 141.4 MB |
-| CPU, idle with the animation | Gpx 43.3%, Avalonia 8.4% (X11) | Gpx 10.6%, Avalonia 18.3% |
-| Scroll | even on X11 (59.7 fps each); Wayland below | CPU Gpx 25.1%, Avalonia 44.7%; no frame rates (no present hook) |
+| Startup, warm, to first frame | Gpx 181 ms, Avalonia 338 ms (X11) | Gpx 522.6 ms, Avalonia 467.3 ms (Gpx 217–231 ms with Direct3D 11 default) |
+| Memory, idle | Gpx 88.8 MB, Avalonia 148.5 MB (X11) | Gpx 120.9 MB, Avalonia 141.4 MB (Gpx 80.5 MB idle-anim with D3D11 partial redraw) |
+| CPU, idle with the animation | Gpx 43.3%, Avalonia 8.4% (X11) | Gpx 10.6%, Avalonia 18.3% (Gpx 5.0% / 0.835 ms/present after R16-IDLECPU + R16-D3D11-CPU) |
+| Scroll | even on X11 (59.7 fps each); Wayland below | CPU Gpx 25.1%, Avalonia 44.7% (Gpx 18.5%, 60.0 fps, 0 missed with D3D11) |
 | Typing into the filter | Gpx 54.6 fps, Avalonia 18.5 fps (X11) | not run |
 | Resize | even on X11 after the fix; Gpx behind on Wayland | not run |
 
@@ -361,6 +361,38 @@ Since R16-D3D11DEFAULT, Auto uses the built-in Direct3D 11 renderer on a hardwar
 | Allocated during scroll, MB | 313.4 | 313.6 |
 
 The tables above were measured before this change, with wgpu on DX12.
+
+### Direct3D 11 partial redraw and R16-IDLECPU
+
+After R16-IDLECPU (retained animation scene ranges, pure-canvas animation patching) and R16-D3D11-CPU (D3D11 `GlyphVersion`
+skip, batch reuse, spatial `DamageBatches`, `ClearView` partial clears, early full-damage bailout, and active-console
+`WindowsPresentGate` fast-path), 5 interleaved Native AOT runs on the same 1920x1080 60 Hz Windows VM
+([builds and raw data](results/windows-vm/2026-12-13/r16-d3d11-cpu/ENV.md); in-app `GPX_FRAME` timestamps for presents, missed
+frames, and `tools/check_idle_cpu.py --allow-in-app`):
+
+| Metric | D3D11 partial (default) | D3D11 full (`GPX_D3D11_PARTIAL=0`) | wgpu (DX12) | Avalonia (`r16-main`, same VM) |
+|---|---|---|---|---|
+| Startup warm, ms | 230.6 [219.5-231.6] | 226.4 [206.4-329.0] | 532.9 [522.4-541.7] | 467.3 [456.0-552.8] |
+| Idle-anim: CPU | 5.0% [4.8-5.3] | 6.4% [5.5-7.0] | 7.1% [6.6-7.2] | 18.3% [16.0-19.3] |
+| Idle-anim: ms/present (`check_idle_cpu.py`) | 0.835 [0.805-0.887] | 1.071 [0.909-1.175] | 1.182 [1.102-1.200] | - |
+| Idle-anim: D3D11 draw encode (`f_cpu`), ms | 0.155 [0.140-0.170] | 0.253 [0.249-0.296] | - | - |
+| Idle-anim: Working set, MB | 80.5 [78.2-81.3] | 88.2 [88.2-88.3] | 118.7 [118.4-120.0] | 163.9 [163.4-173.0] |
+| Idle-anim: Presents / missed (30 s) | 1,801 / 0 [0-7] | 1,801 / 0 [0-0] | 1,802 / 0 [0-0] | - |
+| Scroll: CPU (60 s) | 18.5% [17.5-18.7] | 18.0% [17.5-18.4] | 19.3% [19.1-21.3] | 44.7% [43.4-45.3] |
+| Scroll: D3D11 draw encode (`f_cpu`), ms | 0.439 [0.435-0.443] | 0.420 [0.414-0.426] | - | - |
+| Scroll: Working set, MB | 108.0 [108.0-108.1] | 107.7 [107.7-108.2] | 131.2 [129.9-131.7] | 170.3 [170.1-175.1] |
+| Scroll: Presents / missed (60 s) | 3,600 / 0 [0-0] | 3,599 / 0 [0-55] | 3,600 / 0 [0-102] | - |
+| Scroll: Allocated, MB | 283.6 | 283.4 | 291.5 | 337.3 |
+
+Partial redraw on D3D11 now beats full redraw on idle-anim in both CPU (5.0% vs 6.4%, non-overlapping; 0.835 vs 1.071 ms/present)
+and working set (80.5 vs 88.2 MB, -7.7 MB), and beats Avalonia by 3.7x on idle-anim CPU, 2.4x on scroll CPU, and 2.0x on
+startup. Compared against `origin/main` `0797bbfa` (`results/windows-vm/2026-12-13/r16-d3d11-cpu/base` and paired `ab`),
+R16-D3D11-CPU cut D3D11 draw encode time (`f_cpu`) by 38.6% on idle-anim (`0.228 [0.225-0.239] -> 0.140 [0.140-0.172]` ms
+paired) and 11.0% on scroll (`0.493 [0.491-0.510] -> 0.439 [0.435-0.443]` ms, reducing the scroll partial-vs-full draw penalty
+from +0.068 ms to +0.019 ms). Total process idle-anim CPU in the paired A/B stayed at the ~0.83–0.91 ms/present (~5.0–5.5%)
+floor (`0.904 [0.870-0.928]` vs `0.910 [0.857-0.963]` ms/present), because stack sampling shows Gpx core (`0.057 ms`) plus
+D3D11 draw encode (`0.140 ms`) are now ~22% of process CPU, while ~78% sits in the Intel D3D11On12 driver, DXGI `Present1`,
+and `VsyncThread`'s 60 Hz `DwmFlush()` loop.
 
 ### December 11 (history)
 

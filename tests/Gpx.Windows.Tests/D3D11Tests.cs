@@ -32,6 +32,7 @@ static class D3D11Tests
         t.WindowsOnly("desktop/GPX_RENDERER=d3d11 presents, blocks and recovers after resize", "Windows HWND only", Desktop);
         t.WindowsOnly("desktop/DirectComposition live resize keeps 1:1 edge pixels in an oversized swap chain without black margins, and hwnd override falls back", "Windows HWND only", DirectCompositionResize);
         t.WindowsOnly("desktop/partial redraw through FLIP_SEQUENTIAL Present1 matches full redraw and redraws only damage on paint-only animation frames", "Windows HWND only", PartialDesktopAnimation);
+        t.WindowsOnly("desktop/animation patch reuses glyph version and spatial clipped batches pixel-for-pixel", "Windows HWND only", PartialDesktopAnimReuse);
         t.WindowsOnly("desktop/SurfaceSource.TryCreateNativeTarget renders GPU content on the default Direct3D 11 window", "Windows HWND only", NativeSurfaceDesktop);
         t.WindowsOnly("desktop/two windows share one D3D11 device and atlas, and device loss recovers both onto a fresh shared device", "Windows HWND only", SharedDeviceAndRecovery);
         t.WindowsOnly("desktop/Auto opens a window on Direct3D 11 when a hardware device exists, and not on software-only machines", "Windows HWND only", AutoDesktop);
@@ -664,6 +665,99 @@ static class D3D11Tests
                 win.DrawNow();
                 Assert.False(d3d.LastDamage.HasValue);
                 AssertImagesExact(Assert.NotNull(lastPartialClient), Assert.NotNull(d3d.Capture()), "tick-4-partial-vs-full");
+            }
+            finally { win.Close(); Shared.Pump(); }
+        }
+        finally { Environment.SetEnvironmentVariable("GPX_D3D11_PARTIAL", prevPartial); }
+    }
+
+    sealed class TextAndAnimView(Entity<AnimBarView> bar) : IRender<TextAndAnimView>
+    {
+        public Rgba TextColor = Rgba.White;
+        public IIntoElement Render(Window window, Context<TextAndAnimView> cx)
+        {
+            // Enough interleaved tinted rows + text runs to cross Scene.CoalesceMinBatches and arm animation batch indexing.
+            var list = Ui.Div().Flex().FlexCol().Gap(2);
+            for (int i = 0; i < 10; i++)
+                list = list.Child(Ui.Div().Px(4).Py(1)
+                    .Bg(i % 2 == 0 ? new Rgba(0.14f, 0.16f, 0.22f, 1) : new Rgba(0.11f, 0.13f, 0.18f, 1))
+                    .TextColor(TextColor).Child($"Row {i} · D3D11 reuse check"));
+            return Ui.Div().Flex().FlexCol().Gap(6).P(6).W(Length.Full).H(Length.Full).Bg(new Rgba(0.08f, 0.09f, 0.12f, 1))
+                .Child(bar)
+                .Child(list);
+        }
+    }
+
+    static void PartialDesktopAnimReuse()
+    {
+        if (WindowsEnvironment.SessionId == 0 || !WindowsEnvironment.WindowStationVisible)
+            throw new TestSkippedException("No interactive desktop for an HWND swap chain");
+        bool warp = UseWarp();
+        if (warp) throw new TestSkippedException("Hardware D3D11 required for desktop animation reuse test");
+        var preflight = SwapChainPreflight.Run();
+        if (!preflight.Ok) throw new TestSkippedException("HWND preflight: " + preflight.Problem);
+
+        using var restore = Shared.WithoutRendererOverride();
+        string? prevPartial = Environment.GetEnvironmentVariable("GPX_D3D11_PARTIAL");
+        try
+        {
+            Environment.SetEnvironmentVariable("GPX_D3D11_PARTIAL", null);
+            Environment.SetEnvironmentVariable("GPX_RENDERER", "d3d11");
+            var app = Shared.Application.App;
+            Entity<AnimBarView> bar = default!;
+            Entity<TextAndAnimView> root = default!;
+            app.OpenWindow(
+                new WindowOptions { Title = "gpx-d3d11-anim-reuse", Show = true, Focus = false, Bounds = new(40, 40, 260, 280), InactiveFrameInterval = null },
+                (w, cx) =>
+                {
+                    bar = cx.New<AnimBarView>(_ => new AnimBarView());
+                    return root = cx.New<TextAndAnimView>(_ => new TextAndAnimView(bar));
+                });
+            var win = Assert.NotNull(Shared.Platform.LastOpenedPlatformWindow as WindowsWindow, "no native window");
+            try
+            {
+                var d3d = Assert.NotNull(win.Renderer as D3D11Renderer, $"expected D3D11Renderer, got {win.RendererInfo}");
+                // Frame 1: initial full draw.
+                win.DrawNow();
+                Assert.True(d3d.LastDrawPresented, d3d.PresentBlockedReason);
+                // Frame 2: first animation frame arms Scene animation index & GlyphVersion.
+                bar.Update(app, (b, _) => { b.Tick = 1; });
+                win.OnRequestFrame?.Invoke(new RequestFrameOptions(false, false));
+                Assert.True(d3d.LastDamage.HasValue, "frame 2 should be partial");
+
+                long glyphReusesBefore = d3d.GlyphVersionReuses;
+                long clippedBefore = d3d.ClippedBatchFrames;
+                RgbaImage? lastPartial = null;
+
+                // Frames 3..6: steady animation frames must reuse GlyphVersion and spatial clipped batches.
+                for (int tick = 2; tick <= 5; tick++)
+                {
+                    bar.Update(app, (b, _) => { b.Tick = tick; });
+                    win.OnRequestFrame?.Invoke(new RequestFrameOptions(false, false));
+                    Assert.True(d3d.LastDrawPresented, $"tick {tick}: {d3d.PresentBlockedReason}");
+                    Assert.True(d3d.LastDamage is { Width: > 0, Height: > 0 }, $"tick {tick}: expected non-empty partial redraw, got {d3d.LastDamage}");
+                    lastPartial = Assert.NotNull(d3d.Capture());
+                }
+
+                Assert.True(d3d.GlyphVersionReuses >= glyphReusesBefore + 3,
+                    $"expected >= 3 glyph version reuses, got {d3d.GlyphVersionReuses - glyphReusesBefore}");
+                Assert.True(d3d.ClippedBatchFrames >= clippedBefore + 3,
+                    $"expected >= 3 spatial clipped batch frames, got {d3d.ClippedBatchFrames - clippedBefore}");
+
+                // Verify bit-exact pixels against a full redraw.
+                d3d.PartialRedraw = false;
+                win.DrawNow();
+                AssertImagesExact(Assert.NotNull(lastPartial), Assert.NotNull(d3d.Capture()), "anim-reuse-vs-full");
+
+                // Re-enable partial redraw and change glyph color: must re-upload glyphs and match full redraw bit-for-bit.
+                d3d.PartialRedraw = true;
+                win.DrawNow();
+                root.Update(app, (r, cx) => { r.TextColor = Green; cx.Notify(); });
+                win.DrawNow();
+                var coloredPartial = Assert.NotNull(d3d.Capture());
+                d3d.PartialRedraw = false;
+                win.DrawNow();
+                AssertImagesExact(coloredPartial, Assert.NotNull(d3d.Capture()), "glyph-color-change-vs-full");
             }
             finally { win.Close(); Shared.Pump(); }
         }

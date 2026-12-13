@@ -39,6 +39,8 @@ internal sealed class D3D11DamageTracker
         return a;
     }
 
+    internal bool IsFullDamage => _damageFull;
+
     internal void Reset()
     {
         Array.Fill(_previousBytes, -1);
@@ -86,6 +88,30 @@ internal sealed class D3D11DamageTracker
         }
         int size = sizeof(T);
         var prev = previous.AsSpan(0, previousBytes);
+        if (_damageFull)
+        {
+            if (rewrite)
+            {
+                int uploaded = 0;
+                if (bytes.Length > 0) { writer.Write(bytes, 0, bytes.Length); uploaded = bytes.Length; }
+                Keep(ref previous, bytes);
+                _previousBytes[k] = bytes.Length;
+                return uploaded;
+            }
+            if (bytes.Length == previousBytes && bytes.SequenceEqual(prev)) return 0;
+            int commonFull = Math.Min(previousBytes / size, items.Length);
+            int prefFull = Math.Min(bytes.CommonPrefixLength(prev) / size, commonFull);
+            int uploadedFull = 0;
+            if (items.Length > prefFull)
+            {
+                int off = prefFull * size, len = (items.Length - prefFull) * size;
+                writer.Write(bytes, off, len);
+                uploadedFull = len;
+            }
+            KeepFrom(ref previous, bytes, prefFull * size);
+            _previousBytes[k] = bytes.Length;
+            return uploadedFull;
+        }
         if (bytes.Length == previousBytes && !rewrite && bytes.SequenceEqual(prev))
         {
             if (items.Length > 0) NoteKept(OrderAt(bytes, items.Length - 1, size));
@@ -115,21 +141,39 @@ internal sealed class D3D11DamageTracker
                 {
                     AddDamage(DamageRect(in old[i]));
                     AddDamage(DamageRect(in items[i]));
+                    if (_damageFull)
+                    {
+                        if (!rewrite)
+                        {
+                            int from = runStart >= 0 ? runStart : i;
+                            int off = from * size, len = (count - from) * size;
+                            writer.Write(bytes, off, len);
+                            uploadedBytes += len;
+                            KeepFrom(ref previous, bytes, off);
+                            _previousBytes[k] = bytes.Length;
+                            return uploadedBytes;
+                        }
+                        break;
+                    }
                 }
                 if (runStart >= 0 && i - runEnd <= 8) { runEnd = i + 1; continue; }
                 if (runStart >= 0)
                 {
                     int off = runStart * size, len = (runEnd - runStart) * size;
-                    if (!rewrite) { writer.Write(bytes, off, len); uploadedBytes += len; }
-                    bytes.Slice(off, len).CopyTo(previous.AsSpan(off, len));
+                    if (!rewrite && delta == 0)
+                    {
+                        writer.Write(bytes, off, len);
+                        uploadedBytes += len;
+                        bytes.Slice(off, len).CopyTo(previous.AsSpan(off, len));
+                    }
                 }
                 runStart = i; runEnd = i + 1;
             }
         }
         else if (!_damageFull)
         {
-            for (int i = prefix; i < oldEnd; i++) AddDamage(DamageRect(in old[i]));
-            for (int i = prefix; i < end; i++) AddDamage(DamageRect(in items[i]));
+            for (int i = prefix; i < oldEnd && !_damageFull; i++) AddDamage(DamageRect(in old[i]));
+            for (int i = prefix; i < end && !_damageFull; i++) AddDamage(DamageRect(in items[i]));
         }
         if (prefix > 0) NoteKept(OrderAt(bytes, prefix - 1, size));
         if (suffix > 0)
@@ -213,7 +257,7 @@ internal sealed class D3D11DamageTracker
     static bool EqualButOrder(ReadOnlySpan<byte> a, int i, ReadOnlySpan<byte> b, int j, int size) =>
         a.Slice(i * size + 4, size - 4).SequenceEqual(b.Slice(j * size + 4, size - 4));
 
-    void NoteKept(uint order)
+    internal void NoteKept(uint order)
     {
         _anyKept = true;
         if (order > _maxKept) _maxKept = order;
@@ -246,6 +290,7 @@ internal sealed class D3D11DamageTracker
 
     void AddDamage(Bounds r)
     {
+        if (_damageFull) return;
         if (!(float.IsFinite(r.Left) && float.IsFinite(r.Top) && float.IsFinite(r.Right) && float.IsFinite(r.Bottom)))
         {
             _damageFull = true;
@@ -256,6 +301,15 @@ internal sealed class D3D11DamageTracker
         _damageTop = Math.Min(_damageTop, r.Top);
         _damageRight = Math.Max(_damageRight, r.Right);
         _damageBottom = Math.Max(_damageBottom, r.Bottom);
+        if (_size.Width > 0 && _size.Height > 0)
+        {
+            int left = (int)Math.Max(0, MathF.Floor(_damageLeft) - 1);
+            int top = (int)Math.Max(0, MathF.Floor(_damageTop) - 1);
+            int right = (int)Math.Min(_size.Width, MathF.Ceiling(_damageRight) + 1);
+            int bottom = (int)Math.Min(_size.Height, MathF.Ceiling(_damageBottom) + 1);
+            if (right > left && bottom > top && (long)(right - left) * (bottom - top) > PartialAreaLimit * _size.Width * _size.Height)
+                _damageFull = true;
+        }
     }
 
     internal static Bounds DamageRect<T>(in T item) where T : unmanaged

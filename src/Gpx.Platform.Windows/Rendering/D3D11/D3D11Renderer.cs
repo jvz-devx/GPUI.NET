@@ -22,6 +22,9 @@ internal sealed class D3D11Renderer : IRenderer, IPresentationResult, ISurfaceHo
     readonly D3D11DamageTracker _damage = new();
     D3D11Instances _vertices;
     PrimitiveBatch[] _batches = [];
+    PrimitiveBatch[] _clipped = [];
+    int _batchCount;
+    long _glyphVersion, _batchGlyphVersion;
     SurfaceSprite[] _surfaceScratch = [];
     readonly bool _window;
     readonly bool _traceFrames = Environment.GetEnvironmentVariable("GPX_TRACE_FRAMES") == "1";
@@ -38,6 +41,9 @@ internal sealed class D3D11Renderer : IRenderer, IPresentationResult, ISurfaceHo
     internal IntBounds? LastDamage { get; private set; }
     internal long LastFrameBytesUploaded { get; private set; }
     internal long LastFrameDraws { get; private set; }
+    internal long GlyphVersionReuses { get; private set; }
+    internal long BatchReuses { get; private set; }
+    internal long ClippedBatchFrames { get; private set; }
 
     // Only the native test harness requests WARP. Window selection always requires hardware.
     internal D3D11Renderer(nint hwnd, IntSize devicePixels, float scaleFactor, bool warp = false)
@@ -60,11 +66,18 @@ internal sealed class D3D11Renderer : IRenderer, IPresentationResult, ISurfaceHo
         catch { _shared.UnsubscribeLoss(_onDeviceLost); _surfaces?.Dispose(); _gpu.Dispose(); throw; }
     }
 
+    void ResetDamage()
+    {
+        _damage.Reset();
+        _glyphVersion = 0;
+        _batchGlyphVersion = 0;
+    }
+
     void OnSharedDeviceLost(string reason)
     {
         if (_disposed) return;
         _hasFrame = false;
-        _damage.Reset();
+        ResetDamage();
         _gpu.InvalidateSwapChainHistory();
         RequestFallback(reason);
     }
@@ -142,8 +155,7 @@ internal sealed class D3D11Renderer : IRenderer, IPresentationResult, ISurfaceHo
             long start = _traceFrames ? Stopwatch.GetTimestamp() : 0;
             _gpu.Resize(_requested);
             _shared.EnsureContextState();
-            _frame.Update(scene, _atlas.FrameImages);
-            int count = _frame.CollectBatches(scene, ref _batches);
+            scene.Finish(); // settle draw order and update GlyphVersion / Patched before diffing
             var surfaceSpan = PrepareSurfaces(scene.Surfaces.AsSpan());
             bool usePartial = PartialRedraw && _gpu.SupportsPartialClear;
             bool special = scene.Paths.Count > 0 || surfaceSpan.Length > 0;
@@ -155,8 +167,19 @@ internal sealed class D3D11Renderer : IRenderer, IPresentationResult, ISurfaceHo
                 uploaded += UploadDiff(PrimitiveKind.Shadow, scene.Shadows.AsSpan());
                 uploaded += UploadDiff(PrimitiveKind.Quad, scene.Quads.AsSpan());
                 uploaded += UploadDiff(PrimitiveKind.Underline, scene.Underlines.AsSpan());
-                uploaded += UploadDiff<MonochromeSpriteData>(PrimitiveKind.MonochromeSprite, _frame.Monos);
-                uploaded += UploadDiff<PolychromeSpriteData>(PrimitiveKind.PolychromeSprite, _frame.Polys);
+                if (_glyphVersion != 0 && _glyphVersion == scene.GlyphVersion)
+                {
+                    if (!_frame.Monos.IsEmpty) _damage.NoteKept(_frame.Monos[^1].Order);
+                    GlyphVersionReuses++;
+                }
+                else
+                {
+                    _glyphVersion = 0;
+                    _frame.Update(scene, _atlas.FrameImages);
+                    uploaded += UploadDiff<MonochromeSpriteData>(PrimitiveKind.MonochromeSprite, _frame.Monos);
+                    uploaded += UploadDiff<PolychromeSpriteData>(PrimitiveKind.PolychromeSprite, _frame.Polys);
+                    _glyphVersion = scene.GlyphVersion;
+                }
                 uploaded += UploadDiff(PrimitiveKind.Surface, surfaceSpan);
                 uploaded += UploadDiff(PrimitiveKind.InsetShadow, scene.InsetShadows.AsSpan());
                 _damage.Finish();
@@ -164,7 +187,8 @@ internal sealed class D3D11Renderer : IRenderer, IPresentationResult, ISurfaceHo
             }
             else
             {
-                _damage.Reset();
+                ResetDamage();
+                _frame.Update(scene, _atlas.FrameImages);
                 uploaded += Upload(PrimitiveKind.Shadow, scene.Shadows.AsSpan());
                 uploaded += Upload(PrimitiveKind.Quad, scene.Quads.AsSpan());
                 uploaded += Upload(PrimitiveKind.Underline, scene.Underlines.AsSpan());
@@ -180,10 +204,25 @@ internal sealed class D3D11Renderer : IRenderer, IPresentationResult, ISurfaceHo
             }
             else
             {
+                ReadOnlySpan<PrimitiveBatch> drawBatches;
+                bool clipped = false;
+                if (scissor is { } area && scene.Animation)
+                {
+                    int clippedCount = scene.DamageBatches(area, ref _clipped);
+                    if (clippedCount >= 0)
+                    {
+                        drawBatches = _clipped.AsSpan(0, clippedCount);
+                        clipped = true;
+                        ClippedBatchFrames++;
+                    }
+                    else drawBatches = CollectFullBatches(scene);
+                }
+                else drawBatches = CollectFullBatches(scene);
+
                 bool paths = scissor is null && DrawCoverage(scene);
                 _pipeline.Begin(_gpu.TargetView, _gpu.Size, scene.ClearColor, coverage: false, scissor: scissor);
-                foreach (ref readonly var batch in _batches.AsSpan(0, count))
-                    if (scissor is null || BatchOverlaps(scene, batch, scissor.Value))
+                foreach (ref readonly var batch in drawBatches)
+                    if (clipped || scissor is null || BatchOverlaps(scene, batch, scissor.Value))
                         draws += DrawBatch(scene, batch, paths);
                 _pipeline.BindTexture(0, 0);
             }
@@ -193,16 +232,19 @@ internal sealed class D3D11Renderer : IRenderer, IPresentationResult, ISurfaceHo
             LastFrameDraws = draws;
             if (scissor is not null) PartialFrames++;
             else FullFrames++;
-            long handoff = _traceFrames ? Stopwatch.GetTimestamp() : 0;
+            bool profile = FrameProfiler.On;
+            long handoff = (_traceFrames || profile) ? Stopwatch.GetTimestamp() : 0;
             LastDrawPresented = _gpu.Present(scissor);
-            if (LastDrawPresented && (_traceFrames || _traceStartup)) TracePresent(start, handoff, scissor is not null);
+            long end = (_traceFrames || profile || _traceStartup) ? Stopwatch.GetTimestamp() : 0;
+            if (profile) FrameProfiler.Add(FrameProfilePhase.Present, end - handoff);
+            if (LastDrawPresented && (_traceFrames || _traceStartup)) TracePresent(start, handoff, end, scissor is not null);
             PresentBlockedReason = null;
             _fallbackRequested = false;
         }
         catch (WindowsApiException e) when (_window && FallbackRequested is not null)
         {
             _hasFrame = false;
-            _damage.Reset();
+            ResetDamage();
             _gpu.InvalidateSwapChainHistory();
             if (D3D11Presentation.IsDeviceRemovedHResult(e.HResult) || _shared.CheckDeviceRemoved() < 0)
                 _shared.MarkDeviceLost(e.Message);
@@ -211,11 +253,23 @@ internal sealed class D3D11Renderer : IRenderer, IPresentationResult, ISurfaceHo
         }
     }
 
+    ReadOnlySpan<PrimitiveBatch> CollectFullBatches(Scene scene)
+    {
+        bool reuseBatches = _glyphVersion != 0 && _glyphVersion == _batchGlyphVersion
+            && scene.Patched > 0 && scene.PolychromeSprites.Count == 0;
+        if (reuseBatches) BatchReuses++;
+        else
+        {
+            _batchCount = _frame.CollectBatches(scene, ref _batches);
+            _batchGlyphVersion = _glyphVersion != 0 && scene.PolychromeSprites.Count == 0 ? _glyphVersion : 0;
+        }
+        return _batches.AsSpan(0, _batchCount);
+    }
+
     // Measure CPU encoding separately from the copy + DXGI Present call (which can wait for vsync).
     // The return time is not the time at which the frame reached the monitor.
-    void TracePresent(long start, long handoff, bool partial)
+    void TracePresent(long start, long handoff, long end, bool partial)
     {
-        long end = Stopwatch.GetTimestamp();
         long ns = (long)(end * (1e9 / Stopwatch.Frequency));
         if (++_presents == 1 && _traceStartup)
             Console.Error.WriteLine($"GPX_FIRST_PRESENT {{\"uptime_ns\":{ns},\"presented_ns\":null,\"renderer\":\"d3d11\",\"width\":{_gpu.Size.Width},\"height\":{_gpu.Size.Height}}}");

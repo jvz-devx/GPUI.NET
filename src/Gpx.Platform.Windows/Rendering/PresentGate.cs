@@ -91,21 +91,49 @@ internal sealed partial class WindowsPresentGate
             ? $"DXGI still cannot create a swap chain after the desktop came back (HRESULT 0x{p.HResult:X8})" : null;
     }
 
-    // Cached for 100 ms: it is an RPC to the Remote Desktop service and the gate runs every frame.
-    [SupportedOSPlatform("windows")]
-    sealed unsafe partial class SessionStateCache
+    // Fast path on the active physical console session (single KUSER_SHARED_DATA read via WTSGetActiveConsoleSessionId,
+    // zero RPC/ALPC); only falls back to WTSQuerySessionInformationW (cached 100 ms) on RDP, user switches, or session 0.
+    internal sealed unsafe partial class SessionStateCache
     {
+        readonly Func<uint> _currentSessionId;
+        readonly Func<uint> _activeConsoleSessionId;
+        readonly Func<int?> _queryWts;
+        readonly Func<long> _clockMs;
+        uint _sessionId;
+        bool _hasSessionId;
         long _at = long.MinValue;
         int? _state;
 
-        public int? Get()
+        [SupportedOSPlatform("windows")]
+        public SessionStateCache() : this(
+            () => WindowsEnvironment.SessionId,
+            () => WindowsEnvironment.ActiveConsoleSessionId,
+            Query,
+            () => Environment.TickCount64) { }
+
+        internal SessionStateCache(Func<uint> currentSessionId, Func<uint> activeConsoleSessionId, Func<int?> queryWts, Func<long> clockMs)
         {
-            long now = Environment.TickCount64;
-            if (_at != long.MinValue && now - _at < 100) return _state;
-            _at = now;
-            return _state = Query();
+            _currentSessionId = currentSessionId;
+            _activeConsoleSessionId = activeConsoleSessionId;
+            _queryWts = queryWts;
+            _clockMs = clockMs;
         }
 
+        public int? Get()
+        {
+            if (!_hasSessionId) { _sessionId = _currentSessionId(); _hasSessionId = true; }
+            if (_sessionId != 0 && _sessionId != 0xFFFFFFFFu && _activeConsoleSessionId() == _sessionId)
+            {
+                _at = long.MinValue;
+                return 0; // WTSActive
+            }
+            long now = _clockMs();
+            if (_at != long.MinValue && now - _at < 100) return _state;
+            _at = now;
+            return _state = _queryWts();
+        }
+
+        [SupportedOSPlatform("windows")]
         static int? Query()
         {
             try

@@ -25,6 +25,11 @@ class BenchChecks(unittest.TestCase):
         for bad in (dict(trial, present_source="in-app"), dict(trial, proc=[]), dict(trial, rc=1)):
             with self.assertRaises(ValueError):
                 cpu_ms(bad)
+        in_app_d3d = dict(trial, present_source="in-app")
+        in_app_d3d["markers"] = dict(trial["markers"],
+                                     CMP_FIRST_FRAME=[dict(framework="gpx", renderer="win32-d3d11", t_ns=1)],
+                                     GPX_DIAG=[dict(renderer="d3d11", software=False, backend="dx11")])
+        self.assertAlmostEqual(cpu_ms(in_app_d3d, allow_in_app=True), 1.6)
 
     def test_bad_trials_are_reported_but_do_not_affect_medians(self):
         trial = sample()

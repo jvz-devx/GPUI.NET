@@ -13,11 +13,14 @@ internal sealed unsafe class D3D11Pipeline : IDisposable
     internal const int Coverage = (int)PrimitiveKind.InsetShadow + 1;
     readonly nint[] _vertex = new nint[Coverage + 1], _pixel = new nint[Coverage + 1];
     readonly nint _context, _context1;
-    nint _sampler, _rasterizer, _over, _add, _replace;
-    nint _viewport, _offset, _fill, _fillView;
+    nint _sampler, _rasterizer, _over, _add;
+    nint _viewport, _offset;
     IntSize _viewportSize;
     int _current = -1;
+    nint _boundInstances;
     int _vertexStart = -1, _instanceStart = -1;
+    int _boundCoverage = -1;
+    bool _slot0Bound, _slot2Bound;
 
     internal D3D11Pipeline(nint device, nint context, nint context1)
     {
@@ -39,13 +42,6 @@ internal sealed unsafe class D3D11Pipeline : IDisposable
             _offset = Buffer(device, 16, constant: true);
             _over = Blend(device, enabled: true, additive: false);
             _add = Blend(device, enabled: true, additive: true);
-            _replace = Blend(device, enabled: false, additive: false);
-            _fill = Buffer(device, (uint)sizeof(Quad), constant: false);
-            uint* fillDesc = stackalloc uint[6] { 39, 11, 0, (uint)sizeof(Quad) / 4, 1, 0 };
-            fixed (nint* fv = &_fillView)
-                Check(((delegate* unmanaged[Stdcall]<nint, nint, uint*, nint*, int>)
-                    Slot(device, Vt.ID3D11Device.CreateShaderResourceView))(device, _fill, fillDesc, fv),
-                    "CreateShaderResourceView (fill)");
             // Solid, no cull, depth clip, scissor and multisample enabled.
             var raster = new RasterizerDesc { FillMode = 3, CullMode = 1, DepthClip = 1, Scissor = 1, Multisample = 1 };
             fixed (nint* state = &_rasterizer)
@@ -73,6 +69,9 @@ internal sealed unsafe class D3D11Pipeline : IDisposable
         _viewportSize = default;
         _vertexStart = _instanceStart = -1;
         _current = -1;
+        _boundInstances = 0;
+        _boundCoverage = -1;
+        _slot0Bound = _slot2Bound = true;
     }
 
     static nint CreateShader(nint device, BinaryReader reader, bool vertex)
@@ -112,55 +111,43 @@ internal sealed unsafe class D3D11Pipeline : IDisposable
     internal void Begin(nint target, IntSize size, Rgba color, bool coverage, IntBounds? scissor = null)
     {
         // The coverage SRV must be unbound before it can become the next render target.
-        BindTexture(2, 0);
+        if (_slot2Bound) BindTexture(2, 0);
         ((delegate* unmanaged[Stdcall]<nint, uint, nint*, nint, void>)Slot(_context, Vt.ID3D11DeviceContext.OMSetRenderTargets))
             (_context, 1, &target, 0);
-        ((delegate* unmanaged[Stdcall]<nint, nint, float*, uint, void>)Slot(_context, Vt.ID3D11DeviceContext.OMSetBlendState))
-            (_context, coverage ? _add : _over, null, uint.MaxValue);
-        ((delegate* unmanaged[Stdcall]<nint, uint, void>)Slot(_context, Vt.ID3D11DeviceContext.IASetPrimitiveTopology))
-            (_context, coverage ? 4u : 5u); // triangles or strip
-        float* viewport = stackalloc float[6] { 0, 0, size.Width, size.Height, 0, 1 };
-        ((delegate* unmanaged[Stdcall]<nint, uint, float*, void>)Slot(_context, Vt.ID3D11DeviceContext.RSSetViewports))
-            (_context, 1, viewport);
+        int covMode = coverage ? 1 : 0;
+        if (_boundCoverage != covMode)
+        {
+            ((delegate* unmanaged[Stdcall]<nint, nint, float*, uint, void>)Slot(_context, Vt.ID3D11DeviceContext.OMSetBlendState))
+                (_context, coverage ? _add : _over, null, uint.MaxValue);
+            ((delegate* unmanaged[Stdcall]<nint, uint, void>)Slot(_context, Vt.ID3D11DeviceContext.IASetPrimitiveTopology))
+                (_context, coverage ? 4u : 5u); // triangles or strip
+            _boundCoverage = covMode;
+        }
         if (size != _viewportSize)
         {
+            float* viewport = stackalloc float[6] { 0, 0, size.Width, size.Height, 0, 1 };
+            ((delegate* unmanaged[Stdcall]<nint, uint, float*, void>)Slot(_context, Vt.ID3D11DeviceContext.RSSetViewports))
+                (_context, 1, viewport);
             float* globals = stackalloc float[4] { size.Width, size.Height, 0, 0 };
             Update(_viewport, globals);
             _viewportSize = size;
         }
         float a = Math.Clamp(color.A, 0, 1);
+        float* clear = stackalloc float[4] { color.R * a, color.G * a, color.B * a, a };
         if (scissor is { } rect)
         {
             Scissor(rect.X, rect.Y, rect.Width, rect.Height);
-            if (a > 0f)
-            {
-                // Replace-blend quad avoids ID3D11DeviceContext1.ClearView's driver state save/restore on non-transparent clears.
-                var whole = new Bounds(rect.X, rect.Y, rect.Width, rect.Height);
-                var q = new Quad { Bounds = whole, ContentMask = whole, Background = Background.Solid(color with { A = a }) };
-                Update(_fill, &q);
-                ((delegate* unmanaged[Stdcall]<nint, nint, float*, uint, void>)Slot(_context, Vt.ID3D11DeviceContext.OMSetBlendState))
-                    (_context, _replace, null, uint.MaxValue);
-                _current = -1;
-                Draw((int)PrimitiveKind.Quad, _fillView, 0, 1, 0, 4);
-                ((delegate* unmanaged[Stdcall]<nint, nint, float*, uint, void>)Slot(_context, Vt.ID3D11DeviceContext.OMSetBlendState))
-                    (_context, _over, null, uint.MaxValue);
-            }
-            else
-            {
-                float* clear = stackalloc float[4] { 0, 0, 0, 0 };
-                int* clearRect = stackalloc int[4] { rect.X, rect.Y, rect.X + rect.Width, rect.Y + rect.Height };
-                ((delegate* unmanaged[Stdcall]<nint, nint, float*, int*, uint, void>)Slot(_context1, Vt.ID3D11DeviceContext1.ClearView))
-                    (_context1, target, clear, clearRect, 1);
-            }
+            int* clearRect = stackalloc int[4] { rect.X, rect.Y, rect.X + rect.Width, rect.Y + rect.Height };
+            ((delegate* unmanaged[Stdcall]<nint, nint, float*, int*, uint, void>)Slot(_context1, Vt.ID3D11DeviceContext1.ClearView))
+                (_context1, target, clear, clearRect, 1);
         }
         else
         {
             Scissor(0, 0, size.Width, size.Height);
-            float* clear = stackalloc float[4] { color.R * a, color.G * a, color.B * a, a };
             ((delegate* unmanaged[Stdcall]<nint, nint, float*, void>)Slot(_context, Vt.ID3D11DeviceContext.ClearRenderTargetView))
                 (_context, target, clear);
         }
-        _current = -1;
+        _boundInstances = 0;
     }
 
     void Update(nint buffer, void* data) =>
@@ -173,9 +160,17 @@ internal sealed unsafe class D3D11Pipeline : IDisposable
         ((delegate* unmanaged[Stdcall]<nint, uint, int*, void>)Slot(_context, Vt.ID3D11DeviceContext.RSSetScissorRects))(_context, 1, rect);
     }
 
-    internal void BindTexture(uint slot, nint view) =>
+    internal void BindTexture(uint slot, nint view)
+    {
+        if (slot == 0)
+        {
+            if (view == 0 && !_slot0Bound) return;
+            _slot0Bound = view != 0;
+        }
+        else if (slot == 2) _slot2Bound = view != 0;
         ((delegate* unmanaged[Stdcall]<nint, uint, uint, nint*, void>)Slot(_context, Vt.ID3D11DeviceContext.PSSetShaderResources))
             (_context, slot, 1, &view);
+    }
 
     internal void BindVertex(uint slot, nint view) =>
         ((delegate* unmanaged[Stdcall]<nint, uint, uint, nint*, void>)Slot(_context, Vt.ID3D11DeviceContext.VSSetShaderResources))
@@ -189,10 +184,15 @@ internal sealed unsafe class D3D11Pipeline : IDisposable
                 (_context, _vertex[kind], 0, 0);
             ((delegate* unmanaged[Stdcall]<nint, nint, nint, uint, void>)Slot(_context, Vt.ID3D11DeviceContext.PSSetShader))
                 (_context, _pixel[kind], 0, 0);
+            _current = kind;
+            _boundInstances = 0;
+        }
+        if (_boundInstances != instances)
+        {
             uint slot = (uint)(kind == Coverage ? (int)PrimitiveKind.Path : kind) + 1;
             BindVertex(slot, instances);
             if (kind != Coverage) BindTexture(slot, instances);
-            _current = kind;
+            _boundInstances = instances;
         }
         // D3D's system IDs start at zero. SPIRV-Cross adds these offsets to match WGSL.
         if (start != _instanceStart || firstVertex != _vertexStart)
@@ -209,8 +209,8 @@ internal sealed unsafe class D3D11Pipeline : IDisposable
     public void Dispose()
     {
         Release(ref _sampler); Release(ref _rasterizer);
-        Release(ref _over); Release(ref _add); Release(ref _replace);
-        Release(ref _viewport); Release(ref _offset); Release(ref _fillView); Release(ref _fill);
+        Release(ref _over); Release(ref _add);
+        Release(ref _viewport); Release(ref _offset);
         for (int i = 0; i < _vertex.Length; i++) { Release(ref _vertex[i]); Release(ref _pixel[i]); }
     }
 

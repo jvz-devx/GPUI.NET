@@ -202,6 +202,119 @@ static class WindowsRendererSelectionTests
             Assert.Null(tracker.Scissor());
         });
 
+        tests.Test("windows renderer: Direct3D11 damage tracker bails out early past area limit, guards NoteKept against Order moves, and avoids double-writes", () =>
+        {
+            var tracker = new D3D11DamageTracker();
+            var size = new IntSize(200, 100);
+            var clip = new Bounds(0, 0, 200, 100);
+            Quad Q(uint order, float x, float y, float w, float h, Rgba c) =>
+                new() { Order = order, Bounds = new(x, y, w, h), ContentMask = clip, Background = c };
+
+            int writes = 0, writtenBytes = 0;
+            void Write(ReadOnlySpan<byte> _, int __, int count) { writes++; writtenBytes += count; }
+
+            // Prime two kinds: Quads (orders 0, 1, 20..29) and Underlines (scattered changes).
+            Quad[] q1 = [Q(0, 0, 0, 190, 90, Rgba.White), Q(1, 10, 10, 10, 10, Rgba.Black), Q(2, 50, 50, 10, 10, Rgba.White)];
+            Underline[] u1 = Enumerable.Range(0, 30)
+                .Select(i => new Underline { Order = (uint)(100 + i), Bounds = new(i * 4, 2, 3, 2), Thickness = 2, ContentMask = clip, Color = Rgba.Black }).ToArray();
+            tracker.Begin(size, Rgba.Black, hasPreviousFrame: false, hasPathsOrSurfaces: false);
+            tracker.DiffKind<Quad>(PrimitiveKind.Quad, q1, rewrite: false, Write);
+            tracker.DiffKind<Underline>(PrimitiveKind.Underline, u1, rewrite: false, Write);
+            tracker.Finish();
+
+            // 1) Wide quad (>60% area) trips IsFullDamage mid-diff; scattered changes in Underlines (>8 apart) coalesce into ONE write.
+            Quad[] q2 = [Q(0, 0, 0, 190, 90, Rgba.Black), q1[1], q1[2]];
+            Underline[] u2 = [.. u1];
+            u2[2] = u2[2] with { Color = Rgba.White };
+            u2[20] = u2[20] with { Color = Rgba.White }; // >8 indices after u2[2]; normal diff would do 2 writes
+            writes = writtenBytes = 0;
+            tracker.Begin(size, Rgba.Black, hasPreviousFrame: true, hasPathsOrSurfaces: false);
+            tracker.DiffKind<Quad>(PrimitiveKind.Quad, q2, rewrite: false, Write);
+            Assert.True(tracker.IsFullDamage, "quad covering >60% of viewport must trip IsFullDamage immediately");
+            int quadWrites = writes;
+            writes = 0;
+            tracker.DiffKind<Underline>(PrimitiveKind.Underline, u2, rewrite: false, Write);
+            tracker.Finish();
+            Assert.Equal(1, quadWrites);
+            Assert.Equal(1, writes, "full-damage fast path must upload changed suffix in one write");
+            Assert.Null(tracker.Scissor());
+
+            // 2) NoteKept guards paint order when a skipped kind (e.g. reused glyphs) sits past an Order-moved suffix (delta > 1).
+            var orderTracker = new D3D11DamageTracker();
+            Quad[] o1 = [Q(0, 0, 0, 10, 10, Rgba.White), Q(1, 20, 0, 10, 10, Rgba.Black), Q(2, 40, 0, 10, 10, Rgba.White)];
+            orderTracker.Begin(size, Rgba.Black, hasPreviousFrame: false, hasPathsOrSurfaces: false);
+            orderTracker.DiffKind<Quad>(PrimitiveKind.Quad, o1, rewrite: false, Write);
+            orderTracker.Finish();
+
+            // Insert 2 quads before o1[2] so suffix Order moves by +2 (minOrder=2); a kept glyph at Order 5 lies past minOrder -> full!
+            Quad[] o2 = [o1[0], o1[1], Q(2, 60, 0, 5, 5, Rgba.White), Q(3, 70, 0, 5, 5, Rgba.White), Q(4, 40, 0, 10, 10, Rgba.White)];
+            orderTracker.Begin(size, Rgba.Black, hasPreviousFrame: true, hasPathsOrSurfaces: false);
+            orderTracker.DiffKind<Quad>(PrimitiveKind.Quad, o2, rewrite: false, Write);
+            orderTracker.NoteKept(5);
+            orderTracker.Finish();
+            Assert.Null(orderTracker.Scissor());
+
+            // 3) Same-length Order-moved suffix with scattered middle changes writes once (not once per run plus suffix).
+            var deltaTracker = new D3D11DamageTracker();
+            Quad[] d1 = Enumerable.Range(0, 15).Select(i => Q((uint)i, i * 6, 0, 4, 4, Rgba.White)).ToArray();
+            deltaTracker.Begin(size, Rgba.Black, hasPreviousFrame: false, hasPathsOrSurfaces: false);
+            deltaTracker.DiffKind<Quad>(PrimitiveKind.Quad, d1, rewrite: false, Write);
+            deltaTracker.Finish();
+            Quad[] d2 = [.. d1];
+            d2[1] = Q(1, 6, 2, 4, 4, Rgba.Black);
+            d2[11] = Q(11, 66, 2, 4, 4, Rgba.Black); // >8 indices after d2[1]
+            d2[14] = d1[14] with { Order = 15 };      // suffix delta = +1
+            writes = 0;
+            deltaTracker.Begin(size, Rgba.Black, hasPreviousFrame: true, hasPathsOrSurfaces: false);
+            deltaTracker.DiffKind<Quad>(PrimitiveKind.Quad, d2, rewrite: false, Write);
+            deltaTracker.Finish();
+            Assert.Equal(1, writes, "same-length order-moved diff must write from prefix once without double-writing middle runs");
+        });
+
+        tests.Test("windows renderer: present gate skips WTS RPC on the active physical console session and queries immediately on switch or RDP", () =>
+        {
+            uint session = 1, activeConsole = 1;
+            int queries = 0;
+            int? wtsState = 4; // WTSDisconnected
+            long now = 1000;
+            var cache = new WindowsPresentGate.SessionStateCache(() => session, () => activeConsole, () => { queries++; return wtsState; }, () => now);
+
+            // Active physical console session: returns WTSActive (0) with zero WTS RPC calls.
+            Assert.Equal(0, cache.Get());
+            now += 500;
+            Assert.Equal(0, cache.Get());
+            Assert.Equal(0, queries, "active console session must not invoke WTSQuerySessionInformationW");
+
+            // User switches away (active console changes to session 2): immediately queries WTS and caches for 100 ms.
+            activeConsole = 2;
+            Assert.Equal(4, cache.Get());
+            Assert.Equal(1, queries);
+            now += 50;
+            wtsState = 0;
+            Assert.Equal(4, cache.Get(), "cached within 100 ms");
+            Assert.Equal(1, queries);
+            now += 60;
+            Assert.Equal(0, cache.Get(), "re-queried after 100 ms");
+            Assert.Equal(2, queries);
+
+            // Returning to console clears the cache so a subsequent switch away queries immediately even within 100 ms.
+            activeConsole = 1;
+            Assert.Equal(0, cache.Get());
+            Assert.Equal(2, queries);
+            activeConsole = 0xFFFFFFFFu; // RDP / detached console
+            wtsState = 4;
+            now += 10;
+            Assert.Equal(4, cache.Get());
+            Assert.Equal(3, queries);
+
+            // Session 0 (service) never uses the console fast path.
+            uint s0 = 0, ac0 = 0;
+            int q0 = 0;
+            var serviceCache = new WindowsPresentGate.SessionStateCache(() => s0, () => ac0, () => { q0++; return 4; }, () => now);
+            Assert.Equal(4, serviceCache.Get());
+            Assert.Equal(1, q0);
+        });
+
         tests.Test("windows renderer: Direct3D11 recognizes DXGI device-removed HRESULTs", () =>
         {
             Assert.True(D3D11Presentation.IsDeviceRemovedHResult(unchecked((int)0x887A0005))); // DXGI_ERROR_DEVICE_REMOVED

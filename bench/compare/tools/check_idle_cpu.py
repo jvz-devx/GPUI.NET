@@ -9,13 +9,15 @@ import statistics
 from analyze import metrics, window
 
 
-def cpu_ms(rec):
+def cpu_ms(rec, allow_in_app=False):
     row = metrics(rec)
     if "error" in row:
         raise ValueError(row["error"])
-    if (rec["kind"] != "idle-anim" or rec.get("present_source") != "hook" or
+    source = rec.get("present_source")
+    source_ok = source == "hook" or (allow_in_app and source == "in-app" and row.get("presents", 0) >= 2)
+    if (rec["kind"] != "idle-anim" or not source_ok or
             rec["markers"]["CMP_WORKLOAD_START"][0].get("animate") is not True or
-            row.get("renderer") != "wgpu" or not math.isfinite(row.get("cpu_pct", 0)) or row.get("cpu_pct", 0) <= 0):
+            row.get("renderer") not in ("wgpu", "d3d11") or not math.isfinite(row.get("cpu_pct", 0)) or row.get("cpu_pct", 0) <= 0):
         raise ValueError("need a hardware Gpx idle animation, present hook and /proc CPU samples")
     start, done = window(rec)
     return row["cpu_pct"] / 100 * (done - start) / 1e6 / row["presents"]
@@ -26,6 +28,7 @@ def main():
     parser.add_argument("folder", type=Path)
     parser.add_argument("--app", action="append", help="app name in the runner, repeat for each to check")
     parser.add_argument("--max-ms", type=float, default=1.5)
+    parser.add_argument("--allow-in-app", action="store_true", help="accept in-app GPX_FRAME presents (e.g. Windows)")
     args = parser.parse_args()
     if not math.isfinite(args.max_ms) or args.max_ms <= 0:
         parser.error("--max-ms must be positive and finite")
@@ -40,7 +43,7 @@ def main():
         if rec["idx"] in runs:
             parser.error(f"{path.name}: duplicate run")
         try:
-            runs[rec["idx"]] = cpu_ms(rec)
+            runs[rec["idx"]] = cpu_ms(rec, allow_in_app=args.allow_in_app)
         except ValueError as error:
             parser.error(f"{path.name}: {error}")
     failed = False
