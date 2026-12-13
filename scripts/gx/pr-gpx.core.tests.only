@@ -1010,6 +1010,7 @@ differential/animation paint: a canvas animating with RequestAnimationPaint pain
 differential/animation paint: after an inspector that watched the first frame detaches, the sibling view replays
 differential/animation paint: RequestAnimationPaint outside painting throws and names the fix
 differential/animation paint: a moving quad does constant scene and text work beside a growing view
+differential/animation paint: pure animated canvas skips unchanged root paint and preserves input, shape fallback and State<T>
 differential/atlas residency: random remember, lookup, collect, budget and shed sequences keep the warm set a scan of the entries keeps
 regress/threads: Send from seeded background work runs on the main thread and never deadlocks
 regress/replay-groups: cached views bound to a group inside or outside them paint what a full redraw paints

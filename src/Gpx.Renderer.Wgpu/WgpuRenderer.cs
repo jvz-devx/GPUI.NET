@@ -790,10 +790,17 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
     PrimitiveBatch[] _clipped = [];
     int _clippedCount;
     IntBounds? _clip;
+    long _batchGlyphVersion;
 
     void CollectBatches(Scene scene)
     {
-        _batchCount = _atlasFrame.CollectBatches(scene, ref _batches);
+        bool reuseBatches = _glyphVersion != 0 && _glyphVersion == _batchGlyphVersion
+            && scene.Patched > 0 && scene.PolychromeSprites.Count == 0;
+        if (!reuseBatches)
+        {
+            _batchCount = _atlasFrame.CollectBatches(scene, ref _batches);
+            _batchGlyphVersion = _glyphVersion != 0 && scene.PolychromeSprites.Count == 0 ? _glyphVersion : 0;
+        }
         _clip = PartialRedraw && _retainedCurrent && scene.Animation ? DamageScissor() : null;
         _clippedCount = _clip is { } area ? scene.DamageBatches(area, ref _clipped) : -1;
     }

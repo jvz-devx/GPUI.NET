@@ -23,6 +23,12 @@ internal sealed class WindowViewReplay(Window window)
     internal bool HasPrepaintCapture => _activePrepaintRecord is not null;
     internal bool HasPaintCapture => _activePaintRecord is not null;
 
+    internal void ResetAnimationPatchCounters(int cachedReplays)
+    {
+        SceneReplays = 0;
+        CachedViewReplays += cachedReplays;
+    }
+
     internal void BeginFrame()
     {
         SceneReplays = 0;

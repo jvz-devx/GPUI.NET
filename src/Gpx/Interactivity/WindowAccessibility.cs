@@ -41,6 +41,7 @@ internal sealed class WindowAccessibility(Window _window, AppCore _core) : IPlat
         _core.CheckThread("Window.AccessibilityActive");
         if (_window.IsClosed || _accessibilityActive == value) return;
         _accessibilityActive = value;
+        _window.InvalidateAnimPatch();
         if (!value) ClearAccessibilityActions();
         _window.Refresh();
     }
@@ -262,6 +263,7 @@ internal sealed class WindowAccessibility(Window _window, AppCore _core) : IPlat
     // Replay sees only offsets and snapshots, never the mutable frame collections.
     static readonly AccessibilityAction[] ReplayActions = Enum.GetValues<AccessibilityAction>();
     internal int NodeCount => _a11yNext.Count;
+    internal int ActionCount => _a11yActionsNext.Count;
     internal int OwnerCount => _a11yActiveDescForNext.Count;
     internal int FocusIndex => _a11yFocusNext;
     internal int ActiveDescendantIndex => _a11yActiveDescNext;

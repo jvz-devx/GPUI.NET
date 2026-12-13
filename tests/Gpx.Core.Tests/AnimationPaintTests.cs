@@ -178,6 +178,72 @@ static class AnimationPaintTests
             }
         });
 
+        tests.Test("animation paint: pure animated canvas skips unchanged root paint and preserves input, shape fallback and State<T>", () =>
+        {
+            using var reused = new InlineSide(reuse: true);
+            using var plain = new InlineSide(reuse: false);
+            var w = reused.Window;
+            int hits = 0;
+            for (int step = 0; step < 6; step++)
+            {
+                int beforeStatic = reused.Root.StaticPaints;
+                int beforeHits = w.AnimPatchHits;
+                reused.Step();
+                plain.Step();
+                Equal(plain.Scene(), reused.Scene(), $"warm step {step}: scene");
+                if (step >= 3)
+                {
+                    Equal(beforeHits + 1, w.AnimPatchHits, $"step {step}: expected animation patch hit");
+                    Equal(beforeStatic, reused.Root.StaticPaints, $"step {step}: root static canvas should not paint on fast path");
+                    Equal(0, w.StateTransfers, $"step {step}: state transfers");
+                    True(w.Scene.Coalesced == 0 && w.Scene.Patched == 1 && w.Replay.SceneReplays == 0 && w.TextSystem.LinesProcessed == 0,
+                        $"step {step}: coalesced {w.Scene.Coalesced}, patched {w.Scene.Patched}, replayed {w.Replay.SceneReplays}, lines {w.TextSystem.LinesProcessed}");
+                    hits++;
+                }
+            }
+            True(hits >= 3, "expected at least 3 animation patch hits");
+
+            // Click the static button while the fast path is armed: retained hitboxes and listeners must dispatch.
+            foreach (var side in new[] { reused, plain })
+            {
+                side.Cx.SimulateClick(new Point(20, 10), window: side.Window);
+                side.Step();
+            }
+            Equal(1, reused.Root.Clicks, "reused click dispatched");
+            Equal(1, plain.Root.Clicks, "plain click dispatched");
+            Equal(plain.Scene(), reused.Scene(), "after click: scene");
+
+            // Re-arm fast path over 3 steps.
+            for (int step = 0; step < 4; step++) { reused.Step(); plain.Step(); Equal(plain.Scene(), reused.Scene(), $"rearm {step}: scene"); }
+            int hitsBeforeShape = w.AnimPatchHits;
+            True(hitsBeforeShape > hits, "fast path should re-arm after click");
+
+            // Shape change inside animated canvas without Notify must fall back immediately to Repaint.
+            reused.Root.ExtraQuad = plain.Root.ExtraQuad = true;
+            reused.Step();
+            plain.Step();
+            Equal(hitsBeforeShape, w.AnimPatchHits, "shape change must fall back rather than commit patch");
+            Equal(plain.Scene(), reused.Scene(), "after shape change: scene");
+
+            // Re-arm, then mutate State<T> read by the root view: must disarm and render the new label.
+            reused.Root.ExtraQuad = plain.Root.ExtraQuad = false;
+            for (int step = 0; step < 4; step++) { reused.Step(); plain.Step(); Equal(plain.Scene(), reused.Scene(), $"rearm2 {step}: scene"); }
+            int hitsBeforeState = w.AnimPatchHits;
+            True(hitsBeforeState > hitsBeforeShape, "fast path should re-arm after shape change");
+            foreach (var side in new[] { reused, plain }) side.Cx.Update(_ => side.Root.Label.Value = 42);
+            reused.Step();
+            plain.Step();
+            Equal(hitsBeforeState, w.AnimPatchHits, "State<T> write must disarm fast path");
+            Equal(plain.Scene(), reused.Scene(), "after State<T> write: scene");
+
+            // Re-arm, then verify a State<T> write during paint still throws on the fast path.
+            for (int step = 0; step < 4; step++) { reused.Step(); plain.Step(); }
+            int hitsBeforeIllegal = w.AnimPatchHits;
+            True(hitsBeforeIllegal > hitsBeforeState, "fast path should re-arm before write-guard check");
+            reused.Root.IllegalStateWrite = true;
+            Throws<InvalidOperationException>(() => reused.Step());
+        });
+
         tests.Test("animation paint: RequestAnimationPaint outside painting throws and names the fix", () =>
         {
             using var side = new Side(reuse: true);
@@ -185,4 +251,67 @@ static class AnimationPaintTests
             True(e.Message.Contains("RefreshPaint"), e.Message);
         });
     });
+
+    sealed class InlineRoot(Entity<StaticPane> still) : IRender<InlineRoot>
+    {
+        public readonly State<int> Label = new(1);
+        public int Clicks, StaticPaints;
+        public bool ExtraQuad, IllegalStateWrite;
+
+        public IIntoElement Render(Window window, Context<InlineRoot> cx)
+        {
+            return Ui.Div().Flex().FlexCol().Gap(4)
+                .Child(Ui.Div().Id("btn").W(40).H(20).Bg(Rgba.FromRgb(0xcccccc))
+                    .OnClick((_, _, app) => cx.Entity.Update(app, (self, c) => { self.Clicks++; c.Notify(); })))
+                .Child($"label {Label.Value} clicks {Clicks}")
+                .Child(Ui.Canvas<bool>((_, _, _) => true, (b, _, w, _) =>
+                {
+                    StaticPaints++;
+                    w.PaintQuad(new PaintQuad(b, default, Rgba.FromRgb(0xeeeeee), default, default));
+                }).W(20).H(10))
+                .Child(Ui.Canvas<bool>((_, _, _) => true, (b, _, w, app) =>
+                {
+                    if (IllegalStateWrite) Label.Value = 99;
+                    float x = app.Now.Ticks / Refresh.Ticks % 100;
+                    w.PaintQuad(new PaintQuad(new Bounds(b.Left + x, b.Top, 20, b.Height), default, Rgba.FromRgb(0x1f77b4), default, default));
+                    if (ExtraQuad)
+                        w.PaintQuad(new PaintQuad(new Bounds(b.Left, b.Top, 10, b.Height), default, Rgba.FromRgb(0xd62728), default, default));
+                    w.RequestAnimationPaint();
+                }).W(120).H(16))
+                .Child(still);
+        }
+    }
+
+    sealed class InlineSide : IDisposable
+    {
+        public readonly TestAppContext Cx;
+        public readonly Window Window;
+        public readonly InlineRoot Root;
+
+        public InlineSide(bool reuse)
+        {
+            Cx = TestAppContext.New(new Size(400, 140));
+            InlineRoot? root = null;
+            Window = Cx.OpenWindow((window, app) =>
+            {
+                window.ViewReuse = reuse;
+                var model = app.New(() => new Model());
+                var still = app.New(() => new StaticPane(model, rows: 30));
+                return app.New(() => root = new InlineRoot(still));
+            }).Window;
+            Root = root!;
+            Cx.RunUntilParked();
+            Window.Scene.Finish();
+        }
+
+        public void Step()
+        {
+            Cx.AdvanceClock(Refresh);
+            Cx.RunUntilParked();
+            Window.Scene.Finish();
+        }
+
+        public string Scene() => string.Join("\n", Rows(Cx.Scene(Window)!));
+        public void Dispose() => Cx.Dispose();
+    }
 }

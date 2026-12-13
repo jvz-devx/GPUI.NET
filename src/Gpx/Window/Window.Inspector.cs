@@ -168,6 +168,7 @@ public sealed partial class Window
 
     internal DispatchEventResult DispatchInputTracked(PlatformInput e, App cx)
     {
+        InvalidateAnimPatch();
         var prev = _dispatchingInput;
         _dispatchingInput = e;
         try { return DispatchPlatformInput(e, cx); } finally { _dispatchingInput = prev; }

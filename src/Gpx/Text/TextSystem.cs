@@ -443,6 +443,7 @@ public sealed class TextSystem
     }
 
     internal int LinesProcessed { get; private set; }
+    internal void ResetAnimationFrameCounters() => LinesProcessed = 0;
 
     // An immutable replay capture owns its lines in the previous-frame cache until the
     // first frame that doesn't use it. Transfer ownership only at commit: an aborted

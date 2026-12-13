@@ -129,7 +129,12 @@ internal sealed unsafe partial class WgpuRenderer
                 }
                 // Coalesce writes of changes up to 8 instances apart.
                 if (runStart >= 0 && i - runEnd <= 8) { runEnd = i + 1; continue; }
-                if (runStart >= 0) WriteInstances(k, bytes, runStart * size, (runEnd - runStart) * size);
+                if (runStart >= 0)
+                {
+                    int off = runStart * size, len = (runEnd - runStart) * size;
+                    WriteInstances(k, bytes, off, len);
+                    if (!rewrite && delta == 0) bytes.Slice(off, len).CopyTo(previous.AsSpan(off, len));
+                }
                 runStart = i; runEnd = i + 1;
             }
         }
@@ -145,10 +150,22 @@ internal sealed unsafe partial class WgpuRenderer
             else NoteMoved(delta, Math.Min(OrderAt(bytes, end, size), OrderAt(prev, oldEnd, size)));
         }
         // The suffix moved in the buffer (another length) or changed its Order bytes: write from the end of the prefix on.
-        if (rewrite) WriteInstances(k, bytes, 0, bytes.Length);
-        else if (count != oldCount || delta != 0) { if (count > prefix) WriteInstances(k, bytes, prefix * size, (count - prefix) * size); }
-        else if (runStart >= 0) WriteInstances(k, bytes, runStart * size, (runEnd - runStart) * size);
-        Keep(ref previous, bytes);
+        if (rewrite)
+        {
+            WriteInstances(k, bytes, 0, bytes.Length);
+            Keep(ref previous, bytes);
+        }
+        else if (count != oldCount || delta != 0)
+        {
+            if (count > prefix) WriteInstances(k, bytes, prefix * size, (count - prefix) * size);
+            Keep(ref previous, bytes);
+        }
+        else if (runStart >= 0)
+        {
+            int off = runStart * size, len = (runEnd - runStart) * size;
+            WriteInstances(k, bytes, off, len);
+            bytes.Slice(off, len).CopyTo(previous.AsSpan(off, len));
+        }
         _previousBytes[k] = bytes.Length;
     }
 
@@ -219,6 +236,7 @@ internal sealed unsafe partial class WgpuRenderer
     void ResetDamage()
     {
         Array.Fill(_previousBytes, -1);
+        _batchGlyphVersion = 0;
         _retainedCurrent = false;
         _canPartial = false;
         _previousFull = true;

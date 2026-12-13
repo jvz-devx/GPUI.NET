@@ -365,6 +365,7 @@ public sealed partial class Window
 
     void RequestPaint()
     {
+        InvalidateAnimPatch();
         _frames.NoteInvalidation();
         if (_reasons is not null) Invalidated(InvalidationKind.RefreshPaint);
         if (!IsClosed) _frames.RequestPaint();
@@ -405,6 +406,7 @@ public sealed partial class Window
     internal void MarkDirty(InvalidationKind kind = InvalidationKind.Refresh, EntityId? entity = null, string? detail = null)
     {
         if (IsClosed) return;
+        InvalidateAnimPatch();
         _frames.NoteInvalidation();
         if (_reasons is not null) Invalidated(kind, entity, detail);
         ViewCache.Invalidate(kind);
@@ -437,6 +439,7 @@ public sealed partial class Window
             errors.Run(_core.ClearSvg);
         }
         _scene.Clear(); _lastRoot = null;
+        InvalidateAnimPatch();
         ForgetKeptStates();
         ViewCache.Close();
         _elementPaths.Clear(); _unusedElementPaths.Clear();
@@ -537,9 +540,15 @@ public sealed partial class Window
         Exception? primary = null;
         try
         {
+            if (paintOnly && TryDrawAnimationPatch(app))
+            {
+                committed = !IsClosed;
+                return;
+            }
             if (paintOnly) _frames.BeginPaintOnly();
             else
             {
+                InvalidateAnimPatch();
                 _frames.BeginFullFrame();
                 ViewCache.StartingFullFrame();
                 _viewport = PlatformWindow.ContentSize;
@@ -553,6 +562,7 @@ public sealed partial class Window
             else _scene.Clear();
             _textLines.Animation = _scene.Animation;
             if (!_scene.Animation) ForgetKeptStates();
+            BeginAnimPatchRecording(app);
             var outer = WindowViewCache.SwapDrawing(ViewCache);
             try
             {
@@ -567,6 +577,7 @@ public sealed partial class Window
             if (IsClosed) return;
             ViewCache.CommitDependencies();
             SurfacesEndPaint();
+            FinishAnimPatchRecording(app);
             committed = !IsClosed;
         }
         catch (Exception error) { primary = error; throw; }

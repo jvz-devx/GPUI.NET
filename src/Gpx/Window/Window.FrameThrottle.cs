@@ -47,6 +47,7 @@ internal sealed class WindowFrameScheduler(Window window, AppCore core, WindowOp
     internal bool IsHighRateInput => _inputRate.IsHighRate(core.Platform.Dispatcher.Now);
     internal bool HasCallbacks => _nextFrameCallbacks.Count != 0;
     bool HasFullFrameDemand => _dirty || HasCallbacks;
+    internal bool HasFullDemand => HasFullFrameDemand;
     internal bool HasDemand => HasFullFrameDemand || _paintDirty || _animationFramePending || _animationPaintPending || _forceFramePending;
 
     internal void NoteInvalidation() => InvalidationCount++;

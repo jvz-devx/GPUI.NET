@@ -44,6 +44,13 @@ public sealed partial class Scene
         return true;
     }
 
+    internal bool BeginAnimationRestored()
+    {
+        if (!_saved || !_finished) return false;
+        BeginAnimation();
+        return _restored;
+    }
+
     internal void BeginAnimation()
     {
         if (!_saved || !_finished) Clear();

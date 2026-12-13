@@ -104,6 +104,7 @@ internal sealed class WindowViewCache(Window window, AppCore core)
     /// <summary>No capture that keeps element states and paths is open (no cached view's, no recording view's).</summary>
     internal bool OutsideRetainingCapture => _accessScope.Capture is null or { ReadsOnly: true };
     internal void CountViewReuse(bool replay) { if (replay) ViewReuseReplays++; else ViewReuseHits++; }
+    internal void AddFastViewReuseReplays(int count) => ViewReuseReplays += count;
 
     internal bool TrackingFrame => _trackingFrame;
     internal bool NeedsFullFrame => _notifiedDuringDraw;

@@ -481,31 +481,35 @@ The same Linux workstation and Kit.ProgressBar workload, 2026-12-13. Each result
 30-second Native AOT trials. We divide process CPU time by actual presents in each workload interval,
 then take the median. See [builds and raw data](results/linux-uhd630/2026-12-13/r16-idlecpu-frame/ENV.md).
 
-| Protocol | 88d6102b, R15 ms/present | Rebased on dcdbc828, ms/present | CPU | Presents | CPU MHz |
-|---|---:|---:|---:|---:|---:|
-| X11 | 2.82 | 1.532 [1.458-1.582] | 9.1% | 1791 | 1100 |
-| Wayland | 3.01 | 1.453 [1.421-1.480] | 8.7% | 1791 | 1100 |
+| Protocol | 88d6102b, R15 ms/present | R16-IDLECPU-FRAME, ms/present | R16-IDLECPU-ANIMPATCH, ms/present | CPU | Presents | Alloc/present | CPU MHz |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| X11 | 2.82 | 1.532 [1.458-1.582] | 1.269 [1.257-1.286] | 7.6% | 1791 | 230 B | 1093 |
+| Wayland | 3.01 | 1.453 [1.421-1.480] | 1.196 [1.185-1.212] | 7.1% | 1791 | 484 B | 1096 |
 
-The first series interleaved the previous and new builds. CPU clocks rose as high as 3,400 MHz during
-other local work, and the new build had fewer X11 presents. Its 1.304 ms X11 and 1.334 ms Wayland medians
-both passed the 1.5 ms check, but the table uses the quieter repeat with X11 and Wayland interleaved.
-The R15 column is historical. We did not rerun Avalonia.
+The first series (`r16-idlecpu-frame`) interleaved the previous and new builds while other local work raised CPU clocks up to
+3,400 MHz; the R16-IDLECPU-FRAME column uses the quieter repeat (`r16-idlecpu-rebase`, 1100 MHz), and R16-IDLECPU-ANIMPATCH
+uses the quiet five-repetition run (`r16-idlecpu-animpatch`, 1093–1096 MHz, X11 and Wayland interleaved).
+The R15 column is historical (Avalonia in R15: 1.56 ms/present on X11, 2.40 ms/present on Wayland). We did not rerun Avalonia.
 
-The local 1.5 ms budget passed on Wayland. X11 missed by 0.032 ms. The
-[work-counter test](../../tests/Gpx.Core.Tests/AnimationPaintTests.cs) does not depend on clock speed:
+The local 1.5 ms budget now passes on both X11 (1.269 ms/present) and Wayland (1.196 ms/present). The
+[work-counter and animation-patch tests](../../tests/Gpx.Core.Tests/AnimationPaintTests.cs) do not depend on clock speed:
 with 30 or 240 unchanged rows, a warm animation frame patches one quad, coalesces nothing and copies
-no recorded scene ranges or line keys. Forcing full coalescing failed it at 68 primitives for 30 rows.
-Run [the local CPU check](README.md#local-idle-animation-cpu-budget) to catch changes in costs outside those counters.
+no recorded scene ranges or line keys; when every `RequestAnimationPaint` call comes from pure-paint `Canvas` elements,
+consecutive animation frames repaint only those canvases into their recorded scene slots while keeping the input frame,
+element states, text ownership and accessibility tree in place (falling back immediately on input, invalidation, `State<T>`
+changes or primitive-count changes). Run [the local CPU check](README.md#local-idle-animation-cpu-budget) to catch changes
+in costs outside those counters.
 
 An unchanged view can now keep its scene ranges, line-cache entries and element state. Animation frames
-reuse the batch order when the changed pixel footprints preserve the overlap graph and search budget.
-Linux polls one timerfd per dispatcher. The wgpu renderer clips batches to the damaged region and can
-keep the same glyph, uniform and clear buffers.
+reuse the batch order when the changed pixel footprints preserve the overlap graph and search budget, and pure-paint
+animated canvases bypass walking unchanged root elements and rebuilding unchanged input/dispatch trees.
+Linux polls one timerfd per dispatcher. The wgpu renderer clips batches to the damaged region, updates only changed
+instance spans in its previous-frame mirror, reuses unchanged batch metadata and keeps the same glyph, uniform and clear buffers.
 
-In the [AOT profiles](results/linux-uhd630/2026-12-13/r16-idlecpu-frame/PROFILES.md), coalescing fell from
-20% to 2% of X11 user samples and text finishing from 6.6% to 0.3%. Prepaint and paint still accounted
-for 22%. Intel Vulkan, libc and wgpu together accounted for 60%. The driver still initializes command
-buffers for submission and the renderer blits the retained target to the swapchain each frame.
+In the [AOT profiles](results/linux-uhd630/2026-12-13/r16-idlecpu-frame/PROFILES.md) before the animation-patch step, coalescing fell from
+20% to 2% of X11 user samples and text finishing from 6.6% to 0.3%, while prepaint and paint still accounted
+for 22% (which the pure-canvas animation patch eliminates on steady animation frames). Intel Vulkan, libc and wgpu remain the floor:
+the driver still initializes command buffers for submission and the renderer blits the retained target to the swapchain each frame.
 
 ## Wins and losses
 

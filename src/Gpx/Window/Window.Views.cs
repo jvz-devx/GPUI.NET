@@ -60,6 +60,12 @@ public sealed partial class Window
 
     void EndViewFrame(bool committed)
     {
+        if (_animPatchActive)
+        {
+            _animPatchActive = false;
+            if (committed && !IsClosed) return;
+            InvalidateAnimPatch();
+        }
         ViewCache.EndFrame(committed);
         Replay.EndFrame();
         _elementPath = null;
@@ -69,6 +75,7 @@ public sealed partial class Window
             foreach (var draw in _deferred) draw.Access = default;
             return;
         }
+        InvalidateAnimPatch();
         _deferred.Clear();
         _lastRoot = null;
         ForgetKeptStates();

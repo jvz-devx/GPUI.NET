@@ -28,6 +28,7 @@ public sealed partial class Window
         ObjectDisposedException.ThrowIf(IsClosed, this);
         CheckFocusOwner(handle);
         if (!_focus.MoveTo(handle)) return;
+        InvalidateAnimPatch();
         ClearPendingKeystrokes();
         RecordFocusChange(handle);
         Refresh();
@@ -40,6 +41,7 @@ public sealed partial class Window
         _core.CheckThread("Window.Blur");
         ClearPendingKeystrokes();
         if (!_focus.Enabled) return;
+        InvalidateAnimPatch();
         if (_focus.MoveTo(null)) RecordFocusChange(null);
         Refresh();
     }
@@ -133,6 +135,7 @@ public sealed partial class Window
     /// but focus-out listeners fire (and focus-in fires again on reactivation).</summary>
     internal void OnWindowActivationChanged(bool active, App cx)
     {
+        InvalidateAnimPatch();
         _focus.SetActive(active);
         RecordActivation(active);
         if (!active) ClearPendingKeystrokes();
