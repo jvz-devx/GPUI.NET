@@ -73,10 +73,7 @@ public sealed class GalleryView : IRender<GalleryView>
         cx.SetKitThemeOverride(GalleryTheme);
         _name = TextInput.New(cx, "", "Ada Lovelace");
         _email = TextInput.New(cx, "", "ada@example.com");
-        _notes = TextInput.New(cx, "", "Notes wrap at the field's width");
-        _notes.Read(cx).MultiLine = true;
-        _notes.Read(cx).SoftWrap = true;
-        _notes.Read(cx).AccessibleLabel = "Notes";
+        _notes = TextInput.NewMultiLine(cx, "", "Notes wrap at the field's width");
         for (int i = 0; i < RowCount; i++)
         {
             _names[i] = s_first[i % s_first.Length] + " " + (i + 1);
@@ -324,8 +321,7 @@ public sealed class GalleryView : IRender<GalleryView>
                 .Content(() => Kit.Checkbox("autosave", Autosave).Label("Save automatically").OnChange((v, w, _) => { Autosave = v; w.Refresh(); })),
             Kit.Expander("advanced", "Advanced").Content(() => Div().Flex().FlexCol().Gap(6)
                     .Child(Div().TextColor(c.MutedForeground).Child("Built only while the section is open. The notes field soft-wraps."))
-                    .Child(Div().Id("notes-box").P(Length.Rems(0.5f)).Border(1).BorderColor(c.Input).Rounded(t.Radius.Md).TextSize(t.Typography.Sm)
-                        .OnMouseDown(MouseButton.Left, (_, w, app) => _notes.Read(app).FocusHandle.Focus(w)).Child(_notes)))
+                    .Child(Kit.TextArea(_notes).AriaLabel("Notes").Height(Length.Rems(6))))
                 .OnOpenChange((v, w, _) => SetStatus(v ? "Advanced opened" : "Advanced closed", w)));
 
         var overlays = Card(t, "Overlays", "Preview dialogs, menus and notifications.",

@@ -106,7 +106,7 @@ static class NotesTests
             for (int i = 1; i <= 60; i++) { h.Ui.Keyboard.Press("enter"); h.Ui.Keyboard.Type("line " + i); }
             var scroll = h.View.EditorScroll;
             Assert.True(scroll.MaxOffset.Height > 0, $"the note is taller than the editor (max offset {scroll.MaxOffset})");
-            // The caret is revealed inside the scroll view's bounds; the 8 px padding and 1 px border may stay out of view.
+            // The caret is revealed inside the text area's bounds; its 8 px padding and 1 px border may stay out of view.
             const float Inset = 9;
             Assert.Near(-scroll.MaxOffset.Height, scroll.Offset.Y, Inset, $"typing at the end scrolled to the bottom (offset {scroll.Offset})");
             h.Ui.Keyboard.Press("secondary-home");

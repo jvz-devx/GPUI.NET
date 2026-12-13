@@ -6,6 +6,7 @@
     "button",
     "toggles",
     "text-field",
+    "text-area",
     "radio-group",
     "slider",
     "progress-bar",
@@ -128,6 +129,16 @@
         "TextField"
       ]
     },
+    "text-area": {
+      "title": "TextArea",
+      "files": [
+        "Components/TextArea.cs"
+      ],
+      "requires": [],
+      "types": [
+        "TextArea"
+      ]
+    },
     "tabs": {
       "title": "Tabs",
       "files": [
@@ -241,6 +252,7 @@
   "fileHashes": {
     "Components/Button.cs": "87061f0f04ec0faa983aeaa7f44a64eea52b43029d64da41bf3bfd5f24550cc9",
     "Components/Toggles.cs": "45564f999d08e46164375e1b014574d105728c712cadde49f27843cbf64a550a",
+    "Components/TextArea.cs": "fb7f80c7f0ef91bddc552eaf041b352e366628d24038f06e0887d06db48bddfd",
     "Components/TextField.cs": "c1081593f87d475b77a8d0dd1ddfc21ee23c587881641279b5604d02bb2ea248",
     "Components/Tabs.cs": "3aecc67bd7b272a2b07ba92b8a6468a83232557fb781f454e0e7347fa5b76cfa",
     "Components/Menu.cs": "13b094eed44adf424ca1bc29b1163583027d45777dfc60cc8ebeba47efa55ace",
@@ -264,6 +276,7 @@
     "checkbox": "toggles",
     "switch": "toggles",
     "textfield": "text-field",
+    "textarea": "text-area",
     "dropdown-menu": "menu",
     "context-menu": "menu",
     "popover": "dialog",

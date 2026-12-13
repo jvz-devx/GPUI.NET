@@ -306,5 +306,45 @@ static class ComponentTests
                 Assert.Null(cx.Window!.FocusedHandle, "focus removed from the disabled field");
             });
         });
+
+        // R15-NOTES dogfood: the Notes editor was a hand-styled div around a multi-line TextInput, with no focus ring.
+        t.Group("textarea", t =>
+        {
+            t.Test("typing keeps line breaks; ring only while focused; a click on the padding focuses; tall text scrolls to the caret; disabled is not focusable", () =>
+            {
+                Entity<TextInput>? input = null; bool disabled = false;
+                var scroll = new ScrollHandle();
+                using var cx = H.Open((w, app) =>
+                {
+                    input ??= TextInput.NewMultiLine(app, "one\ntwo", "Notes");
+                    return Div().P(10).W(300).Child(Kit.Button("First"))
+                        .Child(Kit.TextArea(input).Label("Notes").Height(Length.Px(80)).Disabled(disabled).TrackScroll(scroll));
+                });
+                var ring = KitColor.Fade(cx.App.KitTheme().Colors.Ring, 0.45f);
+                bool Ringed() => H.Shadows(cx).Any(s => H.Near(s.Color, ring, 0.05f));
+                Assert.False(Ringed(), "no ring before focus");
+                Assert.True(cx.Read(input!).MultiLine && cx.Read(input!).SoftWrap, "the text area makes its input multi-line and soft-wrapped");
+
+                // The box's bottom padding, below the two lines of text.
+                cx.SimulateClick(new Point(scroll.Bounds.Left + 150, scroll.Bounds.Bottom - 3));
+                Assert.True(cx.Read(input!).FocusHandle.IsFocused(cx.Window!), "a click on the box's padding focuses the input");
+                H.Refresh(cx);
+                Assert.True(Ringed(), "focus ring around the box");
+
+                cx.SimulateKeystrokes("secondary-end enter");
+                cx.SimulateInput("three");
+                Assert.Equal("one\ntwo\nthree", cx.Read(input!).Text);
+                for (int i = 0; i < 8; i++) { cx.SimulateKeystrokes("enter"); cx.SimulateInput("more " + i); }
+                H.Refresh(cx);
+                Assert.True(scroll.MaxOffset.Height > 0, "the text is taller than the box");
+                Assert.Near(-scroll.MaxOffset.Height, scroll.Offset.Y, 12f, $"typing at the end scrolled to the bottom: {scroll.Offset}");
+
+                cx.Update(_ => cx.Window!.Blur());
+                H.Refresh(cx);
+                Assert.False(Ringed(), "the ring goes with the focus");
+                disabled = true; H.Refresh(cx);
+                Assert.Equal(1, cx.Window!.TabOrder.Count, "disabled text area left the tab order");
+            });
+        });
     }
 }

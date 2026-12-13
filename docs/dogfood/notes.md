@@ -24,6 +24,7 @@ that fails without the fix, or deferred with a reason. The app contains no worka
 | F2 | `Kit.TextField` had no way to name a field without a visible label (a search box). It also overwrote the input's `AccessibleLabel` with null, so the field had no accessible name. | "Add TextField.AriaLabel for fields without a visible label" (8c49680b) | Gpx.Kit.Tests `a11y/textfield: AriaLabel…` |
 | F6 | `ListBoxState.Select` does not scroll, and nothing scrolled to an item by key. The app scanned its items for the index after creating or opening a note. | "Add ListBoxState.ScrollToRevealItem to show an item by key" (fe497a75). It is resolved at the next render, so it can name an item that render adds. | Gpx.Kit.Tests `listbox/ScrollToRevealItem…` |
 | F3 | `TextInput.New(cx, text)` makes a single-line field and turns line breaks into spaces. Setting `MultiLine = true` afterwards cannot bring them back. Gpx's own test harness had to work around this. | "Add TextInput.NewMultiLine so an editor's initial text keeps its line breaks" (2406f63a) | Gpx.Input.Tests `textinput-options/multiline/NewMultiLine…` |
+| F7 | Kit had no multi-line text area. The editor box (border, padding, radius, scroll) was styled by hand and had no focus ring. | "Add Kit.TextArea, a scrolling multi-line text box": the TextField settings and theme, a focus ring, `.Height`/`.Fill`, `.TextSize`, `.TrackScroll`. The Notes editor and the Kit Gallery notes field use it. | Gpx.Kit.Tests `textarea/*`, `a11y/textarea: …` |
 
 T1 evidence: each test was run with its fix reverted in the worktree and failed:
 
@@ -32,13 +33,13 @@ T1 evidence: each test was run with its fix reverted in the worktree and failed:
 - F2: "expected one TextInput 'Search', found 0".
 - F6: "item 700 is shown: 0..10".
 - F3: "NewMultiLine makes a multi-line field".
+- F7, with the ring and the label removed: "focus ring around the box" and "expected one TextInput 'Notes', found 0".
 
 ## Deferred
 
 | # | Friction | Why deferred |
 | --- | --- | --- |
 | F5 | Plain text in a div (`Div().Child("Saved")`) is not in the accessibility tree. `GetByText` cannot find it, and the app repeats each status text as `.Role(StaticText).AriaLabel(text)`. | Interactivity records accessibility per element, without access to its children's text. Exposing text runs is a core accessibility change that is bigger than this lane. |
-| F7 | Kit has no multi-line text area. The editor box (border, padding, radius, scroll) is styled by hand and has no focus ring. | A new Kit component needs design, theming and its own tests. Kit's TextField has a fixed height. |
 | F4 | `using static Gpx.AccessibilityRole;` collides with Kit and Components types (`Button`, `Switch`, `Slider`, `TextInput`, `List`). The tests use the alias `using R = Gpx.AccessibilityRole;`. | Fixing it means renaming public enum members or types. The alias is a one-line, documented C# pattern. |
 | F8 | `UiSession.OpenHeadless` hides the `TestAppContext`, which tests need for the file dialog stub (`Platform.PathPromptResponder`) and the window close button (`SimulateUserClose`). | `UiSession.Headless(TestAppContext, window)` already covers it. The harness opens its own context. |
 | F9 | `PathPromptOptions` has no file-type filters (`*.txt`). | Needs work in all three platform backends and the headless stub. The app accepts any file. |

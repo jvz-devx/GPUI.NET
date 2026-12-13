@@ -127,6 +127,11 @@ public static class Kit
     /// <returns>A new <see cref="Gpx.ComponentKit.TextField"/>, the same as <c>new TextField(input)</c>.</returns>
     public static TextField TextField(Entity<TextInput> input) => new(input);
 
+    /// <summary>A labeled, scrolling multi-line text box around your multi-line <see cref="TextInput"/> entity.</summary>
+    /// <param name="input">The text input entity the text area wraps (create it with <see cref="TextInput.NewMultiLine"/>).</param>
+    /// <returns>A new <see cref="Gpx.ComponentKit.TextArea"/>, the same as <c>new TextArea(input)</c>.</returns>
+    public static TextArea TextArea(Entity<TextInput> input) => new(input);
+
     /// <summary>A tab list with app-owned selection.</summary>
     /// <param name="id">The tab list id, unique among the Kit controls of the rendering view.</param>
     /// <param name="selected">The value of the selected tab.</param>

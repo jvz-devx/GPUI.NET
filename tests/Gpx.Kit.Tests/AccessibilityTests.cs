@@ -178,6 +178,29 @@ static class AccessibilityTests
                 Node(tree, AccessibilityRole.TextInput, "Full name");
             });
 
+            t.Test("textarea: Label or AriaLabel, description and error name C's multi-line TextInput node; its value keeps line breaks", () =>
+            {
+                Entity<TextInput>? notes = null, bare = null;
+                string? error = null;
+                using var cx = H.Open((w, app) =>
+                {
+                    notes ??= TextInput.NewMultiLine(app, "line one\nline two", "Write here");
+                    bare ??= TextInput.NewMultiLine(app);
+                    return Div().Flex().FlexCol().Gap(8).P(10).W(300)
+                        .Child(Kit.TextArea(notes).Label("Notes").Description("Saved with the order").Error(error))
+                        .Child(Kit.TextArea(bare).Label("Hidden").AriaLabel("Comment"));
+                });
+                var tree = H.Ax(cx);
+                var input = Node(tree, AccessibilityRole.TextInput, "Notes");
+                Assert.Equal("line one\nline two", input.Value);
+                Assert.Equal("Write here", input.Placeholder);
+                Assert.Equal("Saved with the order", input.Description);
+                Node(tree, AccessibilityRole.TextInput, "Comment");
+                error = "Too short.";
+                H.Refresh(cx);
+                Assert.Equal("Too short.", Node(H.Ax(cx), AccessibilityRole.TextInput, "Notes").Description, "the error replaces the description");
+            });
+
             t.Test("tabs: TabList / Tab (selected, position, disabled) / TabPanel; Click selects", () =>
             {
                 string tab = "account";

@@ -62,7 +62,7 @@ Open it with `app.OpenWindow(options, (_, app) => app.New(() => new Settings()))
 | Layer | Namespace | What it is |
 |---|---|---|
 | Base | `Gpx.ComponentKit.Base` | Unstyled behaviors: `Pressable`/`Toggle` (click, Enter/Space, disabled, focus), `RovingFocusGroup` (arrow keys, one tab stop), `FocusScope` (trap, auto-focus, restore on unmount), `DismissableLayer` (Escape, outside click, topmost-only), `Collapsible`, `ListNavigator` (up/down/home/end, typeahead with repeated-letter cycling), overlay portal + placement (`Overlays.Request`, flip/shift inside the window), retained state (`KitState`). |
-| Component | `Gpx.ComponentKit` | Styled controls built only from Base + Gpx elements + Gpx.Components text input and grid primitives: Button, Checkbox, Switch, RadioGroup, Slider, ProgressBar, Expander, Splitter, NumericUpDown, Calendar, DatePicker, TextField, Tabs, DropdownMenu, ContextMenu, Select, Dialog, Popover, Tooltip, Toast, CommandPalette, DataGrid, Tree, ListBox. |
+| Component | `Gpx.ComponentKit` | Styled controls built only from Base + Gpx elements + Gpx.Components text input and grid primitives: Button, Checkbox, Switch, RadioGroup, Slider, ProgressBar, Expander, Splitter, NumericUpDown, Calendar, DatePicker, TextField, TextArea, Tabs, DropdownMenu, ContextMenu, Select, Dialog, Popover, Tooltip, Toast, CommandPalette, DataGrid, Tree, ListBox. |
 
 Use Base to build a component with your own look, Component when the default look fits.
 
@@ -192,7 +192,7 @@ self-test (AppKit events, JIT and Native AOT, wgpu and Metal).
 | FocusScope (trap/restore), Dialog | base/focusscope, dialog/*, replay/kit-dialog-focus-restore |
 | DismissableLayer | dialog/*, menu/*, popover+tooltip+toast/* |
 | Theme (tokens, light/dark, overrides) | theme/*, KitGallery theme:* |
-| TextField, Tabs, Select, CommandPalette, Tree | textfield/*, tabs/*, select/*, palette/*, tree/* |
+| TextField, TextArea, Tabs, Select, CommandPalette, Tree | textfield/*, textarea/*, tabs/*, select/*, palette/*, tree/* |
 | ListBox | listbox/* |
 | DropdownMenu, ContextMenu | menu/* |
 | Popover, Tooltip, Toast | popover+tooltip+toast/* |
@@ -212,6 +212,7 @@ self-test (AppKit events, JIT and Native AOT, wgpu and Metal).
 | NumericUpDown | Tab to the field; type a number; Up/Down add or subtract a step, Page Up/Down a page step, Home/End go to the range's minimum and maximum (`NumericUpDownActions`; without a range they move the caret); Enter or leaving the field commits; Escape throws the typing away. The − and + buttons are no tab stops and repeat while held |
 | Calendar | Tab to the month buttons, then to the grid (one tab stop); Left/Right a day (swapped with `.RightToLeft()`), Up/Down a week, Home/End the week's first and last day, Page Up/Down a month, Shift+Page Up/Down a year; Enter/Space choose |
 | DatePicker | Enter, Space or Down on the trigger opens the calendar with the grid focused on the chosen day; choosing a day or Escape closes it and focus returns to the trigger |
+| TextArea | Tab to the box; Enter inserts a line break; Up/Down move by row; the box scrolls to keep the caret in view (TextInput multi-line keys) |
 | Tabs | Left/Right (or Up/Down when vertical), Home/End; one tab stop |
 | Menus, Select | Down/Up/Enter/Space open from the trigger; Up/Down/Home/End move; letters jump (typeahead); Enter/Space choose; Escape closes and focus returns to the trigger; Tab closes |
 | Dialog | Focus moves in (initial focus or first field); Tab/Shift+Tab cycle inside; Escape closes (unless `.Alert()`); focus returns to the opener |
@@ -275,6 +276,7 @@ NSAccessibility. Collection is off until an assistive client asks, so it costs n
 | Calendar | Group (`.AriaLabel`, default the month) > Heading (the month, polite live region) + Button "Previous month"/"Next month" + Grid (labelled with the month, 7 by 7) > Row > ColumnHeader (day name) and Cell (full date, selected = the value, disabled outside the range, grid row and column). The cursor's cell is the grid's active descendant | Click on a cell chooses it and focuses the grid |
 | DatePicker | Button (`.AriaLabel`, default "Date"; value = the formatted date; placeholder; expanded); while open, a Dialog with the same label holds the Calendar | Click opens |
 | TextField | TextInput node: label = `.AriaLabel(..)`, else the field label, description = help text or error, disabled, value, placeholder (via `TextInput.AccessibleLabel/AccessibleDescription/AccessibleDisabled`; no wrapper Group). `.Secure()`: the node is `IsSecure` with `ValueLength` only, never the value | Focus on the input |
+| TextArea | The multi-line TextInput node, named as for TextField (`.AriaLabel(..)`, else the label; description = help text or error; disabled); its value keeps line breaks | Focus |
 | Tabs | TabList (`.AriaLabel`) > Tab (label, selected, position in set, disabled); TabPanel labelled with the selected tab | Click selects |
 | DropdownMenu, ContextMenu | Menu (labelled with the trigger or `ContextMenu.AriaLabel`) > MenuItem (label, key shortcut, position in set, toggled for checkable items, disabled). The highlighted item is the focused node (active descendant). The context-menu area is a Group | Click chooses; ShowMenu on the area opens the menu |
 | Select | ComboBox (`.AriaLabel`, value = selected option, placeholder, expanded) + List > ListItem (selected, disabled); highlight is the focused node | Click opens / chooses |
@@ -428,6 +430,25 @@ Kit.DatePicker("due", _due).Range(today, today.AddYears(1)).AriaLabel("Due date"
   culture defaults to another one.
 - The trigger is at least 12rem wide and grows to fit the date; `.Width` fixes its width instead.
 - Not done: typing a date, disabling single days, and week numbers.
+
+## TextArea
+
+`Kit.TextArea(input)` is a labeled, scrolling box around a multi-line `TextInput`. Create the input once with
+`TextInput.NewMultiLine(cx, text, placeholder)`:
+
+```csharp
+_notes = TextInput.NewMultiLine(cx, "", "Write a note");
+
+Kit.TextArea(_notes).Label("Notes").Height(Length.Rems(8))
+```
+
+- It has the TextField settings `.Label`, `.AriaLabel`, `.Description`, `.Error`, `.Disabled`, `.ReadOnly`, `.MaxLength` and
+  `.Width`, the same border, card background and focus ring.
+- `.Height(..)` (default 8 rem) or `.Fill()` (the parent column's remaining height) sizes the box. Taller text scrolls,
+  and the caret stays in view while typing (`Window.RequestAutoscroll`). `.TrackScroll(handle)` exposes the scroll position.
+- `.SoftWrap(false)` turns wrapping off (default on). `.TextSize(..)` overrides the theme's small text size, for an editor
+  whose font size is a setting.
+- A click anywhere in the box focuses the input.
 
 ## ListBox
 

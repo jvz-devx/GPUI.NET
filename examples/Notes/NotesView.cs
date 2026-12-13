@@ -44,7 +44,6 @@ public sealed class NotesView : IRender<NotesView>
         _focus = cx.FocusHandle();
         _search = TextInput.New(cx, placeholder: "Search notes");
         _editor = TextInput.NewMultiLine(cx);
-        _editor.Update(cx, (t, _) => { t.SoftWrap = true; t.AccessibleLabel = "Note"; });
         _visible = store.Read(cx).All;
 
         cx.Subscribe<TextInput, TextInputChanged>(_search, (self, _, e, c) => { self._query = e.Text; self.Refilter(c); });
@@ -233,13 +232,9 @@ public sealed class NotesView : IRender<NotesView>
                 .OnSelectionChange(cx.Listener<IReadOnlyCollection<int>>((v, sel, w, c) => v.SelectionChanged(sel, w, c)))
                 .OnActivate(cx.Listener<int>((v, _, w, c) => w.Focus(v._editor.Read(c).FocusHandle))));
 
-        var editorFocus = _editor.Read(cx).FocusHandle;
         var editor = Ui.Div().Flex().FlexCol().Flex1().MinH(Length.Px(0)).P(8).Gap(8)
             .Child(Text("title", dirty ? title + " •" : title).FontWeight(FontWeight.Semibold))
-            .Child(Ui.Div().Id("editor-scroll").TrackScroll(_editorScroll).Flex1().MinH(Length.Px(0)).OverflowYScroll().P(8).Rounded(6).Border(1)
-                .TextSize(Length.Px(settings.FontSize))
-                .OnMouseDown(MouseButton.Left, (_, w, _) => editorFocus.Focus(w))
-                .Child(_editor));
+            .Child(Kit.TextArea(_editor).AriaLabel("Note").Fill().TextSize(Length.Px(settings.FontSize)).TrackScroll(_editorScroll));
 
         var status = Ui.Div().Flex().FlexRow().Gap(16).Px(8).Py(4).TextSize(Length.Px(12))
             .Child(Text("status", dirty ? "Edited" : Status))
