@@ -10,6 +10,7 @@
   <!-- Friends: the shipped Gpx.* packages (unconditional, they ship in lockstep) and repo-only test/bench projects, which packed
        builds (GpxPack=true, packaging/pack.sh) leave out. Other src/ projects follow the same rule. -->
   <ItemGroup>
+    <Compile Remove="Scene/SceneComparison.cs" Condition="'$(Configuration)' != 'Debug'" />
     <InternalsVisibleTo Include="Gpx.Core.Tests" Condition="'$(GpxPack)' != 'true'" />
     <InternalsVisibleTo Include="Gpx.DevTools.Managed.Tests" Condition="'$(GpxPack)' != 'true'" />
     <InternalsVisibleTo Include="Gpx.DevTools.Tests" Condition="'$(GpxPack)' != 'true'" />

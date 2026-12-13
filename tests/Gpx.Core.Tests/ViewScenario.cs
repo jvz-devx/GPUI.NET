@@ -64,11 +64,8 @@ abstract class ViewScenario<TPane, TRoot> where TPane : PaneState where TRoot : 
     {
         var want = Rows(plain.Cx.Scene(plain.Window)!);
         var got = Rows(actual.Cx.Scene(actual.Window)!);
-        int at = 0;
-        while (at < want.Count && at < got.Count && want[at] == got[at]) at++;
-        if (at < want.Count || at < got.Count)
-            Assert.Fail($"step {step} ({op}): scene differs at primitive {at} of {want.Count}/{got.Count}: " +
-                $"want {(at < want.Count ? want[at] : "nothing")}, got {(at < got.Count ? got[at] : "nothing")}");
+        if (SceneComparison.Difference(want, got) is { } difference)
+            Assert.Fail($"step {step} ({op}): {difference}");
     }
 
     protected abstract record Op { public abstract void Apply(Side s); }
@@ -137,14 +134,5 @@ abstract class ViewScenario<TPane, TRoot> where TPane : PaneState where TRoot : 
     }
 
     // Every primitive in paint order, without its Order value or atlas tile placement.
-    protected static List<string> Rows(Scene scene)
-    {
-        var rows = new List<(uint Order, string Row)>();
-        foreach (var q in scene.Quads.AsSpan())
-            rows.Add((q.Order, $"quad {q.Bounds} {q.ContentMask} {q.Background.Color0} {q.BorderColor} {q.CornerRadii} {q.BorderWidths} {q.BorderStyle}"));
-        foreach (var m in scene.MonochromeSprites.AsSpan()) rows.Add((m.Order, $"glyph {m.Bounds} {m.ContentMask} {m.Color}"));
-        foreach (var u in scene.Underlines.AsSpan()) rows.Add((u.Order, $"underline {u.Bounds} {u.Color}"));
-        foreach (var sh in scene.Shadows.AsSpan()) rows.Add((sh.Order, $"shadow {sh.Bounds} {sh.Color}"));
-        return rows.OrderBy(r => r.Order).Select(r => r.Row).ToList();
-    }
+    protected static List<string> Rows(Scene scene) => SceneComparison.Rows(scene);
 }

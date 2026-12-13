@@ -1,5 +1,23 @@
 # Frame performance
 
+## Stale views
+
+Run a Debug build with `GPX_CHECK_VIEW_REUSE=1` to check every eligible frame, or use a positive interval such as
+`GPX_CHECK_VIEW_REUSE=30` to sample every 30th frame. Leave it unset or set it to `0` for normal reuse.
+Keep the inspector closed while reproducing the problem. An active inspector disables reuse, as does `GPX_VIEW_REUSE=0`.
+
+On a sampled frame, Gpx renders a plain child view it could have reused and compares its paint output with the
+recorded scene for that view. It shows the fresh result. A mismatch prints the view type, entity and first different
+primitive to stderr. Open DevTools and select an element to see the last warning under **frame** > **stale view**,
+or read `window.Diagnostics.LastStaleViewWarning`. Check for a missing `cx.Notify()` or `cx.Observe(...)` first.
+Time, randomness and other untracked inputs can also change the output.
+
+The check needs another full frame, for example when a sibling notifies. It doesn't request a frame itself.
+It skips views without replayable paint, views with changed dependencies, and comparisons across changes to the
+view's bounds, mask or opacity. It compares drawing primitives, not event handlers or accessibility data.
+Recording and comparing scenes costs time and memory, so leave it off for profiling. Release builds omit the check
+and return `null` for the warning.
+
 ## Long frames
 
 A frame profile says where one frame's UI-thread time went. Turn it on per window with

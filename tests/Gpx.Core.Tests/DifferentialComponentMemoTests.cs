@@ -249,16 +249,7 @@ static class DifferentialComponentMemoTests
         if (hits is not null) foreach (var t in memo.Window.MemoHitTypes!) hits.Add(t.IsGenericType ? t.GetGenericTypeDefinition() : t);
     }
 
-    static List<string> Rows(Scene scene)
-    {
-        var rows = new List<(uint Order, string Row)>();
-        foreach (var q in scene.Quads.AsSpan())
-            rows.Add((q.Order, $"quad {q.Bounds} {q.ContentMask} {q.Background.Color0} {q.BorderColor} {q.CornerRadii} {q.BorderWidths} {q.BorderStyle}"));
-        foreach (var m in scene.MonochromeSprites.AsSpan()) rows.Add((m.Order, $"glyph {m.Bounds} {m.ContentMask} {m.Color}"));
-        foreach (var u in scene.Underlines.AsSpan()) rows.Add((u.Order, $"underline {u.Bounds} {u.Color}"));
-        foreach (var sh in scene.Shadows.AsSpan()) rows.Add((sh.Order, $"shadow {sh.Bounds} {sh.Color}"));
-        return rows.OrderBy(r => r.Order).Select(r => r.Row).ToList();
-    }
+    static List<string> Rows(Scene scene) => SceneComparison.Rows(scene);
 
     [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Lists the Kit component types the test must cover.")]
     static HashSet<Type> KitComponentTypes() => typeof(Kit).Assembly.GetTypes()

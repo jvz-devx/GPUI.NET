@@ -8,6 +8,9 @@ inspector/deactivate detaches: no frames recorded afterwards
 inspector/frame reason: a refresh with an explicit reason shows up
 inspector/hotkey cmd-alt-i toggles pick mode; Escape leaves pick, then (with a selection) turns the inspector off
 inspector/installed but inactive: no inspector hook, no node capture, app input untouched
+inspector/stale view: a missed notification leaves a warning for the inspector
+inspector/stale view: sampling checks clean renders and accepts notified changes
+inspector/stale view: a nested text change names the leaf, not its parent
 inspector/long frames: the frame section shows the last frame's profile and the last long frame, and names its slowest phase
 inspector/model: known tree -> bounds, style, theme token, constraints, scene, frame stats
 inspector/overlay: selected bounds outlined in the frame; panel nodes are never picked

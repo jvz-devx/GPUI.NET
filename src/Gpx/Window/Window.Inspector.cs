@@ -246,6 +246,20 @@ public sealed partial class Window
 
 public sealed partial class WindowDiagnostics
 {
+#if DEBUG
+    internal int CheckViewReuse = int.TryParse(Environment.GetEnvironmentVariable("GPX_CHECK_VIEW_REUSE"), out int interval) ? interval : 0;
+    internal string? StaleViewWarning;
+#endif
+
+    /// <summary>The most recent stale-view warning for this window. Null until a Debug build with
+    /// <c>GPX_CHECK_VIEW_REUSE</c> enabled detects a difference. Always null in Release.</summary>
+    public string? LastStaleViewWarning =>
+#if DEBUG
+        StaleViewWarning;
+#else
+        null;
+#endif
+
     internal Window? Owner;
     bool _enabled;
     FrameReport? _last;

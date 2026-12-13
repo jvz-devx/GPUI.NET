@@ -323,6 +323,8 @@ see the [Counter self-test](../examples/Counter/CounterSelfTest.cs) and its
    observe the entity that holds it (`cx.Observe`), or call `window.Refresh()`. State read only while a canvas paints
    needs `window.RefreshPaint()`. [GPX2001](ANALYZERS.md#gpx2001) warns when a handler or context method has a path
    that changes rendered view or model state without notifying. The code fix adds the call when it can run on every path.
+   To catch missed changes at runtime, run a Debug build with [`GPX_CHECK_VIEW_REUSE=1`](PERFORMANCE.md#stale-views).
+   Reproduce the problem with the inspector closed, then look for **stale view** in its frame section.
 
 ## Renderers
 

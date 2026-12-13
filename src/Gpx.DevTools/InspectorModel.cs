@@ -156,6 +156,9 @@ internal static class InspectorModel
             Add("frame", "scene", $"quads {frame.Quads} sprites {frame.Sprites} shadows {frame.Shadows} underlines {frame.Underlines} primitives {frame.Primitives}");
             Add("frame", "nodes", $"elements {frame.Nodes.Count} layout nodes {frame.LayoutNodes} text cache {frame.TextCacheHits} hit / {frame.TextCacheMisses} miss");
         }
+#if DEBUG
+        if (diagnostics?.LastStaleViewWarning is { } warning) Add("frame", "stale view", warning);
+#endif
         if (diagnostics?.LastProfile is { } profile) Add("frame", "profile ms", profile.ToString());
         if (diagnostics?.LongFrames is { Count: > 0 } longFrames)
             Add("frame", "long frame ms", $"{longFrames.Count} over budget; last {longFrames[^1]}");

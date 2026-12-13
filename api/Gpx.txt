@@ -5631,6 +5631,7 @@ Gpx.WindowDiagnostics
   property public long RenderPasses { get; }
   property public long ThrottledFrames { get; }
   property public string? LastInvalidation { get; }
+  property public string? LastStaleViewWarning { get; }
 Gpx.WindowHandle<V>
   decl public sealed class : Gpx.AnyWindowHandle where V : class, Gpx.IRender<V>
   method [Obsolete] public R Update<R>(Gpx.App cx, System.Func<Gpx.Window, Gpx.App, R> f)

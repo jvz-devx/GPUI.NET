@@ -8,6 +8,7 @@
     <SelfContained>true</SelfContained>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../src/Gpx/Scene/SceneComparison.cs" Condition="'$(Configuration)' != 'Debug'" Link="Shared/SceneComparison.cs" />
     <Compile Include="../Shared/LongLineRig.cs" Link="Shared/LongLineRig.cs" />
     <Compile Include="../../src/Gpx.Platform.Web/WebInput.cs" Link="WebInput.cs" />
     <ProjectReference Include="../../src/Gpx/Gpx.csproj" />

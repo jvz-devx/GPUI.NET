@@ -51,6 +51,38 @@ internal sealed class ViewElement<T>(Entity<T> entity) : Element<AnyElement, boo
                                           // no replay); later paint-only frames keep the tree and may record and replay
     Mode _mode;
 
+#if DEBUG
+    // Sample by rendering normally instead of keeping the tree. Never build two live trees:
+    // layout, listeners, element state and render effects must run only once in the frame.
+    sealed record Sample(PaintRecord Paint, Bounds Bounds, Bounds Mask, float Opacity);
+    Sample? _sample;
+
+    bool SampleReuse(ReuseState st, Window w)
+    {
+        int interval = w.Diagnostics.CheckViewReuse;
+        if (interval <= 0 || w.ViewCache.ViewFrame % (ulong)interval != 0 ||
+            !w.Replay.CanReplayCachedViews || st.Prepaint is not { Replayable: true } pre ||
+            st.Paint is not { } paint || !ReplayInputsCurrent(st, pre, paint, w)) return false;
+        _sample = new(paint, st.Bounds, st.Mask, st.Opacity);
+        return true;
+    }
+
+    void ComparePaint(Window w, SceneMark start)
+    {
+        if (_sample is not { } sample) return;
+        _sample = null;
+        var old = sample.Paint;
+        var replay = new Scene();
+        replay.Replay(old.Buffer.Scene, old.Buffer.Start.Scene, old.Start.Scene, old.End.Scene);
+        var fresh = SceneComparison.Rows(w.Scene, start, sameAtlas: true);
+        var kept = SceneComparison.Rows(replay, sameAtlas: true);
+        if (SceneComparison.Difference(fresh, kept, compact: true) is not { } difference) return;
+        string warning = $"{typeof(T).Name} (entity {entity.Id.Value}): likely missing Notify() or Observe. {difference}";
+        w.Diagnostics.StaleViewWarning = warning;
+        Console.Error.WriteLine($"[gpx] stale view: {warning}");
+    }
+#endif
+
     /// <inheritdoc/>
     public override ElementId? ElementId => new Gpx.ElementId("view", (long)entity.Id.Value);
 
@@ -86,7 +118,11 @@ internal sealed class ViewElement<T>(Entity<T> entity) : Element<AnyElement, boo
         st.UsedFrame = w.ViewCache.ViewFrame;
         _state = st;
         if (w.ViewCache.CanKeepViews && st.Element is { } kept && Equals(st.RenderTextStyle, ts)
-            && st.RenderAccess.IsValid(w.ViewCache) && st.RenderAccess.PaintInputsAreCurrent())
+            && st.RenderAccess.IsValid(w.ViewCache) && st.RenderAccess.PaintInputsAreCurrent()
+#if DEBUG
+            && !SampleReuse(st, w)
+#endif
+            )
         {
             // Nothing Render read changed: keep the tree, and keep what Render read and shaped tracked for this frame.
             w.ViewCache.RetainAccess(st.RenderAccess);
@@ -139,7 +175,16 @@ internal sealed class ViewElement<T>(Entity<T> entity) : Element<AnyElement, boo
         try
         {
             _mode = Mode.Plain;
-            if (_state is not { } st || _renderedFrame == window.ViewCache.ViewFrame || !ReferenceEquals(st.Element, child) || !window.Replay.CanReplayCachedViews || _nodeStart < 0)
+#if DEBUG
+            // Record even the initial render so the first reuse can be checked. Ignore output
+            // differences when the parent changed the geometry, clip or inherited opacity.
+            if (_sample is { } sample && (sample.Bounds != bounds || sample.Mask != window.ContentMask || sample.Opacity != window.ElementOpacity))
+                _sample = null;
+            bool fresh = _renderedFrame == window.ViewCache.ViewFrame && window.Diagnostics.CheckViewReuse <= 0;
+#else
+            bool fresh = _renderedFrame == window.ViewCache.ViewFrame;
+#endif
+            if (_state is not { } st || fresh || !ReferenceEquals(st.Element, child) || !window.Replay.CanReplayCachedViews || _nodeStart < 0)
             {
                 child.Prepaint(window, cx);
                 return true;
@@ -180,12 +225,15 @@ internal sealed class ViewElement<T>(Entity<T> entity) : Element<AnyElement, boo
     }
 
     bool CanReplay(ReuseState st, Bounds bounds, Bounds mask, float op, Window w) =>
-        !w.Replay.IsPaintRefreshFrame
-        && st.Prepaint is { Replayable: true } pre && st.Paint is { } paint
+        st.Prepaint is { Replayable: true } pre && st.Paint is { } paint
         && st.Bounds == bounds && st.Mask == mask
         && BitConverter.SingleToInt32Bits(st.Opacity) == BitConverter.SingleToInt32Bits(op)
-        && st.Scale == w.ScaleFactor && st.Rem == w.RemSize && st.Globals == w.ViewCache.GlobalRevision
         && st.NodeStart == _nodeStart && st.NodeEnd == _nodeEnd && w.ViewCache.SameLayoutBounds(_nodeStart, _nodeEnd, st.Nodes)
+        && ReplayInputsCurrent(st, pre, paint, w);
+
+    static bool ReplayInputsCurrent(ReuseState st, PrepaintRecord pre, PaintRecord paint, Window w) =>
+        !w.Replay.IsPaintRefreshFrame
+        && st.Scale == w.ScaleFactor && st.Rem == w.RemSize && st.Globals == w.ViewCache.GlobalRevision
         && st.LayoutAccess!.IsValid(w.ViewCache) && st.LayoutAccess.PaintInputsAreCurrent()
         && st.PrepaintAccess!.IsValid(w.ViewCache) && st.PrepaintAccess.PaintInputsAreCurrent()
         && st.PaintAccess!.IsValid(w.ViewCache) && st.PaintAccess.PaintInputsAreCurrent()
@@ -240,8 +288,17 @@ internal sealed class ViewElement<T>(Entity<T> entity) : Element<AnyElement, boo
                     var lines = cx.Core.TextSystem.BeginLineCapture();
                     try
                     {
+#if DEBUG
+                        string? priorWarning = window.Diagnostics.LastStaleViewWarning;
+#endif
                         child.Paint(window, cx);
                         st.Paint = window.Replay.CapturePaint(mark, null);
+#if DEBUG
+                        // The parent's scene includes the child. Keep the more specific warning.
+                        if (ReferenceEquals(priorWarning, window.Diagnostics.LastStaleViewWarning))
+                            ComparePaint(window, mark.Record.Start.Scene);
+                        else _sample = null;
+#endif
                     }
                     finally
                     {

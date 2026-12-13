@@ -42,6 +42,26 @@ sealed class Fixture
 
 static class InspectorTests
 {
+#if DEBUG
+    sealed class Sample : IRender<Sample>
+    {
+        public int Value, Renders;
+        public IIntoElement Render(Window window, Context<Sample> cx)
+        {
+            Renders++;
+            return Div().Id("sample").Size(60).Bg(Value == 0 ? Rgba.Black : Rgba.White).Child(Value.ToString());
+        }
+    }
+
+    static WindowHandle<TestView> OpenSample(TestAppContext cx, Entity<Sample> child, int interval) =>
+        cx.OpenWindow((w, app) =>
+        {
+            w.ViewReuse = true;
+            w.Diagnostics.CheckViewReuse = interval;
+            return app.New(() => new TestView((_, _) => Div().SizeFull().Child(child)));
+        });
+#endif
+
     static (int R, int G, int B, int A) Px(RgbaImage img, int x, int y)
     {
         int i = (y * img.Width + x) * 4;
@@ -50,6 +70,66 @@ static class InspectorTests
 
     public static void Register(TestRegistry t) => t.Group("inspector", t =>
     {
+#if DEBUG
+        t.Test("stale view: a missed notification leaves a warning for the inspector", () =>
+        {
+            using var cx = TestAppContext.New(new Size(300, 240));
+            var child = cx.New(() => new Sample());
+            var root = OpenSample(cx, child, 1);
+            var window = root.Window;
+            child.Update(cx.App, (v, _) => v.Value = 1);
+            root.RootView.Notify(cx.App);
+            cx.RunUntilParked();
+            string warning = window.Diagnostics.LastStaleViewWarning ?? throw new AssertionException("no stale-view warning");
+            foreach (var part in new[] { "Sample", "Notify()", "Observe", "quad" })
+                Assert.True(warning.Contains(part, StringComparison.Ordinal), warning);
+            var inspector = Inspector.Install(window);
+            inspector.Activate();
+            window.Refresh();
+            cx.RunUntilParked();
+            inspector.SelectById("sample");
+            Assert.True(inspector.Rows(cx.App).Any(row => row.Section == "frame" && row.Key == "stale view" && row.Value == warning),
+                "warning survives inspector activation");
+        });
+
+        t.Test("stale view: sampling checks clean renders and accepts notified changes", () =>
+        {
+            using var cx = TestAppContext.New(new Size(300, 240));
+            var child = cx.New(() => new Sample());
+            var root = OpenSample(cx, child, 2);
+            int before = child.Read(cx.App).Renders;
+            for (int i = 0; i < 4; i++)
+            {
+                root.RootView.Notify(cx.App);
+                cx.RunUntilParked();
+            }
+            Assert.Equal(2, child.Read(cx.App).Renders - before, "sampled renders out of four eligible frames");
+            child.Update(cx.App, (v, c) => { v.Value = 1; c.Notify(); });
+            cx.RunUntilParked();
+            root.RootView.Notify(cx.App);
+            cx.RunUntilParked();
+            Assert.Null(root.Window.Diagnostics.LastStaleViewWarning);
+        });
+
+        t.Test("stale view: a nested text change names the leaf, not its parent", () =>
+        {
+            using var cx = TestAppContext.New(new Size(300, 240));
+            var child = cx.New(() => new Sample { Value = 1 });
+            var parent = cx.New(() => new TestView((_, _) => Div().Size(80).Child(child)));
+            var root = cx.OpenWindow((w, app) =>
+            {
+                w.ViewReuse = true;
+                w.Diagnostics.CheckViewReuse = 1;
+                return app.New(() => new TestView((_, _) => Div().SizeFull().Child(parent)));
+            });
+            child.Update(cx.App, (v, _) => v.Value = 2);
+            root.RootView.Notify(cx.App);
+            cx.RunUntilParked();
+            string warning = root.Window.Diagnostics.LastStaleViewWarning ?? throw new AssertionException("no glyph warning");
+            Assert.True(warning.Contains("Sample", StringComparison.Ordinal) && warning.Contains("glyph", StringComparison.Ordinal), warning);
+        });
+#endif
+
         t.Test("installed but inactive: no inspector hook, no node capture, app input untouched", () =>
         {
             var f = new Fixture();
