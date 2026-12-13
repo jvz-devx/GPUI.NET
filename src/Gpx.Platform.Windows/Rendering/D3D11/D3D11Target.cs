@@ -47,24 +47,55 @@ internal sealed unsafe class D3D11Target : IDisposable
         ((delegate* unmanaged[Stdcall]<nint, nint, nint, void>)Slot(context, Vt.ID3D11DeviceContext.CopyResource))
             (context, destination, _texture);
 
-    public RgbaImage Capture(nint device, nint context)
+    public RgbaImage Capture(nint device, nint context, IntSize clientSize)
     {
         if (_staging == 0) CreateTexture(device, staging: true, ref _staging);
-        CopyTo(context, _staging);
-        int stride = checked(Size.Width * 4);
-        var pixels = new byte[checked(stride * Size.Height)];
+        int width = Math.Min(clientSize.Width, Size.Width), height = Math.Min(clientSize.Height, Size.Height);
+        if (width == Size.Width && height == Size.Height) CopyTo(context, _staging);
+        else
+        {
+            uint* box = stackalloc uint[6] { 0, 0, 0, (uint)width, (uint)height, 1 };
+            ((delegate* unmanaged[Stdcall]<nint, nint, uint, uint, uint, uint, nint, uint, uint*, void>)
+                Slot(context, Vt.ID3D11DeviceContext.CopySubresourceRegion))(context, _staging, 0, 0, 0, 0, _texture, 0, box);
+        }
+        return ReadStaging(context, _staging, new(width, height));
+    }
+
+    internal static RgbaImage ReadbackTexture(nint device, nint context, nint source, IntSize size)
+    {
+        var desc = new D3D11_TEXTURE2D_DESC
+        {
+            Width = (uint)size.Width, Height = (uint)size.Height, MipLevels = 1, ArraySize = 1, Format = Rgba8, SampleCount = 1,
+            Usage = 3u /* D3D11_USAGE_STAGING */, CPUAccessFlags = 0x20000u /* D3D11_CPU_ACCESS_READ */,
+        };
+        nint staging = 0;
+        try
+        {
+            Check(((delegate* unmanaged[Stdcall]<nint, D3D11_TEXTURE2D_DESC*, nint, nint*, int>)
+                Slot(device, Vt.ID3D11Device.CreateTexture2D))(device, &desc, 0, &staging), "ID3D11Device.CreateTexture2D (test readback)");
+            ((delegate* unmanaged[Stdcall]<nint, nint, nint, void>)Slot(context, Vt.ID3D11DeviceContext.CopyResource))
+                (context, staging, source);
+            return ReadStaging(context, staging, size);
+        }
+        finally { Release(ref staging); }
+    }
+
+    static RgbaImage ReadStaging(nint context, nint staging, IntSize size)
+    {
+        int stride = checked(size.Width * 4);
+        var pixels = new byte[checked(stride * size.Height)];
         D3D11_MAPPED_SUBRESOURCE mapped = default;
         Check(((delegate* unmanaged[Stdcall]<nint, nint, uint, uint, uint, D3D11_MAPPED_SUBRESOURCE*, int>)
-            Slot(context, Vt.ID3D11DeviceContext.Map))(context, _staging, 0, 1 /* D3D11_MAP_READ */, 0, &mapped),
+            Slot(context, Vt.ID3D11DeviceContext.Map))(context, staging, 0, 1 /* D3D11_MAP_READ */, 0, &mapped),
             "ID3D11DeviceContext.Map (readback)");
         try
         {
-            for (int y = 0; y < Size.Height; y++)
+            for (int y = 0; y < size.Height; y++)
                 new ReadOnlySpan<byte>(mapped.Data + (long)y * mapped.RowPitch, stride).CopyTo(pixels.AsSpan(y * stride, stride));
         }
         finally
         {
-            ((delegate* unmanaged[Stdcall]<nint, nint, uint, void>)Slot(context, Vt.ID3D11DeviceContext.Unmap))(context, _staging, 0);
+            ((delegate* unmanaged[Stdcall]<nint, nint, uint, void>)Slot(context, Vt.ID3D11DeviceContext.Unmap))(context, staging, 0);
         }
 
         // Premultiplied RGBA8 to straight alpha, with the same rounding as Metal and wgpu.
@@ -74,7 +105,7 @@ internal sealed unsafe class D3D11Target : IDisposable
             if (a is 0 or 255) continue;
             for (int c = i; c < i + 3; c++) pixels[c] = (byte)Math.Min(255, (pixels[c] * 255 + a / 2) / a);
         }
-        return new RgbaImage(Size.Width, Size.Height, pixels);
+        return new RgbaImage(size.Width, size.Height, pixels);
     }
 
     public void Dispose()

@@ -40,7 +40,7 @@ internal sealed class D3D11Renderer : IRenderer, IPresentationResult, ISurfaceHo
             _surfaces = new(_gpu);
             _pipeline = new(_gpu);
             if (Environment.GetEnvironmentVariable("GPX_DIAG") == "1")
-                Console.Error.WriteLine("GPX_DIAG {\"renderer\":\"d3d11\",\"backend\":\"dx11\",\"software\":" + (Info.IsSoftware ? "true" : "false") + ",\"adapter\":" +
+                Console.Error.WriteLine("GPX_DIAG {\"renderer\":\"d3d11\",\"backend\":\"dx11\",\"software\":" + (Info.IsSoftware ? "true" : "false") + ",\"composition\":" + (_gpu.UsesComposition ? "true" : "false") + ",\"adapter\":" +
                     JsonText.Quote(Info.Adapter) + ",\"driver\":" + JsonText.Quote(Info.Driver) + "}");
         }
         catch { _pipeline?.Dispose(); _surfaces?.Dispose(); _atlas?.Dispose(); _gpu.Dispose(); throw; }
@@ -48,6 +48,7 @@ internal sealed class D3D11Renderer : IRenderer, IPresentationResult, ISurfaceHo
 
     public RendererInfo Info => _gpu.Info;
     public IPlatformAtlas Atlas => _atlas;
+    internal D3D11Device Gpu => _gpu;
     public bool LastDrawPresented { get; private set; }
     public Func<string?>? PresentPrecondition { get; set; }
     public string? PresentBlockedReason { get; private set; }

@@ -109,5 +109,34 @@ static class WindowsRendererSelectionTests
                 finally { Console.SetError(previous); }
             }
         });
+
+        tests.Test("windows renderer: Direct3D11 composition buffer rounds up on resize with shrink hysteresis, hwnd stays exact", () =>
+        {
+            Assert.True(D3D11Presentation.WantsComposition(null));
+            Assert.True(D3D11Presentation.WantsComposition(""));
+            Assert.True(D3D11Presentation.WantsComposition("dcomp"));
+            Assert.False(D3D11Presentation.WantsComposition("hwnd"));
+            Assert.False(D3D11Presentation.WantsComposition(" HWND "));
+
+            // Startup allocates exact client size.
+            var start = D3D11Presentation.ChooseBufferSize(default, new(180, 110), composition: true);
+            Assert.Equal(new IntSize(180, 110), start);
+            // Growing rounds up to 256x192 steps.
+            var grown = D3D11Presentation.ChooseBufferSize(start, new(210, 130), composition: true);
+            Assert.Equal(new IntSize(256, 192), grown);
+            // Further resizes inside the buffer keep the same backing size.
+            Assert.Equal(grown, D3D11Presentation.ChooseBufferSize(grown, new(256, 192), composition: true));
+            Assert.Equal(grown, D3D11Presentation.ChooseBufferSize(grown, new(100, 80), composition: true));
+            // Crossing the boundary rounds up to the next step.
+            var larger = D3D11Presentation.ChooseBufferSize(grown, new(700, 420), composition: true);
+            Assert.Equal(new IntSize(768, 576), larger);
+            // Shrinking within two spare steps (512x384) stays put; past two steps shrinks back.
+            Assert.Equal(larger, D3D11Presentation.ChooseBufferSize(larger, new(256, 192), composition: true));
+            Assert.Equal(new IntSize(256, 192), D3D11Presentation.ChooseBufferSize(larger, new(255, 192), composition: true));
+            Assert.Equal(new IntSize(256, 192), D3D11Presentation.ChooseBufferSize(larger, new(256, 191), composition: true));
+            // Non-composition (HWND / offscreen) always uses exact clamped client size.
+            Assert.Equal(new IntSize(210, 130), D3D11Presentation.ChooseBufferSize(start, new(210, 130), composition: false));
+            Assert.Equal(new IntSize(1, 16384), D3D11Presentation.ChooseBufferSize(start, new(0, 20000), composition: false));
+        });
     }
 }

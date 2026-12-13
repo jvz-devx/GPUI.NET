@@ -28,6 +28,7 @@ static class D3D11Tests
         Offscreen("DirectWrite glyph and premultiplied BGRA image atlas", Atlas);
         Offscreen("surface generations, resize and destroy", Surfaces);
         t.WindowsOnly("desktop/GPX_RENDERER=d3d11 presents, blocks and recovers after resize", "Windows HWND only", Desktop);
+        t.WindowsOnly("desktop/DirectComposition live resize keeps 1:1 edge pixels in an oversized swap chain without black margins, and hwnd override falls back", "Windows HWND only", DirectCompositionResize);
         t.WindowsOnly("desktop/Auto opens a window on Direct3D 11 when a hardware device exists, and not on software-only machines", "Windows HWND only", AutoDesktop);
     });
 
@@ -324,6 +325,145 @@ static class D3D11Tests
             Pixel(image, image.Width - 1, image.Height - 1, Blue);
         }
         finally { w.Dispose(); Shared.Pump(); }
+    }
+
+    static void DirectCompositionResize()
+    {
+        if (WindowsEnvironment.SessionId == 0 || !WindowsEnvironment.WindowStationVisible)
+            throw new TestSkippedException("No interactive desktop for an HWND swap chain");
+        bool warp = UseWarp();
+        var preflight = SwapChainPreflight.Run();
+        if (!preflight.Ok) throw new TestSkippedException("HWND preflight: " + preflight.Problem);
+
+        var Yellow = new Rgba(1, 1, 0, 1);
+        using var restore = Shared.WithoutRendererOverride();
+        string? prevPresentation = Environment.GetEnvironmentVariable("GPX_D3D11_PRESENTATION");
+        try
+        {
+            Environment.SetEnvironmentVariable("GPX_D3D11_PRESENTATION", null);
+            Environment.SetEnvironmentVariable("GPX_RENDERER", "d3d11");
+            var w = (WindowsWindow)Shared.Platform.OpenWindow(new WindowOptions
+            {
+                Title = "gpx-d3d11-dcomp", Show = true, Focus = false, Bounds = new(40, 40, 180, 110),
+            });
+            try
+            {
+                using var softwareDevice = warp ? new D3D11Renderer(w.Hwnd, w.DevicePixelSize, w.ScaleFactor, warp: true)
+                    { PresentPrecondition = WindowsPresentGate.ForWindow(w.Hwnd).Check } : null;
+                var renderer = (D3D11Renderer)(softwareDevice ?? w.Renderer!);
+                var gpu = renderer.Gpu;
+                Assert.True(gpu.UsesComposition, "DirectComposition should be active on Windows desktop");
+                Assert.Equal(gpu.Size, gpu.BufferSize, "startup allocates exact client size");
+                Assert.Equal(gpu.BufferSize, gpu.SwapChainDescSizeForTest());
+                gpu.CaptureSwapChainForTest = true;
+
+                void CheckFrame(string step, bool expectOversized)
+                {
+                    var size = w.DevicePixelSize;
+                    var clip = new Bounds(0, 0, size.Width, size.Height);
+                    var scene = new Scene { ViewportSize = size, ScaleFactor = w.ScaleFactor, ClearColor = Blue };
+                    scene.Insert(new Quad { Bounds = new(0, 0, 4, size.Height), ContentMask = clip, Background = Red });
+                    scene.Insert(new Quad { Bounds = new(size.Width - 4, 0, 4, size.Height), ContentMask = clip, Background = Green });
+                    scene.Insert(new Quad { Bounds = new(4, 0, size.Width - 8, 4), ContentMask = clip, Background = Rgba.White });
+                    scene.Insert(new Quad { Bounds = new(4, size.Height - 4, size.Width - 8, 4), ContentMask = clip, Background = Yellow });
+                    if (softwareDevice is null) w.Draw(scene);
+                    else softwareDevice.Draw(scene);
+                    Assert.True(renderer.LastDrawPresented, $"{step}: {renderer.PresentBlockedReason}");
+
+                    // Client capture has exact dimensions and exact 1:1 edge pixels.
+                    var client = Assert.NotNull(softwareDevice is null ? w.CaptureFrame() : softwareDevice.Capture());
+                    Assert.Equal(size, new IntSize(client.Width, client.Height), $"{step}: capture size");
+                    Pixel(client, 0, size.Height / 2, Red);
+                    Pixel(client, size.Width - 1, size.Height / 2, Green);
+                    Pixel(client, size.Width / 2, 0, Rgba.White);
+                    Pixel(client, size.Width / 2, size.Height - 1, Yellow);
+                    Pixel(client, size.Width / 2, size.Height / 2, Blue);
+
+                    // Swap chain back buffer matches BufferSize, places client content 1:1, and fills margins with ClearColor (no black edge).
+                    var scDesc = gpu.SwapChainDescSizeForTest();
+                    Assert.Equal(gpu.BufferSize, scDesc, $"{step}: swapchain desc size");
+                    var sc = Assert.NotNull(gpu.LastSwapChainCaptureForTest);
+                    Assert.Equal(gpu.BufferSize, new IntSize(sc.Width, sc.Height), $"{step}: swapchain capture size");
+                    Pixel(sc, 0, size.Height / 2, Red);
+                    Pixel(sc, size.Width - 1, size.Height / 2, Green);
+                    Pixel(sc, size.Width / 2, 0, Rgba.White);
+                    Pixel(sc, size.Width / 2, size.Height - 1, Yellow);
+                    if (expectOversized)
+                    {
+                        Assert.True(sc.Width > size.Width || sc.Height > size.Height, $"{step}: expected oversized buffer {sc.Width}x{sc.Height} > {size}");
+                        if (sc.Width > size.Width)
+                        {
+                            Pixel(sc, size.Width, size.Height / 2, Blue);
+                            Pixel(sc, sc.Width - 1, size.Height / 2, Blue);
+                        }
+                        if (sc.Height > size.Height)
+                        {
+                            Pixel(sc, size.Width / 2, size.Height, Blue);
+                            Pixel(sc, size.Width / 2, sc.Height - 1, Blue);
+                        }
+                    }
+                }
+
+                CheckFrame("initial", expectOversized: false);
+                Assert.Equal(0, gpu.SwapChainResizes);
+
+                // First live resize: rounds up to 256x192 step.
+                w.Resize(new Size(210, 130));
+                softwareDevice?.Resize(w.DevicePixelSize, w.ScaleFactor);
+                CheckFrame("resize-1", expectOversized: true);
+                int resizesAfterFirst = gpu.SwapChainResizes;
+                var firstOversized = gpu.BufferSize;
+                Assert.Equal(1, resizesAfterFirst);
+
+                // Second live resize inside the oversized buffer: zero ResizeBuffers calls!
+                w.Resize(new Size(240, 165));
+                softwareDevice?.Resize(w.DevicePixelSize, w.ScaleFactor);
+                CheckFrame("resize-2-inside", expectOversized: true);
+                Assert.Equal(firstOversized, gpu.BufferSize, "resize within step must keep buffer");
+                Assert.Equal(resizesAfterFirst, gpu.SwapChainResizes, "resize within step must not call ResizeBuffers");
+
+                // Third live resize crossing step boundary: grows to next step.
+                w.Resize(new Size(300, 220));
+                softwareDevice?.Resize(w.DevicePixelSize, w.ScaleFactor);
+                CheckFrame("resize-3-grow", expectOversized: true);
+                Assert.True(gpu.BufferSize.Width >= 512 && gpu.BufferSize.Height >= 384, $"expected >= 512x384, got {gpu.BufferSize}");
+                Assert.Equal(resizesAfterFirst + 1, gpu.SwapChainResizes);
+
+                // Fourth live resize shrinking within hysteresis: keeps buffer without reallocating.
+                var grownBuffer = gpu.BufferSize;
+                w.Resize(new Size(260, 200));
+                softwareDevice?.Resize(w.DevicePixelSize, w.ScaleFactor);
+                CheckFrame("resize-4-hysteresis", expectOversized: true);
+                Assert.Equal(grownBuffer, gpu.BufferSize);
+                Assert.Equal(resizesAfterFirst + 1, gpu.SwapChainResizes);
+            }
+            finally { w.Dispose(); Shared.Pump(); }
+
+            // Explicit HWND fallback must work without DirectComposition.
+            Environment.SetEnvironmentVariable("GPX_D3D11_PRESENTATION", "hwnd");
+            var wHwnd = (WindowsWindow)Shared.Platform.OpenWindow(new WindowOptions
+            {
+                Title = "gpx-d3d11-hwnd", Show = true, Focus = false, Bounds = new(40, 40, 180, 110),
+            });
+            try
+            {
+                using var softwareDevice = warp ? new D3D11Renderer(wHwnd.Hwnd, wHwnd.DevicePixelSize, wHwnd.ScaleFactor, warp: true)
+                    { PresentPrecondition = WindowsPresentGate.ForWindow(wHwnd.Hwnd).Check } : null;
+                var renderer = (D3D11Renderer)(softwareDevice ?? wHwnd.Renderer!);
+                Assert.False(renderer.Gpu.UsesComposition, "GPX_D3D11_PRESENTATION=hwnd must disable DirectComposition");
+                wHwnd.Resize(new Size(210, 130));
+                softwareDevice?.Resize(wHwnd.DevicePixelSize, wHwnd.ScaleFactor);
+                var scene = new Scene { ViewportSize = wHwnd.DevicePixelSize, ScaleFactor = wHwnd.ScaleFactor, ClearColor = Green };
+                if (softwareDevice is null) wHwnd.Draw(scene);
+                else softwareDevice.Draw(scene);
+                Assert.True(renderer.LastDrawPresented, renderer.PresentBlockedReason);
+                Assert.Equal(renderer.Gpu.Size, renderer.Gpu.BufferSize, "hwnd fallback uses exact buffer size");
+                var img = Assert.NotNull(softwareDevice is null ? wHwnd.CaptureFrame() : softwareDevice.Capture());
+                Pixel(img, img.Width - 1, img.Height - 1, Green);
+            }
+            finally { wHwnd.Dispose(); Shared.Pump(); }
+        }
+        finally { Environment.SetEnvironmentVariable("GPX_D3D11_PRESENTATION", prevPresentation); }
     }
 }
 #pragma warning restore CA1416
