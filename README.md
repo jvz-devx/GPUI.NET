@@ -4,7 +4,30 @@
 
 [Quick start](#try-it-from-source) · [Getting started](docs/GETTING-STARTED.md) · [API guide](docs/API-GUIDE.md) · [Component kit](docs/KIT.md) · [Watch Prism in 1080p](docs/media/prism.mp4) · [Shader source](docs/media/prism.wgsl)
 
-The libraries use the name **Gpx**. The project is pre-1.0, so public APIs can still change. It independently implements part of the [GPUI](https://www.gpui.rs/) programming model used by [Zed](https://github.com/zed-industries/zed).
+The libraries use the name **Gpx**. The project is pre-1.0, so public APIs can still change.
+
+## Why GPUI.NET
+
+C# has plenty of desktop frameworks, but I find all of them hard to work with. WPF, MAUI and Avalonia build the frontend in XAML, a second language next to your C#. WinForms is old. WinUI only runs on Windows. I wanted to write the UI in plain C#, run it on Windows, macOS and Linux, have it start fast, ship it as one Native AOT binary and test it without opening a window.
+
+[GPUI](https://www.gpui.rs/), the UI framework behind [Zed](https://github.com/zed-industries/zed), showed a way to do that in Rust: every frame is drawn on the GPU, and views are plain code that own their state. GPUI.NET brings that model to C#.
+
+It is an opinionated take on GPUI, not a straight port. It keeps GPUI's core ideas: entities, views and `Render`, elements, the styling API, actions and focus, and an accessibility tree. It changes or adds what I think .NET developers need.
+
+**Changed from GPUI**
+- **Views are reused by default.** Only the view that called `Notify()`, and views that read what it changed, render again. Everything else replays its last frame. GPUI renders every view each frame.
+- **Animations repaint only what moves.** A spinning progress bar does not rebuild the window.
+- **Scrolling containers have a scrollbar you can drag and click.** GPUI's base element draws none.
+
+**Added on top of GPUI**
+- **A component kit** in the box: buttons, inputs, menus, dialogs, a 100,000-row data grid and theming.
+- **Headless UI tests** that find elements by role and accessible name, like Playwright.
+- **Roslyn analyzers** that catch common mistakes at compile time.
+- **Frame profiling** that reports what a slow frame spent its time on, plus an inspector, input replay and hot reload.
+
+**How it compares**
+
+Against Avalonia on the same Linux machine, a Gpx app is 2.4x smaller on disk, reaches its first frame 39-47% sooner, uses about 40% less memory and allocates less per frame. It still uses more CPU while an animation runs. The numbers, including where Gpx loses, are in the [benchmark report](bench/compare/REPORT.md).
 
 ## Kit Gallery
 

@@ -1,6 +1,6 @@
 # Accessibility in Gpx
 
-Gpx, an unofficial port of GPUI's programming model to .NET, exposes an accessibility tree to macOS (NSAccessibility), Windows (UI
+Gpx, an opinionated .NET take on GPUI's programming model (not affiliated with Zed Industries), exposes an accessibility tree to macOS (NSAccessibility), Windows (UI
 Automation) and Linux (AT-SPI2) for elements that declare a role. **VoiceOver has not been tried** (it needs a permission prompt this
 project does not request), so do not treat a Gpx app as screen-reader ready. This page says what exists, what is missing and how it
 compares with upstream GPUI (zed main @ 7c643f45).
