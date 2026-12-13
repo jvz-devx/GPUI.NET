@@ -13,6 +13,14 @@
   "capabilities": { "untrustedWorkspaces": { "supported": false } },
   "contributes": {
     "commands": [{ "command": "gpx.preview", "title": "Gpx: Preview" }],
+    "taskDefinitions": [{
+      "type": "gpx-preview",
+      "required": ["file", "line"],
+      "properties": {
+        "file": { "type": "string", "description": "C# source file that contains the [Preview] member." },
+        "line": { "type": "number", "description": "Zero-based line of the [Preview] attribute." }
+      }
+    }],
     "configuration": {
       "title": "Gpx Preview",
       "properties": {

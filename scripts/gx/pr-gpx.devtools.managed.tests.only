@@ -1,5 +1,6 @@
 # Required portable PASS ids. One exact id per line.
 preview/discovery orders factories and selects by type or file and line
+preview/each preview slot opens its window offset from the previous one
 preview/live sample keeps state across theme and size changes
 preview/failed factory leaves the picker usable
 preview/compiler diagnostic clears without losing the sample

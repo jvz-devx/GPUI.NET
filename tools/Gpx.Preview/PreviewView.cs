@@ -22,6 +22,15 @@ sealed record PreviewItem(MethodInfo Method, PreviewAttribute Options)
          select new PreviewItem(method, options))
         .OrderBy(item => item.Id, StringComparer.Ordinal).ThenBy(item => item.Options.Line).ToArray();
 
+    /// <summary>Window bounds for a preview process. Each preview the editor starts gets the next slot
+    /// (GPX_PREVIEW_SLOT), so its window cascades instead of covering the previous one.</summary>
+    internal static Bounds WindowBounds(string? slot)
+    {
+        int step = int.TryParse(slot, out int n) && n > 0 ? n % 8 : 0;
+        float origin = 80 + 32 * step;
+        return new Bounds(origin, origin, 960, 640);
+    }
+
     internal static PreviewItem? Select(PreviewItem[] items, string? target, int line = 0)
     {
         if (string.IsNullOrEmpty(target)) return items.FirstOrDefault();

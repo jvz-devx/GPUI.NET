@@ -29,7 +29,7 @@ function editor() {
         tasks: { executeTask: task => state.tasks.push(task) },
         Range: class { constructor(line) { this.line = line; } },
         CodeLens: class { constructor(range, command) { Object.assign(this, { range, command }); } },
-        Task: class { constructor(definition, scope, name, source, execution) { this.execution = execution; } },
+        Task: class { constructor(definition, scope, name, source, execution) { Object.assign(this, { definition, execution }); } },
         TaskPanelKind: {}, TaskRevealKind: {},
         ProcessExecution: class { constructor(program, args, options) { Object.assign(this, { program, args, options }); } }
     };
@@ -59,4 +59,26 @@ test('the palette command refuses untrusted workspaces and cancelled saves', asy
     await e.command();
     assert.match(e.errors[1], /save/i);
     assert.deepEqual(e.tasks, []);
+});
+
+test('the task type is declared, so VS Code runs it without logging an error', () => {
+    const manifest = require('../package.json');
+    const declared = (manifest.contributes.taskDefinitions ?? []).map(d => d.type);
+    const e = editor();
+    return e.command(...e.provider.provideCodeLenses(e.doc)[0].command.arguments).then(() => {
+        assert.deepEqual(e.errors, []);
+        assert.ok(declared.includes(e.tasks[0].definition.type), `task type ${e.tasks[0].definition.type} not in ${declared}`);
+        for (const key of Object.keys(e.tasks[0].definition).filter(k => k !== 'type'))
+            assert.ok(manifest.contributes.taskDefinitions[0].properties[key], `property ${key} not declared`);
+    });
+});
+
+test('a second preview gets the next window slot', async () => {
+    const e = editor();
+    const lenses = () => e.provider.provideCodeLenses(e.doc);
+    await e.command(...lenses()[0].command.arguments);
+    assert.equal(e.tasks[0].execution.options.env.GPX_PREVIEW_SLOT, '0');
+    e.api.tasks.taskExecutions = [{ task: e.tasks[0] }];
+    await e.command(...lenses()[1].command.arguments);
+    assert.equal(e.tasks[1].execution.options.env.GPX_PREVIEW_SLOT, '1');
 });

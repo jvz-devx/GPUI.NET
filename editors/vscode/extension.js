@@ -2,6 +2,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { codeLenses, launch } = require('./preview');
 
+// Declared under contributes.taskDefinitions in package.json; VS Code logs an error for undeclared task types.
+const TaskType = 'gpx-preview';
+
 function checkout(source, configured) {
     let dir = configured || path.dirname(source);
     while (path.isAbsolute(dir)) {
@@ -34,9 +37,12 @@ async function preview(vscode, uri, index) {
     const { program, args } = launch(process.platform, root, doc.uri.fsPath, lens.line,
         project && path.resolve(folder.uri.fsPath, project));
 
-    const task = new vscode.Task({ type: 'gpx-preview', file: doc.uri.fsPath, line: lens.line },
+    // Each running preview gets the next slot, so its window opens offset from the others.
+    const slot = (tasks.taskExecutions ?? []).filter(e => e.task.definition?.type === TaskType).length;
+    const env = { GPX_PREVIEW_SLOT: String(slot) }; // VS Code merges this into the parent environment.
+    const task = new vscode.Task({ type: TaskType, file: doc.uri.fsPath, line: lens.line },
         folder, 'Preview ' + path.basename(doc.uri.fsPath) + ':' + (lens.line + 1), 'Gpx',
-        new vscode.ProcessExecution(program, args, { cwd: root }), []);
+        new vscode.ProcessExecution(program, args, { cwd: root, env }), []);
     task.presentationOptions = { reveal: vscode.TaskRevealKind.Always, focus: false, panel: vscode.TaskPanelKind.Dedicated };
     await tasks.executeTask(task);
 }

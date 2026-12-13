@@ -17,7 +17,7 @@ static class Program
         DesktopApp.Run(app =>
         {
             view.ApplyTheme(app);
-            var main = app.OpenWindow(new WindowOptions { Title = "Gpx Preview", Bounds = new Bounds(80, 80, 960, 640) },
+            var main = app.OpenWindow(new WindowOptions { Title = "Gpx Preview", Bounds = PreviewItem.WindowBounds(Environment.GetEnvironmentVariable("GPX_PREVIEW_SLOT")) },
                 (_, c) => c.New(() => view));
             Inspector.Install(main.Window);
             app.OnWindowClosed((a, id) =>

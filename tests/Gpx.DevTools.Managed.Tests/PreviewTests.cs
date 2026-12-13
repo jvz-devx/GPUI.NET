@@ -43,6 +43,14 @@ static class PreviewTests
             Assert.Null(PreviewItem.Select(items, "Missing.cs"));
         });
 
+        t.Test("each preview slot opens its window offset from the previous one", () =>
+        {
+            Assert.Equal(new Bounds(80, 80, 960, 640), PreviewItem.WindowBounds(null));
+            Assert.Equal(new Bounds(80, 80, 960, 640), PreviewItem.WindowBounds("not a number"));
+            Assert.Equal(new Bounds(112, 112, 960, 640), PreviewItem.WindowBounds("1"));
+            Assert.Equal(new Bounds(80, 80, 960, 640), PreviewItem.WindowBounds("8"));
+        });
+
         t.Test("live sample keeps state across theme and size changes", () =>
         {
             using var ui = Open("Sample", out _);
