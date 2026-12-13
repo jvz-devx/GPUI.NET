@@ -27,7 +27,7 @@ public sealed partial class Window
         FrameProfiler.Enable(on);
         if (!on) { _profileTicks = _profileCounts = _profileNow = _profileCountsNow = null; return; }
         _profileTicks = new long[FrameProfile.PhaseCount]; _profileNow = new long[FrameProfile.PhaseCount];
-        _profileCounts = new long[5]; _profileCountsNow = new long[5];
+        _profileCounts = new long[FrameProfiler.CounterCount]; _profileCountsNow = new long[FrameProfiler.CounterCount];
         ProfileBaseline();
     }
 
@@ -71,6 +71,7 @@ public sealed partial class Window
             ViewsRendered = (int)(counts[(int)FrameCounter.Views] - c0[(int)FrameCounter.Views]),
             LayoutComputed = layoutComputed,
             LayoutNodes = _layout.NodeCount,
+            LayoutVisits = (int)(counts[(int)FrameCounter.LayoutVisits] - c0[(int)FrameCounter.LayoutVisits]),
             AtlasTiles = (int)(counts[(int)FrameCounter.AtlasTiles] - c0[(int)FrameCounter.AtlasTiles]),
             AtlasBytes = counts[(int)FrameCounter.AtlasBytes] - c0[(int)FrameCounter.AtlasBytes],
             AtlasTextures = (int)(counts[(int)FrameCounter.AtlasTextures] - c0[(int)FrameCounter.AtlasTextures]),

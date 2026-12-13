@@ -1308,6 +1308,7 @@ Gpx.FrameProfile
   property public int AtlasTextures { get; init; }
   property public int AtlasTiles { get; init; }
   property public int LayoutNodes { get; init; }
+  property public int LayoutVisits { get; init; }
   property public int Pipelines { get; init; }
   property public int ViewsRendered { get; init; }
   property public long AllocatedBytes { get; init; }

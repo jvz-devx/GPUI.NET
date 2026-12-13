@@ -683,6 +683,7 @@ internal sealed partial class LayoutEngine
     Size ComputeUncached(Node n, float? kw, float? kh, AvailableSpace aw, AvailableSpace ah, float? pw, float? ph, bool perform, MeasureMode mode, bool hIndef,
                          bool fitWidth, float? measuredWidth = null)
     {
+        FrameProfiler.Count(FrameCounter.LayoutVisits);
         var s = n.Style; float rem = n.Rem;
         if (s.Display == Display.None) { if (perform) foreach (var c in n.Children) Hide(_nodes[c]); return Size.Zero; }
 

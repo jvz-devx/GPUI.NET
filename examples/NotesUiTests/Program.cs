@@ -8,7 +8,7 @@ using NotesUiTests;
 using R = Gpx.AccessibilityRole;
 
 return TestRunner.Run("NotesUiTests", args, NotesTests.List, NotesTests.Editor, NotesTests.Settings, NotesTests.Files,
-    NotesTests.Confirm, NotesTests.Keyboard);
+    NotesTests.Confirm, NotesTests.Keyboard, NotesStutter.Register);
 
 static class NotesTests
 {

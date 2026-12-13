@@ -411,6 +411,7 @@ frame-profile/time a renderer adds from its own timestamps leaves the enclosing 
 frame-profile/frames within the budget are profiled but not kept as long frames
 frame-profile/off by default; turning it off stops recording and the profiler
 frame-profile/closing a profiled window turns the profiler off
+frame-profile/layout visits: a layout reused from the last frame computes no node, a resize computes every node
 frame-profile/the long-frame log line is one JSON object naming the slowest phase
 inspector/Diagnostics.Enabled: nodes, hit test, last invalidation, overlay paints on top
 inspector/app diagnostics count entities, windows, subscriptions back to baseline

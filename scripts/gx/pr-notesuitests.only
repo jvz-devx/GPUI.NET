@@ -21,3 +21,6 @@ list/clicking a search result opens it in the editor
 list/search filters the list and Escape clears it
 settings/Escape closes the settings window and Ctrl+, opens one again
 settings/the settings window changes the main window's theme and font size
+stutter/resizing back to sizes already drawn builds no atlas tiles
+stutter/scrolling the notes list lays out only the rows on screen and builds no tiles for rows already drawn
+stutter/typing text already drawn builds no atlas tiles, and each typed character stays within its allocation budget

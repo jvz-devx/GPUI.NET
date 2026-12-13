@@ -178,6 +178,18 @@ static class FrameProfileTests
             Assert.Equal(before, FrameProfiler.On);
         });
 
+        t.Test("layout visits: a layout reused from the last frame computes no node, a resize computes every node", () =>
+        {
+            using var cx = TestAppContext.New(new Size(300, 200));
+            var window = Open(cx, () => Ui.Div().Flex().FlexCol().SizeFull().Children(Enumerable.Range(0, 10).Select(i => Ui.Div().H(10).Id(i))));
+            cx.UpdateAndDrain(_ => window.Refresh());
+            Assert.True(window.Diagnostics.LastProfile is { LayoutComputed: false, LayoutVisits: 0, LayoutNodes: 11 }, window.Diagnostics.LastProfile?.ToString());
+            cx.PlatformWindow(window).SimulateResize(new Size(240, 180), 1);
+            cx.RunUntilParked();
+            Assert.True(window.Diagnostics.LastProfile is { LayoutComputed: true, LayoutVisits: >= 11 }, window.Diagnostics.LastProfile?.ToString());
+            Assert.True(System.Text.Json.JsonDocument.Parse(window.Diagnostics.LastProfile!.ToJson()).RootElement.GetProperty("layout_visits").GetInt32() >= 11);
+        });
+
         t.Test("the long-frame log line is one JSON object naming the slowest phase", () =>
         {
             var profile = new FrameProfile(new double[FrameProfile.PhaseCount]) { Frame = 7, BudgetMs = 16.667, TotalMs = 20 };

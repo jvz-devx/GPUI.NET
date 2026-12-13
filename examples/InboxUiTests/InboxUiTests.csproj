@@ -13,6 +13,7 @@
     <ProjectReference Include="$(GpxRoot)src/Gpx.Testing/Gpx.Testing.csproj" />
     <ProjectReference Include="$(GpxRoot)src/Gpx.Kit/Gpx.Kit.csproj" />
     <ProjectReference Include="$(GpxRoot)tests/Gpx.TestKit/Gpx.TestKit.csproj" />
+    <Compile Include="$(GpxRoot)tests/Shared/FrameLog.cs" Link="Shared/FrameLog.cs" />
   </ItemGroup>
   <Import Project="../Inbox/Inbox.props" />
 </Project>

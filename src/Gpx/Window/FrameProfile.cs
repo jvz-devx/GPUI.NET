@@ -71,6 +71,10 @@ public sealed class FrameProfile
     public bool LayoutComputed { get; init; }
     /// <summary>Layout nodes in this frame's tree (including nested roots such as list rows).</summary>
     public int LayoutNodes { get; init; }
+    /// <summary>Times the layout engine computed a node's size instead of taking it from its cache (measures and placements, in
+    /// every layout pass of the frame). An incremental pass after a small change visits a few nodes; a full pass visits each node
+    /// at least once.</summary>
+    public int LayoutVisits { get; init; }
     /// <summary>Atlas tiles rasterized and uploaded (glyphs, icons, images).</summary>
     public int AtlasTiles { get; init; }
     /// <summary>Pixel bytes of those tiles.</summary>
@@ -106,6 +110,7 @@ public sealed class FrameProfile
         if (GcPauseMs > 0) sb.Append("; gc ").Append(GcPauseMs.ToString("F1", inv)).Append(" ms");
         sb.Append("; alloc ").Append(AllocatedBytes).Append(" B; views ").Append(ViewsRendered)
           .Append(LayoutComputed ? ", layout " : PaintOnly ? ", paint-only " : ", layout reused ").Append(LayoutNodes).Append(" nodes");
+        if (LayoutVisits > 0) sb.Append(", ").Append(LayoutVisits).Append(" visits");
         if (AtlasTiles > 0 || AtlasTextures > 0) sb.Append(", atlas ").Append(AtlasTiles).Append(" tiles ").Append(AtlasBytes).Append(" B ").Append(AtlasTextures).Append(" textures");
         if (Pipelines > 0) sb.Append(", pipelines ").Append(Pipelines);
         return sb.ToString();
@@ -122,6 +127,7 @@ public sealed class FrameProfile
         sb.Append(",\"gc_pause_ms\":").Append(GcPauseMs.ToString("F3", inv)).Append(",\"alloc_bytes\":").Append(AllocatedBytes)
           .Append(",\"views\":").Append(ViewsRendered).Append(",\"layout\":").Append(LayoutComputed ? "true" : "false")
           .Append(",\"paint_only\":").Append(PaintOnly ? "true" : "false").Append(",\"layout_nodes\":").Append(LayoutNodes)
+          .Append(",\"layout_visits\":").Append(LayoutVisits)
           .Append(",\"atlas_tiles\":").Append(AtlasTiles).Append(",\"atlas_bytes\":").Append(AtlasBytes)
           .Append(",\"atlas_textures\":").Append(AtlasTextures).Append(",\"pipelines\":").Append(Pipelines).Append('}');
         return sb.ToString();
@@ -137,7 +143,7 @@ public sealed class FrameProfile
 }
 
 /// <summary>Work counters a frame profile reports besides time.</summary>
-internal enum FrameCounter { Views, AtlasTiles, AtlasBytes, AtlasTextures, Pipelines }
+internal enum FrameCounter { Views, AtlasTiles, AtlasBytes, AtlasTextures, Pipelines, LayoutVisits }
 
 /// <summary>Per-thread accumulators behind <see cref="FrameProfile"/>. Hooks call <see cref="Begin"/> and <see cref="End"/> around a
 /// phase; time of a phase nested inside another counts only for the inner one. Everything is a no-op while no window profiles
@@ -147,6 +153,7 @@ internal static class FrameProfiler
     static int s_windows;
     /// <summary>True while at least one window profiles its frames.</summary>
     internal static bool On;
+    internal const int CounterCount = 6;
     /// <summary>Test seam: a clock in Stopwatch ticks used instead of Stopwatch.GetTimestamp.</summary>
     internal static Func<long>? TestClock;
 
@@ -185,7 +192,7 @@ internal static class FrameProfiler
     internal static void Count(FrameCounter counter, long amount = 1)
     {
         if (!On) return;
-        (t_counts ??= new long[5])[(int)counter] += amount;
+        (t_counts ??= new long[CounterCount])[(int)counter] += amount;
     }
 
     /// <summary>Copies this thread's totals.</summary>

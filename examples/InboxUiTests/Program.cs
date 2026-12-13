@@ -7,7 +7,7 @@ using InboxExample;
 using InboxUiTests;
 using R = Gpx.AccessibilityRole;
 
-return TestRunner.Run("InboxUiTests", args, InboxTests.List, InboxTests.Detail, InboxTests.Toolbar, InboxTests.Dialogs);
+return TestRunner.Run("InboxUiTests", args, InboxTests.List, InboxTests.Detail, InboxTests.Toolbar, InboxTests.Dialogs, InboxStutter.Register);
 
 static class InboxTests
 {

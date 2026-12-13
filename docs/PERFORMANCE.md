@@ -33,7 +33,8 @@ layout, an atlas upload during paint) counts only there:
 
 A profile also has `GcPauseMs` (collections since the previous frame, from `GC.GetTotalPauseDuration`, already inside the phases
 they interrupted), `AllocatedBytes` (UI thread, since the previous frame) and counters: `ViewsRendered`, `LayoutComputed`,
-`PaintOnly`, `LayoutNodes`, `AtlasTiles`, `AtlasBytes`, `AtlasTextures` and `Pipelines`. `Slowest` names the phase with the most
+`PaintOnly`, `LayoutNodes`, `LayoutVisits` (node sizes the layout engine computed instead of taking from its cache, in every
+layout pass of the frame, including list rows laid out in prepaint), `AtlasTiles`, `AtlasBytes`, `AtlasTextures` and `Pipelines`. `Slowest` names the phase with the most
 time.
 
 A frame is long when `TotalMs` exceeds `window.Diagnostics.LongFrameBudget`: by default one refresh interval of the window's
@@ -52,3 +53,45 @@ Costs and limits:
   `Renderer`. GPU time is not part of the profile; read `gpu_ms` from `GPX_FRAME`.
 - Unlike `WindowDiagnostics.Enabled` and an attached inspector, profiling does not change how frames are drawn: views are still
   reused and nothing extra is captured per element.
+
+## Stutter guards
+
+Stutter usually comes from work a frame should not do: compiling a pipeline, laying out rows that are off screen, uploading a
+glyph or image that is already in the atlas, or allocating enough to bring the next GC closer. The stutter guards run scripted
+flows of the example apps after a warm-up and check each frame's `FrameProfile` counters, not its time, so they give the same
+answer on every machine and run in CI (`test --group portable` and `examples-check`):
+
+```sh
+dotnet run --file scripts/gx.cs -- test --suite NotesUiTests --filter stutter/
+dotnet run --file scripts/gx.cs -- test --suite InboxUiTests --filter stutter/
+```
+
+Each test prints the measured values next to its bounds. The flows drive input through `TestAppContext` (wheel, keys, resize)
+and collect every frame's profile with `tests/Shared/FrameLog.cs`, which fails if a frame was missed. They do not use
+`UiSession` locators for measured steps: a locator draws its frame with `WindowDiagnostics.Enabled` on, which turns view reuse
+off. Steps that count allocations or image tiles run inside a no-GC region (`Alloc.Measure`).
+
+| Guard | Flow | What it protects |
+|---|---|---|
+| Rows on screen only | Notes list and Inbox list: 30 wheel steps near the top and half way down | `LayoutNodes` per scroll frame stays under a fixed bound (Notes 130, Inbox 260) and `LayoutVisits` under 3 or 7 per node, wherever the list is: virtualized lists keep laying out only the visible rows |
+| No tiles for text already drawn | Notes: type a word again, scroll back over rows, resize back to a size already drawn | `AtlasTiles` and `AtlasTextures` are 0: the glyph cache keeps its tiles, nothing grows the atlas |
+| First image once | Inbox: open a message with a photo, then redraw | the photo is uploaded in one frame, and redraws with it on screen build no tile |
+| One-row change keeps the layout | Inbox: star and unstar the selected message | `LayoutComputed` is false: the window's layout is reused, and the list lays out about as much as a redraw does (5% more for the star icon) |
+| Allocation budget | Notes typing and list scroll, Inbox list scroll | `AllocatedBytes` per frame and its mean stay within budgets set 10-20% above the measured values |
+
+Each guard failed with the protected behavior removed (T1): rows laid out 4,000 px past the viewport, the atlas cache never
+hit, layout reuse turned off, 64 KB more allocated per frame.
+
+Not covered by the headless guards:
+
+- Pipeline creation. Headless has no GPU, and the gate builds without wgpu, so `Pipelines` is always 0 there. On a real window,
+  `GPX_TRACE_LONG_FRAMES=0.001` logs every frame as a `GPX_LONG_FRAME` line; after the first frames every line should have
+  `"pipelines":0`. The pipeline tests in Gpx.Wgpu.Tests check on a real device when pipelines are created.
+- Image tiles that leave the screen. Glyph tiles stay in the atlas's warm set; image tiles stay only while a frame references
+  them (until the next GC on GPU renderers, at once in the headless atlas), so scrolling an image back into view can upload it
+  again. The guards do not count that as stutter.
+- Ui.List builds and lays out every visible row each frame, including paint-only scroll frames (about 300 KB per Inbox frame).
+  Kit's DataGrid keeps unchanged rows instead; the "kept list rows" tests in Gpx.Core.Tests guard that.
+- Wall-clock time. Frame times depend on the machine, so they are a local tool: `GPX_TRACE_FRAMES=1` prints one `GPX_FRAME` line
+  per frame with CPU and present times, and `bench/compare` measures p50/p95/p99 frame intervals against Avalonia on real
+  displays.

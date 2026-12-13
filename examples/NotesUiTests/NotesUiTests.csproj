@@ -13,5 +13,6 @@
     <ProjectReference Include="$(GpxRoot)src/Gpx.Kit/Gpx.Kit.csproj" />
     <ProjectReference Include="$(GpxRoot)tests/Gpx.TestKit/Gpx.TestKit.csproj" />
     <Compile Include="../Notes/*.cs" Link="UnderTest/%(Filename)%(Extension)" />
+    <Compile Include="$(GpxRoot)tests/Shared/FrameLog.cs" Link="Shared/FrameLog.cs" />
   </ItemGroup>
 </Project>
