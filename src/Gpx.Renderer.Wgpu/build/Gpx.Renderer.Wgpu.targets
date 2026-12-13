@@ -21,8 +21,12 @@
     <_GpxWgpuShared Condition="'$(_GpxWgpuIsMac)' == 'true'">$(GpxWgpuLibDir)libwgpu_native.dylib</_GpxWgpuShared>
     <_GpxWgpuShared Condition="'$(_GpxWgpuIsWin)' == 'true'">$(GpxWgpuLibDir)wgpu_native.dll</_GpxWgpuShared>
     <_GpxWgpuShared Condition="'$(_GpxWgpuShared)' == ''">$(GpxWgpuLibDir)libwgpu_native.so</_GpxWgpuShared>
-    <!-- GpxWgpu defaults to true when the pinned native library is present, else false (Metal-only build + a message saying
-         how to enable it). An explicit -p:GpxWgpu=true without the library fails with the fetch.sh hint. -->
+    <!-- On macOS Native AOT publish, built-in Metal is the default renderer so GpxWgpu defaults to false (leaving
+         libwgpu_native.a out of the binary; pass -p:GpxWgpu=true to link it, or set _GpxWgpuDefaultOnMacAot=true for
+         Gpx.Wgpu.Tests). Otherwise GpxWgpu defaults to true when the pinned native library is present, else false
+         (Metal-only build + a message saying how to enable it). An explicit -p:GpxWgpu=true without the library fails
+         with the fetch.sh hint. -->
+    <GpxWgpu Condition="'$(GpxWgpu)' == '' and '$(_IsPublishing)' == 'true' and '$(PublishAot)' == 'true' and '$(_GpxWgpuIsMac)' == 'true' and '$(_GpxWgpuDefaultOnMacAot)' != 'true'">false</GpxWgpu>
     <_GpxWgpuDefaulted Condition="'$(GpxWgpu)' == '' and !Exists('$(_GpxWgpuShared)')">true</_GpxWgpuDefaulted>
     <GpxWgpu Condition="'$(GpxWgpu)' == '' and Exists('$(_GpxWgpuShared)')">true</GpxWgpu>
     <GpxWgpu Condition="'$(GpxWgpu)' == ''">false</GpxWgpu>

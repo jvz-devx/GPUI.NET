@@ -224,13 +224,16 @@ and asserts no call would have aborted; `window/gateâ€¦` and `window/occlusionâ€
 ## 7. Build integration
 Apps reference `src/Gpx.Renderer.Wgpu/Gpx.Renderer.Wgpu.csproj`, import `src/Gpx.Renderer.Wgpu/build/Gpx.Renderer.Wgpu.targets`, and
 call `Renderers.Register(new WgpuRendererFactory())` before opening windows (the examples do).
-- `GpxWgpu` (MSBuild) defaults to true when the pinned library for the rid exists; otherwise false, with a message saying how to enable
-  it. `-p:GpxWgpu=false` builds without wgpu-native: the managed renderer stays, `Supports()` returns false and windows use Metal. An
-  explicit `-p:GpxWgpu=true` with the library missing is a build error naming `native/wgpu/fetch.sh`.
+- `GpxWgpu` (MSBuild) defaults to false on macOS Native AOT publishes (built-in Metal is the default, so `libwgpu_native.a` is
+  omitted unless you pass `-p:GpxWgpu=true`; `Gpx.Wgpu.Tests` keeps it enabled when fetched). Otherwise it defaults to true when the
+  pinned library for the rid exists, or false with a message saying how to enable it. `-p:GpxWgpu=false` builds without wgpu-native:
+  the managed renderer stays, `Supports()` returns false and windows use the platform's built-in renderer. An explicit `-p:GpxWgpu=true`
+  with the library missing is a build error naming `native/wgpu/fetch.sh`.
 - Build/JIT: the shared library is copied next to the app (`wgpu_native.dll` / `libwgpu_native.so` / dylib; library name `wgpu_native`
   everywhere). Fetch other rids with `native/wgpu/fetch.sh win-x64` (or win-arm64, linux-x64).
-- Native AOT on macOS: `libwgpu_native.a` is linked statically (`NativeLibrary` + `DirectPInvoke wgpu_native` + frameworks Metal,
-  QuartzCore, CoreGraphics, Foundation, CoreFoundation, IOSurface, AppKit): one executable, no dylib (`otool -L` lists no wgpu library).
+- Native AOT on macOS: `libwgpu_native.a` is omitted by default (Metal-only executable); with `-p:GpxWgpu=true` it is linked statically
+  (`NativeLibrary` + `DirectPInvoke wgpu_native` + frameworks Metal, QuartzCore, CoreGraphics, Foundation, CoreFoundation, IOSurface,
+  AppKit): one executable, no dylib (`otool -L` lists no wgpu library).
 - Native AOT on Windows: `wgpu_native.dll` next to the exe by default. `-p:GpxWgpuStaticWindows=true` tries the static .lib with a
   system-library list that has **not been verified**.
 

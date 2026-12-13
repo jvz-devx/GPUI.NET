@@ -363,7 +363,20 @@ static class Verifier
         string pub = Path.Combine(W, "publish");
         run.Step($"dotnet publish (Native AOT {rid})", Dn("publish.log", false, "publish", "app", "-c", "Release", "-r", rid, "-m:4", "-nodeReuse:false", "-o", pub));
         string aot = Path.Combine(pub, "GpxConsumer" + exe);
-        SelfTests(run, "aot", aot, env);
+        SelfTests(run, "aot", aot, env, macRenderers: ["metal"]);
+        if (os == "mac")
+        {
+            string pubWgpu = Path.Combine(W, "publish-wgpu");
+            run.Step($"dotnet publish (Native AOT {rid}, GpxWgpu=true)", Dn("publish-wgpu.log", false, "publish", "app", "-c", "Release", "-r", rid,
+                "-p:GpxWgpu=true", "-p:IntermediateOutputPath=obj/pub-wgpu/", "-m:4", "-nodeReuse:false", "-o", pubWgpu));
+            string aotWgpu = Path.Combine(pubWgpu, "GpxConsumer" + exe);
+            long defaultBytes = File.Exists(aot) ? new FileInfo(aot).Length : 0;
+            long wgpuBytes = File.Exists(aotWgpu) ? new FileInfo(aotWgpu).Length : 0;
+            run.Check("opt-in GpxWgpu=true AOT binary exists and is larger than default Metal-only binary",
+                File.Exists(aotWgpu) && File.Exists(aot) && wgpuBytes > defaultBytes,
+                $"default={defaultBytes} bytes, wgpu={wgpuBytes} bytes");
+            SelfTests(run, "aot-wgpu", aotWgpu, env, macRenderers: ["wgpu"]);
+        }
         foreach (var j in SelfTestFiles(W, "aot"))
         {
             var na = JsonFact(j, "nativeAot");
@@ -397,6 +410,7 @@ static class Verifier
 
         // ---- checks
         var logs = new List<string> { Path.Combine(L, "build.log"), Path.Combine(L, "publish.log") };
+        if (File.Exists(Path.Combine(L, "publish-wgpu.log"))) logs.Add(Path.Combine(L, "publish-wgpu.log"));
         logs.AddRange(Directory.GetFiles(L, "build-compilecheck-*.log").Order(StringComparer.Ordinal));
         logs.Add(Path.Combine(L, "uitests-build.log"));
         var wall = logs.SelectMany(ReadLines).Where(s => s.Contains("warning", StringComparison.OrdinalIgnoreCase) && !Regex.IsMatch(s, @"^ *[0-9]+ Warning\(s\)"))
@@ -495,13 +509,13 @@ static class Verifier
     }
 
     // Self-tests: headless everywhere; a real window per renderer of the host where a desktop exists (recorded skip with the reason otherwise).
-    static void SelfTests(Run run, string label, string exePath, Dictionary<string, string> env)
+    static void SelfTests(Run run, string label, string exePath, Dictionary<string, string> env, string[]? macRenderers = null)
     {
         run.Step($"{label} self-test headless", Exec(exePath, ["--self-test", "--headless", "--out", Path.Combine(run.W, $"selftest-{label}-headless.json")], run.W, env,
             Path.Combine(run.L, $"run-{label}-headless.log"), false, appTimeoutS));
         string[] renderers = os switch
         {
-            "mac" => ["metal", "wgpu"],
+            "mac" => macRenderers ?? ["metal", "wgpu"],
             "windows" when Environment.GetEnvironmentVariable("GPX_TEST_D3D11") == "1" => ["wgpu", "d3d11", "software"],
             _ => ["wgpu", "software"],
         };

@@ -9,6 +9,8 @@
     <RuntimeIdentifier Condition="!$([MSBuild]::IsOSPlatform('OSX'))">$(NETCoreSdkRuntimeIdentifier)</RuntimeIdentifier>
     <PublishAot>true</PublishAot>
     <SelfContained>true</SelfContained>
+    <!-- This suite specifically tests wgpu, so keep linking libwgpu_native.a on macOS Native AOT when fetched. -->
+    <_GpxWgpuDefaultOnMacAot>true</_GpxWgpuDefaultOnMacAot>
   </PropertyGroup>
   <ItemGroup>
     <Using Include="Gpx.Testing" />

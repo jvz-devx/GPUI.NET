@@ -341,9 +341,9 @@ GPX_RENDERER=wgpu ./gx run Workbench
 
 wgpu is optional on macOS. `native/wgpu/fetch.sh osx-arm64` builds the [pinned source](WGPU.md#2-pin-and-provenance)
 with rustup and Xcode or verifies a previously staged build. Built-in Metal is the default; with wgpu fetched,
-`GPX_RENDERER=wgpu` selects wgpu on Metal. Without it, every build is Metal-only and
-prints a one-line note on enabling wgpu. `-p:GpxWgpu=false` forces a Metal-only build. A Native AOT build with wgpu links
-`libwgpu_native.a`, so include the notices in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) when you distribute it.
+`GPX_RENDERER=wgpu` selects wgpu on Metal in JIT runs, and `-p:GpxWgpu=true` links `libwgpu_native.a` into a Native AOT publish
+(by default macOS Native AOT publishes omit `libwgpu_native.a` for a smaller Metal-only binary). If you publish with `-p:GpxWgpu=true`,
+include the notices in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) when you distribute it.
 [macOS launcher](../examples/Workbench) · [Developer commands](DEV-LOOP.md).
 
 | Feature | Code |

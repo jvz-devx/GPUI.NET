@@ -2,12 +2,14 @@
   <!-- Gpx.Renderer.Wgpu NuGet package glue (lane N packaging). Shipped as buildTransitive/Gpx.Renderer.Wgpu.targets.
        Native libraries are built from upstream wgpu-native source (SHA-256 pinned in native/wgpu/fetch.sh of the source tree):
          runtimes/osx-arm64/native/libwgpu_native.dylib   JIT on macOS arm64
-         staticlib/osx-arm64/libwgpu_native.a             linked into Native AOT executables for osx-arm64 (DirectPInvoke)
-         runtimes/win-x64/native/wgpu_native.dll           JIT and Native AOT on Windows x64 (next to the exe)   UNVERIFIED from this package
-         runtimes/linux-x64/native/libwgpu_native.so       JIT and Native AOT on Linux x64 (next to the exe)     UNVERIFIED from this package
-       GpxWgpu=false: do not link or ship wgpu-native in a Native AOT publish (the managed renderer stays; WgpuRendererFactory then
-       reports no support at run time and the platform uses its built-in renderer). -->
+         staticlib/osx-arm64/libwgpu_native.a             opt-in Native AOT static link for osx-arm64 (-p:GpxWgpu=true)
+         runtimes/win-x64/native/wgpu_native.dll           JIT and Native AOT on Windows x64 (next to the exe)
+         runtimes/linux-x64/native/libwgpu_native.so       JIT and Native AOT on Linux x64 (next to the exe)
+       On osx-arm64 Native AOT publishes, built-in Metal is the default renderer so GpxWgpu defaults to false (leaving
+       libwgpu_native.a out of the binary; pass -p:GpxWgpu=true to link it). On other RIDs GpxWgpu defaults to true; pass
+       -p:GpxWgpu=false to omit wgpu-native from a Native AOT publish. -->
   <PropertyGroup>
+    <GpxWgpu Condition="'$(GpxWgpu)' == '' and '$(_IsPublishing)' == 'true' and '$(PublishAot)' == 'true' and '$(RuntimeIdentifier)' == 'osx-arm64'">false</GpxWgpu>
     <GpxWgpu Condition="'$(GpxWgpu)' == ''">true</GpxWgpu>
     <_GpxWgpuPkgRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../'))</_GpxWgpuPkgRoot>
     <_GpxWgpuPkgStatic Condition="'$(GpxWgpu)' == 'true' and '$(PublishAot)' == 'true' and '$(RuntimeIdentifier)' == 'osx-arm64'">true</_GpxWgpuPkgStatic>

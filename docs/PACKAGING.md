@@ -69,13 +69,14 @@ Native layout:
 | `runtimes/osx-arm64/native/libgpx_native.dylib` | Gpx.Platform.Mac | JIT (`dotnet build`/`run`; deps.json probing, or copied next to the app with `-r osx-arm64`) |
 | `staticlib/osx-arm64/libgpx_native.a` | Gpx.Platform.Mac | Native AOT: linked by `buildTransitive/Gpx.Platform.Mac.targets` (DirectPInvoke + system frameworks) |
 | `runtimes/osx-arm64/native/libwgpu_native.dylib` | Gpx.Renderer.Wgpu | JIT on macOS |
-| `staticlib/osx-arm64/libwgpu_native.a` | Gpx.Renderer.Wgpu | Native AOT on macOS (static link) |
+| `staticlib/osx-arm64/libwgpu_native.a` | Gpx.Renderer.Wgpu | Opt-in Native AOT on macOS (static link, `-p:GpxWgpu=true`) |
 | `runtimes/win-x64/native/wgpu_native.dll` | Gpx.Renderer.Wgpu | JIT and Native AOT on Windows x64 (next to the exe) |
 | `runtimes/linux-x64/native/libwgpu_native.so` | Gpx.Renderer.Wgpu | JIT and Native AOT on Linux x64 (next to the exe) |
 
 `staticlib/` is deliberately not a NuGet asset folder, so NuGet never copies those files; only the `buildTransitive`
-targets use them. For an osx-arm64 Native AOT publish both targets also drop the dylibs, so the result is one
-executable. `-p:GpxWgpu=false` leaves wgpu-native out of a Native AOT publish. Native AOT for `osx-x64` with
+targets use them. For an osx-arm64 Native AOT publish both targets drop the dylibs, so the result is one
+executable; because built-in Metal is the macOS default, `GpxWgpu` defaults to `false` on osx-arm64 Native AOT publishes
+(omitting `libwgpu_native.a` unless you pass `-p:GpxWgpu=true`). On other RIDs, `-p:GpxWgpu=false` leaves wgpu-native out of a Native AOT publish. Native AOT for `osx-x64` with
 Gpx.Platform.Mac stops with an error (no x64 shim ships).
 
 ## Per-RID claims

@@ -17,10 +17,10 @@ Target framework: `net11.0`. Trimming and Native AOT compatible. Full package ma
 | Path in package | RID | Status |
 |---|---|---|
 | `runtimes/osx-arm64/native/libwgpu_native.dylib` | osx-arm64 | JIT; verified by a clean consumer on macOS |
-| `staticlib/osx-arm64/libwgpu_native.a` | osx-arm64 | Native AOT static link; verified by a clean consumer on macOS |
+| `staticlib/osx-arm64/libwgpu_native.a` | osx-arm64 | Opt-in Native AOT static link (`-p:GpxWgpu=true`); verified by a clean consumer on macOS |
 | `runtimes/win-x64/native/wgpu_native.dll` | win-x64 | JIT and Native AOT, loaded at runtime |
 | `runtimes/linux-x64/native/libwgpu_native.so` | linux-x64 | JIT and Native AOT, loaded at runtime |
 
-`-p:GpxWgpu=false` leaves wgpu-native out of a Native AOT publish (the platform then uses its built-in renderer).
+On macOS (`osx-arm64`), built-in Metal is the default renderer and Native AOT publishes default to `GpxWgpu=false` (leaving `libwgpu_native.a` out of the executable); pass `-p:GpxWgpu=true` to statically link wgpu-native into a macOS Native AOT binary. On other RIDs, `-p:GpxWgpu=false` leaves wgpu-native out of a Native AOT publish.
 
 wgpu-native and the Rust crates it is built from are under permissive licences (MIT/Apache-2.0 and others). If you distribute a binary that contains them, include `THIRD-PARTY-NOTICES.md` and the files under `licenses/` from this package.
