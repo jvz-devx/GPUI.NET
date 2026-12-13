@@ -87,6 +87,20 @@ public sealed partial class ScrollHandle
     public void ScrollToTop() => Offset = _offset with { Y = 0 };
     /// <summary>Scrolls to the bottom.</summary>
     public void ScrollToBottom() => Offset = _offset with { Y = -MaxOffset.Height };
+
+    /// <summary>A drag of the overlay scrollbar's thumb: its axis and the pointer's distance from the thumb's start.</summary>
+    internal readonly record struct ThumbDrag(bool Vertical, float Grab);
+
+    /// <summary>The thumb drag in progress (Interactivity's scrollbars), or null. Kept here so it outlives the frames it causes.</summary>
+    internal ThumbDrag? ScrollbarDrag { get; private set; }
+
+    /// <summary>Starts or ends a thumb drag and repaints, so the thumb shows it.</summary>
+    internal void SetScrollbarDrag(ThumbDrag? drag)
+    {
+        if (ScrollbarDrag == drag) return;
+        ScrollbarDrag = drag;
+        RefreshScroll();
+    }
 }
 
 public partial class Window

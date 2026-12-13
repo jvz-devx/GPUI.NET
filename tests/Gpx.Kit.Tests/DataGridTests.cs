@@ -137,6 +137,31 @@ static class DataGridTests
                 Assert.True(state.Selection.Cursor!.Value.Row < N - 1 && state.Selection.Cursor!.Value.Row > N - 20, "page up moves by the visible rows");
             });
 
+            t.Test("dragging the scrollbar thumb of a 100k-row grid to the bottom shows the last row; presses on it select nothing", () =>
+            {
+                const int N = 100_000;
+                var state = new DataGridState<int>();
+                using var cx = H.Open((w, app) => Div().P(10).Child(Kit.DataGrid("big", state, new IndexRows(N))
+                    .Column("Id", k => k.ToString()).Column("Name", k => "Row " + k)));
+                var rows = state.ScrollHandle.Base.Bounds;
+                float x = rows.Right - 5;
+                // The thumb has its 16 px minimum here (the rows are 3.2M px); at the top it starts 2 px below the rows' top.
+                cx.SimulateMouseMove(new Point(x, rows.Top + 10));
+                cx.SimulateMouseDown(new Point(x, rows.Top + 10));
+                cx.SimulateMouseMove(new Point(x, rows.Top + rows.Height / 2), MouseButton.Left);
+                int middle = state.ScrollHandle.VisibleRange.Start;
+                Assert.True(middle is > N / 2 - N / 20 and < N / 2 + N / 20, $"half way down the track shows row {middle}");
+                cx.SimulateMouseMove(new Point(x, rows.Bottom + 400), MouseButton.Left); // below the grid
+                cx.SimulateMouseUp(new Point(x, rows.Bottom + 400));
+                Assert.Equal(N, state.ScrollHandle.VisibleRange.End, "the last row is in view");
+                Assert.Near(-state.ScrollHandle.Base.MaxOffset.Height, state.ScrollHandle.Offset.Y, 0.01f, "scrolled to the end");
+                cx.SimulateClick(new Point(x, rows.Top + 20)); // the track above the thumb: one page up
+                Assert.True(state.ScrollHandle.VisibleRange.End < N, "a press on the track pages up");
+                Assert.Equal(0, state.Selection.SelectedCount(new IndexRows(N)), "no row was selected");
+                Assert.True(state.Selection.Cursor is null, "no cell cursor");
+                Assert.False(state.FocusHandle!.IsFocused(cx.Window!), "the grid did not take focus");
+            });
+
             t.Test("selection-stable-on-refresh", () =>
             {
                 var keys = Enumerable.Range(0, 1000).Select(i => "r" + i).ToList();

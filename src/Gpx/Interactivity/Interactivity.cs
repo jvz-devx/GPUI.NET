@@ -61,6 +61,7 @@ public sealed partial class Interactivity
         public List<(Type Type, Func<StyleRefinement, StyleRefinement> Style)>? DragOverStyles;
         public List<(Type Type, string Group, StyleRefinement Style)>? GroupDragOverStyles;
         public List<Action<SurfacePointerEvent, Window, App>>? SurfacePointerListeners;
+        public Hitbox? ScrollbarX, ScrollbarY; // this frame's scrollbar strips (Scrollbars.cs), from prepaint to paint
 
         // The rare part of Interactivity.HasHitboxInput, so an element without rare members pays one null check for it.
         public bool HasHitboxInput =>
@@ -243,6 +244,8 @@ public sealed partial class Interactivity
             var offset = owner.ClampScroll(owner.ScrollFor(state), bounds, style, w);
             owner._scrollOffset = offset;
             callback(style, offset, hitbox, w, app, args);
+            // After the children, so the scrollbar strips sit above them.
+            owner.InsertScrollbarHitboxes(hitbox is not null && !style.ScrollbarHidden && style.Visibility != Visibility.Hidden ? owner.ScrollFor(state) : null, style, w);
             if (owner.ScrollFor(state) is { } scroll && (style.OverflowX == Overflow.Scroll || style.OverflowY == Overflow.Scroll) &&
                 w.TakeAutoscroll() is { } reveal)
                 Reveal(scroll, reveal, bounds, style);
@@ -777,26 +780,5 @@ public sealed partial class Interactivity
                 app.StopPropagation(); // consumed: outer scroll containers only get deltas an inner one can't use
             }
         });
-    }
-
-    void PaintScrollbars(ScrollHandle scroll, Bounds bounds, Style style, Window window)
-    {
-        var max = scroll.MaxOffset;
-        const float Thickness = 6, Inset = 2, MinThumb = 16;
-        var color = new Rgba(0, 0, 0, 0.35f);
-        if (max.Height > 0 && style.OverflowY == Overflow.Scroll)
-        {
-            float track = bounds.Height - 2 * Inset;
-            float thumb = MathF.Max(MinThumb, track * bounds.Height / (bounds.Height + max.Height));
-            float top = bounds.Top + Inset + (track - thumb) * (-scroll.Offset.Y / max.Height);
-            window.PaintQuad(new PaintQuad(new Bounds(bounds.Right - Thickness - Inset, top, Thickness, thumb), Corners.All(Thickness / 2), color, Edges.Zero, Rgba.Transparent));
-        }
-        if (max.Width > 0 && style.OverflowX == Overflow.Scroll)
-        {
-            float track = bounds.Width - 2 * Inset;
-            float thumb = MathF.Max(MinThumb, track * bounds.Width / (bounds.Width + max.Width));
-            float left = bounds.Left + Inset + (track - thumb) * (-scroll.Offset.X / max.Width);
-            window.PaintQuad(new PaintQuad(new Bounds(left, bounds.Bottom - Thickness - Inset, thumb, Thickness), Corners.All(Thickness / 2), color, Edges.Zero, Rgba.Transparent));
-        }
     }
 }

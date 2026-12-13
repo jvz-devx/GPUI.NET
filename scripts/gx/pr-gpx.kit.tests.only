@@ -29,6 +29,7 @@ button/focus-visible ring appears for keyboard focus only (paint only)
 button/variants paint their tokens (scene + pixels); sizes set heights
 datagrid/Tabs.Fill + DataGrid.Fill take the parent's height; DataGridState.Focus puts focus on the grid (D-K-workbench-gaps 1, 2)
 datagrid/a narrow grid reveals the cursor column and scrolls the header with the rows
+datagrid/dragging the scrollbar thumb of a 100k-row grid to the bottom shows the last row; presses on it select nothing
 datagrid/a retained header follows column and theme changes and resizes only the current grid state
 datagrid/column resize by dragging the header edge (layout only, rows follow)
 datagrid/copy-tsv

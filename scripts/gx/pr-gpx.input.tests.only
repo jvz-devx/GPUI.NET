@@ -121,6 +121,15 @@ scroll2/line deltas use the line height; precise deltas are pixels; horizontal c
 scroll2/scrollbar thumb is painted for a scrollable container and hidden with ScrollbarHidden
 scroll3/items/ScrollToItem scrolls the minimum distance; TopItem/BottomItem; ScrollToBottomAfterLayout
 scroll3/phases/started, moved and ended (momentum) scroll events all apply their deltas
+scrollbar/dragging the thumb scrolls proportionally and keeps tracking outside the container and the window
+scrollbar/a move without the button pressed ends a drag whose release the window never saw
+scrollbar/a press on the track pages one viewport toward the pointer
+scrollbar/presses on the scrollbar don't reach the content under it or move focus; presses beside it do
+scrollbar/the cursor is an arrow over the scrollbar and while dragging; the wheel still scrolls over it
+scrollbar/the thumb widens and darkens while hovered or dragged
+scrollbar/a horizontal scrollbar drags and pages along x; ScrollbarHidden leaves the edge to the content
+scrollbar/nested containers: the inner scrollbar drags the inner container only
+scrollbar/an invisible scroll container leaves no scrollbar strip over what is behind it
 secure-text/core/AriaSecure exports IsSecure and the grapheme length, never the value; AriaSecure(false) exports the value; an empty secure value has length 0
 secure-text/textinput/IME composition still works; the input method reads back only its own marked text
 secure-text/textinput/copy and cut never reach the clipboard; paste still works
