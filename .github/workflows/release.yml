@@ -1,7 +1,7 @@
 name: Release
 
 # Packs, verifies and publishes the Gpx.* NuGet packages (docs/PACKAGING.md#release-workflow).
-#   Tag push v<version> (v0.1.0-preview.1, v1.0.0): GitHub Release + nuget.org push (the push only when NUGET_API_KEY is set).
+#   Tag push v<version> (v0.1.0-preview.1, v1.0.0): GitHub Release + nuget.org push via trusted publishing (the push only when the NUGET_USER variable is set).
 #   Manual run: version + dry_run. A dry run (the default) builds and verifies only: no tag, no GitHub Release, no push.
 #   A manual run with dry_run=false creates tag v<version> at the selected commit and refuses a tag that already exists.
 on:
@@ -312,8 +312,11 @@ jobs:
     if: needs.pack.outputs.dry_run == 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # The nuget.org trusted publishing policy is limited to this environment; its required reviewers approve each publication.
+    environment: release
     permissions:
       contents: write
+      id-token: write # GitHub OIDC token for nuget.org trusted publishing
     concurrency:
       group: publish-${{ needs.pack.outputs.version }}
       cancel-in-progress: false
@@ -377,15 +380,30 @@ jobs:
           gh release create "${args[@]}"
           check_tag
           echo "created=true" >> "$GITHUB_OUTPUT"
-      - name: Push to nuget.org
+      # Trusted publishing: exchange the job's OIDC token for a one-hour nuget.org key right before the push.
+      - name: Check nuget.org publishing is configured
+        id: nuget
         if: steps.release.outputs.created == 'true'
         env:
-          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+          NUGET_USER: ${{ vars.NUGET_USER }}
         run: |
-          if [ -z "$NUGET_API_KEY" ]; then
-            echo "::warning::NUGET_API_KEY is not configured: packages were not pushed to nuget.org. They are attached to the GitHub Release."
-            exit 0
+          if [ -z "$NUGET_USER" ]; then
+            echo "::warning::The NUGET_USER variable is not set: packages were not pushed to nuget.org. They are attached to the GitHub Release."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
           fi
+      - name: Log in to nuget.org
+        id: login
+        if: steps.nuget.outputs.enabled == 'true'
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: ${{ vars.NUGET_USER }}
+      - name: Push to nuget.org
+        if: steps.nuget.outputs.enabled == 'true'
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: |
           for p in feed/*.nupkg; do
             dotnet nuget push "$p" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json
           done

@@ -340,7 +340,12 @@ baseline. Windows, macOS and the write-enabled publication job remain on GitHub-
    wgpu and software window checks under Xvfb. None of the consumer jobs repacks the sources.
 4. A dry run ends before publication. Otherwise a separate job verifies the same artifact and tested commit.
    An existing release, a manual tag collision or any package version already on NuGet stops publication.
-5. After creating the GitHub Release, the job pushes the packages only if `NUGET_API_KEY` is configured.
+5. The publish job runs in the GitHub environment `release`; its required reviewers approve each publication before
+   anything is created. After creating the GitHub Release, the job pushes to nuget.org with
+   [trusted publishing](https://learn.microsoft.com/nuget/nuget-org/trusted-publishing): `NuGet/login` exchanges the
+   job's GitHub OIDC token for a one-hour API key, so no long-lived key is stored. It pushes only when the repository
+   variable `NUGET_USER` (the nuget.org profile name) is set. The nuget.org policy allows owner `jvz-devx`, repository
+   `GPUI.NET`, workflow `release.yml`, environment `release`, and the packages `Gpx` and `Gpx.*`.
    Never retry a partial publication with newly built packages. Verify the original tag, the release manifest
    and all asset checksums before manually recovering any missing packages from those exact assets.
 
