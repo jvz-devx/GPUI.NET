@@ -138,5 +138,68 @@ static class WindowsRendererSelectionTests
             Assert.Equal(new IntSize(210, 130), D3D11Presentation.ChooseBufferSize(start, new(210, 130), composition: false));
             Assert.Equal(new IntSize(1, 16384), D3D11Presentation.ChooseBufferSize(start, new(0, 20000), composition: false));
         });
+
+        tests.Test("windows renderer: Direct3D11 damage tracker diffs changed instances, order-moved suffixes, area limit and batch overlap", () =>
+        {
+            var tracker = new D3D11DamageTracker();
+            var size = new IntSize(200, 100);
+            var clip = new Bounds(0, 0, 200, 100);
+            Quad Q(uint order, float x, float y, float w, float h, Rgba c) =>
+                new() { Order = order, Bounds = new(x, y, w, h), ContentMask = clip, Background = c };
+
+            int writes = 0, writtenBytes = 0;
+            void Write(ReadOnlySpan<byte> _, int __, int count) { writes++; writtenBytes += count; }
+
+            // Frame 1: first frame is always full.
+            Quad[] f1 = [Q(0, 0, 0, 40, 20, Rgba.White), Q(1, 10, 10, 10, 10, Rgba.Black), Q(2, 150, 70, 20, 10, Rgba.White)];
+            tracker.Begin(size, Rgba.Black, hasPreviousFrame: false, hasPathsOrSurfaces: false);
+            tracker.DiffKind<Quad>(PrimitiveKind.Quad, f1, rewrite: false, Write);
+            tracker.Finish();
+            Assert.Null(tracker.Scissor());
+            Assert.Equal(1, writes);
+
+            // Frame 2: identical -> empty damage and zero uploads.
+            writes = writtenBytes = 0;
+            tracker.Begin(size, Rgba.Black, hasPreviousFrame: true, hasPathsOrSurfaces: false);
+            tracker.DiffKind<Quad>(PrimitiveKind.Quad, f1, rewrite: false, Write);
+            tracker.Finish();
+            Assert.Equal(new IntBounds(0, 0, 0, 0), tracker.Scissor());
+            Assert.Equal(0, writes);
+            Assert.Equal(0, writtenBytes);
+
+            // Frame 3: only middle quad changes -> uploads only that one quad, damage tightly bounds it.
+            Quad[] f3 = [f1[0], Q(1, 12, 10, 10, 10, Rgba.White), f1[2]];
+            writes = writtenBytes = 0;
+            tracker.Begin(size, Rgba.Black, hasPreviousFrame: true, hasPathsOrSurfaces: false);
+            int uploaded = tracker.DiffKind<Quad>(PrimitiveKind.Quad, f3, rewrite: false, Write);
+            tracker.Finish();
+            Assert.True(tracker.Scissor().HasValue);
+            var sc3 = tracker.Scissor()!.Value;
+            Assert.Equal(new IntBounds(9, 9, 14, 12), sc3);
+            Assert.Equal(1, writes);
+            Assert.Equal(System.Runtime.InteropServices.Marshal.SizeOf<Quad>(), uploaded);
+            Assert.True(D3D11DamageTracker.BatchOverlaps<Quad>(f3, 0, 2, sc3));
+            Assert.False(D3D11DamageTracker.BatchOverlaps<Quad>(f3, 2, 1, sc3));
+
+            // Frame 4: inserting a small quad shifts trailing Order by +1; suffix is NOT damage.
+            Quad[] f4 = [f3[0], f3[1], Q(2, 50, 50, 8, 8, Rgba.White), Q(3, 150, 70, 20, 10, Rgba.White)];
+            tracker.Begin(size, Rgba.Black, hasPreviousFrame: true, hasPathsOrSurfaces: false);
+            tracker.DiffKind<Quad>(PrimitiveKind.Quad, f4, rewrite: false, Write);
+            tracker.Finish();
+            Assert.Equal(new IntBounds(49, 49, 10, 10), tracker.Scissor());
+
+            // Frame 5: damage over 60% of viewport falls back to full redraw.
+            Quad[] f5 = [Q(0, 0, 0, 190, 90, Rgba.Black), f4[1], f4[2], f4[3]];
+            tracker.Begin(size, Rgba.Black, hasPreviousFrame: true, hasPathsOrSurfaces: false);
+            tracker.DiffKind<Quad>(PrimitiveKind.Quad, f5, rewrite: false, Write);
+            tracker.Finish();
+            Assert.Null(tracker.Scissor());
+
+            // Frame 6: clear color change forces full redraw.
+            tracker.Begin(size, Rgba.White, hasPreviousFrame: true, hasPathsOrSurfaces: false);
+            tracker.DiffKind<Quad>(PrimitiveKind.Quad, f5, rewrite: false, Write);
+            tracker.Finish();
+            Assert.Null(tracker.Scissor());
+        });
     }
 }

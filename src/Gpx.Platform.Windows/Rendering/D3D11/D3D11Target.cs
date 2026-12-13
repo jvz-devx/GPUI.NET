@@ -47,6 +47,17 @@ internal sealed unsafe class D3D11Target : IDisposable
         ((delegate* unmanaged[Stdcall]<nint, nint, nint, void>)Slot(context, Vt.ID3D11DeviceContext.CopyResource))
             (context, destination, _texture);
 
+    public void CopyRegionTo(nint context, nint destination, IntBounds rect)
+    {
+        int left = Math.Clamp(rect.X, 0, Size.Width), top = Math.Clamp(rect.Y, 0, Size.Height);
+        int right = Math.Clamp(rect.X + rect.Width, left, Size.Width), bottom = Math.Clamp(rect.Y + rect.Height, top, Size.Height);
+        if (right <= left || bottom <= top) return;
+        uint* box = stackalloc uint[6] { (uint)left, (uint)top, 0, (uint)right, (uint)bottom, 1 };
+        ((delegate* unmanaged[Stdcall]<nint, nint, uint, uint, uint, uint, nint, uint, uint*, void>)
+            Slot(context, Vt.ID3D11DeviceContext.CopySubresourceRegion))
+            (context, destination, 0, (uint)left, (uint)top, 0, _texture, 0, box);
+    }
+
     public RgbaImage Capture(nint device, nint context, IntSize clientSize)
     {
         if (_staging == 0) CreateTexture(device, staging: true, ref _staging);

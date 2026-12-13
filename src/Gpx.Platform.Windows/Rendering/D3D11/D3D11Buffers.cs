@@ -17,31 +17,41 @@ internal unsafe struct D3D11Instances : IDisposable
     {
         if (data.IsEmpty) return;
         uint length = checked((uint)data.Length * (uint)sizeof(T));
-        if (length > _capacity)
+        EnsureCapacity(gpu, length);
+        WriteBytes(gpu, MemoryMarshal.AsBytes(data), 0, (int)length);
+    }
+
+    internal bool EnsureCapacity(D3D11Device gpu, uint length)
+    {
+        if (length == 0 || length <= _capacity) return false;
+        uint capacity = BitOperations.RoundUpToPowerOf2(Math.Max(4096u, length));
+        if (capacity == 0) throw new ArgumentOutOfRangeException(nameof(length));
+        nint next = D3D11Pipeline.Buffer(gpu.Device, capacity, constant: false), view = 0;
+        // D3D11_SHADER_RESOURCE_VIEW_DESC: R32_TYPELESS, BUFFEREX, first word, word count, RAW.
+        uint* desc = stackalloc uint[6] { 39, 11, 0, capacity / 4, 1, 0 };
+        try
         {
-            uint capacity = BitOperations.RoundUpToPowerOf2(Math.Max(4096u, length));
-            if (capacity == 0) throw new ArgumentOutOfRangeException(nameof(data));
-            nint next = D3D11Pipeline.Buffer(gpu.Device, capacity, constant: false), view = 0;
-            // D3D11_SHADER_RESOURCE_VIEW_DESC: R32_TYPELESS, BUFFEREX, first word, word count, RAW.
-            uint* desc = stackalloc uint[6] { 39, 11, 0, capacity / 4, 1, 0 };
-            try
-            {
-                Check(((delegate* unmanaged[Stdcall]<nint, nint, uint*, nint*, int>)
-                    Slot(gpu.Device, Vt.ID3D11Device.CreateShaderResourceView))
-                    (gpu.Device, next, desc, &view), "CreateShaderResourceView (instances)");
-            }
-            catch { Release(ref next); throw; }
-            Dispose();
-            _buffer = next;
-            _view = view;
-            _capacity = capacity;
+            Check(((delegate* unmanaged[Stdcall]<nint, nint, uint*, nint*, int>)
+                Slot(gpu.Device, Vt.ID3D11Device.CreateShaderResourceView))
+                (gpu.Device, next, desc, &view), "CreateShaderResourceView (instances)");
         }
-        // Update only the initialized byte range, not the spare capacity of the GPU buffer.
-        uint* box = stackalloc uint[6] { 0, 0, 0, length, 1, 1 };
-        fixed (T* p = data)
+        catch { Release(ref next); throw; }
+        Dispose();
+        _buffer = next;
+        _view = view;
+        _capacity = capacity;
+        return true;
+    }
+
+    internal void WriteBytes(D3D11Device gpu, ReadOnlySpan<byte> bytes, int offset, int count)
+    {
+        if (count <= 0) return;
+        // Update only the changed byte range, not the spare capacity of the GPU buffer.
+        uint* box = stackalloc uint[6] { (uint)offset, 0, 0, (uint)(offset + count), 1, 1 };
+        fixed (byte* p = bytes)
             ((delegate* unmanaged[Stdcall]<nint, nint, uint, uint*, void*, uint, uint, void>)
                 Slot(gpu.Context, Vt.ID3D11DeviceContext.UpdateSubresource))
-                (gpu.Context, _buffer, 0, box, p, 0, 0);
+                (gpu.Context, _buffer, 0, box, p + offset, 0, 0);
     }
 
     public void Dispose()

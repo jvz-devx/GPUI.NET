@@ -42,19 +42,27 @@ internal sealed unsafe partial class D3D11Device : IDisposable
     static readonly Lazy<nint> s_dcompCreateDevice = new(LoadDCompCreateDevice);
 
     readonly nint _hwnd;
-    nint _device, _context, _swapChain;
+    nint _device, _context, _context1, _swapChain, _swapChain1;
     nint _dcompDevice, _dcompTarget, _dcompVisual;
+    bool _clearViewSupported;
+    int _fullCopiesRemaining = 2;
+    bool _needsFullPresent = true;
+    IntBounds? _prevPresentedDirty;
     D3D11Target _target;
     IntSize _size;
 
     public nint Device => _device;
     public nint Context => _context;
+    public nint Context1 => _context1;
+    public bool SupportsPartialClear => _context1 != 0 && _clearViewSupported;
     public RendererInfo Info { get; }
     public IntSize Size => _size;
     public IntSize BufferSize => _target.Size;
     public nint TargetView => _target.View;
     public bool UsesComposition => _dcompTarget != 0;
     internal int SwapChainResizes { get; private set; }
+    internal long PartialPresents { get; private set; }
+    internal long FullPresents { get; private set; }
     internal bool CaptureSwapChainForTest { get; set; }
     internal RgbaImage? LastSwapChainCaptureForTest { get; private set; }
 
@@ -67,11 +75,23 @@ internal sealed unsafe partial class D3D11Device : IDisposable
             fixed (nint* device = &_device, context = &_context)
                 Check(D3D11CreateDevice(0, warp ? 5 /* WARP */ : 1 /* HARDWARE */, 0, 0, &level, 1, 7 /* D3D11_SDK_VERSION */,
                     device, null, context), warp ? "D3D11CreateDevice (WARP FL11_0)" : "D3D11CreateDevice (hardware FL11_0)");
+            QueryContext1();
             _size = D3D11Presentation.TargetSize(size);
             Info = InitializeDxgi(_size, warp);
             _target = new D3D11Target(_device, _size);
         }
         catch { Dispose(); throw; }
+    }
+
+    void QueryContext1()
+    {
+        nint ctx1 = 0;
+        if (Com.QueryInterface((void*)_context, Iid.IID_ID3D11DeviceContext1, (void**)&ctx1) < 0) return;
+        _context1 = ctx1;
+        D3D11_FEATURE_DATA_D3D11_OPTIONS options = default;
+        int hr = ((delegate* unmanaged[Stdcall]<nint, int, void*, uint, int>)Slot(_device, Vt.ID3D11Device.CheckFeatureSupport))
+            (_device, 5 /* D3D11_FEATURE_D3D11_OPTIONS */, &options, (uint)sizeof(D3D11_FEATURE_DATA_D3D11_OPTIONS));
+        _clearViewSupported = hr >= 0 && options.ClearView != 0;
     }
 
     // Use the device's actual adapter and its factory, including on hybrid GPU systems.
@@ -132,11 +152,15 @@ internal sealed unsafe partial class D3D11Device : IDisposable
             {
                 Width = (uint)size.Width, Height = (uint)size.Height, Format = D3D11Target.Rgba8, SampleCount = 1,
                 BufferUsage = 0x20 /* DXGI_USAGE_RENDER_TARGET_OUTPUT */, BufferCount = 2,
-                SwapEffect = 4 /* DXGI_SWAP_EFFECT_FLIP_DISCARD */, AlphaMode = 3 /* DXGI_ALPHA_MODE_IGNORE */,
+                SwapEffect = 3 /* DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL */, AlphaMode = 3 /* DXGI_ALPHA_MODE_IGNORE */,
             };
             if (D3D11Presentation.WantsComposition(Environment.GetEnvironmentVariable("GPX_D3D11_PRESENTATION"))
                 && TryCreateCompositionSwapChain(dxgiDevice, factory, &desc))
+            {
+                QuerySwapChain1();
+                InvalidateSwapChainHistory();
                 return;
+            }
 
             fixed (nint* chain = &_swapChain)
                 Check(((delegate* unmanaged[Stdcall]<nint, nint, nint, DXGI_SWAP_CHAIN_DESC1*, nint, nint, nint*, int>)
@@ -144,8 +168,24 @@ internal sealed unsafe partial class D3D11Device : IDisposable
                     "IDXGIFactory2.CreateSwapChainForHwnd");
             Check(((delegate* unmanaged[Stdcall]<nint, nint, uint, int>)Slot(factory, Vt.IDXGIFactory2.MakeWindowAssociation))
                 (factory, _hwnd, 2 /* DXGI_MWA_NO_ALT_ENTER */), "IDXGIFactory2.MakeWindowAssociation");
+            QuerySwapChain1();
+            InvalidateSwapChainHistory();
         }
         finally { Release(ref factory); }
+    }
+
+    void QuerySwapChain1()
+    {
+        nint chain1 = 0;
+        if (_swapChain != 0 && Com.QueryInterface((void*)_swapChain, Iid.IID_IDXGISwapChain1, (void**)&chain1) >= 0)
+            _swapChain1 = chain1;
+    }
+
+    internal void InvalidateSwapChainHistory()
+    {
+        _fullCopiesRemaining = 2;
+        _needsFullPresent = true;
+        _prevPresentedDirty = null;
     }
 
     bool TryCreateCompositionSwapChain(nint dxgiDevice, nint factory, DXGI_SWAP_CHAIN_DESC1* desc)
@@ -207,6 +247,7 @@ internal sealed unsafe partial class D3D11Device : IDisposable
                         Slot(_swapChain, Vt.IDXGISwapChain.ResizeBuffers))
                         (_swapChain, 0, (uint)nextBuffer.Width, (uint)nextBuffer.Height, 0, 0), "IDXGISwapChain.ResizeBuffers");
                     SwapChainResizes++;
+                    InvalidateSwapChainHistory();
                 }
             }
             catch { next.Dispose(); throw; }
@@ -218,17 +259,24 @@ internal sealed unsafe partial class D3D11Device : IDisposable
         _size = size;
     }
 
-    public bool Present()
+    public bool Present(IntBounds? dirty = null)
     {
         ObjectDisposedException.ThrowIf(_device == 0, this);
         if (_swapChain == 0) return false;
         // Flip chains don't normally return DXGI_STATUS_OCCLUDED. Skip known invisible HWNDs.
         if (User32.IsIconic(_hwnd) != 0 || User32.IsWindowVisible(_hwnd) == 0)
         {
+            InvalidateSwapChainHistory();
             Check(((delegate* unmanaged[Stdcall]<nint, int>)Slot(_device, Vt.ID3D11Device.GetDeviceRemovedReason))(_device),
                 "ID3D11Device.GetDeviceRemovedReason");
             return false;
         }
+
+        // With FLIP_SEQUENTIAL and BufferCount=2, buffer 0 holds frame N-2. Priming both buffers on
+        // full frames and copying (prevDirty union curDirty) on partial frames keeps buffer 0 exact
+        // while letting Present1 report only curDirty to DWM.
+        bool canPresentPartial = _swapChain1 != 0 && !_needsFullPresent && dirty.HasValue;
+        if (!dirty.HasValue) _fullCopiesRemaining = 2;
 
         // Never bind or retain a back buffer: ResizeBuffers requires all references to be gone.
         nint buffer = 0;
@@ -237,14 +285,73 @@ internal sealed unsafe partial class D3D11Device : IDisposable
             Guid iid = Iid.IID_ID3D11Texture2D;
             Check(((delegate* unmanaged[Stdcall]<nint, uint, Guid*, nint*, int>)Slot(_swapChain, Vt.IDXGISwapChain.GetBuffer))
                 (_swapChain, 0, &iid, &buffer), "IDXGISwapChain.GetBuffer");
-            _target.CopyTo(_context, buffer);
+            if (_fullCopiesRemaining > 0 || !dirty.HasValue)
+            {
+                _target.CopyTo(_context, buffer);
+                if (_fullCopiesRemaining > 0) _fullCopiesRemaining--;
+            }
+            else
+            {
+                var cur = dirty.Value;
+                bool hasPrev = _prevPresentedDirty is { Width: > 0, Height: > 0 };
+                bool hasCur = cur.Width > 0 && cur.Height > 0;
+                if (hasPrev && hasCur)
+                {
+                    var prev = _prevPresentedDirty!.Value;
+                    int ul = Math.Min(prev.X, cur.X), ut = Math.Min(prev.Y, cur.Y);
+                    int ur = Math.Max(prev.X + prev.Width, cur.X + cur.Width), ub = Math.Max(prev.Y + prev.Height, cur.Y + cur.Height);
+                    long unionArea = (long)(ur - ul) * (ub - ut);
+                    long sumArea = (long)prev.Width * prev.Height + (long)cur.Width * cur.Height;
+                    if (unionArea <= sumArea * 2)
+                        _target.CopyRegionTo(_context, buffer, new(ul, ut, ur - ul, ub - ut));
+                    else
+                    {
+                        _target.CopyRegionTo(_context, buffer, prev);
+                        _target.CopyRegionTo(_context, buffer, cur);
+                    }
+                }
+                else if (hasPrev) _target.CopyRegionTo(_context, buffer, _prevPresentedDirty!.Value);
+                else if (hasCur) _target.CopyRegionTo(_context, buffer, cur);
+            }
             if (CaptureSwapChainForTest)
                 LastSwapChainCaptureForTest = D3D11Target.ReadbackTexture(_device, _context, buffer, _target.Size);
         }
         finally { Release(ref buffer); }
-        int hr = ((delegate* unmanaged[Stdcall]<nint, uint, uint, int>)Slot(_swapChain, Vt.IDXGISwapChain.Present))(_swapChain, 1, 0);
-        Check(hr, "IDXGISwapChain.Present");
-        return hr != 0x087a0001; // DXGI_STATUS_OCCLUDED
+
+        int hr;
+        if (canPresentPartial)
+        {
+            var cur = dirty!.Value;
+            RECT r = cur.Width > 0 && cur.Height > 0
+                ? new RECT { left = cur.X, top = cur.Y, right = cur.X + cur.Width, bottom = cur.Y + cur.Height }
+                : new RECT { left = 0, top = 0, right = 1, bottom = 1 };
+            var pp = new DXGI_PRESENT_PARAMETERS { DirtyRectsCount = 1, pDirtyRects = &r };
+            hr = ((delegate* unmanaged[Stdcall]<nint, uint, uint, DXGI_PRESENT_PARAMETERS*, int>)
+                Slot(_swapChain1, Vt.IDXGISwapChain1.Present1))(_swapChain1, 1, 0, &pp);
+            Check(hr, "IDXGISwapChain1.Present1");
+            if (hr == 0x087a0001) { InvalidateSwapChainHistory(); return false; }
+            _prevPresentedDirty = cur.Width > 0 && cur.Height > 0 ? cur : null;
+            PartialPresents++;
+            return true;
+        }
+
+        if (_swapChain1 != 0)
+        {
+            var pp = new DXGI_PRESENT_PARAMETERS();
+            hr = ((delegate* unmanaged[Stdcall]<nint, uint, uint, DXGI_PRESENT_PARAMETERS*, int>)
+                Slot(_swapChain1, Vt.IDXGISwapChain1.Present1))(_swapChain1, 1, 0, &pp);
+            Check(hr, "IDXGISwapChain1.Present1");
+        }
+        else
+        {
+            hr = ((delegate* unmanaged[Stdcall]<nint, uint, uint, int>)Slot(_swapChain, Vt.IDXGISwapChain.Present))(_swapChain, 1, 0);
+            Check(hr, "IDXGISwapChain.Present");
+        }
+        if (hr == 0x087a0001) { InvalidateSwapChainHistory(); return false; }
+        _needsFullPresent = false;
+        _prevPresentedDirty = dirty is { Width: > 0, Height: > 0 } d ? d : null;
+        FullPresents++;
+        return true;
     }
 
     public RgbaImage Capture()
@@ -286,6 +393,7 @@ internal sealed unsafe partial class D3D11Device : IDisposable
     {
         _target?.Dispose();
         ReleaseComposition();
+        Release(ref _swapChain1);
         Release(ref _swapChain);
         if (_context != 0)
         {
@@ -293,6 +401,7 @@ internal sealed unsafe partial class D3D11Device : IDisposable
             ((delegate* unmanaged[Stdcall]<nint, void>)Slot(_context, Vt.ID3D11DeviceContext.ClearState))(_context);
             ((delegate* unmanaged[Stdcall]<nint, void>)Slot(_context, Vt.ID3D11DeviceContext.Flush))(_context);
         }
+        Release(ref _context1);
         Release(ref _context);
         Release(ref _device);
     }

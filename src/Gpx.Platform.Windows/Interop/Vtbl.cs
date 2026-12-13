@@ -12,6 +12,7 @@ internal static class Iid
     public static readonly Guid IID_IDXGIFactory2 = new("50c83a1c-e072-4c48-87b0-3630fa36a6d0");
     public static readonly Guid IID_IDXGISwapChain1 = new("790a45f7-0d42-4876-983a-0a55cfe6f4aa");
     public static readonly Guid IID_IDCompositionDevice = new("c37ea93a-e7aa-450d-b16f-9746cb0407f3");
+    public static readonly Guid IID_ID3D11DeviceContext1 = new("bb2c6faa-b5fb-4082-8e6b-388b8cfa90e1");
     public static readonly Guid IID_ID3D11Texture2D = new("6f15aaf2-d208-4e89-9ab4-489535d34f9c");
     public static readonly Guid IID_IDWriteFactory = new("b859ee5a-d838-4b5b-a2e8-1adc7d93db48");
     public static readonly Guid IID_IDWriteFactory2 = new("0439fc60-ca44-4994-8dee-3a9af7b732ec");
@@ -60,7 +61,7 @@ internal static class Vt
         public const int CreateSwapChainForComposition = 24; }
     public static class IDXGISwapChain { public const int Present = 8; public const int GetBuffer = 9;
         public const int ResizeBuffers = 13; }
-    public static class IDXGISwapChain1 { public const int GetDesc1 = 18; }
+    public static class IDXGISwapChain1 { public const int GetDesc1 = 18; public const int Present1 = 22; }
     public static class IDCompositionDevice { public const int Commit = 3; public const int CreateTargetForHwnd = 6;
         public const int CreateVisual = 7; }
     public static class IDCompositionTarget { public const int SetRoot = 3; }
@@ -79,6 +80,7 @@ internal static class Vt
         public const int CopyResource = 47;
         public const int UpdateSubresource = 48; public const int ClearRenderTargetView = 50; public const int ClearState = 110;
         public const int Flush = 111; }
+    public static class ID3D11DeviceContext1 { public const int ClearView = 132; }
     public static class IRawElementProviderSimple { public const int get_ProviderOptions = 3; public const int GetPatternProvider = 4;
         public const int GetPropertyValue = 5; public const int get_HostRawElementProvider = 6; }
     public static class IRawElementProviderFragment { public const int Navigate = 3; public const int GetRuntimeId = 4;

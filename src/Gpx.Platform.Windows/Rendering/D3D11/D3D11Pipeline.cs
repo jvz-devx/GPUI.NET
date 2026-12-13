@@ -12,15 +12,17 @@ internal sealed unsafe class D3D11Pipeline : IDisposable
 {
     internal const int Coverage = (int)PrimitiveKind.InsetShadow + 1;
     readonly nint[] _vertex = new nint[Coverage + 1], _pixel = new nint[Coverage + 1];
-    readonly nint _context;
-    nint _sampler, _rasterizer, _over, _add;
-    nint _viewport, _offset;
+    readonly nint _context, _context1;
+    nint _sampler, _rasterizer, _over, _add, _replace;
+    nint _viewport, _offset, _fill, _fillView;
+    IntSize _viewportSize;
     int _current = -1;
     int _vertexStart = -1, _instanceStart = -1;
 
     internal D3D11Pipeline(D3D11Device gpu)
     {
         _context = gpu.Context;
+        _context1 = gpu.Context1;
         nint device = gpu.Device;
         try
         {
@@ -36,8 +38,15 @@ internal sealed unsafe class D3D11Pipeline : IDisposable
             if (stream.Position != stream.Length) throw new InvalidDataException("Unexpected D3D11 shader count");
             _viewport = Buffer(device, 16, constant: true);
             _offset = Buffer(device, 16, constant: true);
-            _over = Blend(device, additive: false);
-            _add = Blend(device, additive: true);
+            _over = Blend(device, enabled: true, additive: false);
+            _add = Blend(device, enabled: true, additive: true);
+            _replace = Blend(device, enabled: false, additive: false);
+            _fill = Buffer(device, (uint)sizeof(Quad), constant: false);
+            uint* fillDesc = stackalloc uint[6] { 39, 11, 0, (uint)sizeof(Quad) / 4, 1, 0 };
+            fixed (nint* fv = &_fillView)
+                Check(((delegate* unmanaged[Stdcall]<nint, nint, uint*, nint*, int>)
+                    Slot(device, Vt.ID3D11Device.CreateShaderResourceView))(device, _fill, fillDesc, fv),
+                    "CreateShaderResourceView (fill)");
             // Solid, no cull, depth clip, scissor and multisample enabled.
             var raster = new RasterizerDesc { FillMode = 3, CullMode = 1, DepthClip = 1, Scissor = 1, Multisample = 1 };
             fixed (nint* state = &_rasterizer)
@@ -72,11 +81,11 @@ internal sealed unsafe class D3D11Pipeline : IDisposable
         return shader;
     }
 
-    static nint Blend(nint device, bool additive)
+    static nint Blend(nint device, bool enabled, bool additive)
     {
-        // Premultiplied over (ONE, INV_SRC_ALPHA), or additive winding counts (ONE, ONE).
+        // Premultiplied over (ONE, INV_SRC_ALPHA), additive winding counts (ONE, ONE), or unblended replace.
         uint dst = additive ? 2u : 6u;
-        var desc = new BlendDesc { Enabled = 1, Src = 2, Dest = dst, Op = 1, SrcAlpha = 2, DestAlpha = dst, AlphaOp = 1, WriteMask = 15 };
+        var desc = new BlendDesc { Enabled = enabled ? 1u : 0u, Src = 2, Dest = dst, Op = 1, SrcAlpha = 2, DestAlpha = dst, AlphaOp = 1, WriteMask = 15 };
         nint result = 0;
         Check(((delegate* unmanaged[Stdcall]<nint, BlendDesc*, nint*, int>)Slot(device, Vt.ID3D11Device.CreateBlendState))
             (device, &desc, &result), "CreateBlendState");
@@ -93,7 +102,7 @@ internal sealed unsafe class D3D11Pipeline : IDisposable
         return result;
     }
 
-    internal void Begin(nint target, IntSize size, Rgba color, bool coverage)
+    internal void Begin(nint target, IntSize size, Rgba color, bool coverage, IntBounds? scissor = null)
     {
         // The coverage SRV must be unbound before it can become the next render target.
         BindTexture(2, 0);
@@ -106,13 +115,44 @@ internal sealed unsafe class D3D11Pipeline : IDisposable
         float* viewport = stackalloc float[6] { 0, 0, size.Width, size.Height, 0, 1 };
         ((delegate* unmanaged[Stdcall]<nint, uint, float*, void>)Slot(_context, Vt.ID3D11DeviceContext.RSSetViewports))
             (_context, 1, viewport);
-        Scissor(0, 0, size.Width, size.Height);
+        if (size != _viewportSize)
+        {
+            float* globals = stackalloc float[4] { size.Width, size.Height, 0, 0 };
+            Update(_viewport, globals);
+            _viewportSize = size;
+        }
         float a = Math.Clamp(color.A, 0, 1);
-        float* clear = stackalloc float[4] { color.R * a, color.G * a, color.B * a, a };
-        ((delegate* unmanaged[Stdcall]<nint, nint, float*, void>)Slot(_context, Vt.ID3D11DeviceContext.ClearRenderTargetView))
-            (_context, target, clear);
-        float* globals = stackalloc float[4] { size.Width, size.Height, 0, 0 };
-        Update(_viewport, globals);
+        if (scissor is { } rect)
+        {
+            Scissor(rect.X, rect.Y, rect.Width, rect.Height);
+            if (a > 0f)
+            {
+                // Replace-blend quad avoids ID3D11DeviceContext1.ClearView's driver state save/restore on non-transparent clears.
+                var whole = new Bounds(rect.X, rect.Y, rect.Width, rect.Height);
+                var q = new Quad { Bounds = whole, ContentMask = whole, Background = Background.Solid(color with { A = a }) };
+                Update(_fill, &q);
+                ((delegate* unmanaged[Stdcall]<nint, nint, float*, uint, void>)Slot(_context, Vt.ID3D11DeviceContext.OMSetBlendState))
+                    (_context, _replace, null, uint.MaxValue);
+                _current = -1;
+                Draw((int)PrimitiveKind.Quad, _fillView, 0, 1, 0, 4);
+                ((delegate* unmanaged[Stdcall]<nint, nint, float*, uint, void>)Slot(_context, Vt.ID3D11DeviceContext.OMSetBlendState))
+                    (_context, _over, null, uint.MaxValue);
+            }
+            else
+            {
+                float* clear = stackalloc float[4] { 0, 0, 0, 0 };
+                int* clearRect = stackalloc int[4] { rect.X, rect.Y, rect.X + rect.Width, rect.Y + rect.Height };
+                ((delegate* unmanaged[Stdcall]<nint, nint, float*, int*, uint, void>)Slot(_context1, Vt.ID3D11DeviceContext1.ClearView))
+                    (_context1, target, clear, clearRect, 1);
+            }
+        }
+        else
+        {
+            Scissor(0, 0, size.Width, size.Height);
+            float* clear = stackalloc float[4] { color.R * a, color.G * a, color.B * a, a };
+            ((delegate* unmanaged[Stdcall]<nint, nint, float*, void>)Slot(_context, Vt.ID3D11DeviceContext.ClearRenderTargetView))
+                (_context, target, clear);
+        }
         _current = -1;
     }
 
@@ -162,8 +202,8 @@ internal sealed unsafe class D3D11Pipeline : IDisposable
     public void Dispose()
     {
         Release(ref _sampler); Release(ref _rasterizer);
-        Release(ref _over); Release(ref _add);
-        Release(ref _viewport); Release(ref _offset);
+        Release(ref _over); Release(ref _add); Release(ref _replace);
+        Release(ref _viewport); Release(ref _offset); Release(ref _fillView); Release(ref _fill);
         for (int i = 0; i < _vertex.Length; i++) { Release(ref _vertex[i]); Release(ref _pixel[i]); }
     }
 

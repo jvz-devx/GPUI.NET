@@ -17,6 +17,7 @@ internal sealed class D3D11Renderer : IRenderer, IPresentationResult, ISurfaceHo
     readonly AtlasFrame _frame = new();
     readonly PathCoveragePlan _paths = new();
     readonly D3D11Coverage _coverage = new();
+    readonly D3D11DamageTracker _damage = new();
     D3D11Instances _vertices;
     PrimitiveBatch[] _batches = [];
     readonly bool _window;
@@ -27,6 +28,13 @@ internal sealed class D3D11Renderer : IRenderer, IPresentationResult, ISurfaceHo
     bool _disposed, _hasFrame, _fallbackRequested;
     long _blockedSince;
     IntSize _requested;
+
+    internal bool PartialRedraw { get; set; } = Environment.GetEnvironmentVariable("GPX_D3D11_PARTIAL") != "0";
+    internal long PartialFrames { get; private set; }
+    internal long FullFrames { get; private set; }
+    internal IntBounds? LastDamage { get; private set; }
+    internal long LastFrameBytesUploaded { get; private set; }
+    internal long LastFrameDraws { get; private set; }
 
     // Only the native test harness requests WARP. Window selection always requires hardware.
     internal D3D11Renderer(nint hwnd, IntSize devicePixels, float scaleFactor, bool warp = false)
@@ -95,6 +103,7 @@ internal sealed class D3D11Renderer : IRenderer, IPresentationResult, ISurfaceHo
         LastDrawPresented = false;
         if (_window && PresentPrecondition?.Invoke() is { } reason)
         {
+            _gpu.InvalidateSwapChainHistory();
             if (PresentBlockedReason is null) _blockedSince = Environment.TickCount64;
             PresentBlockedReason = reason;
             if (Environment.TickCount64 - _blockedSince >= 2000) RequestFallback(reason);
@@ -107,35 +116,72 @@ internal sealed class D3D11Renderer : IRenderer, IPresentationResult, ISurfaceHo
             _gpu.Resize(_requested);
             _frame.Update(scene, _atlas.FrameImages);
             int count = _frame.CollectBatches(scene, ref _batches);
-            Upload(PrimitiveKind.Shadow, scene.Shadows.AsSpan());
-            Upload(PrimitiveKind.Quad, scene.Quads.AsSpan());
-            Upload(PrimitiveKind.Underline, scene.Underlines.AsSpan());
-            Upload<MonochromeSpriteData>(PrimitiveKind.MonochromeSprite, _frame.Monos);
-            Upload<PolychromeSpriteData>(PrimitiveKind.PolychromeSprite, _frame.Polys);
-            Upload(PrimitiveKind.Surface, scene.Surfaces.AsSpan());
-            Upload(PrimitiveKind.InsetShadow, scene.InsetShadows.AsSpan());
-            bool paths = DrawCoverage(scene);
-            _pipeline.Begin(_gpu.TargetView, _gpu.Size, scene.ClearColor, coverage: false);
-            foreach (ref readonly var batch in _batches.AsSpan(0, count))
-                DrawBatch(scene, batch, paths);
-            _pipeline.BindTexture(0, 0);
+            bool usePartial = PartialRedraw && _gpu.SupportsPartialClear;
+            bool special = scene.Paths.Count > 0 || scene.Surfaces.Count > 0;
+            long uploaded = 0, draws = 0;
+            IntBounds? scissor = null;
+            if (usePartial)
+            {
+                _damage.Begin(_gpu.Size, scene.ClearColor, _hasFrame, special);
+                uploaded += UploadDiff(PrimitiveKind.Shadow, scene.Shadows.AsSpan());
+                uploaded += UploadDiff(PrimitiveKind.Quad, scene.Quads.AsSpan());
+                uploaded += UploadDiff(PrimitiveKind.Underline, scene.Underlines.AsSpan());
+                uploaded += UploadDiff<MonochromeSpriteData>(PrimitiveKind.MonochromeSprite, _frame.Monos);
+                uploaded += UploadDiff<PolychromeSpriteData>(PrimitiveKind.PolychromeSprite, _frame.Polys);
+                uploaded += UploadDiff(PrimitiveKind.Surface, scene.Surfaces.AsSpan());
+                uploaded += UploadDiff(PrimitiveKind.InsetShadow, scene.InsetShadows.AsSpan());
+                _damage.Finish();
+                scissor = _damage.Scissor();
+            }
+            else
+            {
+                _damage.Reset();
+                uploaded += Upload(PrimitiveKind.Shadow, scene.Shadows.AsSpan());
+                uploaded += Upload(PrimitiveKind.Quad, scene.Quads.AsSpan());
+                uploaded += Upload(PrimitiveKind.Underline, scene.Underlines.AsSpan());
+                uploaded += Upload<MonochromeSpriteData>(PrimitiveKind.MonochromeSprite, _frame.Monos);
+                uploaded += Upload<PolychromeSpriteData>(PrimitiveKind.PolychromeSprite, _frame.Polys);
+                uploaded += Upload(PrimitiveKind.Surface, scene.Surfaces.AsSpan());
+                uploaded += Upload(PrimitiveKind.InsetShadow, scene.InsetShadows.AsSpan());
+            }
+
+            if (scissor is { Width: 0 } or { Height: 0 })
+            {
+                // Identical frame: the retained target already holds the exact pixels.
+            }
+            else
+            {
+                bool paths = scissor is null && DrawCoverage(scene);
+                _pipeline.Begin(_gpu.TargetView, _gpu.Size, scene.ClearColor, coverage: false, scissor: scissor);
+                foreach (ref readonly var batch in _batches.AsSpan(0, count))
+                    if (scissor is null || BatchOverlaps(scene, batch, scissor.Value))
+                        draws += DrawBatch(scene, batch, paths);
+                _pipeline.BindTexture(0, 0);
+            }
             _hasFrame = true;
+            LastDamage = scissor;
+            LastFrameBytesUploaded = uploaded;
+            LastFrameDraws = draws;
+            if (scissor is not null) PartialFrames++;
+            else FullFrames++;
             long handoff = _traceFrames ? Stopwatch.GetTimestamp() : 0;
-            LastDrawPresented = _gpu.Present();
-            if (LastDrawPresented && (_traceFrames || _traceStartup)) TracePresent(start, handoff);
+            LastDrawPresented = _gpu.Present(scissor);
+            if (LastDrawPresented && (_traceFrames || _traceStartup)) TracePresent(start, handoff, scissor is not null);
             PresentBlockedReason = null;
             _fallbackRequested = false;
         }
         catch (WindowsApiException e) when (_window && FallbackRequested is not null)
         {
             _hasFrame = false;
+            _damage.Reset();
+            _gpu.InvalidateSwapChainHistory();
             RequestFallback(e.Message);
         }
     }
 
     // Measure CPU encoding separately from the copy + DXGI Present call (which can wait for vsync).
     // The return time is not the time at which the frame reached the monitor.
-    void TracePresent(long start, long handoff)
+    void TracePresent(long start, long handoff, bool partial)
     {
         long end = Stopwatch.GetTimestamp();
         long ns = (long)(end * (1e9 / Stopwatch.Frequency));
@@ -145,8 +191,9 @@ internal sealed class D3D11Renderer : IRenderer, IPresentationResult, ISurfaceHo
         {
             double cpu = Stopwatch.GetElapsedTime(start, handoff).TotalMilliseconds;
             double present = Stopwatch.GetElapsedTime(handoff, end).TotalMilliseconds;
+            string redraw = partial ? "partial" : "full";
             Console.Error.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                $"GPX_FRAME {{\"n\":{_presents},\"uptime_ns\":{ns},\"renderer\":\"d3d11\",\"cpu_ms\":{cpu:F4},\"present_ms\":{present:F4},\"gpu_ms\":null,\"gpu_ms_reason\":\"no D3D11 timestamp queries\"}}"));
+                $"GPX_FRAME {{\"n\":{_presents},\"uptime_ns\":{ns},\"renderer\":\"d3d11\",\"redraw\":\"{redraw}\",\"cpu_ms\":{cpu:F4},\"present_ms\":{present:F4},\"gpu_ms\":null,\"gpu_ms_reason\":\"no D3D11 timestamp queries\"}}"));
         }
     }
 
@@ -158,8 +205,36 @@ internal sealed class D3D11Renderer : IRenderer, IPresentationResult, ISurfaceHo
         FallbackRequested?.Invoke(reason);
     }
 
-    void Upload<T>(PrimitiveKind kind, ReadOnlySpan<T> data) where T : unmanaged =>
+    unsafe long Upload<T>(PrimitiveKind kind, ReadOnlySpan<T> data) where T : unmanaged
+    {
         _buffers[(int)kind].Upload(_gpu, data);
+        return (long)data.Length * sizeof(T);
+    }
+
+    unsafe long UploadDiff<T>(PrimitiveKind kind, ReadOnlySpan<T> data) where T : unmanaged
+    {
+        int k = (int)kind;
+        bool rewrite = _buffers[k].EnsureCapacity(_gpu, checked((uint)data.Length * (uint)sizeof(T)));
+        var writer = new BufferWriter(_gpu, _buffers, k);
+        return _damage.DiffKind(kind, data, rewrite, ref writer);
+    }
+
+    readonly struct BufferWriter(D3D11Device gpu, D3D11Instances[] buffers, int index) : D3D11DamageTracker.IRangeWriter
+    {
+        public void Write(ReadOnlySpan<byte> bytes, int offset, int count) => buffers[index].WriteBytes(gpu, bytes, offset, count);
+    }
+
+    bool BatchOverlaps(Scene scene, in PrimitiveBatch batch, IntBounds scissor) => batch.Kind switch
+    {
+        PrimitiveKind.Shadow => D3D11DamageTracker.BatchOverlaps(scene.Shadows.AsSpan(), batch.Start, batch.Count, scissor),
+        PrimitiveKind.Quad => D3D11DamageTracker.BatchOverlaps(scene.Quads.AsSpan(), batch.Start, batch.Count, scissor),
+        PrimitiveKind.Underline => D3D11DamageTracker.BatchOverlaps(scene.Underlines.AsSpan(), batch.Start, batch.Count, scissor),
+        PrimitiveKind.MonochromeSprite => D3D11DamageTracker.BatchOverlaps<MonochromeSpriteData>(_frame.Monos, batch.Start, batch.Count, scissor),
+        PrimitiveKind.PolychromeSprite => D3D11DamageTracker.BatchOverlaps<PolychromeSpriteData>(_frame.Polys, batch.Start, batch.Count, scissor),
+        PrimitiveKind.Surface => D3D11DamageTracker.BatchOverlaps(scene.Surfaces.AsSpan(), batch.Start, batch.Count, scissor),
+        PrimitiveKind.InsetShadow => D3D11DamageTracker.BatchOverlaps(scene.InsetShadows.AsSpan(), batch.Start, batch.Count, scissor),
+        _ => true,
+    };
 
     bool DrawCoverage(Scene scene)
     {
@@ -181,13 +256,14 @@ internal sealed class D3D11Renderer : IRenderer, IPresentationResult, ISurfaceHo
         return true;
     }
 
-    void DrawBatch(Scene scene, in PrimitiveBatch batch, bool paths)
+    long DrawBatch(Scene scene, in PrimitiveBatch batch, bool paths)
     {
         int kind = (int)batch.Kind;
         nint instances = _buffers[kind].View;
         switch (batch.Kind)
         {
             case PrimitiveKind.Surface:
+                long surfaceDraws = 0;
                 for (int i = batch.Start; i < batch.Start + batch.Count; i++)
                 {
                     ref readonly var sprite = ref scene.Surfaces.AsSpan()[i];
@@ -195,19 +271,21 @@ internal sealed class D3D11Renderer : IRenderer, IPresentationResult, ISurfaceHo
                     if (texture == 0) continue;
                     _pipeline.BindTexture(0, texture);
                     _pipeline.Draw(kind, instances, i, 1);
+                    surfaceDraws++;
                 }
-                return;
+                return surfaceDraws;
             case PrimitiveKind.Path:
-                if (!paths) return;
+                if (!paths) return 0;
                 _pipeline.BindTexture(2, _coverage.View);
                 break;
             case PrimitiveKind.MonochromeSprite:
             case PrimitiveKind.PolychromeSprite:
-                if (!_atlas.Bind(_pipeline, batch.TextureId)) return;
+                if (!_atlas.Bind(_pipeline, batch.TextureId)) return 0;
                 break;
         }
         // gpx.wgsl vs_quad draws a quad as up to four rectangles in 22 strip vertices (quad_piece).
         _pipeline.Draw(kind, instances, batch.Start, batch.Count, vertices: batch.Kind == PrimitiveKind.Quad ? 22 : 4);
+        return 1;
     }
 
     public void Dispose()

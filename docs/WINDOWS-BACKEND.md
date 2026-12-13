@@ -64,13 +64,17 @@ Differences from wgpu on Windows:
 
 - No native GPU surface targets (`SurfaceSource.TryCreateNativeTarget` returns null, so GPU producers fall back to CPU uploads).
   A window that hosts a wgpu producer must request `RendererPreference.Wgpu`.
-- Every frame is drawn in full; there is no partial redraw.
 - Each window has its own D3D11 device; wgpu windows share one context.
 
 Direct3D 11 presents through a DirectComposition visual (`CreateSwapChainForComposition`) so live resizes clip instead of
 stretching. Startup allocates the exact client size; on resize the swap chain and target grow in 256 × 192 pixel steps and shrink
 when more than two steps of spare room remain, with margins cleared to the scene clear color. When DirectComposition is
 unavailable, or `GPX_D3D11_PRESENTATION=hwnd` is set, it falls back to an exact-size HWND flip-model swap chain.
+
+Partial redraw (`D3D11DamageTracker`, default on, `GPX_D3D11_PARTIAL=0` turns it off) diffs each primitive list against the
+previous frame, uploads only changed byte ranges, clears only the damage rectangle on the retained target with
+`ID3D11DeviceContext1.ClearView`, skips non-overlapping batches, and copies only the previous and current dirty rectangles into
+the `FLIP_SEQUENTIAL` swap chain before presenting with `IDXGISwapChain1.Present1` dirty rects.
 
 The renderer batches the same scene as wgpu, including glyph and image atlases, RGBA surface uploads and
 four-sample path coverage. Capture reads back the last offscreen render target, not the desktop. Native

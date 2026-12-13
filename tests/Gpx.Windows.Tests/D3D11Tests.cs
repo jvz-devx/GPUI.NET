@@ -27,8 +27,10 @@ static class D3D11Tests
         Offscreen("translated paths preserve winding, curve coverage and clip", Paths);
         Offscreen("DirectWrite glyph and premultiplied BGRA image atlas", Atlas);
         Offscreen("surface generations, resize and destroy", Surfaces);
+        t.WindowsOnly("offscreen/partial redraw matches full redraw pixel for pixel", "Windows D3D11 only", PartialDifferential);
         t.WindowsOnly("desktop/GPX_RENDERER=d3d11 presents, blocks and recovers after resize", "Windows HWND only", Desktop);
         t.WindowsOnly("desktop/DirectComposition live resize keeps 1:1 edge pixels in an oversized swap chain without black margins, and hwnd override falls back", "Windows HWND only", DirectCompositionResize);
+        t.WindowsOnly("desktop/partial redraw through FLIP_SEQUENTIAL Present1 matches full redraw and redraws only damage on paint-only animation frames", "Windows HWND only", PartialDesktopAnimation);
         t.WindowsOnly("desktop/Auto opens a window on Direct3D 11 when a hardware device exists, and not on software-only machines", "Windows HWND only", AutoDesktop);
     });
 
@@ -464,6 +466,205 @@ static class D3D11Tests
             finally { wHwnd.Dispose(); Shared.Pump(); }
         }
         finally { Environment.SetEnvironmentVariable("GPX_D3D11_PRESENTATION", prevPresentation); }
+    }
+
+    static void AssertImagesExact(RgbaImage actual, RgbaImage expected, string label)
+    {
+        Assert.Equal(expected.Width, actual.Width, $"{label}: width");
+        Assert.Equal(expected.Height, actual.Height, $"{label}: height");
+        if (actual.Pixels.AsSpan().SequenceEqual(expected.Pixels)) return;
+        for (int y = 0; y < expected.Height; y++)
+            for (int x = 0; x < expected.Width; x++)
+            {
+                int i = (y * expected.Width + x) * 4;
+                if (actual.Pixels[i] != expected.Pixels[i] || actual.Pixels[i + 1] != expected.Pixels[i + 1]
+                    || actual.Pixels[i + 2] != expected.Pixels[i + 2] || actual.Pixels[i + 3] != expected.Pixels[i + 3])
+                    throw new AssertionException(
+                        $"{label}: pixel ({x},{y}) expected ({expected.Pixels[i]},{expected.Pixels[i + 1]},{expected.Pixels[i + 2]},{expected.Pixels[i + 3]}) " +
+                        $"but got ({actual.Pixels[i]},{actual.Pixels[i + 1]},{actual.Pixels[i + 2]},{actual.Pixels[i + 3]})");
+            }
+    }
+
+    static void PartialDifferential()
+    {
+        bool warp = UseWarp();
+        var size = new IntSize(160, 120);
+        var clip = new Bounds(0, 0, size.Width, size.Height);
+        using var partial = new D3D11Renderer(0, size, 1, warp) { PartialRedraw = true };
+        using var full = new D3D11Renderer(0, size, 1, warp) { PartialRedraw = false };
+        Assert.True(partial.Gpu.SupportsPartialClear, "D3D11 partial clear (ID3D11DeviceContext1.ClearView) should be supported");
+
+        Scene BuildScene(int animX, Rgba animColor, bool insertExtra, float shadowBlur, Rgba clear)
+        {
+            var s = new Scene { ViewportSize = size, ScaleFactor = 1, ClearColor = clear };
+            s.Insert(new Quad { Bounds = new(4, 4, 60, 40), ContentMask = clip, Background = Red.WithAlpha(0.8f), CornerRadii = Corners.All(6) });
+            s.Insert(new Underline { Bounds = new(8, 22, 48, 3), Thickness = 2, ContentMask = clip, Color = Rgba.White });
+            s.Insert(new Shadow { Bounds = new(80, 12, 24, 24), ContentMask = clip, Color = Rgba.Black.WithAlpha(0.6f), BlurRadius = shadowBlur });
+            s.Insert(new InsetShadow { Bounds = new(115, 12, 30, 30), HoleBounds = new(121, 18, 18, 18), ContentMask = clip, Color = Blue });
+            if (insertExtra)
+                s.Insert(new Quad { Bounds = new(10, 60, 16, 16), ContentMask = clip, Background = Green.WithAlpha(0.75f) });
+            s.Insert(new Quad { Bounds = new(animX, 90, 18, 10), ContentMask = clip, Background = animColor });
+            s.Insert(new Underline { Bounds = new(100, 96, 40, 2), Thickness = 2, ContentMask = clip, Color = Red });
+            return s;
+        }
+
+        void Step(string label, Scene s, bool expectPartial, bool expectEmpty = false)
+        {
+            partial.Draw(s);
+            full.Draw(s);
+            if (expectPartial)
+            {
+                Assert.True(partial.LastDamage.HasValue, $"{label}: expected partial redraw");
+                var d = partial.LastDamage!.Value;
+                if (expectEmpty) Assert.Equal(new IntBounds(0, 0, 0, 0), d, $"{label}: expected empty damage");
+                else Assert.True(d.Width > 0 && d.Height > 0, $"{label}: expected non-empty damage");
+            }
+            else Assert.False(partial.LastDamage.HasValue, $"{label}: expected full redraw");
+            AssertImagesExact(Assert.NotNull(partial.Capture()), Assert.NotNull(full.Capture()), label);
+        }
+
+        // 1: initial full frame
+        var s1 = BuildScene(20, Blue, insertExtra: false, shadowBlur: 4, clear: new(0.1f, 0.15f, 0.2f, 1));
+        Step("frame-1-initial", s1, expectPartial: false);
+        long fullBytes = partial.LastFrameBytesUploaded;
+        long fullDraws = partial.LastFrameDraws;
+        Assert.Equal(1, partial.FullFrames);
+        Assert.Equal(0, partial.PartialFrames);
+
+        // 2: small moving quad -> partial redraw, fewer bytes uploaded and fewer draws
+        Step("frame-2-move-quad", BuildScene(26, Green, insertExtra: false, shadowBlur: 4, clear: new(0.1f, 0.15f, 0.2f, 1)), expectPartial: true);
+        Assert.Equal(1, partial.PartialFrames);
+        Assert.True(partial.LastFrameBytesUploaded < fullBytes, $"expected uploaded {partial.LastFrameBytesUploaded} < full {fullBytes}");
+        Assert.True(partial.LastFrameDraws < fullDraws, $"expected draws {partial.LastFrameDraws} < full {fullDraws}");
+
+        // 3: identical frame -> empty damage, zero uploads, zero draws
+        Step("frame-3-identical", BuildScene(26, Green, insertExtra: false, shadowBlur: 4, clear: new(0.1f, 0.15f, 0.2f, 1)), expectPartial: true, expectEmpty: true);
+        Assert.Equal(0, partial.LastFrameBytesUploaded);
+        Assert.Equal(0, partial.LastFrameDraws);
+
+        // 4: appearing quad in the middle (shifts trailing Orders by +1) -> still partial and bit-exact!
+        Step("frame-4-appear", BuildScene(26, Green, insertExtra: true, shadowBlur: 4, clear: new(0.1f, 0.15f, 0.2f, 1)), expectPartial: true);
+
+        // 5: disappearing quad (shifts Orders back by -1) -> still partial and bit-exact!
+        Step("frame-5-disappear", BuildScene(26, Green, insertExtra: false, shadowBlur: 4, clear: new(0.1f, 0.15f, 0.2f, 1)), expectPartial: true);
+
+        // 6: shadow blur grows -> blur margin included in damage, bit-exact!
+        Step("frame-6-shadow", BuildScene(26, Green, insertExtra: false, shadowBlur: 8, clear: new(0.1f, 0.15f, 0.2f, 1)), expectPartial: true);
+
+        // 7: clear color change -> full redraw, bit-exact!
+        Step("frame-7-clear-color", BuildScene(26, Green, insertExtra: false, shadowBlur: 8, clear: Rgba.Transparent), expectPartial: false);
+        Assert.Equal(2, partial.FullFrames);
+    }
+
+    sealed class AnimBarView : IRender<AnimBarView>
+    {
+        public int Tick;
+        public IIntoElement Render(Window window, Context<AnimBarView> cx)
+        {
+            return Ui.Div().W(Length.Px(80)).H(Length.Px(14)).Bg(new Rgba(0.12f, 0.12f, 0.16f, 1))
+                .Child(Ui.Canvas<int>((_, _, _) => 0, (bounds, _, w, _) =>
+                {
+                    w.RequestAnimationPaint();
+                    int x = 8 + (Tick % 8) * 6;
+                    var b = new Bounds(bounds.Origin.X + x, bounds.Origin.Y + 3, 16, 8);
+                    w.PaintQuad(new PaintQuad(b, default, Green, default, Rgba.Transparent));
+                }).W(Length.Full).H(Length.Full));
+        }
+    }
+
+    sealed class StaticBoardView(Entity<AnimBarView> bar) : IRender<StaticBoardView>
+    {
+        public IIntoElement Render(Window window, Context<StaticBoardView> cx)
+        {
+            var grid = Ui.Div().Flex().FlexRow().Gap(4);
+            for (int i = 0; i < 6; i++)
+                grid = grid.Child(Ui.Div().W(Length.Px(24)).H(Length.Px(24)).Bg(i % 2 == 0 ? Red : Blue));
+            return Ui.Div().Flex().FlexCol().Gap(12).P(8).W(Length.Full).H(Length.Full).Bg(new Rgba(0.08f, 0.09f, 0.12f, 1))
+                .Child(grid)
+                .Child(Ui.Div().W(Length.Px(140)).H(Length.Px(20)).Bg(Rgba.White.WithAlpha(0.15f)))
+                .Child(bar);
+        }
+    }
+
+    static void PartialDesktopAnimation()
+    {
+        if (WindowsEnvironment.SessionId == 0 || !WindowsEnvironment.WindowStationVisible)
+            throw new TestSkippedException("No interactive desktop for an HWND swap chain");
+        bool warp = UseWarp();
+        if (warp) throw new TestSkippedException("Hardware D3D11 required for desktop animation window test");
+        var preflight = SwapChainPreflight.Run();
+        if (!preflight.Ok) throw new TestSkippedException("HWND preflight: " + preflight.Problem);
+
+        using var restore = Shared.WithoutRendererOverride();
+        string? prevPartial = Environment.GetEnvironmentVariable("GPX_D3D11_PARTIAL");
+        try
+        {
+            Environment.SetEnvironmentVariable("GPX_D3D11_PARTIAL", null);
+            Environment.SetEnvironmentVariable("GPX_RENDERER", "d3d11");
+            var app = Shared.Application.App;
+            Entity<AnimBarView> bar = default!;
+            var handle = app.OpenWindow(
+                new WindowOptions { Title = "gpx-d3d11-partial", Show = true, Focus = false, Bounds = new(40, 40, 220, 140), InactiveFrameInterval = null },
+                (w, cx) =>
+                {
+                    bar = cx.New<AnimBarView>(_ => new AnimBarView());
+                    return cx.New<StaticBoardView>(_ => new StaticBoardView(bar));
+                });
+            var win = Assert.NotNull(Shared.Platform.LastOpenedPlatformWindow as WindowsWindow, "no native window");
+            try
+            {
+                var d3d = Assert.NotNull(win.Renderer as D3D11Renderer, $"expected D3D11Renderer, got {win.RendererInfo}");
+                var gpu = d3d.Gpu;
+                gpu.CaptureSwapChainForTest = true;
+
+                // Frame 1: initial full draw + full Present1.
+                win.DrawNow();
+                Assert.True(d3d.LastDrawPresented, d3d.PresentBlockedReason);
+                Assert.True(d3d.FullFrames >= 1, "frame 1 should be full");
+                long fullUploaded = d3d.LastFrameBytesUploaded;
+                long fullDraws = d3d.LastFrameDraws;
+                long initialPartialFrames = d3d.PartialFrames;
+                long initialPartialPresents = gpu.PartialPresents;
+
+                // Frames 2..5: paint-only animation frames (RequestAnimationPaint).
+                RgbaImage? lastPartialClient = null;
+                for (int tick = 1; tick <= 4; tick++)
+                {
+                    long totalBefore = d3d.FullFrames + d3d.PartialFrames;
+                    bar.Update(app, (b, _) => { b.Tick = tick; });
+                    // Trigger a paint-only animation frame via Window.Draw (respecting RequestAnimationPaint) without full Notify.
+                    win.OnRequestFrame?.Invoke(new RequestFrameOptions(false, false));
+                    Assert.Equal(totalBefore + 1, d3d.FullFrames + d3d.PartialFrames, $"tick {tick}: frame was not drawn");
+                    Assert.True(d3d.LastDrawPresented, $"tick {tick}: {d3d.PresentBlockedReason}");
+                    Assert.True(d3d.LastDamage.HasValue, $"tick {tick}: expected partial redraw");
+                    var damage = d3d.LastDamage!.Value;
+                    long windowArea = (long)gpu.Size.Width * gpu.Size.Height;
+                    long damageArea = (long)damage.Width * damage.Height;
+                    Assert.True(damageArea > 0 && damageArea < windowArea / 4,
+                        $"tick {tick}: damage {damage} ({damageArea} px) should be a small fraction of {gpu.Size} ({windowArea} px)");
+                    Assert.True(d3d.LastFrameBytesUploaded < fullUploaded,
+                        $"tick {tick}: uploaded {d3d.LastFrameBytesUploaded} B should be less than full {fullUploaded} B");
+                    Assert.True(d3d.LastFrameDraws <= fullDraws,
+                        $"tick {tick}: draws {d3d.LastFrameDraws} should not exceed full {fullDraws}");
+                    // The swap chain back buffer (cycling across both FLIP_SEQUENTIAL buffers) must match Capture() bit-for-bit!
+                    var client = Assert.NotNull(d3d.Capture());
+                    var sc = Assert.NotNull(gpu.LastSwapChainCaptureForTest);
+                    AssertImagesExact(client, sc, $"tick-{tick}-swapchain-vs-target");
+                    lastPartialClient = client;
+                }
+
+                Assert.Equal(initialPartialFrames + 4, d3d.PartialFrames, "all 4 paint-only animation frames should be partial");
+                Assert.Equal(initialPartialPresents + 4, gpu.PartialPresents, "all 4 animation presents should use Present1 dirty rects");
+
+                // Re-draw tick 4 with PartialRedraw disabled and verify the partial result matched a full redraw bit-for-bit.
+                d3d.PartialRedraw = false;
+                win.DrawNow();
+                Assert.False(d3d.LastDamage.HasValue);
+                AssertImagesExact(Assert.NotNull(lastPartialClient), Assert.NotNull(d3d.Capture()), "tick-4-partial-vs-full");
+            }
+            finally { win.Close(); Shared.Pump(); }
+        }
+        finally { Environment.SetEnvironmentVariable("GPX_D3D11_PARTIAL", prevPartial); }
     }
 }
 #pragma warning restore CA1416
