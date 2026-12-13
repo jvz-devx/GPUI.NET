@@ -121,6 +121,10 @@ scroll2/line deltas use the line height; precise deltas are pixels; horizontal c
 scroll2/scrollbar thumb is painted for a scrollable container and hidden with ScrollbarHidden
 scroll3/items/ScrollToItem scrolls the minimum distance; TopItem/BottomItem; ScrollToBottomAfterLayout
 scroll3/phases/started, moved and ended (momentum) scroll events all apply their deltas
+scrollbar/variable list drag reaches the last row after reveal and splice
+scrollbar/variable list track pages and wheel works over the strip
+scrollbar/variable list thumb tracks the pointer as new heights change the estimate
+scrollbar/variable list widens on hover and shields exactly the edge strip from row presses
 scrollbar/dragging the thumb scrolls proportionally and keeps tracking outside the container and the window
 scrollbar/a move without the button pressed ends a drag whose release the window never saw
 scrollbar/a press on the track pages one viewport toward the pointer

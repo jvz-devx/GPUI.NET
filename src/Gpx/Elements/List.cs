@@ -22,6 +22,12 @@ public sealed class ListState
     readonly ThreadAffinity _affinity = new(null);
     readonly List<float?> _heights;
     double _measuredSum;
+    // Measured portion of [0, _prefix). Move this cursor with the viewport, so a wheel step costs only the
+    // rows crossed, even at the far end of a long list. Unmeasured rows on either side use the current mean.
+    int _prefix, _prefixCount;
+    double _prefixSum;
+    internal readonly ScrollHandle Scrollbar = new();
+    bool _alignEnd;
     ListOffset _top;
     bool _followTail;
     float _width = -1;
@@ -74,6 +80,8 @@ public sealed class ListState
     {
         CheckThread("ListState.Reset");
         SetUnmeasured(count);
+        ClearPrefix();
+        _alignEnd = false;
         _measuredSum = 0; MeasuredCount = 0;
         _top = default; _followTail = Alignment == ListAlignment.Bottom; _reveal = null;
         Changed();
@@ -94,6 +102,7 @@ public sealed class ListState
         if (start < 0 || removed < 0 || inserted < 0 || start + removed > _heights.Count)
             throw new ArgumentOutOfRangeException(nameof(start), $"ListState.Splice({start}, {removed}, {inserted}) is outside 0..{_heights.Count}. Fix: splice within the current ItemCount.");
         int count = _heights.Count;
+        if (start < _prefix) ClearPrefix();
         ForgetHeights(start, start + removed);
         _heights.RemoveRange(start, removed);
         _heights.InsertRange(start, Enumerable.Repeat<float?>(null, inserted));
@@ -125,6 +134,7 @@ public sealed class ListState
             {
                 _heights[index] = null;
                 _measuredSum -= height;
+                if (index < _prefix) { _prefixSum -= height; _prefixCount--; }
                 MeasuredCount--;
             }
         if (MeasuredCount == 0) _measuredSum = 0;
@@ -134,6 +144,7 @@ public sealed class ListState
     public void ScrollTo(ListOffset offset)
     {
         CheckThread("ListState.ScrollTo");
+        _alignEnd = false;
         _top = new ListOffset(Math.Clamp(offset.ItemIndex, 0, Math.Max(0, ItemCount - 1)), MathF.Max(0, offset.OffsetInItem));
         _followTail = false; _reveal = null;
         Changed();
@@ -143,6 +154,7 @@ public sealed class ListState
     public void ScrollToRevealItem(int ix)
     {
         CheckThread("ListState.ScrollToRevealItem");
+        _alignEnd = false;
         _reveal = Math.Clamp(ix, 0, Math.Max(0, ItemCount - 1));
         Changed();
     }
@@ -152,6 +164,7 @@ public sealed class ListState
     {
         CheckThread("ListState.ScrollBy");
         if (ItemCount == 0 || dy == 0 || !float.IsFinite(dy)) return;
+        _alignEnd = false;
         float est = Estimate();
         int ix = _top.ItemIndex; float off = MathF.Min(_top.OffsetInItem + dy, float.MaxValue);
         while (off < 0 && ix > 0) { ix--; off += ScrollHeight(ix, est); }
@@ -177,10 +190,54 @@ public sealed class ListState
     float ScrollHeight(int index, float estimate) { ScrollRowVisits++; return _heights[index] ?? estimate; }
     internal void SetHeight(int ix, float h)
     {
+        if (ix < _prefix)
+        {
+            if (_heights[ix] is { } old) _prefixSum -= old; else _prefixCount++;
+            _prefixSum += h;
+        }
         if (_heights[ix] is { } previous) _measuredSum -= previous; else MeasuredCount++;
         _heights[ix] = h;
         _measuredSum += h;
     }
+    void ClearPrefix() { _prefix = _prefixCount = 0; _prefixSum = 0; }
+
+    float EstimatedTop()
+    {
+        while (_prefix < _top.ItemIndex)
+            if (_heights[_prefix++] is { } added) { _prefixSum += added; _prefixCount++; }
+        while (_prefix > _top.ItemIndex)
+            if (_heights[--_prefix] is { } removed) { _prefixSum -= removed; _prefixCount--; }
+        return (float)(_prefixSum + (_prefix - _prefixCount) * (double)Estimate() + _top.OffsetInItem);
+    }
+
+    float EstimatedHeight => (float)(_measuredSum + (ItemCount - MeasuredCount) * (double)Estimate());
+
+    internal void UpdateScrollbar(Bounds viewport)
+    {
+        Scrollbar.Window = Window;
+        // Freeze the track geometry and keep the grabbed point under the pointer while measurements refine.
+        // On release the logical top, not the estimate at the start of the drag, determines the thumb.
+        if (Scrollbar.ScrollbarDrag is not null && EstimatedHeight > viewport.Height && Scrollbar.Bounds == viewport) return;
+        Scrollbar.SetLayout(viewport, new Size(viewport.Width, EstimatedHeight));
+        Scrollbar.SetOffsetDuringPrepaint(new Point(0, -EstimatedTop()));
+        if (Scrollbar.MaxOffset.Height == 0) Scrollbar.SetScrollbarDrag(null);
+    }
+
+    internal void DragTo(float target)
+    {
+        if (-Scrollbar.Offset.Y == target) return;
+        Scrollbar.Offset = new Point(0, -target);
+        float fraction = target / Scrollbar.MaxOffset.Height;
+        if (fraction >= 1)
+        {
+            ScrollTo(new ListOffset(ItemCount - 1, 0));
+            _alignEnd = true; // measure the actual last row, which can be taller than the viewport
+        }
+        else if (fraction <= 0) ScrollTo(default);
+        else ScrollBy(fraction * (EstimatedHeight - Scrollbar.Bounds.Height) - EstimatedTop());
+    }
+
+    internal bool TakeAlignEnd() { bool end = _alignEnd; _alignEnd = false; return end; }
     internal void SetWidth(float w) { if (w != _width) { _width = w; ForgetHeights(0, ItemCount); } }
     internal ListOffset Top { get => _top; set => _top = value; }
     internal bool FollowTail { get => _followTail; set => _followTail = value; }
@@ -241,6 +298,11 @@ public sealed class ListElement : Element<ListFrameState, ListFrameState>, IStyl
             if (style.Display == Display.None || count == 0 || inner.Height <= 0) { list.VisibleRange = default; return; }
             w.WithTextStyle(style.Text, () => LayoutItems(st, list, inner, style, bounds, w, c));
         });
+        if (st.Style is { ScrollbarHidden: false, Display: not Display.None, Visibility: not Visibility.Hidden } visible)
+        {
+            list.UpdateScrollbar(inner);
+            Interactivity.InsertScrollbarHitboxes(list.Scrollbar, visible, window, variableList: true);
+        }
         return st;
     }
 
@@ -276,7 +338,7 @@ public sealed class ListElement : Element<ListFrameState, ListFrameState>, IStyl
                 else { anchor = top.ItemIndex; anchorY = -top.OffsetInItem; }
             }
         }
-        else if (list.FollowTail) { anchor = count - 1; anchorY = viewport - Get(count - 1).H; }
+        else if (list.TakeAlignEnd() || list.FollowTail) { anchor = count - 1; anchorY = viewport - Get(count - 1).H; }
         else { anchor = top.ItemIndex; anchorY = -top.OffsetInItem; }
 
         // 2. Lay out down to viewport + overdraw and up to -overdraw.
@@ -342,7 +404,7 @@ public sealed class ListElement : Element<ListFrameState, ListFrameState>, IStyl
             if (scrollHitbox is not null)
                 w.OnMouseEvent<ScrollWheelEvent>((e, phase, ww, app) =>
                 {
-                    if (phase != DispatchPhase.Bubble || !scrollHitbox.IsHovered(ww)) return;
+                    if (phase != DispatchPhase.Bubble || !scrollHitbox.ShouldHandleScroll(ww)) return;
                     float dy = e.Delta.Precise ? e.Delta.Delta.Y : e.Delta.Delta.Y * ww.LineHeight;
                     list.ScrollBy(-dy);
                 });
@@ -351,6 +413,7 @@ public sealed class ListElement : Element<ListFrameState, ListFrameState>, IStyl
                 {
                     foreach (var el in st.Items) el.Paint(w, c);
                 }));
+            if (!style.ScrollbarHidden) Interactivity.PaintScrollbars(list.Scrollbar, list.Scrollbar.Bounds, style, w, list);
         }));
     }
 }

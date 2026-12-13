@@ -31,6 +31,22 @@ static class InboxTests
             Assert.True(h.View.Rows.Count > h.Mail.Count, "the list has day headers");
         });
 
+        Case(t, "scrollbar pages and drags to the last message without selecting a row", h =>
+        {
+            var selected = h.Selected;
+            var b = h.List.Element().Bounds;
+            float x = b.Right - 6;
+            var w = h.Main.Window;
+            h.Cx.SimulateClick(new Point(x, b.Center.Y), window: w);
+            Assert.Equal(selected.Id, h.View.SelectedId);
+            Assert.True(h.View.List.VisibleRange.Start > 0, "track paged down");
+            h.Cx.SimulateMouseDown(new Point(x, b.Top + 10), window: w);
+            h.Cx.SimulateMouseMove(new Point(x, b.Bottom), MouseButton.Left, window: w);
+            h.Cx.SimulateMouseUp(new Point(x, b.Bottom), window: w);
+            Assert.Equal(selected.Id, h.View.SelectedId);
+            h.Ui.Expect(h.Item(h.View.Rows[^1].Message!)).ToBeVisible();
+        });
+
         Case(t, "clicking a message selects it, shows it in the detail pane and marks it read", h =>
         {
             var m = h.First(x => x.Unread && x.Id != h.View.SelectedId);

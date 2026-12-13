@@ -44,8 +44,71 @@ static class ScrollbarTests
         return null;
     }
 
+    static TestAppContext Variable(ListState list, Action? press = null) =>
+        Harness.Open((_, _) => Ui.List(list, (i, _, _) => Div().Id(i).W(100).H(i % 2 == 0 ? 20 : 30)
+            .OnMouseDown(MouseButton.Left, (_, _, _) => press?.Invoke())).W(100).H(100));
+
     public static void Register(TestRegistry t) => t.Group("scrollbar", t =>
     {
+        t.Test("variable list drag reaches the last row after reveal and splice", () =>
+        {
+            var list = new ListState(5000);
+            using var cx = Variable(list);
+            list.ScrollToRevealItem(3000);
+            list.Splice(0, 100, 400);
+            cx.RunUntilParked();
+            Assert.True(list.VisibleRange.Contains(3000));
+            var thumb = Thumb(cx);
+            Assert.True(thumb is { Top: > 40 and < 55 }, $"thumb after reveal: {thumb}");
+            cx.SimulateMouseDown(thumb!.Value.Center);
+            cx.SimulateMouseMove(new Point(-50, 500), MouseButton.Left);
+            cx.SimulateMouseUp(new Point(-50, 500));
+            Assert.Equal(5300, list.VisibleRange.End);
+            Assert.Equal(100f, list.BoundsForItem(5299)!.Value.Bottom);
+            list.Splice(2, 5298, 0);
+            cx.RunUntilParked();
+            Assert.Null(Thumb(cx));
+        });
+
+        t.Test("variable list track pages and wheel works over the strip", () =>
+        {
+            var list = new ListState(5000);
+            using var cx = Variable(list);
+            cx.SimulateClick(new Point(StripX, 75));
+            Assert.Equal(new ListOffset(4, 0), list.LogicalScrollTop);
+            cx.SimulateScroll(new Point(StripX, 75), new Point(0, -50));
+            Assert.Equal(new ListOffset(6, 0), list.LogicalScrollTop);
+        });
+
+        t.Test("variable list thumb tracks the pointer as new heights change the estimate", () =>
+        {
+            var list = new ListState(5000);
+            using var cx = Harness.Open((_, _) => Ui.List(list, (i, _, _) =>
+                Div().W(100).H(i < 1000 ? 10 : 120)).W(100).H(100));
+            cx.SimulateMouseDown(new Point(StripX, 10));
+            for (int y = 11; y <= 90; y++)
+            {
+                cx.SimulateMouseMove(new Point(20, y), MouseButton.Left);
+                var thumb = Thumb(cx);
+                Assert.True(thumb is not null, "missing thumb");
+                Assert.Near(y - 8, thumb!.Value.Top, 0.01f, $"pointer at {y}");
+            }
+            Assert.True(list.MeasuredCount > 100);
+            Assert.Equal(100f, list.BoundsForItem(4999)!.Value.Bottom);
+        });
+
+        t.Test("variable list widens on hover and shields exactly the edge strip from row presses", () =>
+        {
+            int presses = 0;
+            using var cx = Variable(new ListState(5000), () => presses++);
+            cx.SimulateClick(new Point(87, 60));
+            Assert.Equal(0, presses);
+            Assert.Equal(10f, Thumb(cx)!.Value.Width);
+            cx.SimulateClick(new Point(85, 60));
+            Assert.Equal(1, presses);
+            Assert.Equal(6f, Thumb(cx)!.Value.Width);
+        });
+
         t.Test("dragging the thumb scrolls proportionally and keeps tracking outside the container and the window", () =>
         {
             var p = new Probe();

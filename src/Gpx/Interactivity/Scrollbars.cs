@@ -47,7 +47,7 @@ public sealed partial class Interactivity
 
     // Prepaint, after the children: a strip along the edge of each scrolling axis whose thumb can move. It blocks the hitboxes
     // behind it (content, the container itself) except for wheel scrolling, so they don't see presses, hover or set the cursor there.
-    void InsertScrollbarHitboxes(ScrollHandle? scroll, Style style, Window window)
+    internal void InsertScrollbarHitboxes(ScrollHandle? scroll, Style style, Window window, bool variableList = false)
     {
         Hitbox? x = null, y = null;
         if (scroll is not null)
@@ -56,7 +56,7 @@ public sealed partial class Interactivity
             var max = scroll.MaxOffset;
             if (style.OverflowX == Overflow.Scroll && Track(b, max, vertical: false) is { Travel: > 0 })
                 x = window.InsertHitbox(new Bounds(b.Left, b.Bottom - ScrollbarHitWidth, b.Width, ScrollbarHitWidth), HitboxBehavior.BlockMouseExceptScroll);
-            if (style.OverflowY == Overflow.Scroll && Track(b, max, vertical: true) is { Travel: > 0 })
+            if ((variableList || style.OverflowY == Overflow.Scroll) && Track(b, max, vertical: true) is { Travel: > 0 })
                 y = window.InsertHitbox(new Bounds(b.Right - ScrollbarHitWidth, b.Top, ScrollbarHitWidth, b.Height), HitboxBehavior.BlockMouseExceptScroll);
         }
         if (x is null && y is null && _rare is null) return;
@@ -65,12 +65,12 @@ public sealed partial class Interactivity
     }
 
     // Paint, after the children: the thumbs, the arrow cursor over the strips, and the press, drag and release listeners.
-    void PaintScrollbars(ScrollHandle scroll, Bounds bounds, Style style, Window window)
+    internal void PaintScrollbars(ScrollHandle scroll, Bounds bounds, Style style, Window window, ListState? list = null)
     {
         var max = scroll.MaxOffset;
         var drag = scroll.ScrollbarDrag;
         Hitbox? stripX = _rare?.ScrollbarX, stripY = _rare?.ScrollbarY;
-        if (style.OverflowY == Overflow.Scroll && Track(bounds, max, vertical: true) is { } ty)
+        if ((list is not null || style.OverflowY == Overflow.Scroll) && Track(bounds, max, vertical: true) is { } ty)
         {
             bool active = drag?.Vertical == true || stripY is not null && stripY.IsHovered(window);
             float t = active ? ScrollbarActiveThickness : ScrollbarThickness;
@@ -91,7 +91,7 @@ public sealed partial class Interactivity
         if (stripY is not null) window.SetCursorStyle(CursorStyle.Arrow, stripY);
         if (drag is not null) window.SetWindowCursorStyle(CursorStyle.Arrow);
         // Registered after the children: the press listener runs first in the bubble phase and stops it there.
-        var input = new ScrollbarInput(scroll, stripX, stripY);
+        var input = new ScrollbarInput(scroll, stripX, stripY, list);
         window.RegisterMouseHandler(input, ScrollbarInput.Press);
         window.RegisterMouseHandler(input, ScrollbarInput.Drag);
         window.RegisterMouseHandler(input, ScrollbarInput.Release);
@@ -99,8 +99,9 @@ public sealed partial class Interactivity
 
     // Per-paint state of the scrollbar listeners: the handle and this frame's strips. The drag itself lives on the handle, so
     // it survives the frames it causes.
-    sealed class ScrollbarInput(ScrollHandle scroll, Hitbox? stripX, Hitbox? stripY)
+    sealed class ScrollbarInput(ScrollHandle scroll, Hitbox? stripX, Hitbox? stripY, ListState? list)
     {
+        readonly ListState? _list = list;
         readonly ScrollHandle _scroll = scroll;
         readonly Hitbox? _x = stripX, _y = stripY;
 
@@ -124,7 +125,9 @@ public sealed partial class Interactivity
             else
             {
                 float page = vertical ? scroll.Bounds.Height : scroll.Bounds.Width;
-                ScrollTo(scroll, vertical, pos < start ? scrolled - page : scrolled + page);
+                float delta = pos < start ? -page : page;
+                if (s._list is { } list) list.ScrollBy(delta);
+                else ScrollTo(scroll, vertical, scrolled + delta);
             }
         });
 
@@ -138,7 +141,9 @@ public sealed partial class Interactivity
             app.StopPropagation();
             if (Track(scroll.Bounds, scroll.MaxOffset, drag.Vertical) is not { Travel: > 0 } track) return;
             float pos = drag.Vertical ? e.Position.Y : e.Position.X;
-            ScrollTo(scroll, drag.Vertical, track.ScrolledAt(pos - drag.Grab));
+            float target = track.ScrolledAt(pos - drag.Grab);
+            if (s._list is { } list) list.DragTo(target);
+            else ScrollTo(scroll, drag.Vertical, target);
         });
 
         public static readonly MouseHandler<MouseUpEvent, ScrollbarInput> Release = new(static (s, e, phase, w, app) =>

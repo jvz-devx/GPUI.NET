@@ -8,6 +8,7 @@ dialogs/reply fills in the sender and the subject
 list/5,000 messages, only the visible rows are in the tree, and rows have different heights
 list/Down and Up move the selection past day headers and keep it in view
 list/clicking a message selects it, shows it in the detail pane and marks it read
+list/scrollbar pages and drags to the last message without selecting a row
 list/the filter narrows the list by sender, subject or text
 stutter/a steady scroll frame allocates within its budget
 stutter/opening a photo builds its tile once, and redraws while it is on screen build no tile

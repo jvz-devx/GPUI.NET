@@ -197,6 +197,15 @@ var content = Ui.Div().Flex().Flex1().MinH0().Child(rows);
 Keep `scroll` in view state to call `ScrollToItem` or read `VisibleRange`. Every row must have the same height. A flex
 parent with a constrained height needs `.MinH0()` (or a definite height) so the list can shrink and scroll.
 
+For rows of different heights, keep a `ListState` and use `Ui.List(state, (index, window, app) => Row(index))`.
+Call `state.Splice(start, removed, inserted)` when the collection changes, `Reset(count)` to replace it, and
+`ScrollToRevealItem(index)` to bring a row into view. The scrollbar uses measured heights and their mean for unseen
+rows. Dragging to the end aligns the last row with the bottom even if its height was unknown.
+
+Both lists show an overlay scrollbar when the content overflows. Hover to widen it, click the track to page, or drag
+the thumb. The outer 14 px take presses while the scrollbar is present. Use `.ScrollbarHidden()` to leave that strip
+to the rows.
+
 ## Custom elements
 
 GPUI's `impl Element for Sparkline { request_layout, prepaint, paint }` becomes a subclass of `Element<TLayout, TPrepaint>`:
