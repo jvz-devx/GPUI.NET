@@ -450,6 +450,13 @@ Kit.TextArea(_notes).Label("Notes").Height(Length.Rems(8))
   whose font size is a setting.
 - A click anywhere in the box focuses the input.
 
+## ContextMenu
+
+`Kit.ContextMenu(id, content).Items(...)` opens a menu at the mouse on a right click anywhere over `content` (and at the
+area's center on the ShowMenu accessibility action). The area is as large as its content. `.Fill()` makes it grow in a flex
+column parent and lay its content out as a flex column, so a virtualized list inside it (`Ui.List(state, row).Flex1()`) gets
+the space.
+
 ## ListBox
 
 `Kit.ListBox(id, state, items, label)` lists items by key and lets the user pick one or several. Like the tree and the

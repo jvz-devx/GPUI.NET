@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Inbox on Linux: the portable sources and assets in examples/Inbox on Gpx.Platform.Linux (Wayland or X11) and
+       Gpx.Renderer.Wgpu (Vulkan), with the CPU fallback. A realistic app to profile (GPX_TRACE_LONG_FRAMES=1);
+       examples/InboxUiTests drives the same sources headless. -->
+  <PropertyGroup>
+    <GpxMacApp>false</GpxMacApp>
+    <GpxExampleShared>false</GpxExampleShared>
+    <RuntimeIdentifier>linux-x64</RuntimeIdentifier>
+    <RootNamespace>InboxExample</RootNamespace>
+    <AssemblyName>Inbox</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <AssemblyMetadata Include="GpxLauncher" Value="examples/InboxLinux" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Platform.Linux/Gpx.Platform.Linux.csproj" />
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Renderer.Wgpu/Gpx.Renderer.Wgpu.csproj" />
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Kit/Gpx.Kit.csproj" />
+  </ItemGroup>
+  <Import Project="../Inbox/Inbox.props" />
+  <!-- libwgpu_native.so (pinned source, SHA-256 checked) next to the executable. -->
+  <Import Project="$(GpxRoot)src/Gpx.Renderer.Wgpu/build/Gpx.Renderer.Wgpu.targets" />
+</Project>

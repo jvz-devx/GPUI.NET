@@ -1,0 +1,14 @@
+# Required portable PASS ids. One exact id per line.
+detail/a message with a photo shows the image decoded from the embedded PNG
+detail/icons come from the embedded SVGs
+detail/the star button stars the message and the row shows it
+dialogs/compose: Send is disabled until there is a recipient, then sends and closes
+dialogs/delete from the context menu asks first, then removes the message and selects the next
+dialogs/reply fills in the sender and the subject
+list/5,000 messages, only the visible rows are in the tree, and rows have different heights
+list/Down and Up move the selection past day headers and keep it in view
+list/clicking a message selects it, shows it in the detail pane and marks it read
+list/the filter narrows the list by sender, subject or text
+toolbar/the filters popover shows only unread messages
+toolbar/the sort menu orders the list oldest first
+toolbar/the theme switch turns the app dark

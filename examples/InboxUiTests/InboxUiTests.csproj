@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Headless UI tests for examples/Inbox on Gpx.Testing: the real Inbox sources and embedded assets compiled in, driven through
+       the accessibility tree and the window's input path (virtual clock). Headless has no SVG renderer, so the harness gives the
+       platform a stand-in one; PNGs decode with the headless decoder. Runs on every OS. -->
+  <PropertyGroup>
+    <GpxMacApp>false</GpxMacApp>
+    <RuntimeIdentifier>$(NETCoreSdkRuntimeIdentifier)</RuntimeIdentifier>
+    <RootNamespace>InboxUiTests</RootNamespace>
+    <AssemblyName>InboxUiTests</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Platform.Headless/Gpx.Platform.Headless.csproj" />
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Testing/Gpx.Testing.csproj" />
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Kit/Gpx.Kit.csproj" />
+    <ProjectReference Include="$(GpxRoot)tests/Gpx.TestKit/Gpx.TestKit.csproj" />
+  </ItemGroup>
+  <Import Project="../Inbox/Inbox.props" />
+</Project>

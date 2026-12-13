@@ -50,6 +50,7 @@
     <Project Path="examples/Gpx.Testing.Sample/Gpx.Testing.Sample.csproj" />
     <Project Path="examples/WorkbenchUiTests/WorkbenchUiTests.csproj" />
     <Project Path="examples/NotesUiTests/NotesUiTests.csproj" />
+    <Project Path="examples/InboxUiTests/InboxUiTests.csproj" />
   </Folder>
   <Project Path="examples/WorkbenchWin/WorkbenchWin.csproj" />
   <Project Path="examples/WorkbenchLinux/WorkbenchLinux.csproj" />
@@ -57,5 +58,7 @@
   <Project Path="examples/KitGalleryLinux/KitGalleryLinux.csproj" />
   <Project Path="examples/NotesLinux/NotesLinux.csproj" />
   <Project Path="examples/NotesWin/NotesWin.csproj" />
+  <Project Path="examples/InboxLinux/InboxLinux.csproj" />
+  <Project Path="examples/InboxWin/InboxWin.csproj" />
   <Project Path="examples/KitGalleryWin/Headless/KitGalleryHeadless.csproj" />
 </Solution>

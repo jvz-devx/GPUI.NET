@@ -7,6 +7,8 @@
       "examples/KitGalleryLinux/KitGalleryLinux.csproj",
       "examples/NotesLinux/NotesLinux.csproj",
       "examples/NotesUiTests/NotesUiTests.csproj",
+      "examples/InboxLinux/InboxLinux.csproj",
+      "examples/InboxUiTests/InboxUiTests.csproj",
       "examples/WorkbenchLinux/WorkbenchLinux.csproj",
       "src/Gpx.Analyzers/Gpx.Analyzers.csproj",
       "src/Gpx.Desktop/Gpx.Desktop.csproj",

@@ -221,6 +221,7 @@ Gpx.ComponentKit.ContextMenu
   decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
   ctor public ContextMenu(Gpx.ElementId id, Gpx.IIntoElement content)
   method public Gpx.ComponentKit.ContextMenu AriaLabel(string label)
+  method public Gpx.ComponentKit.ContextMenu Fill(bool fill = true)
   method public Gpx.ComponentKit.ContextMenu Items(params Gpx.ComponentKit.MenuItem[] items)
   method public Gpx.IIntoElement Render(Gpx.Window window, Gpx.App cx)
 Gpx.ComponentKit.DataGrid<TKey>

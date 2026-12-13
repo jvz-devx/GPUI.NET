@@ -215,6 +215,18 @@ static class ComponentTests
                 Assert.SequenceEqual(new[] { "new" }, log);
             });
 
+            t.Test("a filled context menu area gives a virtualized list the parent's height, and a right click low in it opens the menu", () =>
+            {
+                var log = new List<string>();
+                var list = new ListState(100);
+                using var cx = H.Open((w, app) => Div().P(10).Flex().FlexCol().H(320)
+                    .Child(Kit.ContextMenu("ctx", Ui.List(list, (i, _, _) => Div().H(20).Child("row " + i)).Flex1()).Fill().Items(Items(log))));
+                Assert.True(list.VisibleRange.Count >= 15, $"the list shows the rows that fit in 300 px: {list.VisibleRange}");
+                cx.SimulateMouseDown(new Point(120, 290), MouseButton.Right);
+                cx.SimulateMouseUp(new Point(120, 290), MouseButton.Right);
+                Assert.True(H.HasOverlay(cx, "ctx"), "the area covers the bottom of the list");
+            });
+
             t.Test("context menu opens at the mouse on right click", () =>
             {
                 var log = new List<string>();

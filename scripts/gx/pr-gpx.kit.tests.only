@@ -47,6 +47,7 @@ keys/Windows: words like the native Win32 menu text (WindowsKeyDisplay), Win for
 keys/labels from the keymap per OS: ForAction and a Kit button's accessible name follow the bound chord
 keys/macOS: modifier glyphs in AppKit menu order (⌃⌥⇧⌘), key glyphs, strokes separated by a space; secondary- is ⌘
 keys/unrecognized shortcut text is shown as written; no macOS glyph is shown on Windows or Linux
+menu/a filled context menu area gives a virtualized list the parent's height, and a right click low in it opens the menu
 menu/context menu opens at the mouse on right click
 menu/dropdown: keyboard open, arrows skip disabled, Enter chooses, focus returns
 menu/dropdown: opens below the trigger; mouse hover + click; outside click closes

@@ -425,11 +425,19 @@ public sealed class ContextMenu : IRenderOnce
     readonly IIntoElement _content;
     readonly List<MenuItem> _items = [];
     string? _ariaLabel;
+    bool _fill;
 
     /// <summary>Creates the component; same as the <c>Kit</c> factory (public so copied source from <c>./gx add</c> can build it).</summary>
     /// <param name="id">The area's element id, which also keys the menu's retained state and its overlay.</param>
     /// <param name="content">The element a right click opens the menu over.</param>
     public ContextMenu(ElementId id, IIntoElement content) { _id = id; _content = content; }
+
+    /// <summary>Fill the parent: the area grows in a flex column (as ListBox.Fill does) and is itself a flex column, so content
+    /// with <c>Flex1()</c> or <c>SizeFull()</c>, such as a virtualized list, gets the space. By default the area is as large as
+    /// its content.</summary>
+    /// <param name="fill">True to fill; false sizes the area to the content.</param>
+    /// <returns>This context menu, for chaining.</returns>
+    public ContextMenu Fill(bool fill = true) { _fill = fill; return this; }
 
     /// <summary>Menu entries.</summary>
     /// <param name="items">Entries appended in order (each call adds to the earlier ones).</param>
@@ -463,6 +471,7 @@ public sealed class ContextMenu : IRenderOnce
                 app.StopPropagation();
             });
         if (_ariaLabel is not null) area.AriaLabel(_ariaLabel);
+        if (_fill) area.Flex1().MinH(Length.Px(0)).Flex().FlexCol();
         if (st.Open)
         {
             var id = _id;
