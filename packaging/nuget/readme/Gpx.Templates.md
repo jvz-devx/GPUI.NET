@@ -3,7 +3,7 @@
 `dotnet new` templates for Gpx.
 
 ```sh
-dotnet new install Gpx.Templates::0.1.0-preview.1
+dotnet new install Gpx.Templates@0.1.0-preview.1
 dotnet new gpx-app -n HelloGpx
 cd HelloGpx
 dotnet test                       # headless UI tests, no display needed

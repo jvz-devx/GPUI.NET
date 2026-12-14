@@ -40,21 +40,23 @@ clicks through its UI headless. It needs no checkout of this repository.
 | To build, test and run | .NET 11 SDK | .NET 11 SDK | .NET 11 SDK; a Wayland or X11 session with `libxkbcommon`, `fontconfig` and `freetype` for the window |
 | For a Native AOT publish | Visual Studio Build Tools with "Desktop development with C++" | Xcode command-line tools | `clang` and the zlib headers (`zlib1g-dev`, `zlib-devel`) |
 
-Once the packages are on nuget.org:
+Install the preview template from nuget.org and create a project:
 
 ```sh
-dotnet new install Gpx.Templates
+dotnet new install Gpx.Templates@0.1.0-preview.1
 dotnet new gpx-app -n Hello
 cd Hello
 dotnet test                       # 3 UI tests, no window or GPU needed
 dotnet run --project Hello        # opens the window
 ```
 
-The same commands work in PowerShell. Before 1.0 every release is a prerelease, so name the version:
-`dotnet new install Gpx.Templates::0.1.0-preview.1`. Until a release is on nuget.org, use a folder of Gpx packages (a "feed"): the
-`.nupkg` files from a [GitHub Release](https://github.com/jvz-devx/GPUI.NET/releases), or packages you build yourself
-(below). Install the template from that folder and give `dotnet new` the folder too; the template then writes a
-`nuget.config` that takes `Gpx.*` from the folder and everything else from nuget.org:
+The same commands work in PowerShell. Before 1.0 every release is a prerelease, so include the version (`@0.1.0-preview.1`);
+for future stable releases, `dotnet new install Gpx.Templates` works without a version suffix.
+
+To test packages from a local folder instead (for example `.nupkg` files downloaded from a
+[GitHub Release](https://github.com/jvz-devx/GPUI.NET/releases) or built locally below), install the template from that
+folder and pass `--feed` to `dotnet new`. The template then writes a `nuget.config` that takes `Gpx.*` from the folder
+and everything else from nuget.org:
 
 ```sh
 dotnet new install ~/gpx-feed/Gpx.Templates.0.1.0-preview.1.nupkg

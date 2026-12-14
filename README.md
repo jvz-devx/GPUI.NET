@@ -2,9 +2,9 @@
 
 **GPUI.NET** is a GPU-accelerated desktop UI framework for C# and .NET 11. Build a view in C#, run it on Windows, macOS or Linux, and test it without opening a window. You can publish the same app with Native AOT.
 
-[Quick start](#try-it-from-source) · [Getting started](docs/GETTING-STARTED.md) · [API guide](docs/API-GUIDE.md) · [Component kit](docs/KIT.md) · [Watch Prism in 1080p](docs/media/prism.mp4) · [Shader source](docs/media/prism.wgsl)
+[Quick start](#quick-start) · [Getting started](docs/GETTING-STARTED.md) · [API guide](docs/API-GUIDE.md) · [Component kit](docs/KIT.md) · [Watch Prism in 1080p](docs/media/prism.mp4) · [Shader source](docs/media/prism.wgsl)
 
-The libraries use the name **Gpx**. The project is pre-1.0, so public APIs can still change.
+The libraries use the name **Gpx** ([NuGet](https://www.nuget.org/packages?q=owner%3Ajvz-devx+Gpx) · [Releases](https://github.com/jvz-devx/GPUI.NET/releases)). The project is pre-1.0, so public APIs can still change.
 
 ## Why GPUI.NET
 
@@ -51,6 +51,20 @@ The **Prism** animation at the top uses an [original WGSL shader](docs/media/pri
 
 [Surface integration](examples/Workbench/SurfacePanel.cs) · [WebGPU pipeline](examples/Workbench/GpuSurfaceRenderer.cs) · [Metal pipeline](examples/Workbench/MetalShaderRenderer.cs)
 
+## Quick start
+
+Install [.NET 11 SDK](global.json) and create an app from the `0.1.0-preview.1` template on nuget.org (no clone needed):
+
+```sh
+dotnet new install Gpx.Templates@0.1.0-preview.1
+dotnet new gpx-app -n Hello
+cd Hello
+dotnet test                       # 3 headless UI tests, no window or GPU needed
+dotnet run --project Hello        # opens the window on Windows, macOS or Linux
+```
+
+Publish a single Native AOT executable with `dotnet publish Hello -r win-x64` (or `osx-arm64`, `linux-x64`). The template includes a [coding-agent skill for Gpx apps](src/Gpx.Templates/content/gpx-app/.agents/skills/gpx-app/SKILL.md) with examples for views, input and headless tests. See [Getting started](docs/GETTING-STARTED.md#create-an-app-from-the-template) for platform prerequisites and offline feeds.
+
 ## Try it from source
 
 Install [.NET SDK 11.0.100](global.json). Run any example from the checkout root on Linux x64, Windows x64 or Apple silicon. macOS also needs Xcode with the Metal Toolchain. See [running examples](docs/GETTING-STARTED.md#run-examples-from-a-clone) for shorter commands and optional wgpu setup.
@@ -70,8 +84,7 @@ dotnet run --file scripts/gx.cs -- run StyleGallery       # layout and typograph
 dotnet run --file scripts/gx.cs -- run Gpx.Testing.Sample # headless sign-up tests
 ```
 
-For a desktop window, follow the Workbench instructions for your platform. To start a new project, [create an app from the template](docs/GETTING-STARTED.md#create-an-app-from-the-template).
-The template includes a [coding-agent skill for Gpx apps](src/Gpx.Templates/content/gpx-app/.agents/skills/gpx-app/SKILL.md) with examples for views, input and headless tests.
+For a desktop window, follow the Workbench instructions for your platform.
 
 | Run Workbench | Window system | Rendering options |
 | --- | --- | --- |
