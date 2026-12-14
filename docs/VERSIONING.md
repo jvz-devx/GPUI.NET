@@ -206,7 +206,7 @@ Removed from the public API before the first stable release (the removals are in
 
 `packaging/nuget/Gpx.Packaging.props` sets `EnablePackageValidation=true` for every packed project. Without a baseline
 version the SDK checks the package against itself: all compatible target frameworks and RID-specific assets must expose
-compatible APIs. With one `net11.0` library per package this matters only once a package gains a second TFM or
+compatible APIs. With one `net10.0` library per package this matters only once a package gains a second TFM or
 `runtimes/<rid>/lib/` assemblies. Its warnings fail `pack.sh`. A detailed build log shows it as `RunPackageValidation`.
 
 ### Validation against shipped packages

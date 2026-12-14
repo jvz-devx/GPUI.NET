@@ -1,6 +1,6 @@
 # Platforms and support policy
 
-GPUI.NET is under development. It targets .NET 11 desktop apps under JIT and Native AOT on three desktops. The packages are
+GPUI.NET is under development. Its libraries target `net10.0` (compatible with .NET 10 and .NET 11+ desktop apps under JIT and Native AOT on three desktops). The packages are
 pre-1.0: `0.1.0-preview.N` versions are public prereleases and `-local` versions are local test builds. The project is released
 under the [MIT License](../LICENSE).
 

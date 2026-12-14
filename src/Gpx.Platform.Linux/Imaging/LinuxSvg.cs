@@ -68,7 +68,7 @@ internal static unsafe class LinuxSvg
                 finally { api.ReleaseContext(context); api.ReleaseSurface(surface); }
             }
             // Cairo ARGB32 is a native-endian, premultiplied 0xAARRGGBB word.
-            Span<uint> words = MemoryMarshal.Cast<byte, uint>(pixels);
+            Span<uint> words = MemoryMarshal.Cast<byte, uint>(pixels.AsSpan());
             for (int i = 0; i < words.Length; i++)
             {
                 uint word = words[i], a = word >> 24;

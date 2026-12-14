@@ -37,7 +37,7 @@ clicks through its UI headless. It needs no checkout of this repository.
 
 | You need | Windows x64 | macOS on Apple silicon | Linux x64 |
 |---|---|---|---|
-| To build, test and run | .NET 11 SDK | .NET 11 SDK | .NET 11 SDK; a Wayland or X11 session with `libxkbcommon`, `fontconfig` and `freetype` for the window |
+| To build, test and run | .NET 10 or 11 SDK | .NET 10 or 11 SDK | .NET 10 or 11 SDK; a Wayland or X11 session with `libxkbcommon`, `fontconfig` and `freetype` for the window |
 | For a Native AOT publish | Visual Studio Build Tools with "Desktop development with C++" | Xcode command-line tools | `clang` and the zlib headers (`zlib1g-dev`, `zlib-devel`) |
 
 Install the preview template from nuget.org and create a project:
@@ -90,7 +90,7 @@ errors.
 dotnet publish Hello -r linux-x64      # or win-x64, osx-arm64
 ```
 
-The output in `Hello/bin/Release/net11.0/<rid>/publish/` is the executable, its debug symbols and, on Windows and Linux,
+The output in `Hello/bin/Release/net10.0/<rid>/publish/` is the executable, its debug symbols and, on Windows and Linux,
 the wgpu library. Native AOT keeps only that OS's backend: a Linux executable has no Win32 or AppKit code. On macOS the
 AppKit/Metal native shim is linked in (wgpu is omitted by default; pass `-p:GpxWgpu=true` to link it too), so there is no library to ship next to the executable. A Windows build that uses wgpu needs the Visual C++
 2015-2022 runtime on the machine it runs on.

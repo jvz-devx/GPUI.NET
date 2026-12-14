@@ -19,5 +19,5 @@ Use the same version of all Gpx packages. Local builds are unpublished. The API 
 
 **License:** MIT, Copyright (c) 2026 jvz-devx. The licence text is `LICENSE.txt` in this package and third-party notices are in `THIRD_PARTY_NOTICES.md`.
 
-Target framework: `net11.0`. Trimming and Native AOT compatible. Full guide: `docs/TESTING.md`; package matrix and per-RID claims:
+Target framework: `net10.0` (compatible with .NET 10 and .NET 11+). Trimming and Native AOT compatible. Full guide: `docs/TESTING.md`; package matrix and per-RID claims:
 `docs/PACKAGING.md` in the source tree.

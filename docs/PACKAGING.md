@@ -28,7 +28,7 @@ works without it. Projects that use `Gpx.Headless` types through a desktop refer
 `Gpx.Platform.Headless` reference at the same version. The Headless backend SPI members and helper types are internal;
 see [breaking changes before the first stable release](VERSIONING.md#breaking-changes-before-the-first-stable-release).
 
-Every package has `lib/net11.0/<Id>.dll` with an embedded PDB (paths mapped to `/_/`), `lib/net11.0/<Id>.xml`, a
+Every package has `lib/net10.0/<Id>.dll` (compatible with .NET 10 and .NET 11+) with an embedded PDB (paths mapped to `/_/`), `lib/net10.0/<Id>.xml`, a
 `README.md`, `LICENSE.txt` (the root [LICENSE](../LICENSE)), [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md), and
 dependencies on the other Gpx packages at the same version. Packages with native code also carry a per-package
 `THIRD-PARTY-NOTICES.md` (and `licenses/` for wgpu-native). `Gpx.Templates` is the exception: it holds only the template

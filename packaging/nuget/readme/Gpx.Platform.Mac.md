@@ -6,7 +6,7 @@ Use the same version of all Gpx packages. Local builds are unpublished. The API 
 
 **License:** MIT, Copyright (c) 2026 jvz-devx. The licence text is `LICENSE.txt` in this package and third-party notices are in `THIRD_PARTY_NOTICES.md`. The notices for the bundled native shim are in `THIRD-PARTY-NOTICES.md`.
 
-Target framework: `net11.0`. Trimming and Native AOT compatible. Full package matrix and per-RID claims: `docs/PACKAGING.md` in the source tree.
+Target framework: `net10.0` (compatible with .NET 10 and .NET 11+). Trimming and Native AOT compatible. Full package matrix and per-RID claims: `docs/PACKAGING.md` in the source tree.
 
 ## Native assets
 

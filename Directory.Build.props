@@ -36,6 +36,13 @@
     <_GpxRootDir>$(MSBuildThisFileDirectory.Replace('\', '/'))</_GpxRootDir>
     <_GpxAnalyzerConsumer Condition="($(_GpxProjectDir.StartsWith('$(_GpxRootDir)examples/')) or $(_GpxProjectDir.StartsWith('$(_GpxRootDir)tests/'))) and !$(_GpxProjectDir.Contains('/NegativeCompile/')) and !$(_GpxProjectDir.Contains('/Gpx.Analyzers.Tests/'))">true</_GpxAnalyzerConsumer>
   </PropertyGroup>
+  <!-- Shipped libraries target net10.0 (C# 14) so NuGet packages work on both .NET 10 and .NET 11+ apps.
+       Tests, examples, bench and tools stay on net11.0 to match the repo's pinned 11.0.100 SDK.
+       Gpx.Analyzers and Gpx.Analyzers.CodeFixes override to netstandard2.0 in their own project files. -->
+  <PropertyGroup Condition="$(_GpxProjectDir.StartsWith('$(_GpxRootDir)src/'))">
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>14</LangVersion>
+  </PropertyGroup>
   <ItemGroup Condition="'$(_GpxAnalyzerConsumer)' == 'true' and '$(GpxAnalyzers)' != 'false'">
     <ProjectReference Include="$(MSBuildThisFileDirectory)src/Gpx.Analyzers/Gpx.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <ProjectReference Include="$(MSBuildThisFileDirectory)src/Gpx.Analyzers.CodeFixes/Gpx.Analyzers.CodeFixes.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />

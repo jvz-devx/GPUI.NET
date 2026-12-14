@@ -25,6 +25,6 @@ dotnet publish Ledger -c Release -r linux-x64
 
 Use `linux-x64` with clang and zlib headers, `win-x64` with the Visual Studio C++ desktop tools, or `osx-arm64`
 with Xcode command-line tools. Address trim and AOT warnings before shipping. Test the executable in
-`Ledger/bin/Release/net11.0/<rid>/publish/` with the template's `--smoke` argument on a desktop. It draws three
+`Ledger/bin/Release/net10.0/<rid>/publish/` with the template's `--smoke` argument on a desktop. It draws three
 frames and exits. Keep the wgpu library beside the executable on Linux and Windows. Windows wgpu also needs the
 Visual C++ 2015-2022 runtime. macOS links the native libraries into the executable.

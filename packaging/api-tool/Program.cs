@@ -42,7 +42,8 @@ static int Upgrade(string[] args)
     var previous = current.Select(path =>
     {
         var id = Path.GetFileNameWithoutExtension(path);
-        return Path.Combine(args[1], id.ToLowerInvariant(), args[2], "lib", "net11.0", id + ".dll");
+        var tfm = Directory.GetParent(path)?.Name is { Length: > 0 } dir && dir.StartsWith("net", StringComparison.Ordinal) ? dir : "net10.0";
+        return Path.Combine(args[1], id.ToLowerInvariant(), args[2], "lib", tfm, id + ".dll");
     }).ToArray();
     bool failed = false;
     for (int i = 0; i < current.Length; i++)

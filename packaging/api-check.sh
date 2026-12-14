@@ -3,7 +3,7 @@
 #   packaging/api-check.sh [--feed DIR | --build] [--update] [--report DIR] [--baselines DIR] [--upgrade-from VERSION patch|minor]
 # Fails on ANY difference between an assembly's public + protected surface and api/<Assembly>.txt, listing breaking or changed lines
 # apart from additions. packaging/api-tool reads compiled metadata without loading it and prints sorted, fully qualified, invariant text.
-# Release builds only (Debug has #if DEBUG members). --feed DIR (default artifacts/packages) checks lib/net11.0/<Id>.dll of every
+# Release builds only (Debug has #if DEBUG members). --feed DIR (default artifacts/packages) checks lib/net10.0/<Id>.dll of every
 # Gpx*.nupkg; --build (default with --update) checks a Release build of the managed solution; --baselines swaps api/ for tests of the
 # check itself; --update rewrites api/*.txt, and that diff is the review: accept it only after reading it (git diff -- api/).
 # Report: results/<GPX_AGENT|N2>/api-check-<stamp>/ (report.txt, summary.json, <Assembly>.current.txt). Exit 0 match (or --update),
@@ -68,9 +68,9 @@ pkgs=("$FEED"/Gpx*.nupkg)
 for p in "${pkgs[@]}"; do
   # A dotnet new template package (Gpx.Templates) has no assembly and no API.
   if unzip -p "$p" '*.nuspec' | grep -q '<packageType name="Template"'; then note "$(basename "$p"): template package, no API"; continue; fi
-  id="$(unzip -Z1 "$p" | sed -n 's|^lib/net11.0/\(.*\)\.dll$|\1|p' | head -n1)"
-  [ -n "$id" ] || { note "$p has no lib/net11.0/*.dll"; exit 2; }
-  mkdir -p "$WORK/dlls/$id"; unzip -q -o -j "$p" "lib/net11.0/$id.dll" -d "$WORK/dlls/$id"
+  id="$(unzip -Z1 "$p" | sed -n 's|^lib/net10\.0/\(.*\)\.dll$|\1|p' | head -n1)"
+  [ -n "$id" ] || { note "$p has no lib/net10.0/*.dll"; exit 2; }
+  mkdir -p "$WORK/dlls/$id"; unzip -q -o -j "$p" "lib/net10.0/$id.dll" -d "$WORK/dlls/$id"
   DLLS+=("$WORK/dlls/$id/$id.dll")
 done
 note "source: feed $FEED (${#DLLS[@]} packages)"

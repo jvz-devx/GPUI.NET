@@ -5,7 +5,7 @@
 # the same valid version (packaging/version.sh); --version requires exactly that one, --release also refuses local versions.
 # Report: DIR (default results/N/verify-packages-<stamp>)/report.txt + summary.json. Exit 0 only if every check passes.
 # Per package: nuspec (id, lockstep version, MIT expression, authors, copyright, project and repository url without a commit, readme,
-# description, net11.0 dependency group), lib/net11.0/<id>.dll + .xml, README.md, LICENSE.txt, THIRD_PARTY_NOTICES.md, its native
+# description, net10.0 dependency group), lib/net10.0/<id>.dll + .xml, README.md, LICENSE.txt, THIRD_PARTY_NOTICES.md, its native
 # assets, buildTransitive targets and notices (and the GPX analyzers in Gpx), and a leak scan of every file (binaries too) for this
 # machine's checkout, home, temp dirs and host name. Native builds must also match the staged libraries when available.
 # Gpx.Desktop must depend on the three platforms and Gpx.Renderer.Wgpu without excluding assets (their buildTransitive targets and
@@ -133,8 +133,8 @@ for nupkg in "${pkgs[@]}"; do
     for f in GpxApp.slnx global.json GpxApp/GpxApp.csproj GpxApp/Program.cs GpxApp.Tests/GpxApp.Tests.csproj; do has "$d" "content/gpx-app/$f"; done
     [ -z "$(find "$d" -path "*/bin/*" -o -path "*/obj/*" | head -n1)" ] && ok "no bin/ or obj/ in the template" || bad "template content has bin/ or obj/"
   else
-    grep -q 'targetFramework="net11.0"' "$nuspec" && ok "dependency group net11.0" || bad "no net11.0 dependency group"
-    has "$d" "lib/net11.0/$id.dll"; has "$d" "lib/net11.0/$id.xml"
+    grep -q 'targetFramework="net10.0"' "$nuspec" && ok "dependency group net10.0" || bad "no net10.0 dependency group"
+    has "$d" "lib/net10.0/$id.dll"; has "$d" "lib/net10.0/$id.xml"
   fi
   has "$d" "README.md"; has "$d" "LICENSE.txt"; has "$d" "THIRD_PARTY_NOTICES.md"
   if [ -f "$d/LICENSE.txt" ] && [ -f "$ROOT/LICENSE" ]; then
@@ -184,7 +184,7 @@ for nupkg in "${pkgs[@]}"; do
     want="Gpx,Gpx.Platform.Headless"
     got="$(echo "$deps" | tr ',' '\n' | awk 'NF {print $1}' | LC_ALL=C sort | paste -sd, -)"
     [ "$got" = "$want" ] && ok "dev/test-only: depends on exactly $want" || bad "Gpx.Testing dependencies '$got' (want '$want')"
-    refs="$(LC_ALL=C grep -a -o -E 'xunit|NUnit|nunit|MSTest|Microsoft\.VisualStudio\.TestPlatform|Gpx\.Platform\.(Mac|Windows|Linux)|Gpx\.Testing\.Mac|Gpx\.DevTools' "$d/lib/net11.0/$id.dll" 2>/dev/null | sort -u | tr '\n' ' ' || true)"
+    refs="$(LC_ALL=C grep -a -o -E 'xunit|NUnit|nunit|MSTest|Microsoft\.VisualStudio\.TestPlatform|Gpx\.Platform\.(Mac|Windows|Linux)|Gpx\.Testing\.Mac|Gpx\.DevTools' "$d/lib/net10.0/$id.dll" 2>/dev/null | sort -u | tr '\n' ' ' || true)"
     [ -z "$refs" ] && ok "Gpx.Testing.dll metadata names no test framework, platform backend or DevTools" || bad "Gpx.Testing.dll mentions: $refs"
   else
     case ",$deps" in *",Gpx.Testing "*) bad "$id depends on Gpx.Testing (dev/test-only)" ;; *) ok "no dependency on Gpx.Testing (dev/test-only)" ;; esac
@@ -192,7 +192,7 @@ for nupkg in "${pkgs[@]}"; do
       case ",$deps" in *",Gpx.DevTools "*) bad "$id depends on Gpx.DevTools (Debug-only)" ;; *) ok "no dependency on Gpx.DevTools (Debug-only)" ;; esac
     fi
   fi
-  stray="$(cd "$d" && find . -type f \( -name 'Gpx.Testing*.dll' -o -name 'Gpx.DevTools*.dll' \) ! -path "./lib/net11.0/$id.dll" | sed 's|^\./||' | tr '\n' ' ')"
+  stray="$(cd "$d" && find . -type f \( -name 'Gpx.Testing*.dll' -o -name 'Gpx.DevTools*.dll' \) ! -path "./lib/net10.0/$id.dll" | sed 's|^\./||' | tr '\n' ' ')"
   [ -z "$stray" ] && ok "bundles no Gpx.Testing / Gpx.DevTools assembly" || bad "bundles dev/test-only assemblies: $stray"
   if [ -d "$ROOT/api" ] && [ "$id" != Gpx.Templates ]; then [ -f "$ROOT/api/$id.txt" ] && ok "API baseline api/$id.txt exists" || bad "no API baseline api/$id.txt (packaging/api-check.sh)"; fi
   info "files: $(cd "$d" && find . -type f ! -name '*.nuspec' ! -name '[Content_Types].xml' ! -path './_rels/*' ! -path './package/*' | sed 's|^\./||' | sort | tr '\n' ' ')"
@@ -232,6 +232,7 @@ check_lockstep() (
   cat > "$root/Probe.csproj" <<EOF
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <!-- net11.0 uses the host 11.0.100 SDK's built-in targeting pack so this lockstep probe runs offline against the local feed. -->
     <TargetFramework>net11.0</TargetFramework>
     <NoWarn>NU1608</NoWarn>
     <NuGetAudit>false</NuGetAudit>

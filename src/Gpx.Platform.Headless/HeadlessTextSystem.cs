@@ -75,7 +75,7 @@ public sealed class HeadlessTextSystem : IPlatformTextSystem
         if (p.IsEmoji)
         {
             var px = new byte[rasterBounds.Width * rasterBounds.Height * 4];
-            MemoryMarshal.Cast<byte, uint>(px).Fill(MemoryMarshal.Read<uint>([0x00, 0xC0, 0xFF, 0xFF])); // BGRA
+            MemoryMarshal.Cast<byte, uint>(px.AsSpan()).Fill(MemoryMarshal.Read<uint>([0x00, 0xC0, 0xFF, 0xFF])); // BGRA
             return px;
         }
         var a = new byte[rasterBounds.Width * rasterBounds.Height];

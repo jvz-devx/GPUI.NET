@@ -1,6 +1,6 @@
 # ![GPUI.NET · Native desktop UI for C#. A glass ribbon twists through a six-second shader loop.](docs/media/prism.gif)
 
-**GPUI.NET** is a GPU-accelerated desktop UI framework for C# and .NET 11. Build a view in C#, run it on Windows, macOS or Linux, and test it without opening a window. You can publish the same app with Native AOT.
+**GPUI.NET** is a GPU-accelerated desktop UI framework for C# (.NET 10 and .NET 11). Build a view in C#, run it on Windows, macOS or Linux, and test it without opening a window. You can publish the same app with Native AOT.
 
 [Quick start](#quick-start) · [Getting started](docs/GETTING-STARTED.md) · [API guide](docs/API-GUIDE.md) · [Component kit](docs/KIT.md) · [Watch Prism in 1080p](docs/media/prism.mp4) · [Shader source](docs/media/prism.wgsl)
 
@@ -53,7 +53,7 @@ The **Prism** animation at the top uses an [original WGSL shader](docs/media/pri
 
 ## Quick start
 
-Install [.NET 11 SDK](global.json) and create an app from the `0.1.0-preview.1` template on nuget.org (no clone needed):
+Install the .NET 10 or .NET 11 SDK and create an app from the preview template on nuget.org (no clone needed):
 
 ```sh
 dotnet new install Gpx.Templates@0.1.0-preview.1

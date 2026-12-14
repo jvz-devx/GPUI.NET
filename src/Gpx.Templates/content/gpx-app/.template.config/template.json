@@ -11,6 +11,17 @@
   "sourceName": "GpxApp",
   "preferNameDirectory": true,
   "symbols": {
+    "framework": {
+      "type": "parameter",
+      "datatype": "choice",
+      "choices": [
+        { "choice": "net10.0", "description": "Target .NET 10 (compatible with .NET 10 and .NET 11+ runtimes)" },
+        { "choice": "net11.0", "description": "Target .NET 11" }
+      ],
+      "defaultValue": "net10.0",
+      "replaces": "net10.0",
+      "description": "The target framework for the generated projects."
+    },
     "gpx-version": {
       "type": "parameter",
       "datatype": "text",
