@@ -129,8 +129,12 @@
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Gpx.Desktop'">
     <Description>Gpx.Desktop: one reference for a desktop app on Windows, macOS and Linux. Brings Gpx.Platform.Windows, Gpx.Platform.Mac, Gpx.Platform.Linux and Gpx.Renderer.Wgpu; DesktopApp.Run picks the backend for the OS the app starts on. A RID-specific or Native AOT publish keeps only that OS's backend and native files.</Description>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Gpx.FSharp'">
+    <Description>Gpx.FSharp: small F# helpers for Gpx, for the few calls F# cannot infer or resolve against the C# API (listeners, subscriptions to one of several event types, children from a sequence). F# uses the rest of Gpx as it is.</Description>
+    <PackageTags>$(PackageTags);fsharp</PackageTags>
+  </PropertyGroup>
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Gpx.Templates'">
-    <Description>dotnet new templates for Gpx: gpx-app creates a desktop app for Windows, macOS and Linux (one project, Gpx.Kit components) with an xUnit project of headless Gpx.Testing UI tests.</Description>
+    <Description>dotnet new templates for Gpx: gpx-app creates a desktop app in C# or F# for Windows, macOS and Linux (one project, Gpx.Kit components) with an xUnit project of headless Gpx.Testing UI tests.</Description>
     <PackageTags>$(PackageTags);dotnet-new;templates</PackageTags>
   </PropertyGroup>
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Gpx.DevTools'">

@@ -83,7 +83,7 @@ Array constructors snapshot their inputs. For a record update use `run with { Gl
 
 ## The pre-stable guard: `api/<Assembly>.txt` + `packaging/api-check.sh`
 
-`api/` holds one text file per packaged assembly (Gpx, Gpx.Components, Gpx.Desktop, Gpx.Kit, Gpx.Platform.Headless,
+`api/` holds one text file per packaged assembly (Gpx, Gpx.Components, Gpx.Desktop, Gpx.FSharp, Gpx.Kit, Gpx.Platform.Headless,
 Gpx.Platform.Mac, Gpx.Platform.Windows, Gpx.Platform.Linux, Gpx.Renderer.Wgpu, Gpx.DevTools, Gpx.Testing) with its public
 and protected API, generated from the Release assembly by `packaging/api-tool` (System.Reflection.Metadata; it reads
 metadata only and never loads the code). Format: a type's display name, then indented lines:

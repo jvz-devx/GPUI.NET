@@ -17,6 +17,7 @@
       "tests/Gpx.Core.Tests/Gpx.Core.Tests.csproj",
       "tests/Gpx.DevTools.Managed.Tests/Gpx.DevTools.Managed.Tests.csproj",
       "tests/Gpx.DevTools.Tests/Gpx.DevTools.Tests.csproj",
+      "tests/Gpx.FSharp.Tests/Gpx.FSharp.Tests.fsproj",
       "tests/Gpx.Input.Tests/Gpx.Input.Tests.csproj",
       "tests/Gpx.Kit.Tests/Gpx.Kit.Tests.csproj",
       "tests/Gpx.Linux.Tests/Gpx.Linux.Tests.csproj",

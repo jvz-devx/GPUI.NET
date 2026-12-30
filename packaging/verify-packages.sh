@@ -9,11 +9,12 @@
 # assets, buildTransitive targets and notices (and the GPX analyzers in Gpx), and a leak scan of every file (binaries too) for this
 # machine's checkout, home, temp dirs and host name. Native builds must also match the staged libraries when available.
 # Gpx.Desktop must depend on the three platforms and Gpx.Renderer.Wgpu without excluding assets (their buildTransitive targets and
-# natives reach the app through it). Gpx.Templates instead of lib/: packageType Template, the gpx-app files, template.json defaulting
-# to the package version, no bin/ or obj/, no dependencies and no API baseline.
+# natives reach the app through it). Gpx.Templates instead of lib/: packageType Template, the gpx-app files in C# and F#, each template.json
+# defaulting to the package version, no bin/ or obj/, no dependencies and no API baseline.
 # Set-wide: the expected package set is complete; no package depends on or bundles Gpx.Testing or Gpx.DevTools; Gpx.Testing depends on
-# exactly Gpx + Gpx.Platform.Headless and names no test framework or backend in its metadata; when api/ is present, api/<Id>.txt
-# exists for every package. Build a matching and a mixed consumer offline with the .NET SDK and zip.
+# exactly Gpx + Gpx.Platform.Headless and names no test framework or backend in its metadata; packages depend only on each other,
+# except that Gpx.FSharp depends on exactly Gpx + FSharp.Core; when api/ is present, api/<Id>.txt exists for every package.
+# Build a matching and a mixed consumer offline with the .NET SDK and zip.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
@@ -91,7 +92,7 @@ upstream_copy() {  # id path-in-package -> the verified upstream file this entry
 shopt -s nullglob
 seen=" "
 versions=""
-EXPECTED=(Gpx Gpx.Components Gpx.Kit Gpx.Platform.Headless Gpx.Platform.Mac Gpx.Renderer.Wgpu Gpx.Platform.Windows Gpx.Platform.Linux Gpx.Desktop Gpx.DevTools Gpx.Testing Gpx.Templates)
+EXPECTED=(Gpx Gpx.Components Gpx.Kit Gpx.Platform.Headless Gpx.Platform.Mac Gpx.Renderer.Wgpu Gpx.Platform.Windows Gpx.Platform.Linux Gpx.Desktop Gpx.FSharp Gpx.DevTools Gpx.Testing Gpx.Templates)
 if [ "$MANAGED_DESKTOP" = 1 ]; then EXPECTED=(Gpx Gpx.Platform.Linux Gpx.Platform.Windows); fi
 pkgs=("$FEED"/Gpx*.nupkg)
 [ ${#pkgs[@]} -gt 0 ] || { echo "verify-packages: no Gpx*.nupkg in $FEED" >&2; exit 1; }
@@ -127,10 +128,12 @@ for nupkg in "${pkgs[@]}"; do
   if [ "$id" = Gpx.Templates ]; then
     # The dotnet new template package: no assembly and no dependencies; the template.json default version is this package's.
     grep -q '<packageType name="Template"' "$nuspec" && ok "packageType Template" || bad "no <packageType name=\"Template\" />"
-    tj="$d/content/gpx-app/.template.config/template.json"
-    has "$d" "content/gpx-app/.template.config/template.json"
-    grep -q "\"defaultValue\": \"$ver\"" "$tj" 2>/dev/null && ok "template.json defaults to Gpx $ver" || bad "template.json does not default gpx-version to $ver"
-    for f in GpxApp.slnx global.json GpxApp/GpxApp.csproj GpxApp/Program.cs GpxApp.Tests/GpxApp.Tests.csproj; do has "$d" "content/gpx-app/$f"; done
+    for t in gpx-app:cs gpx-app-fsharp:fs; do
+      ext="${t#*:}"; t="content/${t%:*}"
+      for f in .template.config/template.json GpxApp.slnx global.json "GpxApp/GpxApp.${ext}proj" "GpxApp/Program.$ext" "GpxApp.Tests/GpxApp.Tests.${ext}proj"; do has "$d" "$t/$f"; done
+      grep -q "\"defaultValue\": \"$ver\"" "$d/$t/.template.config/template.json" 2>/dev/null && ok "$t/.template.config/template.json defaults to Gpx $ver" \
+        || bad "$t/.template.config/template.json does not default gpx-version to $ver"
+    done
     [ -z "$(find "$d" -path "*/bin/*" -o -path "*/obj/*" | head -n1)" ] && ok "no bin/ or obj/ in the template" || bad "template content has bin/ or obj/"
   else
     grep -q 'targetFramework="net10.0"' "$nuspec" && ok "dependency group net10.0" || bad "no net10.0 dependency group"
@@ -163,6 +166,11 @@ for nupkg in "${pkgs[@]}"; do
   while read -r dep range; do
     case "$dep" in
       Gpx|Gpx.*) [ "$range" = "[$ver]" ] && ok "$dep is pinned to [$ver]" || bad "$id depends on $dep $range (want [$ver])" ;;
+      "") ;;
+      FSharp.Core)
+        # A minimum above the .NET 10 SDK's own FSharp.Core would fail restore there (NU1605, package downgrade).
+        case "$id $range" in "Gpx.FSharp 10.0."*) ok "FSharp.Core minimum $range" ;; *) bad "$id depends on FSharp.Core $range (only Gpx.FSharp may, at 10.0.x)" ;; esac ;;
+      *) bad "$id depends on third-party package $dep $range" ;;
     esac
   done < <(printf '%s\n' "$deps" | tr ',' '\n')
   seen="$seen $id "
@@ -170,6 +178,11 @@ for nupkg in "${pkgs[@]}"; do
     Gpx.Platform.Linux|Gpx.Platform.Windows)
       case ",$deps" in *",Gpx.Platform.Headless "*) bad "$id depends on Gpx.Platform.Headless" ;; *) ok "no dependency on Gpx.Platform.Headless" ;; esac
       [ -z "$(find "$d" -name Gpx.Platform.Headless.dll -print -quit)" ] && ok "bundles no Gpx.Platform.Headless assembly" || bad "$id bundles Gpx.Platform.Headless.dll"
+      ;;
+    Gpx.FSharp)
+      case ",$deps" in *",FSharp.Core "*) ok "depends on FSharp.Core" ;; *) bad "$id is missing its FSharp.Core dependency" ;; esac
+      case "$deps" in *,*,*) bad "$id has more dependencies than Gpx and FSharp.Core: $deps" ;; *) ok "depends on nothing else" ;; esac
+      if [ -z "$(find "$d" -name 'FSharp.Core*' -print -quit)" ]; then ok "bundles no FSharp.Core"; else bad "$id bundles FSharp.Core"; fi
       ;;
     Gpx.Desktop)
       # The platform packages' buildTransitive targets (Mac shim and wgpu-native for Native AOT) and native files must reach the app.

@@ -65,7 +65,7 @@ dotnet test                       # 3 headless UI tests, no window or GPU needed
 dotnet run --project Hello        # opens the window on Windows, macOS or Linux
 ```
 
-Publish a single Native AOT executable with `dotnet publish Hello -r win-x64` (or `osx-arm64`, `linux-x64`). The template includes a [coding-agent skill for Gpx apps](src/Gpx.Templates/content/gpx-app/.agents/skills/gpx-app/SKILL.md) with examples for views, input and headless tests. See [Getting started](docs/GETTING-STARTED.md#create-an-app-from-the-template) for platform prerequisites and offline feeds.
+Publish a single Native AOT executable with `dotnet publish Hello -r win-x64` (or `osx-arm64`, `linux-x64`). The template includes a [coding-agent skill for Gpx apps](src/Gpx.Templates/content/gpx-app/.agents/skills/gpx-app/SKILL.md) with examples for views, input and headless tests. See [Getting started](docs/GETTING-STARTED.md#create-an-app-from-the-template) for platform prerequisites and offline feeds. The F# template and helper package need `0.1.0-preview.4` or later.
 
 ## Try it from source
 
@@ -157,6 +157,7 @@ There is also a [VS Code extension](editors/vscode/README.md) that adds a **Prev
 | Topic | Guides |
 | --- | --- |
 | Writing apps | [State and views](docs/API-GUIDE.md) · [Coming from WPF](docs/COMING-FROM-WPF.md) · [Layout and styling](docs/STYLING.md) · [Input and focus](docs/API-INPUT.md) · [Accessibility](docs/ACCESSIBILITY.md) |
+| F# | [Using Gpx from F#](docs/FSHARP.md) |
 | Testing and debugging | [UI tests](docs/TESTING.md) · [Analyzers](docs/ANALYZERS.md) · [Inspector, replay and hot reload](docs/DEV-LOOP.md) |
 | Platform support | [Tested systems and limits](docs/PLATFORMS.md) · [Windows](docs/WINDOWS-BACKEND.md) · [Linux](docs/LINUX-BACKEND.md) · [Wayland](docs/WAYLAND-BACKEND.md) · [macOS](docs/WINDOW-CHROME.md) |
 | Contributing | [Before a pull request](docs/DEV-LOOP.md#before-a-pull-request-linux-macos-windows) · [Benchmarks](bench/Gpx.HeadlessBench/README.md) · [Packaging](docs/PACKAGING.md) · [Versioning](docs/VERSIONING.md) |

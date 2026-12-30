@@ -92,6 +92,9 @@ substring. Chain to scope: `ui.GetByRole(Dialog, "Command palette").GetByRole(Li
 `Nth(i)` (negative counts from the end), `First()`, `Last()`. Narrow with
 `Filter(hasText:, has:, hasNot:, visible:, predicate:)`; `has`/`hasNot` run inside each candidate.
 
+F# does not convert a string to the name of `GetByRole`. Write `TextMatch.Exact "Save"`. See
+[headless tests in F#](FSHARP.md#headless-tests).
+
 Only elements with both `.Id(...)` and `.Role(...)` are in the tree, plus plain text as StaticText nodes (not inside a
 button, item or other node named from its content), so `GetByText("Saved")` finds a status line. Gpx.Testing turns
 accessibility collection on.

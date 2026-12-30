@@ -4,6 +4,7 @@
     <Project Path="../../src/Gpx.Components/Gpx.Components.csproj" />
     <Project Path="../../src/Gpx.Desktop/Gpx.Desktop.csproj" />
     <Project Path="../../src/Gpx.DevTools/Gpx.DevTools.csproj" />
+    <Project Path="../../src/Gpx.FSharp/Gpx.FSharp.fsproj" />
     <Project Path="../../src/Gpx.Kit/Gpx.Kit.csproj" />
     <Project Path="../../src/Gpx.Platform.Headless/Gpx.Platform.Headless.csproj" />
     <Project Path="../../src/Gpx.Platform.Linux/Gpx.Platform.Linux.csproj" />

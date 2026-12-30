@@ -11,6 +11,7 @@
     <Project Path="src/Gpx.Platform.Windows/Gpx.Platform.Windows.csproj" />
     <Project Path="src/Gpx.Platform.Linux/Gpx.Platform.Linux.csproj" />
     <Project Path="src/Gpx.Kit/Gpx.Kit.csproj" />
+    <Project Path="src/Gpx.FSharp/Gpx.FSharp.fsproj" />
     <Project Path="src/Gpx.Desktop/Gpx.Desktop.csproj" />
     <Project Path="src/Gpx.DevTools/Gpx.DevTools.csproj" />
     <Project Path="src/Gpx.Testing/Gpx.Testing.csproj" />
@@ -29,6 +30,7 @@
     <Project Path="tests/Gpx.Windows.Tests/Gpx.Windows.Tests.csproj" />
     <Project Path="tests/Gpx.Linux.Tests/Gpx.Linux.Tests.csproj" />
     <Project Path="tests/Gpx.Kit.Tests/Gpx.Kit.Tests.csproj" />
+    <Project Path="tests/Gpx.FSharp.Tests/Gpx.FSharp.Tests.fsproj" />
     <Project Path="tests/Gpx.DevTools.Tests/Gpx.DevTools.Tests.csproj" />
     <Project Path="tests/Gpx.DevTools.Managed.Tests/Gpx.DevTools.Managed.Tests.csproj" />
     <Project Path="tests/Gpx.Wgpu.Tests/Gpx.Wgpu.Tests.csproj" />
