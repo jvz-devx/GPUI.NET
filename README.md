@@ -6,6 +6,8 @@
 
 The libraries use the name **Gpx** ([NuGet](https://www.nuget.org/packages?q=owner%3Ajvz-devx+Gpx) · [Releases](https://github.com/jvz-devx/GPUI.NET/releases)). The project is pre-1.0, so public APIs can still change.
 
+This project is separate from [akeit0/gpui-dotnet](https://github.com/akeit0/gpui-dotnet), which has the same name and runs Rust GPUI behind a C# API. This one is written in C# and does not use Rust GPUI. The `GPUI.NET` package on nuget.org belongs to that project. To use this one, install the `Gpx.*` packages.
+
 ## Why GPUI.NET
 
 C# has plenty of desktop frameworks, but I find all of them hard to work with. WPF, MAUI and Avalonia build the frontend in XAML, a second language next to your C#. WinForms is old. WinUI only runs on Windows. I wanted to write the UI in plain C#, run it on Windows, macOS and Linux, have it start fast, ship it as one Native AOT binary and test it without opening a window.
@@ -15,7 +17,7 @@ C# has plenty of desktop frameworks, but I find all of them hard to work with. W
 It is an opinionated take on GPUI, not a straight port. It keeps GPUI's core ideas: entities, views and `Render`, elements, the styling API, actions and focus, and an accessibility tree. It changes or adds what I think .NET developers need.
 
 **Changed from GPUI**
-- **Views are reused by default.** Only the view that called `Notify()`, and views that read what it changed, render again. Everything else replays its last frame. GPUI renders every view each frame.
+- **Views are reused by default.** Only the view that called `Notify()`, and views that read what it changed, render again. Everything else replays its last frame. In GPUI, a child view renders again each frame unless you mark it as cached.
 - **Animations repaint only what moves.** A spinning progress bar does not rebuild the window.
 - **Scrolling containers have a scrollbar you can drag and click.** GPUI's base element draws none.
 
@@ -56,7 +58,7 @@ The **Prism** animation at the top uses an [original WGSL shader](docs/media/pri
 Install the .NET 10 or .NET 11 SDK and create an app from the preview template on nuget.org (no clone needed):
 
 ```sh
-dotnet new install Gpx.Templates@0.1.0-preview.1
+dotnet new install Gpx.Templates@0.1.0-preview.2
 dotnet new gpx-app -n Hello
 cd Hello
 dotnet test                       # 3 headless UI tests, no window or GPU needed

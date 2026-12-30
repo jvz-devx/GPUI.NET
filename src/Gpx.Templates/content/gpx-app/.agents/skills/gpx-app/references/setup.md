@@ -1,10 +1,10 @@
 # Create and ship the app
 
-Use .NET 11. For an existing solution, keep its feed and package versions. To start from a local feed, use the
+Use .NET 10 or 11. For an existing solution, keep its feed and package versions. To start from a local feed, use the
 actual template package filename and absolute folder path. On Windows substitute a Windows path.
 
 ```sh
-dotnet new install /path/to/feed/Gpx.Templates.0.1.0-preview.1.nupkg
+dotnet new install /path/to/feed/Gpx.Templates.0.1.0-preview.2.nupkg
 dotnet new gpx-app -n Ledger --feed /path/to/feed
 cd Ledger
 dotnet build -warnaserror
