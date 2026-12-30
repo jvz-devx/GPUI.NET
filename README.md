@@ -164,6 +164,8 @@ There is also a [VS Code extension](editors/vscode/README.md) that adds a **Prev
 
 ## License and provenance
 
+AI coding tools were used extensively to build this project, including code, tests and documentation.
+
 [MIT](LICENSE) © 2026 jvz-devx. Third-party material retains its [original licenses](THIRD_PARTY_NOTICES.md).
 
 GPUI.NET is not affiliated with or endorsed by Zed Industries. GPUI source at commit `7c643f45` was consulted for API shape and behavior. See [security and rights](docs/SECURITY-AND-RIGHTS.md) for provenance and [SECURITY.md](SECURITY.md) to report a vulnerability privately.
