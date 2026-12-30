@@ -8,9 +8,23 @@
   "shortName": "gpx-app",
   "description": "A Gpx desktop app for Windows, macOS and Linux (one project, Kit components) with an xUnit project of headless UI tests.",
   "tags": { "language": "C#", "type": "solution" },
-  "sourceName": "GpxApp",
   "preferNameDirectory": true,
   "symbols": {
+    "projectName": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "identity",
+      "replaces": "GpxApp",
+      "fileRename": "GpxApp",
+      "description": "Files, folders and the window title keep the name as given. sourceName would put My_App in the solution for My-App."
+    },
+    "namespace": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "safe_namespace",
+      "replaces": "GpxAppNamespace",
+      "description": "The same name as a C# namespace: My-App becomes My_App."
+    },
     "framework": {
       "type": "parameter",
       "datatype": "choice",
