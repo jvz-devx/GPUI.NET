@@ -58,7 +58,7 @@ The **Prism** animation at the top uses an [original WGSL shader](docs/media/pri
 Install the .NET 10 or .NET 11 SDK and create an app from the preview template on nuget.org (no clone needed):
 
 ```sh
-dotnet new install Gpx.Templates@0.1.0-preview.2
+dotnet new install Gpx.Templates@0.1.0-preview.3
 dotnet new gpx-app -n Hello
 cd Hello
 dotnet test                       # 3 headless UI tests, no window or GPU needed

@@ -44,14 +44,14 @@ Install the preview template from nuget.org and create a project. The packages a
 nuget.org belongs to [a different project](https://github.com/akeit0/gpui-dotnet).
 
 ```sh
-dotnet new install Gpx.Templates@0.1.0-preview.2
+dotnet new install Gpx.Templates@0.1.0-preview.3
 dotnet new gpx-app -n Hello
 cd Hello
 dotnet test                       # 3 UI tests, no window or GPU needed
 dotnet run --project Hello        # opens the window
 ```
 
-The same commands work in PowerShell. Before 1.0 every release is a prerelease, so include the version (`@0.1.0-preview.2`);
+The same commands work in PowerShell. Before 1.0 every release is a prerelease, so include the version (`@0.1.0-preview.3`);
 for future stable releases, `dotnet new install Gpx.Templates` works without a version suffix.
 
 To test packages from a local folder instead (for example `.nupkg` files downloaded from a
@@ -60,7 +60,7 @@ folder and pass `--feed` to `dotnet new`. The template then writes a `nuget.conf
 and everything else from nuget.org:
 
 ```sh
-dotnet new install ~/gpx-feed/Gpx.Templates.0.1.0-preview.2.nupkg
+dotnet new install ~/gpx-feed/Gpx.Templates.0.1.0-preview.3.nupkg
 dotnet new gpx-app -n Hello --feed ~/gpx-feed
 ```
 
