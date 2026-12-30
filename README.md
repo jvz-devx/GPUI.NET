@@ -106,14 +106,22 @@ public sealed class Counter : IRender<Counter>
 {
     int count;
 
-    public IIntoElement Render(Window window, Context<Counter> cx) =>
-        Kit.Root(Ui.Div().SizeFull().Flex().ItemsCenter().JustifyCenter()
-            .Child(Kit.Button($"Clicks: {count}").Id("counter")
-                .OnClick(cx.Listener<ClickEvent>((self, _, _, context) =>
-                {
-                    self.count++;
-                    context.Notify();
-                }))));
+    void Increment(Context<Counter> cx)
+    {
+        count++;
+        cx.Notify();
+    }
+
+    public IIntoElement Render(Window window, Context<Counter> cx)
+    {
+        var button = Kit.Button($"Clicks: {count}")
+            .Id("counter")
+            .OnClick(cx.Listener<ClickEvent>((self, _, _, cx) => self.Increment(cx)));
+
+        return Kit.Root(Ui.Div()
+            .SizeFull().Flex().ItemsCenter().JustifyCenter()
+            .Child(button));
+    }
 }
 ```
 
