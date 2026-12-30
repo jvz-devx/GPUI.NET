@@ -4,8 +4,9 @@
 // packaging/first-hour.cs — the new-user walkthrough, timed: from an empty directory to a running, tested Gpx app through the
 // packages and the gpx-app template only (no checkout, no project references). Runs on Windows, macOS and Linux with only the SDK.
 //   dotnet run --file packaging/first-hour.cs -- (--feed DIR | --pack) [--work DIR] [--name NAME] [--window auto|on|off] [--aot]
-//        [--version V] [--warm-cache] [--dotnet PATH]
+//        [--lang C#|F#] [--version V] [--warm-cache] [--dotnet PATH]
 // --feed DIR  a folder of Gpx*.nupkg with Gpx.Templates (packaging/pack.sh output, or a release's packages).
+// --lang F#   walks through the F# template instead of the C# one (default C#).
 // --version V  require that exact template version instead of choosing one from the feed.
 // --pack      packs that folder from this checkout first (Linux or Windows; dotnet pack of src/ with -p:GpxPack=true) into WORK/feed.
 //             The macOS shim is left out (only packaging/pack.sh on a Mac builds it) and wgpu-native is included only if
@@ -14,8 +15,8 @@
 // Steps, each timed, in a fresh WORK directory (default: a new temp directory) with a private template hive (DOTNET_CLI_HOME), a
 // private NuGet package folder and, unless --warm-cache, a private NuGet HTTP cache, so every run starts like a new machine:
 //   1. dotnet new install <feed>/Gpx.Templates.<version>.nupkg
-//   2. dotnet new gpx-app -n NAME --feed <feed>       (writes nuget.config: Gpx* from the feed, the rest from nuget.org)
-//   3. dotnet build -warnaserror                      (the app and its tests, Gpx analyzers included; 0 warnings required)
+//   2. dotnet new gpx-app -n NAME --feed <feed>       (writes nuget.config: Gpx* from the feed, the rest from nuget.org; F# adds -lang F#)
+//   3. dotnet build -warnaserror                      (the app and its tests, in C# with the Gpx analyzers; 0 warnings required)
 //   4. dotnet test                                    (the template's headless UI tests; all must pass)
 //   5. dotnet run -- --smoke                          (the real window draws 3 frames, then quits; skipped without a desktop)
 //   6. --aot: dotnet publish -r <rid> (Native AOT), check that the output holds only this OS's backend and native files, run --smoke.
@@ -32,7 +33,7 @@ return FirstHour.Run(args);
 
 static class FirstHour
 {
-    static string dotnet = "dotnet", work = "", feed = "", name = "HelloGpx", window = "auto", logs = "";
+    static string dotnet = "dotnet", work = "", feed = "", name = "HelloGpx", window = "auto", logs = "", lang = "C#";
     static bool pack, aot, warmCache;
     static readonly List<(string Step, double Seconds, string Status, string Detail)> steps = [];
     static readonly Dictionary<string, string> env = [];
@@ -46,6 +47,7 @@ static class FirstHour
             switch (args[i])
             {
                 case "--feed": feed = Path.GetFullPath(Next()); break;
+                case "--lang": lang = Next(); break;
                 case "--version": expectedVersion = Next(); break;
                 case "--pack": pack = true; break;
                 case "--work": work = Path.GetFullPath(Next()); break;
@@ -59,6 +61,7 @@ static class FirstHour
         }
         if (pack == (feed != "")) return Usage("pass --feed DIR or --pack");
         if (window is not ("auto" or "on" or "off")) return Usage("--window takes auto, on or off");
+        if (lang is not ("C#" or "F#")) return Usage("--lang takes C# or F#");
         string? checkout = pack ? FindCheckout() : null;
         if (pack && checkout is null) return Usage("--pack runs from a GPUI.NET checkout (no src/Gpx.Templates above the current directory)");
         if (pack && OperatingSystem.IsMacOS()) return Usage("--pack leaves out the macOS shim; on a Mac run packaging/pack.sh and pass --feed artifacts/packages");
@@ -81,12 +84,12 @@ static class FirstHour
         if (pack && !Pack(checkout!)) return Finish(1);
         string? version = TemplateVersion(expectedVersion);
         if (version is null) { Fail("feed", $"no Gpx.Templates.{expectedVersion ?? "<version>"}.nupkg in {feed}"); return Finish(1); }
-        Console.WriteLine($"first-hour: feed {feed}, Gpx {version}");
+        Console.WriteLine($"first-hour: feed {feed}, Gpx {version}, {lang}");
 
         string app = Path.Combine(work, name), appProject = Path.Combine(app, name);
         var t0 = Stopwatch.StartNew();
         bool ok = Step("template install", work, ["new", "install", Path.Combine(feed, $"Gpx.Templates.{version}.nupkg")])
-            && Step("dotnet new gpx-app", work, ["new", "gpx-app", "-n", name, "--feed", feed])
+            && Step("dotnet new gpx-app", work, ["new", "gpx-app", "-n", name, "--feed", feed, .. (lang == "C#" ? Array.Empty<string>() : ["-lang", lang])])
             && Step("build -warnaserror", app, ["build", "-warnaserror"], CheckBuild)
             && Step("test", app, ["test"], CheckTest);
         double testedAt = t0.Elapsed.TotalSeconds;
@@ -112,6 +115,7 @@ static class FirstHour
             w.WriteBoolean("ok", ok && steps.TrueForAll(s => s.Status != "FAIL"));
             w.WriteString("os", RuntimeInformation.OSDescription);
             w.WriteString("rid", HostRid());
+            w.WriteString("language", lang);
             w.WriteString("gpxVersion", version);
             w.WriteNumber("secondsToTestsPassing", Math.Round(testedAt, 1));
             if (runningAt is { } rr) w.WriteNumber("secondsToRunningWindow", Math.Round(rr, 1));
@@ -132,7 +136,7 @@ static class FirstHour
     static int Usage(string message)
     {
         Console.Error.WriteLine("first-hour: " + message);
-        Console.Error.WriteLine("usage: dotnet run --file packaging/first-hour.cs -- (--feed DIR | --pack) [--version V] [--work DIR] [--name NAME] [--window auto|on|off] [--aot] [--warm-cache] [--dotnet PATH]");
+        Console.Error.WriteLine("usage: dotnet run --file packaging/first-hour.cs -- (--feed DIR | --pack) [--version V] [--work DIR] [--name NAME] [--window auto|on|off] [--aot] [--lang C#|F#] [--warm-cache] [--dotnet PATH]");
         return 2;
     }
 
@@ -194,12 +198,12 @@ static class FirstHour
     static bool Pack(string checkout)
     {
         string[] projects = ["Gpx", "Gpx.Components", "Gpx.Kit", "Gpx.Platform.Headless", "Gpx.Platform.Mac", "Gpx.Renderer.Wgpu",
-            "Gpx.Platform.Windows", "Gpx.Platform.Linux", "Gpx.Desktop", "Gpx.Testing", "Gpx.Templates", "Gpx.Analyzers", "Gpx.Analyzers.CodeFixes"];
+            "Gpx.Platform.Windows", "Gpx.Platform.Linux", "Gpx.Desktop", "Gpx.FSharp", "Gpx.Testing", "Gpx.Templates", "Gpx.Analyzers", "Gpx.Analyzers.CodeFixes"];
         feed = Path.Combine(work, "feed");
         string packDir = Path.Combine(work, "pack");
         Directory.CreateDirectory(packDir);
         string slnx = Path.Combine(packDir, "FirstHour.slnx");
-        File.WriteAllLines(slnx, ["<Solution>", .. projects.Select(p => $"  <Project Path=\"{Path.Combine(checkout, "src", p, p + ".csproj")}\" />"),
+        File.WriteAllLines(slnx, ["<Solution>", .. projects.Select(p => $"  <Project Path=\"{Path.Combine(checkout, "src", p, p + (p == "Gpx.FSharp" ? ".fsproj" : ".csproj"))}\" />"),
             $"  <Project Path=\"{Path.Combine(checkout, "tools", "Gpx.Architecture.Analyzers", "Gpx.Architecture.Analyzers.csproj")}\" />", "</Solution>"]);
         string noNative = Path.Combine(packDir, "no-mac-shim") + Path.DirectorySeparatorChar;
         return Step("pack feed from checkout", packDir, ["pack", slnx, "-c", "Release", "-p:GpxPack=true", "-p:GpxMacNative=false",
@@ -228,7 +232,8 @@ static class FirstHour
         // Check the installed template, including its smoke path, not a smaller hand-written stand-in.
         if (rid == "linux-x64")
         {
-            const int limit = 6_000_000;
+            // F# adds code from FSharp.Core: about 0.5 MB more than C# when both were measured with SDK 11.0.100.
+            int limit = lang == "F#" ? 6_550_000 : 6_000_000;
             steps.Add(("AOT executable size", 0, bin.Length <= limit ? "ok" : "FAIL",
                 $"{rid}: {bin.Length} bytes, limit {limit} (excluding native libraries and symbols)"));
             if (bin.Length > limit) return false;

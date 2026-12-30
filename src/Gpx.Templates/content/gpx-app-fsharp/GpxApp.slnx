@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="GpxApp/GpxApp.fsproj" />
+  <Project Path="GpxApp.Tests/GpxApp.Tests.fsproj" />
+</Solution>

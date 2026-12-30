@@ -1,0 +1,67 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "jvz-devx",
+  "classifications": [ "Desktop", "GUI", "Gpx" ],
+  "identity": "Gpx.Templates.App.FSharp",
+  "groupIdentity": "Gpx.Templates.App",
+  "name": "Gpx desktop app",
+  "shortName": "gpx-app",
+  "description": "A Gpx desktop app for Windows, macOS and Linux (one project, Kit components) with an xUnit project of headless UI tests.",
+  "tags": { "language": "F#", "type": "solution" },
+  "preferNameDirectory": true,
+  "symbols": {
+    "projectName": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "identity",
+      "replaces": "GpxApp",
+      "fileRename": "GpxApp",
+      "description": "Files, folders and the window title keep the name as given. sourceName would put My_App in the solution for My-App."
+    },
+    "namespace": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "safe_namespace",
+      "replaces": "GpxAppNamespace",
+      "description": "The same name as an F# namespace: My-App becomes My_App."
+    },
+    "framework": {
+      "type": "parameter",
+      "datatype": "choice",
+      "choices": [
+        { "choice": "net10.0", "description": "Target .NET 10 (compatible with .NET 10 and .NET 11+ runtimes)" },
+        { "choice": "net11.0", "description": "Target .NET 11" }
+      ],
+      "defaultValue": "net10.0",
+      "replaces": "net10.0",
+      "description": "The target framework for the generated projects."
+    },
+    "gpx-version": {
+      "type": "parameter",
+      "datatype": "text",
+      "defaultValue": "@GPX_PACKAGE_VERSION@",
+      "replaces": "0.0.0-gpx",
+      "description": "Version of the Gpx packages to reference. Defaults to this template package's version."
+    },
+    "feed": {
+      "type": "parameter",
+      "datatype": "text",
+      "defaultValue": "",
+      "replaces": "GPX_FEED_PATH",
+      "description": "A folder of Gpx .nupkg files to restore Gpx packages from. Writes a nuget.config that takes Gpx* from it and everything else from nuget.org."
+    },
+    "HasFeed": {
+      "type": "generated",
+      "generator": "regexMatch",
+      "datatype": "bool",
+      "parameters": { "source": "feed", "pattern": "." }
+    }
+  },
+  "sources": [
+    {
+      "modifiers": [
+        { "condition": "(!HasFeed)", "exclude": [ "nuget.config" ] }
+      ]
+    }
+  ]
+}

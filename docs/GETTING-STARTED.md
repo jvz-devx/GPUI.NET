@@ -54,6 +54,9 @@ dotnet run --project Hello        # opens the window
 The same commands work in PowerShell. Before 1.0 every release is a prerelease, so include the version (`@0.1.0-preview.3`);
 for future stable releases, `dotnet new install Gpx.Templates` works without a version suffix.
 
+From `0.1.0-preview.4`, `dotnet new gpx-app -lang "F#" -n Hello` creates the app in F#. See
+[Using Gpx from F#](FSHARP.md).
+
 To test packages from a local folder instead (for example `.nupkg` files downloaded from a
 [GitHub Release](https://github.com/jvz-devx/GPUI.NET/releases) or built locally below), install the template from that
 folder and pass `--feed` to `dotnet new`. The template then writes a `nuget.config` that takes `Gpx.*` from the folder

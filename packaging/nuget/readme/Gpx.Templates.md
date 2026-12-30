@@ -3,12 +3,15 @@
 `dotnet new` templates for Gpx.
 
 ```sh
-dotnet new install Gpx.Templates@0.1.0-preview.3
+dotnet new install Gpx.Templates@0.1.0-preview.4
 dotnet new gpx-app -n HelloGpx
 cd HelloGpx
 dotnet test                       # headless UI tests, no display needed
 dotnet run --project HelloGpx     # the window, on Windows, macOS or Linux
 ```
+
+For an app in F#, add `-lang "F#"`: `dotnet new gpx-app -lang "F#" -n HelloGpx`. The F# template needs
+`0.1.0-preview.4` or later. C# is the default.
 
 For stable releases omit the version suffix (`dotnet new install Gpx.Templates`). For prereleases before 1.0, specify the version as above.
 

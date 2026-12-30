@@ -370,7 +370,7 @@ internal static partial class DevLoop
         string[] excluded = ["tests/Gpx.TestKit/Gpx.TestKit.csproj", "examples/WorkbenchUiTests/WorkbenchUiTests.csproj"];
         var registered = Suite.Catalog.Select(entry => entry.Project).ToHashSet(StringComparer.Ordinal);
         var discovered = Directory.EnumerateDirectories("tests").Concat(Directory.EnumerateDirectories("examples", "*Tests*"))
-            .SelectMany(directory => Directory.EnumerateFiles(directory, "*.csproj"))
+            .SelectMany(directory => Directory.EnumerateFiles(directory, "*.*sproj"))
             .Select(path => path.Replace('\\', '/')).ToHashSet(StringComparer.Ordinal);
         var missing = discovered.Except(registered).Except(excluded).Order(StringComparer.Ordinal).ToArray();
         var stale = registered.Concat(excluded).Except(discovered).Order(StringComparer.Ordinal).ToArray();

@@ -183,7 +183,7 @@ jobs:
             echo "- \`packaging/pack.sh --release\`: Release build with 0 warnings, SDK package validation, public API equal to \`api/*.txt\`."
             echo "- \`packaging/verify-packages.sh --release\`: metadata (MIT, authors, repository), contents, dev/test-only isolation, leak scan."
             echo "- \`scripts/gx/kit-add-check.sh\`: \`./gx add\` copies of every Kit component build in a standalone app with \`-warnaserror\`."
-            echo "- \`packaging/first-hour.cs\` and \`packaging/verify-consumer.cs\`: template tests, clean headless consumers and Native AOT on osx-arm64, win-x64 and linux-x64 using these packages."
+            echo "- \`packaging/first-hour.cs\` and \`packaging/verify-consumer.cs\`: the C# and F# templates (headless tests and a Native AOT publish, started in a window on linux-x64 only), a clean headless C# consumer under JIT and Native AOT, and a clean headless F# consumer under JIT, on osx-arm64, win-x64 and linux-x64 using these packages."
             echo "- Ubuntu Xvfb: window pixel and input checks with wgpu and the X11 software renderer."
             echo
             echo "Per-RID claims:"
@@ -294,6 +294,8 @@ jobs:
           fi
           "${run[@]}" packaging/first-hour.cs -- --feed "$GITHUB_WORKSPACE/feed" --aot \
             --version "$VERSION" --window "$window" --work "$RUNNER_TEMP/first-hour"
+          "${run[@]}" packaging/first-hour.cs -- --lang 'F#' --feed "$GITHUB_WORKSPACE/feed" --aot --warm-cache \
+            --version "$VERSION" --window "$window" --work "$RUNNER_TEMP/first-hour-fsharp"
           "${run[@]}" packaging/verify-consumer.cs -- --feed "$GITHUB_WORKSPACE/feed" --release --version "$VERSION" \
             --sdk "$DOTNET_ROOT" --rid "${{ matrix.rid }}" --work "$RUNNER_TEMP/consumer" --results "$RUNNER_TEMP/consumer-results" \
             --runs 1 --window "$window" --min-free-gib 10 --clean-work
@@ -305,6 +307,8 @@ jobs:
           path: |
             ${{ runner.temp }}/first-hour/first-hour.*
             ${{ runner.temp }}/first-hour/logs/
+            ${{ runner.temp }}/first-hour-fsharp/first-hour.*
+            ${{ runner.temp }}/first-hour-fsharp/logs/
             ${{ runner.temp }}/consumer-results/
 
   publish:

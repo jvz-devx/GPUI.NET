@@ -13,7 +13,7 @@ python3 scripts/qa/doc-links.py
 ```
 
 The managed build compiles every library, including the Mac C# projects, without the native shim. `api-check.sh --build`
-should report that all eleven public assemblies match `api/*.txt`. These checks need no display. They do not cover native
+should report that all twelve public assemblies match `api/*.txt`. These checks need no display. They do not cover native
 desktop behavior, assistive technology or GPU hardware; see [Platforms](PLATFORMS.md) for desktop testing.
 
 GitHub Actions runs `pr-check` and the portable suites on Ubuntu for pushes to `main` and pull requests and uploads the logs and test JSON as
@@ -30,7 +30,7 @@ and NuGet packages, but no GPU, display server, session bus or Mac shim. The dri
 (`GPX_MIN_FREE_GIB`, see [Linux commands](#linux-commands)).
 
 Groups:
-- `portable`: Core, Input, Kit, Testing, Testing.Validation, CounterTests, NotesUiTests, InboxUiTests and the managed Style and DevTools suites.
+- `portable`: Core, Input, Kit, Testing, Testing.Validation, Analyzers, FSharp, CounterTests, NotesUiTests, InboxUiTests and the managed Style and DevTools suites.
 - `desktop`: the full Style and DevTools suites, renderer suites and the host's desktop backend. It needs a configured
   desktop with the platform libraries and pinned wgpu-native; on macOS also Xcode with the Metal Toolchain.
 - `soak`: the reliability suite on the host RID. Set `QA_SCALE=5` for 20,000 grid actions, 2,000 headless window cycles
@@ -47,7 +47,7 @@ The driver writes a build log, runner log and JSON results per suite plus `summa
 redirects MSBuild output.
 
 **pr-check.** It rebuilds the managed libraries in Release with `-warnaserror` and the AOT and trim analyzers, compares
-eleven public assemblies with `api/*.txt`, then builds and runs the required suites for the host and checks their exact
+twelve public assemblies with `api/*.txt`, then builds and runs the required suites for the host and checks their exact
 case IDs. It does not update baselines or build native shims. API differences are in `artifacts/pr-check/report.txt`
 (`GPX_ARTIFACTS_PATH` overrides `artifacts`). Packaging checks the assemblies in the finished packages separately. Test
 builds also fail on warnings.
@@ -68,6 +68,7 @@ and checks for CS0619 and the callback guidance; logs go to `artifacts/pr-check/
 Put a new suite under `tests/<name>/<name>.csproj` and add it to `Suite.Catalog` in `scripts/gx.cs` with the group
 `portable`, `desktop` or `soak`. Restrict it to a host only if it cannot build or run elsewhere. Add non-soak suites to
 `Gpx.slnx`, and to `scripts/gx/linux.slnf` if they belong in the Linux filter; leave soak suites out of both.
+An F# suite uses `.fsproj`; pass `Extension: "fsproj"` in its catalog entry.
 `dotnet run --file scripts/gx.cs -- catalog-check` (part of `pr-check`) catches uncataloged projects under `tests/` and
 `examples/*Tests*/`. For Linux CI, put a required suite in `portable` or give it an exact-ID contract if it has expected
 skips. Register runnable examples in `Example.Catalog` in `scripts/gx/Policy.cs`. The catalog check verifies all

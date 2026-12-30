@@ -30,6 +30,13 @@ project's own files; see the License section of the README.
 A Native AOT build links the .NET runtime (MIT, Copyright (c) .NET Foundation and Contributors) into the executable. If you
 distribute a binary, include the [.NET runtime notices](https://github.com/dotnet/runtime/blob/main/THIRD-PARTY-NOTICES.TXT).
 
+## FSharp.Core
+
+The `Gpx.FSharp` package depends on the NuGet package `FSharp.Core` (https://github.com/dotnet/fsharp, MIT, Copyright (c)
+Microsoft Corporation). It is not bundled: NuGet restores it for F# apps, which then ship `FSharp.Core.dll`, or link it into
+the executable with Native AOT. If you distribute such an app, include the
+[FSharp.Core license](https://github.com/dotnet/fsharp/blob/main/License.txt).
+
 ## Oklab
 
 The Oklab gradient interpolation in `native/shaders/gpx.metal` and `src/Gpx.Renderer.Wgpu/Shaders/gpx.wgsl` uses the

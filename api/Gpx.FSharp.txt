@@ -1,0 +1,10 @@
+# Public API baseline: generated from compiled metadata by packaging/api-check.sh (GpxApiTool). Do not edit by hand.
+# assembly: Gpx.FSharp
+# Review changes with docs/VERSIONING.md. Format: a type's display name, then indented 'decl' + member lines.
+Gpx.FSharp.ContextExtensions
+  decl public static class
+  method public static Gpx.Subscription Context`1.SubscribeTo<T, E, U>(Gpx.Context<T> cx, Gpx.Entity<U> emitter, System.Action<T, Gpx.Entity<U>, E, Gpx.Context<T>> f) where T : class where U : class, Gpx.IEventEmitter<E>
+  method public static System.Action<E, Gpx.Window, Gpx.App> Context`1.Listen<T, E>(Gpx.Context<T> cx, System.Action<T, E, Gpx.Window, Gpx.Context<T>> f) where T : class
+Gpx.FSharp.ElementExtensions
+  decl public static class
+  method public static P Children<P, E>(this P parent, System.Collections.Generic.IEnumerable<E> children) where P : Gpx.IParentElement where E : Gpx.IIntoElement

@@ -1,0 +1,19 @@
+# Required portable PASS ids. One exact id per line.
+listen/runs in an update of the entity, with its state, the event and the window
+listen/does not notify on its own, and passes on an exception from the callback
+listen/does nothing once the entity is released
+listen/does not keep a released entity in memory
+listen/takes the event type from the method it is passed to, and accepts a let-bound function
+subscribe to/receives each event type of an emitter with two, until the subscription is disposed
+subscribe to/ends when the subscriber is released
+children/a list, an array and a sequence of one element type are added in order
+children/a list expression adds an optional child
+children/the sequence is enumerated once
+children/strings and IIntoElement sequences still resolve to Gpx's own Children
+counter/buttons change the count and the label follows
+counter/key bindings dispatch the cases of one action union
+todo/the model notifies observers and emits a union to subscribers
+todo/typing, enter, the button and a row's checkbox update the shared model
+projects/a menu item opens a dialog; cancel keeps the project and delete removes it
+theme/the switch sets the app theme and ObserveTheme reports it
+word count/cx.Spawn runs an F# task and resumes on the UI thread

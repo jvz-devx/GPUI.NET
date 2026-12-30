@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- F# helpers for Gpx: only the calls F# cannot infer or resolve against the C# API. Everything else is used from F# as it is. -->
+  <PropertyGroup>
+    <!-- Directory.Build.props sets C# versions. F# 10 ships with the .NET 10 SDK, the oldest one the packages support. -->
+    <LangVersion>10</LangVersion>
+    <IsAotCompatible>true</IsAotCompatible>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- FS3390: malformed XML docs, off by default. F# has no counterpart of CS1591. -->
+    <WarnOn>3390</WarnOn>
+    <WarningsAsErrors>$(WarningsAsErrors);FS3390</WarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="ContextExtensions.fs" />
+    <Compile Include="ElementExtensions.fs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The lowest FSharp.Core a .NET 10 SDK references by default. The repo SDK's own version is newer, and an app built with a
+         .NET 10 SDK would then fail to restore with NU1605 (package downgrade). -->
+    <PackageReference Update="FSharp.Core" Version="10.0.100" />
+    <ProjectReference Include="../Gpx/Gpx.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Gpx.FSharp on the headless platform: every helper, and small F# apps written against Gpx, Gpx.Components, Gpx.Kit and
+       Gpx.Testing so an API change that breaks F# callers fails here. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RuntimeIdentifier>$(NETCoreSdkRuntimeIdentifier)</RuntimeIdentifier>
+    <PublishAot>true</PublishAot>
+    <SelfContained>true</SelfContained>
+    <!-- Native AOT and trimming: F# gives every record and union a ToString built on printf, which FSharp.Core runs through
+         reflection (IL2104 and IL3053 on publish). This flag avoids that. For the same reason the code here fills
+         interpolation holes with strings only: with the .NET 10 SDK any other type also goes through printf. -->
+    <OtherFlags>$(OtherFlags) --reflectionfree</OtherFlags>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Samples/Counter.fs" />
+    <Compile Include="Samples/Todo.fs" />
+    <Compile Include="Samples/Projects.fs" />
+    <Compile Include="Samples/ThemeSwitch.fs" />
+    <Compile Include="Samples/WordCount.fs" />
+    <Compile Include="HelperTests.fs" />
+    <Compile Include="SampleTests.fs" />
+    <Compile Include="Program.fs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Gpx/Gpx.csproj" />
+    <ProjectReference Include="../../src/Gpx.Components/Gpx.Components.csproj" />
+    <ProjectReference Include="../../src/Gpx.Kit/Gpx.Kit.csproj" />
+    <ProjectReference Include="../../src/Gpx.FSharp/Gpx.FSharp.fsproj" />
+    <ProjectReference Include="../../src/Gpx.Platform.Headless/Gpx.Platform.Headless.csproj" />
+    <ProjectReference Include="../../src/Gpx.Testing/Gpx.Testing.csproj" />
+    <ProjectReference Include="../Gpx.TestKit/Gpx.TestKit.csproj" />
+  </ItemGroup>
+</Project>

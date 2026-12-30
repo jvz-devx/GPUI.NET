@@ -12,7 +12,8 @@
 // rest, fallback folders cleared), a global.json pinning the SDK, and a cleared environment (private HOME/TMP/NUGET_PACKAGES). It runs
 // "dotnet new console" + "dotnet add package" x6 with consumer/app; JIT build + self-tests (headless, plus a real window per renderer
 // where a desktop exists, else a recorded skip); compile checks of the other OS branches; Native AOT publish for the RID + the same
-// self-tests; and a second project with Gpx.Testing + a reference running consumer/uitests (3/3). Checks: 0 coded warnings, publish
+// self-tests; a second project with Gpx.Testing + a reference running consumer/uitests (3/3); and an F# project with Gpx.FSharp, Gpx.Kit
+// and Gpx.Testing running consumer/fsharp (1/1, JIT). Checks: 0 coded warnings, publish
 // file set, native dependencies (otool -L / PE imports / ldd), no forbidden path in obj/bin/publish, restore sources, resolved versions,
 // and no Gpx.Testing/Gpx.DevTools in the app's restore graph or AOT binary. --runs >= 2 compares hashes, resolution, publish list and
 // warnings across runs. Each run writes result.json and summary.txt/summary.json.
@@ -408,18 +409,40 @@ static class Verifier
             run.Check("Gpx.Testing consumer tests: 3 passed, 0 failed", ut == "== GpxConsumer.UiTests: 3 passed, 0 failed", ut.Length > 0 ? ut : "no summary line");
         }
 
+        // Gpx.FSharp from an F# project (the only package with a third-party dependency, FSharp.Core).
+        string fsDir = Path.Combine(W, "fsharp");
+        if (uiTests)
+        {
+            run.Step("dotnet new console -lang F#", Dn("fsharp-new.log", false, "new", "console", "-lang", "F#", "-n", "GpxConsumer.FSharp", "-o", "fsharp"));
+            string fsProj = Path.Combine("fsharp", "GpxConsumer.FSharp.fsproj");
+            foreach (var p in new[] { "Gpx.FSharp", "Gpx.Kit", "Gpx.Testing" })
+                run.Step($"dotnet add package {p} (F#)", Dn("fsharp-add.log", true, "add", fsProj, "package", p, "--version", version));
+            if (Directory.Exists(fsDir))
+            {
+                File.Copy(Path.Combine(here, "consumer", "fsharp", "Program.fs"), Path.Combine(fsDir, "Program.fs"), true);
+                foreach (var f in new[] { "Directory.Build.props", "Directory.Build.targets" }) CopyIfExists(Path.Combine(utDir, f), Path.Combine(fsDir, f));
+            }
+            CopyIfExists(Path.Combine(W, fsProj), Path.Combine(R, "GpxConsumer.FSharp.fsproj"));
+            run.Step("dotnet build (F#, JIT)", Dn("fsharp-build.log", false, "build", "fsharp", "-c", "Release", "-m:4", "-nodeReuse:false"));
+            run.Step("F# run (Gpx.FSharp, headless)", Exec(Path.Combine(fsDir, "bin", "Release", "net11.0", "GpxConsumer.FSharp" + exe), [], W, env,
+                Path.Combine(L, "fsharp-run.log"), false, appTimeoutS));
+            string fs = ReadLines(Path.Combine(L, "fsharp-run.log")).LastOrDefault(s => s.StartsWith("== GpxConsumer.FSharp:", StringComparison.Ordinal)) ?? "";
+            run.Check("Gpx.FSharp consumer: 1 passed, 0 failed", fs == "== GpxConsumer.FSharp: 1 passed, 0 failed", fs.Length > 0 ? fs : "no summary line");
+        }
+
         // ---- checks
         var logs = new List<string> { Path.Combine(L, "build.log"), Path.Combine(L, "publish.log") };
         if (File.Exists(Path.Combine(L, "publish-wgpu.log"))) logs.Add(Path.Combine(L, "publish-wgpu.log"));
         logs.AddRange(Directory.GetFiles(L, "build-compilecheck-*.log").Order(StringComparer.Ordinal));
         logs.Add(Path.Combine(L, "uitests-build.log"));
+        logs.Add(Path.Combine(L, "fsharp-build.log"));
         var wall = logs.SelectMany(ReadLines).Where(s => s.Contains("warning", StringComparison.OrdinalIgnoreCase) && !Regex.IsMatch(s, @"^ *[0-9]+ Warning\(s\)"))
             .Select(s => Regex.Replace(s, @" \[[^\]]*\]$", "")).Distinct().Order(StringComparer.Ordinal).ToList();
         var wcoded = wall.Where(s => Regex.IsMatch(s, "warning [A-Z]+[0-9]+")).ToList();
         var wother = wall.Where(s => !Regex.IsMatch(s, "warning [A-Z]+[0-9]+") && s.Length > 0).ToList();
         WriteLines(Path.Combine(L, "warnings.txt"), wcoded); WriteLines(Path.Combine(L, "warnings-tool-uncoded.txt"), wother);
         int nil = wcoded.Count(s => Regex.IsMatch(s, "warning (IL[0-9]{4}|IL[0-9]{3}|AOT[0-9]+)"));
-        run.Check("0 coded warnings (CS/IL/AOT/NU/MSB) in build + compile checks + Native AOT publish + uitests build", wcoded.Count == 0, $"{wcoded.Count} coded lines, IL/AOT: {nil}");
+        run.Check("0 coded warnings (CS/IL/AOT/NU/MSB) in build + compile checks + Native AOT publish + uitests and F# builds", wcoded.Count == 0, $"{wcoded.Count} coded lines, IL/AOT: {nil}");
         if (wother.Count > 0) Say($"r{i} info uncoded tool warnings ({wother.Count}): {string.Join("|", wother.Take(3).Select(s => Cut(s.TrimStart(), 160)))}");
 
         if (File.Exists(aot)) run.Check("aot binary exists", true, $"{new FileInfo(aot).Length} bytes"); else run.Check("aot binary exists", false, $"{aot} missing");
@@ -440,8 +463,8 @@ static class Verifier
 
         foreach (var f in forbid)
         {
-            var hits = ScanForPath([Path.Combine(appDir, "obj"), Path.Combine(appDir, "bin"), pub, Path.Combine(utDir, "obj"), Path.Combine(utDir, "bin")], f);
-            run.Check($"no '{f}' in obj/ (project.assets.json, nuget.g.*), bin/, publish/ (app + uitests)", hits.Count == 0, hits.Count == 0 ? "0 files" : string.Join(" ", hits));
+            var hits = ScanForPath([Path.Combine(appDir, "obj"), Path.Combine(appDir, "bin"), pub, Path.Combine(utDir, "obj"), Path.Combine(utDir, "bin"), Path.Combine(fsDir, "obj"), Path.Combine(fsDir, "bin")], f);
+            run.Check($"no '{f}' in obj/ (project.assets.json, nuget.g.*), bin/, publish/ (app + uitests + F#)", hits.Count == 0, hits.Count == 0 ? "0 files" : string.Join(" ", hits));
         }
         var appAssets = Assets.Load(Path.Combine(appDir, "obj", "project.assets.json"));
         var required = new HashSet<string>(PathComparer) { NormDir(feedDir), NuGetOrg };

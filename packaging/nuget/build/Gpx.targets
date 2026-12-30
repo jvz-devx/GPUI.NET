@@ -9,7 +9,7 @@
        Only the libraries we ship share internal contracts, not arbitrary Gpx.* packages. -->
   <Target Name="_GpxCheckPackageVersions" AfterTargets="ResolvePackageAssets">
     <ItemGroup>
-      <_GpxPackageId Include="Gpx;Gpx.Components;Gpx.Kit;Gpx.Desktop;Gpx.DevTools;Gpx.Testing;Gpx.Renderer.Wgpu;
+      <_GpxPackageId Include="Gpx;Gpx.Components;Gpx.Kit;Gpx.FSharp;Gpx.Desktop;Gpx.DevTools;Gpx.Testing;Gpx.Renderer.Wgpu;
                               Gpx.Platform.Headless;Gpx.Platform.Linux;Gpx.Platform.Mac;Gpx.Platform.Windows" />
     </ItemGroup>
     <JoinItems Left="@(_GpxPackageId)" Right="@(ResolvedCompileFileDefinitions);@(RuntimeCopyLocalItems)"

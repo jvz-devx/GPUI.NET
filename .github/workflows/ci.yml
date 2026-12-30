@@ -100,16 +100,28 @@ jobs:
           ln -sfn "$sdk_root" ".tools/dotnet-sdk-$pin"
           scripts/gx/kit-add-check.sh --pack --work "$RUNNER_TEMP/kit-add-pack" --out test-evidence/kit-add-check-pack
       # The new-user path, timed: packages packed from the checkout, dotnet new install + gpx-app, build -warnaserror, dotnet test,
-      # the window under Xvfb, then Native AOT with a check that only the Linux backend is in the binary.
+      # the window under Xvfb, then Native AOT with a check that only the Linux backend is in the binary. The name has a dash and
+      # ends in .App: file names keep the dash, namespaces cannot, and App must still mean Gpx.App.
       - name: First-hour walkthrough (gpx-app template from the packages)
+        id: first-hour
         if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
         run: |
           sudo apt-get install -y xvfb xauth libx11-6 libxi6 libxrandr2 zlib1g-dev
           set +e
-          xvfb-run -a dotnet run --file packaging/first-hour.cs -- --pack --aot --window on --work "$RUNNER_TEMP/first-hour" 2>&1 | tee test-evidence/first-hour.log
+          xvfb-run -a dotnet run --file packaging/first-hour.cs -- --pack --name My-First.App --aot --window on --work "$RUNNER_TEMP/first-hour" 2>&1 | tee test-evidence/first-hour.log
           rc=${PIPESTATUS[0]}
           cp "$RUNNER_TEMP"/first-hour/first-hour.* test-evidence/
           cp -r "$RUNNER_TEMP/first-hour/logs" test-evidence/first-hour-logs
+          exit "$rc"
+      # The F# template from the same feed, so nothing is packed twice.
+      - name: First-hour walkthrough in F#
+        if: ${{ !cancelled() && steps.first-hour.outcome == 'success' }}
+        run: |
+          set +e
+          xvfb-run -a dotnet run --file packaging/first-hour.cs -- --lang 'F#' --name My-First.App --feed "$RUNNER_TEMP/first-hour/feed" --aot --window on --warm-cache --work "$RUNNER_TEMP/first-hour-fsharp" 2>&1 | tee test-evidence/first-hour-fsharp.log
+          rc=${PIPESTATUS[0]}
+          mkdir -p test-evidence/first-hour-fsharp
+          cp -r "$RUNNER_TEMP"/first-hour-fsharp/{first-hour.*,logs} test-evidence/first-hour-fsharp/ 2>/dev/null
           exit "$rc"
       - name: Documentation links
         if: ${{ !cancelled() }}
@@ -289,6 +301,7 @@ jobs:
       # The new-user path on Windows, timed: packages packed from the checkout (with the wgpu_native.dll bootstrap fetched), the
       # gpx-app template, build -warnaserror, dotnet test, the window, then Native AOT with only the Win32 backend in the exe.
       - name: First-hour walkthrough (gpx-app template from the packages)
+        id: first-hour
         if: ${{ !cancelled() && steps.bootstrap.outcome == 'success' }}
         run: |
           set +e
@@ -296,6 +309,16 @@ jobs:
           rc=${PIPESTATUS[0]}
           cp "$RUNNER_TEMP"/first-hour/first-hour.* test-evidence/ 2>/dev/null
           cp -r "$RUNNER_TEMP/first-hour/logs" test-evidence/first-hour-logs 2>/dev/null
+          exit "$rc"
+      # The F# template from the same feed, so nothing is packed twice.
+      - name: First-hour walkthrough in F#
+        if: ${{ !cancelled() && steps.first-hour.outcome == 'success' }}
+        run: |
+          set +e
+          dotnet run --file packaging/first-hour.cs -- --lang 'F#' --feed "$RUNNER_TEMP/first-hour/feed" --aot --window on --warm-cache --work "$RUNNER_TEMP/first-hour-fsharp" 2>&1 | tee test-evidence/first-hour-fsharp.log
+          rc=${PIPESTATUS[0]}
+          mkdir -p test-evidence/first-hour-fsharp
+          cp -r "$RUNNER_TEMP"/first-hour-fsharp/{first-hour.*,logs} test-evidence/first-hour-fsharp/ 2>/dev/null
           exit "$rc"
       - name: Upload logs and test results
         if: ${{ !cancelled() }}

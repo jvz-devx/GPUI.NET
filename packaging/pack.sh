@@ -107,12 +107,16 @@ for f in osx-arm64/lib/libwgpu_native.dylib osx-arm64/lib/libwgpu_native.a win-x
 done
 
 # 3. dotnet pack.
-PROJECTS=(Gpx Gpx.Components Gpx.Kit Gpx.Platform.Headless Gpx.Platform.Mac Gpx.Renderer.Wgpu Gpx.Platform.Windows Gpx.Platform.Linux Gpx.Desktop Gpx.DevTools Gpx.Templates)
+PROJECTS=(Gpx Gpx.Components Gpx.Kit Gpx.Platform.Headless Gpx.Platform.Mac Gpx.Renderer.Wgpu Gpx.Platform.Windows Gpx.Platform.Linux Gpx.Desktop Gpx.FSharp Gpx.DevTools Gpx.Templates)
 if [ "$TESTING" = 1 ]; then [ -f "$ROOT/src/Gpx.Testing/Gpx.Testing.csproj" ] || { note "--with-testing: src/Gpx.Testing missing"; exit 1; }; PROJECTS+=(Gpx.Testing); fi
 SLNX="$PB/Gpx.Packages.slnx"
 # The analyzer projects (packed inside Gpx, IsPackable=false) are listed too: a project reference missing from the solution is built
 # in its default Debug configuration, and Gpx would ship a Debug analyzer build.
-{ echo "<Solution>"; for p in "${PROJECTS[@]}" Gpx.Analyzers Gpx.Analyzers.CodeFixes; do echo "  <Project Path=\"../../src/$p/$p.csproj\" />"; done
+{ echo "<Solution>"
+  for p in "${PROJECTS[@]}" Gpx.Analyzers Gpx.Analyzers.CodeFixes; do
+    ext=csproj; [ -f "$ROOT/src/$p/$p.fsproj" ] && ext=fsproj
+    echo "  <Project Path=\"../../src/$p/$p.$ext\" />"
+  done
   echo '  <Project Path="../../tools/Gpx.Architecture.Analyzers/Gpx.Architecture.Analyzers.csproj" />'
   echo "</Solution>"; } > "$SLNX"
 props=(-c Release -p:GpxPack=true "-p:GpxPackageVersion=$VERSION" "-p:ArtifactsPath=$PB/msbuild/" "-p:GpxPackNativeDir=$PB/native/" "-p:GpxPackWgpuDir=$WGPU/" -o "$OUT" -m:"$GPX_MAXCPU" -nodeReuse:false)
