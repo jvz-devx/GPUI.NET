@@ -23,8 +23,8 @@ public static class Program
 
     // --smoke: draw three frames, print which renderer drew them and quit. Scripts and CI use it to check that the app starts on
     // a real desktop. Delete it if you do not need it.
-    // Gpx.App in full: in a project named My.App, plain App means the namespace.
-    static void Smoke(Gpx.App app, Window window, Action<int> setExitCode) => app.Spawn(async app =>
+    // global::Gpx.App in full: in a project named My.App or My.Gpx, the short name means your own namespace.
+    static void Smoke(global::Gpx.App app, Window window, Action<int> setExitCode) => app.Spawn(async app =>
     {
         int frames = 0;
         for (int i = 0; i < 3; i++)

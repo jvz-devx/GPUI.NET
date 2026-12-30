@@ -9,8 +9,8 @@ cannot work out the types:
 | `cx.SubscribeTo` | events from an entity with more than one event type, such as `TextInput` |
 | `Children` | child elements from an F# list or sequence of one element type |
 
-F# support is a preview. The Gpx analyzers do not run on F# code, so the `GPX` rules are not reported. The tests ran on macOS
-arm64 and Linux x64, not on Windows.
+F# support is a preview. The Gpx analyzers do not run on F# code, so the `GPX` rules are not reported. The tests run on
+Windows x64, macOS arm64 and Linux x64. Windows was covered by CI only.
 
 ```sh
 dotnet add package Gpx.Desktop --prerelease     # windows on Windows, macOS and Linux

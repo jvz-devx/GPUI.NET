@@ -338,6 +338,6 @@ F# records, unions and `printf` use reflection in FSharp.Core, which gives trim 
 - `Update` and `Read` return what their callback returns, so in F# they accept a task. In C#, `Update` rejects an async
   lambda. Gpx does not wait for the task: the code after its first await runs outside the update, can run on another thread, and
   its errors go unseen. Use [`cx.Spawn` and `TryUpdate`](#async-work-with-tasks).
-- F# was tested on macOS arm64 and Linux x64, headless and in a window, under JIT and Native AOT. The Linux windows ran under Xvfb
-  with the software renderer, so Wayland and Linux GPU rendering were not tested. F# was not run on Windows.
+- F# was tested on Windows x64, macOS arm64 and Linux x64, headless and in a window, under JIT and Native AOT. Windows was covered
+  by CI only. The Linux windows ran under Xvfb without a GPU, so Wayland and Linux GPU rendering were not tested.
 - F# has no [hot reload](#create-an-app). `gx preview`, F# Interactive and editor tooling were not tested with F#.

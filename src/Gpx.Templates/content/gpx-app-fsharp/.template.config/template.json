@@ -8,6 +8,7 @@
   "shortName": "gpx-app",
   "description": "A Gpx desktop app for Windows, macOS and Linux (one project, Kit components) with an xUnit project of headless UI tests.",
   "tags": { "language": "F#", "type": "solution" },
+  "sourceName": "GpxAppNamespace",
   "preferNameDirectory": true,
   "symbols": {
     "projectName": {
@@ -16,14 +17,7 @@
       "valueTransform": "identity",
       "replaces": "GpxApp",
       "fileRename": "GpxApp",
-      "description": "Files, folders and the window title keep the name as given. sourceName would put My_App in the solution for My-App."
-    },
-    "namespace": {
-      "type": "derived",
-      "valueSource": "name",
-      "valueTransform": "safe_namespace",
-      "replaces": "GpxAppNamespace",
-      "description": "The same name as an F# namespace: My-App becomes My_App."
+      "description": "Files, folders and the window title keep the name as given. sourceName turns it into a namespace (My-App becomes My_App), so it only covers GpxAppNamespace."
     },
     "framework": {
       "type": "parameter",

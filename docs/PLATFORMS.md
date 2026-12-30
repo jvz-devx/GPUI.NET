@@ -16,8 +16,8 @@ Each platform was tested under both JIT and Native AOT. A result applies to the 
 support for every OS version, compositor, GPU or assistive technology. Web, iOS and Android are not supported. An X11 client running
 through XWayland exercises the X11 backend, not the native Wayland backend.
 
-[F# support](FSHARP.md) is a preview. It was tested on macOS arm64 and Linux x64, headless and in a window, under JIT and Native AOT. The
-Linux windows ran under Xvfb with the software renderer. F# apps were not run on Windows, on Wayland or with a GPU on Linux.
+[F# support](FSHARP.md) is a preview. It was tested on Windows x64 (CI only), macOS arm64 and Linux x64, headless and in a window, under JIT and Native AOT. The
+Linux windows ran under Xvfb without a GPU. F# apps were not run on Wayland or with a GPU on Linux.
 
 ## macOS
 
