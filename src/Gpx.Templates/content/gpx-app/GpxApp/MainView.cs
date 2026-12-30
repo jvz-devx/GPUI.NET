@@ -2,7 +2,7 @@ using Gpx;
 using Gpx.ComponentKit;
 using Gpx.Styling;
 
-namespace GpxApp;
+namespace GpxAppNamespace;
 
 /// <summary>The main window's view. The view owns its state; Kit components render it and report changes back.</summary>
 public sealed class MainView : IRender<MainView>

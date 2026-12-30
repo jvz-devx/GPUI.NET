@@ -4,7 +4,7 @@ using Gpx.ComponentKit;
 using Gpx.Styling;
 using Gpx.Testing;
 
-namespace GpxApp.Tests;
+namespace GpxAppNamespace.Tests;
 
 // Each test opens the view in its own headless session: same layout, input and accessibility tree as the real window, on a virtual
 // clock. Locators find elements the way a user does, by role and accessible name.
