@@ -9,6 +9,8 @@
     <!-- dotnet publish -r <rid> gives one native executable for that OS (win-x64, osx-arm64, linux-x64). The trim and AOT
          analyzers also run on every build. -->
     <PublishAot>true</PublishAot>
+    <!-- PublishAot turns this off, and dotnet watch then restarts the app on every save instead of using hot reload. -->
+    <StartupHookSupport Condition="'$(Configuration)' == 'Debug' and '$(_IsPublishing)' != 'true'">true</StartupHookSupport>
     <InvariantGlobalization>true</InvariantGlobalization>
     <!-- Omit managed stack traces in native releases. Publish with -p:StackTraceSupport=true for crash diagnostics. -->
     <StackTraceSupport Condition="'$(_IsPublishing)' == 'true' and '$(Configuration)' == 'Release' and '$(PublishAot)' == 'true' and '$(StackTraceSupport)' == ''">false</StackTraceSupport>

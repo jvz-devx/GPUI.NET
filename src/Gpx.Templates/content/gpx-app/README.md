@@ -10,6 +10,7 @@ A Gpx desktop app for Windows, macOS and Linux, with headless UI tests.
 
 ```sh
 dotnet run --project GpxApp        # open the window
+dotnet watch --project GpxApp      # open the window and hot reload when you save
 dotnet test                        # run the UI tests, no display needed
 dotnet publish GpxApp -r linux-x64 # one native executable: use win-x64, osx-arm64 or linux-x64
 ```
